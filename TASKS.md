@@ -1,11 +1,11 @@
 # Vultra - Task Board
 
-Updated: 2026-12-06, after the D3D12 cross-adapter feasibility probe (T-042).
+Updated: 2026-12-06, after the D3D12 cross-adapter probe was accepted as experimental (T-044).
 
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-044 | Independent review of D3D12 cross-adapter probe | Agent 10 | T-042 | Verify D3D12 resource/shared-handle path, exact readback, debug-clean runs, system-memory limitation and docs |
+| T-045 | Evaluate true peer-VRAM/vendor P2P transfer | Agent 7 | T-040 | Vendor peer APIs, NVLink or a D3D12/Vulkan interop path; D3D12 cross-adapter sharing is system-memory-backed |
 
 ## Completed
 | ID | Task | Evidence |
@@ -34,7 +34,8 @@ Updated: 2026-12-06, after the D3D12 cross-adapter feasibility probe (T-042).
 | T-041 | Follow-up review of host bridge fixes | `docs/reviews/2026-12-06-agent-10-host-bridge.md`; accepted as experimental, no Critical/High/Medium findings; Low residuals documented |
 | T-040 | Shared-host-memory cross-device transfer baseline | `--bridge-host-memory`; `VK_EXT_external_memory_host` imports one aligned host allocation into two physical devices; four directions content-exact; median 4,012-4,164 MiB/s; reports in `docs/benchmarks/2026-12-06-shared-host-memory-*.json`; accepted as experimental after T-043 |
 | T-043 | Follow-up review of shared-host-memory fixes | `docs/reviews/2026-12-06-agent-10-shared-host-memory.md`; accepted as experimental, no Critical/High/Medium findings; Low residuals documented |
-| T-042 | D3D12 cross-adapter shared-texture feasibility probe | `--bridge-peer-d3d12`; six directions content-exact, poison-verified, per-iteration verified, D3D12 debug errors zero; median 1,544-4,068 MiB/s; system-memory-backed, not peer VRAM; reports in `docs/benchmarks/2026-12-06-d3d12-peer-*.json`; independent review T-044 pending |
+| T-042 | D3D12 cross-adapter shared-texture feasibility probe | `--bridge-peer-d3d12`; six directions content-exact, poison-verified, per-iteration verified, D3D12 debug errors zero; median 1,544-4,068 MiB/s; system-memory-backed, not peer VRAM; reports in `docs/benchmarks/2026-12-06-d3d12-peer-*.json`; accepted as experimental after T-044 |
+| T-044 | Independent review of D3D12 cross-adapter probe | `docs/reviews/2026-12-06-agent-10-d3d12-peer.md`; accepted as experimental, no Critical/High/Medium findings; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |
@@ -43,7 +44,6 @@ Updated: 2026-12-06, after the D3D12 cross-adapter feasibility probe (T-042).
 | ID | Task | Owner | Notes |
 |----|------|-------|-------|
 | T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Same-device probe, host staging, shared host memory and D3D12 cross-adapter probe implemented; true peer VRAM/vendor P2P remains open |
-| T-045 | Evaluate true peer-VRAM/vendor P2P transfer | Agent 7 | Vendor peer APIs, NVLink or a D3D12/Vulkan interop path; D3D12 cross-adapter sharing is system-memory-backed |
 | T-011 | Present distributed frames to a Vulkan window | Agent 5 | Compose + swapchain |
 | T-012 | SPIR-V optimization pipeline and pipeline cache | Agent 4 | SPIRV-Tools from SDK |
 | T-013 | VGIR schema + render graph MVP | Agent 5/4 | Conservative dependency tracking |

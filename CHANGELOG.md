@@ -215,6 +215,9 @@
   `CrossAdapterRowMajorTextureSupported=false` means copy-only support; the
   probe uses copies only and does not test SRV/UAV/RTV views.
 - Reports are archived in `docs/benchmarks/2026-12-06-d3d12-peer-*.json`.
+- Independent review accepted the probe as experimental after the T-044
+  follow-up; distinct per-iteration patterns, tri-state debug status and
+  LUID cross-checks were added.
 - The probe is CLI-only; launcher integration is future work.
 
 ### Known limitations

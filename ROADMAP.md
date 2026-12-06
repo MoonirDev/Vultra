@@ -94,8 +94,8 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
   provenance and documentation fixes (T-041).
 - [x] Shared-host-memory baseline accepted as experimental after the T-043
   follow-up.
-- [x] D3D12 cross-adapter feasibility probe implemented and measured (T-042);
-  conditional experimental acceptance with fixes applied (T-044 follow-up).
+- [x] D3D12 cross-adapter feasibility probe accepted as experimental after the
+  T-044 follow-up.
 - [ ] Regression suite and extended stability tests.
 - [ ] Installer/portable build.
 - [ ] User documentation and compatibility report.

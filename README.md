@@ -67,9 +67,8 @@ corrected same-device probe received conditional experimental acceptance
 (T-038) after validation-clean runs. The host-staged baseline was accepted as
 experimental after report-discovery/provenance fixes. The shared-host-memory
 baseline was accepted as experimental after the T-043 follow-up. The D3D12
-cross-adapter probe has conditional experimental acceptance; H1-H3/M1-M5 fixes
-are applied (T-044 follow-up). None is production-approved. See `docs/reviews/`
-for the records.
+cross-adapter probe was accepted as experimental after the T-044 follow-up.
+None is production-approved. See `docs/reviews/` for the records.
 
 ## Requirements
 

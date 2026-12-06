@@ -141,8 +141,9 @@
   3050 run showed the known 300 MiB/s link outlier. The probe uses
   CPU-serialized fences, not `D3D12_FENCE_FLAG_SHARED_CROSS_ADAPTER`.
   Debug messages are collected on the success path; failure paths may report
-  zero debug messages. CLI exit 3 and forced copy/poison failures are not
-  automated. Launcher integration and a Vulkan interop path are not implemented.
+  zero debug messages. CLI exit 3, forced copy/poison failures, tri-state debug
+  status, LUID-mismatch and verification-error edge paths are not automated.
+  Launcher integration and a Vulkan interop path are not implemented.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

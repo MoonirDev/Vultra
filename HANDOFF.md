@@ -41,7 +41,7 @@ but it is still an experimental milestone pending a fresh independent review:
     destination adapter, copies buffer -> texture -> buffer and verifies the
     readback. Six directions are content-exact with zero D3D12 debug errors;
     median rates are 1,544-4,068 MiB/s. Cross-adapter resources are
-    system-memory-backed, not peer VRAM. Independent review T-044 is pending;
+    system-memory-backed, not peer VRAM. Accepted as experimental after T-044;
     launcher integration is not implemented.
 
 ## How to resume
@@ -101,8 +101,8 @@ launcher auto-loads the newest `benchmark-*.json`, `bridge-host-*.json` and
    shared-host-memory baseline (T-040) and D3D12 cross-adapter probe (T-042)
    are implemented. `OPAQUE_WIN32` is same-physical-device only; do not attempt
    cross-device `OPAQUE_WIN32` imports. D3D12 cross-adapter resources are
-   system-memory-backed, not peer VRAM. Complete T-044 review before claiming
-   acceptance; true peer-VRAM/vendor P2P remains open.
+   system-memory-backed, not peer VRAM. Accepted as experimental after T-044;
+   true peer-VRAM/vendor P2P remains open (T-045).
 2. Keep T-028/T-024 automated coverage on the backlog.
 3. Add transfer cost to scheduler weights (T-016) so a slow link receives less
    work instead of only being reported.

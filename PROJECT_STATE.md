@@ -1,7 +1,7 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-06, after the D3D12 cross-adapter feasibility probe
-(T-042).
+Last updated: 2026-12-06, after the D3D12 cross-adapter probe was accepted as
+experimental (T-044).
 
 ## Summary
 
@@ -33,8 +33,8 @@ memory is an alternative direct shared-host path. Neither is peer-to-peer. The
 host-staged path was accepted as experimental after T-041; the shared-host-memory
 path was accepted as experimental after T-043. T-042 adds a D3D12
 cross-adapter shared-texture feasibility probe; Microsoft documents those
-resources as system-memory-backed, so it is not peer VRAM and is pending
-review. The distributed path is currently **transfer-bound** on this machine
+resources as system-memory-backed, so it is not peer VRAM. It was accepted as
+experimental after T-044. The distributed path is currently **transfer-bound** on this machine
 because of the RTX 3050's observed PCIe link state; measured results are
 recorded without adjustment in `BENCHMARKS.md`.
 
@@ -60,7 +60,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Bridge probe review | T-036 rejected invalid cross-device OPAQUE_WIN32 usage; T-038 conditionally accepted corrected same-device probe | `docs/reviews/2026-12-06-agent-10-bridge-transfer.md` |
 | Host bridge review | Accepted as experimental after T-041; M1/M2/M3 and Low fixes verified | `docs/reviews/2026-12-06-agent-10-host-bridge.md` |
 | Shared-host-memory review | Accepted as experimental after T-043; prefix/sentinel/report/docs fixes verified | `docs/reviews/2026-12-06-agent-10-shared-host-memory.md` |
-| D3D12 peer review | Conditional experimental acceptance; H1-H3/M1-M5 fixes applied; T-044 follow-up | `docs/reviews/2026-12-06-agent-10-d3d12-peer.md` |
+| D3D12 peer review | Accepted as experimental after T-044; H1-H3/M1-M5 and Low fixes verified | `docs/reviews/2026-12-06-agent-10-d3d12-peer.md` |
 | Post-review 4K run | 128 compute / 32 render passes recorded; both exact | `docs/benchmarks/2026-12-06-post-review-4k.json` |
 | Requested-but-skipped distributed run | `distributed-skipped`, exit 3 | `docs/benchmarks/2026-12-06-post-review-one-gpu-skipped.json` |
 | Explicit single-GPU run | `single-gpu-only`, exit 0, not claimed as distributed | `docs/benchmarks/2026-12-06-post-review-single-quick.json` |

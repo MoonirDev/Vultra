@@ -496,9 +496,11 @@ and verified before timing. Each measured iteration uses a distinct pattern;
 after the timed write/read, both the shared texture and the destination buffer
 are read back and compared byte-for-byte with that iteration's pattern. A
 silently skipped source write or destination read therefore cannot pass. The
-source and destination copies are submitted and waited synchronously; the
-reported total includes both submit/wait latencies. `mib_per_s` is
-`4 MiB / total median`.
+source-buffer refresh, poison verification and per-iteration readbacks are
+outside the timed region. The source and destination copies are submitted and
+waited synchronously; the reported total includes both submit/wait latencies.
+`mib_per_s` is `4 MiB / total median`. The `*_srv_uav` report fields use the
+API's name for this bit; a true value also adds RTV support.
 
 `CrossAdapterRowMajorTextureSupported=false` means the device supports
 **copy-only** cross-adapter row-major textures; `true` adds SRV/UAV/RTV support.
@@ -551,8 +553,9 @@ rates, not steady-state link bandwidth.
 
 All 24 reports are content-exact, poison-verified, per-iteration verified and
 debug-clean (zero errors) with the D3D12 debug layer enabled. They were produced by build
-`2026-12-06T20:32:13Z 73e64fc8c7d4`. The probe is CLI-only for now; launcher
-integration is future work.
+`2026-12-06T20:32:13Z 73e64fc8c7d4`. The probe was accepted as experimental
+after the T-044 follow-up. It is CLI-only for now; launcher integration is
+future work.
 
 Archived reports:
 
