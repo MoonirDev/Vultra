@@ -138,7 +138,7 @@
   interoperability; it uses a fixed 4 MiB row-major texture and a 1024x1024
   RGBA8 copy path. Each measured iteration uses a distinct pattern and verifies
   the shared texture and destination buffer after the timed copies. One RTX
-  3050 run showed the known 2,391 MiB/s link outlier. The probe uses
+  3050 run showed the known 300 MiB/s link outlier. The probe uses
   CPU-serialized fences, not `D3D12_FENCE_FLAG_SHARED_CROSS_ADAPTER`.
   Debug messages are collected on the success path; failure paths may report
   zero debug messages. CLI exit 3 and forced copy/poison failures are not

@@ -208,8 +208,8 @@
   destination adapter, and used for buffer -> texture -> buffer copies with
   exact readback verification and post-warm-up poisoning.
 - All six GPU directions validate, including cross-vendor, with D3D12 debug
-  layer errors zero. Median effective rates were 2,662-6,322 MiB/s; one
-  RTX 3050 run fell to 2,391 MiB/s.
+  layer errors zero. Median effective rates were 1,544-4,068 MiB/s; one
+  RTX 3050 run fell to 300 MiB/s.
 - Microsoft documents cross-adapter resources as system-memory-backed; this is
   not peer VRAM and not a Vulkan transfer path.
   `CrossAdapterRowMajorTextureSupported=false` means copy-only support; the

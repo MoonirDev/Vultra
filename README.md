@@ -124,7 +124,7 @@ shared-host-memory path is also content-exact at about 4,010-4,160 MiB/s median
 because it removes the CPU copy; one RTX 3050 run fell to 2,680 MiB/s and one
 AMD -> 5060 run reached 6,391 MiB/s, showing cache/latency variability. The
 D3D12 cross-adapter probe is content-exact and debug-clean on all six
-directions, with median rates of about 2,662-6,322 MiB/s and one 2,391 MiB/s
+directions, with median rates of about 1,544-4,068 MiB/s and one 300 MiB/s
 RTX 3050 link outlier. D3D12 cross-adapter resources are system-memory-backed,
 not peer VRAM. This is a hardware/link limitation, not a performance win. The
 full breakdown and raw reports are in `BENCHMARKS.md` and `docs/benchmarks/`.

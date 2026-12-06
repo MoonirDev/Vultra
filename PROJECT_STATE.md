@@ -70,7 +70,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Bridge transfer probe | Same-device import validates on all three GPUs; CPU baseline measured; cross-device is not a valid OPAQUE_WIN32 path | `docs/benchmarks/2026-12-06-bridge-transfer-*-same-device.json` |
 | Host-staged cross-device baseline | Four directions content-exact with validation enabled; median 2,400-2,720 MiB/s, one 315 MiB/s RTX 3050 outlier | `docs/benchmarks/2026-12-06-host-bridge-*.json`; `BENCHMARKS.md` |
 | Shared-host-memory baseline | Four directions content-exact; median 4,012-4,164 MiB/s, observed 2,680-6,391 MiB/s; `VK_EXT_external_memory_host` | `docs/benchmarks/2026-12-06-shared-host-memory-*.json`; `BENCHMARKS.md` |
-| D3D12 cross-adapter probe | Six directions content-exact, poison-verified, debug-clean; median 2,662-6,322 MiB/s; system-memory-backed, not peer VRAM | `docs/benchmarks/2026-12-06-d3d12-peer-*.json`; `BENCHMARKS.md` |
+| D3D12 cross-adapter probe | Six directions content-exact, poison-verified, per-iteration verified, debug-clean; median 1,544-4,068 MiB/s; system-memory-backed, not peer VRAM | `docs/benchmarks/2026-12-06-d3d12-peer-*.json`; `BENCHMARKS.md` |
 
 ## What exists now
 

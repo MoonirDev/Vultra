@@ -523,34 +523,35 @@ vultra_bench.exe --bridge-peer-d3d12 --gpus 2,0 --iterations 5 --validation --js
 
 | Direction | Total median | Effective rate | Write | Read | Content | Debug errors |
 |---|---:|---:|---:|---:|---|---:|
-| RTX 5060 -> RTX 3050 | 1.030 ms | 3,885 MiB/s | 0.221 ms | 0.813 ms | match | 0 |
-| RTX 3050 -> RTX 5060 | 1.197 ms | 3,343 MiB/s | 0.742 ms | 0.247 ms | match | 0 |
-| RTX 5060 -> AMD integrated | 0.789 ms | 5,069 MiB/s | 0.276 ms | 0.514 ms | match | 0 |
-| AMD integrated -> RTX 5060 | 0.633 ms | 6,322 MiB/s | 0.408 ms | 0.235 ms | match | 0 |
-| RTX 3050 -> AMD integrated | 1.503 ms | 2,662 MiB/s | 0.968 ms | 0.541 ms | match | 0 |
-| AMD integrated -> RTX 3050 | 1.263 ms | 3,167 MiB/s | 0.419 ms | 0.846 ms | match | 0 |
+| RTX 5060 -> RTX 3050 | 0.983 ms | 4,068 MiB/s | 0.218 ms | 0.752 ms | match | 0 |
+| RTX 3050 -> RTX 5060 | 1.074 ms | 3,725 MiB/s | 0.854 ms | 0.224 ms | match | 0 |
+| RTX 5060 -> AMD integrated | 1.651 ms | 2,423 MiB/s | 0.222 ms | 1.438 ms | match | 0 |
+| AMD integrated -> RTX 5060 | 1.004 ms | 3,986 MiB/s | 0.631 ms | 0.402 ms | match | 0 |
+| RTX 3050 -> AMD integrated | 2.591 ms | 1,544 MiB/s | 1.286 ms | 1.304 ms | match | 0 |
+| AMD integrated -> RTX 3050 | 1.564 ms | 2,557 MiB/s | 0.806 ms | 0.762 ms | match | 0 |
 
 All three runs per direction are archived:
 
 | Direction | Run 1 | Run 2 | Run 3 | Median run |
 |---|---:|---:|---:|---:|
-| RTX 5060 -> RTX 3050 | 3,837 MiB/s | 3,885 MiB/s | 3,960 MiB/s | run 2 |
-| RTX 3050 -> RTX 5060 | 3,634 MiB/s | 2,768 MiB/s | 3,343 MiB/s | run 3 |
-| RTX 5060 -> AMD integrated | 5,687 MiB/s | 5,041 MiB/s | 5,069 MiB/s | run 3 |
-| AMD integrated -> RTX 5060 | 5,681 MiB/s | 6,322 MiB/s | 6,596 MiB/s | run 2 |
-| RTX 3050 -> AMD integrated | 2,662 MiB/s | 2,404 MiB/s | 2,904 MiB/s | run 1 |
-| AMD integrated -> RTX 3050 | 3,167 MiB/s | 3,176 MiB/s | 2,391 MiB/s | run 1 |
+| RTX 5060 -> RTX 3050 | 2,738 MiB/s | 4,194 MiB/s | 4,068 MiB/s | run 3 |
+| RTX 3050 -> RTX 5060 | 4,061 MiB/s | 2,723 MiB/s | 3,725 MiB/s | run 3 |
+| RTX 5060 -> AMD integrated | 2,604 MiB/s | 2,115 MiB/s | 2,423 MiB/s | run 3 |
+| AMD integrated -> RTX 5060 | 3,942 MiB/s | 4,235 MiB/s | 3,986 MiB/s | run 3 |
+| RTX 3050 -> AMD integrated | 300 MiB/s | 1,544 MiB/s | 1,545 MiB/s | run 2 |
+| AMD integrated -> RTX 3050 | 2,557 MiB/s | 2,524 MiB/s | 2,747 MiB/s | run 1 |
 
-The 2,391 MiB/s AMD -> RTX 3050 run is the known intermittent RTX 3050 link
-problem. The D3D12 path is faster than shared host memory for the AMD
-directions (about 5,100-6,300 vs 4,000-4,200 MiB/s median) and similar or
-slower for the RTX 3050 directions. Both are system-memory-backed; neither is
-peer VRAM. The 4 MiB working set is cache- and latency-influenced, so these are
-effective probe rates, not steady-state link bandwidth.
+The 300 MiB/s RTX 3050 -> AMD run is the known intermittent RTX 3050 link
+problem. The D3D12 path is slower than shared host memory for most directions
+(about 1,500-4,100 vs 4,000-4,200 MiB/s median); the distinct per-iteration
+patterns prevent cache reuse, so these are more conservative than earlier
+same-pattern runs. Both paths are system-memory-backed; neither is peer VRAM.
+The 4 MiB working set is still latency-influenced, so these are effective probe
+rates, not steady-state link bandwidth.
 
 All 24 reports are content-exact, poison-verified, per-iteration verified and
 debug-clean (zero errors) with the D3D12 debug layer enabled. They were produced by build
-`2026-12-06T20:14:58Z 5f6c84b7019d`. The probe is CLI-only for now; launcher
+`2026-12-06T20:32:13Z 73e64fc8c7d4`. The probe is CLI-only for now; launcher
 integration is future work.
 
 Archived reports:

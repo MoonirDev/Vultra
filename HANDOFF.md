@@ -40,7 +40,7 @@ but it is still an experimental milestone pending a fresh independent review:
     `--bridge-peer-d3d12` creates a shared row-major Texture2D, opens it on the
     destination adapter, copies buffer -> texture -> buffer and verifies the
     readback. Six directions are content-exact with zero D3D12 debug errors;
-    median rates are 2,662-6,322 MiB/s. Cross-adapter resources are
+    median rates are 1,544-4,068 MiB/s. Cross-adapter resources are
     system-memory-backed, not peer VRAM. Independent review T-044 is pending;
     launcher integration is not implemented.
 
