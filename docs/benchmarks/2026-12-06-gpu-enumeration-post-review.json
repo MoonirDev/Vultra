@@ -1,10 +1,10 @@
 {
   "benchmarks": [],
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T15:40:57Z 8efea45a117f)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T16:42:48Z 38601de3a75e)",
   "gpus": [
     {
       "api_version": "1.4.357",
-      "device_group": "group 0 of 2",
+      "device_group": "group 0 of 3",
       "discrete": true,
       "driver": "621.47.0.0",
       "features": [
@@ -30,7 +30,7 @@
     },
     {
       "api_version": "1.4.357",
-      "device_group": "group 1 of 2",
+      "device_group": "group 1 of 3",
       "discrete": true,
       "driver": "621.47.0.0",
       "features": [
@@ -53,6 +53,32 @@
       "usable": true,
       "uuid": "721dd50d-1b8b-6287-35e5-7aaf48aabbdf",
       "vendor": "NVIDIA"
+    },
+    {
+      "api_version": "1.4.315",
+      "device_group": "group 2 of 3",
+      "discrete": false,
+      "driver": "2.0.353",
+      "features": [
+        "external-memory-win32",
+        "external-semaphore-win32",
+        "external-fence-win32",
+        "timeline-semaphore",
+        "synchronization2",
+        "dynamic-rendering",
+        "descriptor-indexing",
+        "memory-budget"
+      ],
+      "index": 2,
+      "memory_bytes": 11304501248,
+      "name": "AMD Radeon(TM) Graphics",
+      "participated": false,
+      "pci": "Unavailable",
+      "queue_summary": "graphics family 0 (8 queues), timestamps 64-bit",
+      "selected": false,
+      "usable": true,
+      "uuid": "Unavailable",
+      "vendor": "AMD"
     }
   ],
   "host": {
@@ -67,7 +93,7 @@
     "distributed_validated": false,
     "multi_gpu_requested": false
   },
-  "timestamp": "2026-12-06T15:41:10Z",
+  "timestamp": "2026-12-06T16:56:51Z",
   "tool": "vultra_bench",
   "validation_enabled": false,
   "validation_note": "",

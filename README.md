@@ -33,7 +33,10 @@ implemented**. No game has been run through Vultra.
 - Read-only Vultra Bridge capability probe: `--bridge-capabilities` reports
   Win32 external-memory/semaphore support per GPU. It does not yet export,
   import or benchmark a cross-GPU transfer.
-- 15 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
+  integrated GPU produce exact compute/render output. 4K cross-vendor and
+  discrete AMD/Intel remain untested.
+- 16 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism and bridge JSON shape.
 
 Agent 10 completed five independent review passes. The latest returned

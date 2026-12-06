@@ -16,9 +16,10 @@
   includes submission, readback and composition (compose was 3.05 ms in the
   original 4K run and 3.25-3.28 ms in the post-review 4K run). The per-GPU
   readback critical path is reported separately.
-- **K-004** Cross-vendor visual parity has not been tested (only NVIDIA GPUs are
-  available). Render validation reports exact checksums and pixel mismatches
-  rather than claiming universal bit-exactness.
+- **K-004** A three-GPU cross-vendor quick run (2 NVIDIA + AMD integrated) now
+  validates compute and render exactly. Discrete AMD/Intel GPUs, 4K cross-vendor
+  and other vendor combinations remain untested. Render validation reports exact
+  checksums and pixel mismatches rather than claiming universal bit-exactness.
 - **K-005** Power, temperature, clocks and fan measurements are not collected.
   The UI must not display fabricated values.
 - **K-006** The compute workload is intentionally synthetic. Its scaling is not a
@@ -75,6 +76,10 @@
   between the existence check and file creation can still select the same name.
   Use explicit `--json` paths for concurrent CLI automation; avoid starting two
   launcher benchmarks in the same second.
+- **K-026** The AMD integrated GPU exposes no PCI address or device UUID. Report
+  participation matching therefore falls back to its enumeration index; an
+  enumeration-order change could misattribute its participation badge. The
+  NVIDIA GPUs are matched by UUID/PCI.
 
 ## Launcher
 - **K-007** Game library discovery is manual only: the user picks an `.exe` with

@@ -1,5 +1,5 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T16:39:57Z e497f5a68740)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T16:42:48Z 38601de3a75e)",
   "gpus": [
     {
       "buffer_d3d11_texture": {
@@ -205,6 +205,6 @@
   ],
   "note": "Read-only capability query. No Win32 handle was exported or imported and no GPU-to-GPU transfer was attempted.",
   "schema": 1,
-  "timestamp": "2026-12-06T16:40:41Z",
+  "timestamp": "2026-12-06T16:48:27Z",
   "tool": "vultra_bridge_probe"
 }

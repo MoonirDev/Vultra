@@ -17,17 +17,18 @@
 | Single NVIDIA GPU | Validated | Single-GPU reference uses the first selected GPU (RTX 5060 in archived reports) |
 | 2x NVIDIA (RTX 5060 + RTX 3050) | Validated in benchmark | Independent logical devices; exact output match at 1080p and 4K; both GPUs participate in distributed runs |
 | 2x identical NVIDIA GPUs | Untested | No such configuration available |
-| AMD GPUs | Untested | No hardware available |
+| AMD GPUs | Integrated validated in quick cross-vendor run | Discrete AMD untested |
 | Intel GPUs | Untested | No hardware available |
-| Mixed-vendor | Untested | Independent-device architecture; no cross-vendor run |
-| Integrated + discrete | Untested | Selection uses measured throughput; no iGPU test |
-| 3+ GPUs | Untested | Scheduler supports N devices; only 2 exercised |
-| eGPU / different PCIe generations | Untested | PCIe/UUID info captured; current 2-GPU link issue documented |
+| Mixed-vendor | Validated in 3-GPU quick run | 2 NVIDIA + AMD integrated; compute and render exact; 4K untested |
+| Integrated + discrete | Validated in 3-GPU quick run | AMD integrated received ~5% of rows; measured weights |
+| 3+ GPUs | Validated for 3 GPUs in quick run | 4+ GPUs untested; scheduler supports N devices |
+| eGPU / different PCIe generations | Untested | PCIe/UUID info captured; current NVIDIA link issue documented |
 
-The 2-GPU configuration validates correctness but is **not a performance
-endorsement**: the RTX 3050's current PCIe link makes host readback dominant.
-See `BENCHMARKS.md` and `KNOWN_ISSUES.md` K-013. The owner reports a pending
-external hardware fix; all affected numbers must be re-measured afterwards.
+The 2-GPU 4K/full-suite and 3-GPU quick configurations validate correctness but
+are **not performance endorsements**: the RTX 3050's current PCIe link and the
+integrated GPU's lower throughput limit end-to-end speedup. See `BENCHMARKS.md`
+and `KNOWN_ISSUES.md` K-013. The owner reports a pending external hardware fix;
+all affected numbers must be re-measured afterwards.
 
 ## Games
 

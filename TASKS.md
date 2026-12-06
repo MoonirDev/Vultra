@@ -16,7 +16,7 @@ Updated: 2026-12-06, after five independent reviews and the residual fix pass.
 | T-003 | Deterministic compute benchmark (single/multi) | 4K + 1080p reports; byte-exact validation |
 | T-004 | Distributed render benchmark (SFR tiles) | 4K + 1080p reports; 0 mismatched pixels |
 | T-005 | Launcher MVP (Win32/D2D) | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; child-process benchmark runs from the Dashboard button |
-| T-006 | Unit tests (JSON, scheduler, checksum, config) | 15/15 pass, CTest 1/1 |
+| T-006 | Unit tests (JSON, scheduler, checksum, config) | 16/16 pass, CTest 1/1 |
 | T-007 | Research report: multi-GPU fundamentals | `docs/research/MULTIGPU_RESEARCH.md` |
 | T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
@@ -48,9 +48,12 @@ Updated: 2026-12-06, after five independent reviews and the residual fix pass.
 | T-025 | Report history UI (not only newest report) | Agent 8 | Launcher currently loads newest `benchmark-*.json` |
 | T-027 | Split graphics/compute queue-family support | Agent 5/7 | Current usability check conservatively requires compute on the graphics family |
 | T-028 | Automated CLI and report-compatibility tests | Agent 9 | Covers malformed `--gpus`, pass options, skipped-distributed exit codes, legacy reports, launcher parsing and job-attach failure |
+| T-035 | 4K/full-suite cross-vendor validation | Agent 5/7 | Three-GPU quick run is exact; 4K and discrete AMD/Intel untested |
 
 ## Blocked / external
 - The RTX 3050's current PCIe link limits cross-GPU readback. The machine owner
   reports this is an external hardware issue with a fix pending; Vultra records
   the measured impact rather than compensating for it in scheduler weights.
-- No AMD/Intel hardware is available for cross-vendor validation.
+- The AMD integrated GPU is now available and the 3-GPU quick run validates
+  exactly. Discrete AMD/Intel hardware and a 4K cross-vendor run are not
+  available yet.

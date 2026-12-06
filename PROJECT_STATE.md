@@ -31,8 +31,8 @@ adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 15/15 pass | `vultra_tests.exe`; CTest 1/1 passed |
-| GPU enumeration | 2 devices, 2 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
+| Unit tests | 16/16 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
 | Render distribution, 4K | Pixel-exact, 0 mismatches | Same report |
@@ -49,7 +49,8 @@ adjustment in `BENCHMARKS.md`.
 | Requested-but-skipped distributed run | `distributed-skipped`, exit 3 | `docs/benchmarks/2026-12-06-post-review-one-gpu-skipped.json` |
 | Explicit single-GPU run | `single-gpu-only`, exit 0, not claimed as distributed | `docs/benchmarks/2026-12-06-post-review-single-quick.json` |
 | Degenerate one-row workload | `distributed-skipped`, exit 3; only reference GPU participated | `docs/benchmarks/2026-12-06-post-review-h1-small.json`, `docs/evidence/launcher-h1-participation-2026-12-06.png` |
-| Bridge capability probe | Both GPUs expose exportable/importable OPAQUE_WIN32 buffers and semaphores; no transfer attempted | `docs/benchmarks/2026-12-06-bridge-capabilities.json` |
+| Bridge capability probe | All three GPUs expose exportable/importable OPAQUE_WIN32 buffers and semaphores; no transfer attempted | `docs/benchmarks/2026-12-06-bridge-capabilities.json` |
+| Three-GPU cross-vendor quick | Compute and render match exactly across 2 NVIDIA + AMD integrated | `docs/benchmarks/2026-12-06-three-gpu-quick.json` |
 
 ## What exists now
 
@@ -67,7 +68,7 @@ adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 15 cases; CTest integration; still thin around CLI/launcher parsing |
+| Unit tests | Working | 16 cases; CTest integration; still thin around CLI/launcher parsing |
 | Translation layers | Research only | No `src/translate`, no DLL replacement, no game tested |
 | Vultra Bridge | Capability probe only | `--bridge-capabilities` queries Win32 external-memory/semaphore support; no handle export/import or transfer yet |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
@@ -77,6 +78,8 @@ adjustment in `BENCHMARKS.md`.
 - Windows 11 Pro 10.0.26300, AMD Ryzen 9 7900X.
 - NVIDIA RTX 5060 (PCI 0000:01:00.0) + RTX 3050 (PCI 0000:05:00.0), driver
   621.47.0.0, Vulkan 1.4.357; separate device groups.
+- AMD Radeon(TM) Graphics integrated GPU, driver 2.0.353, Vulkan 1.4.315; no
+  PCI/UUID exposed; third independent device group.
 - Visual Studio 18 Community (MSVC 19.52), Windows SDK 10.0.26100.
 - CMake/Ninja bundled with Visual Studio; Vulkan SDK 1.4.363.0.
 - No system-registered Vulkan loader. Vultra locates the loader and ICD shipped
@@ -113,7 +116,8 @@ adjustment in `BENCHMARKS.md`.
 - No distributed frame has been presented to a window or swapchain.
 - No game has been run through Vultra. The launcher adds profiles and launches
   executables unmodified; there is no injection, hooking or translation.
-- Cross-vendor, 3+ GPU, eGPU, hybrid and identical-SLI configurations are untested.
+- Cross-vendor is validated only in the quick 3-GPU run; discrete AMD/Intel,
+  4K cross-vendor, eGPU, hybrid and identical-SLI configurations are untested.
 - Windows GPU enumeration order can change between runs; benchmarks sort selected
   GPUs by PCI address so the reference and scheduler weights stay stable. The
   archived reports record the reference GPU by name.

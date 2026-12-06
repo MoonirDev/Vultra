@@ -10,15 +10,21 @@ on named hardware. Do not add estimated or invented numbers.
 | CPU | AMD Ryzen 9 7900X (12C/24T) |
 | GPU | NVIDIA GeForce RTX 5060, 8,278,507,520 B device-local, PCI 0000:01:00.0 |
 | GPU | NVIDIA GeForce RTX 3050, 8,431,599,616 B device-local, PCI 0000:05:00.0 |
-| Driver | NVIDIA 621.47.0.0, Vulkan 1.4.357 |
+| GPU | AMD Radeon(TM) Graphics (integrated), 10.5 GiB device-local, no PCI/UUID, driver 2.0.353, Vulkan 1.4.315 |
+| Driver | NVIDIA 621.47.0.0, Vulkan 1.4.357; AMD 2.0.353, Vulkan 1.4.315 |
 | OS | Windows 11 Pro 10.0.26300 |
 | Toolchain | MSVC 19.52, CMake/Ninja, Vulkan SDK 1.4.363.0 (shader compilation) |
 | Build | `Release`, Vultra 0.1.0, 2026-12-06 |
 
-Both GPUs report separate device groups (`group 0 of 2` and `group 1 of 2`).
-They are driven through independent `VkDevice`s; no device-group/SLI assumption
-is made. Both expose `VK_KHR_external_memory_win32`,
-`VK_KHR_external_semaphore_win32`, timeline semaphores and memory budget.
+The two NVIDIA GPUs report separate device groups; the AMD integrated GPU is a
+third independent device group. They are driven through independent `VkDevice`s;
+no device-group/SLI assumption is made. All three expose
+`VK_KHR_external_memory_win32`, `VK_KHR_external_semaphore_win32`, timeline
+semaphores and memory budget.
+
+The 4K and 1080p tables below were captured in the earlier two-GPU
+configuration. A separate three-GPU cross-vendor quick run is recorded later;
+it validates exactly but is not a 4K/full-suite measurement.
 
 **Link observation:** at idle, `nvidia-smi` reported the RTX 3050 at PCIe 1.0 x4
 (maximum 4.0 x16) while the RTX 5060 was at 5.0 x8. Per-GPU readback varied
@@ -192,6 +198,28 @@ child and the resulting report records exactly
 loaded the report. This proves the launcher sends the separate compute/render
 pass values on the full-suite path; earlier evidence only covered `--quick`.
 
+### Three-GPU cross-vendor quick run
+
+Archived report: `docs/benchmarks/2026-12-06-three-gpu-quick.json`
+
+The current machine exposes two NVIDIA GPUs plus an AMD integrated GPU. This
+run selected all three independent devices; the RTX 5060 remained the single
+reference by PCI order.
+
+| Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| Compute | single RTX 5060 | 0.21 | 0.31 | — | 0.66 | 1516.8 fps | 1.00x | checksum `0x81c061fa84190959` |
+| Compute | 3 GPUs | 1.06 | 0.38 | 0.38 | 2.57 | 388.8 fps | 0.26x | same checksum, 0 mismatched bytes |
+| Render | single RTX 5060 | 1.01 | 0.29 | — | 1.42 | 702.9 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
+| Render | 3 GPUs | 3.39 | 0.35 | 0.78 | 9.14 | 109.5 fps | 0.16x | same checksum, 0 mismatched pixels |
+
+Partition: compute weights 0.649/0.302/0.048 → 686 + 328 + 66 rows; render
+weights 0.677/0.275/0.048 → 714 + 300 + 66 rows. The AMD integrated GPU
+received about 5% of the rows. **This is the first cross-vendor validation in
+the repository: compute and render outputs matched exactly.** It is a quick
+workload, not a 4K/full-suite or performance claim; the integrated GPU and the
+unstable NVIDIA PCIe link both limit end-to-end speedup.
+
 ### Validation-semantics evidence
 
 - `docs/benchmarks/2026-12-06-post-review-single-quick.json`:
@@ -217,10 +245,11 @@ pass values on the full-suite path; earlier evidence only covered `--quick`.
 Archived report: `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json`
 
 The schema-2 report serializes each device's `queue_summary` and `features`
-array. Both devices enumerate with a graphics family exposing 16 queues and
-64-bit timestamps, plus dynamic rendering, descriptor indexing, timeline
-semaphores, memory budget and Win32 external-memory/semaphore support. They are
-in separate device groups. `participated` is false in this list-only snapshot.
+array. The NVIDIA GPUs expose 16 graphics queues; the AMD integrated GPU
+exposes 8. All three report 64-bit timestamps, dynamic rendering, descriptor
+indexing, timeline semaphores, memory budget and Win32
+external-memory/semaphore support. They are in separate device groups.
+`participated` is false in this list-only snapshot.
 
 ## Vultra Bridge capability probe (read-only)
 
@@ -228,23 +257,25 @@ Command: `vultra_bench.exe --bridge-capabilities --json docs/benchmarks/2026-12-
 
 Archived report: `docs/benchmarks/2026-12-06-bridge-capabilities.json`
 
-Both GPUs report `VK_KHR_external_memory_win32` and
+All three GPUs report `VK_KHR_external_memory_win32` and
 `VK_KHR_external_semaphore_win32`. The capability query for a transfer
 source/destination buffer reports:
 
-| Handle type | GPU 0 | GPU 1 |
-|---|---|---|
-| `OPAQUE_WIN32` buffer | exportable + importable | exportable + importable |
-| `D3D12_HEAP` buffer | importable | importable |
-| `D3D12_RESOURCE` buffer | importable | importable |
-| `D3D11_TEXTURE` buffer | compatible, no export/import feature | compatible, no export/import feature |
-| `OPAQUE_WIN32` semaphore | exportable + importable | exportable + importable |
+| Handle type | RTX 3050 | RTX 5060 | AMD integrated |
+|---|---|---|---|
+| `OPAQUE_WIN32` buffer | exportable + importable | exportable + importable | exportable + importable |
+| `D3D12_HEAP` buffer | importable | importable | compatible, no feature |
+| `D3D12_RESOURCE` buffer | importable | importable | dedicated-only + importable |
+| `D3D11_TEXTURE` buffer | compatible, no feature | compatible, no feature | dedicated-only + importable |
+| `OPAQUE_WIN32` semaphore | exportable + importable | exportable + importable | exportable + importable |
 
-**This is a capability probe only.** It does not export a Win32 handle, import
-it on the other device, or measure transfer bandwidth/latency. The report's
-`note` field states this explicitly. Cross-device handle compatibility still
-needs an actual export/import experiment; the capability bits alone do not
-prove that a handle from GPU 0 can be imported by GPU 1.
+The archived report was produced by build
+`2026-12-06T16:42:48Z 38601de3a75e`. **This is a capability probe only.** It
+does not export a Win32 handle, import it on another device, or measure transfer
+bandwidth/latency. The report's `note` field states this explicitly. Cross-device
+handle compatibility still needs an actual export/import experiment; the
+capability bits alone do not prove that a handle from one GPU can be imported by
+another.
 
 ## Validation-layer smoke run
 
@@ -307,5 +338,7 @@ identity, GPU usability/participation and per-iteration samples.
 - External-memory / peer-to-peer transfer (Vultra Bridge, T-010).
 - Presenting a distributed frame to a window (T-011).
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
-- Any game, translation layer, cross-vendor GPU, 3+ GPU, eGPU, or hybrid laptop configuration.
+- Any game or translation layer.
+- 4K/full-suite cross-vendor validation; only the quick 3-GPU run is measured.
+- 4+ GPUs, discrete AMD/Intel, eGPU or hybrid laptop configurations.
 - Power, clocks, temperature and fan data.

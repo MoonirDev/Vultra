@@ -31,7 +31,7 @@
   unmodified, with no injection, hooking or translation.
 - Per-user JSON configuration and profile storage under `%LOCALAPPDATA%\Vultra`.
 - Unit tests for JSON, checksum, scheduler, config/profiles, platform helpers,
-  report shape and version metadata (15 cases).
+  report shape, version metadata and bridge capability JSON (16 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -128,11 +128,22 @@
 - Added `vultra_bench --bridge-capabilities`, a read-only query of
   `VK_KHR_external_memory_win32` / `VK_KHR_external_semaphore_win32` support for
   buffers and semaphores, with JSON output.
-- Archived the first capability report. Both GPUs expose exportable/importable
-  `OPAQUE_WIN32` buffers and semaphores; D3D12 heap/resource buffers are
-  importable only; D3D11 texture buffers report no export/import feature.
+- Archived the capability report. All three GPUs expose exportable/importable
+  `OPAQUE_WIN32` buffers and semaphores. The NVIDIA GPUs expose D3D12
+  heap/resource buffers as importable only; the AMD integrated GPU exposes
+  D3D12 resource/D3D11 texture as dedicated-only + importable and no D3D12 heap
+  feature.
 - The probe does **not** export/import a handle or measure GPU-to-GPU transfer.
   That remains T-010 and requires an independent review.
+
+### Three-GPU cross-vendor quick validation
+- The machine now exposes an AMD Radeon integrated GPU as a third independent
+  device alongside the RTX 5060 and RTX 3050.
+- The existing quick compute and render workloads validated exactly across all
+  three GPUs (0 mismatched bytes/pixels). The AMD integrated GPU received about
+  5% of the rows by measured throughput.
+- This is a quick correctness sample, not a 4K/full-suite or performance claim.
+  Cross-vendor 4K and discrete AMD/Intel remain untested (T-035).
 
 ### Measured result (RTX 5060 + RTX 3050, 4K, 5 iterations)
 - Compute and render distributed outputs validate exactly (0 mismatches).
