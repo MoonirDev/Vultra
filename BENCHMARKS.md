@@ -708,7 +708,7 @@ RGBA bytes are swizzled to BGRA for the chosen swapchain format; the uploaded
 and readback bytes match exactly. A validation-layer run at 320x180 completed
 with no validation errors. Report:
 `docs/benchmarks/2026-12-06-present-distributed.json`, build
-`2026-12-06T22:43:37Z e5553ae2df79`.
+`2026-12-06T22:46:29Z b9e0e4ba084e` (validation enabled).
 
 ## Validation-layer smoke run
 
