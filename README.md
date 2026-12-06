@@ -40,8 +40,8 @@ run through Vultra.
 - Bridge transfer probe: `--bridge-transfer --bridge-same-device` exports and
   re-imports a Win32 handle on two logical devices from one physical GPU and
   compares it with CPU staging. Same-device import validates on all three GPUs.
-  `OPAQUE_WIN32` is not a valid cross-device path; true peer VRAM/vendor P2P
-  remains open (T-045).
+  `OPAQUE_WIN32` is not a valid cross-device path; T-045 evaluated CUDA peer
+  VRAM and found no peer access on this hardware.
 - Host-staged cross-device benchmark: `--bridge-host` reads a source GPU buffer
   back to host memory, copies it, uploads it to a destination GPU and verifies
   the bytes. It measures the validated fallback path; it is not peer-to-peer.
@@ -72,8 +72,8 @@ corrected same-device probe received conditional experimental acceptance
 experimental after report-discovery/provenance fixes. The shared-host-memory
 baseline was accepted as experimental after the T-043 follow-up. The D3D12
 cross-adapter probe was accepted as experimental after the T-044 follow-up. The
-CUDA peer-VRAM probe is pending independent review. None is production-approved.
-See `docs/reviews/` for the records.
+CUDA peer-VRAM probe was accepted as a negative capability result. None is
+production-approved. See `docs/reviews/` for the records.
 
 ## Requirements
 

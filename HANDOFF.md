@@ -47,8 +47,9 @@ but it is still an experimental milestone pending a fresh independent review:
     directions between the RTX 5060 and RTX 3050; `nvidia-smi topo -m` shows a
     PHB topology with no NVLink; the AMD integrated GPU has no CUDA device.
     No true peer-VRAM transfer is possible on this machine. The `cuMemcpyPeer`
-    exact-readback path is implemented but untested here. The next milestone is
-    translation/interception (T-046/T-047).
+    exact-readback path is implemented but untested here. Accepted as a
+    negative capability result. The next milestone is translation/interception
+    (T-046/T-047).
 
 ## How to resume
 

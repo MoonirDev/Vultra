@@ -1,6 +1,6 @@
 {
   "attempted": false,
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T20:50:49Z 54dfe278982e)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T21:10:21Z 9a72af0fc4a2)",
   "bytes": 4194304,
   "completed_iterations": 0,
   "content_match": false,
@@ -20,6 +20,7 @@
   "note": "CUDA driver peer-VRAM probe. A validated result requires cuDeviceCanAccessPeer in both directions and an exact cuMemcpyPeer readback. No peer-VRAM path is claimed when CUDA reports access=0.",
   "outcome": "unsupported",
   "pair_kind": "none",
+  "poison_verified": false,
   "same_vulkan_device_group": false,
   "schema": 1,
   "source_can_access_peer": false,
@@ -30,8 +31,9 @@
   "source_name": "NVIDIA GeForce RTX 5060",
   "source_uuid": "721dd50d-1b8b-6287-35e5-7aaf48aabbdf",
   "success": false,
-  "timestamp": "2026-12-06T20:51:17Z",
+  "timestamp": "2026-12-06T21:10:29Z",
   "tool": "vultra_bridge_peer_vram",
   "total_median_ms": 0,
+  "verified_iterations": 0,
   "warmup_iterations": 0
 }

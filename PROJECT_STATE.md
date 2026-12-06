@@ -62,7 +62,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Host bridge review | Accepted as experimental after T-041; M1/M2/M3 and Low fixes verified | `docs/reviews/2026-12-06-agent-10-host-bridge.md` |
 | Shared-host-memory review | Accepted as experimental after T-043; prefix/sentinel/report/docs fixes verified | `docs/reviews/2026-12-06-agent-10-shared-host-memory.md` |
 | D3D12 peer review | Accepted as experimental after T-044; H1-H3/M1-M5 and Low fixes verified | `docs/reviews/2026-12-06-agent-10-d3d12-peer.md` |
-| Peer-VRAM review | Pending independent review | Review record to be added |
+| Peer-VRAM review | Accepted as a negative capability result; M1 positive-path hardening applied | `docs/reviews/2026-12-06-agent-10-peer-vram.md` |
 | Post-review 4K run | 128 compute / 32 render passes recorded; both exact | `docs/benchmarks/2026-12-06-post-review-4k.json` |
 | Requested-but-skipped distributed run | `distributed-skipped`, exit 3 | `docs/benchmarks/2026-12-06-post-review-one-gpu-skipped.json` |
 | Explicit single-GPU run | `single-gpu-only`, exit 0, not claimed as distributed | `docs/benchmarks/2026-12-06-post-review-single-quick.json` |

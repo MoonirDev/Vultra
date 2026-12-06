@@ -232,7 +232,10 @@
   `outcome=unsupported`, `attempted=false`; no peer-VRAM bandwidth/latency or
   content validation is possible.
 - The `cuMemcpyPeer` transfer path is untested on this machine; no peer-VRAM
-  path is claimed.
+  path is claimed. It now uses distinct per-iteration patterns, destination
+  poisoning and per-iteration readback verification for future hardware.
+- Independent review accepted the negative capability result; true peer VRAM
+  requires different hardware.
 - Report: `docs/benchmarks/2026-12-06-peer-vram.json`.
 
 ### Known limitations

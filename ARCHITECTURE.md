@@ -159,7 +159,8 @@ matches CUDA devices to Vulkan UUIDs, queries `cuDeviceCanAccessPeer` in both
 directions, and runs a `cuMemcpyPeer` exact-readback transfer when peer access
 is available. On this machine CUDA reports no peer access and the GPUs are on a
 PHB topology without NVLink, so the probe returns an evidence-rich unsupported
-result. Vendor peer APIs and true peer VRAM remain open (T-045).
+result. T-045 evaluated CUDA peer VRAM and found no peer access on this
+hardware; true peer VRAM requires a different configuration.
 
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and

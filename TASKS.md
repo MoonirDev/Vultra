@@ -37,7 +37,7 @@ Updated: 2026-12-06, after the peer-VRAM capability probe (T-045) and start of t
 | T-043 | Follow-up review of shared-host-memory fixes | `docs/reviews/2026-12-06-agent-10-shared-host-memory.md`; accepted as experimental, no Critical/High/Medium findings; Low residuals documented |
 | T-042 | D3D12 cross-adapter shared-texture feasibility probe | `--bridge-peer-d3d12`; six directions content-exact, poison-verified, per-iteration verified, D3D12 debug errors zero; median 1,544-4,068 MiB/s; system-memory-backed, not peer VRAM; reports in `docs/benchmarks/2026-12-06-d3d12-peer-*.json`; accepted as experimental after T-044 |
 | T-044 | Independent review of D3D12 cross-adapter probe | `docs/reviews/2026-12-06-agent-10-d3d12-peer.md`; accepted as experimental, no Critical/High/Medium findings; Low residuals documented |
-| T-045 | Evaluate true peer-VRAM/vendor P2P transfer | `--bridge-peer-vram`; CUDA reports no peer access in both directions, PHB topology/no NVLink, AMD has no CUDA device; no transfer possible; report in `docs/benchmarks/2026-12-06-peer-vram.json` |
+| T-045 | Evaluate true peer-VRAM/vendor P2P transfer | `--bridge-peer-vram`; CUDA reports no peer access in both directions, PHB topology/no NVLink, AMD has no CUDA device; accepted as a negative capability result; report in `docs/benchmarks/2026-12-06-peer-vram.json`; review in `docs/reviews/2026-12-06-agent-10-peer-vram.md` |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |

@@ -99,8 +99,8 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
   follow-up.
 - [x] D3D12 cross-adapter feasibility probe accepted as experimental after the
   T-044 follow-up.
-- [x] CUDA peer-VRAM capability probe implemented (negative result, T-045);
-  independent review pending.
+- [x] CUDA peer-VRAM capability probe accepted as a negative capability result
+  (T-045); true peer VRAM requires different hardware.
 - [ ] Regression suite and extended stability tests.
 - [ ] Installer/portable build.
 - [ ] User documentation and compatibility report.

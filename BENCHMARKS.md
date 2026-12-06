@@ -277,9 +277,9 @@ The archived report was produced by build
 does not export a Win32 handle, import it on another device, or measure transfer
 bandwidth/latency. The report's `note` field states this explicitly. For
 `OPAQUE_WIN32`, cross-device import is not permitted by Vulkan. T-037 measures
-host staging and T-040 measures shared host memory; true peer VRAM/vendor P2P
-remains open (T-045). Capability bits alone do not prove a working import, even
-on the same physical device.
+host staging and T-040 measures shared host memory; T-045 evaluated CUDA peer
+VRAM and found no peer access on this hardware. Capability bits alone do not
+prove a working import, even on the same physical device.
 
 ## Vultra Bridge transfer probe (T-010)
 
@@ -299,8 +299,9 @@ not be called with an opaque handle type (`VUID-...-handleType-00666`). The prob
 therefore creates two logical devices on the **same physical GPU**, reuses the
 source allocation size/memory type for import
 (`VUID-VkMemoryAllocateInfo-allocationSize-01743`), and never attempts a
-cross-physical-device import. True peer VRAM/vendor P2P remains open (T-045);
-T-037 measures host staging and T-040 measures shared host memory.
+cross-physical-device import. T-045 evaluated CUDA peer VRAM and found no peer
+access on this hardware; T-037 measures host staging and T-040 measures shared
+host memory.
 
 The probe exports a 4 MiB buffer as a Win32 NT handle, imports it on the second
 logical device, reads it back, and compares it with the source pattern. The
@@ -334,7 +335,8 @@ the vendor-independent fallback instead: source GPU -> host -> destination GPU.
 This is a real cross-device transfer with exact content verification, but it is
 **not** a peer-to-peer or external-memory transfer. Shared host memory is
 implemented in T-040 and D3D12 cross-adapter sharing is measured in T-042;
-vendor peer APIs and true peer VRAM remain open (T-045).
+T-045 evaluated CUDA peer VRAM and found no peer access on this hardware; true
+peer VRAM requires a different configuration.
 
 Commands:
 
@@ -602,7 +604,7 @@ True peer VRAM remains unimplemented because the available GPUs do not expose a
 supported peer path.
 
 Archived report: `docs/benchmarks/2026-12-06-peer-vram.json` (build
-`2026-12-06T20:50:49Z 54dfe278982e`).
+`2026-12-06T21:10:21Z 9a72af0fc4a2`).
 
 ## Validation-layer smoke run
 

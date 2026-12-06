@@ -112,7 +112,8 @@
   devices on one physical GPU and reuses the source allocation size/type. All
   three GPUs validate same-device import; cross-device transfer is not a valid
   `OPAQUE_WIN32` path. Host staging (T-037) and shared host memory (T-040) are
-  the measured cross-device baselines; true peer VRAM/vendor P2P remains T-045.
+  the measured cross-device baselines; T-045 evaluated CUDA peer VRAM and found
+  no peer access on this hardware.
 - **K-028** The host-staged cross-device baseline is exact but not
   peer-to-peer. It uses 4 MiB synchronous copies and a host `memcpy`; it does
   not exercise external-memory capabilities or dedicated-only allocations.
