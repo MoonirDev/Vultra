@@ -60,7 +60,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Bridge probe review | T-036 rejected invalid cross-device OPAQUE_WIN32 usage; T-038 conditionally accepted corrected same-device probe | `docs/reviews/2026-12-06-agent-10-bridge-transfer.md` |
 | Host bridge review | Accepted as experimental after T-041; M1/M2/M3 and Low fixes verified | `docs/reviews/2026-12-06-agent-10-host-bridge.md` |
 | Shared-host-memory review | Accepted as experimental after T-043; prefix/sentinel/report/docs fixes verified | `docs/reviews/2026-12-06-agent-10-shared-host-memory.md` |
-| D3D12 peer review | Pending independent review | Review record to be added |
+| D3D12 peer review | Conditional experimental acceptance; H1-H3/M1-M5 fixes applied; T-044 follow-up | `docs/reviews/2026-12-06-agent-10-d3d12-peer.md` |
 | Post-review 4K run | 128 compute / 32 render passes recorded; both exact | `docs/benchmarks/2026-12-06-post-review-4k.json` |
 | Requested-but-skipped distributed run | `distributed-skipped`, exit 3 | `docs/benchmarks/2026-12-06-post-review-one-gpu-skipped.json` |
 | Explicit single-GPU run | `single-gpu-only`, exit 0, not claimed as distributed | `docs/benchmarks/2026-12-06-post-review-single-quick.json` |
@@ -70,7 +70,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Bridge transfer probe | Same-device import validates on all three GPUs; CPU baseline measured; cross-device is not a valid OPAQUE_WIN32 path | `docs/benchmarks/2026-12-06-bridge-transfer-*-same-device.json` |
 | Host-staged cross-device baseline | Four directions content-exact with validation enabled; median 2,400-2,720 MiB/s, one 315 MiB/s RTX 3050 outlier | `docs/benchmarks/2026-12-06-host-bridge-*.json`; `BENCHMARKS.md` |
 | Shared-host-memory baseline | Four directions content-exact; median 4,012-4,164 MiB/s, observed 2,680-6,391 MiB/s; `VK_EXT_external_memory_host` | `docs/benchmarks/2026-12-06-shared-host-memory-*.json`; `BENCHMARKS.md` |
-| D3D12 cross-adapter probe | Six directions content-exact, debug-clean; median 2,646-5,937 MiB/s; system-memory-backed, not peer VRAM | `docs/benchmarks/2026-12-06-d3d12-peer-*.json`; `BENCHMARKS.md` |
+| D3D12 cross-adapter probe | Six directions content-exact, poison-verified, debug-clean; median 2,662-6,322 MiB/s; system-memory-backed, not peer VRAM | `docs/benchmarks/2026-12-06-d3d12-peer-*.json`; `BENCHMARKS.md` |
 
 ## What exists now
 

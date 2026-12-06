@@ -67,8 +67,9 @@ corrected same-device probe received conditional experimental acceptance
 (T-038) after validation-clean runs. The host-staged baseline was accepted as
 experimental after report-discovery/provenance fixes. The shared-host-memory
 baseline was accepted as experimental after the T-043 follow-up. The D3D12
-cross-adapter probe is pending independent review. None is production-approved.
-See `docs/reviews/` for the records.
+cross-adapter probe has conditional experimental acceptance; H1-H3/M1-M5 fixes
+are applied (T-044 follow-up). None is production-approved. See `docs/reviews/`
+for the records.
 
 ## Requirements
 
@@ -123,7 +124,7 @@ shared-host-memory path is also content-exact at about 4,010-4,160 MiB/s median
 because it removes the CPU copy; one RTX 3050 run fell to 2,680 MiB/s and one
 AMD -> 5060 run reached 6,391 MiB/s, showing cache/latency variability. The
 D3D12 cross-adapter probe is content-exact and debug-clean on all six
-directions, with median rates of about 2,646-5,937 MiB/s and one 335 MiB/s
+directions, with median rates of about 2,662-6,322 MiB/s and one 2,391 MiB/s
 RTX 3050 link outlier. D3D12 cross-adapter resources are system-memory-backed,
 not peer VRAM. This is a hardware/link limitation, not a performance win. The
 full breakdown and raw reports are in `BENCHMARKS.md` and `docs/benchmarks/`.
