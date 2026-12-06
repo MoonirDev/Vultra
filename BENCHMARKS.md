@@ -711,7 +711,7 @@ converted back to RGBA and compared to the composed source, and
 `composed_checksum_match=true`. The archived 1280x720 run had validation enabled
 and completed with no validation errors. Report:
 `docs/benchmarks/2026-12-06-present-distributed.json`, build
-`2026-12-06T22:58:35Z 683e4417b37f` (validation enabled).
+`2026-12-06T23:05:34Z bfc6482fa4c0` (validation enabled).
 
 Forced fallback: `--present-distributed --gpus 1 --width 320 --height 180
 --validation` records `distributed_status=distributed-skipped`,

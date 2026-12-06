@@ -1,6 +1,6 @@
 {
   "acquire_result": 0,
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T22:58:35Z 683e4417b37f)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T23:05:34Z bfc6482fa4c0)",
   "composed_checksum": "0xae542574869c8605",
   "composed_checksum_match": true,
   "distributed_message": "distributed frame matches the single-GPU reference pixel-for-pixel across 1 measured iterations",
@@ -34,7 +34,7 @@
   "render_passes": 32,
   "schema": 1,
   "success": true,
-  "timestamp": "2026-12-06T22:58:45Z",
+  "timestamp": "2026-12-06T23:05:44Z",
   "tool": "vultra_present_distributed",
   "upload_checksum": "0xba9f241f6eb0d159",
   "validated": true,
