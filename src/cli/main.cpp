@@ -1,3 +1,4 @@
+#include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/harness.hpp"
 #include "vultra/core/config.hpp"
 #include "vultra/core/logging.hpp"
@@ -26,6 +27,7 @@ void PrintUsage() {
         "\n"
         "Usage:\n"
         "  vultra_bench --list-gpus [--validation]\n"
+        "  vultra_bench --bridge-capabilities [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
         "\n"
         "Options:\n"
@@ -37,6 +39,7 @@ void PrintUsage() {
         "  --render-passes <n>    Render shader passes (default 32)\n"
         "  --layers <n>           Render layers (default 48)\n"
         "  --seed <n>             Deterministic seed (default 0x1337)\n"
+        "  --bridge-capabilities  Query external-memory/semaphore support (read-only)\n"
         "  --gpus <0,1>           Restrict to GPU indices\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Khronos validation layer when installed\n"
@@ -169,6 +172,7 @@ int wmain(int argc, wchar_t** argv) {
     for (int i = 1; i < argc; ++i) args.push_back(vultra::platform::Utf8FromWide(argv[i]));
 
     bool list_gpus = false;
+    bool bridge_capabilities = false;
     bool validation = false;
     bool verbose = false;
     bool quick = false;
@@ -188,6 +192,8 @@ int wmain(int argc, wchar_t** argv) {
             return 0;
         } else if (arg == "--list-gpus") {
             list_gpus = true;
+        } else if (arg == "--bridge-capabilities") {
+            bridge_capabilities = true;
         } else if (arg == "--validation") {
             validation = true;
         } else if (arg == "--verbose") {
@@ -308,6 +314,26 @@ int wmain(int argc, wchar_t** argv) {
     if (gpu_list.empty()) {
         std::cerr << "No Vulkan GPUs found: " << enumerate_error << "\n";
         return 2;
+    }
+
+    if (bridge_capabilities) {
+        const auto support = vultra::bench::QueryBridgeSupport(loader.functions(), gpu_list);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::bench::BridgeSupportToJson(support, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra Bridge capability probe (read-only)\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? (vultra::paths::BenchmarkDir() /
+                                 ("bridge-" + vultra::paths::TimestampForFilename() + ".json"))
+                              : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write bridge capability report: " << path.string() << "\n";
+            return 2;
+        }
+        std::cout << "Bridge capability report: " << path.string() << "\n";
+        return 0;
     }
 
     vultra::bench::BenchmarkHarness harness(loader, *instance);

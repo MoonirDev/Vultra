@@ -5,7 +5,7 @@ Updated: 2026-12-06, after five independent reviews and the residual fix pass.
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-034 | Merge bridge capability probe and implement export/import transfer | Agent 7/1 | T-010 | Capability probe exists on `bridge-capability-probe`; next is a Win32 handle export/import experiment with fallback |
+| T-034 | Implement Bridge export/import transfer experiment | Agent 7/1 | T-010 | Capability probe is read-only; next is a Win32 handle export/import with content verification and fallback |
 
 ## Completed
 | ID | Task | Evidence |
@@ -22,6 +22,7 @@ Updated: 2026-12-06, after five independent reviews and the residual fix pass.
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
 | T-026 | Follow-up independent review of the first fix pass | `docs/reviews/2026-12-06-agent-10-follow-up.md`; one High and seven Medium findings, fixes applied |
 | T-029 | Third independent review | `docs/reviews/2026-12-06-agent-10-third.md`; no Critical/High, one Medium residual, fixes applied |
+| T-030 | Bridge capability probe | `docs/benchmarks/2026-12-06-bridge-capabilities.json`; read-only external-memory/semaphore query, no transfer |
 | T-031 | Address third-review residual findings | Participation/tile accuracy, list-snapshot exit code, PCI ordering, profile case collisions, legacy unknown state, config limits, docs; 15/15 tests |
 | T-032 | Fourth independent review | `docs/reviews/2026-12-06-agent-10-fourth.md`; no Critical/High, T3-5 launcher participation residual, fixes applied |
 | T-033 | Fifth independent review | `docs/reviews/2026-12-06-agent-10-fifth.md`; no Critical/High/Medium, Low residuals fixed, conditional experimental acceptance |
@@ -32,7 +33,7 @@ Updated: 2026-12-06, after five independent reviews and the residual fix pass.
 ## Backlog (prioritized)
 | ID | Task | Owner | Notes |
 |----|------|-------|-------|
-| T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Probe + CPU-staged baseline |
+| T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Capability probe complete; export/import transfer + CPU-staged baseline still pending |
 | T-011 | Present distributed frames to a Vulkan window | Agent 5 | Compose + swapchain |
 | T-012 | SPIR-V optimization pipeline and pipeline cache | Agent 4 | SPIRV-Tools from SDK |
 | T-013 | VGIR schema + render graph MVP | Agent 5/4 | Conservative dependency tracking |

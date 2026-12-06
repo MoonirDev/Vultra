@@ -148,3 +148,15 @@ previous `__DATE__` / `__TIME__` string changed only when `version.cpp` was
 compiled, so a relinked binary could carry a stale identity. Consequence:
 `scripts/build.ps1` reconfigures on every build; direct Ninja builds without a
 configure step can still carry the previous ID, which is documented.
+
+## ADR-018 — Bridge capability queries do not imply peer-to-peer support
+Status: accepted
+`vultra_bench --bridge-capabilities` is a read-only query of
+`vkGetPhysicalDeviceExternalBufferProperties` and
+`vkGetPhysicalDeviceExternalSemaphoreProperties`. It records export/import
+feature bits and compatible handle types, but it does not export a Win32 handle,
+import it on another device, or measure transfer bandwidth/latency. Rationale:
+the research shows external memory is UUID/driver-gated and capability bits do
+not prove cross-device interoperability. Consequence: a capability report must
+never be presented as a successful Bridge transfer; T-010 still requires an
+export/import experiment and measured copy.

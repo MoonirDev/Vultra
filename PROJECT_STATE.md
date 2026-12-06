@@ -49,6 +49,7 @@ adjustment in `BENCHMARKS.md`.
 | Requested-but-skipped distributed run | `distributed-skipped`, exit 3 | `docs/benchmarks/2026-12-06-post-review-one-gpu-skipped.json` |
 | Explicit single-GPU run | `single-gpu-only`, exit 0, not claimed as distributed | `docs/benchmarks/2026-12-06-post-review-single-quick.json` |
 | Degenerate one-row workload | `distributed-skipped`, exit 3; only reference GPU participated | `docs/benchmarks/2026-12-06-post-review-h1-small.json`, `docs/evidence/launcher-h1-participation-2026-12-06.png` |
+| Bridge capability probe | Both GPUs expose exportable/importable OPAQUE_WIN32 buffers and semaphores; no transfer attempted | `docs/benchmarks/2026-12-06-bridge-capabilities.json` |
 
 ## What exists now
 
@@ -68,7 +69,7 @@ adjustment in `BENCHMARKS.md`.
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
 | Unit tests | Working | 15 cases; CTest integration; still thin around CLI/launcher parsing |
 | Translation layers | Research only | No `src/translate`, no DLL replacement, no game tested |
-| Vultra Bridge | Not implemented | External-memory transfer is future work |
+| Vultra Bridge | Capability probe only | `--bridge-capabilities` queries Win32 external-memory/semaphore support; no handle export/import or transfer yet |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
 
 ## Development environment
@@ -105,7 +106,10 @@ adjustment in `BENCHMARKS.md`.
   The launcher quick run recorded 0.46x/0.88x, again showing small-workload
   variance. The owner reports an external link/hardware fix is pending.
 - The transfer path is CPU-staged (ADR-004), not the planned Vultra Bridge
-  external-memory path. No peer-to-peer transfer has been tested.
+  external-memory path. The capability probe shows both GPUs expose
+  exportable/importable `OPAQUE_WIN32` buffers and semaphores, but no handle has
+  been exported/imported across devices and no peer-to-peer transfer has been
+  tested.
 - No distributed frame has been presented to a window or swapchain.
 - No game has been run through Vultra. The launcher adds profiles and launches
   executables unmodified; there is no injection, hooking or translation.

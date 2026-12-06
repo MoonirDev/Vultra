@@ -124,6 +124,16 @@
 - Fifth review: no Critical/High/Medium findings; conditional experimental
   acceptance.
 
+### Vultra Bridge capability probe
+- Added `vultra_bench --bridge-capabilities`, a read-only query of
+  `VK_KHR_external_memory_win32` / `VK_KHR_external_semaphore_win32` support for
+  buffers and semaphores, with JSON output.
+- Archived the first capability report. Both GPUs expose exportable/importable
+  `OPAQUE_WIN32` buffers and semaphores; D3D12 heap/resource buffers are
+  importable only; D3D11 texture buffers report no export/import feature.
+- The probe does **not** export/import a handle or measure GPU-to-GPU transfer.
+  That remains T-010 and requires an independent review.
+
 ### Measured result (RTX 5060 + RTX 3050, 4K, 5 iterations)
 - Compute and render distributed outputs validate exactly (0 mismatches).
 - Distributed GPU phase is ~1.43x/1.40x faster than single-GPU (2.31 vs 3.30 ms;

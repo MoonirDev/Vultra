@@ -117,6 +117,12 @@ when it actually executed and, for a requested distributed run, when the
 distributed path validated. Schema-1 reports are treated as legacy and shown as
 `unverified`, never as a suite-level validation success.
 
+### Vultra Bridge capability probe
+`vultra_bench --bridge-capabilities` performs a read-only physical-device query
+for Win32 external buffer/semaphore support. It records feature bits and
+compatible handle types but does not export/import handles or measure a
+transfer. The probe is a prerequisite for T-010, not a substitute for it.
+
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and
 pipe capture. When job creation/configuration succeeds, the child is created

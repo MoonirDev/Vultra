@@ -70,11 +70,12 @@ launcher auto-loads the newest `benchmark-*.json`. Logs are in
 
 ## Priorities for next session
 
-1. Continue with the next milestone (Vultra Bridge export/import transfer probe)
-   now that the benchmark/launcher milestone is independently reviewed as
-   experimental. Keep T-028/T-024 automated coverage on the backlog.
-2. Implement the Vultra Bridge external-memory transfer probe and benchmark
-   (T-010), then compare against the CPU-staged baseline.
+1. Land the read-only Bridge capability probe; both GPUs expose
+   exportable/importable `OPAQUE_WIN32` buffers and semaphores. Next, export a
+   Win32 handle on one device, import it on the other, verify contents, and
+   measure bandwidth/latency against the CPU-staged baseline (T-010/T-034).
+   Capability bits alone are not a transfer result.
+2. Keep T-028/T-024 automated coverage on the backlog.
 3. Add transfer cost to scheduler weights (T-016) so a slow link receives less
    work instead of only being reported.
 4. Present a distributed frame to a window/swapchain (T-011).

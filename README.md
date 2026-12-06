@@ -30,8 +30,11 @@ implemented**. No game has been run through Vultra.
   requested distributed run that did not execute; schema-2 reports record
   workload identity, build ID, per-GPU usability/participation and distributed
   validation so archived results are reproducible.
+- Read-only Vultra Bridge capability probe: `--bridge-capabilities` reports
+  Win32 external-memory/semaphore support per GPU. It does not yet export,
+  import or benchmark a cross-GPU transfer.
 - 15 unit tests covering JSON, checksums, scheduling, config/profiles, platform
-  helpers, report shape and PCI-order determinism.
+  helpers, report shape, PCI-order determinism and bridge JSON shape.
 
 Agent 10 completed five independent review passes. The latest returned
 conditional experimental acceptance with no Critical/High/Medium findings; the
@@ -63,6 +66,7 @@ Outputs go to `build\bin\`:
 ```powershell
 .\build\bin\vultra_tests.exe
 .\build\bin\vultra_bench.exe --list-gpus
+.\build\bin\vultra_bench.exe --bridge-capabilities
 .\build\bin\vultra_bench.exe --benchmark all --quick
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
 .\build\bin\Vultra.exe

@@ -222,6 +222,30 @@ array. Both devices enumerate with a graphics family exposing 16 queues and
 semaphores, memory budget and Win32 external-memory/semaphore support. They are
 in separate device groups. `participated` is false in this list-only snapshot.
 
+## Vultra Bridge capability probe (read-only)
+
+Command: `vultra_bench.exe --bridge-capabilities --json docs/benchmarks/2026-12-06-bridge-capabilities.json`
+
+Archived report: `docs/benchmarks/2026-12-06-bridge-capabilities.json`
+
+Both GPUs report `VK_KHR_external_memory_win32` and
+`VK_KHR_external_semaphore_win32`. The capability query for a transfer
+source/destination buffer reports:
+
+| Handle type | GPU 0 | GPU 1 |
+|---|---|---|
+| `OPAQUE_WIN32` buffer | exportable + importable | exportable + importable |
+| `D3D12_HEAP` buffer | importable | importable |
+| `D3D12_RESOURCE` buffer | importable | importable |
+| `D3D11_TEXTURE` buffer | compatible, no export/import feature | compatible, no export/import feature |
+| `OPAQUE_WIN32` semaphore | exportable + importable | exportable + importable |
+
+**This is a capability probe only.** It does not export a Win32 handle, import
+it on the other device, or measure transfer bandwidth/latency. The report's
+`note` field states this explicitly. Cross-device handle compatibility still
+needs an actual export/import experiment; the capability bits alone do not
+prove that a handle from GPU 0 can be imported by GPU 1.
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`

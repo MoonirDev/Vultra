@@ -1,6 +1,7 @@
 // Vultra unit tests. A deliberately small custom harness keeps the build
 // dependency-free; failures abort the current case and are reported by name.
 #include "benchmark/common.hpp"
+#include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/report.hpp"
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/config.hpp"
@@ -448,6 +449,32 @@ VULTRA_TEST(gpu_sort_prefers_stable_pci_order) {
     vultra::bench::SortGpusForBenchmark(gpus);
     CHECK_EQ(gpus[0].index, 1u);
     CHECK_EQ(gpus[1].index, 0u);
+}
+
+VULTRA_TEST(bridge_support_json_shape) {
+    vultra::bench::BridgeGpuSupport gpu;
+    gpu.index = 1;
+    gpu.name = "Test GPU";
+    gpu.buffer_opaque_win32.queried = true;
+    gpu.buffer_opaque_win32.features =
+        VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT | VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT;
+    gpu.buffer_opaque_win32.compatible_handle_types = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+    gpu.buffer_opaque_win32.export_from_imported_handle_types =
+        VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+    gpu.semaphore_opaque_win32.queried = true;
+    gpu.semaphore_opaque_win32.features = VK_EXTERNAL_SEMAPHORE_FEATURE_EXPORTABLE_BIT;
+
+    const auto report = vultra::bench::BridgeSupportToJson({gpu}, "test build", "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK_EQ(report.Find("gpus")->AsArray().size(), static_cast<size_t>(1));
+    const auto& gpu_json = report.Find("gpus")->AsArray().front();
+    CHECK_EQ(gpu_json.Find("index")->AsUInt32(), 1u);
+    CHECK(gpu_json.Find("buffer_opaque_win32")->Find("queried")->AsBool());
+    CHECK_EQ(gpu_json.Find("buffer_opaque_win32")->Find("features")->AsArray().size(),
+             static_cast<size_t>(2));
+    CHECK_EQ(gpu_json.Find("buffer_opaque_win32")->Find("compatible_handle_types")->AsArray().size(),
+             static_cast<size_t>(1));
+    CHECK(gpu_json.Find("semaphore_opaque_win32")->Find("queried")->AsBool());
 }
 
 VULTRA_TEST(report_helpers) {

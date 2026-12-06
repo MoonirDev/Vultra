@@ -1,0 +1,143 @@
+{
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T14:46:07Z 19ac1e4de6d2-dirty)",
+  "gpus": [
+    {
+      "buffer_d3d11_texture": {
+        "compatible_handle_types": [
+          "d3d11-texture"
+        ],
+        "export_from_imported_handle_types": [],
+        "features": [],
+        "queried": true
+      },
+      "buffer_d3d12_heap": {
+        "compatible_handle_types": [
+          "d3d12-heap"
+        ],
+        "export_from_imported_handle_types": [
+          "d3d12-heap"
+        ],
+        "features": [
+          "importable"
+        ],
+        "queried": true
+      },
+      "buffer_d3d12_resource": {
+        "compatible_handle_types": [
+          "d3d12-resource"
+        ],
+        "export_from_imported_handle_types": [
+          "d3d12-resource"
+        ],
+        "features": [
+          "importable"
+        ],
+        "queried": true
+      },
+      "buffer_opaque_win32": {
+        "compatible_handle_types": [
+          "opaque-win32"
+        ],
+        "export_from_imported_handle_types": [
+          "opaque-win32"
+        ],
+        "features": [
+          "exportable",
+          "importable"
+        ],
+        "queried": true
+      },
+      "device_group": "group 0 of 2",
+      "driver": "621.47.0.0",
+      "index": 0,
+      "name": "NVIDIA GeForce RTX 5060",
+      "semaphore_opaque_win32": {
+        "compatible_handle_types": [
+          "opaque-win32"
+        ],
+        "export_from_imported_handle_types": [
+          "opaque-win32"
+        ],
+        "features": [
+          "exportable",
+          "importable"
+        ],
+        "queried": true
+      },
+      "supports_external_memory_win32": true,
+      "supports_external_semaphore_win32": true,
+      "uuid": "721dd50d-1b8b-6287-35e5-7aaf48aabbdf"
+    },
+    {
+      "buffer_d3d11_texture": {
+        "compatible_handle_types": [
+          "d3d11-texture"
+        ],
+        "export_from_imported_handle_types": [],
+        "features": [],
+        "queried": true
+      },
+      "buffer_d3d12_heap": {
+        "compatible_handle_types": [
+          "d3d12-heap"
+        ],
+        "export_from_imported_handle_types": [
+          "d3d12-heap"
+        ],
+        "features": [
+          "importable"
+        ],
+        "queried": true
+      },
+      "buffer_d3d12_resource": {
+        "compatible_handle_types": [
+          "d3d12-resource"
+        ],
+        "export_from_imported_handle_types": [
+          "d3d12-resource"
+        ],
+        "features": [
+          "importable"
+        ],
+        "queried": true
+      },
+      "buffer_opaque_win32": {
+        "compatible_handle_types": [
+          "opaque-win32"
+        ],
+        "export_from_imported_handle_types": [
+          "opaque-win32"
+        ],
+        "features": [
+          "exportable",
+          "importable"
+        ],
+        "queried": true
+      },
+      "device_group": "group 1 of 2",
+      "driver": "621.47.0.0",
+      "index": 1,
+      "name": "NVIDIA GeForce RTX 3050",
+      "semaphore_opaque_win32": {
+        "compatible_handle_types": [
+          "opaque-win32"
+        ],
+        "export_from_imported_handle_types": [
+          "opaque-win32"
+        ],
+        "features": [
+          "exportable",
+          "importable"
+        ],
+        "queried": true
+      },
+      "supports_external_memory_win32": true,
+      "supports_external_semaphore_win32": true,
+      "uuid": "7de6a251-6fb0-9607-7779-d017b3e21dd9"
+    }
+  ],
+  "note": "Read-only capability query. No Win32 handle was exported or imported and no GPU-to-GPU transfer was attempted.",
+  "schema": 1,
+  "timestamp": "2026-12-06T14:46:25Z",
+  "tool": "vultra_bridge_probe"
+}
