@@ -545,8 +545,8 @@ slower for the RTX 3050 directions. Both are system-memory-backed; neither is
 peer VRAM. The 4 MiB working set is cache- and latency-influenced, so these are
 effective probe rates, not steady-state link bandwidth.
 
-All 24 reports are content-exact, poison-verified, per-iteration verified,
-debug-clean and validation-enabled. They were produced by build
+All 24 reports are content-exact, poison-verified, per-iteration verified and
+debug-clean (zero errors) with the D3D12 debug layer enabled. They were produced by build
 `2026-12-06T20:14:58Z 5f6c84b7019d`. The probe is CLI-only for now; launcher
 integration is future work.
 
