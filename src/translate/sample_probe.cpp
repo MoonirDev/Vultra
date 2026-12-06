@@ -93,6 +93,7 @@ HWND CreateSampleWindow(std::wstring* class_name, std::string* error) {
                                   nullptr);
     if (window == nullptr) {
         if (error) *error = "CreateWindowExW failed";
+        UnregisterClassW(class_name->c_str(), window_class.hInstance);
         return nullptr;
     }
     ShowWindow(window, SW_SHOWNA);
