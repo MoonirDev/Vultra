@@ -650,7 +650,8 @@ Both paths used a hardware device at feature level 11_1. The probe shows a
 small window, clears the backbuffer to a fixed color, copies it to a staging
 texture, verifies the pixels within one UNORM step, and presents once. It is
 pass-through only; no shader or scene is rendered. Report:
-`docs/benchmarks/2026-12-06-translation-present.json`.
+`docs/benchmarks/2026-12-06-translation-present.json`, build
+`2026-12-06T21:26:28Z 949a7c58660a`.
 
 ## Validation-layer smoke run
 
