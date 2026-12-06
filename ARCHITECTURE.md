@@ -153,7 +153,7 @@ cross-adapter shared resources. It creates a row-major `Texture2D` with
 opens it on the destination adapter, and copies source buffer -> shared texture
 -> destination buffer. Cross-adapter resources are documented as
 system-memory-backed, not peer VRAM. The probe is not a Vulkan transfer path;
-vendor peer APIs and true peer-VRAM transfers remain unimplemented (T-042).
+vendor peer APIs and true peer-VRAM transfers remain open (T-045).
 
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and

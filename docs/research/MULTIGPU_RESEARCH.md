@@ -365,7 +365,7 @@ DXVK translates D3D8/9/10/11 to Vulkan; VKD3D-Proton translates D3D12 to Vulkan;
 - Vendor extension exposure (NVIDIA/AMD/Intel) is empirical. The gpuinfo percentages are community submissions, not a guarantee for a specific driver/OS build. Query at runtime. [41][42]
 - P2P DMA on Windows Vulkan is not established by the sources reviewed. CUDA documents peer access on Windows, but Vulkan's portable mechanism is device-group peer memory; do not generalize CUDA behavior to Vulkan.
 - Resizable BAR's effect is title-dependent; NVIDIA's article reports both gains and regressions. [38]
-- D3D12 cross-adapter performance and driver support were not measured; the docs describe semantics, not speed. [32]
+- D3D12 cross-adapter sharing was measured in T-042 on this machine: a copy-only row-major Texture2D worked on all six directions, with median effective rates of 2,646-5,937 MiB/s. Microsoft documents cross-adapter resources as system-memory-backed, so this is not peer VRAM; SRV/UAV/RTV support and true peer-VRAM/vendor P2P remain untested. [32]
 - Native-Windows behavior of DXVK/VKD3D-Proton and anti-cheat interactions were not tested; upstream docs target Linux/Wine/Proton. [43][45]
 - Power/thermal measurement requires vendor SDKs (NVML/ADL/IGCL) and was not implemented.
 - The Molnar et al. publisher page returned HTTP 403 during verification; bibliographic data was confirmed via the search index, and no quantitative claim depends on it. [49]

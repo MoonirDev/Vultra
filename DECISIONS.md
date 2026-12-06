@@ -174,7 +174,7 @@ source allocation size and memory type
 (`VUID-VkMemoryAllocateInfo-allocationSize-01743`), and never attempts a
 cross-physical-device import. Same-device import validated on all three GPUs;
 T-037 measures host staging and T-040 measures shared host memory. True
-peer-to-peer transfer remains T-042; another `OPAQUE_WIN32` attempt is not a
+true peer-VRAM/vendor P2P remains T-045; another `OPAQUE_WIN32` attempt is not a
 valid path.
 
 ## ADR-020 - Host-staged transfer is the cross-device baseline
@@ -189,7 +189,7 @@ Consequence: the probe measures a real cross-device transfer and verifies exact
 content, but it is a fallback baseline, not a peer-to-peer path.
 Reports must say so. The measured total includes synchronous submit/wait latency
 and a host memcpy; it is not a claim about direct Bridge throughput. Shared
-host memory is ADR-021; true peer-to-peer transfer remains T-042.
+host memory is ADR-021; true peer VRAM/vendor P2P remains T-045.
 
 ## ADR-021 - Shared host memory is a direct shared-host path
 Status: accepted (experimental, T-043)
@@ -207,7 +207,8 @@ this is a direct shared-memory path, but not peer-to-peer; both GPUs still
 traverse PCIe to host memory. The probe requires a host-visible coherent
 imported memory type and imports the same allocation into two different
 physical devices (the spec does not guarantee multiple imports into one
-physical device). D3D12 cross-adapter heaps and vendor peer APIs remain T-042.
+physical device). D3D12 cross-adapter sharing is ADR-022/T-042; vendor peer APIs
+and true peer VRAM remain T-045.
 
 ## ADR-022 - D3D12 cross-adapter sharing is a feasibility probe
 Status: experimental (T-042)
@@ -220,7 +221,7 @@ this is the vendor-supported cross-adapter mechanism available on this machine;
 the Vulkan external-memory path cannot do cross-physical-device `OPAQUE_WIN32`.
 Consequence: Microsoft documents cross-adapter resources as system-memory-backed,
 so this is not peer VRAM. It is a D3D12-only probe, not a Vulkan transfer path.
-The `CrossAdapterRowMajorTextureSupported` feature bit is false on these consumer
-drivers even though resource creation and copies succeed, so the probe records
-the feature bit and the effective result separately. True peer-VRAM/vendor P2P
-remains unimplemented.
+`CrossAdapterRowMajorTextureSupported=false` means copy-only support; `true`
+adds SRV/UAV/RTV support. The probe uses copies only, records the per-adapter
+bits and the effective result separately, and does not test shader/render views.
+True peer-VRAM/vendor P2P remains T-045.

@@ -112,7 +112,7 @@
   devices on one physical GPU and reuses the source allocation size/type. All
   three GPUs validate same-device import; cross-device transfer is not a valid
   `OPAQUE_WIN32` path. Host staging (T-037) and shared host memory (T-040) are
-  the measured cross-device baselines; true P2P remains T-042.
+  the measured cross-device baselines; true peer VRAM/vendor P2P remains T-045.
 - **K-028** The host-staged cross-device baseline is exact but not
   peer-to-peer. It uses 4 MiB synchronous copies and a host `memcpy`; it does
   not exercise external-memory capabilities or dedicated-only allocations.
@@ -132,12 +132,15 @@
   is unit-tested. The rates are not stable link bandwidth.
 - **K-030** The D3D12 cross-adapter probe is exact and debug-clean but is not
   peer VRAM. Microsoft documents cross-adapter resources as system-memory-backed.
-  The `CrossAdapterRowMajorTextureSupported` feature bit is false on all three
-  adapters even though resource creation and copies succeed, so the feature bit
-  is advisory here. The probe is D3D12-only and does not provide Vulkan
+  `CrossAdapterRowMajorTextureSupported=false` means copy-only support; `true`
+  adds SRV/UAV/RTV support. The bit is false on all three adapters, and the
+  probe uses copies only. It is D3D12-only and does not provide Vulkan
   interoperability; it uses a fixed 4 MiB row-major texture and a 1024x1024
   RGBA8 copy path. One RTX 3050 run showed the known 335 MiB/s link outlier.
-  Launcher integration and a Vulkan interop path are not implemented.
+  The probe uses CPU-serialized fences, not `D3D12_FENCE_FLAG_SHARED_CROSS_ADAPTER`.
+  Debug messages are collected on the success path; failure paths may report
+  zero debug messages. CLI exit 3 and forced copy/poison failures are not
+  automated. Launcher integration and a Vulkan interop path are not implemented.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

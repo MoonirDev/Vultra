@@ -39,7 +39,8 @@ is an alternative direct shared-host path. No game has been run through Vultra.
 - Bridge transfer probe: `--bridge-transfer --bridge-same-device` exports and
   re-imports a Win32 handle on two logical devices from one physical GPU and
   compares it with CPU staging. Same-device import validates on all three GPUs.
-  `OPAQUE_WIN32` is not a valid cross-device path; true peer-to-peer is T-042.
+  `OPAQUE_WIN32` is not a valid cross-device path; true peer VRAM/vendor P2P
+  remains open (T-045).
 - Host-staged cross-device benchmark: `--bridge-host` reads a source GPU buffer
   back to host memory, copies it, uploads it to a destination GPU and verifies
   the bytes. It measures the validated fallback path; it is not peer-to-peer.

@@ -101,6 +101,14 @@ bool FindAdapter(IDXGIFactory1* factory, const gpu::GpuInfo& gpu, ComPtr<IDXGIAd
     return false;
 }
 
+bool GetAdapterLuid(IDXGIAdapter1* adapter, uint64_t* luid) {
+    if (!adapter || !luid) return false;
+    DXGI_ADAPTER_DESC1 desc{};
+    if (FAILED(adapter->GetDesc1(&desc))) return false;
+    std::memcpy(luid, &desc.AdapterLuid, sizeof(*luid));
+    return true;
+}
+
 bool CreateDevice(IDXGIAdapter1* adapter, ComPtr<ID3D12Device>& device, std::string* error) {
     const HRESULT hr = D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device));
     if (FAILED(hr)) {
@@ -156,14 +164,9 @@ bool CreateSharedTexture(ID3D12Device* device, ComPtr<ID3D12Resource>& texture, 
     desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER;
 
     const auto props = HeapProperties(D3D12_HEAP_TYPE_DEFAULT);
-    D3D12_HEAP_FLAGS flags = D3D12_HEAP_FLAG_SHARED | D3D12_HEAP_FLAG_SHARED_CROSS_ADAPTER;
-    HRESULT hr = device->CreateCommittedResource(&props, flags, &desc, D3D12_RESOURCE_STATE_COMMON, nullptr,
-                                                 IID_PPV_ARGS(&texture));
-    if (FAILED(hr)) {
-        flags |= D3D12_HEAP_FLAG_ALLOW_ALL_BUFFERS_AND_TEXTURES;
-        hr = device->CreateCommittedResource(&props, flags, &desc, D3D12_RESOURCE_STATE_COMMON, nullptr,
-                                             IID_PPV_ARGS(&texture));
-    }
+    const D3D12_HEAP_FLAGS flags = D3D12_HEAP_FLAG_SHARED | D3D12_HEAP_FLAG_SHARED_CROSS_ADAPTER;
+    const HRESULT hr = device->CreateCommittedResource(&props, flags, &desc, D3D12_RESOURCE_STATE_COMMON,
+                                                       nullptr, IID_PPV_ARGS(&texture));
     if (FAILED(hr)) {
         if (error) *error = "CreateCommittedResource (cross-adapter texture) failed (" + HrString(hr) + ")";
         return false;
@@ -337,7 +340,6 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
     D3d12PeerResult result;
     result.bytes = kTransferBytes;
     result.iterations = iterations == 0 ? 1 : iterations;
-    result.debug_layer = enable_debug_layer;
 
     std::vector<gpu::GpuInfo> selected;
     if (gpu_indices.empty()) {
@@ -384,10 +386,13 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
 
     if (enable_debug_layer) {
         ComPtr<ID3D12Debug> debug;
-        if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&debug))) && debug) {
-            debug->EnableDebugLayer();
-            result.debug_layer = true;
+        if (FAILED(D3D12GetDebugInterface(IID_PPV_ARGS(&debug))) || !debug) {
+            result.outcome = "setup-failed";
+            result.error = "D3D12 debug layer was requested but is unavailable";
+            return result;
         }
+        debug->EnableDebugLayer();
+        result.debug_layer = true;
     }
 
     ComPtr<IDXGIFactory1> factory;
@@ -405,6 +410,24 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
         !FindAdapter(factory.Get(), selected[1], destination_adapter, &error)) {
         result.outcome = "unsupported";
         result.error = error;
+        finish();
+        return result;
+    }
+
+    uint64_t source_dxgi_luid = 0;
+    uint64_t destination_dxgi_luid = 0;
+    if (!GetAdapterLuid(source_adapter.Get(), &source_dxgi_luid) ||
+        !GetAdapterLuid(destination_adapter.Get(), &destination_dxgi_luid)) {
+        result.outcome = "unsupported";
+        result.error = "could not read DXGI adapter LUIDs";
+        finish();
+        return result;
+    }
+    result.source_dxgi_luid = LuidString(source_dxgi_luid);
+    result.destination_dxgi_luid = LuidString(destination_dxgi_luid);
+    if (source_adapter.Get() == destination_adapter.Get() || source_dxgi_luid == destination_dxgi_luid) {
+        result.outcome = "unsupported";
+        result.error = "both GPU indices resolved to the same DXGI adapter";
         finish();
         return result;
     }
@@ -430,11 +453,14 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
         finish();
         return result;
     }
-    result.feature_cross_adapter = source_options.CrossAdapterRowMajorTextureSupported &&
-                                   destination_options.CrossAdapterRowMajorTextureSupported;
+    result.source_feature_cross_adapter = source_options.CrossAdapterRowMajorTextureSupported;
+    result.destination_feature_cross_adapter = destination_options.CrossAdapterRowMajorTextureSupported;
+    result.feature_cross_adapter =
+        result.source_feature_cross_adapter && result.destination_feature_cross_adapter;
 
-    // The feature bit is advisory on some consumer drivers; attempt the actual
-    // cross-adapter resource creation before declaring the pair unsupported.
+    // FALSE means the device supports copy-only cross-adapter row-major
+    // textures; TRUE adds SRV/UAV/RTV support. This probe only copies, so a
+    // FALSE bit is compatible with a successful copy path.
     ComPtr<ID3D12Resource> shared_texture;
     if (!CreateSharedTexture(source_device.Get(), shared_texture, &error)) {
         result.outcome = "unsupported";
@@ -442,9 +468,6 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
         finish();
         return result;
     }
-    result.cross_adapter_supported = true;
-    result.attempted = true;
-
     HANDLE shared_handle = nullptr;
     const HRESULT handle_result =
         source_device->CreateSharedHandle(shared_texture.Get(), nullptr, GENERIC_ALL, nullptr, &shared_handle);
@@ -465,11 +488,13 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
         finish();
         return result;
     }
+    result.attempted = true;
 
     ComPtr<ID3D12Resource> source_buffer;
     ComPtr<ID3D12Resource> destination_buffer;
     ComPtr<ID3D12Resource> source_upload;
     ComPtr<ID3D12Resource> destination_upload;
+    ComPtr<ID3D12Resource> source_readback;
     ComPtr<ID3D12Resource> readback;
     QueueContext source_queue;
     QueueContext destination_queue;
@@ -491,6 +516,7 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
         destination_buffer.Reset();
         source_upload.Reset();
         destination_upload.Reset();
+        source_readback.Reset();
         readback.Reset();
         destination_texture.Reset();
         shared_texture.Reset();
@@ -504,6 +530,8 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
                       D3D12_RESOURCE_STATE_GENERIC_READ, source_upload, &error) ||
         !CreateBuffer(destination_device.Get(), kTransferBytes, D3D12_HEAP_TYPE_UPLOAD,
                       D3D12_RESOURCE_STATE_GENERIC_READ, destination_upload, &error) ||
+        !CreateBuffer(source_device.Get(), kTransferBytes, D3D12_HEAP_TYPE_READBACK,
+                      D3D12_RESOURCE_STATE_COPY_DEST, source_readback, &error) ||
         !CreateBuffer(destination_device.Get(), kTransferBytes, D3D12_HEAP_TYPE_READBACK,
                       D3D12_RESOURCE_STATE_COPY_DEST, readback, &error)) {
         result.outcome = "setup-failed";
@@ -551,13 +579,30 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
         CopyTextureToBuffer(destination_queue.list.Get(), destination_texture.Get(), destination_buffer.Get());
         return ExecuteAndWait(destination_queue, &error);
     };
+    auto verify_shared_texture = [&](const std::vector<uint8_t>& expected, bool* match) -> bool {
+        CopyTextureToBuffer(source_queue.list.Get(), shared_texture.Get(), source_readback.Get());
+        if (!ExecuteAndWait(source_queue, &error)) return false;
+        return MapAndCompare(source_readback.Get(), expected, match, &error);
+    };
+    auto verify_destination_buffer = [&](const std::vector<uint8_t>& expected, bool* match) -> bool {
+        Transition(destination_queue.list.Get(), destination_buffer.Get(), D3D12_RESOURCE_STATE_COPY_DEST,
+                   D3D12_RESOURCE_STATE_COPY_SOURCE);
+        destination_queue.list->CopyBufferRegion(readback.Get(), 0, destination_buffer.Get(), 0, kTransferBytes);
+        Transition(destination_queue.list.Get(), destination_buffer.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE,
+                   D3D12_RESOURCE_STATE_COPY_DEST);
+        if (!ExecuteAndWait(destination_queue, &error)) return false;
+        return MapAndCompare(readback.Get(), expected, match, &error);
+    };
 
     if (!source_write() || !destination_read()) {
         result.outcome = "failed";
+        result.error = error;
         cleanup();
         finish();
         return result;
     }
+    result.cross_adapter_supported = true;
+    result.warmup_iterations = 1;
 
     // Poison both ends after warm-up so a no-op measured copy cannot pass on
     // warm-up data.
@@ -565,6 +610,7 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
     if (!MapAndFill(source_upload.Get(), poison, &error) ||
         !MapAndFill(destination_upload.Get(), poison, &error)) {
         result.outcome = "failed";
+        result.error = error;
         cleanup();
         finish();
         return result;
@@ -573,6 +619,7 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
     CopyBufferToTexture(source_queue.list.Get(), source_upload.Get(), shared_texture.Get());
     if (!ExecuteAndWait(source_queue, &error)) {
         result.outcome = "failed";
+        result.error = error;
         cleanup();
         finish();
         return result;
@@ -582,12 +629,29 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
                                              kTransferBytes);
     if (!ExecuteAndWait(destination_queue, &error)) {
         result.outcome = "failed";
+        result.error = error;
         cleanup();
         finish();
         return result;
     }
 
-    result.warmup_iterations = 1;
+    bool poison_match = false;
+    if (!verify_shared_texture(poison, &poison_match) || !poison_match) {
+        result.outcome = "failed";
+        result.error = "shared texture poison verification failed";
+        cleanup();
+        finish();
+        return result;
+    }
+    if (!verify_destination_buffer(poison, &poison_match) || !poison_match) {
+        result.outcome = "failed";
+        result.error = "destination buffer poison verification failed";
+        cleanup();
+        finish();
+        return result;
+    }
+    result.poison_verified = true;
+
     std::vector<double> write_times;
     std::vector<double> read_times;
     std::vector<double> total_times;
@@ -599,6 +663,7 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
         const double start = NowMs();
         if (!source_write()) {
             result.outcome = "failed";
+            result.error = error;
             cleanup();
             finish();
             return result;
@@ -606,6 +671,7 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
         const double write_end = NowMs();
         if (!destination_read()) {
             result.outcome = "failed";
+            result.error = error;
             cleanup();
             finish();
             return result;
@@ -614,27 +680,27 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
         write_times.push_back(write_end - start);
         read_times.push_back(end - write_end);
         total_times.push_back(end - start);
-    }
-    result.completed_iterations = static_cast<uint32_t>(total_times.size());
+        result.completed_iterations = i + 1;
 
-    Transition(destination_queue.list.Get(), destination_buffer.Get(), D3D12_RESOURCE_STATE_COPY_DEST,
-               D3D12_RESOURCE_STATE_COPY_SOURCE);
-    destination_queue.list->CopyBufferRegion(readback.Get(), 0, destination_buffer.Get(), 0, kTransferBytes);
-    if (!ExecuteAndWait(destination_queue, &error)) {
-        result.outcome = "failed";
-        result.error = error;
-        cleanup();
-        finish();
-        return result;
+        bool shared_match = false;
+        bool destination_match = false;
+        if (!verify_shared_texture(pattern, &shared_match) || !shared_match) {
+            result.outcome = "failed";
+            result.error = "shared texture content mismatch at iteration " + std::to_string(i + 1);
+            cleanup();
+            finish();
+            return result;
+        }
+        if (!verify_destination_buffer(pattern, &destination_match) || !destination_match) {
+            result.outcome = "failed";
+            result.error = "destination content mismatch at iteration " + std::to_string(i + 1);
+            cleanup();
+            finish();
+            return result;
+        }
+        result.verified_iterations = i + 1;
     }
-
-    if (!MapAndCompare(readback.Get(), pattern, &result.content_match, &error)) {
-        result.outcome = "failed";
-        result.error = error;
-        cleanup();
-        finish();
-        return result;
-    }
+    result.content_match = result.verified_iterations == result.iterations;
 
     if (!write_times.empty()) {
         result.write_median_ms = Median(write_times);
@@ -677,14 +743,20 @@ json::Value D3d12PeerToJson(const D3d12PeerResult& result, const std::string& bu
     root.Set("source_index", result.source_index);
     root.Set("source_name", result.source_name);
     root.Set("source_luid", result.source_luid);
+    root.Set("source_dxgi_luid", result.source_dxgi_luid);
     root.Set("destination_index", result.destination_index);
     root.Set("destination_name", result.destination_name);
     root.Set("destination_luid", result.destination_luid);
+    root.Set("destination_dxgi_luid", result.destination_dxgi_luid);
     root.Set("mechanism", result.attempted ? "d3d12-cross-adapter" : "none");
     root.Set("pair_kind", result.attempted ? "cross-physical-device" : "none");
     root.Set("handle_type", result.attempted ? "D3D12_SHARED_TEXTURE" : "none");
+    root.Set("source_cross_adapter_srv_uav", result.source_feature_cross_adapter);
+    root.Set("destination_cross_adapter_srv_uav", result.destination_feature_cross_adapter);
     root.Set("feature_cross_adapter", result.feature_cross_adapter);
     root.Set("cross_adapter_supported", result.cross_adapter_supported);
+    root.Set("poison_verified", result.poison_verified);
+    root.Set("verified_iterations", result.verified_iterations);
     root.Set("d3d12_debug_layer", result.debug_layer);
     root.Set("debug_messages", static_cast<double>(result.debug_messages));
     root.Set("debug_errors", static_cast<double>(result.debug_errors));

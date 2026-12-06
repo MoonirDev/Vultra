@@ -147,7 +147,7 @@
   VUID errors: AMD integrated 3,565 MiB/s vs 3,552 CPU; RTX 5060 6,232 vs 5,228;
   RTX 3050 2,280 vs 2,886.
 - Cross-physical-device `OPAQUE_WIN32` import is invalid per Vulkan and is not
-  attempted. True peer-to-peer transfer is T-042; T-037 later adds host staging
+  attempted. True peer VRAM/vendor P2P is T-045; T-037 later adds host staging
   and T-040 adds shared host memory.
 - Independent review: T-036 rejected the initial invalid opaque-handle usage and
   cross-device attempts; T-038 conditionally accepted the corrected same-device
@@ -184,7 +184,7 @@
   one RTX 3050 run fell to 315 MiB/s across three runs.
 - This is the validated cross-device fallback, not a peer-to-peer transfer.
   `OPAQUE_WIN32` remains same-physical-device only; shared host memory is T-040
-  and true P2P is T-042.
+  and true P2P is T-045.
 - Reports are archived in `docs/benchmarks/2026-12-06-host-bridge-*.json`.
 
 ### Shared-host-memory cross-device transfer (T-040)
@@ -211,8 +211,9 @@
   layer errors zero. Median effective rates were 2,646-5,937 MiB/s; one
   RTX 3050 run fell to 335 MiB/s.
 - Microsoft documents cross-adapter resources as system-memory-backed; this is
-  not peer VRAM and not a Vulkan transfer path. The feature bit is false on
-  these consumer drivers even though resource creation and copies succeed.
+  not peer VRAM and not a Vulkan transfer path.
+  `CrossAdapterRowMajorTextureSupported=false` means copy-only support; the
+  probe uses copies only and does not test SRV/UAV/RTV views.
 - Reports are archived in `docs/benchmarks/2026-12-06-d3d12-peer-*.json`.
 - The probe is CLI-only; launcher integration is future work.
 

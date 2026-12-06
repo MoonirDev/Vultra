@@ -14,8 +14,12 @@ struct D3d12PeerResult {
     bool setup_complete = false;
     bool success = false;
     bool content_match = false;
+    bool source_feature_cross_adapter = false;
+    bool destination_feature_cross_adapter = false;
     bool feature_cross_adapter = false;
     bool cross_adapter_supported = false;
+    bool poison_verified = false;
+    uint32_t verified_iterations = 0;
     bool debug_layer = false;
     uint64_t debug_messages = 0;
     uint64_t debug_errors = 0;
@@ -26,6 +30,8 @@ struct D3d12PeerResult {
     std::string destination_name;
     std::string source_luid;
     std::string destination_luid;
+    std::string source_dxgi_luid;
+    std::string destination_dxgi_luid;
     uint32_t iterations = 0;
     uint32_t completed_iterations = 0;
     uint32_t warmup_iterations = 0;

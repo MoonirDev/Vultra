@@ -55,7 +55,7 @@ void PrintUsage() {
         "  --bridge-peer-d3d12    D3D12 cross-adapter shared-texture probe\n"
         "  --gpus <a,b>           GPU indices for bridge modes (default: first two usable)\n"
         "  --single-only          Disable the multi-GPU run\n"
-        "  --validation           Enable Khronos validation layer when installed\n"
+        "  --validation           Enable Vulkan validation / D3D12 debug layer when available\n"
         "  --json <path>          Write the JSON report to this path\n"
         "  --quick                Preset: 1920x1080, 3 iterations, 32/16 passes, 16 layers\n"
         "                         (overrides explicit workload size/pass/layer options)\n"
@@ -374,6 +374,9 @@ int wmain(int argc, wchar_t** argv) {
             vultra::bench::D3d12PeerToJson(result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp()),
             true);
         std::cout << "\nVultra D3D12 cross-adapter peer probe\n";
+        if (validation) {
+            std::cout << "D3D12 debug layer: " << (result.debug_layer ? "enabled" : "unavailable") << "\n";
+        }
         std::cout << serialized << "\n";
 
         const auto path = json_path.empty()

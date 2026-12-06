@@ -277,9 +277,9 @@ The archived report was produced by build
 does not export a Win32 handle, import it on another device, or measure transfer
 bandwidth/latency. The report's `note` field states this explicitly. For
 `OPAQUE_WIN32`, cross-device import is not permitted by Vulkan. T-037 measures
-host staging and T-040 measures shared host memory; true peer-to-peer transfer
-remains unimplemented (T-042). Capability bits alone do not prove a working
-import, even on the same physical device.
+host staging and T-040 measures shared host memory; true peer VRAM/vendor P2P
+remains open (T-045). Capability bits alone do not prove a working import, even
+on the same physical device.
 
 ## Vultra Bridge transfer probe (T-010)
 
@@ -299,9 +299,8 @@ not be called with an opaque handle type (`VUID-...-handleType-00666`). The prob
 therefore creates two logical devices on the **same physical GPU**, reuses the
 source allocation size/memory type for import
 (`VUID-VkMemoryAllocateInfo-allocationSize-01743`), and never attempts a
-cross-physical-device import. True peer-to-peer transfer needs a different
-mechanism (T-042); T-037 measures host staging and T-040 measures shared host
-memory.
+cross-physical-device import. True peer VRAM/vendor P2P remains open (T-045);
+T-037 measures host staging and T-040 measures shared host memory.
 
 The probe exports a 4 MiB buffer as a Win32 NT handle, imports it on the second
 logical device, reads it back, and compares it with the source pattern. The
@@ -334,8 +333,8 @@ Archived reports:
 the vendor-independent fallback instead: source GPU -> host -> destination GPU.
 This is a real cross-device transfer with exact content verification, but it is
 **not** a peer-to-peer or external-memory transfer. Shared host memory is
-implemented in T-040; D3D12 cross-adapter heaps and vendor peer APIs remain
-unimplemented and need a separate design (T-042).
+implemented in T-040 and D3D12 cross-adapter sharing is measured in T-042;
+vendor peer APIs and true peer VRAM remain open (T-045).
 
 Commands:
 
@@ -498,12 +497,15 @@ read back and compared byte-for-byte. The source and destination copies are
 submitted and waited synchronously; the reported total includes both submit/wait
 latencies. `mib_per_s` is `4 MiB / total median`.
 
-The `CrossAdapterRowMajorTextureSupported` feature bit is **false** on all three
-adapters here, but the actual committed-resource creation, shared-handle open
-and copies succeed. Reports therefore record `feature_cross_adapter=false` and
-`cross_adapter_supported=true`; the feature bit is advisory on these drivers.
+`CrossAdapterRowMajorTextureSupported=false` means the device supports
+**copy-only** cross-adapter row-major textures; `true` adds SRV/UAV/RTV support.
+The probe uses copies only and does not test shader/render views. The bit is
+false on all three adapters here, but committed-resource creation,
+shared-handle open and copies succeed. Reports record the per-adapter bits,
+`feature_cross_adapter` (the AND) and effective `cross_adapter_supported`.
 With `--validation`, the D3D12 debug layer is enabled and `debug_errors` must be
-zero for success.
+zero for success; "debug-clean" in this document means zero errors, not zero
+informational messages.
 
 Commands:
 
@@ -538,7 +540,7 @@ All three runs per direction are archived:
 
 The 335 MiB/s AMD -> RTX 3050 run is the known intermittent RTX 3050 link
 problem. The D3D12 path is faster than shared host memory for the AMD
-directions (about 5.7-5.9 vs 4.0-4.2 GiB/s median) and similar or slower for the
+directions (about 5,700-5,900 vs 4,000-4,200 MiB/s median) and similar or slower for the
 RTX 3050 directions. Both are system-memory-backed; neither is peer VRAM. The
 4 MiB working set is cache- and latency-influenced, so these are effective probe
 rates, not steady-state link bandwidth.

@@ -43,6 +43,7 @@ Updated: 2026-12-06, after the D3D12 cross-adapter feasibility probe (T-042).
 | ID | Task | Owner | Notes |
 |----|------|-------|-------|
 | T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Same-device probe, host staging, shared host memory and D3D12 cross-adapter probe implemented; true peer VRAM/vendor P2P remains open |
+| T-045 | Evaluate true peer-VRAM/vendor P2P transfer | Agent 7 | Vendor peer APIs, NVLink or a D3D12/Vulkan interop path; D3D12 cross-adapter sharing is system-memory-backed |
 | T-011 | Present distributed frames to a Vulkan window | Agent 5 | Compose + swapchain |
 | T-012 | SPIR-V optimization pipeline and pipeline cache | Agent 4 | SPIRV-Tools from SDK |
 | T-013 | VGIR schema + render graph MVP | Agent 5/4 | Conservative dependency tracking |
