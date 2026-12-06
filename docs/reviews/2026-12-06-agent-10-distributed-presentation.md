@@ -45,6 +45,22 @@
 
 ## Follow-up
 
-T-059 verifies the M1-M3 and Low fixes, the regenerated reports, the fallback
-report and the new tests. This record will be updated with the follow-up
-verdict.
+T-059 verified the M1-M3 and Low fixes:
+
+- Composed-frame readback validation, composed/upload/readback checksums and
+  `composed_checksum_match` are correct; a wrong swizzle cannot pass.
+- `validation_attempted`/`validated` gate success; skipped readback yields
+  `presented-unvalidated` and exit 3.
+- Fallback reports preserve the distributed status/message/mismatch count and
+  add explicit fallback/presented-render fields.
+- Capability guards, `WindowCleanup`, optional image views, `--quick`
+  dimensions, GPU-index exit 2 and the unvalidated test are present.
+- 42/42 tests, CTest 1/1, `/W4 /WX`; both archived reports reproduce.
+
+Three Low residuals were raised and fixed: device swapchain function pointers
+are now checked, the `RegisterClassW`-success/`CreateWindowExW`-failure path
+unregisters the class, and the fallback message no longer says multi-GPU was
+disabled by configuration.
+
+**Verdict: T-058 fixes verified; accepted as an experimental one-shot
+distributed presentation probe.** No Critical/High/Medium findings remain.

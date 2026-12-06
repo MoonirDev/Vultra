@@ -388,6 +388,9 @@
 - `--quick` dimensions are honored; GPU indices are validated with exit 2;
   `composed_output` is cleared on entry; help text documents the one-frame mode.
 - Added an unvalidated JSON test (42 tests).
+- T-059 verified the fixes and closed three Low residuals: device swapchain
+  function pointers are checked, the class registration failure path
+  unregisters, and the fallback message no longer says multi-GPU was disabled.
 
 ### Test hardening
 - Added a unit test that loads `vultra_d3d11_proxy.dll` and checks all four

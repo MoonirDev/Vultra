@@ -1,11 +1,9 @@
 # Vultra - Task Board
 
-Updated: 2026-12-06, after distributed presentation (T-011).
+Updated: 2026-12-06, after the distributed presentation follow-up (T-059).
 
 ## In progress
-| ID | Task | Owner | Dependencies | Notes |
-|----|------|-------|--------------|-------|
-| T-059 | Follow-up verification of T-058 fixes | Agent 10 | T-058 | Verify composed-frame validation, unvalidated outcome, fallback reporting, swapchain guards, docs and regenerated reports |
+No active implementation task. Next candidates: continuous presentation with frame pacing, or a shader-driven D3D11 translation sample.
 
 ## Completed
 | ID | Task | Evidence |
@@ -49,6 +47,7 @@ Updated: 2026-12-06, after distributed presentation (T-011).
 | T-057 | Follow-up verification of T-056 fixes | `docs/reviews/2026-12-06-agent-10-feature-probe.md`; verified success gating, OpenGL cleanup, failure fields and docs; two Low residuals fixed |
 | T-011 | Present distributed frames to a Vulkan window | `--present-distributed`; distributed render composed on the host, uploaded and blitted into a Win32 Vulkan swapchain on the reference GPU, readback matches the composed frame exactly, present succeeds; single-GPU fallback validated; validation-clean; report in `docs/benchmarks/2026-12-06-present-distributed.json`; review in `docs/reviews/2026-12-06-agent-10-distributed-presentation.md` |
 | T-058 | Independent review of distributed presentation | `docs/reviews/2026-12-06-agent-10-distributed-presentation.md`; conditional acceptance; M1-M3 and Low fixes applied |
+| T-059 | Follow-up verification of T-058 fixes | Same review record; verified composed-frame validation, unvalidated outcome, fallback provenance, guards and reports; three Low residuals fixed |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |

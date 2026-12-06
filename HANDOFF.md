@@ -87,8 +87,8 @@ but it is still an experimental milestone pending a fresh independent review:
     uploaded and presented through a Win32 Vulkan swapchain; readback matched
     exactly, a validation-layer run is clean, and the single-GPU fallback
     presented successfully. This is a one-shot probe, not a game presentation
-    loop. T-058 review is conditional; M1-M3 and Low fixes are applied and
-    T-059 follow-up is pending.
+    loop. T-058/T-059 review accepted the probe as experimental with no
+    Critical/High/Medium findings; Low residuals fixed.
 
 ## How to resume
 

@@ -639,7 +639,9 @@ int wmain(int argc, wchar_t** argv) {
         report.Set("distributed_mismatched_pixels", distributed_mismatched_pixels);
         report.Set("fallback_used", fallback_used);
         report.Set("fallback_status", fallback_used ? presented_render->status : "");
-        report.Set("fallback_message", fallback_used ? presented_render->message : "");
+        report.Set("fallback_message",
+                   fallback_used ? "single-GPU fallback after distributed validation did not run"
+                                 : "");
         report.Set("fallback_mismatched_pixels",
                    fallback_used ? presented_render->mismatched_pixels : 0);
         report.Set("reference_gpu",

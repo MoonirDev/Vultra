@@ -53,6 +53,7 @@ HWND CreateWindowForPresent(uint32_t width, uint32_t height, std::string* error)
                                   window_class.hInstance, nullptr);
     if (window == nullptr) {
         if (error) *error = "CreateWindowExW failed";
+        UnregisterClassW(WindowClass().c_str(), GetModuleHandleW(nullptr));
         return nullptr;
     }
     ShowWindow(window, SW_SHOWNA);
@@ -293,6 +294,13 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
                                      false, true);
     if (!device) {
         if (result.error.empty()) result.error = "failed to create presentation device";
+        fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
+        return result;
+    }
+    if (!device->fn().vkCreateSwapchainKHR || !device->fn().vkDestroySwapchainKHR ||
+        !device->fn().vkGetSwapchainImagesKHR || !device->fn().vkAcquireNextImageKHR ||
+        !device->fn().vkQueuePresentKHR) {
+        result.error = "required Vulkan swapchain functions are not loaded";
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
         return result;
     }
