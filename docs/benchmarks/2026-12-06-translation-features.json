@@ -1,6 +1,6 @@
 {
   "all_created": true,
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T22:17:46Z 42d5a88314c9)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T22:30:35Z edbc2336c3e3)",
   "cleanup_error": "",
   "cleanup_ok": true,
   "d3d11": {
@@ -11,14 +11,18 @@
     "error": "",
     "feature_level": 45312,
     "feature_level_name": "11_1",
+    "hardware_hresult": 0,
+    "hardware_hresult_hex": "0x00000000",
     "hresult": 0,
-    "hresult_hex": "0x00000000"
+    "hresult_hex": "0x00000000",
+    "warp_fallback": false
   },
   "d3d12": {
     "attempted": true,
     "cleanup_ok": true,
     "device_created": true,
     "error": "",
+    "feature_levels_reported": true,
     "hresult": 0,
     "hresult_hex": "0x00000000",
     "max_feature_level": 49664,
@@ -38,6 +42,6 @@
   "outcome": "feature-levels-probed",
   "schema": 1,
   "success": true,
-  "timestamp": "2026-12-06T22:17:55Z",
+  "timestamp": "2026-12-06T22:30:45Z",
   "tool": "vultra_translation_features"
 }
