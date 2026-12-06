@@ -284,44 +284,45 @@ another.
 Commands:
 
 ```text
-vultra_bench.exe --bridge-transfer --iterations 3 --json docs/benchmarks/2026-12-06-bridge-transfer.json
-vultra_bench.exe --bridge-transfer --bridge-same-device --gpus 2 --iterations 3 --json docs/benchmarks/2026-12-06-bridge-transfer-amd-same-device.json
-vultra_bench.exe --bridge-transfer --gpus 1,2 --iterations 3 --json docs/benchmarks/2026-12-06-bridge-transfer-cross-vendor.json
+vultra_bench.exe --bridge-transfer --bridge-same-device --gpus 2 --iterations 3 --validation --json docs/benchmarks/2026-12-06-bridge-transfer-amd-same-device.json
+vultra_bench.exe --bridge-transfer --bridge-same-device --gpus 1 --iterations 3 --validation --json docs/benchmarks/2026-12-06-bridge-transfer-nvidia-same-device.json
+vultra_bench.exe --bridge-transfer --bridge-same-device --gpus 0 --iterations 3 --validation --json docs/benchmarks/2026-12-06-bridge-transfer-rtx3050-same-device.json
 ```
 
-The probe exports a 4 MiB buffer as a Win32 NT handle from the source device,
-imports it on the destination, reads it back, and compares it with the source
-pattern. It also runs a CPU-staged baseline: source readback, host copy, then
-write to destination host-visible memory. The external path timing includes a
-source upload and a destination readback; it is a probe, not a production
-transfer path.
+`OPAQUE_WIN32` external-memory handles are **same-physical-device only**:
+`VUID-VkImportMemoryWin32HandleInfoKHR-handle-00659` and
+`VUID-VkMemoryAllocateInfo-None-00644` require the exporting and importing
+physical-device lists to match, and `vkGetMemoryWin32HandlePropertiesKHR` must
+not be called with an opaque handle type (`VUID-...-handleType-00666`). The probe
+therefore creates two logical devices on the **same physical GPU**, reuses the
+source allocation size/memory type for import
+(`VUID-VkMemoryAllocateInfo-allocationSize-01743`), and never attempts a
+cross-physical-device import. Cross-device transfer needs a different mechanism
+(T-037).
 
-| Pair | External import | External | CPU fallback | Content |
-|---|---|---:|---:|---|
-| AMD integrated → AMD integrated (same device) | success | 5,809 MB/s (0.72 ms) | 5,023 MB/s (0.83 ms) | match |
-| RTX 5060 → RTX 5060 (same device) | `vkGetMemoryWin32HandlePropertiesKHR` failed, VkResult -3 | — | 5,757 MB/s (0.73 ms) | fallback match |
-| RTX 5060 → RTX 3050 | handle properties failed, VkResult -3 | — | 5,645 MB/s (0.74 ms) | fallback match |
-| RTX 5060 → AMD integrated | properties succeeded; imported `vkAllocateMemory` failed, VkResult -13 | — | 3,634 MB/s (1.15 ms) | fallback match |
-| AMD integrated → RTX 5060 | handle properties failed, VkResult -3 | — | 3,833 MB/s (1.09 ms) | fallback match |
+The probe exports a 4 MiB buffer as a Win32 NT handle, imports it on the second
+logical device, reads it back, and compares it with the source pattern. The
+external timing includes a source upload and a destination readback (two 4 MiB
+copies), so the MiB/s number is a round-trip probe rate, not a one-way peer
+transfer. The CPU baseline reads to host, copies, and writes destination
+host-visible memory; it is not a destination GPU transfer.
 
-**Result: cross-device Win32 external-memory import did not work on this
-machine.** The AMD same-device control validates that the export/import code
-path works; NVIDIA returns `VK_ERROR_INITIALIZATION_FAILED` from
-`vkGetMemoryWin32HandlePropertiesKHR` even for a handle exported by the same
-physical GPU, and NVIDIA→AMD fails at imported-memory allocation. The CPU-staged
-fallback validated every time. This is an empirical negative result, not a
-claim that external memory is generally unsupported.
+| GPU | External import | External round trip | CPU baseline | Content | Validation |
+|---|---|---:|---:|---|---|
+| AMD integrated | success | 4,153 MiB/s (0.963 ms) | 3,779 MiB/s (1.059 ms) | match | enabled, no VUID errors |
+| RTX 5060 | success | 6,798 MiB/s (0.588 ms) | 5,450 MiB/s (0.734 ms) | match | enabled, no VUID errors |
+| RTX 3050 | success | 1,554 MiB/s (2.574 ms) | 311 MiB/s (12.877 ms) | match | enabled, no VUID errors |
 
-The archived reports were produced by build
-`2026-12-06T17:23:00Z 9ad26eb8383a`.
+All three same-device controls pass. This validates the handle export/import
+path and the source allocation metadata reuse. It does **not** validate
+cross-device sharing; that is not permitted for `OPAQUE_WIN32`. The CPU-staged
+path remains the validated cross-device fallback.
 
 Archived reports:
 
-- `docs/benchmarks/2026-12-06-bridge-transfer.json`
-- `docs/benchmarks/2026-12-06-bridge-transfer-nvidia-same-device.json`
 - `docs/benchmarks/2026-12-06-bridge-transfer-amd-same-device.json`
-- `docs/benchmarks/2026-12-06-bridge-transfer-cross-vendor.json`
-- `docs/benchmarks/2026-12-06-bridge-transfer-amd-to-nvidia.json`
+- `docs/benchmarks/2026-12-06-bridge-transfer-nvidia-same-device.json`
+- `docs/benchmarks/2026-12-06-bridge-transfer-rtx3050-same-device.json`
 
 ## Validation-layer smoke run
 

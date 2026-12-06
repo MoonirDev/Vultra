@@ -157,7 +157,9 @@ std::vector<const char*> Instance::DeviceExtensionsFor(const gpu::GpuInfo& info,
     std::vector<const char*> extensions;
     if (info.supports_pci_bus_info) extensions.push_back(VK_EXT_PCI_BUS_INFO_EXTENSION_NAME);
     if (enable_external_memory && info.supports_external_memory_win32) {
-        extensions.push_back(VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME);
+        if (info.SupportsExtension(VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME)) {
+            extensions.push_back(VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME);
+        }
         extensions.push_back(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
     }
     return extensions;

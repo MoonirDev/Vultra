@@ -29,7 +29,7 @@ void PrintUsage() {
         "Usage:\n"
         "  vultra_bench --list-gpus [--validation]\n"
         "  vultra_bench --bridge-capabilities [--json <path>]\n"
-        "  vultra_bench --bridge-transfer [--gpus a,b] [--iterations n] [--json <path>]\n"
+        "  vultra_bench --bridge-transfer --bridge-same-device [--gpus n] [--iterations n] [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
         "\n"
         "Options:\n"
@@ -43,8 +43,8 @@ void PrintUsage() {
         "  --seed <n>             Deterministic seed (default 0x1337)\n"
         "  --bridge-capabilities  Query external-memory/semaphore support (read-only)\n"
         "  --bridge-transfer      Export/import a Win32 handle and compare with CPU staging\n"
-        "  --bridge-same-device   Control: use one GPU for both logical devices\n"
-        "  --gpus <0,1>           Restrict to GPU indices (bridge-transfer needs two)\n"
+        "  --bridge-same-device   Required: OPAQUE_WIN32 is same-physical-device only\n"
+        "  --gpus <n>             GPU index for bridge-transfer (default: first usable)\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Khronos validation layer when installed\n"
         "  --json <path>          Write the JSON report to this path\n"
@@ -53,8 +53,9 @@ void PrintUsage() {
         "  --verbose              Debug logging\n"
         "  --help                 Show this help\n"
         "\n"
-        "Exit codes: 0 success, 2 initialization or report-write error, 3 validation "
-        "failure or an incomplete distributed run.\n";
+        "Exit codes: 0 success (or verified CPU fallback for bridge-transfer), 2 initialization, "
+        "setup or report-write error, 3 validation failure, incomplete distributed run, or failed "
+        "bridge-transfer probe.\n";
 }
 
 std::optional<uint32_t> ParseU32(const std::string& text, uint32_t maximum) {
@@ -326,14 +327,32 @@ int wmain(int argc, wchar_t** argv) {
         return 2;
     }
 
+    if (bridge_same_device && !bridge_transfer) {
+        std::cerr << "--bridge-same-device is only valid with --bridge-transfer\n";
+        return 2;
+    }
     if (bridge_transfer) {
+        if (!bridge_same_device) {
+            std::cerr << "OPAQUE_WIN32 import requires the same physical GPU; use --bridge-same-device\n";
+            return 2;
+        }
         std::vector<uint32_t> bridge_gpus = options.gpu_indices;
-        if (bridge_same_device) {
-            if (bridge_gpus.size() != 1) {
-                std::cerr << "--bridge-same-device requires exactly one --gpus index\n";
+        if (bridge_gpus.empty()) {
+            for (const auto& gpu : gpu_list) {
+                if (gpu.usable_for_benchmark() && gpu.supports_external_memory_win32) {
+                    bridge_gpus = {gpu.index, gpu.index};
+                    break;
+                }
+            }
+            if (bridge_gpus.empty()) {
+                std::cerr << "no usable external-memory GPU found\n";
                 return 2;
             }
+        } else if (bridge_gpus.size() == 1) {
             bridge_gpus.push_back(bridge_gpus.front());
+        } else {
+            std::cerr << "--bridge-transfer accepts one --gpus index (same physical GPU)\n";
+            return 2;
         }
         const auto result = vultra::bench::RunBridgeTransferProbe(
             loader, *instance, gpu_list, bridge_gpus, options.iterations);
@@ -351,9 +370,12 @@ int wmain(int argc, wchar_t** argv) {
             return 2;
         }
         std::cout << "Bridge transfer report: " << path.string() << "\n";
-        if (!result.attempted) return 2;
-        if (result.success) return 0;
-        if (result.fallback_used && result.fallback_valid) {
+        if (!result.attempted || result.outcome == "setup-failed" || result.outcome == "unsupported") {
+            std::cerr << "Bridge transfer setup failed: " << result.error << "\n";
+            return 2;
+        }
+        if (result.outcome == "external-validated") return 0;
+        if (result.outcome == "fallback-only") {
             std::cerr << "External handle path failed; CPU-staged fallback verified. "
                       << (result.error.empty() ? "" : result.error) << "\n";
             return 0;

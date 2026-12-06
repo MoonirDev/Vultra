@@ -23,7 +23,7 @@
 | Integrated + discrete | Validated in 3-GPU quick run | AMD integrated received ~5% of rows; measured weights |
 | 3+ GPUs | Validated for 3 GPUs in quick run | 4+ GPUs untested; scheduler supports N devices |
 | eGPU / different PCIe generations | Untested | PCIe/UUID info captured; current NVIDIA link issue documented |
-| Win32 external-memory import | AMD same-device validated; NVIDIA/cross-device fails | Export succeeds; NVIDIA handle properties return VK_ERROR_INITIALIZATION_FAILED, NVIDIA→AMD allocation fails. CPU-staged fallback validates |
+| Win32 external-memory import | Same-device validated on all three GPUs | `OPAQUE_WIN32` is same-physical-device only; cross-device import is not a valid path. CPU-staged remains the cross-device fallback |
 
 The 2-GPU 4K/full-suite and 3-GPU quick configurations validate correctness but
 are **not performance endorsements**: the RTX 3050's current PCIe link and the

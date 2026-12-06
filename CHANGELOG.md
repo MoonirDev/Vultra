@@ -138,19 +138,17 @@
   GPU-to-GPU transfer; that is covered by the transfer probe below.
 
 ### Vultra Bridge transfer probe
-- Added `vultra_bench --bridge-transfer` and a `--bridge-same-device` control.
-  The probe exports a 4 MiB buffer as a Win32 NT handle, imports it, verifies
-  contents, and compares the external path with a CPU-staged baseline.
-- AMD same-device export/import succeeded at 5,809 MB/s versus 5,023 MB/s for
-  the CPU fallback, with exact content.
-- NVIDIA same-device and NVIDIA↔NVIDIA imports failed at
-  `vkGetMemoryWin32HandlePropertiesKHR` with `VK_ERROR_INITIALIZATION_FAILED`;
-  NVIDIA→AMD properties succeeded but imported `vkAllocateMemory` failed with
-  `VK_ERROR_UNKNOWN`; AMD→NVIDIA failed at NVIDIA handle properties.
-- The CPU-staged fallback validated in every failed case. Cross-device Win32
-  external-memory import is therefore not usable on this machine/driver set;
-  capability bits alone are insufficient. T-037 tracks investigation.
-
+- Added `vultra_bench --bridge-transfer --bridge-same-device`. `OPAQUE_WIN32`
+  handles are same-physical-device only, so the probe creates two logical
+  devices on one GPU, exports a 4 MiB Win32 NT handle, re-imports it using the
+  source allocation size/memory type, verifies contents, and compares with a
+  CPU-staged baseline.
+- Same-device import validated on all three GPUs with validation enabled and no
+  VUID errors: AMD integrated 4,153 MiB/s vs 3,779 CPU; RTX 5060 6,798 vs 5,450;
+  RTX 3050 1,554 vs 311.
+- Cross-physical-device `OPAQUE_WIN32` import is invalid per Vulkan and is not
+  attempted. A different mechanism is required for cross-GPU transfer (T-037);
+  CPU staging remains the cross-device fallback.
 ### Three-GPU cross-vendor quick validation
 - The machine now exposes an AMD Radeon integrated GPU as a third independent
   device alongside the RTX 5060 and RTX 3050.
@@ -175,5 +173,7 @@
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
-Translation layers, VGIR, external-memory transfers, distributed presentation
-and the overlay are not implemented. No game has been run through Vultra.
+Translation layers, VGIR, cross-device Bridge transfers, distributed
+presentation and the overlay are not implemented. A same-device Win32
+external-memory probe exists; `OPAQUE_WIN32` is not a cross-device path. No game
+has been run through Vultra.

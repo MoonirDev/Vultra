@@ -149,7 +149,7 @@ compiled, so a relinked binary could carry a stale identity. Consequence:
 `scripts/build.ps1` reconfigures on every build; direct Ninja builds without a
 configure step can still carry the previous ID, which is documented.
 
-## ADR-018 — Bridge capability queries do not imply peer-to-peer support
+## ADR-018 - Bridge capability queries do not imply peer-to-peer support
 Status: accepted
 `vultra_bench --bridge-capabilities` is a read-only query of
 `vkGetPhysicalDeviceExternalBufferProperties` and
@@ -161,15 +161,17 @@ not prove cross-device interoperability. Consequence: a capability report must
 never be presented as a successful Bridge transfer; T-010 still requires an
 export/import experiment and measured copy.
 
-## ADR-019 — Cross-device Win32 handle import is not enabled by default
-Status: accepted (empirical, driver-dependent)
-The T-010 transfer probe successfully exports an NT handle, but cross-device
-import does not work on the current machine/driver set. NVIDIA returns
-`VK_ERROR_INITIALIZATION_FAILED` from `vkGetMemoryWin32HandlePropertiesKHR`
-even for a same-physical-device handle; NVIDIA→AMD handle properties succeed but
-imported `vkAllocateMemory` fails; AMD→NVIDIA fails at NVIDIA properties. AMD
-same-device export/import succeeds as a control. The CPU-staged path remains the
-default fallback and is measured in the same report. Revisit after driver
-updates or with an alternative sharing mechanism (D3D12 interop, shared
-system-memory heaps, vendor APIs) rather than assuming capability bits imply a
-working import.
+## ADR-019 - OPAQUE_WIN32 is a same-physical-device path
+Status: accepted
+`OPAQUE_WIN32` external-memory handles are same-physical-device only.
+`VUID-VkImportMemoryWin32HandleInfoKHR-handle-00659` and
+`VUID-VkMemoryAllocateInfo-None-00644` require the exporting and importing
+physical-device lists to match, and `vkGetMemoryWin32HandlePropertiesKHR` must
+not be called with an opaque handle type
+(`VUID-vkGetMemoryWin32HandlePropertiesKHR-handleType-00666`). The transfer
+probe therefore creates two logical devices on one physical GPU, reuses the
+source allocation size and memory type
+(`VUID-VkMemoryAllocateInfo-allocationSize-01743`), and never attempts a
+cross-physical-device import. Same-device import validated on all three GPUs;
+cross-device transfer needs a different mechanism (T-037), not another
+`OPAQUE_WIN32` attempt. The CPU-staged path remains the cross-device fallback.

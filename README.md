@@ -8,9 +8,9 @@ launcher.
 
 **Status: EXPERIMENTAL.** Translation layers, game injection, distributed
 presentation and the production Vultra Bridge are **not implemented**. A
-read-only capability probe and a Win32 export/import transfer probe exist;
-cross-device import currently fails on this machine, so the CPU-staged path
-remains the fallback. No game has been run through Vultra.
+read-only capability probe and a same-device Win32 export/import probe exist.
+`OPAQUE_WIN32` cannot be imported across physical devices, so the CPU-staged
+path remains the cross-device fallback. No game has been run through Vultra.
 
 ![Vultra launcher dashboard](docs/evidence/launcher-dashboard-2026-12-06.png)
 
@@ -34,10 +34,11 @@ remains the fallback. No game has been run through Vultra.
   validation so archived results are reproducible.
 - Read-only Vultra Bridge capability probe: `--bridge-capabilities` reports
   Win32 external-memory/semaphore support per GPU.
-- Bridge transfer probe: `--bridge-transfer` exports/imports a Win32 handle and
-  compares it with CPU staging. AMD same-device import works; NVIDIA and
-  cross-device imports fail on the current drivers, and the CPU fallback
-  validates. This is a negative cross-device result, not a production path.
+- Bridge transfer probe: `--bridge-transfer --bridge-same-device` exports and
+  re-imports a Win32 handle on two logical devices from one physical GPU and
+  compares it with CPU staging. Same-device import validates on all three GPUs.
+  `OPAQUE_WIN32` is not a valid cross-device path; a different mechanism is
+  required for cross-GPU transfer.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.

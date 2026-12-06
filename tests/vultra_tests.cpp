@@ -481,29 +481,52 @@ VULTRA_TEST(bridge_support_json_shape) {
 VULTRA_TEST(bridge_transfer_json_shape) {
     vultra::bench::BridgeTransferResult result;
     result.attempted = true;
+    result.setup_complete = true;
     result.success = true;
     result.handle_exported = true;
+    result.handle_valid = true;
     result.handle_imported = true;
     result.content_match = true;
-    result.source_index = 1;
+    result.source_index = 2;
     result.destination_index = 2;
     result.source_name = "Source";
     result.destination_name = "Destination";
     result.bytes = 4096;
+    result.iterations = 3;
+    result.validation_enabled = true;
+    result.outcome = "external-validated";
     result.external_median_ms = 1.5;
-    result.external_mbps = 2.5;
+    result.external_mib_per_s = 2.5;
     result.cpu_median_ms = 3.5;
-    result.cpu_mbps = 1.5;
-    result.fallback_used = true;
-    result.fallback_valid = true;
+    result.cpu_mib_per_s = 1.5;
+    result.cpu_baseline_measured = true;
 
     const auto report = vultra::bench::BridgeTransferToJson(result, "test build", "2026-01-01T00:00:00Z");
     CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
     CHECK(report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "external-validated");
     CHECK(report.Find("content_match")->AsBool());
-    CHECK_EQ(report.Find("source_index")->AsUInt32(), 1u);
+    CHECK_EQ(report.Find("source_index")->AsUInt32(), 2u);
     CHECK_EQ(report.Find("bytes")->AsUInt64(), 4096ull);
-    CHECK(report.Find("fallback_valid")->AsBool());
+    CHECK_EQ(report.Find("iterations")->AsUInt32(), 3u);
+    CHECK(report.Find("validation_enabled")->AsBool());
+    CHECK_EQ(report.Find("external_mib_per_s")->AsDouble(), 2.5);
+
+    vultra::bench::BridgeTransferResult fallback = result;
+    fallback.success = false;
+    fallback.outcome = "fallback-only";
+    fallback.handle_imported = false;
+    fallback.content_match = false;
+    fallback.fallback_used = true;
+    fallback.fallback_valid = true;
+    fallback.error = "import failed";
+    const auto fallback_report =
+        vultra::bench::BridgeTransferToJson(fallback, "test build", "2026-01-01T00:00:00Z");
+    CHECK(!fallback_report.Find("success")->AsBool());
+    CHECK_EQ(fallback_report.Find("outcome")->AsString(), "fallback-only");
+    CHECK(fallback_report.Find("fallback_used")->AsBool());
+    CHECK(fallback_report.Find("fallback_valid")->AsBool());
+    CHECK_EQ(fallback_report.Find("error")->AsString(), "import failed");
 }
 
 VULTRA_TEST(report_helpers) {

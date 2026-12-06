@@ -71,11 +71,10 @@ launcher auto-loads the newest `benchmark-*.json`. Logs are in
 
 ## Priorities for next session
 
-1. The Bridge transfer probe is implemented: AMD same-device export/import
-   works, but NVIDIA and cross-device imports fail on the current drivers. The
-   CPU-staged fallback validates. Investigate the NVIDIA handle-properties
-   failure and alternative sharing paths (T-037); do not assume capability bits
-   imply a working import.
+1. The same-device Bridge transfer probe validates on all three GPUs.
+   `OPAQUE_WIN32` is same-physical-device only, so cross-device transfer needs a
+   different mechanism (T-037: D3D12 interop, shared system memory, vendor APIs,
+   or host staging). Do not attempt cross-device `OPAQUE_WIN32` imports.
 2. Keep T-028/T-024 automated coverage on the backlog.
 3. Add transfer cost to scheduler weights (T-016) so a slow link receives less
    work instead of only being reported.
