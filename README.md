@@ -53,8 +53,9 @@ The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial
 review rejection (T-036) for invalid cross-device `OPAQUE_WIN32` usage; the
 corrected same-device probe received conditional experimental acceptance
-(T-038) after validation-clean runs. Neither is production-approved. See
-`docs/reviews/` for the records.
+(T-038) after validation-clean runs. The host-staged baseline received
+conditional acceptance with report-discovery/provenance fixes. None is
+production-approved. See `docs/reviews/` for the records.
 
 ## Requirements
 
@@ -101,8 +102,8 @@ compute and render outputs match the single-GPU reference exactly (0
 mismatches). The distributed GPU phase is ~1.43x/1.40x faster, but end-to-end
 wall time is slower (0.24x/0.61x) because the RTX 3050's current PCIe link makes
 readback dominant. The host-staged cross-device benchmark is content-exact in
-all four tested directions, with effective rates of about 1,700-3,000 MiB/s;
-the RTX 3050 directions are unstable because of the same link. This is a
+all four tested directions, with median effective rates of about 2,400-2,700
+MiB/s; one RTX 3050 run fell to 315 MiB/s because of the same link. This is a
 hardware/link limitation, not a performance win. The full breakdown and raw
 reports are in `BENCHMARKS.md` and `docs/benchmarks/`.
 

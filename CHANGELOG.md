@@ -180,8 +180,8 @@
   warm-up and per-component medians.
 - Added a launcher "Run host bridge" action and report parser.
 - Four directions validate with validation enabled: RTX 5060 <-> RTX 3050 and
-  RTX 5060 <-> AMD integrated. Effective rates were 1,701-2,994 MiB/s; the
-  RTX 3050 directions varied from 333 to 2,565 MiB/s across three runs.
+  RTX 5060 <-> AMD integrated. Median effective rates were 2,435-2,718 MiB/s;
+  one RTX 3050 run fell to 315 MiB/s across three runs.
 - This is the validated cross-device fallback, not a peer-to-peer transfer.
   `OPAQUE_WIN32` remains same-physical-device only; direct mechanisms are T-040.
 - Reports are archived in `docs/benchmarks/2026-12-06-host-bridge-*.json`.

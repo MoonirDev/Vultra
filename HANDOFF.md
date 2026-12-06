@@ -26,9 +26,11 @@ but it is still an experimental milestone pending a fresh independent review:
    validate same-device import with no VUID errors.
 9. T-037 implements and measures the valid cross-device fallback:
    `--bridge-host` performs source GPU readback -> host copy -> destination GPU
-   upload with exact content verification. Four directions validate; effective
-   rates are 1.7-3.0 GiB/s, with unstable RTX 3050 directions. This is not a
-   peer-to-peer path. Direct mechanisms remain T-040.
+   upload with exact content verification. Four directions validate; median
+   rates are about 2,400-2,700 MiB/s, with one 315 MiB/s RTX 3050 outlier. This
+   is not a peer-to-peer path. Review was conditional; report-discovery,
+   provenance and documentation fixes are applied (T-041 follow-up). Direct
+   mechanisms remain T-040.
 
 ## How to resume
 

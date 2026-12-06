@@ -6,6 +6,7 @@ Updated: 2026-12-06, after the host-staged cross-device baseline and Bridge prob
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
 | T-040 | Evaluate direct cross-device transfer mechanisms | Agent 7 | T-037 | D3D12 cross-adapter heaps, vendor peer APIs, shared system-memory heaps; host staging is the measured baseline |
+| T-041 | Follow-up review of host bridge fixes | Agent 10 | T-037 | Verify report naming/auto-load, stale T-037 wording, and three-run provenance fixes |
 
 ## Completed
 | ID | Task | Evidence |
@@ -30,7 +31,7 @@ Updated: 2026-12-06, after the host-staged cross-device baseline and Bridge prob
 | T-036 | Independent review of initial Bridge transfer probe | `docs/reviews/2026-12-06-agent-10-bridge-transfer.md`; rejected invalid opaque-handle usage and cross-device attempts; fixes applied |
 | T-038 | Follow-up review of corrected same-device probe | Same review record; conditional experimental acceptance after VUID-clean same-device runs |
 | T-039 | Merge corrected same-device Bridge probe into main | `2aeb8a0`; main build and 17/17 tests verified; reports in `docs/benchmarks/2026-12-06-bridge-transfer-*-same-device.json` |
-| T-037 | Host-staged cross-device transfer baseline | `--bridge-host`; 4 MiB source readback -> host copy -> destination upload; four directions content-exact with validation enabled; reports in `docs/benchmarks/2026-12-06-host-bridge-*.json` |
+| T-037 | Host-staged cross-device transfer baseline | `--bridge-host`; 4 MiB source readback -> host copy -> destination upload; four directions content-exact with validation enabled; three runs per direction archived in `docs/benchmarks/2026-12-06-host-bridge-*.json`; 20/20 tests. Conditional review acceptance with fixes applied (T-041 follow-up). |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |

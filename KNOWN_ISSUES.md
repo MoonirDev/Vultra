@@ -114,11 +114,13 @@
   `OPAQUE_WIN32` path. Host staging is the measured cross-device baseline
   (T-037); a direct mechanism remains T-040.
 - **K-028** The host-staged cross-device baseline is exact but not
-  peer-to-peer. It uses 4 MiB synchronous copies, a host `memcpy`, and no
-  capability/dedicated-only precheck. The RTX 3050 directions vary widely
-  (333-2,565 MiB/s across runs), consistent with the known link issue. The
-  hardware path is manual; only JSON shape is unit-tested. Do not treat these
-  numbers as stable throughput or as a production Bridge implementation.
+  peer-to-peer. It uses 4 MiB synchronous copies and a host `memcpy`; it does
+  not exercise external-memory capabilities or dedicated-only allocations,
+  which matter for direct mechanisms (T-040). The RTX 3050 directions vary
+  widely (315-2,678 MiB/s across runs), consistent with the known link issue.
+  The hardware path is manual; report selection and JSON shape are unit-tested.
+  Do not treat these numbers as stable throughput or as a production Bridge
+  implementation.
 
 ## Open technical questions
 - Which direct mechanism (D3D12 cross-adapter heaps, shared system-memory heaps,

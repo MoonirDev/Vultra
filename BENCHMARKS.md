@@ -359,39 +359,46 @@ back and compared byte-for-byte with the source pattern. `mib_per_s` is
 `4 MiB / total median`; the component rates are `4 MiB / component median`.
 The setup upload and final verification readback are excluded.
 
+The table below uses the median run of three independent runs per direction.
+Component medians are computed independently, so they may not sum exactly to
+the total median.
+
 | Direction | Total median | Effective rate | Readback | Host copy | Upload | Content | Validation |
 |---|---:|---:|---:|---:|---:|---|---|
-| RTX 5060 -> RTX 3050 | 1.886 ms | 2,121 MiB/s | 0.388 ms | 0.565 ms | 0.895 ms | match | enabled, no VUID errors |
-| RTX 3050 -> RTX 5060 | 2.352 ms | 1,701 MiB/s | 1.548 ms | 0.502 ms | 0.322 ms | match | enabled, no VUID errors |
-| RTX 5060 -> AMD integrated | 1.336 ms | 2,994 MiB/s | 0.247 ms | 0.490 ms | 0.603 ms | match | enabled, no VUID errors |
-| AMD integrated -> RTX 5060 | 1.382 ms | 2,894 MiB/s | 0.630 ms | 0.493 ms | 0.273 ms | match | enabled, no VUID errors |
+| RTX 5060 -> RTX 3050 | 1.643 ms | 2,435 MiB/s | 0.266 ms | 0.479 ms | 0.849 ms | match | enabled, no VUID errors |
+| RTX 3050 -> RTX 5060 | 1.509 ms | 2,651 MiB/s | 0.737 ms | 0.477 ms | 0.254 ms | match | enabled, no VUID errors |
+| RTX 5060 -> AMD integrated | 1.471 ms | 2,718 MiB/s | 0.269 ms | 0.487 ms | 0.737 ms | match | enabled, no VUID errors |
+| AMD integrated -> RTX 5060 | 1.490 ms | 2,684 MiB/s | 0.738 ms | 0.485 ms | 0.274 ms | match | enabled, no VUID errors |
 
-The archived reports are the median of three independent runs per direction.
-The full three-run ranges were:
+All three runs per direction are archived, so the selection is verifiable:
 
-| Direction | Observed effective rate range |
-|---|---:|
-| RTX 5060 -> RTX 3050 | 1,518 - 2,565 MiB/s |
-| RTX 3050 -> RTX 5060 | 333 - 2,142 MiB/s |
-| RTX 5060 -> AMD integrated | 2,930 - 3,047 MiB/s |
-| AMD integrated -> RTX 5060 | 2,809 - 2,929 MiB/s |
+| Direction | Run 1 | Run 2 | Run 3 | Median run |
+|---|---:|---:|---:|---:|
+| RTX 5060 -> RTX 3050 | 2,435 MiB/s | 315 MiB/s | 2,649 MiB/s | run 1 |
+| RTX 3050 -> RTX 5060 | 2,678 MiB/s | 2,343 MiB/s | 2,651 MiB/s | run 3 |
+| RTX 5060 -> AMD integrated | 2,718 MiB/s | 2,734 MiB/s | 2,659 MiB/s | run 1 |
+| AMD integrated -> RTX 5060 | 2,498 MiB/s | 2,684 MiB/s | 2,717 MiB/s | run 2 |
 
-The RTX 3050 directions are visibly unstable, consistent with the previously
-observed degraded PCIe link on that card. The host copy alone is about 0.5 ms
-for 4 MiB (about 8,000 MiB/s), and the synchronous submit/wait pair adds
-latency. These numbers are a conservative baseline, not a production transfer
-throughput. Host staging is the validated cross-device fallback; this probe
-measures it rather than claiming a peer-to-peer path.
+The RTX 3050 directions remain unstable: one 5060 -> 3050 run fell to
+315 MiB/s (12.68 ms), consistent with the previously observed degraded PCIe
+link. The host copy alone is about 0.5 ms for 4 MiB (about 8,000 MiB/s), and the
+synchronous submit/wait pair adds latency. These numbers are a conservative
+baseline, not a production transfer throughput. Host staging is the validated
+cross-device fallback; this probe measures it rather than claiming a
+peer-to-peer path.
 
-All four reports are validation-clean and content-exact. They were produced by
-build `2026-12-06T18:16:57Z d70a3f16844b`.
+All archived runs are content-exact with validation enabled. They were produced
+by build `2026-12-06T18:35:51Z 67621e5ee8ac`.
 
 Archived reports:
 
-- `docs/benchmarks/2026-12-06-host-bridge-5060-to-3050.json`
-- `docs/benchmarks/2026-12-06-host-bridge-3050-to-5060.json`
-- `docs/benchmarks/2026-12-06-host-bridge-5060-to-amd.json`
-- `docs/benchmarks/2026-12-06-host-bridge-amd-to-5060.json`
+- `docs/benchmarks/2026-12-06-host-bridge-5060-to-3050.json` (median run)
+- `docs/benchmarks/2026-12-06-host-bridge-3050-to-5060.json` (median run)
+- `docs/benchmarks/2026-12-06-host-bridge-5060-to-amd.json` (median run)
+- `docs/benchmarks/2026-12-06-host-bridge-amd-to-5060.json` (median run)
+
+Each direction also has `-run1.json`, `-run2.json` and `-run3.json` files
+alongside its median report.
 
 ## Validation-layer smoke run
 
