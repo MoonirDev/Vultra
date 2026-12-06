@@ -480,6 +480,10 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
         result.message = "no usable Vulkan GPU for rendering (graphics+compute queue and timestamps required)";
         return result;
     }
+    if (!options.multi_gpu && selected.size() > 1) {
+        // An explicit single-GPU run must not create unused logical devices.
+        selected.resize(1);
+    }
 
     report_progress("creating " + std::to_string(selected.size()) + " logical device(s)");
     std::vector<WorkerRun> workers;
@@ -499,9 +503,9 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
         result.message = "unable to create a graphics device for any GPU";
         return result;
     }
+    for (const auto& entry : workers) result.participating_gpus.push_back(entry.worker->info().index);
     result.reference_gpu = workers.front().worker->info().name;
     result.single.label = "single GPU (" + result.reference_gpu + ")";
-    result.single.executed = true;
 
     if (options.multi_gpu && workers.size() > 1) {
         report_progress("calibrating per-GPU throughput");
@@ -554,6 +558,7 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
         result.message = "single-GPU render is not deterministic across iterations";
         return result;
     }
+    result.single.executed = true;
 
     std::vector<uint32_t> reference_pixels(
         static_cast<size_t>(options.width) * static_cast<size_t>(options.height), 0);
@@ -618,6 +623,17 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
         result.message = "partition planning failed: " + plan.error;
         return result;
     }
+    if (!DistributedCoverageComplete(calibrated.size(), plan.tiles.size())) {
+        result.success = false;
+        result.status = "distributed-skipped";
+        result.distributed = false;
+        result.distributed_validated = false;
+        result.speedup = 1.0;
+        result.message = std::to_string(options.height) + " row(s) produced " + std::to_string(plan.tiles.size()) +
+                         " participating GPU tile(s) for " + std::to_string(calibrated.size()) +
+                         " calibrated GPUs; distributed validation requires at least two participating GPUs";
+        return result;
+    }
 
     report_progress("distributing " + std::to_string(options.height) + " rows across " +
                     std::to_string(calibrated.size()) + " GPUs");
@@ -639,7 +655,6 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
     }
 
     result.multi.label = "distributed (" + std::to_string(active.size()) + " GPUs, split-frame row tiles)";
-    result.multi.executed = true;
 
     std::vector<uint32_t> composed(reference_pixels.size(), 0);
     std::vector<double> compose_times;
@@ -709,6 +724,7 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
         result.message = "distributed render failed: " + multi_error;
         return result;
     }
+    result.multi.executed = true;
     FinalizeStats(&result.multi);
     result.multi.compose_ms = Median(compose_times);
     result.distributed = true;

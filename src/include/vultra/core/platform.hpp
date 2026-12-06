@@ -21,6 +21,7 @@ struct ProcessResult {
     int exit_code = -1;
     bool launched = false;
     bool timed_out = false;
+    bool kill_on_close = false;
     double duration_ms = 0.0;
     std::string stdout_text;
     std::string stderr_text;

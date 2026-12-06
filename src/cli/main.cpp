@@ -42,11 +42,12 @@ void PrintUsage() {
         "  --validation           Enable Khronos validation layer when installed\n"
         "  --json <path>          Write the JSON report to this path\n"
         "  --quick                Preset: 1920x1080, 3 iterations, 32/16 passes, 16 layers\n"
+        "                         (overrides explicit workload size/pass/layer options)\n"
         "  --verbose              Debug logging\n"
         "  --help                 Show this help\n"
         "\n"
-        "Exit codes: 0 success, 2 initialization error, 3 validation failure or an "
-        "incomplete distributed run.\n";
+        "Exit codes: 0 success, 2 initialization or report-write error, 3 validation "
+        "failure or an incomplete distributed run.\n";
 }
 
 std::optional<uint32_t> ParseU32(const std::string& text, uint32_t maximum) {
@@ -193,39 +194,39 @@ int wmain(int argc, wchar_t** argv) {
             benchmark = arg.substr(12);
         } else if (arg == "--width") {
             const auto v = value("width");
-            const auto parsed = v ? ParseU32(*v, 32768) : std::nullopt;
-            if (!parsed) { std::cerr << "invalid --width\n"; return 2; }
+            const auto parsed = v ? ParseU32(*v, 8192) : std::nullopt;
+            if (!parsed || *parsed == 0) { std::cerr << "invalid --width\n"; return 2; }
             options.width = *parsed;
         } else if (arg == "--height") {
             const auto v = value("height");
-            const auto parsed = v ? ParseU32(*v, 32768) : std::nullopt;
-            if (!parsed) { std::cerr << "invalid --height\n"; return 2; }
+            const auto parsed = v ? ParseU32(*v, 8192) : std::nullopt;
+            if (!parsed || *parsed == 0) { std::cerr << "invalid --height\n"; return 2; }
             options.height = *parsed;
         } else if (arg == "--iterations") {
             const auto v = value("iterations");
             const auto parsed = v ? ParseU32(*v, 100) : std::nullopt;
-            if (!parsed) { std::cerr << "invalid --iterations\n"; return 2; }
-            options.iterations = std::max(1u, *parsed);
+            if (!parsed || *parsed == 0) { std::cerr << "invalid --iterations\n"; return 2; }
+            options.iterations = *parsed;
         } else if (arg == "--passes") {
             const auto v = value("passes");
             const auto parsed = v ? ParseU32(*v, 100000) : std::nullopt;
-            if (!parsed) { std::cerr << "invalid --passes\n"; return 2; }
+            if (!parsed || *parsed == 0) { std::cerr << "invalid --passes\n"; return 2; }
             options.compute_passes = *parsed;
             options.render_passes = *parsed;
         } else if (arg == "--compute-passes") {
             const auto v = value("compute-passes");
             const auto parsed = v ? ParseU32(*v, 100000) : std::nullopt;
-            if (!parsed) { std::cerr << "invalid --compute-passes\n"; return 2; }
+            if (!parsed || *parsed == 0) { std::cerr << "invalid --compute-passes\n"; return 2; }
             options.compute_passes = *parsed;
         } else if (arg == "--render-passes") {
             const auto v = value("render-passes");
             const auto parsed = v ? ParseU32(*v, 100000) : std::nullopt;
-            if (!parsed) { std::cerr << "invalid --render-passes\n"; return 2; }
+            if (!parsed || *parsed == 0) { std::cerr << "invalid --render-passes\n"; return 2; }
             options.render_passes = *parsed;
         } else if (arg == "--layers") {
             const auto v = value("layers");
             const auto parsed = v ? ParseU32(*v, 4096) : std::nullopt;
-            if (!parsed) { std::cerr << "invalid --layers\n"; return 2; }
+            if (!parsed || *parsed == 0) { std::cerr << "invalid --layers\n"; return 2; }
             options.render_layers = *parsed;
         } else if (arg == "--seed") {
             const auto v = value("seed");
@@ -338,7 +339,8 @@ int wmain(int argc, wchar_t** argv) {
                           ? (vultra::paths::BenchmarkDir() / ("benchmark-" + vultra::paths::TimestampForFilename() + ".json"))
                           : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
     const std::string serialized = vultra::json::Serialize(suite.ToJson(), true);
-    if (!vultra::platform::WriteTextFile(path, serialized)) {
+    const bool report_written = vultra::platform::WriteTextFile(path, serialized);
+    if (!report_written) {
         std::cerr << "Failed to write JSON report: " << path.string() << "\n";
     } else {
         std::cout << "JSON report: " << path.string() << "\n";
@@ -348,5 +350,6 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "Distributed validation was requested but did not complete successfully.\n";
     }
     if (!suite.all_valid()) return 3;
+    if (!report_written) return 2;
     return 0;
 }

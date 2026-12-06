@@ -151,6 +151,21 @@ ProcessResult RunProcess(const std::filesystem::path& application,
         command_line += QuoteArg(argument);
     }
 
+    // Create the kill-on-close job before the process. The child is created
+    // suspended so it cannot run before it has been attached; if job setup
+    // fails, fall back to a normal unsuspended process and report the flag.
+    HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    if (job) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits))) {
+            log::Write(log::Level::Warn, "process",
+                       "could not configure kill-on-close job: " + FormatWindowsError(GetLastError()));
+            CloseHandle(job);
+            job = nullptr;
+        }
+    }
+
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     startup.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
@@ -161,13 +176,14 @@ ProcessResult RunProcess(const std::filesystem::path& application,
 
     PROCESS_INFORMATION process{};
     const std::wstring cwd = working_directory.empty() ? std::wstring() : working_directory.wstring();
+    const DWORD creation_flags = CREATE_NO_WINDOW | (job ? CREATE_SUSPENDED : 0);
     const BOOL created = CreateProcessW(
         application.c_str(),
         command_line.data(),
         nullptr,
         nullptr,
         TRUE,
-        CREATE_NO_WINDOW,
+        creation_flags,
         nullptr,
         cwd.empty() ? nullptr : cwd.c_str(),
         &startup,
@@ -183,22 +199,23 @@ ProcessResult RunProcess(const std::filesystem::path& application,
                    "CreateProcess failed for " + Utf8FromWide(application.wstring()) + ": " + FormatWindowsError(error));
         CloseHandle(stdout_read);
         CloseHandle(stderr_read);
+        if (job) CloseHandle(job);
         return result;
     }
 
-    // Kill the child if the launcher exits unexpectedly. The job handle stays
-    // open until this function returns; closing it then is harmless because the
-    // process has already exited (or was terminated on timeout).
-    HANDLE job = CreateJobObjectW(nullptr, nullptr);
     if (job) {
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)) ||
-            !AssignProcessToJobObject(job, process.hProcess)) {
+        if (AssignProcessToJobObject(job, process.hProcess)) {
+            result.kill_on_close = true;
+        } else {
             log::Write(log::Level::Warn, "process",
                        "could not attach child to kill-on-close job: " + FormatWindowsError(GetLastError()));
             CloseHandle(job);
             job = nullptr;
+        }
+        if (ResumeThread(process.hThread) == static_cast<DWORD>(-1)) {
+            log::Write(log::Level::Error, "process",
+                       "ResumeThread failed: " + FormatWindowsError(GetLastError()));
+            TerminateProcess(process.hProcess, 1);
         }
     }
 

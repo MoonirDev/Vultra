@@ -59,7 +59,7 @@ struct GameProfile {
 
 class ConfigStore {
 public:
-    explicit ConfigStore(std::filesystem::path config_path = {});
+    explicit ConfigStore(std::filesystem::path config_path = {}, std::filesystem::path profiles_dir = {});
 
     bool Load(std::string* error = nullptr);
     bool Save(std::string* error = nullptr) const;
@@ -75,6 +75,7 @@ public:
 
 private:
     std::filesystem::path path_;
+    std::filesystem::path profiles_dir_;
     AppConfig config_;
     std::vector<GameProfile> profiles_;
 };

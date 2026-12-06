@@ -15,7 +15,8 @@ SuiteResult BenchmarkHarness::List(std::string* error) {
     suite.host_name = HostName();
     suite.cpu = HostCpu();
     suite.os = HostOs();
-    suite.validation_requested = instance_.validation_enabled();
+    suite.validation_requested = false;
+    suite.validation_enabled = instance_.validation_enabled();
     suite.validation_note = std::string(instance_.validation_note());
 
     std::string enumerate_error;
@@ -25,7 +26,7 @@ SuiteResult BenchmarkHarness::List(std::string* error) {
         return suite;
     }
     for (const auto& gpu : gpus) {
-        suite.gpus.push_back(MakeGpuRunInfo(gpu, gpu.usable_for_benchmark()));
+        suite.gpus.push_back(MakeGpuRunInfo(gpu, gpu.usable_for_benchmark(), false));
     }
     return suite;
 }
@@ -39,7 +40,8 @@ SuiteResult BenchmarkHarness::Run(const BenchmarkOptions& options, std::string* 
     suite.host_name = HostName();
     suite.cpu = HostCpu();
     suite.os = HostOs();
-    suite.validation_requested = instance_.validation_enabled();
+    suite.validation_requested = options.validation;
+    suite.validation_enabled = instance_.validation_enabled();
     suite.validation_note = std::string(instance_.validation_note());
     suite.width = options.width;
     suite.height = options.height;
@@ -76,7 +78,7 @@ SuiteResult BenchmarkHarness::Run(const BenchmarkOptions& options, std::string* 
     for (const auto& gpu : gpus) {
         const bool selected = is_selected(gpu);
         if (selected) ++selected_count;
-        suite.gpus.push_back(MakeGpuRunInfo(gpu, selected));
+        suite.gpus.push_back(MakeGpuRunInfo(gpu, gpu.usable_for_benchmark(), selected));
     }
     if (selected_count == 0) {
         if (error) *error = "no usable GPU selected (graphics+compute queue and timestamps required)";
@@ -94,11 +96,22 @@ SuiteResult BenchmarkHarness::Run(const BenchmarkOptions& options, std::string* 
         return suite;
     }
 
+    const auto mark_participation = [&](const BenchmarkResult& result) {
+        for (const uint32_t index : result.participating_gpus) {
+            for (auto& gpu : suite.gpus) {
+                if (gpu.index == index) gpu.participated = true;
+            }
+        }
+    };
     if (run_compute) {
-        suite.benchmarks.push_back(RunComputeBenchmark(loader_, gpus, options, progress));
+        auto result = RunComputeBenchmark(loader_, gpus, options, progress);
+        mark_participation(result);
+        suite.benchmarks.push_back(std::move(result));
     }
     if (run_render) {
-        suite.benchmarks.push_back(RunRenderBenchmark(loader_, gpus, options, progress));
+        auto result = RunRenderBenchmark(loader_, gpus, options, progress);
+        mark_participation(result);
+        suite.benchmarks.push_back(std::move(result));
     }
     return suite;
 }

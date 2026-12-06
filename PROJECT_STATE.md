@@ -18,13 +18,13 @@ buildable Windows Vulkan runtime and launcher that:
 
 The first milestone in `Goal.md` §26 is therefore functionally met: GPU
 detection, a validated distributed workload, and comparison against single-GPU
-execution all run on real hardware. Agent 10 reviewed the milestone with
-conditional approval for an experimental commit; the High and Medium findings
-were fixed and recorded in `docs/reviews/2026-12-06-agent-10-initial-milestone.md`,
-but a fresh independent pass over the fixes is still pending. The distributed
-path is currently **transfer-bound** on this machine because of the RTX 3050's
-observed PCIe link state; measured results are recorded without adjustment in
-`BENCHMARKS.md`.
+execution all run on real hardware. Agent 10 completed an initial review and a
+follow-up review, both with conditional experimental acceptance. Their findings
+are recorded in `docs/reviews/`; the second fix pass addresses the follow-up's
+High and Medium findings, but a third independent pass is still pending. The
+distributed path is currently **transfer-bound** on this machine because of the
+RTX 3050's observed PCIe link state; measured results are recorded without
+adjustment in `BENCHMARKS.md`.
 
 ## Verified evidence
 
@@ -32,20 +32,23 @@ observed PCIe link state; measured results are recorded without adjustment in
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
 | Unit tests | 14/14 pass | `vultra_tests.exe`; CTest 1/1 passed |
-| GPU enumeration | 2 devices, 2 usable | `docs/benchmarks/2026-12-06-gpu-enumeration.json` |
+| GPU enumeration | 2 devices, 2 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
 | Render distribution, 4K | Pixel-exact, 0 mismatches | Same report |
 | Single vs multi comparison | Recorded for GPU, transfer, compose, wall | `BENCHMARKS.md` |
 | Launcher UI | Launches, detects GPUs, loads report, exits cleanly | `docs/evidence/launcher-dashboard-2026-12-06.png` (manual capture) |
 | Launcher benchmark button | Starts child benchmark, reloads report, shows validated results | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-quick.json` |
-| Launcher after review | UI run sent 32 compute / 16 render passes; new report loaded; screenshot shows exact 0 px | `docs/evidence/launcher-post-review-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-post-review-quick.json` |
-| Benchmark isolation | Child process + JSON, timeout, log capture | `src/launcher/benchmark_client.*` |
-| Validation-layer run | Layer enabled, no validation errors, outputs still exact | `docs/benchmarks/2026-12-06-validation-quick.json` |
-| Independent review | Conditional approval; findings and fixes recorded | `docs/reviews/2026-12-06-agent-10-initial-milestone.md` |
+| Launcher quick path | UI run sent 32 compute / 16 render passes; new report loaded; screenshot shows exact 0 px | `docs/evidence/launcher-post-review-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-post-review-quick.json` |
+| Launcher full-suite path | UI run sent 3 compute / 5 render passes and 2 layers; report matches; both validated | `docs/evidence/launcher-full-suite-post-review-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-full-suite-post-review-small.json` |
+| Legacy report handling | Schema-1 report shown as `unverified`, not green validated | `docs/evidence/launcher-legacy-report-2026-12-06.png` |
+| Benchmark isolation | Child process + JSON, timeout, kill-on-close job | `src/launcher/benchmark_client.*`, `src/core/platform.cpp` |
+| Validation-layer run | Layer enabled, no validation errors, outputs still exact | `docs/benchmarks/2026-12-06-post-review-validation-quick.json` |
+| Independent review | Two conditional reviews; findings and fixes recorded | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`, `docs/reviews/2026-12-06-agent-10-follow-up.md` |
 | Post-review 4K run | 128 compute / 32 render passes recorded; both exact | `docs/benchmarks/2026-12-06-post-review-4k.json` |
 | Requested-but-skipped distributed run | `distributed-skipped`, exit 3 | `docs/benchmarks/2026-12-06-post-review-one-gpu-skipped.json` |
 | Explicit single-GPU run | `single-gpu-only`, exit 0, not claimed as distributed | `docs/benchmarks/2026-12-06-post-review-single-quick.json` |
+| Degenerate one-row workload | `distributed-skipped`, exit 3 | `docs/benchmarks/2026-12-06-post-review-h1-small.json` |
 
 ## What exists now
 
@@ -55,15 +58,15 @@ observed PCIe link state; measured results are recorded without adjustment in
 | CMake/Ninja build | Working | MSVC, warnings-as-errors, Vulkan SDK shader tools |
 | Dynamic Vulkan bootstrap | Working | Loader/ICD discovery, explicit diagnostics |
 | GPU enumeration | Working | Vendor/device/memory/queues/groups/PCI/UUID/features |
-| Compute benchmark | Working | Integer-deterministic, FNV-1a + `memcmp` validation |
+| Compute benchmark | Working | Integer-deterministic, FNV-1a + element-wise 32-bit validation |
 | Render benchmark | Working | Offscreen graphics pipeline, SFR row tiles, zero-pixel tolerance |
 | Multi-GPU execution | Working (MVP) | One logical device per GPU, calibrated weights; skipped requested-distributed runs are not marked validated |
 | Scheduler | Working (MVP) | Calibrated compute weights, min tile rows, largest remainder |
 | CPU readback/composition | Working | Host-cached staging; compose included in wall time |
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
-| JSON/config/paths/logging | Working | Unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 14 cases; CTest integration; still thin around CLI parsing |
+| JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
+| Unit tests | Working | 14 cases; CTest integration; still thin around CLI/launcher parsing |
 | Translation layers | Research only | No `src/translate`, no DLL replacement, no game tested |
 | Vultra Bridge | Not implemented | External-memory transfer is future work |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
@@ -85,22 +88,23 @@ observed PCIe link state; measured results are recorded without adjustment in
 - Agent 3 (translation research) completed
   `docs/research/TRANSLATION_INTEGRATION.md` (400 lines, 40 references).
 - Agent 1 implemented the runtime, benchmarks, scheduler, launcher and tests.
-- Agent 10 completed an independent review of the milestone and returned
-  conditional approval for an experimental commit. Its findings are summarized
-  in `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; fixes are tracked in
+- Agent 10 completed an initial review and a follow-up review, both with
+  conditional experimental acceptance. Findings are summarized in
+  `docs/reviews/2026-12-06-agent-10-initial-milestone.md` and
+  `docs/reviews/2026-12-06-agent-10-follow-up.md`; fixes are tracked in
   `TASKS.md` and `KNOWN_ISSUES.md`.
-- The fixes have not received a fresh independent review. No self-approval is
-  claimed and the milestone is not described as fully reviewed.
+- The second fix pass has not received a fresh independent review (T-029). No
+  self-approval is claimed and the milestone is not described as fully reviewed.
 - No subagent result is claimed unless the subagent actually returned it.
 
 ## Honest limitations
 
 - Multi-GPU end-to-end performance is slower than single-GPU on this machine:
   the secondary GPU's current PCIe link makes readback dominant. Recorded 4K
-  wall-clock speedups are 0.24x/0.61x in the original run and 0.14x/0.72x in
-  the post-review rerun, with a 1.38x-1.43x faster GPU phase. The post-review
-  launcher quick run recorded 0.11x/0.89x, again showing link variance. The
-  owner reports an external link/hardware fix is pending.
+  wall-clock speedups are 0.24x/0.61x in the original run and 0.21x/0.73x in
+  the final schema-2 rerun, with a ~1.4x faster GPU phase. The launcher quick
+  run recorded 0.08x/0.19x, again showing small-workload variance. The owner
+  reports an external link/hardware fix is pending.
 - The transfer path is CPU-staged (ADR-004), not the planned Vultra Bridge
   external-memory path. No peer-to-peer transfer has been tested.
 - No distributed frame has been presented to a window or swapchain.
@@ -108,10 +112,13 @@ observed PCIe link state; measured results are recorded without adjustment in
   executables unmodified; there is no injection, hooking or translation.
 - Cross-vendor, 3+ GPU, eGPU, hybrid and identical-SLI configurations are untested.
 - The launcher has no automated UI test; verification is manual screenshots and
-  log inspection. The Dashboard quick-benchmark button was exercised end-to-end
-  (child started, report reloaded, 0 mismatches). Only the latest
-  `benchmark-*.json` report is auto-loaded. The corrected full-suite pass
-  plumbing is verified by a CLI 4K run, not yet by an automated launcher test.
+  log inspection. The Dashboard quick button and the Benchmark-page full-suite
+  button were both exercised end-to-end (child started, report reloaded, exact
+  validation). Only the latest `benchmark-*.json` report is auto-loaded.
+- Build IDs are generated at CMake configure time; direct Ninja builds without
+  reconfiguring can carry the previous ID (K-021).
+- Profile environment variables are stored but not applied when launching games
+  (K-022).
 - The scheduler models compute throughput only. Transfer-aware weighting is
   backlog item T-016.
 - The compute workload is synthetic; it is not a game-performance predictor.

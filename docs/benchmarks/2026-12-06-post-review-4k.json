@@ -9,125 +9,129 @@
       "mismatched_pixels": 0,
       "multi": {
         "checksum": "0xcd5e7c0efa291896",
-        "compose_ms": 3.2485000000000355,
+        "compose_ms": 3.0754000000000588,
         "executed": true,
-        "fps": 26.955631031322476,
+        "fps": 42.948500453106554,
         "label": "distributed (2 GPUs, weighted row tiles)",
-        "median_gpu_ms": 2.470176,
-        "median_transfer_ms": 22.657024,
-        "median_wall_ms": 37.097999999999956,
+        "median_gpu_ms": 2.4216,
+        "median_transfer_ms": 10.46528,
+        "median_wall_ms": 23.283700000000067,
         "samples": [
           {
             "checksum": "0xcd5e7c0efa291896",
-            "gpu_busy_ms": 2.621824,
+            "gpu_busy_ms": 2.4216,
             "per_gpu_ms": [
-              2.621824,
-              2.311904
+              2.4216,
+              2.312192
             ],
-            "transfer_ms": 23.857504,
-            "wall_ms": 38.927599999999984
+            "transfer_ms": 1.59328,
+            "wall_ms": 15.404600000000016
           },
           {
             "checksum": "0xcd5e7c0efa291896",
-            "gpu_busy_ms": 2.470176,
+            "gpu_busy_ms": 2.312672,
             "per_gpu_ms": [
-              2.470176,
+              2.263872,
+              2.312672
+            ],
+            "transfer_ms": 21.602304,
+            "wall_ms": 37.41050000000001
+          },
+          {
+            "checksum": "0xcd5e7c0efa291896",
+            "gpu_busy_ms": 2.312992,
+            "per_gpu_ms": [
+              2.265024,
+              2.312992
+            ],
+            "transfer_ms": 1.636352,
+            "wall_ms": 14.080400000000054
+          },
+          {
+            "checksum": "0xcd5e7c0efa291896",
+            "gpu_busy_ms": 2.605472,
+            "per_gpu_ms": [
+              2.605472,
               2.313696
             ],
-            "transfer_ms": 11.143168,
-            "wall_ms": 27.199599999999975
+            "transfer_ms": 33.954816,
+            "wall_ms": 39.44580000000002
           },
           {
             "checksum": "0xcd5e7c0efa291896",
-            "gpu_busy_ms": 2.313056,
+            "gpu_busy_ms": 2.462272,
             "per_gpu_ms": [
-              2.26272,
-              2.313056
+              2.462272,
+              2.313728
             ],
-            "transfer_ms": 22.657024,
-            "wall_ms": 37.097999999999956
-          },
-          {
-            "checksum": "0xcd5e7c0efa291896",
-            "gpu_busy_ms": 2.263296,
-            "per_gpu_ms": [
-              2.263296,
-              2.124224
-            ],
-            "transfer_ms": 54.483968,
-            "wall_ms": 65.41890000000001
-          },
-          {
-            "checksum": "0xcd5e7c0efa291896",
-            "gpu_busy_ms": 2.527904,
-            "per_gpu_ms": [
-              2.527904,
-              2.125696
-            ],
-            "transfer_ms": 1.59232,
-            "wall_ms": 7.134300000000053
+            "transfer_ms": 10.46528,
+            "wall_ms": 23.283700000000067
           }
         ]
       },
+      "participating_gpus": [
+        0,
+        1
+      ],
       "reference_gpu": "NVIDIA GeForce RTX 5060",
       "single": {
         "checksum": "0xcd5e7c0efa291896",
         "compose_ms": 0,
         "executed": true,
-        "fps": 197.98843747525106,
+        "fps": 204.82569333497145,
         "label": "single GPU (NVIDIA GeForce RTX 5060)",
-        "median_gpu_ms": 3.437312,
-        "median_transfer_ms": 1.458048,
-        "median_wall_ms": 5.0508000000000095,
+        "median_gpu_ms": 3.465312,
+        "median_transfer_ms": 1.260416,
+        "median_wall_ms": 4.882200000000012,
         "samples": [
           {
             "checksum": "0xcd5e7c0efa291896",
-            "gpu_busy_ms": 3.437312,
+            "gpu_busy_ms": 3.813664,
             "per_gpu_ms": [
-              3.437312
+              3.813664
             ],
-            "transfer_ms": 1.458048,
-            "wall_ms": 5.0508000000000095
+            "transfer_ms": 1.385376,
+            "wall_ms": 5.260800000000003
           },
           {
             "checksum": "0xcd5e7c0efa291896",
-            "gpu_busy_ms": 3.508416,
+            "gpu_busy_ms": 3.304992,
             "per_gpu_ms": [
-              3.508416
+              3.304992
             ],
-            "transfer_ms": 1.471392,
-            "wall_ms": 5.156499999999994
+            "transfer_ms": 1.2584,
+            "wall_ms": 4.807199999999995
           },
           {
             "checksum": "0xcd5e7c0efa291896",
-            "gpu_busy_ms": 3.319232,
+            "gpu_busy_ms": 3.304224,
             "per_gpu_ms": [
-              3.319232
+              3.304224
             ],
-            "transfer_ms": 1.258368,
-            "wall_ms": 4.758399999999995
+            "transfer_ms": 1.260416,
+            "wall_ms": 4.714500000000015
           },
           {
             "checksum": "0xcd5e7c0efa291896",
-            "gpu_busy_ms": 3.302112,
+            "gpu_busy_ms": 3.636096,
             "per_gpu_ms": [
-              3.302112
+              3.636096
             ],
-            "transfer_ms": 1.417088,
-            "wall_ms": 4.900800000000004
+            "transfer_ms": 1.462144,
+            "wall_ms": 5.267600000000016
           },
           {
             "checksum": "0xcd5e7c0efa291896",
-            "gpu_busy_ms": 3.466336,
+            "gpu_busy_ms": 3.465312,
             "per_gpu_ms": [
-              3.466336
+              3.465312
             ],
-            "transfer_ms": 1.532832,
-            "wall_ms": 5.1798
+            "transfer_ms": 1.257376,
+            "wall_ms": 4.882200000000012
           }
         ]
       },
-      "speedup": 0.1361475012130038,
+      "speedup": 0.20968316891215733,
       "status": "validated",
       "success": true,
       "tiles": [
@@ -143,8 +147,8 @@
         }
       ],
       "weights": [
-        0.6859695677001109,
-        0.31403043229988914
+        0.6859553948161544,
+        0.3140446051838457
       ],
       "width": 3840
     },
@@ -157,158 +161,175 @@
       "mismatched_pixels": 0,
       "multi": {
         "checksum": "0x0828a6346c80eeca",
-        "compose_ms": 3.284400000000005,
+        "compose_ms": 3.06470000000013,
         "executed": true,
-        "fps": 27.83762867943867,
+        "fps": 28.761170119445154,
         "label": "distributed (2 GPUs, split-frame row tiles)",
-        "median_gpu_ms": 17.043072,
-        "median_transfer_ms": 12.52224,
-        "median_wall_ms": 35.922599999999875,
+        "median_gpu_ms": 17.17984,
+        "median_transfer_ms": 10.391328,
+        "median_wall_ms": 34.76909999999998,
         "samples": [
           {
             "checksum": "0x0828a6346c80eeca",
-            "gpu_busy_ms": 16.809504,
+            "gpu_busy_ms": 17.55312,
             "per_gpu_ms": [
-              16.809504,
-              15.608384
+              17.55312,
+              16.045088
             ],
-            "transfer_ms": 9.060576,
-            "wall_ms": 35.922599999999875
+            "transfer_ms": 15.447872,
+            "wall_ms": 35.06189999999992
           },
           {
             "checksum": "0x0828a6346c80eeca",
-            "gpu_busy_ms": 17.093728,
+            "gpu_busy_ms": 17.167904,
             "per_gpu_ms": [
-              17.093728,
-              15.607616
+              17.167904,
+              16.04496
             ],
-            "transfer_ms": 12.52224,
-            "wall_ms": 31.519900000000007
+            "transfer_ms": 10.391328,
+            "wall_ms": 34.97180000000003
           },
           {
             "checksum": "0x0828a6346c80eeca",
-            "gpu_busy_ms": 17.043072,
+            "gpu_busy_ms": 17.148192,
             "per_gpu_ms": [
-              17.043072,
-              15.607776
+              17.148192,
+              16.044512
             ],
-            "transfer_ms": 38.905216,
-            "wall_ms": 58.32040000000006
+            "transfer_ms": 10.52096,
+            "wall_ms": 29.833499999999958
           },
           {
             "checksum": "0x0828a6346c80eeca",
-            "gpu_busy_ms": 17.313536,
+            "gpu_busy_ms": 17.228512,
             "per_gpu_ms": [
-              17.313536,
-              15.593984
+              17.228512,
+              16.044736
             ],
-            "transfer_ms": 18.676256,
-            "wall_ms": 37.852300000000014
+            "transfer_ms": 8.046784,
+            "wall_ms": 34.76909999999998
           },
           {
             "checksum": "0x0828a6346c80eeca",
-            "gpu_busy_ms": 16.826656,
+            "gpu_busy_ms": 17.17984,
             "per_gpu_ms": [
-              16.826656,
-              15.591776
+              17.17984,
+              16.04416
             ],
-            "transfer_ms": 8.758368,
-            "wall_ms": 27.78430000000003
+            "transfer_ms": 8.408192,
+            "wall_ms": 33.53250000000003
           }
         ]
       },
+      "participating_gpus": [
+        0,
+        1
+      ],
       "reference_gpu": "NVIDIA GeForce RTX 5060",
       "single": {
         "checksum": "0x0828a6346c80eeca",
         "compose_ms": 0,
         "executed": true,
-        "fps": 38.80661885691215,
+        "fps": 39.44461975386579,
         "label": "single GPU (NVIDIA GeForce RTX 5060)",
-        "median_gpu_ms": 24.379264,
-        "median_transfer_ms": 1.181696,
-        "median_wall_ms": 25.768800000000056,
+        "median_gpu_ms": 24.010112,
+        "median_transfer_ms": 1.157824,
+        "median_wall_ms": 25.35199999999986,
         "samples": [
           {
             "checksum": "0x0828a6346c80eeca",
-            "gpu_busy_ms": 24.079776,
+            "gpu_busy_ms": 23.851296,
             "per_gpu_ms": [
-              24.079776
+              23.851296
             ],
-            "transfer_ms": 1.273248,
-            "wall_ms": 25.536299999999983
+            "transfer_ms": 1.320608,
+            "wall_ms": 25.308899999999994
           },
           {
             "checksum": "0x0828a6346c80eeca",
-            "gpu_busy_ms": 24.511104,
+            "gpu_busy_ms": 24.221216,
             "per_gpu_ms": [
-              24.511104
+              24.221216
             ],
-            "transfer_ms": 1.320032,
-            "wall_ms": 26.091899999999896
+            "transfer_ms": 1.30864,
+            "wall_ms": 25.756599999999935
           },
           {
             "checksum": "0x0828a6346c80eeca",
-            "gpu_busy_ms": 24.083776,
+            "gpu_busy_ms": 23.666432,
             "per_gpu_ms": [
-              24.083776
+              23.666432
             ],
-            "transfer_ms": 1.163136,
-            "wall_ms": 25.43380000000002
+            "transfer_ms": 1.155616,
+            "wall_ms": 25.03690000000006
           },
           {
             "checksum": "0x0828a6346c80eeca",
-            "gpu_busy_ms": 24.379264,
+            "gpu_busy_ms": 24.138432,
             "per_gpu_ms": [
-              24.379264
+              24.138432
             ],
-            "transfer_ms": 1.181696,
-            "wall_ms": 25.776399999999967
+            "transfer_ms": 1.155072,
+            "wall_ms": 25.479699999999866
           },
           {
             "checksum": "0x0828a6346c80eeca",
-            "gpu_busy_ms": 24.412416,
+            "gpu_busy_ms": 24.010112,
             "per_gpu_ms": [
-              24.412416
+              24.010112
             ],
-            "transfer_ms": 1.159968,
-            "wall_ms": 25.768800000000056
+            "transfer_ms": 1.157824,
+            "wall_ms": 25.35199999999986
           }
         ]
       },
-      "speedup": 0.7173422859147207,
+      "speedup": 0.7291531848681696,
       "status": "validated",
       "success": true,
       "tiles": [
         {
           "gpu_index": 0,
-          "row_count": 1512,
+          "row_count": 1549,
           "row_start": 0
         },
         {
           "gpu_index": 1,
-          "row_count": 648,
-          "row_start": 1512
+          "row_count": 611,
+          "row_start": 1549
         }
       ],
       "weights": [
-        0.7030611318012535,
-        0.2969388681987465
+        0.7203233947897506,
+        0.2796766052102494
       ],
       "width": 3840
     }
   ],
-  "build": "Vultra 0.1.0 (Release, Dec  6 2026 06:01:35)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T14:13:54Z e0bafd2cd3f9)",
   "gpus": [
     {
       "api_version": "1.4.357",
       "device_group": "group 0 of 2",
       "discrete": true,
       "driver": "621.47.0.0",
+      "features": [
+        "external-memory-win32",
+        "external-semaphore-win32",
+        "external-fence-win32",
+        "timeline-semaphore",
+        "synchronization2",
+        "dynamic-rendering",
+        "descriptor-indexing",
+        "memory-budget"
+      ],
       "index": 0,
       "memory_bytes": 8278507520,
       "name": "NVIDIA GeForce RTX 5060",
+      "participated": true,
       "pci": "0000:01:00.0",
+      "queue_summary": "graphics family 0 (16 queues), timestamps 64-bit",
       "selected": true,
+      "usable": true,
       "uuid": "721dd50d-1b8b-6287-35e5-7aaf48aabbdf",
       "vendor": "NVIDIA"
     },
@@ -317,11 +338,24 @@
       "device_group": "group 1 of 2",
       "discrete": true,
       "driver": "621.47.0.0",
+      "features": [
+        "external-memory-win32",
+        "external-semaphore-win32",
+        "external-fence-win32",
+        "timeline-semaphore",
+        "synchronization2",
+        "dynamic-rendering",
+        "descriptor-indexing",
+        "memory-budget"
+      ],
       "index": 1,
       "memory_bytes": 8431599616,
       "name": "NVIDIA GeForce RTX 3050",
+      "participated": true,
       "pci": "0000:05:00.0",
+      "queue_summary": "graphics family 0 (16 queues), timestamps 64-bit",
       "selected": true,
+      "usable": true,
       "uuid": "7de6a251-6fb0-9607-7779-d017b3e21dd9",
       "vendor": "NVIDIA"
     }
@@ -332,20 +366,21 @@
     "os": "Windows 11 Pro 26H2 (build 26300)"
   },
   "multi_gpu_requested": true,
-  "schema": 1,
+  "schema": 2,
   "summary": {
     "all_valid": true,
-    "compute_speedup": 0.1361475012130038,
+    "compute_speedup": 0.20968316891215733,
     "compute_status": "validated",
     "compute_success": true,
     "distributed_validated": true,
     "multi_gpu_requested": true,
-    "render_speedup": 0.7173422859147207,
+    "render_speedup": 0.7291531848681696,
     "render_status": "validated",
     "render_success": true
   },
-  "timestamp": "2026-12-06T12:40:34Z",
+  "timestamp": "2026-12-06T14:14:17Z",
   "tool": "vultra_bench",
+  "validation_enabled": false,
   "validation_note": "",
   "validation_requested": false,
   "version": "0.1.0",

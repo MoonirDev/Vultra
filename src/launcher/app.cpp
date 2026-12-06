@@ -28,6 +28,20 @@ namespace {
 constexpr UINT_PTR kPollTimer = 1;
 constexpr UINT kPollIntervalMs = 250;
 
+UINT SystemDpi() {
+    using GetDpiForSystemFn = UINT(WINAPI*)();
+    static const auto fn = reinterpret_cast<GetDpiForSystemFn>(
+        GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForSystem"));
+    if (fn) {
+        const UINT dpi = fn();
+        if (dpi >= 72) return dpi;
+    }
+    HDC dc = GetDC(nullptr);
+    const UINT dpi = dc ? static_cast<UINT>(GetDeviceCaps(dc, LOGPIXELSX)) : 96;
+    if (dc) ReleaseDC(nullptr, dc);
+    return dpi < 72 ? 96 : dpi;
+}
+
 UINT WindowDpi(HWND window) {
     using GetDpiForWindowFn = UINT(WINAPI*)(HWND);
     static const auto fn = reinterpret_cast<GetDpiForWindowFn>(
@@ -126,7 +140,9 @@ int App::Run(HINSTANCE instance, int show_command) {
         return 1;
     }
 
-    RECT rect{0, 0, 1280, 860};
+    const UINT initial_dpi = SystemDpi();
+    RECT rect{0, 0, MulDiv(1280, static_cast<int>(initial_dpi), 96),
+              MulDiv(860, static_cast<int>(initial_dpi), 96)};
     AdjustWindowRectEx(&rect, WS_OVERLAPPEDWINDOW, FALSE, 0);
     const int width = rect.right - rect.left;
     const int height = rect.bottom - rect.top;
@@ -453,12 +469,17 @@ void App::PollClient() {
         std::string parse_error;
         if (ParseBenchmarkReport(*outcome.json_text, &summary, &parse_error)) {
             summary.json_path = outcome.json_path.string();
-            if (!summary.gpus.empty()) vm_.gpus = summary.gpus;
             vm_.last_benchmark = std::move(summary);
+            // Never overwrite a live GPU scan with selection state from a
+            // benchmark report. Report GPU entries are a fallback only.
+            if (vm_.gpus.empty() && !vm_.last_benchmark.gpus.empty()) {
+                vm_.gpus = vm_.last_benchmark.gpus;
+            }
+            const auto& loaded = vm_.last_benchmark;
             bool any_failure = false;
             bool any_distributed_skipped = false;
             bool any_transfer_bound = false;
-            for (const auto& result : vm_.last_benchmark.results) {
+            for (const auto& result : loaded.results) {
                 std::string line = LocalTimeString() + "  " + result.kind + ": " + result.status;
                 if (result.distributed) {
                     line += " (speedup " + FormatDouble("%.2fx", result.speedup) + ")";
@@ -468,24 +489,46 @@ void App::PollClient() {
                 if (result.status == "distributed-skipped") any_distributed_skipped = true;
                 else if (!result.success) any_failure = true;
             }
-            if (any_distributed_skipped && !any_failure) {
+            const bool exit_ok = outcome.process.exit_code == 0 || outcome.process.exit_code == 3;
+            if (!exit_ok) {
+                vm_.SetStatus("Benchmark child exited with code " +
+                                  std::to_string(outcome.process.exit_code) +
+                                  "; the report is not treated as validated.",
+                              true);
+            } else if (loaded.legacy_report) {
+                vm_.SetStatus("Loaded a legacy report. Suite-level distributed validation cannot be verified; "
+                              "re-run the benchmark to produce current evidence.",
+                              true);
+                vm_.AddActivity(LocalTimeString() + "  legacy report: " + loaded.json_path);
+            } else if (any_distributed_skipped) {
                 vm_.SetStatus("Single-GPU reference completed, but distributed validation was requested and did "
                               "not run. This run is not a multi-GPU validation success.",
                               true);
-            } else if (any_failure) {
+            } else if (any_failure || !loaded.all_valid) {
                 vm_.SetStatus("Benchmark finished with validation failures. Review the report before using the "
                               "distributed path.",
                               true);
+            } else if (loaded.multi_gpu_requested && !loaded.distributed_validated) {
+                vm_.SetStatus("Benchmark report is missing distributed validation evidence; do not treat it as a "
+                              "multi-GPU success.",
+                              true);
             } else if (any_transfer_bound) {
                 vm_.SetStatus("Benchmark validated, but end-to-end multi-GPU time was slower than single-GPU. "
-                              "Check the transfer time in " + summary.json_path);
+                              "Check the transfer time in " + loaded.json_path);
+            } else if (!loaded.multi_gpu_requested) {
+                vm_.SetStatus("Benchmark finished; single-GPU run requested and validated. Report saved to " +
+                              loaded.json_path);
             } else {
-                vm_.SetStatus("Benchmark finished and validated. Report saved to " + summary.json_path);
+                vm_.SetStatus("Benchmark finished and validated. Report saved to " + loaded.json_path);
             }
         } else {
             vm_.SetStatus("Benchmark finished but the report is unreadable: " + parse_error, true);
             vm_.AddActivity(LocalTimeString() + "  report parse error: " + parse_error);
         }
+    }
+    if (!outcome.process.kill_on_close) {
+        vm_.AddActivity(LocalTimeString() +
+                        "  child was not attached to a kill-on-close job; it may outlive the launcher");
     }
     if (outcome.process.exit_code != 0 && outcome.process.exit_code != 3) {
         vm_.AddActivity(LocalTimeString() + "  child exit code " + std::to_string(outcome.process.exit_code));
@@ -528,7 +571,8 @@ void App::LoadLatestReport() {
     summary.json_path = newest.string();
     vm_.last_benchmark = std::move(summary);
     if (vm_.gpus.empty()) vm_.gpus = vm_.last_benchmark.gpus;
-    vm_.AddActivity(LocalTimeString() + "  loaded report " + newest.filename().string());
+    vm_.AddActivity(LocalTimeString() + "  loaded report " + newest.filename().string() +
+                    (vm_.last_benchmark.legacy_report ? " (legacy; unverified)" : ""));
 }
 
 void App::RefreshLibrary() {

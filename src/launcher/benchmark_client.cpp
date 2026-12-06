@@ -37,8 +37,21 @@ bool ParseGpuObject(const json::Value& gpu, GpuView* view) {
     if (const auto* v = gpu.Find("device_group")) result.group = v->AsString();
     if (const auto* v = gpu.Find("uuid")) result.uuid = v->AsString();
     if (const auto* v = gpu.Find("memory_bytes")) result.memory_bytes = v->AsUInt64();
-    if (const auto* v = gpu.Find("selected")) result.usable = v->AsBool();
+    if (const auto* usable = gpu.Find("usable")) {
+        result.usable = usable->AsBool();
+    } else if (const auto* selected = gpu.Find("selected")) {
+        // Legacy reports only recorded "selected"; it is the closest available
+        // usability signal but is labelled legacy by the report parser.
+        result.usable = selected->AsBool();
+    }
+    if (const auto* v = gpu.Find("participated")) result.participated = v->AsBool();
     if (const auto* v = gpu.Find("discrete")) result.discrete = v->AsBool();
+    if (const auto* v = gpu.Find("queue_summary")) result.queue_summary = v->AsString();
+    if (const auto* features = gpu.Find("features"); features && features->IsArray()) {
+        for (const auto& feature : features->AsArray()) {
+            if (feature.IsString()) result.features.push_back(feature.AsString());
+        }
+    }
     *view = std::move(result);
     return true;
 }
@@ -107,8 +120,12 @@ bool BenchmarkClient::Start(const std::filesystem::path& executable, const std::
 
     auto job = std::make_shared<Job>();
     job->kind = kind;
-    job->json_path = paths::BenchmarkDir() /
-                     ((kind == JobKind::ListGpus ? "gpus-" : "benchmark-") + paths::TimestampForFilename() + ".json");
+    const std::string stem = (kind == JobKind::ListGpus ? "gpus-" : "benchmark-") +
+                             paths::TimestampForFilename();
+    job->json_path = paths::BenchmarkDir() / (stem + ".json");
+    for (int suffix = 1; platform::FileExists(job->json_path) && suffix < 1000; ++suffix) {
+        job->json_path = paths::BenchmarkDir() / (stem + "-" + std::to_string(suffix) + ".json");
+    }
 
     std::vector<std::wstring> final_args = arguments;
     final_args.push_back(L"--json");
@@ -202,12 +219,33 @@ bool ParseBenchmarkReport(const std::string& text, BenchmarkSummaryView* summary
     }
     BenchmarkSummaryView result;
     result.available = true;
+    if (const auto* v = parsed->Find("schema")) result.schema = v->AsUInt32();
+    if (const auto* v = parsed->Find("build")) result.build = v->AsString();
     if (const auto* v = parsed->Find("timestamp")) result.timestamp = v->AsString();
     if (const auto* host = parsed->Find("host"); host && host->IsObject()) {
         if (const auto* v = host->Find("name")) result.host = v->AsString();
         if (const auto* v = host->Find("cpu")) result.cpu = v->AsString();
         if (const auto* v = host->Find("os")) result.os = v->AsString();
     }
+    bool has_multi_request = false;
+    if (const auto* v = parsed->Find("multi_gpu_requested")) {
+        result.multi_gpu_requested = v->AsBool();
+        has_multi_request = true;
+    }
+    if (const auto* workload = parsed->Find("workload"); workload && workload->IsObject()) {
+        result.workload.recorded = true;
+        if (const auto* v = workload->Find("width")) result.workload.width = v->AsUInt32();
+        if (const auto* v = workload->Find("height")) result.workload.height = v->AsUInt32();
+        if (const auto* v = workload->Find("iterations")) result.workload.iterations = v->AsUInt32();
+        if (const auto* v = workload->Find("compute_passes")) result.workload.compute_passes = v->AsUInt32();
+        if (const auto* v = workload->Find("render_passes")) result.workload.render_passes = v->AsUInt32();
+        if (const auto* v = workload->Find("render_layers")) result.workload.render_layers = v->AsUInt32();
+        if (const auto* v = workload->Find("seed")) result.workload.seed = v->AsUInt32();
+    }
+    // A report without the current schema/workload/multi-GPU fields cannot be
+    // distinguished from the old false-validation reports. Never claim it is
+    // validated; the UI labels it legacy instead.
+    result.legacy_report = result.schema < 2 || !has_multi_request || !result.workload.recorded;
     if (const auto* v = parsed->Find("validation_note")) result.validation_note = v->AsString();
     if (const auto* v = parsed->Find("validation_requested"); v && v->AsBool()) {
         if (result.validation_note.empty()) result.validation_note = "requested";
@@ -234,6 +272,7 @@ bool ParseBenchmarkReport(const std::string& text, BenchmarkSummaryView* summary
         if (const auto* v = entry.Find("message")) view.message = v->AsString();
         if (const auto* v = entry.Find("success")) view.success = v->AsBool();
         if (const auto* v = entry.Find("distributed")) view.distributed = v->AsBool();
+        if (const auto* v = entry.Find("distributed_validated")) view.distributed_validated = v->AsBool();
         if (const auto* v = entry.Find("speedup")) view.speedup = v->AsDouble();
         if (const auto* v = entry.Find("mismatched_pixels")) view.mismatched_pixels = v->AsUInt64();
         view.single = ParseSide(entry.Find("single"));
@@ -255,6 +294,16 @@ bool ParseBenchmarkReport(const std::string& text, BenchmarkSummaryView* summary
 
     if (const auto* summary_value = parsed->Find("summary"); summary_value && summary_value->IsObject()) {
         if (const auto* v = summary_value->Find("all_valid")) result.all_valid = v->AsBool();
+        if (const auto* v = summary_value->Find("distributed_validated")) result.distributed_validated = v->AsBool();
+        if (const auto* v = summary_value->Find("multi_gpu_requested")) {
+            result.multi_gpu_requested = v->AsBool();
+        }
+    } else {
+        result.legacy_report = true;
+    }
+    for (auto& view : result.results) {
+        view.multi_gpu_requested = result.multi_gpu_requested;
+        view.legacy_report = result.legacy_report;
     }
     *summary = std::move(result);
     return true;

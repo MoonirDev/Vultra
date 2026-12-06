@@ -118,3 +118,33 @@ recorded with it; the earlier reports required `BENCHMARKS.md` to explain their
 configuration. Consequence: reports written before this change are marked as
 lacking workload metadata; comparisons across report generations must check the
 fields rather than assume defaults.
+
+## ADR-015 — Report schema 2 and legacy reports are unverified
+Status: accepted
+Schema 2 adds per-GPU `usable` / `selected` / `participated` state,
+`participating_gpus`, `validation_enabled`, a configure-time build ID and the
+existing workload/multi-GPU/distributed-validation fields. The launcher treats
+reports without these fields as legacy and shows them as `unverified`; it never
+infers suite-level validation from `success` alone. Rationale: the first fix
+pass still allowed old or malformed reports to show green validation, and
+`selected` was being displayed as hardware usability. Consequence: consumers
+must handle schema-1 reports conservatively and should re-run the benchmark to
+produce current evidence.
+
+## ADR-016 — Distributed validation requires actual multi-GPU participation
+Status: accepted (extends ADR-013)
+A requested distributed run is validated only when at least two calibrated GPUs
+receive tiles and every calibrated GPU participates. The scheduler may return
+one tile when the image has fewer rows than GPUs; the benchmark rejects that
+plan instead of marking a single-GPU execution as distributed. Consequence:
+tiny or degenerate workloads report `distributed-skipped` and exit 3; they must
+not be used as multi-GPU evidence.
+
+## ADR-017 — Build identity is generated at configure time
+Status: accepted
+CMake embeds an ISO UTC timestamp and short git commit (with `-dirty` when the
+tree is modified) into `BuildInfoSummary()` and every report. Rationale: the
+previous `__DATE__` / `__TIME__` string changed only when `version.cpp` was
+compiled, so a relinked binary could carry a stale identity. Consequence:
+`scripts/build.ps1` reconfigures on every build; direct Ninja builds without a
+configure step can still carry the previous ID, which is documented.

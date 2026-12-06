@@ -54,11 +54,38 @@
   seed) and distributed-validation state. Malformed `--gpus` input is rejected.
 - Conservative queue-family usability check; kill-on-close job for benchmark
   children; profile filename sanitization; JSON integer range checks; DPI-scaled
-  minimum window size; pipe/error-handle fixes; added regression tests.
-- Verified the corrected launcher path end-to-end: the UI-spawned quick run
+  minimum window size; pipe/error-handle fixes; unit-level report/profile
+  regression tests. CLI and launcher parser tests remain backlog (T-028).
+- Verified the corrected launcher quick path end-to-end: the UI-spawned run
   recorded 32 compute / 16 render passes, loaded the new report without restart
   and displayed exact validation
   (`docs/evidence/launcher-post-review-2026-12-06.png`).
+
+### Second review follow-up (same experimental milestone)
+- Follow-up Agent 10 review recorded in
+  `docs/reviews/2026-12-06-agent-10-follow-up.md`; conditional experimental
+  acceptance with one High and seven Medium findings.
+- High fix: a requested distributed run with fewer image rows than calibrated
+  GPUs can no longer claim distributed validation. It reports
+  `distributed-skipped`, `success=false`, `distributed_validated=false` and
+  exits 3.
+- Report schema 2 records `usable` / `selected` / `participated` GPU state,
+  participating GPU indices, the loaded workload, a configure-time build ID and
+  per-result distributed validation. Schema-1 reports are labelled `unverified`
+  by the launcher instead of green validated.
+- The launcher now consumes `summary.all_valid`, `multi_gpu_requested`,
+  `distributed_validated`, workload and build fields; it does not overwrite live
+  GPU state with report selection flags.
+- Report-write failure exits 2; unexpected child exit codes are shown as not
+  trusted; benchmark children are created suspended and attached to the
+  kill-on-close job before resuming.
+- Profile files use collision-resistant sanitized names and reject Windows
+  device names; tests use an injected temporary profiles directory.
+- Degenerate zero-pass/zero-layer workloads and oversized dimensions are
+  rejected; `--quick` override behavior is documented.
+- Verified the launcher full-suite argument path with a temporary 320x256,
+  3-compute/5-render-pass, 2-layer run; the archived report matches the sent
+  values and both workloads validated.
 
 ### Measured result (RTX 5060 + RTX 3050, 4K, 5 iterations)
 - Compute and render distributed outputs validate exactly (0 mismatches).
@@ -67,9 +94,9 @@
 - End-to-end is slower (0.24x compute, 0.61x render) because the secondary GPU's
   current PCIe link makes readback dominant (12.39/22.10 ms vs 1.42/1.23 ms).
   This is recorded as a hardware/link limitation, not presented as a win.
-- A post-review 4K rerun recorded 0.14x/0.72x with larger compute readback
-  variance; the GPU phase remained faster (1.39x/1.43x). Both samples are
-  archived; neither is extrapolated into a performance claim.
+- The final schema-2 4K rerun recorded 0.21x/0.73x; the GPU phase remained
+  faster (1.43x/1.40x). Earlier post-review samples include 0.14x/0.72x. All
+  samples are archived; none is extrapolated into a performance claim.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

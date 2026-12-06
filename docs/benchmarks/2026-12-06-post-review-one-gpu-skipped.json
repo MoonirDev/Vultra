@@ -18,43 +18,46 @@
         "median_wall_ms": 0,
         "samples": []
       },
+      "participating_gpus": [
+        0
+      ],
       "reference_gpu": "NVIDIA GeForce RTX 5060",
       "single": {
         "checksum": "0x81c061fa84190959",
         "compose_ms": 0,
         "executed": true,
-        "fps": 1429.1839359725598,
+        "fps": 1525.5530129672006,
         "label": "single GPU (NVIDIA GeForce RTX 5060)",
-        "median_gpu_ms": 0.215072,
-        "median_transfer_ms": 0.325504,
-        "median_wall_ms": 0.6997,
+        "median_gpu_ms": 0.215488,
+        "median_transfer_ms": 0.313216,
+        "median_wall_ms": 0.6555,
         "samples": [
           {
             "checksum": "0x81c061fa84190959",
-            "gpu_busy_ms": 0.215296,
+            "gpu_busy_ms": 0.21616,
             "per_gpu_ms": [
-              0.215296
-            ],
-            "transfer_ms": 0.325504,
-            "wall_ms": 0.6997
-          },
-          {
-            "checksum": "0x81c061fa84190959",
-            "gpu_busy_ms": 0.215072,
-            "per_gpu_ms": [
-              0.215072
+              0.21616
             ],
             "transfer_ms": 0.313216,
-            "wall_ms": 0.6721000000000004
+            "wall_ms": 0.5811000000000002
           },
           {
             "checksum": "0x81c061fa84190959",
-            "gpu_busy_ms": 0.214816,
+            "gpu_busy_ms": 0.214944,
             "per_gpu_ms": [
-              0.214816
+              0.214944
             ],
-            "transfer_ms": 0.327584,
-            "wall_ms": 0.7108000000000008
+            "transfer_ms": 0.313216,
+            "wall_ms": 0.6673000000000009
+          },
+          {
+            "checksum": "0x81c061fa84190959",
+            "gpu_busy_ms": 0.215488,
+            "per_gpu_ms": [
+              0.215488
+            ],
+            "transfer_ms": 0.313216,
+            "wall_ms": 0.6555
           }
         ]
       },
@@ -66,18 +69,31 @@
       "width": 1920
     }
   ],
-  "build": "Vultra 0.1.0 (Release, Dec  6 2026 06:01:35)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T14:13:54Z e0bafd2cd3f9)",
   "gpus": [
     {
       "api_version": "1.4.357",
       "device_group": "group 0 of 2",
       "discrete": true,
       "driver": "621.47.0.0",
+      "features": [
+        "external-memory-win32",
+        "external-semaphore-win32",
+        "external-fence-win32",
+        "timeline-semaphore",
+        "synchronization2",
+        "dynamic-rendering",
+        "descriptor-indexing",
+        "memory-budget"
+      ],
       "index": 0,
       "memory_bytes": 8278507520,
       "name": "NVIDIA GeForce RTX 5060",
+      "participated": true,
       "pci": "0000:01:00.0",
+      "queue_summary": "graphics family 0 (16 queues), timestamps 64-bit",
       "selected": true,
+      "usable": true,
       "uuid": "721dd50d-1b8b-6287-35e5-7aaf48aabbdf",
       "vendor": "NVIDIA"
     },
@@ -86,11 +102,24 @@
       "device_group": "group 1 of 2",
       "discrete": true,
       "driver": "621.47.0.0",
+      "features": [
+        "external-memory-win32",
+        "external-semaphore-win32",
+        "external-fence-win32",
+        "timeline-semaphore",
+        "synchronization2",
+        "dynamic-rendering",
+        "descriptor-indexing",
+        "memory-budget"
+      ],
       "index": 1,
       "memory_bytes": 8431599616,
       "name": "NVIDIA GeForce RTX 3050",
+      "participated": false,
       "pci": "0000:05:00.0",
+      "queue_summary": "graphics family 0 (16 queues), timestamps 64-bit",
       "selected": false,
+      "usable": true,
       "uuid": "7de6a251-6fb0-9607-7779-d017b3e21dd9",
       "vendor": "NVIDIA"
     }
@@ -101,7 +130,7 @@
     "os": "Windows 11 Pro 26H2 (build 26300)"
   },
   "multi_gpu_requested": true,
-  "schema": 1,
+  "schema": 2,
   "summary": {
     "all_valid": false,
     "compute_speedup": 1,
@@ -110,8 +139,9 @@
     "distributed_validated": false,
     "multi_gpu_requested": true
   },
-  "timestamp": "2026-12-06T12:39:32Z",
+  "timestamp": "2026-12-06T14:14:49Z",
   "tool": "vultra_bench",
+  "validation_enabled": false,
   "validation_note": "",
   "validation_requested": false,
   "version": "0.1.0",

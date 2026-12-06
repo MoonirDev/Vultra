@@ -112,6 +112,30 @@ set(VULTRA_CORE_SOURCES
   src/benchmark/report.cpp
 )
 
+find_package(Git QUIET)
+set(VULTRA_GIT_COMMIT "unknown")
+if(GIT_FOUND)
+  execute_process(
+    COMMAND "${GIT_EXECUTABLE}" rev-parse --short=12 HEAD
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    OUTPUT_VARIABLE VULTRA_GIT_COMMIT
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET)
+  execute_process(
+    COMMAND "${GIT_EXECUTABLE}" status --porcelain
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    OUTPUT_VARIABLE VULTRA_GIT_STATUS
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET)
+  if(NOT VULTRA_GIT_STATUS STREQUAL "")
+    string(APPEND VULTRA_GIT_COMMIT "-dirty")
+  endif()
+  if(VULTRA_GIT_COMMIT STREQUAL "")
+    set(VULTRA_GIT_COMMIT "unknown")
+  endif()
+endif()
+string(TIMESTAMP VULTRA_BUILD_TIMESTAMP "%Y-%m-%dT%H:%M:%SZ" UTC)
+
 add_library(vultra_core STATIC ${VULTRA_CORE_SOURCES} "${SHADERS_HEADER}" src/core/version.cpp)
 add_dependencies(vultra_core vultra_shaders)
 target_include_directories(vultra_core
@@ -127,7 +151,8 @@ target_compile_definitions(vultra_core
     _UNICODE
     NOMINMAX
     WIN32_LEAN_AND_MEAN
-    VULTRA_VERSION="${PROJECT_VERSION}")
+    VULTRA_VERSION="${PROJECT_VERSION}"
+    VULTRA_BUILD_ID="${VULTRA_BUILD_TIMESTAMP} ${VULTRA_GIT_COMMIT}")
 target_compile_options(vultra_core PRIVATE /W4 /permissive- /utf-8 /EHsc)
 if(VULTRA_WARNINGS_AS_ERRORS)
   target_compile_options(vultra_core PRIVATE /WX)

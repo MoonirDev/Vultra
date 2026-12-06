@@ -5,6 +5,7 @@
 #include "vultra/core/platform.hpp"
 
 #include <algorithm>
+#include <cstdio>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -60,21 +61,53 @@ bool WriteJsonAtomically(const std::filesystem::path& path, const std::string& c
     return true;
 }
 
+bool IsReservedProfileStem(std::string_view stem) {
+    std::string upper;
+    upper.reserve(stem.size());
+    for (const char c : stem) {
+        upper += (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
+    }
+    if (upper == "CON" || upper == "PRN" || upper == "AUX" || upper == "NUL") return true;
+    if (upper.size() == 4 && (upper.rfind("COM", 0) == 0 || upper.rfind("LPT", 0) == 0) && upper[3] >= '1' &&
+        upper[3] <= '9') {
+        return true;
+    }
+    return false;
+}
+
 // Profile IDs become file names. Use one canonical mapping for save and delete
 // so a hand-edited id such as "../../x" can never escape the profiles folder.
+// Unsafe ids get a stable hash suffix so two different ids cannot silently
+// overwrite the same file; Windows device names are prefixed.
 std::string SafeProfileFilename(std::string_view id) {
-    std::string safe;
-    safe.reserve(id.size() + 5);
+    bool already_safe = !id.empty();
+    std::string stem;
+    stem.reserve(id.size() + 5);
     for (const char c : id) {
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
-            safe += c;
+            stem += c;
         } else {
-            safe += '_';
+            already_safe = false;
+            stem += '_';
         }
     }
-    if (safe.empty()) safe = "profile";
-    safe += ".json";
-    return safe;
+    if (stem.empty()) {
+        stem = "profile";
+        already_safe = false;
+    }
+    if (!already_safe) {
+        uint64_t hash = 1469598103934665603ull;
+        for (const unsigned char c : id) {
+            hash ^= c;
+            hash *= 1099511628211ull;
+        }
+        char suffix[24];
+        std::snprintf(suffix, sizeof(suffix), "-%016llx", static_cast<unsigned long long>(hash));
+        stem += suffix;
+    }
+    if (IsReservedProfileStem(stem)) stem = "_" + stem;
+    stem += ".json";
+    return stem;
 }
 
 bool IsInsideDirectory(const std::filesystem::path& file, const std::filesystem::path& directory) {
@@ -210,8 +243,9 @@ bool FromJson(const std::string& text, GameProfile* profile, std::string* error)
     return true;
 }
 
-ConfigStore::ConfigStore(std::filesystem::path config_path)
-    : path_(config_path.empty() ? paths::ConfigFile() : std::move(config_path)) {}
+ConfigStore::ConfigStore(std::filesystem::path config_path, std::filesystem::path profiles_dir)
+    : path_(config_path.empty() ? paths::ConfigFile() : std::move(config_path)),
+      profiles_dir_(profiles_dir.empty() ? paths::ProfilesDir() : std::move(profiles_dir)) {}
 
 bool ConfigStore::Load(std::string* error) {
     paths::EnsureLayout();
@@ -241,38 +275,43 @@ bool ConfigStore::Save(std::string* error) const {
 bool ConfigStore::LoadProfiles(std::string* error) {
     profiles_.clear();
     std::error_code ec;
-    const auto dir = paths::ProfilesDir();
-    std::filesystem::create_directories(dir, ec);
+    std::filesystem::create_directories(profiles_dir_, ec);
     if (ec) {
         if (error) *error = "failed to create the profiles directory: " + ec.message();
         return false;
     }
-    std::filesystem::directory_iterator iterator(dir, ec);
+    std::filesystem::directory_iterator iterator(profiles_dir_, ec);
     if (ec) {
         if (error) *error = "failed to enumerate profiles: " + ec.message();
         return false;
     }
-    for (const auto& entry : iterator) {
+    const std::filesystem::directory_iterator end;
+    while (iterator != end) {
+        const auto& entry = *iterator;
         std::error_code entry_error;
-        if (!entry.is_regular_file(entry_error) || entry_error) continue;
-        if (entry.path().extension() != ".json") continue;
-        const auto content = platform::ReadTextFile(entry.path());
-        if (!content) {
-            log::Write(log::Level::Warn, "config", "cannot read profile " + entry.path().string());
-            continue;
+        if (entry.is_regular_file(entry_error) && !entry_error && entry.path().extension() == ".json") {
+            const auto content = platform::ReadTextFile(entry.path());
+            if (!content) {
+                log::Write(log::Level::Warn, "config", "cannot read profile " + entry.path().string());
+            } else {
+                GameProfile profile;
+                std::string parse_error;
+                if (FromJson(*content, &profile, &parse_error)) {
+                    profiles_.push_back(std::move(profile));
+                } else {
+                    log::Write(log::Level::Warn, "config",
+                               "invalid profile " + entry.path().filename().string() + ": " + parse_error);
+                }
+            }
         }
-        GameProfile profile;
-        std::string parse_error;
-        if (!FromJson(*content, &profile, &parse_error)) {
-            log::Write(log::Level::Warn, "config",
-                       "invalid profile " + entry.path().filename().string() + ": " + parse_error);
-            continue;
+        iterator.increment(ec);
+        if (ec) {
+            if (error) *error = "failed to enumerate profiles: " + ec.message();
+            return false;
         }
-        profiles_.push_back(std::move(profile));
     }
     std::sort(profiles_.begin(), profiles_.end(),
               [](const GameProfile& a, const GameProfile& b) { return a.name < b.name; });
-    if (ec && error) *error = "failed to enumerate profiles: " + ec.message();
     return true;
 }
 
@@ -281,7 +320,13 @@ bool ConfigStore::SaveProfile(const GameProfile& profile, std::string* error) {
         if (error) *error = "profile id is required";
         return false;
     }
-    const auto file = paths::ProfilesDir() / SafeProfileFilename(profile.id);
+    std::error_code ec;
+    std::filesystem::create_directories(profiles_dir_, ec);
+    if (ec) {
+        if (error) *error = "failed to create the profiles directory: " + ec.message();
+        return false;
+    }
+    const auto file = profiles_dir_ / SafeProfileFilename(profile.id);
     if (!WriteJsonAtomically(file, ToJson(profile), error)) return false;
 
     const auto it = std::find_if(profiles_.begin(), profiles_.end(),
@@ -303,8 +348,8 @@ bool ConfigStore::DeleteProfile(std::string_view id, std::string* error) {
         if (error) *error = "profile not found";
         return false;
     }
-    const auto file = paths::ProfilesDir() / SafeProfileFilename(it->id);
-    if (!IsInsideDirectory(file, paths::ProfilesDir())) {
+    const auto file = profiles_dir_ / SafeProfileFilename(it->id);
+    if (!IsInsideDirectory(file, profiles_dir_)) {
         if (error) *error = "profile path is outside the profiles directory";
         return false;
     }

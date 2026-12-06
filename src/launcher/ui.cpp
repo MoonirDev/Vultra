@@ -419,11 +419,11 @@ void Ui::DrawSidebar(const ViewModel& vm, float width, float height) {
 
 void Ui::DrawHeader(const ViewModel& vm, float width) {
     const char* title = "Dashboard";
-    const char* subtitle = "Detected Vulkan devices and the latest validated run.";
+    const char* subtitle = "Detected Vulkan devices and the latest loaded run.";
     switch (vm.page) {
     case Page::Dashboard:
         title = "System overview";
-        subtitle = "Detected Vulkan devices and the latest validated run.";
+        subtitle = "Detected Vulkan devices and the latest loaded run.";
         break;
     case Page::Benchmark:
         title = "Benchmark";
@@ -556,7 +556,9 @@ void Ui::DrawDashboard(const ViewModel& vm, float x, float y, float width) {
 
     Text("Recent activity", D2D1::RectF(x, y, x + width, y + 24.0f), heading_format_.Get(), kText);
     y += 32.0f;
-    Panel(D2D1::RectF(x, y, x + width, y + 116.0f));
+    const float activity_height =
+        std::max(48.0f, 24.0f + 17.0f * static_cast<float>(vm.activity.size()));
+    Panel(D2D1::RectF(x, y, x + width, y + activity_height));
     if (vm.activity.empty()) {
         Text("No activity recorded yet.", D2D1::RectF(x + 20.0f, y + 16.0f, x + width - 20.0f, y + 34.0f),
              small_format_.Get(), kDim);
@@ -568,7 +570,7 @@ void Ui::DrawDashboard(const ViewModel& vm, float x, float y, float width) {
             line_y += 17.0f;
         }
     }
-    AdvanceContent(y + 132.0f);
+    AdvanceContent(y + activity_height + 16.0f);
 }
 
 float Ui::DrawGpuCard(const GpuView& gpu, float x, float y, float width, float height) {
@@ -588,10 +590,11 @@ float Ui::DrawGpuCard(const GpuView& gpu, float x, float y, float width, float h
     const std::string short_uuid = gpu.uuid.size() > 8 ? gpu.uuid.substr(0, 8) + "..." : gpu.uuid;
     Text(Elide("UUID " + short_uuid + "   " + gpu.group, 34),
          D2D1::RectF(x + 18.0f, y + 108.0f, x + width - 18.0f, y + 126.0f), small_format_.Get(), kDim);
-    Text(gpu.usable ? "Graphics + compute queues, timestamps available"
-                    : "Missing graphics/compute queue or timestamp support",
-         D2D1::RectF(x + 18.0f, y + 130.0f, x + width - 18.0f, y + 146.0f), small_format_.Get(),
-         gpu.usable ? kGreen : kRed);
+    std::string capability = gpu.usable ? "Graphics + compute queues, timestamps available"
+                                        : "Missing graphics/compute queue or timestamp support";
+    if (gpu.usable && gpu.participated) capability += " / participated in last run";
+    Text(Elide(capability, 60), D2D1::RectF(x + 18.0f, y + 130.0f, x + width - 18.0f, y + 146.0f),
+         small_format_.Get(), gpu.usable ? kGreen : kRed);
     return y + height;
 }
 
@@ -602,12 +605,18 @@ float Ui::DrawResultCard(const BenchView& result, float x, float y, float width,
     std::transform(kind.begin(), kind.end(), kind.begin(),
                    [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
     Text(kind, D2D1::RectF(x + 20.0f, y + 14.0f, x + width - 260.0f, y + 34.0f), small_format_.Get(), kAccent);
-    const bool ok = result.success;
+    const bool legacy = result.legacy_report;
+    const bool validated = result.success && !legacy &&
+                           (!result.multi_gpu_requested || result.distributed_validated);
     const bool not_distributed = result.status == "single-gpu-only" || result.status == "distributed-skipped";
-    const D2D1_COLOR_F status_color = ok ? kGreen : (not_distributed || result.status == "skipped" ? kAmber : kRed);
-    Pill(D2D1::RectF(x + width - 176.0f, y + 12.0f, x + width - 20.0f, y + 34.0f),
-         Elide(result.status.empty() ? "unknown" : result.status, 22), status_color);
-    Text(Elide(result.message, detailed ? 150 : 110),
+    const D2D1_COLOR_F status_color =
+        validated ? kGreen : (not_distributed || result.status == "skipped" || legacy ? kAmber : kRed);
+    const std::string status_label = legacy ? "unverified" : (result.status.empty() ? "unknown" : result.status);
+    Pill(D2D1::RectF(x + width - 176.0f, y + 12.0f, x + width - 20.0f, y + 34.0f), Elide(status_label, 22),
+         status_color);
+    const std::string message =
+        legacy ? "Legacy report (no workload/validation metadata): " + result.message : result.message;
+    Text(Elide(message, detailed ? 150 : 110),
          D2D1::RectF(x + 20.0f, y + 40.0f, x + width - 20.0f, y + 60.0f), small_format_.Get(), kMuted);
 
     struct Metric {
@@ -619,10 +628,10 @@ float Ui::DrawResultCard(const BenchView& result, float x, float y, float width,
         {"SINGLE", result.single.executed ? Fmt("%.1f fps", result.single.fps) : "not run", kText},
         {"MULTI", result.multi.executed ? Fmt("%.1f fps", result.multi.fps) : "skipped", kText},
         {"SPEEDUP", result.distributed ? Fmt("%.2fx", result.speedup) : "n/a",
-         result.distributed ? (result.speedup >= 1.0 ? kGreen : kRed) : kDim},
+         result.distributed ? (validated && result.speedup >= 1.0 ? kGreen : kRed) : kDim},
         {"MISMATCH",
          result.distributed ? Fmt("%llu px", static_cast<unsigned long long>(result.mismatched_pixels)) : "n/a",
-         !result.distributed ? kDim : (result.mismatched_pixels == 0 ? kGreen : kRed)},
+         !result.distributed ? kDim : (validated && result.mismatched_pixels == 0 ? kGreen : kRed)},
         {detailed ? "SINGLE WALL" : "SINGLE MS",
          result.single.executed ? Fmt("%.2f", result.single.median_wall_ms) : "-", kText},
         {detailed ? "MULTI WALL" : "MULTI MS",
@@ -684,7 +693,7 @@ void Ui::DrawBenchmarkPage(const ViewModel& vm, float x, float y, float width) {
     y += 100.0f;
 
     if (vm.last_benchmark.available) {
-        Panel(D2D1::RectF(x, y, x + width, y + 92.0f));
+        Panel(D2D1::RectF(x, y, x + width, y + 128.0f));
         Text("Last report", D2D1::RectF(x + 20.0f, y + 14.0f, x + 180.0f, y + 34.0f), card_title_format_.Get(), kText);
         Text("Timestamp", D2D1::RectF(x + 220.0f, y + 16.0f, x + 290.0f, y + 32.0f), small_format_.Get(), kDim);
         Text(vm.last_benchmark.timestamp.empty() ? "-" : vm.last_benchmark.timestamp,
@@ -694,14 +703,26 @@ void Ui::DrawBenchmarkPage(const ViewModel& vm, float x, float y, float width) {
              D2D1::RectF(x + 440.0f, y + 32.0f, x + width - 20.0f, y + 50.0f), body_format_.Get(), kText);
         Mono(Elide("CPU " + vm.last_benchmark.cpu, 86),
              D2D1::RectF(x + 20.0f, y + 56.0f, x + width - 20.0f, y + 72.0f), kDim);
+
+        const auto& workload = vm.last_benchmark.workload;
+        const std::string workload_text =
+            workload.recorded
+                ? Fmt("%ux%u, %u iterations, %u compute / %u render passes, %u layers, seed %u", workload.width,
+                      workload.height, workload.iterations, workload.compute_passes, workload.render_passes,
+                      workload.render_layers, workload.seed)
+                : "not recorded (legacy report)";
+        Mono(Elide("Workload " + workload_text, 110),
+             D2D1::RectF(x + 20.0f, y + 72.0f, x + width - 20.0f, y + 88.0f), kMuted);
+        Mono(Elide("Build " + (vm.last_benchmark.build.empty() ? "-" : vm.last_benchmark.build), 110),
+             D2D1::RectF(x + 20.0f, y + 88.0f, x + width - 20.0f, y + 104.0f), kDim);
         if (!vm.last_benchmark.validation_note.empty()) {
-            Mono(Elide("Validation: " + vm.last_benchmark.validation_note, 100),
-                 D2D1::RectF(x + 20.0f, y + 72.0f, x + width - 20.0f, y + 88.0f), kMuted);
+            Mono(Elide("Validation: " + vm.last_benchmark.validation_note, 110),
+                 D2D1::RectF(x + 20.0f, y + 104.0f, x + width - 20.0f, y + 120.0f), kMuted);
         } else {
             Mono(Elide("Report: " + vm.last_benchmark.json_path, 110),
-                 D2D1::RectF(x + 20.0f, y + 72.0f, x + width - 20.0f, y + 88.0f), kDim);
+                 D2D1::RectF(x + 20.0f, y + 104.0f, x + width - 20.0f, y + 120.0f), kDim);
         }
-        y += 108.0f;
+        y += 144.0f;
     } else {
         Panel(D2D1::RectF(x, y, x + width, y + 72.0f));
         Text("No report loaded. Run a benchmark or check that vultra_bench.exe is present.",

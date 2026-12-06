@@ -2,7 +2,8 @@
 
 ## Current state (2026-12-06)
 
-The first functional milestone is complete and validated on real hardware:
+The first functional milestone is implemented and validated on real hardware,
+but it is still an experimental milestone pending a fresh independent review:
 
 1. Persistent documentation and architecture (read `ARCHITECTURE.md`, `DECISIONS.md`).
 2. CMake/Ninja Release build with MSVC and Vulkan SDK shader tooling.
@@ -12,10 +13,10 @@ The first functional milestone is complete and validated on real hardware:
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
 6. 14 unit tests passing; child-process benchmark isolation.
-7. Agent 10 completed an independent review with conditional approval
-   (`docs/reviews/2026-12-06-agent-10-initial-milestone.md`). The High/Medium
-   findings were fixed, but a fresh independent pass (T-026) is still pending;
-   do not describe the milestone as fully reviewed.
+7. Agent 10 completed two review passes. The first gave conditional approval;
+   the follow-up found one High and several Medium issues in the fix pass. Those
+   issues have been addressed, but the response has not been independently
+   approved yet (T-026). Do not describe the milestone as fully reviewed.
 
 ## How to resume
 
@@ -55,8 +56,9 @@ launcher auto-loads the newest `benchmark-*.json`. Logs are in
 
 - The machine lacks a system Vulkan loader. Vultra locates the NVIDIA
   DriverStore loader and `nv-vk64.json` for its own process. If the driver
-  updates, the path changes; the code searches by pattern. Override with
-  `VULTRA_VULKAN_LOADER` and `VULTRA_VULKAN_DRIVER_JSON`.
+  updates, the path changes; the code searches by pattern. Override the loader
+  with `VULTRA_VULKAN_LOADER`; the ICD can be overridden with `VK_DRIVER_FILES`
+  or `VK_ICD_FILENAMES`.
 - MSVC and CMake are not on `PATH`; `scripts/build.ps1` imports `vcvars64.bat`
   and uses the CMake bundled with Visual Studio.
 - Vulkan SDK is at `C:\VulkanSDK\1.4.363.0`; `VULKAN_SDK` is set.

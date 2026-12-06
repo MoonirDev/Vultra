@@ -129,7 +129,7 @@ std::string UtcTimestamp() {
     return os.str();
 }
 
-GpuRunInfo MakeGpuRunInfo(const gpu::GpuInfo& info, bool selected) {
+GpuRunInfo MakeGpuRunInfo(const gpu::GpuInfo& info, bool usable, bool selected) {
     GpuRunInfo result;
     result.index = info.index;
     result.name = info.name;
@@ -141,8 +141,45 @@ GpuRunInfo MakeGpuRunInfo(const gpu::GpuInfo& info, bool selected) {
     result.device_group = info.GroupSummary();
     result.memory_bytes = info.device_local_memory;
     result.selected = selected;
+    result.usable = usable;
+    result.participated = false;
     result.discrete = info.is_discrete();
+
+    if (info.graphics_family != UINT32_MAX) {
+        uint32_t graphics_queues = 0;
+        for (const auto& family : info.queue_families) {
+            if (family.index == info.graphics_family) graphics_queues = family.queue_count;
+        }
+        result.queue_summary = "graphics family " + std::to_string(info.graphics_family) + " (" +
+                               std::to_string(graphics_queues) + " queues)";
+        if (info.compute_family != info.graphics_family) {
+            result.queue_summary += ", compute family " + std::to_string(info.compute_family);
+        }
+        if (info.transfer_family != info.graphics_family && info.transfer_family != info.compute_family) {
+            result.queue_summary += ", transfer family " + std::to_string(info.transfer_family);
+        }
+        result.queue_summary += ", timestamps " + std::to_string(info.timestamp_valid_bits) + "-bit";
+    } else {
+        result.queue_summary = "no graphics queue family";
+    }
+
+    const auto add_feature = [&](bool supported, const char* name) {
+        if (supported) result.features.emplace_back(name);
+    };
+    add_feature(info.supports_external_memory_win32, "external-memory-win32");
+    add_feature(info.supports_external_semaphore_win32, "external-semaphore-win32");
+    add_feature(info.supports_external_fence_win32, "external-fence-win32");
+    add_feature(info.supports_timeline_semaphore, "timeline-semaphore");
+    add_feature(info.supports_synchronization2, "synchronization2");
+    add_feature(info.supports_dynamic_rendering, "dynamic-rendering");
+    add_feature(info.supports_descriptor_indexing, "descriptor-indexing");
+    add_feature(info.supports_memory_budget, "memory-budget");
+    add_feature(info.supports_device_group, "device-group");
     return result;
+}
+
+bool DistributedCoverageComplete(size_t calibrated_gpus, size_t participating_gpus) {
+    return calibrated_gpus >= 2 && participating_gpus >= 2 && participating_gpus == calibrated_gpus;
 }
 
 json::Value BenchmarkResult::ToJson() const {
@@ -172,6 +209,9 @@ json::Value BenchmarkResult::ToJson() const {
         tile_array.Push(std::move(t));
     }
     value.Set("tiles", std::move(tile_array));
+    json::Value participating_array = json::Value::Array{};
+    for (const uint32_t index : participating_gpus) participating_array.Push(index);
+    value.Set("participating_gpus", std::move(participating_array));
     return value;
 }
 
@@ -206,12 +246,13 @@ const BenchmarkResult* SuiteResult::Find(std::string_view kind) const {
 
 json::Value SuiteResult::ToJson() const {
     json::Value root = json::Value::Object{};
-    root.Set("schema", 1);
+    root.Set("schema", 2);
     root.Set("tool", "vultra_bench");
     root.Set("version", tool_version);
     root.Set("build", build);
     root.Set("timestamp", timestamp_utc);
     root.Set("validation_requested", validation_requested);
+    root.Set("validation_enabled", validation_enabled);
     root.Set("validation_note", validation_note);
     root.Set("multi_gpu_requested", multi_gpu_requested);
 
@@ -244,7 +285,13 @@ json::Value SuiteResult::ToJson() const {
         g.Set("device_group", gpu.device_group);
         g.Set("memory_bytes", static_cast<double>(gpu.memory_bytes));
         g.Set("selected", gpu.selected);
+        g.Set("usable", gpu.usable);
+        g.Set("participated", gpu.participated);
         g.Set("discrete", gpu.discrete);
+        g.Set("queue_summary", gpu.queue_summary);
+        json::Value feature_array = json::Value::Array{};
+        for (const auto& feature : gpu.features) feature_array.Push(feature);
+        g.Set("features", std::move(feature_array));
         gpu_array.Push(std::move(g));
     }
     root.Set("gpus", std::move(gpu_array));

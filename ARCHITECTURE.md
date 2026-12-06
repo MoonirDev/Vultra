@@ -68,8 +68,8 @@ On this development machine the system Vulkan loader is not registered. The
 runtime therefore supports:
 1. `VULTRA_VULKAN_LOADER` (explicit loader path),
 2. the system loader search path,
-3. the NVIDIA driver package's `vulkan-1-x64.dll` in the DriverStore,
-4. `VULTRA_VULKAN_DRIVER_JSON` / `VK_DRIVER_FILES` for ICD selection.
+3. the NVIDIA driver package's `vulkan-1-x64.dll` in the DriverStore.
+ICD selection can be overridden with `VK_DRIVER_FILES` or `VK_ICD_FILENAMES`.
 
 This is an environment bootstrap, not a general requirement. It is logged and
 listed in KNOWN_ISSUES.md. No NVIDIA binaries are redistributed.
@@ -109,10 +109,20 @@ composition. A validated run means output correctness only. A speedup below
 Frame data is integer-based so results are reproducible across GPU generations.
 Benchmark reports are JSON and are stored under `%LOCALAPPDATA%\Vultra\benchmarks`.
 
+### Report contract (schema 2)
+Reports record a configure-time build ID (timestamp + git commit), the full
+workload identity, `multi_gpu_requested`, per-result `distributed_validated`,
+and per-GPU `usable` / `selected` / `participated` state. A result is only green
+when it actually executed and, for a requested distributed run, when the
+distributed path validated. Schema-1 reports are treated as legacy and shown as
+`unverified`, never as a suite-level validation success.
+
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and
-pipe capture. A hung or crashed benchmark cannot take down the UI; results are
-only displayed after a successful exit and JSON parse.
+pipe capture. The child is created suspended, attached to a kill-on-close job,
+then resumed. A hung or crashed benchmark cannot take down the UI. Reports are
+parsed after exit; exit codes other than 0 (success) or 3 (reported validation
+failure) are displayed with an explicit "not trusted" warning.
 
 ## Directory layout
 
@@ -158,7 +168,8 @@ docs/research research database (citations)
 ## Failure handling
 
 - If a GPU fails device creation, it is excluded and the run continues if at
-  least one GPU remains; the report records the exclusion.
+  least one GPU remains. Reports record `usable`, `selected` and `participated`
+  separately; the failure reason is logged but not serialized.
 - If multi-GPU output differs at all, the run is marked failed; the report
   records the mismatch and the launcher advises reviewing it. Automatic runtime
   fallback is not implemented.

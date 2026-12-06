@@ -236,28 +236,56 @@ VULTRA_TEST(profile_roundtrip_and_validation) {
 }
 
 VULTRA_TEST(profile_delete_uses_sanitized_filename) {
-    vultra::paths::EnsureLayout();
     const auto temp_config = std::filesystem::temp_directory_path() / "vultra-test-config.json";
-    vultra::config::ConfigStore store(temp_config);
+    const auto temp_profiles = std::filesystem::temp_directory_path() / "vultra-test-profiles";
+    std::error_code ec;
+    std::filesystem::remove_all(temp_profiles, ec);
+    vultra::config::ConfigStore store(temp_config, temp_profiles);
+
+    const auto count_files = [&]() {
+        size_t count = 0;
+        for (const auto& entry : std::filesystem::directory_iterator(temp_profiles, ec)) {
+            if (entry.is_regular_file()) ++count;
+        }
+        return count;
+    };
+
     vultra::config::GameProfile profile;
     profile.id = "..\\..\\vultra-delete-probe";
     profile.name = "Delete Probe";
     profile.executable = R"(C:\Games\Probe\probe.exe)";
     std::string error;
     CHECK(store.SaveProfile(profile, &error));
+    CHECK_EQ(count_files(), static_cast<size_t>(1));
 
-    size_t matches = 0;
-    std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator(vultra::paths::ProfilesDir(), ec)) {
-        if (entry.path().filename().wstring().find(L"vultra-delete-probe") != std::wstring::npos) ++matches;
-    }
-    CHECK_EQ(matches, static_cast<size_t>(1));
+    // Distinct unsafe ids must not collapse onto the same sanitized filename.
+    vultra::config::GameProfile collision_a;
+    collision_a.id = "a/b";
+    collision_a.name = "Collision A";
+    collision_a.executable = R"(C:\Games\A\a.exe)";
+    vultra::config::GameProfile collision_b;
+    collision_b.id = "a?b";
+    collision_b.name = "Collision B";
+    collision_b.executable = R"(C:\Games\B\b.exe)";
+    CHECK(store.SaveProfile(collision_a, &error));
+    CHECK(store.SaveProfile(collision_b, &error));
+    CHECK_EQ(count_files(), static_cast<size_t>(3));
+
+    // Windows device names must not be used verbatim as profile filenames.
+    vultra::config::GameProfile reserved;
+    reserved.id = "CON";
+    reserved.name = "Reserved";
+    reserved.executable = R"(C:\Games\Reserved\reserved.exe)";
+    CHECK(store.SaveProfile(reserved, &error));
+    CHECK_EQ(count_files(), static_cast<size_t>(4));
+    CHECK(std::filesystem::exists(temp_profiles / "_CON.json", ec));
+
     CHECK(store.DeleteProfile(profile.id, &error));
-    matches = 0;
-    for (const auto& entry : std::filesystem::directory_iterator(vultra::paths::ProfilesDir(), ec)) {
-        if (entry.path().filename().wstring().find(L"vultra-delete-probe") != std::wstring::npos) ++matches;
-    }
-    CHECK_EQ(matches, static_cast<size_t>(0));
+    CHECK(store.DeleteProfile(collision_a.id, &error));
+    CHECK(store.DeleteProfile(collision_b.id, &error));
+    CHECK(store.DeleteProfile(reserved.id, &error));
+    CHECK_EQ(count_files(), static_cast<size_t>(0));
+    std::filesystem::remove_all(temp_profiles, ec);
     std::filesystem::remove(temp_config, ec);
 }
 
@@ -292,6 +320,10 @@ VULTRA_TEST(report_json_shape) {
     suite.gpus.push_back(vultra::bench::GpuRunInfo{});
     suite.gpus[0].name = "Test GPU";
     suite.gpus[0].selected = true;
+    suite.gpus[0].usable = true;
+    suite.gpus[0].participated = true;
+    suite.gpus[0].queue_summary = "graphics family 0 (1 queues)";
+    suite.gpus[0].features = {"external-memory-win32"};
 
     vultra::bench::BenchmarkResult compute;
     compute.kind = "compute";
@@ -311,6 +343,7 @@ VULTRA_TEST(report_json_shape) {
     compute.speedup = 2.0;
     compute.weights = {0.6, 0.4};
     compute.tiles = {{0, 0, 432}, {1, 432, 288}};
+    compute.participating_gpus = {0, 1};
     compute.mismatched_pixels = 0;
     suite.benchmarks.push_back(compute);
     suite.multi_gpu_requested = true;
@@ -329,6 +362,7 @@ VULTRA_TEST(report_json_shape) {
     const auto parsed = vultra::json::Parse(text, &error);
     CHECK(parsed.has_value());
     CHECK(parsed->Find("summary") != nullptr);
+    CHECK_EQ(parsed->Find("schema")->AsUInt32(), 2u);
     CHECK(parsed->Find("summary")->Find("all_valid")->AsBool());
     CHECK(parsed->Find("summary")->Find("distributed_validated")->AsBool());
     CHECK(parsed->Find("workload") != nullptr);
@@ -336,6 +370,11 @@ VULTRA_TEST(report_json_shape) {
     CHECK_EQ(parsed->Find("workload")->Find("render_passes")->AsUInt32(), 16u);
     CHECK(parsed->Find("summary")->Find("compute_speedup")->AsDouble() == 2.0);
     CHECK_EQ(parsed->Find("benchmarks")->AsArray().size(), static_cast<size_t>(1));
+    const auto* gpu_json = parsed->Find("gpus")->AsArray().front().Find("usable");
+    CHECK(gpu_json && gpu_json->AsBool());
+    CHECK(parsed->Find("gpus")->AsArray().front().Find("participated")->AsBool());
+    CHECK_EQ(parsed->Find("benchmarks")->AsArray().front().Find("participating_gpus")->AsArray().size(),
+             static_cast<size_t>(2));
 
     vultra::bench::BenchmarkResult mismatch = compute;
     mismatch.success = false;
@@ -373,7 +412,20 @@ VULTRA_TEST(report_helpers) {
     CHECK(!vultra::bench::HostName().empty());
     CHECK(!vultra::bench::HostOs().empty());
     CHECK(vultra::bench::UtcTimestamp().find('T') != std::string::npos);
-    CHECK(vultra::bench::MakeGpuRunInfo(vultra::gpu::GpuInfo{}, false).name.empty());
+    const auto gpu = vultra::bench::MakeGpuRunInfo(vultra::gpu::GpuInfo{}, false, true);
+    CHECK(gpu.name.empty());
+    CHECK(!gpu.usable);
+    CHECK(gpu.selected);
+    CHECK(!gpu.participated);
+    CHECK(!vultra::bench::DistributedCoverageComplete(2, 1));
+    CHECK(!vultra::bench::DistributedCoverageComplete(1, 1));
+    CHECK(!vultra::bench::DistributedCoverageComplete(3, 2));
+    CHECK(vultra::bench::DistributedCoverageComplete(2, 2));
+    const std::vector<double> tiny_weights{0.5, 0.5};
+    const auto tiny = vultra::sched::PlanWeightedRows(tiny_weights, 1, 16);
+    CHECK(tiny.valid);
+    CHECK_EQ(tiny.tiles.size(), static_cast<size_t>(1));
+    CHECK(!vultra::bench::DistributedCoverageComplete(2, tiny.tiles.size()));
 }
 
 } // namespace

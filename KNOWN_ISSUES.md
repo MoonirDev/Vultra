@@ -25,32 +25,44 @@
   prediction of game performance.
 - **K-013** On this machine, multi-GPU end-to-end time is slower than single-GPU
   despite exact validation and a ~1.38x-1.43x faster GPU phase (4K). Recorded
-  wall-clock speedups include 0.24x/0.61x (original 4K run), 0.14x/0.72x
-  (post-review 4K rerun), 0.04x/0.80x (pre-review launcher quick run) and
-  0.11x/0.89x (post-review launcher quick run). The RTX 3050 was
+  wall-clock speedups include 0.24x/0.61x (original 4K run), 0.21x/0.73x
+  (final schema-2 4K rerun), 0.04x/0.80x (pre-review launcher quick run) and
+  0.08x/0.19x (post-review launcher quick run). The RTX 3050 was
   observed at PCIe 1.0 x4 at idle (max 4.0 x16), and per-GPU readback varied
   substantially between runs. The machine owner has identified this as an
   external link/hardware issue with a fix pending. Vultra currently models
   compute throughput only; transfer-aware scheduling is T-016.
 - **K-016** Validation-layer runs are not automated in CI. A manual
   `--validation` smoke run completed with the layer enabled, zero validation
-  errors and exact output (`docs/benchmarks/2026-12-06-validation-quick.json`),
-  but CI does not yet require this on every change.
+  errors and exact output
+  (`docs/benchmarks/2026-12-06-post-review-validation-quick.json`), but CI does
+  not yet require this on every change.
 - **K-017** The harness submits compute commands on the graphics queue. Devices
   whose graphics family does not also advertise compute are now marked
   unusable; split graphics/compute queue families are not supported yet. This
   is a deliberate conservative restriction, not a general Vulkan limitation.
-- **K-018** Reports written before the post-review changes do not contain the
-  `workload`, `multi_gpu_requested` or `distributed_validated` fields. Their
-  configuration is recorded in `BENCHMARKS.md`; new reports are self-describing.
-- **K-019** Launcher benchmark children are attached to a kill-on-close job
-  object immediately after `CreateProcess`. If the launcher crashes in the
-  narrow window before attachment, the child can outlive it. Normal window
-  close and explicit timeout paths kill the child.
-- **K-020** An earlier manual screenshot showed the launcher status line
-  hard-clipped at one DPI/layout combination. The 96-DPI post-review screenshot
-  renders the status line fully, but high-DPI layouts have not been rechecked;
-  the trimming path should be exercised at 125%/150% scaling.
+- **K-018** Schema-1 reports do not contain the `workload`,
+  `multi_gpu_requested` or `distributed_validated` fields. Their configuration
+  is recorded in `BENCHMARKS.md`; the launcher labels them `unverified` and does
+  not claim suite-level validation. New schema-2 reports are self-describing.
+- **K-019** Launcher benchmark children are created suspended, attached to a
+  kill-on-close job, then resumed. If job creation or attachment fails, the
+  process is resumed without the job and the launcher logs a warning; the child
+  can outlive the launcher in that environment. The pre-attachment suspended
+  window is very small but not eliminated.
+- **K-020** The initial window size is now DPI-scaled, but high-DPI layouts have
+  not been rechecked at 125%/150%. The earlier status-line clipping has not been
+  reproduced on the 96-DPI post-review screenshot.
+- **K-021** The build ID is generated when CMake configures the project, not
+  when the linker produces the executable. `scripts/build.ps1` reconfigures on
+  every build; a direct `ninja` build without reconfiguring can carry the
+  previous build ID.
+- **K-022** Game profile `environment` entries are stored but not applied when
+  launching an executable. Only the executable path and launch arguments are
+  currently used.
+- **K-023** Automated tests still do not cover the launcher's report parser,
+  legacy-report presentation, full-suite argument construction or job-attach
+  failure. Those paths were exercised manually; T-028 tracks the gap.
 
 ## Launcher
 - **K-007** Game library discovery is manual only: the user picks an `.exe` with

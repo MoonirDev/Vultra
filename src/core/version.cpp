@@ -18,8 +18,11 @@ std::string BuildInfoSummary() {
 #else
     constexpr const char* config = "Debug";
 #endif
-    return "Vultra " + std::string(kVersion) + " (" + config + ", " + std::string(__DATE__) + " " +
-           std::string(__TIME__) + ")";
+#ifdef VULTRA_BUILD_ID
+    return "Vultra " + std::string(kVersion) + " (" + config + ", build " + VULTRA_BUILD_ID + ")";
+#else
+    return "Vultra " + std::string(kVersion) + " (" + config + ", local build)";
+#endif
 }
 
 } // namespace vultra

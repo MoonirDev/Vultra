@@ -48,7 +48,9 @@ the milestone is described as reviewed.
 ## Remaining review concerns
 
 - A fresh independent pass over the fixes has **not** been completed. The
-  implementer must not treat this disposition table as approval.
+  implementer must not treat this disposition table as approval. The follow-up
+  pass is recorded in `docs/reviews/2026-12-06-agent-10-follow-up.md`; a third
+  pass is still pending.
 - The launcher's full-suite path was corrected and the UI pass plumbing is
   confirmed by a manual quick run, but the "Run full suite" button itself is not
   covered by an automated UI test.

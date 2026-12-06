@@ -31,9 +31,11 @@ including that bottleneck.
 
 - **Compute benchmark:** deterministic 32-bit integer procedural image workload.
   A calibration pass estimates each GPU's throughput; rows are split by measured
-  weight with a minimum tile height. The full image is computed once on GPU 0 as
-  the reference and once distributed across both GPUs. Validation requires an
-  equal FNV-1a 64 checksum and a full `memcmp` (byte-exact).
+  weight with a minimum tile height. The full image is computed once on the
+  first successfully created selected GPU (GPU 0 on this machine) as the
+  reference and once distributed across both GPUs. Validation requires an equal
+  FNV-1a 64 checksum and an element-by-element 32-bit comparison (byte-exact,
+  no tolerance).
 - **Render benchmark:** deterministic offscreen graphics pipeline (vertex +
   fragment shaders, integer output). Each GPU renders its row tile with the same
   draw stream; tiles are read back and composed on the CPU. Validation compares
@@ -55,9 +57,9 @@ including that bottleneck.
   The `--quick` preset uses 1920x1080, 32 compute / 16 render passes,
   16 layers, 3 iterations; its checksums differ because the workload
   configuration differs. Compare checksums only within a run, not across
-  presets. Reports written after the post-review fixes record these values in
-  a `workload` object; earlier archived reports rely on this file for their
-  configuration (K-018).
+  presets. Schema-2 reports record these values in a `workload` object plus a
+  build ID and `distributed_validated` state; schema-1 reports rely on this file
+  for their configuration and are labelled legacy by the launcher (K-018).
 
 ## Results
 
@@ -120,17 +122,17 @@ The report records `workload.compute_passes=128`, `workload.render_passes=32`,
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU 0 | 3.44 | 1.46 | — | 5.05 | 198.0 fps | 1.00x | checksum `0xcd5e7c0efa291896` |
-| Compute | 2 GPUs | 2.47 | 22.66 | 3.25 | 37.10 | 27.0 fps | 0.14x | same checksum, 0 mismatched bytes |
-| Render | single GPU 0 | 24.38 | 1.18 | — | 25.77 | 38.8 fps | 1.00x | checksum `0x0828a6346c80eeca` |
-| Render | 2 GPUs | 17.04 | 12.52 | 3.28 | 35.92 | 27.8 fps | 0.72x | same checksum, 0 mismatched pixels |
+| Compute | single GPU 0 | 3.47 | 1.26 | — | 4.88 | 204.8 fps | 1.00x | checksum `0xcd5e7c0efa291896` |
+| Compute | 2 GPUs | 2.42 | 10.47 | 3.08 | 23.28 | 42.9 fps | 0.21x | same checksum, 0 mismatched bytes |
+| Render | single GPU 0 | 24.01 | 1.16 | — | 25.35 | 39.4 fps | 1.00x | checksum `0x0828a6346c80eeca` |
+| Render | 2 GPUs | 17.18 | 10.39 | 3.06 | 34.77 | 28.8 fps | 0.73x | same checksum, 0 mismatched pixels |
 
 Partition: compute weights 0.686/0.314 → 1476 + 684 rows; render weights
-0.703/0.297 → 1512 + 648 rows. The GPU phase is still faster with two GPUs
-(compute 3.44 → 2.47 ms, render 24.38 → 17.04 ms), but the readback critical
-path varied upward in this run (22.66 ms compute, 12.52 ms render). The earlier
-4K run recorded 0.24x/0.61x; this run recorded 0.14x/0.72x. Both are honest
-samples of the same link problem.
+0.720/0.280 → 1549 + 611 rows. The GPU phase is still faster with two GPUs
+(compute 3.47 → 2.42 ms, render 24.01 → 17.18 ms), but the readback critical
+path remained dominant (10.47 ms compute, 10.39 ms render). The original 4K run
+recorded 0.24x/0.61x and an earlier post-review run recorded 0.14x/0.72x; this
+run recorded 0.21x/0.73x. All are honest samples of the same link problem.
 
 ### Quick suite after review — 1920x1080, 3 iterations
 
@@ -138,10 +140,10 @@ Archived report: `docs/benchmarks/2026-12-06-post-review-quick.json`
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU 0 | 0.22 | 0.32 | — | 0.75 | 1340.1 fps | 1.00x | checksum `0x81c061fa84190959` |
-| Compute | 2 GPUs | 0.16 | 11.45 | 0.66 | 20.83 | 48.0 fps | 0.04x | same checksum, 0 mismatched bytes |
-| Render | single GPU 0 | 1.01 | 0.29 | — | 1.43 | 697.0 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
-| Render | 2 GPUs | 0.74 | 0.36 | 0.57 | 1.86 | 538.1 fps | 0.77x | same checksum, 0 mismatched pixels |
+| Compute | single GPU 0 | 0.22 | 0.31 | — | 0.67 | 1502.4 fps | 1.00x | checksum `0x81c061fa84190959` |
+| Compute | 2 GPUs | 0.16 | 0.41 | 0.38 | 1.03 | 968.7 fps | 0.64x | same checksum, 0 mismatched bytes |
+| Render | single GPU 0 | 1.01 | 0.29 | — | 1.56 | 642.5 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
+| Render | 2 GPUs | 0.74 | 0.36 | 0.41 | 1.61 | 621.2 fps | 0.97x | same checksum, 0 mismatched pixels |
 
 The `workload` object confirms 32 compute passes, 16 render passes and 16
 layers. This is the corrected launcher-style quick workload, not the old
@@ -152,22 +154,37 @@ layers. This is the corrected launcher-style quick workload, not the old
 Evidence: `docs/evidence/launcher-post-review-2026-12-06.png` and archived
 report `docs/benchmarks/2026-12-06-launcher-post-review-quick.json`.
 
-The Dashboard button was clicked on a running build of the reviewed launcher.
-The launcher log records the child process and the report path; the UI then
-loaded the new report without restart. The report's `workload` object confirms
-the launcher sent 32 compute passes and 16 render passes, proving the corrected
-pass plumbing is used by the UI path, not only by the CLI.
+The Dashboard button was clicked on a running launcher. The launcher log
+records the child process and the report path; the UI then loaded the new report
+without restart. The report's `workload` object confirms the quick preset (32
+compute / 16 render passes). This proves the quick UI path; the separate
+full-suite argument path is covered by the next section.
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU 0 | 0.22 | 0.31 | — | 0.65 | 1527.0 fps | 1.00x | checksum `0x81c061fa84190959` |
-| Compute | 2 GPUs | 0.16 | 0.41 | 0.53 | 5.98 | 167.1 fps | 0.11x | same checksum, 0 mismatched bytes |
-| Render | single GPU 0 | 1.01 | 0.29 | — | 1.50 | 668.8 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
-| Render | 2 GPUs | 0.75 | 0.36 | 0.44 | 1.68 | 596.4 fps | 0.89x | same checksum, 0 mismatched pixels |
+| Compute | single GPU 0 | 0.22 | 0.31 | — | 0.65 | 1530.2 fps | 1.00x | checksum `0x81c061fa84190959` |
+| Compute | 2 GPUs | 0.16 | 0.41 | 0.45 | 7.88 | 126.9 fps | 0.08x | same checksum, 0 mismatched bytes |
+| Render | single GPU 0 | 1.01 | 0.29 | — | 1.44 | 692.0 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
+| Render | 2 GPUs | 0.75 | 0.36 | 0.43 | 7.58 | 131.9 fps | 0.19x | same checksum, 0 mismatched pixels |
 
-This run shows the link variance clearly: the same quick compute workload took
-20.83 ms end-to-end in the CLI run above and 5.98 ms here, because the readback
-sample changed from 11.45 ms to 0.41 ms. Validation remained exact in both.
+This run shows that small-workload wall times are noisy: the same quick compute
+workload took 1.03 ms end-to-end in the CLI run above and 7.88 ms here, even
+though the transfer samples were both about 0.41 ms. Validation remained exact
+in both. Do not treat quick-run wall times as stable performance numbers.
+
+### Launcher full-suite argument path after review
+
+Evidence: `docs/evidence/launcher-full-suite-post-review-2026-12-06.png` and
+archived report
+`docs/benchmarks/2026-12-06-launcher-full-suite-post-review-small.json`.
+
+This is a plumbing verification, not a performance sample. The launcher was
+started with a temporary `config.json` of 320x256, 1 iteration, 3 compute
+passes, 5 render passes and 2 layers. The "Run full suite" button spawned the
+child and the resulting report records exactly
+`workload={320,256,1,3,5,2}`. Both workloads validated exactly and the launcher
+loaded the report. This proves the launcher sends the separate compute/render
+pass values on the full-suite path; earlier evidence only covered `--quick`.
 
 ### Validation-semantics evidence
 
@@ -178,25 +195,32 @@ sample changed from 11.45 ms to 0.41 ms. Validation remained exact in both.
 - `docs/benchmarks/2026-12-06-post-review-one-gpu-skipped.json`:
   `--gpus 0` with multi-GPU still requested. The report says
   `status=distributed-skipped`, `success=false`,
-  `distributed_validated=false` and the process exits 3. This is the regression
-  case for review finding R-001.
+  `distributed_validated=false` and the process exits 3. GPU 1 records
+  `usable=true`, `selected=false`, `participated=false`.
+- `docs/benchmarks/2026-12-06-post-review-h1-small.json`:
+  `--width 64 --height 1` with two calibrated GPUs. The scheduler produces one
+  tile, so the benchmark refuses to call it distributed: `distributed-skipped`,
+  `success=false`, exit 3. This is the regression case for follow-up finding
+  H-1.
 
 ## GPU enumeration evidence
 
-Archived report: `docs/benchmarks/2026-12-06-gpu-enumeration.json`
+Archived report: `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json`
 
-Both devices enumerate with graphics + compute + transfer queues, 64-bit
-timestamps, dynamic rendering, descriptor indexing, timeline semaphores, memory
-budget and Win32 external-memory/semaphore support. GPU 0 exposes 16 graphics
-queues; GPU 1 exposes 16 as well, in separate device groups.
+The schema-2 report serializes each device's `queue_summary` and `features`
+array. Both devices enumerate with a graphics family exposing 16 queues and
+64-bit timestamps, plus dynamic rendering, descriptor indexing, timeline
+semaphores, memory budget and Win32 external-memory/semaphore support. They are
+in separate device groups. `participated` is false in this list-only snapshot.
 
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`
 
-Archived report: `docs/benchmarks/2026-12-06-validation-quick.json`
+Archived report:
+`docs/benchmarks/2026-12-06-post-review-validation-quick.json`
 
-The report records `validation_requested: true`,
+The report records `validation_requested: true`, `validation_enabled: true`,
 `validation_note: "validation layer enabled"` and `summary.all_valid: true`.
 Both workloads still validate exactly (0 mismatches), and no validation messages
 or errors were observed. This is a manual smoke run, not yet a CI gate
@@ -239,8 +263,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Configuration Rele
 
 Benchmark reports are written under `%LOCALAPPDATA%\Vultra\benchmarks\` when
 `--json` is not supplied. Reports archived here are unmodified copies of those
-files; they include host name, GPU UUIDs, driver versions and per-iteration
-samples.
+files; they include host name, GPU UUIDs, driver versions, build ID, workload
+identity, GPU usability/participation and per-iteration samples.
 
 `ctest` is bundled with Visual Studio's CMake and may not be on `PATH`; use
 `"C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\ctest.exe" --test-dir .\build --output-on-failure -C Release`.

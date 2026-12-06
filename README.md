@@ -27,8 +27,9 @@ implemented**. No game has been run through Vultra.
 - Win32 + Direct2D launcher: dashboard, benchmark runner, manual game library,
   settings, activity log and latest-report summary.
 - Validation semantics that distinguish an explicit single-GPU run from a
-  requested distributed run that did not execute; reports record workload
-  identity so archived results are reproducible.
+  requested distributed run that did not execute; schema-2 reports record
+  workload identity, build ID, per-GPU usability/participation and distributed
+  validation so archived results are reproducible.
 - 14 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers and report shape.
 

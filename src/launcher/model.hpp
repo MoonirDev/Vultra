@@ -19,7 +19,21 @@ struct GpuView {
     std::string uuid;
     uint64_t memory_bytes = 0;
     bool usable = false;
+    bool participated = false;
     bool discrete = false;
+    std::string queue_summary;
+    std::vector<std::string> features;
+};
+
+struct WorkloadView {
+    bool recorded = false;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t iterations = 0;
+    uint32_t compute_passes = 0;
+    uint32_t render_passes = 0;
+    uint32_t render_layers = 0;
+    uint32_t seed = 0;
 };
 
 struct BenchSideView {
@@ -38,6 +52,9 @@ struct BenchView {
     std::string message;
     bool success = false;
     bool distributed = false;
+    bool distributed_validated = false;
+    bool multi_gpu_requested = false;
+    bool legacy_report = false;
     double speedup = 0.0;
     uint64_t mismatched_pixels = 0;
     BenchSideView single;
@@ -54,7 +71,13 @@ struct BenchmarkSummaryView {
     std::string os;
     std::string json_path;
     std::string validation_note;
+    std::string build;
+    uint32_t schema = 0;
     bool all_valid = false;
+    bool distributed_validated = false;
+    bool multi_gpu_requested = false;
+    bool legacy_report = false;
+    WorkloadView workload;
     std::vector<GpuView> gpus;
     std::vector<BenchView> results;
 };

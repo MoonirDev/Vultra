@@ -1,18 +1,18 @@
 # Vultra — Task Board
 
-Updated: 2026-12-06, after the initial independent review and fix pass.
+Updated: 2026-12-06, after the follow-up review and second fix pass.
 
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-026 | Follow-up independent review of review fixes | Agent 10 | T-009, fixes | Verify R-001..R-008; no self-approval. Commit remains labelled experimental until this pass. |
+| T-029 | Third independent review of the follow-up fixes | Agent 10 | T-026, fixes | Verify H-1 and M-1..M-7; no self-approval. Commit remains experimental until this pass. |
 
 ## Completed
 | ID | Task | Evidence |
 |----|------|----------|
 | T-000 | Repository/environment inspection | PROJECT_STATE.md, RESEARCH.md |
 | T-001 | Phase 0 docs and build infrastructure | Root docs; `scripts/build.ps1`; Release build passes |
-| T-002 | Vulkan foundation + GPU enumeration | `docs/benchmarks/2026-12-06-gpu-enumeration.json` |
+| T-002 | Vulkan foundation + GPU enumeration | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | T-003 | Deterministic compute benchmark (single/multi) | 4K + 1080p reports; byte-exact validation |
 | T-004 | Distributed render benchmark (SFR tiles) | 4K + 1080p reports; 0 mismatched pixels |
 | T-005 | Launcher MVP (Win32/D2D) | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; child-process benchmark runs from the Dashboard button |
@@ -20,7 +20,8 @@ Updated: 2026-12-06, after the initial independent review and fix pass.
 | T-007 | Research report: multi-GPU fundamentals | `docs/research/MULTIGPU_RESEARCH.md` |
 | T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
-| T-021 | Manual launcher verification | Start → GPU scan → report load → clean exit; log captured |
+| T-026 | Follow-up independent review of the first fix pass | `docs/reviews/2026-12-06-agent-10-follow-up.md`; one High and seven Medium findings, fixes applied |
+| T-021 | Manual launcher verification | Start → GPU scan → quick and full-suite runs → report load → clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |
 
@@ -41,7 +42,7 @@ Updated: 2026-12-06, after the initial independent review and fix pass.
 | T-024 | Automated launcher UI smoke test | Agent 8/9 | Window creation, report load and button-triggered run verified manually; automation still missing |
 | T-025 | Report history UI (not only newest report) | Agent 8 | Launcher currently loads newest `benchmark-*.json` |
 | T-027 | Split graphics/compute queue-family support | Agent 5/7 | Current usability check conservatively requires compute on the graphics family |
-| T-028 | Automated CLI and report-compatibility tests | Agent 9 | Covers malformed `--gpus`, pass options, skipped-distributed exit codes and old-report parsing |
+| T-028 | Automated CLI and report-compatibility tests | Agent 9 | Covers malformed `--gpus`, pass options, skipped-distributed exit codes, legacy reports, launcher parsing and job-attach failure |
 
 ## Blocked / external
 - The RTX 3050's current PCIe link limits cross-GPU readback. The machine owner

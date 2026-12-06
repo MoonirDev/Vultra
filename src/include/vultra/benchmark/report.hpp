@@ -21,8 +21,12 @@ struct GpuRunInfo {
     std::string pci;
     std::string device_group;
     uint64_t memory_bytes = 0;
-    bool selected = false;
+    bool selected = false;     // matched the CLI --gpus filter (or all usable by default)
+    bool usable = false;       // graphics+compute queue and timestamp requirements
+    bool participated = false; // a logical device was created and work was submitted
     bool discrete = false;
+    std::string queue_summary;
+    std::vector<std::string> features;
 };
 
 struct IterationSample {
@@ -62,6 +66,7 @@ struct BenchmarkResult {
     double speedup = 0.0;
     std::vector<double> weights;
     std::vector<sched::Tile> tiles;
+    std::vector<uint32_t> participating_gpus;
     std::string reference_gpu;
 
     json::Value ToJson() const;
@@ -77,7 +82,8 @@ struct SuiteResult {
     std::string os;
     std::vector<GpuRunInfo> gpus;
     std::vector<BenchmarkResult> benchmarks;
-    bool validation_requested = false;
+    bool validation_requested = false; // CLI request
+    bool validation_enabled = false;   // effective layer state
     std::string validation_note;
 
     // Workload identity. Recorded so a report can be reproduced without relying
@@ -100,7 +106,13 @@ struct SuiteResult {
     json::Value ToJson() const;
 };
 
-GpuRunInfo MakeGpuRunInfo(const gpu::GpuInfo& info, bool selected);
+GpuRunInfo MakeGpuRunInfo(const gpu::GpuInfo& info, bool usable, bool selected);
+
+// A distributed run is only a distributed validation when every calibrated GPU
+// actually receives work and at least two GPUs participate. The scheduler
+// deliberately returns one tile per row when rows < GPUs; callers must reject
+// that case instead of marking a one-GPU run as distributed.
+bool DistributedCoverageComplete(size_t calibrated_gpus, size_t participating_gpus);
 std::string HostName();
 std::string HostCpu();
 std::string HostOs();

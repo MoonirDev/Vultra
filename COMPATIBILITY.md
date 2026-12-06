@@ -14,8 +14,8 @@
 
 | Configuration | Status | Notes |
 |---|---|---|
-| Single NVIDIA GPU | Validated | RTX 5060 and RTX 3050 used individually as reference |
-| 2x NVIDIA (RTX 5060 + RTX 3050) | Validated in benchmark | Independent logical devices; exact output match at 1080p and 4K |
+| Single NVIDIA GPU | Validated | Single-GPU reference uses the first selected GPU (RTX 5060 in archived reports) |
+| 2x NVIDIA (RTX 5060 + RTX 3050) | Validated in benchmark | Independent logical devices; exact output match at 1080p and 4K; both GPUs participate in distributed runs |
 | 2x identical NVIDIA GPUs | Untested | No such configuration available |
 | AMD GPUs | Untested | No hardware available |
 | Intel GPUs | Untested | No hardware available |
@@ -40,7 +40,7 @@ outside Vultra's distributed-rendering path.
 ## Runtime requirements
 
 - Windows 10/11 x64.
-- A Vulkan 1.0+ capable GPU and driver (1.3+ recommended).
+- A Vulkan 1.1+ capable GPU and driver (1.3+ recommended).
 - Vultra loads the Vulkan loader dynamically: the system loader is used when
   present; otherwise explicit loader/ICD configuration or the development
   bootstrap is required.
@@ -53,8 +53,13 @@ outside Vultra's distributed-rendering path.
 ## Compatibility policy
 
 - Protected/anti-cheat games are launched unmodified.
-- Unsupported features fall back to native single-GPU execution.
+- An explicitly requested single-GPU run (`--single-only`) is valid without
+  distributed validation. If multi-GPU is requested but the distributed path
+  cannot run, the result is `distributed-skipped`, not a successful fallback
+  (ADR-013).
 - Every applied optimization must be reversible; no silent settings changes.
 - Unknown workloads are treated conservatively and remain on the primary GPU.
 - A benchmark being "validated" means output correctness only; performance is
   reported separately and is never inferred from validation.
+- Profile `environment` entries are stored but not yet applied when launching a
+  game; only the executable and launch arguments are used.
