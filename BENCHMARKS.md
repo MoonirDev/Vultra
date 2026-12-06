@@ -631,32 +631,33 @@ feature levels. No translation or game performance is measured.
 
 This is a correctness/feasibility check, not a performance benchmark.
 
-| Path | Module | HRESULT | Driver | Feature level | Device/context |
+| Path | Module | HRESULT | Requested driver | Feature level | Device/context |
 |---|---|---|---|---|---|
 | Direct System32 | `C:\Windows\System32\d3d11.dll` | `0x00000000` | hardware | 11_1 | created/created |
-| Temporary proxy as `d3d11.dll` | `%TEMP%\vultra-passthrough-*\d3d11.dll` | `0x00000000` | hardware | 11_1 | created/created |
+| Temporary proxy as `d3d11.dll` | `%TEMP%\vul*.tmp\d3d11.dll` | `0x00000000` | hardware | 11_1 | created/created |
 
-The proxy reported `C:\Windows\System32\d3d11.dll` as its forwarding target, the
-direct and proxy export addresses differ, and the temporary copy was removed.
+The proxy reported the actual `C:\Windows\System32\d3d11.dll` path, the direct
+and proxy export addresses differ, and cleanup was checked (`cleanup_ok=true`).
 No swapchain, rendering or shader translation is exercised. Report:
-`docs/benchmarks/2026-12-06-translation-passthrough.json`, build
-`2026-12-06T21:23:15Z 4622c66ae31d`.
+`docs/benchmarks/2026-12-06-translation-passthrough.json` (schema 2), build
+`2026-12-06T21:48:01Z 6b5ea0045202`.
 
 ## Windowed D3D11 pass-through probe (T-050)
 
 This is a correctness/feasibility check, not a performance benchmark.
 
-| Path | Swapchain | Clear/readback | Present | Checksum |
-|---|---|---|---|---|
-| Direct System32 | 256x256 BGRA8, discard | ok | `0x00000000` | `0x3e909f32e8ba2325` |
-| Temporary proxy as `d3d11.dll` | 256x256 BGRA8, discard | ok | `0x00000000` | `0x3e909f32e8ba2325` |
+| Path | Swapchain | Clear/readback | Readback HRESULT | Present | Checksum |
+|---|---|---|---|---|---|
+| Direct System32 | 256x256 BGRA8, discard | ok | `0x00000000` | `0x00000000` | `0x3e909f32e8ba2325` |
+| Temporary proxy as `d3d11.dll` | 256x256 BGRA8, discard | ok | `0x00000000` | `0x00000000` | `0x3e909f32e8ba2325` |
 
 Both paths used a hardware device at feature level 11_1. The probe shows a
-small window, clears the backbuffer to a fixed color, copies it to a staging
-texture, verifies the pixels within one UNORM step, and presents once. It is
+fixed-size window, clears the backbuffer to a fixed color, copies it to a
+staging texture, verifies the pixels within one UNORM step, and presents once.
+`Present` must return `S_OK`; cleanup is checked (`cleanup_ok=true`). It is
 pass-through only; no shader or scene is rendered. Report:
-`docs/benchmarks/2026-12-06-translation-present.json`, build
-`2026-12-06T21:26:28Z 949a7c58660a`.
+`docs/benchmarks/2026-12-06-translation-present.json` (schema 2), build
+`2026-12-06T21:48:01Z 6b5ea0045202`.
 
 ## DXGI adapter enumeration (T-051)
 
@@ -664,13 +665,13 @@ Read-only DXGI enumeration; no D3D device or swapchain is created.
 
 | Index | Description | Vendor | Device | LUID | Dedicated VRAM | Flags |
 |---|---|---|---|---|---|---|
-| 0 | NVIDIA GeForce RTX 3050 | 0x10DE | 0x2507 | 00000000-000145B2 | 8,431,599,616 | hardware |
-| 1 | NVIDIA GeForce RTX 5060 | 0x10DE | 0x2D05 | 00000000-00010E44 | 8,278,507,520 | hardware |
-| 2 | AMD Radeon(TM) Graphics | 0x1002 | 0x164E | 00000000-0371C309 | 509,378,560 | hardware |
-| 3 | Microsoft Basic Render Driver | 0x1414 | 0x008C | 00000000-00014572 | 0 | software |
+| 0 | NVIDIA GeForce RTX 3050 | 0x10DE | 0x2507 | 00000000000145B2 | 8,431,599,616 | hardware |
+| 1 | NVIDIA GeForce RTX 5060 | 0x10DE | 0x2D05 | 0000000000010E44 | 8,278,507,520 | hardware |
+| 2 | AMD Radeon(TM) Graphics | 0x1002 | 0x164E | 000000000371C309 | 509,378,560 | hardware |
+| 3 | Microsoft Basic Render Driver | 0x1414 | 0x008C | 0000000000014572 | 0 | software |
 
 Report: `docs/benchmarks/2026-12-06-translation-adapters.json`, build
-`2026-12-06T21:36:46Z 31ae24aeaac1`.
+`2026-12-06T21:48:01Z 6b5ea0045202`.
 
 ## Validation-layer smoke run
 
