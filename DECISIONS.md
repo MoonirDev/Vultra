@@ -243,15 +243,17 @@ machine. D3D12 cross-adapter sharing is system-memory-backed and does not
 substitute for peer VRAM.
 
 ## ADR-024 - Pass-through proxy is opt-in and forwards to System32
-Status: accepted as an experimental feasibility probe (T-048)
+Status: experimental; conditional acceptance after T-049, fixes applied, follow-up T-055 pending
 
 The D3D11 proxy is a separate DLL that exports the device-creation entry points
 and forwards each call to `System32\d3d11.dll`, loaded by absolute path. It is
 never installed over the system DLL and is never loaded into a game by Vultra.
-The probe copies it to a unique temporary directory under the name `d3d11.dll`,
-loads it explicitly with `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR`, and compares direct
-and proxied device creation. The proxy guards against the loader returning
-itself instead of the System32 module, which would recurse. This establishes the
+The shared `StagedProxy` helper creates a uniquely named directory exclusively,
+rejects reparse points, copies the proxy there as `d3d11.dll`, loads it
+explicitly with `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32`,
+and checks cleanup. The proxy uses `InitOnceExecuteOnce` to load the real DLL
+once, guards against the loader returning itself instead of the System32 module,
+and returns the actual loaded module path for verification. This establishes the
 substitution mechanism without hooking, injection or system modification.
 
 Consequences: the probe validates forwarding, not translation. Only the
@@ -262,5 +264,8 @@ third-party translation DLL still requires a licensing ADR (ADR-009).
 
 T-050 adds a windowed variant that creates a swapchain, clears the backbuffer,
 reads it back and presents once through the direct and proxied paths. It checks
-the readback checksum, not a scene or shader. The window is a probe window, not
-a game window, and the probe requires an interactive desktop.
+the readback checksum, not a scene or shader. `Present` must return `S_OK`;
+occluded status is not counted as presented. The window is a fixed-size probe
+window, not a game window, and the probe requires an interactive desktop. The
+proxy is statically linked and is not a drop-in `d3d11.dll`; it exports three of
+the creation entry points and `D3D11CreateDeviceForD3D12` is omitted.

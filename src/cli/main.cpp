@@ -12,6 +12,7 @@
 #include "vultra/translate/dxgi_probe.hpp"
 #include "vultra/core/logging.hpp"
 #include "vultra/core/paths.hpp"
+#include "vultra/core/report_names.hpp"
 #include "vultra/core/platform.hpp"
 #include "vultra/core/version.hpp"
 #include "vultra/vulkan/instance.hpp"
@@ -79,7 +80,8 @@ void PrintUsage() {
         "\n"
         "Exit codes: 0 success (or verified CPU fallback for bridge-transfer), 2 initialization, "
         "setup or report-write error, 3 validation failure, incomplete distributed run, failed "
-        "bridge-transfer probe, or a translation pass-through mismatch.\n";
+        "bridge-transfer probe, a translation pass-through/present mismatch, or DXGI adapter "
+        "enumeration failure.\n";
 }
 
 std::optional<uint32_t> ParseU32(const std::string& text, uint32_t maximum) {
@@ -438,7 +440,8 @@ int wmain(int argc, wchar_t** argv) {
         std::cout << serialized << "\n";
 
         const auto path = json_path.empty()
-                              ? UniqueReportPath("translation-adapters-")
+                              ? UniqueReportPath(std::string(vultra::reports::Prefix(
+                                    vultra::reports::Kind::TranslationAdapters)))
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
             std::cerr << "Failed to write DXGI adapter report: " << path.string() << "\n";

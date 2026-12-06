@@ -18,8 +18,10 @@ using detail::Narrow;
 
 std::string LuidString(const LUID& luid) {
     char buffer[32] = {};
-    std::snprintf(buffer, sizeof(buffer), "%08X-%08X",
-                  static_cast<unsigned>(luid.HighPart), static_cast<unsigned>(luid.LowPart));
+    const unsigned long long value =
+        (static_cast<unsigned long long>(static_cast<unsigned>(luid.HighPart)) << 32) |
+        static_cast<unsigned long long>(luid.LowPart);
+    std::snprintf(buffer, sizeof(buffer), "%016llX", value);
     return buffer;
 }
 
@@ -49,10 +51,12 @@ DxgiProbeResult RunDxgiProbe() {
         }
 
         DXGI_ADAPTER_DESC1 desc{};
-        if (FAILED(adapter->GetDesc1(&desc))) {
+        const HRESULT desc_result = adapter->GetDesc1(&desc);
+        if (FAILED(desc_result)) {
             adapter->Release();
             result.outcome = "failed";
-            result.error = "GetDesc1 failed at index " + std::to_string(index);
+            result.error = "GetDesc1 failed at index " + std::to_string(index) + " (" +
+                           HexHResult(static_cast<int32_t>(desc_result)) + ")";
             break;
         }
 

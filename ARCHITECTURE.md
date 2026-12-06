@@ -165,21 +165,25 @@ hardware; true peer VRAM requires a different configuration.
 ### Translation capability and pass-through
 
 `vultra_bench --translation-probe` is a read-only capability check. It loads the
-system D3D11, DXGI, D3D12 and OpenGL DLLs by absolute System32 path, reads their
-file versions, and resolves creation entry points. It does not hook, inject,
-replace a DLL, create a device or require Vulkan. The report is evidence of
-runtime availability, not of translation support.
+system D3D11, DXGI, D3D12 and OpenGL DLLs by absolute System32 path with
+`LOAD_LIBRARY_SEARCH_SYSTEM32`, reads their string and fixed file versions, and
+resolves creation entry points. It does not hook, inject, replace a DLL, create
+a device or require Vulkan. The report is evidence of runtime availability, not
+of translation support.
 
 `vultra_bench --translation-passthrough` exercises the opt-in proxy mechanism.
-It builds `vultra_d3d11_proxy.dll`, copies it to a unique temporary directory
-under the name `d3d11.dll`, loads it explicitly with
-`LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR`, and calls its `D3D11CreateDevice` export.
-The proxy loads `System32\d3d11.dll` by absolute path and forwards the call; it
-contains no graphics implementation. The probe compares direct and proxy device
-creation (HRESULT, driver type, feature level, device/context creation), checks
-that the two export addresses differ, and checks that the proxy reports the
-System32 DLL path. The temporary copy is deleted after the run. System32 is
-never modified, no process is injected, and no game is involved.
+It builds `vultra_d3d11_proxy.dll` (statically linked to the CRT), stages it
+through the shared `StagedProxy` helper into a uniquely named, exclusively
+created temporary directory under the name `d3d11.dll`, and loads it explicitly
+with `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32`. The
+helper rejects reparse points and checks `FreeLibrary`, `DeleteFileW` and
+`RemoveDirectoryW` on cleanup; the probe reports `cleanup_ok`/`cleanup_error`.
+The proxy uses `InitOnceExecuteOnce` to load `System32\d3d11.dll` once by
+absolute path and forwards device-creation calls; it contains no graphics
+implementation. The probe compares direct and proxy device creation (HRESULT,
+requested driver type, feature level, device/context creation), checks that the
+two export addresses differ, and checks the actual loaded System32 path.
+System32 is never modified, no process is injected, and no game is involved.
 
 `vultra_bench --translation-adapters` creates a DXGI factory and enumerates
 adapters with description, vendor/device/subsystem IDs, revision, LUID,
@@ -191,10 +195,12 @@ the AMD integrated GPU and the Microsoft Basic Render Driver.
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain
 (`DXGI_FORMAT_B8G8R8A8_UNORM`, discard model), clears the backbuffer to a known
 color, copies it to a staging texture, reads it back, verifies the pixels within
-one UNORM step, and presents once. It runs the same sequence through System32
-and the staged proxy and compares the readback checksums. The probe briefly
-shows a small window and requires an interactive desktop; it is still
-pass-through, not translation.
+one UNORM step, and presents once. `Present` must return `S_OK`; a
+`DXGI_STATUS_OCCLUDED` status does not satisfy the "presented once" claim. It
+runs the same sequence through System32 and the staged proxy, compares the
+readback checksums, and records create/readback/present HRESULTs plus cleanup
+status. The probe briefly shows a fixed-size window and requires an interactive
+desktop; it is still pass-through, not translation.
 
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and

@@ -1,6 +1,7 @@
 #include "vultra/translate/passthrough.hpp"
 
 #include "d3d_common.hpp"
+#include "proxy_staging.hpp"
 
 #include <windows.h>
 
@@ -19,6 +20,7 @@ using detail::HexHResult;
 using detail::ModulePath;
 using detail::Narrow;
 using detail::SamePath;
+using detail::StagedProxy;
 using detail::SystemDirectory;
 
 using CreateDeviceFn = HRESULT(WINAPI*)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT,
@@ -45,7 +47,7 @@ void ProbeDeviceCreation(HMODULE module, DeviceCreationProbe* result) {
     HRESULT hr = create(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, levels,
                         static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &device, &level,
                         &context);
-    result->driver_type = "hardware";
+    result->driver_type_requested = "hardware";
 
     if (FAILED(hr)) {
         if (context != nullptr) {
@@ -59,7 +61,7 @@ void ProbeDeviceCreation(HMODULE module, DeviceCreationProbe* result) {
         hr = create(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, levels,
                     static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &device, &level,
                     &context);
-        result->driver_type = "warp";
+        result->driver_type_requested = "warp";
     }
 
     result->hresult = static_cast<int32_t>(hr);
@@ -82,7 +84,7 @@ json::Value DeviceProbeToJson(const DeviceCreationProbe& probe) {
     value.Set("hresult", probe.hresult);
     value.Set("hresult_hex", HexHResult(probe.hresult));
     value.Set("success", probe.success);
-    value.Set("driver_type", probe.driver_type);
+    value.Set("driver_type_requested", probe.driver_type_requested);
     value.Set("feature_level", probe.feature_level);
     value.Set("feature_level_name", FeatureLevelName(probe.feature_level));
     value.Set("device_created", probe.device_created);
@@ -104,7 +106,8 @@ PassthroughProbeResult RunPassthroughProbe() {
     }
     const std::wstring system_dll = system_directory + L"\\d3d11.dll";
 
-    HMODULE direct_module = LoadLibraryW(system_dll.c_str());
+    HMODULE direct_module =
+        LoadLibraryExW(system_dll.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     result.direct.loaded = direct_module != nullptr;
     result.direct.source_path = Narrow(system_dll);
     result.direct.module_path = ModulePath(direct_module);
@@ -127,55 +130,25 @@ PassthroughProbeResult RunPassthroughProbe() {
         std::filesystem::path(executable).parent_path();
     const std::filesystem::path proxy_source = executable_directory / L"vultra_d3d11_proxy.dll";
     std::error_code ec;
-    if (!std::filesystem::exists(proxy_source, ec)) {
+    if (!std::filesystem::exists(proxy_source, ec) || ec) {
         result.outcome = "setup-failed";
         result.error = "vultra_d3d11_proxy.dll was not found next to vultra_bench.exe";
         FreeLibrary(direct_module);
         return result;
     }
-    result.proxy.source_path = Narrow(proxy_source.wstring());
 
-    wchar_t temp_directory[MAX_PATH] = {};
-    const DWORD temp_length = GetTempPathW(MAX_PATH, temp_directory);
-    if (temp_length == 0 || temp_length >= MAX_PATH) {
+    StagedProxy staging;
+    std::string staging_error;
+    if (!staging.Stage(proxy_source, L"d3d11.dll", &staging_error)) {
         result.outcome = "setup-failed";
-        result.error = "GetTempPathW failed";
+        result.error = staging_error;
         FreeLibrary(direct_module);
         return result;
     }
-    const std::filesystem::path staging_directory =
-        std::filesystem::path(temp_directory) /
-        (L"vultra-passthrough-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
-         std::to_wstring(GetTickCount64()));
-    std::filesystem::create_directory(staging_directory, ec);
-    if (ec) {
-        result.outcome = "setup-failed";
-        result.error = "failed to create the proxy staging directory";
-        FreeLibrary(direct_module);
-        return result;
-    }
-
-    const std::filesystem::path staged_proxy = staging_directory / L"d3d11.dll";
-    if (!CopyFileW(proxy_source.c_str(), staged_proxy.c_str(), FALSE)) {
-        result.outcome = "setup-failed";
-        result.error = "failed to copy vultra_d3d11_proxy.dll to the staging directory";
-        std::filesystem::remove_all(staging_directory, ec);
-        FreeLibrary(direct_module);
-        return result;
-    }
-
-    HMODULE proxy_module = LoadLibraryExW(
-        staged_proxy.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-    result.proxy.loaded = proxy_module != nullptr;
-    result.proxy.module_path = ModulePath(proxy_module);
-    if (proxy_module == nullptr) {
-        result.outcome = "setup-failed";
-        result.error = "failed to load the staged proxy d3d11.dll";
-        DeleteFileW(staged_proxy.c_str());
-        std::filesystem::remove_all(staging_directory, ec);
-        FreeLibrary(direct_module);
-        return result;
-    }
+    result.proxy.loaded = staging.loaded();
+    result.proxy.source_path = staging.source_path();
+    result.proxy.module_path = staging.module_path();
+    HMODULE proxy_module = staging.module();
 
     using RealPathFn = const wchar_t*(WINAPI*)();
     const auto real_path =
@@ -192,35 +165,47 @@ PassthroughProbeResult RunPassthroughProbe() {
         direct_entry != nullptr && proxy_entry != nullptr && direct_entry != proxy_entry;
     result.proxy_forwarded_to_system32 = SamePath(result.proxy.real_dll_path, Narrow(system_dll));
     result.match = result.direct.success && result.proxy.success &&
-                   result.direct.driver_type == result.proxy.driver_type &&
+                   result.direct.driver_type_requested == result.proxy.driver_type_requested &&
                    result.direct.feature_level == result.proxy.feature_level &&
                    result.direct.device_created == result.proxy.device_created &&
                    result.direct.context_created == result.proxy.context_created &&
                    result.direct.hresult == result.proxy.hresult;
-    result.success = result.match && result.entry_points_differ &&
-                     result.proxy_forwarded_to_system32;
-    result.outcome = result.success ? "passthrough-validated" : "failed";
+    const bool validation_ok =
+        result.match && result.entry_points_differ && result.proxy_forwarded_to_system32;
 
-    if (!result.success) {
-        if (!result.direct.success) {
-            result.error = "direct D3D11 device creation failed (" +
-                           HexHResult(result.direct.hresult) + ")";
-        } else if (!result.proxy.success) {
-            result.error = "proxy D3D11 device creation failed (" +
-                           HexHResult(result.proxy.hresult) + ")";
-        } else if (!result.match) {
-            result.error = "proxy result does not match direct device creation";
-        } else if (!result.entry_points_differ) {
-            result.error = "proxy export resolved to the same address as System32";
-        } else {
-            result.error = "proxy did not forward to System32\\d3d11.dll";
+    std::string cleanup_error;
+    const bool staging_cleanup = staging.Cleanup(&cleanup_error);
+    const bool direct_cleanup = FreeLibrary(direct_module) != FALSE;
+    result.cleanup_ok = staging_cleanup && direct_cleanup;
+    if (!result.cleanup_ok) {
+        result.cleanup_error = cleanup_error;
+        if (!direct_cleanup) {
+            if (!result.cleanup_error.empty()) result.cleanup_error += "; ";
+            result.cleanup_error += "FreeLibrary(direct) failed";
         }
     }
 
-    FreeLibrary(proxy_module);
-    DeleteFileW(staged_proxy.c_str());
-    std::filesystem::remove_all(staging_directory, ec);
-    FreeLibrary(direct_module);
+    result.success = validation_ok && result.cleanup_ok;
+    result.outcome = result.success ? "passthrough-validated" : "failed";
+    if (!result.success) {
+        if (!validation_ok) {
+            if (!result.direct.success) {
+                result.error = "direct D3D11 device creation failed (" +
+                               HexHResult(result.direct.hresult) + ")";
+            } else if (!result.proxy.success) {
+                result.error = "proxy D3D11 device creation failed (" +
+                               HexHResult(result.proxy.hresult) + ")";
+            } else if (!result.match) {
+                result.error = "proxy result does not match direct device creation";
+            } else if (!result.entry_points_differ) {
+                result.error = "proxy export resolved to the same address as System32";
+            } else {
+                result.error = "proxy did not forward to System32\\d3d11.dll";
+            }
+        } else {
+            result.error = "cleanup failed: " + result.cleanup_error;
+        }
+    }
     return result;
 }
 
@@ -228,21 +213,24 @@ json::Value PassthroughProbeToJson(const PassthroughProbeResult& result, const s
                                    const std::string& timestamp) {
     json::Value root = json::Value::Object{};
     root.Set("tool", "vultra_translation_passthrough");
-    root.Set("schema", 1);
+    root.Set("schema", 2);
     root.Set("build", build);
     root.Set("timestamp", timestamp);
     root.Set("success", result.success);
     root.Set("outcome", result.outcome);
     root.Set("error", result.error);
     root.Set("note",
-             "Opt-in proxy probe. The proxy DLL is loaded from a temporary directory under the "
-             "name d3d11.dll and forwards to System32\\d3d11.dll. System32 is not modified, no "
-             "process is injected and no game is involved.");
+             "Opt-in proxy probe. A uniquely named temporary directory holds the proxy DLL as "
+             "d3d11.dll. The D3D11 device is created through the proxy, which forwards to "
+             "System32\\d3d11.dll. System32 is not modified, no process is injected and no game "
+             "is involved.");
     root.Set("direct", DeviceProbeToJson(result.direct));
     root.Set("proxy", DeviceProbeToJson(result.proxy));
     root.Set("entry_points_differ", result.entry_points_differ);
     root.Set("proxy_forwarded_to_system32", result.proxy_forwarded_to_system32);
     root.Set("match", result.match);
+    root.Set("cleanup_ok", result.cleanup_ok);
+    root.Set("cleanup_error", result.cleanup_error);
     return root;
 }
 

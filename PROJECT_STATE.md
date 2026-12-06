@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-06, after the read-only DXGI adapter probe (T-051).
+Last updated: 2026-12-06, after the pass-through and DXGI adapter reviews.
 
 ## Summary
 
@@ -57,7 +57,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 34/34 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 37/37 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -90,10 +90,12 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Translation/interception plan | Planning only; no interception or game execution implemented | `docs/research/TRANSLATION_INTERCEPTION_MILESTONE.md`; T-046/T-047 |
 | Translation capability probe | D3D11, DXGI, D3D12 and OpenGL DLLs available (FileVersion 10.0.26100.9818, fixed 6.2.26100.9818); all creation entry points resolved; no hooking, device creation, adapter enumeration or feature-level query | `docs/benchmarks/2026-12-06-translation-probe.json`; `--translation-probe` |
 | Translation probe review | Fixes verified after T-047/T-053; two Low notes documented; no Critical/High/Medium findings | `docs/reviews/2026-12-06-agent-10-translation-probe.md` |
-| DXGI adapter probe review | Pending independent review (T-054) | Review record to be added |
+| DXGI adapter probe review | Accepted as read-only; Low LUID/coverage/CLI fixes applied | `docs/reviews/2026-12-06-agent-10-dxgi-adapters.md` |
+| Pass-through probe review | Conditional acceptance; M1/M2 and Low fixes applied; follow-up T-055 pending | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | D3D11 pass-through proxy | Direct and proxied device creation both succeed at feature level 11_1; export addresses differ; proxy reports System32 path; temporary copy removed | `docs/benchmarks/2026-12-06-translation-passthrough.json`; `--translation-passthrough` |
 | Windowed D3D11 pass-through | 256x256 swapchain created, cleared, read back and presented through direct and proxy paths; identical checksum; present succeeds | `docs/benchmarks/2026-12-06-translation-present.json`; `--translation-present` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
+| Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 
 ## What exists now
 
@@ -111,8 +113,8 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 34 cases; CTest integration; still thin around CLI/launcher parsing |
-| Translation layers | Research + read-only probes + pass-through skeleton | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path. No shader translation, command interception, DLL installation or game tested |
+| Unit tests | Working | 37 cases; CTest integration; still thin around CLI/launcher parsing |
+| Translation layers | Research + read-only probes + hardened pass-through skeleton | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path. The proxy uses `InitOnce` init, exclusive staging and static CRT. No shader translation, command interception, DLL installation or game tested |
 | Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host staging; `--bridge-host-memory` measures shared host memory; `--bridge-peer-d3d12` measures D3D12 cross-adapter sharing; `--bridge-peer-vram` reports CUDA peer access. No true peer-VRAM path or production Bridge. |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
 
@@ -173,8 +175,10 @@ recorded without adjustment in `BENCHMARKS.md`.
 - The T-048 probe creates a D3D11 device through a temporary proxy copy; T-050
   adds a 256x256 windowed swapchain, clears it, reads it back and presents once.
   Neither probe touches another process, and only D3D11 device-creation exports
-  are forwarded. No game, shader translation or command interception is
-  involved.
+  are forwarded. Clear/readback/present run on the real D3D11 objects. No game,
+  shader translation or command interception is involved. The proxy is not a
+  drop-in `d3d11.dll`; `D3D11CreateDeviceForD3D12` is not exported and
+  `D3D11On12CreateDevice` is untested.
 - Cross-vendor is validated only in the quick 3-GPU run; discrete AMD/Intel,
   4K cross-vendor, eGPU, hybrid and identical-SLI configurations are untested.
 - Windows GPU enumeration order can change between runs; benchmarks sort selected

@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 34 unit tests passing; child-process benchmark isolation.
+6. 37 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -69,6 +69,13 @@ but it is still an experimental milestone pending a fresh independent review:
     It reports four adapters on this machine (RTX 3050, RTX 5060, AMD Radeon
     integrated, Microsoft Basic Render Driver) with LUIDs and VRAM. It creates
     no D3D device or swapchain. Feature-level probing remains T-052.
+17. T-049 review fixes: the proxy uses `InitOnceExecuteOnce` for thread-safe
+    System32 loading and is statically linked; both probes use a shared
+    `StagedProxy` helper with an exclusive unique temp directory, reparse-point
+    rejection and checked cleanup; `Present` requires `S_OK`; the windowed
+    report records readback HRESULTs and swapchain details. T-054 accepted the
+    DXGI probe; its Low LUID/coverage/CLI fixes are applied. T-055 follow-up is
+    pending.
 
 ## How to resume
 
@@ -136,11 +143,10 @@ launcher auto-loads the newest `benchmark-*.json`, `bridge-host-*.json` and
    T-045 CUDA peer-VRAM probe reports no peer access and no NVLink on this
    machine; true peer VRAM requires different hardware.
 2. Continue the translation/interception milestone (T-046/T-047/T-048/T-050/
-   T-051 done): finish the pass-through probe review (T-049) and the T-047
-   follow-up (T-053), then add a DXGI proxy and a small shader-driven D3D11
-   sample rendered through the proxy. Feature-level probing is T-052. Shader
-   extraction and the third-party DLL licensing ADR come before any translated
-   rendering. No anti-cheat bypass.
+   T-051 done): T-049 fixes are applied and T-055 follow-up is pending. Then
+   add a DXGI proxy and a small shader-driven D3D11 sample rendered through the
+   proxy. Feature-level probing is T-052. Shader extraction and the third-party
+   DLL licensing ADR come before any translated rendering. No anti-cheat bypass.
 3. Keep T-028/T-024 automated coverage on the backlog.
 4. Add transfer cost to scheduler weights (T-016) so a slow link receives less
    work instead of only being reported.

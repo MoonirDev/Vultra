@@ -1,13 +1,12 @@
 # Vultra - Task Board
 
-Updated: 2026-12-06, after the read-only DXGI adapter probe (T-051).
+Updated: 2026-12-06, after the pass-through and DXGI adapter reviews.
 
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-049 | Independent review of the D3D11 pass-through probes | Agent 10 | T-048, T-050 | Verify forwarding, staging/cleanup, windowed clear/readback/present, no system modification, report honesty, and tests |
-| T-052 | Opt-in D3D11/D3D12/OpenGL feature-level probe | Agent 3 | T-047 | Create a device/context deliberately and report feature levels; must be clearly opt-in, not part of the read-only probe |
-| T-054 | Independent review of the DXGI adapter probe | Agent 10 | T-051 | Verify read-only enumeration, LUID/description accuracy, no device creation, report honesty and tests |
+| T-049 | Independent review of the D3D11 pass-through probes | Agent 10 | T-048, T-050 | Conditional acceptance; M1/M2 and Low fixes applied; follow-up verification is T-055 |
+| T-055 | Follow-up verification of T-049 fixes | Agent 10 | T-049 | Verify `InitOnce` proxy init, exclusive staging, strict present, static CRT, checked cleanup, regenerated reports and staging tests |
 
 ## Completed
 | ID | Task | Evidence |
@@ -18,7 +17,7 @@ Updated: 2026-12-06, after the read-only DXGI adapter probe (T-051).
 | T-003 | Deterministic compute benchmark (single/multi) | 4K + 1080p reports; byte-exact validation |
 | T-004 | Distributed render benchmark (SFR tiles) | 4K + 1080p reports; 0 mismatched pixels |
 | T-005 | Launcher MVP (Win32/D2D) | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; child-process benchmark runs from the Dashboard button |
-| T-006 | Unit tests (JSON, scheduler, checksum, config) | 34/34 pass, CTest 1/1 |
+| T-006 | Unit tests (JSON, scheduler, checksum, config) | 37/37 pass, CTest 1/1 |
 | T-007 | Research report: multi-GPU fundamentals | `docs/research/MULTIGPU_RESEARCH.md` |
 | T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
@@ -41,10 +40,11 @@ Updated: 2026-12-06, after the read-only DXGI adapter probe (T-051).
 | T-045 | Evaluate true peer-VRAM/vendor P2P transfer | `--bridge-peer-vram`; CUDA reports no peer access in both directions, PHB topology/no NVLink, AMD has no CUDA device; accepted as a negative capability result; report in `docs/benchmarks/2026-12-06-peer-vram.json`; review in `docs/reviews/2026-12-06-agent-10-peer-vram.md` |
 | T-046 | Translation/interception milestone plan | `docs/research/TRANSLATION_INTERCEPTION_MILESTONE.md`; six phases, safety constraints, acceptance criteria; planning only |
 | T-047 | Translation capability probe | `--translation-probe`; D3D11/DXGI/D3D12/OpenGL DLLs available with string version 10.0.26100.9818 (fixed 6.2.26100.9818) and creation entry points resolved; no hooking, injection, DLL replacement, device creation, adapter enumeration or feature-level query; report in `docs/benchmarks/2026-12-06-translation-probe.json`; review in `docs/reviews/2026-12-06-agent-10-translation-probe.md` |
-| T-048 | Pass-through D3D11 proxy skeleton | `--translation-passthrough`; proxy staged as `d3d11.dll` in a temp directory and loaded explicitly; direct/proxy device creation both succeed at 11_1 hardware; export addresses differ; proxy forwards to System32; temp copy removed; report in `docs/benchmarks/2026-12-06-translation-passthrough.json` |
+| T-048 | Pass-through D3D11 proxy skeleton | `--translation-passthrough`; proxy staged in a unique exclusive temp directory and loaded explicitly; direct/proxy device creation both succeed at 11_1 hardware; export addresses differ; proxy forwards to System32; checked cleanup; report in `docs/benchmarks/2026-12-06-translation-passthrough.json`; review in `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | T-050 | Windowed D3D11 pass-through probe | `--translation-present`; 256x256 swapchain created, cleared, read back and presented once through direct and proxy paths; both succeed at 11_1 hardware; identical readback checksum; report in `docs/benchmarks/2026-12-06-translation-present.json` |
-| T-051 | Read-only DXGI adapter enumeration probe | `--translation-adapters`; enumerates 4 DXGI adapters (RTX 3050, RTX 5060, AMD Radeon integrated, Microsoft Basic Render Driver) with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation; report in `docs/benchmarks/2026-12-06-translation-adapters.json` |
+| T-051 | Read-only DXGI adapter enumeration probe | `--translation-adapters`; enumerates 4 DXGI adapters (RTX 3050, RTX 5060, AMD Radeon integrated, Microsoft Basic Render Driver) with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation; report in `docs/benchmarks/2026-12-06-translation-adapters.json`; review in `docs/reviews/2026-12-06-agent-10-dxgi-adapters.md` |
 | T-053 | Follow-up verification of T-047 fixes | Verified at `e7067c4`/`fcd32f5`; M1/M2/L3-L8 confirmed; two Low notes documented; no Critical/High/Medium findings |
+| T-054 | Independent review of the DXGI adapter probe | `docs/reviews/2026-12-06-agent-10-dxgi-adapters.md`; accepted as read-only; Low LUID/coverage/CLI fixes applied |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |
@@ -53,6 +53,7 @@ Updated: 2026-12-06, after the read-only DXGI adapter probe (T-051).
 | ID | Task | Owner | Notes |
 |----|------|-------|-------|
 | T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Same-device probe, host staging, shared host memory, D3D12 cross-adapter probe and CUDA peer-VRAM capability probe implemented; true peer VRAM unavailable on this hardware |
+| T-052 | Opt-in D3D11/D3D12/OpenGL feature-level probe | Agent 3 | Create a device/context deliberately and report feature levels; must be clearly opt-in, not part of the read-only probe |
 | T-011 | Present distributed frames to a Vulkan window | Agent 5 | Compose + swapchain |
 | T-012 | SPIR-V optimization pipeline and pipeline cache | Agent 4 | SPIRV-Tools from SDK |
 | T-013 | VGIR schema + render graph MVP | Agent 5/4 | Conservative dependency tracking |

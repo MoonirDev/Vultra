@@ -30,7 +30,7 @@
 | D3D12 cross-adapter shared texture | Validated on six directions | D3D12-only feasibility probe; exact readback, poison-verified and debug-clean; median 1,544-4,068 MiB/s. System-memory-backed, not peer VRAM |
 | CUDA peer VRAM | Unsupported on this machine | `cuDeviceCanAccessPeer=0` both directions; PHB topology, no NVLink; AMD has no CUDA device. No transfer possible |
 | Translation runtimes | Available, probe only | D3D11, DXGI, D3D12 and OpenGL system DLLs and creation entry points resolved; no interception or translation |
-| D3D11 pass-through proxy | Validated in a probe process | Temporary `d3d11.dll` proxy forwards device creation to System32; direct/proxy both 11_1 hardware; no game integration |
+| D3D11 pass-through proxy | Validated in a probe process | Statically linked temporary `d3d11.dll` proxy forwards device/swapchain creation to System32; direct/proxy both 11_1 hardware; three creation exports, not a drop-in DLL; no game integration |
 | Windowed D3D11 pass-through | Validated in a probe process | 256x256 swapchain clear/readback/present through direct and proxied paths; identical checksum; no shader, scene or game integration |
 | DXGI adapter enumeration | Validated read-only | Four adapters (3 hardware + Basic Render Driver) with vendor/device IDs, LUIDs and VRAM; no D3D device or swapchain |
 

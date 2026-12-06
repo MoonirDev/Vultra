@@ -120,6 +120,7 @@ set(VULTRA_CORE_SOURCES
   src/translate/passthrough.cpp
   src/translate/present_probe.cpp
   src/translate/dxgi_probe.cpp
+  src/translate/proxy_staging.cpp
 )
 
 find_package(Git QUIET)
@@ -175,6 +176,10 @@ endif()
 add_library(vultra_d3d11_proxy SHARED
   src/translate/d3d11_proxy.cpp
   src/translate/d3d11_proxy.def)
+# Keep the proxy self-contained: it may eventually be loaded into a process
+# that does not have the matching VC runtime in its search path.
+set_target_properties(vultra_d3d11_proxy PROPERTIES
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 target_compile_definitions(vultra_d3d11_proxy PRIVATE
   UNICODE
   _UNICODE

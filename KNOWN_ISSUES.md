@@ -152,21 +152,27 @@
   therefore returns `unsupported` and performs no transfer. Its `cuMemcpyPeer`
   exact-readback path is implemented but untested on this hardware.
 - **K-032** The D3D11 pass-through proxy is a forwarding skeleton, not a
-  translation layer. It exports only `D3D11CreateDevice`,
-  `D3D11CreateDeviceAndSwapChain` and `D3D11On12CreateDevice`; there is no DXGI
-  proxy, shader extraction, command interception or launcher activation. The
-  probe stages the proxy in a temporary directory and deletes it, so a process
-  crash can leave a stale temp directory. It creates a D3D11 device in the probe
-  process and releases it. The proxy export set is unit-tested; the end-to-end
+  translation layer and not a drop-in `d3d11.dll`. It exports only
+  `D3D11CreateDevice`, `D3D11CreateDeviceAndSwapChain` and
+  `D3D11On12CreateDevice`; `D3D11CreateDeviceForD3D12` is omitted and
+  `D3D11On12CreateDevice` is not exercised. There is no DXGI proxy, shader
+  extraction, command interception or launcher activation. The proxy is
+  statically linked and uses `InitOnceExecuteOnce` for thread-safe System32
+  loading. The probe stages it in an exclusively created temporary directory
+  and checks cleanup, but a process crash can still leave a stale temp
+  directory. It creates a D3D11 device in the probe process and releases it.
+  The proxy export set and staging helper are unit-tested; the end-to-end
   device/swapchain probes are manual CLI runs. It must not be installed over
   System32 or injected into a game.
 - **K-033** The windowed pass-through probe is not a rendering sample. It uses
-  a 256x256 window and swapchain, a fixed clear color, one present, and a
-  readback comparison; there is no vertex/index buffer, shader, texture, depth
-  buffer or scene. It requires an interactive desktop and briefly shows a
-  window. `Present` success is recorded but frame pacing and presentation
-  latency are not measured. The checksum match proves the clear path is
-  forwarded identically, not that arbitrary D3D11 content renders correctly.
+  a fixed-size 256x256 window and swapchain, a fixed clear color, one present,
+  and a readback comparison; there is no vertex/index buffer, shader, scene
+  texture, depth buffer or scene. A staging texture is created for readback.
+  Device/swapchain creation is forwarded through the proxy; clear/readback/
+  present run on the real D3D11 objects. `Present` must return `S_OK`, but frame
+  pacing and presentation latency are not measured. It requires an interactive
+  desktop and briefly shows a window. The checksum match proves the clear path
+  is identical, not that arbitrary D3D11 content renders correctly.
 - **K-034** The translation capability probe is intentionally read-only. It
   reports DLL availability, string/fixed file versions and entry-point
   resolution; `--translation-adapters` separately enumerates DXGI adapters

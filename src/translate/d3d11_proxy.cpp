@@ -4,53 +4,54 @@
 // call to the real System32\d3d11.dll, which is loaded by absolute path. It
 // contains no graphics implementation and performs no hooking. It is intended
 // to be loaded explicitly from a temporary directory under the name d3d11.dll
-// by the Vultra pass-through probe; it is never installed over the system DLL.
+// by the Vultra pass-through probes; it is never installed over the system DLL.
 
 #include <windows.h>
 
 #include <d3d11.h>
 
 #include <string>
-#include <utility>
 
 namespace {
 
-std::wstring& RealDllPath() {
-    static std::wstring path;
-    return path;
-}
+struct RealD3D11State {
+    HMODULE module = nullptr;
+    std::wstring path;
+};
 
-HMODULE& RealDllModule() {
-    static HMODULE module = nullptr;
-    return module;
-}
+RealD3D11State g_state;
+INIT_ONCE g_init_once = INIT_ONCE_STATIC_INIT;
 
-HMODULE LoadRealD3D11() {
-    HMODULE& module = RealDllModule();
-    if (module != nullptr) return module;
-
+BOOL CALLBACK InitRealD3D11(PINIT_ONCE, PVOID, PVOID*) {
     wchar_t directory[MAX_PATH] = {};
     const UINT length = GetSystemDirectoryW(directory, MAX_PATH);
-    if (length == 0 || length >= MAX_PATH) return nullptr;
+    if (length == 0 || length >= MAX_PATH) return TRUE;
 
-    std::wstring path(directory, length);
-    path += L"\\d3d11.dll";
-    HMODULE loaded = LoadLibraryW(path.c_str());
-    if (loaded == nullptr) return nullptr;
+    std::wstring requested(directory, length);
+    requested += L"\\d3d11.dll";
+    HMODULE loaded = LoadLibraryW(requested.c_str());
+    if (loaded == nullptr) return TRUE;
 
     // Guard against the loader returning this proxy under its substituted name.
     // Forwarding to ourselves would recurse instead of reaching System32.
     wchar_t loaded_path[MAX_PATH] = {};
     const DWORD loaded_length = GetModuleFileNameW(loaded, loaded_path, MAX_PATH);
     if (loaded_length == 0 || loaded_length >= MAX_PATH ||
-        _wcsicmp(loaded_path, path.c_str()) != 0) {
+        _wcsicmp(loaded_path, requested.c_str()) != 0) {
         FreeLibrary(loaded);
-        return nullptr;
+        return TRUE;
     }
 
-    module = loaded;
-    RealDllPath() = std::move(path);
-    return module;
+    g_state.module = loaded;
+    g_state.path.assign(loaded_path, loaded_length);
+    return TRUE;
+}
+
+HMODULE LoadRealD3D11() {
+    // InitOnceExecuteOnce serializes concurrent first calls and publishes the
+    // module/path state to every caller.
+    InitOnceExecuteOnce(&g_init_once, InitRealD3D11, nullptr, nullptr);
+    return g_state.module;
 }
 
 template <typename T>
@@ -108,9 +109,9 @@ extern "C" HRESULT WINAPI D3D11On12CreateDevice(
               command_queue_count, node_mask, device, context, feature_level);
 }
 
-// Diagnostics only: reports the absolute path of the real DLL this proxy
+// Diagnostics only: reports the actual loaded System32 DLL path this proxy
 // forwards to. It does not expose graphics state.
 extern "C" const wchar_t* WINAPI VultraProxyGetRealDllPath() {
     LoadRealD3D11();
-    return RealDllPath().c_str();
+    return g_state.path.c_str();
 }

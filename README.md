@@ -73,11 +73,11 @@ run through Vultra.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 34 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 37 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed
-  present JSON and DXGI adapter JSON.
+  present JSON, DXGI adapter JSON and staging JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial
@@ -88,9 +88,10 @@ experimental after report-discovery/provenance fixes. The shared-host-memory
 baseline was accepted as experimental after the T-043 follow-up. The D3D12
 cross-adapter probe was accepted as experimental after the T-044 follow-up. The
 CUDA peer-VRAM probe was accepted as a negative capability result. The
-translation capability probe is read-only and the pass-through probes only
-forward D3D11 device creation and a clear/present path; none is a translation
-layer. None is production-approved. See `docs/reviews/` for the records.
+translation capability probe is read-only. The pass-through probes forward
+D3D11 device/swapchain creation; clear/readback/present run on the real D3D11
+objects, and the proxy is not a drop-in `d3d11.dll`. None is a translation layer
+or production-approved. See `docs/reviews/` for the records.
 
 ## Requirements
 

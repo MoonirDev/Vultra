@@ -33,8 +33,8 @@
 - Unit tests for JSON, checksum, scheduler, config/profiles, platform helpers,
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
-  peer-VRAM JSON, translation-probe JSON, pass-through JSON and windowed
-  present JSON (34 cases).
+  peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
+  JSON, DXGI adapter JSON and staging JSON (37 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -301,6 +301,26 @@
   integrated and the Microsoft Basic Render Driver. No D3D device, swapchain,
   rendering context, hook or injection is created.
 - Report: `docs/benchmarks/2026-12-06-translation-adapters.json`.
+
+### Pass-through review fixes (T-049/T-055)
+- Proxy initialization is thread-safe via `InitOnceExecuteOnce`; the
+  diagnostic export returns the actual loaded System32 path.
+- Added a shared `StagedProxy` helper: unique exclusive temp directory,
+  reparse-point rejection, explicit load flags, and checked
+  `FreeLibrary`/`DeleteFileW`/`RemoveDirectoryW` cleanup. Both probes report
+  `cleanup_ok`/`cleanup_error`.
+- The proxy is statically linked (KERNEL32 only) and remains a three-export
+  forwarding skeleton, not a drop-in `d3d11.dll`.
+- Windowed probe: `Present` requires `S_OK` (occluded status fails the claim),
+  reports format/effect/buffer count/clear color/readback HRESULT, checks
+  `mapped.pData`, uses actual staging dimensions, a unique window class and a
+  fixed-size window.
+- Added staging success/failure tests (37 total).
+
+### DXGI adapter review fixes (T-054)
+- LUIDs use the project-wide 16-hex format; failure-shape and full-field tests
+  were added; the live enumeration test no longer requires a non-empty adapter
+  list; help text and HRESULT detail were corrected.
 
 ### Test hardening
 - Added a unit test that loads `vultra_d3d11_proxy.dll` and checks all four

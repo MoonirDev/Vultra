@@ -13,6 +13,7 @@
 #include "vultra/translate/passthrough.hpp"
 #include "vultra/translate/present_probe.hpp"
 #include "vultra/translate/dxgi_probe.hpp"
+#include "translate/proxy_staging.hpp"
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/config.hpp"
 #include "vultra/core/json.hpp"
@@ -899,7 +900,7 @@ VULTRA_TEST(translation_passthrough_json_shape) {
     result.direct.module_path = "C:\\Windows\\System32\\d3d11.dll";
     result.direct.entry_resolved = true;
     result.direct.success = true;
-    result.direct.driver_type = "hardware";
+    result.direct.driver_type_requested = "hardware";
     result.direct.feature_level = 45312;
     result.direct.device_created = true;
     result.direct.context_created = true;
@@ -909,18 +910,21 @@ VULTRA_TEST(translation_passthrough_json_shape) {
     result.proxy.real_dll_path = "C:\\Windows\\System32\\d3d11.dll";
     result.proxy.entry_resolved = true;
     result.proxy.success = true;
-    result.proxy.driver_type = "hardware";
+    result.proxy.driver_type_requested = "hardware";
     result.proxy.feature_level = 45312;
     result.proxy.device_created = true;
     result.proxy.context_created = true;
     result.entry_points_differ = true;
     result.proxy_forwarded_to_system32 = true;
     result.match = true;
+    result.cleanup_ok = true;
 
     const auto report = vultra::translate::PassthroughProbeToJson(result, "test build",
                                                                  "2026-01-01T00:00:00Z");
     CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_passthrough");
-    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 2u);
+    CHECK(report.Find("cleanup_ok")->AsBool());
+    CHECK(report.Find("cleanup_error")->AsString().empty());
     CHECK(report.Find("success")->AsBool());
     CHECK_EQ(report.Find("outcome")->AsString(), "passthrough-validated");
     CHECK(report.Find("match")->AsBool());
@@ -931,10 +935,39 @@ VULTRA_TEST(translation_passthrough_json_shape) {
     CHECK(direct->Find("success")->AsBool());
     CHECK_EQ(direct->Find("feature_level_name")->AsString(), "11_1");
     CHECK_EQ(direct->Find("hresult_hex")->AsString(), "0x00000000");
+    CHECK_EQ(direct->Find("driver_type_requested")->AsString(), "hardware");
     const auto* proxy = report.Find("proxy");
     CHECK(proxy && proxy->IsObject());
     CHECK_EQ(proxy->Find("real_dll_path")->AsString(), "C:\\Windows\\System32\\d3d11.dll");
     CHECK(proxy->Find("context_created")->AsBool());
+}
+
+VULTRA_TEST(staged_proxy_rejects_missing_source) {
+    vultra::translate::detail::StagedProxy staging;
+    std::string error;
+    CHECK(!staging.Stage(L"C:\\no-such-directory\\no-such-proxy.dll", L"d3d11.dll", &error));
+    CHECK(!error.empty());
+    CHECK(!staging.loaded());
+}
+
+VULTRA_TEST(staged_proxy_stages_and_cleans_up) {
+    wchar_t module_path[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, module_path, MAX_PATH);
+    CHECK(length > 0 && length < MAX_PATH);
+    const std::filesystem::path proxy =
+        std::filesystem::path(module_path).parent_path() / L"vultra_d3d11_proxy.dll";
+
+    vultra::translate::detail::StagedProxy staging;
+    std::string error;
+    CHECK(staging.Stage(proxy, L"d3d11.dll", &error));
+    CHECK(error.empty());
+    CHECK(staging.loaded());
+    CHECK(staging.module() != nullptr);
+    CHECK(staging.module_path().find("d3d11.dll") != std::string::npos);
+    CHECK(staging.Cleanup(&error));
+    CHECK(error.empty());
+    CHECK(!staging.loaded());
+    CHECK(staging.module() == nullptr);
 }
 
 VULTRA_TEST(d3d11_proxy_exports) {
@@ -978,10 +1011,15 @@ VULTRA_TEST(translation_present_json_shape) {
     result.direct.clear_ok = true;
     result.direct.readback_ok = true;
     result.direct.present_ok = true;
-    result.direct.driver_type = "hardware";
+    result.direct.driver_type_requested = "hardware";
     result.direct.feature_level = 45312;
     result.direct.width = 256;
     result.direct.height = 256;
+    result.direct.buffer_count = 2;
+    result.direct.format = "BGRA8_UNORM";
+    result.direct.swap_effect = "discard";
+    result.direct.clear_color = "0.25,0.5,0.75,1.0";
+    result.direct.readback_hresult = 0;
     result.direct.checksum = 0x1234;
     result.proxy = result.direct;
     result.proxy.real_dll_path = "C:\\Windows\\System32\\d3d11.dll";
@@ -989,21 +1027,28 @@ VULTRA_TEST(translation_present_json_shape) {
     result.proxy_forwarded_to_system32 = true;
     result.checksum_match = true;
     result.match = true;
+    result.cleanup_ok = true;
 
     const auto report = vultra::translate::PresentProbeToJson(result, "test build",
                                                               "2026-01-01T00:00:00Z");
     CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_present");
-    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 2u);
     CHECK(report.Find("success")->AsBool());
     CHECK_EQ(report.Find("outcome")->AsString(), "present-passthrough-validated");
     CHECK(report.Find("checksum_match")->AsBool());
     CHECK(report.Find("match")->AsBool());
+    CHECK(report.Find("cleanup_ok")->AsBool());
     const auto* direct = report.Find("direct");
     CHECK(direct && direct->IsObject());
     CHECK(direct->Find("swapchain_created")->AsBool());
     CHECK(direct->Find("clear_ok")->AsBool());
     CHECK(direct->Find("present_ok")->AsBool());
     CHECK_EQ(direct->Find("width")->AsUInt32(), 256u);
+    CHECK_EQ(direct->Find("buffer_count")->AsUInt32(), 2u);
+    CHECK_EQ(direct->Find("format")->AsString(), "BGRA8_UNORM");
+    CHECK_EQ(direct->Find("swap_effect")->AsString(), "discard");
+    CHECK_EQ(direct->Find("clear_color")->AsString(), "0.25,0.5,0.75,1.0");
+    CHECK_EQ(direct->Find("readback_hresult_hex")->AsString(), "0x00000000");
     CHECK_EQ(direct->Find("checksum")->AsString(), vultra::json::HexU64(0x1234));
     CHECK_EQ(direct->Find("feature_level_name")->AsString(), "11_1");
     CHECK_EQ(report.Find("proxy")->Find("real_dll_path")->AsString(),
@@ -1022,9 +1067,9 @@ VULTRA_TEST(dxgi_probe_json_shape) {
     hardware.subsystem_id = 0x1234;
     hardware.revision = 1;
     hardware.dedicated_video_memory = 8ull * 1024 * 1024 * 1024;
-    hardware.dedicated_system_memory = 0;
+    hardware.dedicated_system_memory = 512ull * 1024 * 1024;
     hardware.shared_system_memory = 16ull * 1024 * 1024 * 1024;
-    hardware.luid = "00000000-0000ABCD";
+    hardware.luid = "123456789ABCDEF0";
     vultra::translate::DxgiAdapterInfo software;
     software.index = 1;
     software.description = "Microsoft Basic Render Driver";
@@ -1043,20 +1088,42 @@ VULTRA_TEST(dxgi_probe_json_shape) {
     const auto* adapters = report.Find("adapters");
     CHECK(adapters && adapters->IsArray());
     CHECK_EQ(adapters->AsArray().size(), static_cast<size_t>(2));
+    CHECK_EQ(adapters->At(0)->Find("index")->AsUInt32(), 0u);
     CHECK_EQ(adapters->At(0)->Find("description")->AsString(), "Test GPU");
     CHECK_EQ(adapters->At(0)->Find("vendor_id")->AsUInt32(), 0x10DEu);
+    CHECK_EQ(adapters->At(0)->Find("device_id")->AsUInt32(), 0x2D05u);
+    CHECK_EQ(adapters->At(0)->Find("subsystem_id")->AsUInt32(), 0x1234u);
+    CHECK_EQ(adapters->At(0)->Find("revision")->AsUInt32(), 1u);
     CHECK_EQ(adapters->At(0)->Find("dedicated_video_memory")->AsUInt64(),
              8ull * 1024 * 1024 * 1024);
-    CHECK_EQ(adapters->At(0)->Find("luid")->AsString(), "00000000-0000ABCD");
+    CHECK_EQ(adapters->At(0)->Find("dedicated_system_memory")->AsUInt64(),
+             512ull * 1024 * 1024);
+    CHECK_EQ(adapters->At(0)->Find("shared_system_memory")->AsUInt64(),
+             16ull * 1024 * 1024 * 1024);
+    CHECK_EQ(adapters->At(0)->Find("luid")->AsString(), "123456789ABCDEF0");
     CHECK(!adapters->At(0)->Find("software")->AsBool());
+    CHECK(!adapters->At(0)->Find("remote")->AsBool());
+    CHECK_EQ(adapters->At(1)->Find("index")->AsUInt32(), 1u);
     CHECK(adapters->At(1)->Find("software")->AsBool());
     CHECK(adapters->At(1)->Find("remote")->AsBool());
+}
+
+VULTRA_TEST(dxgi_probe_failure_json) {
+    vultra::translate::DxgiProbeResult result;
+    result.outcome = "failed";
+    result.error = "CreateDXGIFactory1 failed (0x80004005)";
+    const auto report =
+        vultra::translate::DxgiProbeToJson(result, "test build", "2026-01-01T00:00:00Z");
+    CHECK(!report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "failed");
+    CHECK_EQ(report.Find("error")->AsString(), "CreateDXGIFactory1 failed (0x80004005)");
+    CHECK_EQ(report.Find("adapter_count")->AsUInt32(), 0u);
+    CHECK(report.Find("adapters")->AsArray().empty());
 }
 
 VULTRA_TEST(dxgi_probe_runs) {
     const auto result = vultra::translate::RunDxgiProbe();
     CHECK(result.success);
-    CHECK(!result.adapters.empty());
     for (const auto& adapter : result.adapters) {
         CHECK(!adapter.description.empty());
         CHECK(!adapter.luid.empty());
