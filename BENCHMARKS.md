@@ -440,31 +440,33 @@ stable link-bandwidth measurement.
 
 | Direction | Total median | Effective rate | Write | Read | Memory types | Content | Validation |
 |---|---:|---:|---:|---:|---|---|---|
-| RTX 5060 -> RTX 3050 | 1.004 ms | 3,984 MiB/s | 0.237 ms | 0.752 ms | 3 / 4 | match | enabled, no VUID errors |
-| RTX 3050 -> RTX 5060 | 1.012 ms | 3,951 MiB/s | 0.753 ms | 0.250 ms | 4 / 3 | match | enabled, no VUID errors |
-| RTX 5060 -> AMD integrated | 0.974 ms | 4,108 MiB/s | 0.263 ms | 0.732 ms | 3 / 3 | match | enabled, no VUID errors |
-| AMD integrated -> RTX 5060 | 0.998 ms | 4,008 MiB/s | 0.747 ms | 0.256 ms | 3 / 3 | match | enabled, no VUID errors |
+| RTX 5060 -> RTX 3050 | 0.997 ms | 4,012 MiB/s | 0.244 ms | 0.753 ms | 3 / 4 | match | enabled, no VUID errors |
+| RTX 3050 -> RTX 5060 | 0.987 ms | 4,051 MiB/s | 0.740 ms | 0.233 ms | 4 / 3 | match | enabled, no VUID errors |
+| RTX 5060 -> AMD integrated | 0.988 ms | 4,050 MiB/s | 0.254 ms | 0.738 ms | 3 / 3 | match | enabled, no VUID errors |
+| AMD integrated -> RTX 5060 | 0.961 ms | 4,164 MiB/s | 0.720 ms | 0.241 ms | 3 / 3 | match | enabled, no VUID errors |
 
 All three runs per direction are archived. The run-by-run rates were:
 
 | Direction | Run 1 | Run 2 | Run 3 | Median run |
 |---|---:|---:|---:|---:|
-| RTX 5060 -> RTX 3050 | 3,791 MiB/s | 4,037 MiB/s | 3,984 MiB/s | run 3 |
-| RTX 3050 -> RTX 5060 | 4,115 MiB/s | 333 MiB/s | 3,951 MiB/s | run 3 |
-| RTX 5060 -> AMD integrated | 4,056 MiB/s | 4,170 MiB/s | 4,108 MiB/s | run 3 |
-| AMD integrated -> RTX 5060 | 4,001 MiB/s | 4,061 MiB/s | 4,008 MiB/s | run 3 |
+| RTX 5060 -> RTX 3050 | 4,072 MiB/s | 4,012 MiB/s | 2,680 MiB/s | run 2 |
+| RTX 3050 -> RTX 5060 | 4,051 MiB/s | 4,050 MiB/s | 4,091 MiB/s | run 1 |
+| RTX 5060 -> AMD integrated | 4,101 MiB/s | 4,050 MiB/s | 3,780 MiB/s | run 2 |
+| AMD integrated -> RTX 5060 | 6,391 MiB/s | 3,940 MiB/s | 4,164 MiB/s | run 3 |
 
-The 333 MiB/s RTX 3050 run is the same intermittent link problem seen in the
-other transfer probes. The shared-host-memory path is faster than the
-host-staged path on this machine (about 4,000 vs 2,400-2,720 MiB/s median),
-because it removes the CPU copy; it is still limited by PCIe and host-memory
-access. Do not present it as a peer-to-peer result.
+The 2,680 MiB/s RTX 3050 run is the same intermittent link problem seen in the
+other transfer probes; the 6,391 MiB/s AMD -> 5060 run is a high outlier. The
+4 MiB working set can be cache- and latency-influenced, so these are effective
+probe rates, not steady-state link bandwidth. The shared-host-memory path is
+faster than the host-staged path on this machine (about 4,000 vs 2,400-2,720
+MiB/s median) because it removes the CPU copy; it is still limited by PCIe and
+host-memory access. Do not present it as a peer-to-peer result.
 
 All 16 reports are content-exact with validation enabled. Validation messages
 are not archived; the "no VUID errors" statement comes from the run logs and
 independent review re-runs. The AMD integrated GPU reports no UUID, so AMD pair
 identity is not UUID-verifiable. The reports were produced by build
-`2026-12-06T18:55:00Z 6a2057e25320`.
+`2026-12-06T19:17:55Z 651338a0e52d`.
 
 Archived reports:
 

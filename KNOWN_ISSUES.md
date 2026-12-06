@@ -125,10 +125,11 @@
   importable host-allocation buffers, and a host-visible coherent memory type,
   and imports the same allocation into two distinct physical devices. It does
   not test multiple imports into one physical device, dedicated-allocation
-  requirements, non-coherent memory, or 4+ GPUs. The RTX 3050 outlier
-  (333 MiB/s) is the known link issue. AMD reports no UUID, so AMD pair identity
-  is not UUID-verifiable. The hardware path is manual; JSON shape is
-  unit-tested. The rates are latency-influenced and not stable link bandwidth.
+  requirements, non-coherent memory, or 4+ GPUs. Observed runs ranged from
+  2,680 to 6,391 MiB/s; the low RTX 3050 run is the known link issue and the
+  4 MiB working set is cache/latency-influenced. AMD reports no UUID, so AMD
+  pair identity is not UUID-verifiable. The hardware path is manual; JSON shape
+  is unit-tested. The rates are not stable link bandwidth.
 
 ## Open technical questions
 - Which true peer-to-peer mechanism (D3D12 cross-adapter heaps or vendor APIs)

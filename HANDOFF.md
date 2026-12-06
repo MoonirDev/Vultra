@@ -34,8 +34,8 @@ but it is still an experimental milestone pending a fresh independent review:
     imports one aligned host allocation into two physical devices with
     `VK_EXT_external_memory_host`, writes it from the source GPU and reads it
     from the destination GPU with no CPU copy. Four directions validate at a
-    median 3,951-4,108 MiB/s, with one 333 MiB/s RTX 3050 outlier. It is still
-    not peer-to-peer. True P2P remains T-042.
+    median 4,012-4,164 MiB/s, with an observed 2,680-6,391 MiB/s range. It is
+    still not peer-to-peer. True P2P remains T-042.
 
 ## How to resume
 

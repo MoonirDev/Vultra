@@ -194,8 +194,8 @@
   GPU reads it, with no CPU copy in the measured path.
 - Added a launcher "Run shared mem" action, report parser and result card.
 - Four directions validate with validation enabled and exact shared-host and
-  destination content. Median effective rates were 3,951-4,108 MiB/s; one
-  RTX 3050 run fell to 333 MiB/s.
+  destination content. Median effective rates were 4,012-4,164 MiB/s; observed
+  runs ranged from 2,680 to 6,391 MiB/s, showing link and cache variability.
 - This is a direct shared-host-memory path, not peer-to-peer. Both GPUs still
   traverse PCIe to host memory; D3D12 cross-adapter and vendor peer APIs are
   T-042.

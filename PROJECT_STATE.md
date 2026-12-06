@@ -56,7 +56,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Benchmark/launcher review | Five passes; final has no Critical/High/Medium, conditional experimental acceptance | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`, `docs/reviews/2026-12-06-agent-10-follow-up.md`, `docs/reviews/2026-12-06-agent-10-third.md`, `docs/reviews/2026-12-06-agent-10-fourth.md`, `docs/reviews/2026-12-06-agent-10-fifth.md` |
 | Bridge probe review | T-036 rejected invalid cross-device OPAQUE_WIN32 usage; T-038 conditionally accepted corrected same-device probe | `docs/reviews/2026-12-06-agent-10-bridge-transfer.md` |
 | Host bridge review | Accepted as experimental after T-041; M1/M2/M3 and Low fixes verified | `docs/reviews/2026-12-06-agent-10-host-bridge.md` |
-| Shared-host-memory review | Pending independent review | Review record to be added |
+| Shared-host-memory review | Conditional experimental acceptance; prefix/sentinel/report/docs fixes applied; T-043 follow-up | `docs/reviews/2026-12-06-agent-10-shared-host-memory.md` |
 | Post-review 4K run | 128 compute / 32 render passes recorded; both exact | `docs/benchmarks/2026-12-06-post-review-4k.json` |
 | Requested-but-skipped distributed run | `distributed-skipped`, exit 3 | `docs/benchmarks/2026-12-06-post-review-one-gpu-skipped.json` |
 | Explicit single-GPU run | `single-gpu-only`, exit 0, not claimed as distributed | `docs/benchmarks/2026-12-06-post-review-single-quick.json` |
@@ -65,7 +65,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Three-GPU cross-vendor quick | Compute and render match exactly across 2 NVIDIA + AMD integrated | `docs/benchmarks/2026-12-06-three-gpu-quick.json` |
 | Bridge transfer probe | Same-device import validates on all three GPUs; CPU baseline measured; cross-device is not a valid OPAQUE_WIN32 path | `docs/benchmarks/2026-12-06-bridge-transfer-*-same-device.json` |
 | Host-staged cross-device baseline | Four directions content-exact with validation enabled; median 2,400-2,720 MiB/s, one 315 MiB/s RTX 3050 outlier | `docs/benchmarks/2026-12-06-host-bridge-*.json`; `BENCHMARKS.md` |
-| Shared-host-memory baseline | Four directions content-exact; median 3,951-4,108 MiB/s, one 333 MiB/s RTX 3050 outlier; `VK_EXT_external_memory_host` | `docs/benchmarks/2026-12-06-shared-host-memory-*.json`; `BENCHMARKS.md` |
+| Shared-host-memory baseline | Four directions content-exact; median 4,012-4,164 MiB/s, observed 2,680-6,391 MiB/s; `VK_EXT_external_memory_host` | `docs/benchmarks/2026-12-06-shared-host-memory-*.json`; `BENCHMARKS.md` |
 
 ## What exists now
 

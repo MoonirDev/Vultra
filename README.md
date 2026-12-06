@@ -60,7 +60,8 @@ review rejection (T-036) for invalid cross-device `OPAQUE_WIN32` usage; the
 corrected same-device probe received conditional experimental acceptance
 (T-038) after validation-clean runs. The host-staged baseline was accepted as
 experimental after report-discovery/provenance fixes. The shared-host-memory
-baseline is pending independent review. None is production-approved. See
+baseline has conditional experimental acceptance; prefix, sentinel and report
+fixes are applied (T-043 follow-up). None is production-approved. See
 `docs/reviews/` for the records.
 
 ## Requirements
@@ -111,10 +112,11 @@ wall time is slower (0.24x/0.61x) because the RTX 3050's current PCIe link makes
 readback dominant. The host-staged cross-device benchmark is content-exact in
 all four tested directions, with median effective rates of about 2,400-2,720
 MiB/s; one RTX 3050 run fell to 315 MiB/s because of the same link. The
-shared-host-memory path is also content-exact at about 3,950-4,110 MiB/s median
-because it removes the CPU copy; one RTX 3050 run still showed the 333 MiB/s
-link outlier. This is a hardware/link limitation, not a performance win. The
-full breakdown and raw reports are in `BENCHMARKS.md` and `docs/benchmarks/`.
+shared-host-memory path is also content-exact at about 4,010-4,160 MiB/s median
+because it removes the CPU copy; one RTX 3050 run fell to 2,680 MiB/s and one
+AMD -> 5060 run reached 6,391 MiB/s, showing cache/latency variability. This is
+a hardware/link limitation, not a performance win. The full breakdown and raw
+reports are in `BENCHMARKS.md` and `docs/benchmarks/`.
 
 ## Documentation
 
