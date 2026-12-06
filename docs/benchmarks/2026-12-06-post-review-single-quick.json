@@ -19,45 +19,45 @@
         "samples": []
       },
       "participating_gpus": [
-        0
+        1
       ],
       "reference_gpu": "NVIDIA GeForce RTX 5060",
       "single": {
         "checksum": "0xc0bf72ab99d4366b",
         "compose_ms": 0,
         "executed": true,
-        "fps": 696.4273278083431,
+        "fps": 698.6655488017884,
         "label": "single GPU (NVIDIA GeForce RTX 5060)",
-        "median_gpu_ms": 1.012672,
-        "median_transfer_ms": 0.286592,
-        "median_wall_ms": 1.4359000000000002,
+        "median_gpu_ms": 1.013024,
+        "median_transfer_ms": 0.28656,
+        "median_wall_ms": 1.4313000000000002,
         "samples": [
           {
             "checksum": "0xc0bf72ab99d4366b",
-            "gpu_busy_ms": 1.012672,
+            "gpu_busy_ms": 1.013024,
             "per_gpu_ms": [
-              1.012672
+              1.013024
             ],
-            "transfer_ms": 0.286592,
-            "wall_ms": 1.3661999999999999
+            "transfer_ms": 0.286528,
+            "wall_ms": 1.3602999999999996
           },
           {
             "checksum": "0xc0bf72ab99d4366b",
-            "gpu_busy_ms": 1.012736,
+            "gpu_busy_ms": 1.012224,
             "per_gpu_ms": [
-              1.012736
+              1.012224
             ],
             "transfer_ms": 0.28656,
-            "wall_ms": 1.4359000000000002
+            "wall_ms": 1.4313000000000002
           },
           {
             "checksum": "0xc0bf72ab99d4366b",
-            "gpu_busy_ms": 1.012672,
+            "gpu_busy_ms": 1.19616,
             "per_gpu_ms": [
-              1.012672
+              1.19616
             ],
-            "transfer_ms": 0.286592,
-            "wall_ms": 1.4373000000000005
+            "transfer_ms": 0.28656,
+            "wall_ms": 1.5549
           }
         ]
       },
@@ -69,7 +69,7 @@
       "width": 1920
     }
   ],
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T14:21:36Z 7767c9057857)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T15:03:21Z ca004e125efc)",
   "gpus": [
     {
       "api_version": "1.4.357",
@@ -87,14 +87,14 @@
         "memory-budget"
       ],
       "index": 0,
-      "memory_bytes": 8278507520,
-      "name": "NVIDIA GeForce RTX 5060",
-      "participated": true,
-      "pci": "0000:01:00.0",
+      "memory_bytes": 8431599616,
+      "name": "NVIDIA GeForce RTX 3050",
+      "participated": false,
+      "pci": "0000:05:00.0",
       "queue_summary": "graphics family 0 (16 queues), timestamps 64-bit",
       "selected": true,
       "usable": true,
-      "uuid": "721dd50d-1b8b-6287-35e5-7aaf48aabbdf",
+      "uuid": "7de6a251-6fb0-9607-7779-d017b3e21dd9",
       "vendor": "NVIDIA"
     },
     {
@@ -113,14 +113,14 @@
         "memory-budget"
       ],
       "index": 1,
-      "memory_bytes": 8431599616,
-      "name": "NVIDIA GeForce RTX 3050",
-      "participated": false,
-      "pci": "0000:05:00.0",
+      "memory_bytes": 8278507520,
+      "name": "NVIDIA GeForce RTX 5060",
+      "participated": true,
+      "pci": "0000:01:00.0",
       "queue_summary": "graphics family 0 (16 queues), timestamps 64-bit",
       "selected": true,
       "usable": true,
-      "uuid": "7de6a251-6fb0-9607-7779-d017b3e21dd9",
+      "uuid": "721dd50d-1b8b-6287-35e5-7aaf48aabbdf",
       "vendor": "NVIDIA"
     }
   ],
@@ -139,7 +139,7 @@
     "render_status": "single-gpu-only",
     "render_success": true
   },
-  "timestamp": "2026-12-06T14:22:11Z",
+  "timestamp": "2026-12-06T15:04:24Z",
   "tool": "vultra_bench",
   "validation_enabled": false,
   "validation_note": "",

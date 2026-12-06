@@ -5,7 +5,7 @@ Updated: 2026-12-06, after the follow-up review and second fix pass.
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-031 | Address third-review residual findings | Agent 1 | T-029 | Participation reporting, list-snapshot exit code, profile case collisions, legacy usability, config limits, docs |
+| T-032 | Fourth independent review of residual fixes | Agent 10 | T-031 | Verify participation, list-snapshot exit code, legacy unknown state and documentation; no self-approval |
 
 ## Completed
 | ID | Task | Evidence |
@@ -16,12 +16,13 @@ Updated: 2026-12-06, after the follow-up review and second fix pass.
 | T-003 | Deterministic compute benchmark (single/multi) | 4K + 1080p reports; byte-exact validation |
 | T-004 | Distributed render benchmark (SFR tiles) | 4K + 1080p reports; 0 mismatched pixels |
 | T-005 | Launcher MVP (Win32/D2D) | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; child-process benchmark runs from the Dashboard button |
-| T-006 | Unit tests (JSON, scheduler, checksum, config) | 14/14 pass, CTest 1/1 |
+| T-006 | Unit tests (JSON, scheduler, checksum, config) | 15/15 pass, CTest 1/1 |
 | T-007 | Research report: multi-GPU fundamentals | `docs/research/MULTIGPU_RESEARCH.md` |
 | T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
 | T-026 | Follow-up independent review of the first fix pass | `docs/reviews/2026-12-06-agent-10-follow-up.md`; one High and seven Medium findings, fixes applied |
 | T-029 | Third independent review | `docs/reviews/2026-12-06-agent-10-third.md`; no Critical/High, one Medium residual, fixes applied |
+| T-031 | Address third-review residual findings | Participation/tile accuracy, list-snapshot exit code, PCI ordering, profile case collisions, legacy unknown state, config limits, docs; 15/15 tests |
 | T-021 | Manual launcher verification | Start → GPU scan → quick and full-suite runs → report load → clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |

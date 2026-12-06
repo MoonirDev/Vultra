@@ -20,8 +20,8 @@ They are driven through independent `VkDevice`s; no device-group/SLI assumption
 is made. Both expose `VK_KHR_external_memory_win32`,
 `VK_KHR_external_semaphore_win32`, timeline semaphores and memory budget.
 
-**Link observation:** at idle, `nvidia-smi` reported GPU 1 at PCIe 1.0 x4
-(maximum 4.0 x16) while GPU 0 was at 5.0 x8. Per-GPU readback varied
+**Link observation:** at idle, `nvidia-smi` reported the RTX 3050 at PCIe 1.0 x4
+(maximum 4.0 x16) while the RTX 5060 was at 5.0 x8. Per-GPU readback varied
 substantially between runs and iterations (e.g. 12–25 ms at 4K). The machine
 owner has identified this as an external link/hardware issue to be fixed; it is
 not addressed by Vultra code. The numbers below are reported as measured,
@@ -123,19 +123,18 @@ The report records `workload.compute_passes=128`, `workload.render_passes=32`,
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU (RTX 5060) | 3.30 | 1.38 | — | 4.97 | 201.3 fps | 1.00x | checksum `0xcd5e7c0efa291896` |
-| Compute | 2 GPUs | 2.31 | 1.60 | 2.84 | 7.46 | 134.0 fps | 0.67x | same checksum, 0 mismatched bytes |
-| Render | single GPU (RTX 5060) | 23.99 | 1.16 | — | 25.52 | 39.2 fps | 1.00x | checksum `0x0828a6346c80eeca` |
-| Render | 2 GPUs | 17.40 | 20.14 | 3.40 | 46.70 | 21.4 fps | 0.55x | same checksum, 0 mismatched pixels |
+| Compute | single GPU (RTX 5060) | 3.30 | 1.26 | — | 4.85 | 206.4 fps | 1.00x | checksum `0xcd5e7c0efa291896` |
+| Compute | 2 GPUs | 2.46 | 23.83 | 3.15 | 57.04 | 17.5 fps | 0.08x | same checksum, 0 mismatched bytes |
+| Render | single GPU (RTX 5060) | 23.15 | 1.15 | — | 24.64 | 40.6 fps | 1.00x | checksum `0x0828a6346c80eeca` |
+| Render | 2 GPUs | 16.34 | 22.88 | 3.15 | 55.07 | 18.2 fps | 0.45x | same checksum, 0 mismatched pixels |
 
 Partition: compute weights 0.685/0.315 → 1474 + 686 rows; render weights
-0.721/0.279 → 1549 + 611 rows. The GPU phase is still faster with two GPUs
-(compute 3.30 → 2.31 ms, render 23.99 → 17.40 ms). In this run the compute
-readback was fast (1.60 ms) while the render readback was slow (20.14 ms),
-showing that the link problem can vary by workload and direction within one
-run. Earlier 4K samples recorded 0.24x/0.61x, 0.14x/0.72x and 0.21x/0.73x; this
-run recorded 0.67x/0.55x. The 0.14/0.72 and 0.21/0.73 reports were overwritten
-during evidence refresh and came from earlier builds; only the final sample is
+0.705/0.295 → 1517 + 643 rows. The GPU phase is still faster with two GPUs
+(compute 3.30 → 2.46 ms, render 23.15 → 16.34 ms), but the readback critical
+path dominated this run (23.83 ms compute, 22.88 ms render). Earlier 4K samples
+recorded 0.24x/0.61x, 0.14x/0.72x and 0.21x/0.73x; this run recorded
+0.08x/0.45x. The 0.14/0.72 and 0.21/0.73 reports were overwritten during
+evidence refresh and came from earlier builds; only the final sample is
 archived here. None is a performance claim.
 
 ### Quick suite after review — 1920x1080, 3 iterations
@@ -144,10 +143,10 @@ Archived report: `docs/benchmarks/2026-12-06-post-review-quick.json`
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU (RTX 5060) | 0.22 | 0.31 | — | 0.89 | 1128.0 fps | 1.00x | checksum `0x81c061fa84190959` |
-| Compute | 2 GPUs | 0.16 | 0.41 | 0.58 | 8.58 | 116.5 fps | 0.10x | same checksum, 0 mismatched bytes |
-| Render | single GPU (RTX 5060) | 1.01 | 0.29 | — | 1.43 | 701.4 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
-| Render | 2 GPUs | 0.74 | 0.36 | 0.33 | 1.55 | 643.4 fps | 0.92x | same checksum, 0 mismatched pixels |
+| Compute | single GPU (RTX 5060) | 0.22 | 0.31 | — | 0.67 | 1495.2 fps | 1.00x | checksum `0x81c061fa84190959` |
+| Compute | 2 GPUs | 0.15 | 11.85 | 0.55 | 22.89 | 43.7 fps | 0.03x | same checksum, 0 mismatched bytes |
+| Render | single GPU (RTX 5060) | 1.01 | 0.29 | — | 7.24 | 138.2 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
+| Render | 2 GPUs | 0.75 | 10.85 | 0.81 | 19.21 | 52.0 fps | 0.38x | same checksum, 0 mismatched pixels |
 
 The `workload` object confirms 32 compute passes, 16 render passes and 16
 layers. This is the corrected launcher-style quick workload, not the old
@@ -166,15 +165,15 @@ full-suite argument path is covered by the next section.
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU (RTX 5060) | 0.22 | 0.31 | — | 0.66 | 1519.8 fps | 1.00x | checksum `0x81c061fa84190959` |
-| Compute | 2 GPUs | 0.16 | 0.41 | 0.50 | 9.53 | 104.9 fps | 0.07x | same checksum, 0 mismatched bytes |
-| Render | single GPU (RTX 5060) | 1.01 | 0.29 | — | 1.43 | 699.0 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
-| Render | 2 GPUs | 0.74 | 0.36 | 0.48 | 1.73 | 577.6 fps | 0.83x | same checksum, 0 mismatched pixels |
+| Compute | single GPU (RTX 5060) | 0.22 | 0.31 | — | 0.60 | 1662.8 fps | 1.00x | checksum `0x81c061fa84190959` |
+| Compute | 2 GPUs | 0.16 | 0.41 | 0.58 | 11.90 | 84.0 fps | 0.05x | same checksum, 0 mismatched bytes |
+| Render | single GPU (RTX 5060) | 1.01 | 0.29 | — | 1.47 | 682.0 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
+| Render | 2 GPUs | 0.78 | 0.38 | 0.66 | 29.26 | 34.2 fps | 0.05x | same checksum, 0 mismatched pixels |
 
 This run shows that small-workload wall times are noisy: the same quick compute
-workload took 8.58 ms end-to-end in the CLI run above and 9.53 ms here, even
-though the transfer samples were both about 0.41 ms. Validation remained exact
-in both. Do not treat quick-run wall times as stable performance numbers.
+workload took 22.89 ms end-to-end in the CLI run above and 11.90 ms here, and
+the render multi wall was 29.26 ms despite a 0.38 ms transfer sample. Validation
+remained exact. Do not treat quick-run wall times as stable performance numbers.
 
 ### Launcher full-suite argument path after review
 
@@ -197,15 +196,16 @@ pass values on the full-suite path; earlier evidence only covered `--quick`.
   `distributed_validated=false`. A single-GPU run that was explicitly requested
   is valid without claiming distributed validation.
 - `docs/benchmarks/2026-12-06-post-review-one-gpu-skipped.json`:
-  `--gpus 0` with multi-GPU still requested. The report says
-  `status=distributed-skipped`, `success=false`,
-  `distributed_validated=false` and the process exits 3. GPU 1 records
-  `usable=true`, `selected=false`, `participated=false`.
+  `--gpus 1` (the RTX 5060 in this enumeration) with multi-GPU still requested.
+  The report says `status=distributed-skipped`, `success=false`,
+  `distributed_validated=false` and the process exits 3. The non-selected GPU
+  records `usable=true`, `selected=false`, `participated=false`.
 - `docs/benchmarks/2026-12-06-post-review-h1-small.json`:
   `--width 64 --height 1` with two calibrated GPUs. The scheduler produces one
   tile, so the benchmark refuses to call it distributed: `distributed-skipped`,
-  `success=false`, exit 3. This is the regression case for follow-up finding
-  H-1.
+  `success=false`, exit 3. `participating_gpus` contains only the reference GPU;
+  the other GPU records `participated=false`. This is the regression case for
+  follow-up finding H-1 and the third-review participation defect.
 
 ## GPU enumeration evidence
 

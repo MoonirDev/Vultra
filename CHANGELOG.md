@@ -31,7 +31,7 @@
   unmodified, with no injection, hooking or translation.
 - Per-user JSON configuration and profile storage under `%LOCALAPPDATA%\Vultra`.
 - Unit tests for JSON, checksum, scheduler, config/profiles, platform helpers,
-  report shape and version metadata (14 cases).
+  report shape and version metadata (15 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -110,8 +110,8 @@
 - End-to-end is slower (0.24x compute, 0.61x render) because the secondary GPU's
   current PCIe link makes readback dominant (12.39/22.10 ms vs 1.42/1.23 ms).
   This is recorded as a hardware/link limitation, not presented as a win.
-- The final schema-2 4K rerun recorded 0.67x/0.55x; the GPU phase remained
-  faster (1.43x/1.38x). Earlier post-review samples include 0.14x/0.72x and
+- The final schema-2 4K rerun recorded 0.08x/0.45x; the GPU phase remained
+  faster (1.34x/1.42x). Earlier post-review samples include 0.14x/0.72x and
   0.21x/0.73x; they came from earlier builds and were overwritten during
   evidence refresh, so only the final sample is archived here. None is
   extrapolated into a performance claim.

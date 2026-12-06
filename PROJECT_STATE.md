@@ -21,9 +21,9 @@ detection, a validated distributed workload, and comparison against single-GPU
 execution all run on real hardware. Agent 10 completed three review passes, all
 with conditional experimental acceptance. Their findings are recorded in
 `docs/reviews/`; the latest pass found no Critical/High issues, and its Medium
-participation-reporting defect and Low residuals have been addressed. A fresh
-independent pass over that response is still required before calling the
-milestone fully reviewed. The distributed path is currently **transfer-bound**
+participation-reporting defect and Low residuals have been addressed. A fourth
+independent pass (T-032) is still required before calling the milestone fully
+reviewed. The distributed path is currently **transfer-bound**
 on this machine because of the RTX 3050's observed PCIe link state; measured
 results are recorded without adjustment in `BENCHMARKS.md`.
 
@@ -32,7 +32,7 @@ results are recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 14/14 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 15/15 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 2 devices, 2 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -67,7 +67,7 @@ results are recorded without adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 14 cases; CTest integration; still thin around CLI/launcher parsing |
+| Unit tests | Working | 15 cases; CTest integration; still thin around CLI/launcher parsing |
 | Translation layers | Research only | No `src/translate`, no DLL replacement, no game tested |
 | Vultra Bridge | Not implemented | External-memory transfer is future work |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
@@ -92,17 +92,18 @@ results are recorded without adjustment in `BENCHMARKS.md`.
 - Agent 10 completed an initial review, a follow-up review and a third review,
   all with conditional experimental acceptance. Findings are summarized in
   `docs/reviews/`; fixes are tracked in `TASKS.md` and `KNOWN_ISSUES.md`.
-- The third-review response has not received a fresh independent review. No
-  self-approval is claimed and the milestone is not described as fully reviewed.
+- The third-review response has not received a fresh independent review (T-032).
+  No self-approval is claimed and the milestone is not described as fully
+  reviewed.
 - No subagent result is claimed unless the subagent actually returned it.
 
 ## Honest limitations
 
 - Multi-GPU end-to-end performance is slower than single-GPU on this machine:
   the secondary GPU's current PCIe link makes readback dominant. Recorded 4K
-  wall-clock speedups are 0.24x/0.61x in the original run and 0.67x/0.55x in
+  wall-clock speedups are 0.24x/0.61x in the original run and 0.08x/0.45x in
   the final schema-2 rerun, with a ~1.4x faster GPU phase. The launcher quick
-  run recorded 0.07x/0.83x, again showing small-workload variance. The owner
+  run recorded 0.05x/0.05x, again showing small-workload variance. The owner
   reports an external link/hardware fix is pending.
 - The transfer path is CPU-staged (ADR-004), not the planned Vultra Bridge
   external-memory path. No peer-to-peer transfer has been tested.
