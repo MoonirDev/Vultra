@@ -350,6 +350,30 @@ Before activation, disclose backend/version and upstream support status ("unsupp
 10. Does Vultra's instrumentation fork of VKD3D-Proton create LGPL obligations for the adapter DLL? (Legal review.)
 11. Ship translation DLLs or require the user to supply them? ADR-009 currently keeps third-party binaries out; Phase 3 needs a decision.
 
+## 9. Native Windows probe evidence (2026-12-06)
+
+These are Vultra's own probes, not third-party results. They validate runtime
+availability and a pass-through proxy mechanism; they do not validate DXVK,
+VKD3D-Proton, shader translation or game compatibility.
+
+- T-047 `--translation-probe`: `d3d11.dll`, `dxgi.dll`, `d3d12.dll` and
+  `opengl32.dll` are available (file version 6.2.26100.9818 on this machine);
+  the probed creation entry points resolve. No device is created.
+- T-048 `--translation-passthrough`: an original `vultra_d3d11_proxy.dll` is
+  staged as `d3d11.dll` in a temporary directory and loaded explicitly. Direct
+  and proxied `D3D11CreateDevice` both create a hardware device at feature level
+  11_1; the export addresses differ; the proxy reports System32 as its target.
+- T-050 `--translation-present`: the same proxy path creates a 256x256 D3D11
+  swapchain, clears the backbuffer, reads it back and presents once. Direct and
+  proxied readback checksums match exactly.
+- Not yet validated: DXGI proxy/interception, shader extraction, D3D11 command
+  instrumentation, DXVK/VKD3D-Proton on native Windows, swapchain hooks,
+  per-game activation, anti-cheat behavior. No game has been run through
+  Vultra.
+- The proxy is a Vultra original and is not a third-party translation layer;
+  shipping DXVK/VKD3D-Proton still requires the licensing ADR and a `LICENSES.md`
+  update.
+
 ## References
 
 All URLs accessed 2026-12-06.
@@ -397,4 +421,4 @@ All URLs accessed 2026-12-06.
 
 ---
 
-*Prepared by Agent 3 (Graphics Translation). Feasibility/design only; nothing described here is implemented or validated on Windows.*
+*Prepared by Agent 3 (Graphics Translation). Initial feasibility/design research; native Windows probe evidence was added after T-047/T-048/T-050. Translation, shader extraction and game compatibility remain unimplemented.*
