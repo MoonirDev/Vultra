@@ -1,11 +1,12 @@
 # Vultra - Task Board
 
-Updated: 2026-12-06, after the D3D12 cross-adapter probe was accepted as experimental (T-044).
+Updated: 2026-12-06, after the peer-VRAM capability probe (T-045) and start of the translation/interception milestone.
 
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-045 | Evaluate true peer-VRAM/vendor P2P transfer | Agent 7 | T-040 | Vendor peer APIs, NVLink or a D3D12/Vulkan interop path; D3D12 cross-adapter sharing is system-memory-backed |
+| T-046 | Translation/interception milestone | Agent 3 | T-008 | Plan in `docs/research/TRANSLATION_INTERCEPTION_MILESTONE.md`; pass-through, D3D11/DXGI boundary, shader extraction; no anti-cheat bypass |
+| T-047 | Translation capability probe | Agent 3 | T-046 | Detect D3D11/DXGI/D3D12/OpenGL runtime availability and versions without hooking or injection |
 
 ## Completed
 | ID | Task | Evidence |
@@ -16,7 +17,7 @@ Updated: 2026-12-06, after the D3D12 cross-adapter probe was accepted as experim
 | T-003 | Deterministic compute benchmark (single/multi) | 4K + 1080p reports; byte-exact validation |
 | T-004 | Distributed render benchmark (SFR tiles) | 4K + 1080p reports; 0 mismatched pixels |
 | T-005 | Launcher MVP (Win32/D2D) | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; child-process benchmark runs from the Dashboard button |
-| T-006 | Unit tests (JSON, scheduler, checksum, config) | 24/24 pass, CTest 1/1 |
+| T-006 | Unit tests (JSON, scheduler, checksum, config) | 26/26 pass, CTest 1/1 |
 | T-007 | Research report: multi-GPU fundamentals | `docs/research/MULTIGPU_RESEARCH.md` |
 | T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
@@ -36,6 +37,7 @@ Updated: 2026-12-06, after the D3D12 cross-adapter probe was accepted as experim
 | T-043 | Follow-up review of shared-host-memory fixes | `docs/reviews/2026-12-06-agent-10-shared-host-memory.md`; accepted as experimental, no Critical/High/Medium findings; Low residuals documented |
 | T-042 | D3D12 cross-adapter shared-texture feasibility probe | `--bridge-peer-d3d12`; six directions content-exact, poison-verified, per-iteration verified, D3D12 debug errors zero; median 1,544-4,068 MiB/s; system-memory-backed, not peer VRAM; reports in `docs/benchmarks/2026-12-06-d3d12-peer-*.json`; accepted as experimental after T-044 |
 | T-044 | Independent review of D3D12 cross-adapter probe | `docs/reviews/2026-12-06-agent-10-d3d12-peer.md`; accepted as experimental, no Critical/High/Medium findings; Low residuals documented |
+| T-045 | Evaluate true peer-VRAM/vendor P2P transfer | `--bridge-peer-vram`; CUDA reports no peer access in both directions, PHB topology/no NVLink, AMD has no CUDA device; no transfer possible; report in `docs/benchmarks/2026-12-06-peer-vram.json` |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |
@@ -43,7 +45,7 @@ Updated: 2026-12-06, after the D3D12 cross-adapter probe was accepted as experim
 ## Backlog (prioritized)
 | ID | Task | Owner | Notes |
 |----|------|-------|-------|
-| T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Same-device probe, host staging, shared host memory and D3D12 cross-adapter probe implemented; true peer VRAM/vendor P2P remains open |
+| T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Same-device probe, host staging, shared host memory, D3D12 cross-adapter probe and CUDA peer-VRAM capability probe implemented; true peer VRAM unavailable on this hardware |
 | T-011 | Present distributed frames to a Vulkan window | Agent 5 | Compose + swapchain |
 | T-012 | SPIR-V optimization pipeline and pipeline cache | Agent 4 | SPIRV-Tools from SDK |
 | T-013 | VGIR schema + render graph MVP | Agent 5/4 | Conservative dependency tracking |

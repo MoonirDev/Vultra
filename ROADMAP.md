@@ -27,14 +27,17 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] Weighted row-tile workload distribution across two GPUs.
 - [x] Cross-GPU validation against single-GPU reference (byte-exact compute; zero-mismatch render).
 - [x] End-to-end comparison recorded with GPU/transfer/compose/wall breakdown.
-- [~] Cross-GPU transfers (host staging, shared host memory and D3D12 cross-adapter sharing measured; true peer VRAM pending).
+- [~] Cross-GPU transfers (host staging, shared host memory and D3D12 cross-adapter sharing measured; true peer VRAM unavailable on this hardware).
 - [x] Transfer benchmark (same-device external-memory probe, host staging, shared host memory and D3D12 cross-adapter).
 - [x] D3D12 cross-adapter feasibility probe (system-memory-backed, T-042).
-- [ ] True peer-VRAM/vendor P2P transfer mechanism.
+- [x] CUDA peer-VRAM capability probe (negative: no peer access, PHB/no NVLink, T-045).
+- [ ] True peer-VRAM/vendor P2P transfer mechanism (requires different hardware).
 - [ ] Present a distributed frame to a window through a composite path.
 
-## Phase 3 — Graphics translation
+## Phase 3 - Graphics translation
 - [x] Translation strategy research (staged DXVK/VKD3D-Proton plan, licensing, activation model).
+- [ ] Translation/interception milestone plan (T-046).
+- [ ] Pass-through translation capability probe (T-047).
 - [ ] Licensing decision for shipping translation DLLs (ADR required before any binary is added).
 - [ ] Integrate DirectX 11 translation path for non-protected samples.
 - [ ] Per-game runtime activation with rollback.
@@ -96,6 +99,8 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
   follow-up.
 - [x] D3D12 cross-adapter feasibility probe accepted as experimental after the
   T-044 follow-up.
+- [x] CUDA peer-VRAM capability probe implemented (negative result, T-045);
+  independent review pending.
 - [ ] Regression suite and extended stability tests.
 - [ ] Installer/portable build.
 - [ ] User documentation and compatibility report.
@@ -108,8 +113,9 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 1. Merge the read-only Bridge capability probe and implement the Win32
    handle export/import transfer experiment (T-010/T-034). **Done.**
 2. Implement the Vultra Bridge transfer benchmark (external memory probe,
-   host staging, shared host memory, D3D12 cross-adapter, T-010/T-037/T-040/T-042).
-   **Done; true peer VRAM remains open.**
+   host staging, shared host memory, D3D12 cross-adapter, CUDA peer-VRAM
+   capability, T-010/T-037/T-040/T-042/T-045). **Done; true peer VRAM is
+   unavailable on this hardware.**
 3. Add transfer-aware weighting to the scheduler (T-016) so slow links receive less work.
 4. Present a distributed frame to a window (T-011).
 5. Decide translation-DLL distribution policy (ADR) before writing the Phase 3 path.

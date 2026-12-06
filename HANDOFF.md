@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 24 unit tests passing; child-process benchmark isolation.
+6. 26 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -43,6 +43,12 @@ but it is still an experimental milestone pending a fresh independent review:
     median rates are 1,544-4,068 MiB/s. Cross-adapter resources are
     system-memory-backed, not peer VRAM. Accepted as experimental after T-044;
     launcher integration is not implemented.
+12. T-045 adds `--bridge-peer-vram`: CUDA reports no peer access in both
+    directions between the RTX 5060 and RTX 3050; `nvidia-smi topo -m` shows a
+    PHB topology with no NVLink; the AMD integrated GPU has no CUDA device.
+    No true peer-VRAM transfer is possible on this machine. The `cuMemcpyPeer`
+    exact-readback path is implemented but untested here. The next milestone is
+    translation/interception (T-046/T-047).
 
 ## How to resume
 
@@ -65,6 +71,7 @@ but it is still an experimental milestone pending a fresh independent review:
    .\build\bin\vultra_bench.exe --bridge-host --gpus 1,2 --iterations 5 --validation
    .\build\bin\vultra_bench.exe --bridge-host-memory --gpus 1,2 --iterations 5 --validation
    .\build\bin\vultra_bench.exe --bridge-peer-d3d12 --gpus 1,2 --iterations 5 --validation
+   .\build\bin\vultra_bench.exe --bridge-peer-vram --gpus 1,0 --iterations 5
    .\build\bin\vultra_bench.exe --benchmark all --quick
    .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
    ```
@@ -101,16 +108,20 @@ launcher auto-loads the newest `benchmark-*.json`, `bridge-host-*.json` and
    shared-host-memory baseline (T-040) and D3D12 cross-adapter probe (T-042)
    are implemented. `OPAQUE_WIN32` is same-physical-device only; do not attempt
    cross-device `OPAQUE_WIN32` imports. D3D12 cross-adapter resources are
-   system-memory-backed, not peer VRAM. Accepted as experimental after T-044;
-   true peer-VRAM/vendor P2P remains open (T-045).
-2. Keep T-028/T-024 automated coverage on the backlog.
-3. Add transfer cost to scheduler weights (T-016) so a slow link receives less
+   system-memory-backed, not peer VRAM. Accepted as experimental after T-044.
+   T-045 CUDA peer-VRAM probe reports no peer access and no NVLink on this
+   machine; true peer VRAM requires different hardware.
+2. Start the translation/interception milestone (T-046/T-047): pass-through
+   capability probe, D3D11/DXGI boundary, shader extraction plan, and the
+   third-party DLL licensing ADR. No anti-cheat bypass.
+3. Keep T-028/T-024 automated coverage on the backlog.
+4. Add transfer cost to scheduler weights (T-016) so a slow link receives less
    work instead of only being reported.
-4. Present a distributed frame to a window/swapchain (T-011).
-5. Make the translation-distribution decision (new ADR) before Phase 3 code.
-6. Add automated launcher smoke tests, CLI/report regression tests and report
+5. Present a distributed frame to a window/swapchain (T-011).
+6. Make the translation-distribution decision (new ADR) before Phase 3 code.
+7. Add automated launcher smoke tests, CLI/report regression tests and report
    history (T-024/T-025/T-028).
-7. Support split graphics/compute queue families or keep the conservative
+8. Support split graphics/compute queue families or keep the conservative
    restriction documented (T-027).
 
 ## Session limits

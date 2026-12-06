@@ -144,12 +144,20 @@
   zero debug messages. CLI exit 3, forced copy/poison failures, tri-state debug
   status, LUID-mismatch and verification-error edge paths are not automated.
   Launcher integration and a Vulkan interop path are not implemented.
+- **K-031** True peer VRAM is unavailable on this machine. CUDA reports
+  `cuDeviceCanAccessPeer=0` in both directions between the RTX 5060 and RTX
+  3050; `nvidia-smi topo -m` shows a PCIe Host Bridge (`PHB`) with no NVLink.
+  The AMD integrated GPU has no CUDA device. The `--bridge-peer-vram` probe
+  therefore returns `unsupported` and performs no transfer. Its `cuMemcpyPeer`
+  exact-readback path is implemented but untested on this hardware.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are
-  system-memory-backed and `OPAQUE_WIN32` is same-physical-device only.
-  Host staging, shared host memory and D3D12 cross-adapter sharing are measured.
+  system-memory-backed and `OPAQUE_WIN32` is same-physical-device only. CUDA
+  reports no peer access and there is no NVLink on this machine, so a different
+  hardware configuration is required. Host staging, shared host memory and
+  D3D12 cross-adapter sharing are measured.
 - How much of the current transfer cost disappears after the owner's PCIe link
   fix; the recorded numbers must be re-measured, not extrapolated.
 - Render-pass distribution requires real dependency analysis (VGIR) before it can

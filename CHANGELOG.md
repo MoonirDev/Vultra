@@ -32,7 +32,8 @@
 - Per-user JSON configuration and profile storage under `%LOCALAPPDATA%\Vultra`.
 - Unit tests for JSON, checksum, scheduler, config/profiles, platform helpers,
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
-  host-staged bridge JSON, shared-host-memory JSON and D3D12 peer JSON (24 cases).
+  host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON and
+  peer-VRAM JSON (26 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -219,6 +220,20 @@
   follow-up; distinct per-iteration patterns, tri-state debug status and
   LUID cross-checks were added.
 - The probe is CLI-only; launcher integration is future work.
+
+### Peer-VRAM feasibility probe (T-045)
+- Added `vultra_bench --bridge-peer-vram`: loads `nvcuda.dll`, matches CUDA
+  devices to Vulkan UUIDs, and queries `cuDeviceCanAccessPeer` in both
+  directions. A `cuMemcpyPeer` exact-readback transfer path is included for
+  hardware with peer access.
+- On this machine the RTX 5060 and RTX 3050 are connected through a PCIe Host
+  Bridge with no NVLink, and CUDA reports no peer access in either direction.
+  The AMD integrated GPU has no CUDA device. The archived report is
+  `outcome=unsupported`, `attempted=false`; no peer-VRAM bandwidth/latency or
+  content validation is possible.
+- The `cuMemcpyPeer` transfer path is untested on this machine; no peer-VRAM
+  path is claimed.
+- Report: `docs/benchmarks/2026-12-06-peer-vram.json`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

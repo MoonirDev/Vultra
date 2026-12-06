@@ -9,10 +9,11 @@ launcher.
 **Status: EXPERIMENTAL.** Translation layers, game injection, distributed
 presentation and the production Vultra Bridge are **not implemented**. A
 read-only capability probe, a same-device Win32 export/import probe, a
-host-staged benchmark, a shared-host-memory benchmark and a D3D12
-cross-adapter feasibility probe exist. `OPAQUE_WIN32` cannot be imported across
-physical devices; host staging is the validated fallback and shared host memory
-is an alternative direct shared-host path. No game has been run through Vultra.
+host-staged benchmark, a shared-host-memory benchmark, a D3D12 cross-adapter
+probe and a CUDA peer-VRAM capability probe exist. `OPAQUE_WIN32` cannot be
+imported across physical devices; host staging is the validated fallback and
+shared host memory is an alternative direct shared-host path. No game has been
+run through Vultra.
 
 ![Vultra launcher dashboard](docs/evidence/launcher-dashboard-2026-12-06.png)
 
@@ -52,13 +53,16 @@ is an alternative direct shared-host path. No game has been run through Vultra.
   shared row-major texture, opens it on the destination adapter, copies through
   it and verifies the readback. Cross-adapter resources are system-memory-backed,
   not peer VRAM; this is a D3D12-only probe.
+- CUDA peer-VRAM capability probe: `--bridge-peer-vram` matches CUDA devices to
+  Vulkan UUIDs and queries `cuDeviceCanAccessPeer`. On this machine CUDA reports
+  no peer access, so no peer-VRAM transfer is possible.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 24 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 26 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
-  transfer JSON, host-staged bridge JSON, shared-host-memory JSON and D3D12 peer
-  JSON.
+  transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
+  JSON and peer-VRAM JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial
@@ -67,8 +71,9 @@ corrected same-device probe received conditional experimental acceptance
 (T-038) after validation-clean runs. The host-staged baseline was accepted as
 experimental after report-discovery/provenance fixes. The shared-host-memory
 baseline was accepted as experimental after the T-043 follow-up. The D3D12
-cross-adapter probe was accepted as experimental after the T-044 follow-up.
-None is production-approved. See `docs/reviews/` for the records.
+cross-adapter probe was accepted as experimental after the T-044 follow-up. The
+CUDA peer-VRAM probe is pending independent review. None is production-approved.
+See `docs/reviews/` for the records.
 
 ## Requirements
 
@@ -98,6 +103,7 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --bridge-host --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --bridge-host-memory --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --bridge-peer-d3d12 --gpus 1,2 --iterations 5 --validation
+.\build\bin\vultra_bench.exe --bridge-peer-vram --gpus 1,0 --iterations 5
 .\build\bin\vultra_bench.exe --benchmark all --quick
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
 .\build\bin\Vultra.exe
@@ -125,8 +131,10 @@ AMD -> 5060 run reached 6,391 MiB/s, showing cache/latency variability. The
 D3D12 cross-adapter probe is content-exact and debug-clean on all six
 directions, with median rates of about 1,544-4,068 MiB/s and one 300 MiB/s
 RTX 3050 link outlier. D3D12 cross-adapter resources are system-memory-backed,
-not peer VRAM. This is a hardware/link limitation, not a performance win. The
-full breakdown and raw reports are in `BENCHMARKS.md` and `docs/benchmarks/`.
+not peer VRAM. The CUDA peer-VRAM probe reports no peer access (PHB topology,
+no NVLink), so no true peer-VRAM measurement is possible on this machine. This
+is a hardware/link limitation, not a performance win. The full breakdown and
+raw reports are in `BENCHMARKS.md` and `docs/benchmarks/`.
 
 ## Documentation
 

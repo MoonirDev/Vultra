@@ -27,6 +27,7 @@
 | Host-staged cross-device transfer | Validated on four directions | 4 MiB readback -> host copy -> upload, exact content; median 2,400-2,720 MiB/s, one 315 MiB/s RTX 3050 outlier. Not peer-to-peer |
 | Shared-host-memory transfer | Validated on four directions | `VK_EXT_external_memory_host`; one host allocation imported into two GPUs; median 4,012-4,164 MiB/s, with observed 2,680-6,391 MiB/s range. Not peer-to-peer |
 | D3D12 cross-adapter shared texture | Validated on six directions | D3D12-only feasibility probe; exact readback, poison-verified and debug-clean; median 1,544-4,068 MiB/s. System-memory-backed, not peer VRAM |
+| CUDA peer VRAM | Unsupported on this machine | `cuDeviceCanAccessPeer=0` both directions; PHB topology, no NVLink; AMD has no CUDA device. No transfer possible |
 
 The 2-GPU 4K/full-suite and 3-GPU quick configurations validate correctness but
 are **not performance endorsements**: the RTX 3050's current PCIe link and the

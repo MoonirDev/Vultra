@@ -568,6 +568,42 @@ Archived reports:
 
 Each direction also has `-run1.json`, `-run2.json` and `-run3.json` files.
 
+## Peer-VRAM feasibility (T-045)
+
+Command:
+
+```text
+vultra_bench.exe --bridge-peer-vram --gpus 1,0 --iterations 5 --json docs/benchmarks/2026-12-06-peer-vram.json
+```
+
+The probe loads `nvcuda.dll`, matches CUDA devices to the selected Vulkan GPUs
+by UUID, and queries `cuDeviceCanAccessPeer` in both directions. If both
+directions report access, it runs a `cuMemcpyPeer` transfer with exact
+readback validation. On this machine it reports:
+
+- `nvidia-smi topo -m`: RTX 5060 <-> RTX 3050 traverses a PCIe Host Bridge
+  (`PHB`), with no NVLink.
+- CUDA `cuDeviceCanAccessPeer`: **0** in both directions.
+- Vulkan device groups: separate (`group 1 of 3` and `group 0 of 3`).
+- AMD integrated: no matching CUDA device, so no CUDA peer path exists for
+  cross-vendor pairs.
+
+Because CUDA reports no peer access, no `cuMemcpyPeer` transfer is executed and
+no peer-VRAM bandwidth/latency or content validation is possible. The archived
+report is `outcome=unsupported`, `attempted=false`,
+`source_can_access_peer=false`, `destination_can_access_peer=false`. The probe
+contains the `cuMemcpyPeer` validation path for hardware where peer access is
+available, but that path is **untested on this machine**.
+
+This is a hardware/driver capability result, not a performance failure. D3D12
+cross-adapter sharing (T-042) is system-memory-backed and does not fill this
+gap; host staging and shared host memory remain the measured transfer paths.
+True peer VRAM remains unimplemented because the available GPUs do not expose a
+supported peer path.
+
+Archived report: `docs/benchmarks/2026-12-06-peer-vram.json` (build
+`2026-12-06T20:50:49Z 54dfe278982e`).
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`
@@ -616,6 +652,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Configuration Rele
 .\build\bin\vultra_bench.exe --bridge-host --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --bridge-host-memory --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --bridge-peer-d3d12 --gpus 1,2 --iterations 5 --validation
+.\build\bin\vultra_bench.exe --bridge-peer-vram --gpus 1,0 --iterations 5
 .\build\bin\Vultra.exe
 ```
 
@@ -629,9 +666,9 @@ identity, GPU usability/participation and per-iteration samples.
 
 ## Not measured yet
 
-- True peer-VRAM transfer. D3D12 cross-adapter sharing is measured (T-042) but
-  is system-memory-backed; vendor peer APIs, NVLink and direct peer VRAM remain
-  untested.
+- True peer-VRAM transfer. CUDA reports no peer access between the installed
+  NVIDIA GPUs and there is no NVLink; D3D12 cross-adapter sharing is
+  system-memory-backed. No peer-VRAM path is available on this machine (T-045).
 - Presenting a distributed frame to a window (T-011).
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Any game or translation layer.

@@ -225,3 +225,18 @@ so this is not peer VRAM. It is a D3D12-only probe, not a Vulkan transfer path.
 adds SRV/UAV/RTV support. The probe uses copies only, records the per-adapter
 bits and the effective result separately, and does not test shader/render views.
 True peer-VRAM/vendor P2P remains T-045.
+
+## ADR-023 - Peer-VRAM capability is hardware-gated
+Status: evaluated (T-045, negative on this machine)
+
+`vultra_bench --bridge-peer-vram` loads `nvcuda.dll`, matches CUDA devices to
+Vulkan UUIDs, and queries `cuDeviceCanAccessPeer` in both directions. If both
+directions report access, it runs a `cuMemcpyPeer` exact-readback transfer. On
+this machine the RTX 5060 and RTX 3050 are connected through a PCIe Host Bridge
+(PHB) with no NVLink, and CUDA reports no peer access in either direction. The
+AMD integrated GPU has no matching CUDA device. Consequence: no true peer-VRAM
+path is available here; the probe returns `unsupported` with the capability
+evidence rather than fabricating a measurement. The `cuMemcpyPeer` transfer
+path is implemented for hardware with peer access but is untested on this
+machine. D3D12 cross-adapter sharing is system-memory-backed and does not
+substitute for peer VRAM.

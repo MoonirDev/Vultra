@@ -39,7 +39,7 @@ improved or replaced independently.
 | Vultra Fusion | Implemented (MVP) | Independent logical devices, weighted row-tile distribution |
 | Vultra Scheduler | Implemented (MVP) | Measurement-based weights, partition planning, deterministic selection |
 | Vultra Launcher | Implemented (MVP) | Native UI: dashboard/GPU view, benchmark runner, manual game library, settings, about |
-| Vultra Bridge | Experimental probe | Same-device external-memory import, host-staged and shared-host-memory baselines, D3D12 cross-adapter probe, capability query; no production P2P path |
+| Vultra Bridge | Experimental probe | Same-device external-memory import, host-staged and shared-host-memory baselines, D3D12 cross-adapter probe, CUDA peer-VRAM capability probe, capability query; no production P2P path |
 | Vultra Compiler | Planned | SPIR-V ingestion/optimization, pipeline cache |
 | Vultra Inspector | Planned | VGIR, dependency graph, render analysis |
 | Vultra Translate | Research | DXVK/VKD3D-Proton integration strategy |
@@ -152,8 +152,14 @@ cross-adapter shared resources. It creates a row-major `Texture2D` with
 `D3D12_HEAP_FLAG_SHARED_CROSS_ADAPTER`, shares it with `CreateSharedHandle`,
 opens it on the destination adapter, and copies source buffer -> shared texture
 -> destination buffer. Cross-adapter resources are documented as
-system-memory-backed, not peer VRAM. The probe is not a Vulkan transfer path;
-vendor peer APIs and true peer-VRAM transfers remain open (T-045).
+system-memory-backed, not peer VRAM. The probe is not a Vulkan transfer path.
+
+`vultra_bench --bridge-peer-vram` is a CUDA driver-API feasibility probe. It
+matches CUDA devices to Vulkan UUIDs, queries `cuDeviceCanAccessPeer` in both
+directions, and runs a `cuMemcpyPeer` exact-readback transfer when peer access
+is available. On this machine CUDA reports no peer access and the GPUs are on a
+PHB topology without NVLink, so the probe returns an evidence-rich unsupported
+result. Vendor peer APIs and true peer VRAM remain open (T-045).
 
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and

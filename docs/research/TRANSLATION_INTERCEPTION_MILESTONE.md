@@ -1,0 +1,89 @@
+# Translation/interception milestone plan
+
+Status: planning only. No interception, DLL replacement, shader translation or
+game execution is implemented yet.
+
+## Objective
+
+Move from the validated Vulkan benchmark/transfer foundation to a safe,
+observable Direct3D/OpenGL interception path that can eventually translate
+non-protected applications to Vulkan and feed Vultra's multi-GPU runtime.
+
+## Safety and policy constraints
+
+- No anti-cheat bypass, injection, hooking of protected processes, or silent
+  system modification.
+- Games launch unmodified by default. Protected titles stay on their native
+  graphics stack.
+- Interception, when implemented, is opt-in per profile and reversible.
+- No third-party translation DLL is shipped before a licensing ADR is accepted.
+- Every stage must have a pass-through/fallback path and exact correctness
+  checks before any rendering change.
+
+## Phase A - Capability probe (T-047)
+
+- Detect `d3d11.dll`, `dxgi.dll`, `d3d12.dll` and `opengl32.dll` availability
+  and file versions.
+- Resolve `D3D11CreateDevice`, `CreateDXGIFactory1`, `D3D12CreateDevice` and
+  `wglCreateContext` entry points without hooking.
+- Report API availability, adapter enumeration and feature-level support as
+  JSON.
+- No DLL replacement, no injection, no game process changes.
+
+Acceptance: report generated on this machine, no hooking, tests for JSON shape.
+
+## Phase B - Pass-through proxy skeleton
+
+- Build opt-in proxy DLLs that forward every export to the system DLL.
+- Verify byte-identical pass-through for a small D3D11 sample and a windowed
+  swapchain.
+- Add activation/rollback through the launcher profile.
+- Licensing ADR required before any third-party binary is added.
+
+Acceptance: pass-through sample renders identically; disabling the profile
+restores the system DLL; no protected process is touched.
+
+## Phase C - D3D11/DXGI observation
+
+- Intercept device, swapchain, shader and resource creation.
+- Record API call traces, shader bytecode and resource formats.
+- Do not alter rendering yet.
+- Validate trace completeness against a reference sample.
+
+Acceptance: trace captures device/swapchain/shader creation; rendering output
+is unchanged.
+
+## Phase D - Shader extraction and translation
+
+- Extract DXBC shader blobs and translate to SPIR-V with a reviewed,
+  license-compatible translator.
+- Build a pipeline cache and correctness harness.
+- Compare translated pipeline output against a native reference for controlled
+  samples.
+
+Acceptance: byte/pixel-exact output for the controlled shader corpus; fallback
+to native on unsupported shaders.
+
+## Phase E - Vulkan translation path
+
+- Decide DXVK/VKD3D-Proton integration and distribution policy (ADR).
+- Run non-protected samples through the translated Vulkan path.
+- Add per-title activation and rollback.
+
+Acceptance: sample compatibility matrix with explicit pass/fail, no
+anti-cheat/protected titles, no silent changes.
+
+## Phase F - Vultra runtime integration
+
+- Route translated workloads through the scheduler and transfer paths.
+- Keep the single-GPU/native fallback.
+- Validate distributed output against the translated single-GPU reference.
+
+Acceptance: exact output and documented performance; fallback on any
+validation failure.
+
+## Immediate next step
+
+T-047: implement the non-invasive translation capability probe. This is a
+read-only API/version discovery step and does not intercept or modify any
+process.
