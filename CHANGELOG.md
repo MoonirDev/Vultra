@@ -34,7 +34,7 @@
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
-  JSON, DXGI adapter JSON, feature-level JSON, presentation JSON and staging JSON (42 cases).
+  JSON, DXGI adapter JSON, feature-level JSON, presentation JSON and staging JSON (43 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -391,6 +391,22 @@
 - T-059 verified the fixes and closed three Low residuals: device swapchain
   function pointers are checked, the class registration failure path
   unregisters, and the fallback message no longer says multi-GPU was disabled.
+
+### Continuous presentation loop (T-060)
+- Added `vultra_bench --present-loop`: a persistent Win32 Vulkan window and
+  swapchain present a deterministically animated base frame for N frames at a
+  target FPS, with explicit and out-of-date swapchain recreation, frame pacing,
+  and per-frame readback validation.
+- The base frame comes from the distributed render (or the single-GPU fallback
+  when distributed validation fails); the loop reports presented/validated
+  frames, mismatches, recreations, resized frames, target/actual FPS and p95
+  frame time.
+- On this machine a 60-frame 1280x720 run at 30 fps with a recreation every 20
+  frames presents and validates every frame with no mismatches and no
+  validation errors.
+- This is a synthetic presentation probe, not a game presentation loop; the
+  readback synchronization limits throughput.
+- Report: `docs/benchmarks/2026-12-06-present-loop.json`.
 
 ### Test hardening
 - Added a unit test that loads `vultra_d3d11_proxy.dll` and checks all four

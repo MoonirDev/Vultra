@@ -15,6 +15,7 @@
 #include "vultra/translate/dxgi_probe.hpp"
 #include "vultra/translate/feature_probe.hpp"
 #include "vultra/present/presenter.hpp"
+#include "vultra/present/present_loop.hpp"
 #include "translate/proxy_staging.hpp"
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/config.hpp"
@@ -1307,6 +1308,40 @@ VULTRA_TEST(present_distributed_unvalidated_json) {
     CHECK_EQ(report.Find("outcome")->AsString(), "presented-unvalidated");
 }
 
+VULTRA_TEST(present_loop_json_shape) {
+    vultra::present::LoopResult result;
+    result.success = true;
+    result.frames_requested = 60;
+    result.frames_presented = 60;
+    result.frames_validated = 60;
+    result.readback_mismatches = 0;
+    result.recreations = 2;
+    result.resized_frames = 0;
+    result.target_fps = 30.0;
+    result.average_fps = 29.8;
+    result.average_frame_ms = 33.5;
+    result.p95_frame_ms = 34.0;
+    result.base_checksum = 0x1234;
+    result.outcome = "loop-validated";
+
+    const auto report = vultra::present::LoopResultToJson(result, "test build",
+                                                          "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_present_loop");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK(report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "loop-validated");
+    CHECK_EQ(report.Find("frames_requested")->AsUInt32(), 60u);
+    CHECK_EQ(report.Find("frames_presented")->AsUInt32(), 60u);
+    CHECK_EQ(report.Find("frames_validated")->AsUInt32(), 60u);
+    CHECK_EQ(report.Find("readback_mismatches")->AsUInt32(), 0u);
+    CHECK_EQ(report.Find("recreations")->AsUInt32(), 2u);
+    CHECK_EQ(report.Find("resized_frames")->AsUInt32(), 0u);
+    CHECK_EQ(report.Find("target_fps")->AsDouble(), 30.0);
+    CHECK(report.Find("average_fps")->AsDouble() > 29.0);
+    CHECK(report.Find("p95_frame_ms")->AsDouble() > 30.0);
+    CHECK_EQ(report.Find("base_checksum")->AsString(), vultra::json::HexU64(0x1234));
+}
+
 VULTRA_TEST(report_selection_ignores_host_bridge) {
     namespace fs = std::filesystem;
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
@@ -1332,6 +1367,8 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("translation-features-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::PresentDistributed)),
              std::string("present-distributed-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::PresentLoop)),
+             std::string("present-loop-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::Benchmark),
              std::string("benchmark-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::HostBridge),

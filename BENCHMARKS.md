@@ -719,6 +719,27 @@ Forced fallback: `--present-distributed --gpus 1 --width 320 --height 180
 single-GPU frame, and validates the readback. Report:
 `docs/benchmarks/2026-12-06-present-distributed-fallback.json`, same build.
 
+## Continuous presentation loop (T-060)
+
+Persistent Win32 Vulkan swapchain, deterministic animated base frame, target
+30 fps, 60 frames, explicit swapchain recreation every 20 frames, validation
+enabled.
+
+| Field | Result |
+|---|---|
+| Frames | 60/60 presented, 60 validated |
+| Readback mismatches | 0 |
+| Recreations | 2 explicit |
+| Resized frames | 0 |
+| Target / actual FPS | 30 / ~27.5-29 |
+| Average / p95 frame time | ~34-36 ms / ~35 ms |
+| Validation | enabled, no VUID/errors |
+
+The base frame is the validated distributed render (or the single-GPU fallback
+when distributed validation fails). The loop is a synthetic probe; readback
+synchronization limits throughput. Report:
+`docs/benchmarks/2026-12-06-present-loop.json`.
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`

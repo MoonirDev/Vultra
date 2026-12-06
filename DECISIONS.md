@@ -296,3 +296,16 @@ zero-copy path; frame pacing, resize/out-of-date recreation and continuous
 presentation are future work. If the distributed render fails validation, the
 CLI presents a single-GPU reference frame and records the fallback. The
 presentation window is a fixed-size probe window, not a game window.
+
+## ADR-027 - Continuous presentation is a paced synthetic probe
+Status: experimental (T-060)
+
+The continuous loop keeps a Win32 Vulkan swapchain alive, animates a validated
+base frame deterministically, presents N frames at a target FPS, and validates
+each presented image by readback when the extent matches the base frame. It
+recreates the swapchain on explicit intervals, out-of-date/suboptimal results
+and window resize. Consequences: the loop proves persistent presentation,
+pacing and recreation, but it is not a game loop and does not present game
+content. Per-frame readback synchronizes the CPU and limits throughput; resized
+frames are reported as unvalidated. A failed distributed base-frame validation
+falls back to a single-GPU base frame.

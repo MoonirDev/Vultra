@@ -225,6 +225,21 @@ distributed render does not validate, the CLI runs a single-GPU render, presents
 that frame, and records `fallback_used=true`. The path is synchronous and
 one-shot; it is not a continuous game presentation loop and has no frame pacing.
 
+### Continuous presentation loop
+
+`vultra_bench --present-loop` keeps the Win32 window, surface, device and
+swapchain alive across frames. It starts from a validated distributed (or
+single-GPU fallback) base frame, applies a deterministic moving-bar animation,
+uploads the frame, blits it into an acquired swapchain image, optionally reads
+it back for exact validation, and presents it. A steady-clock deadline enforces
+the target FPS; the loop sleeps until each deadline and reports actual FPS and
+p95 frame time. The swapchain is recreated on explicit intervals, on
+`VK_ERROR_OUT_OF_DATE_KHR`, on `VK_SUBOPTIMAL_KHR`, and when the window client
+area changes. Readback is skipped when the swapchain extent differs from the
+base extent, so resized frames are reported as unvalidated. The loop is still a
+synthetic probe, not a game presentation loop; readback synchronization limits
+throughput.
+
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and
 pipe capture. When job creation/configuration succeeds, the child is created

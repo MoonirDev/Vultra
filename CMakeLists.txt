@@ -123,6 +123,7 @@ set(VULTRA_CORE_SOURCES
   src/translate/proxy_staging.cpp
   src/translate/feature_probe.cpp
   src/present/presenter.cpp
+  src/present/present_loop.cpp
 )
 
 find_package(Git QUIET)

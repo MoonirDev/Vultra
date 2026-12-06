@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-06, after the distributed presentation follow-up (T-059).
+Last updated: 2026-12-06, after the continuous presentation loop (T-060).
 
 ## Summary
 
@@ -55,7 +55,10 @@ reports 11_1 hardware, D3D12 feature level 12_2 and OpenGL 4.6.0 on the RTX
 distributed presentation: a distributed render is composed on the host, uploaded
 and blitted into a Win32 Vulkan swapchain on the reference GPU, read back for an
 exact comparison, and presented. The readback matched the composed frame and a
-single-GPU fallback path is validated. The distributed path is currently **transfer-bound** on this machine
+single-GPU fallback path is validated. T-060 adds a continuous paced loop:
+a validated base frame is animated deterministically and presented through a
+persistent Win32 Vulkan swapchain, with frame pacing, explicit/out-of-date
+swapchain recreation and per-frame readback validation. The distributed path is currently **transfer-bound** on this machine
 because of the RTX 3050's observed PCIe link state; measured results are
 recorded without adjustment in `BENCHMARKS.md`.
 
@@ -64,7 +67,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 42/42 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 43/43 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -101,12 +104,14 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Pass-through probe review | Accepted as experimental after T-049/T-055; no Critical/High/Medium findings; Low residuals documented | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe review | Accepted as opt-in after T-056/T-057; no Critical/High/Medium findings; Low residuals fixed | `docs/reviews/2026-12-06-agent-10-feature-probe.md` |
 | Distributed presentation review | Accepted as experimental after T-058/T-059; no Critical/High/Medium findings; Low residuals fixed | `docs/reviews/2026-12-06-agent-10-distributed-presentation.md` |
+| Presentation loop review | Pending independent review (T-061) | Review record to be added |
 | D3D11 pass-through proxy | Direct and proxied device creation both succeed at feature level 11_1; export addresses differ; proxy reports System32 path; temporary copy removed | `docs/benchmarks/2026-12-06-translation-passthrough.json`; `--translation-passthrough` |
 | Windowed D3D11 pass-through | 256x256 swapchain created, cleared, read back and presented through direct and proxy paths; identical checksum; present succeeds | `docs/benchmarks/2026-12-06-translation-present.json`; `--translation-present` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |
 | Distributed presentation | Distributed render composed and presented through a Win32 Vulkan swapchain on RTX 5060; readback exact; validation-clean; single-GPU fallback validated | `docs/benchmarks/2026-12-06-present-distributed.json`; `--present-distributed` |
+| Continuous presentation loop | 60 paced frames at 30 fps, all readback-validated, 2 explicit swapchain recreations, 0 mismatches; single-GPU fallback loop validated | `docs/benchmarks/2026-12-06-present-loop.json`; `--present-loop` |
 
 ## What exists now
 
@@ -124,7 +129,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 42 cases; CTest integration; still thin around CLI/launcher parsing |
+| Unit tests | Working | 43 cases; CTest integration; still thin around CLI/launcher parsing |
 | Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path. The proxy uses `InitOnce` init, exclusive staging and static CRT. No shader translation, command interception, DLL installation or game tested |
 | Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host staging; `--bridge-host-memory` measures shared host memory; `--bridge-peer-d3d12` measures D3D12 cross-adapter sharing; `--bridge-peer-vram` reports CUDA peer access. No true peer-VRAM path or production Bridge. |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
@@ -178,10 +183,12 @@ recorded without adjustment in `BENCHMARKS.md`.
   measured (T-042) but is system-memory-backed. CUDA reports no peer access on
   this machine (T-045), so a true peer-VRAM path remains unavailable.
 - Distributed presentation is one synchronous frame: the host-composed pixels
-  are uploaded, blitted into a Win32 Vulkan swapchain and presented once. It is
-  not a continuous game presentation loop, has no frame pacing, and falls back
-  to a single-GPU frame if distributed validation fails. The window is a probe
-  window, not a game window.
+  are uploaded, blitted into a Win32 Vulkan swapchain and presented once. The
+  continuous loop (T-060) presents a deterministically animated base frame at a
+  target FPS with swapchain recreation and per-frame readback, but it is still a
+  synthetic probe, not a game presentation loop. Readback synchronization limits
+  throughput, and the window is a probe window, not a game window. The loop
+  falls back to a single-GPU base frame if distributed validation fails.
 - No game has been run through Vultra. The launcher adds profiles and launches
   executables unmodified; there is no injection, hooking or translation. The
   T-047 probe only loads system DLLs and resolves exports in the probe process.

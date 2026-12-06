@@ -33,6 +33,7 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] CUDA peer-VRAM capability probe (negative: no peer access, PHB/no NVLink, T-045).
 - [ ] True peer-VRAM/vendor P2P transfer mechanism (requires different hardware).
 - [x] Present a distributed frame to a window through a Vulkan swapchain (T-011).
+- [x] Continuous paced presentation loop with swapchain recreation (T-060).
 
 ## Phase 3 - Graphics translation
 - [x] Translation strategy research (staged DXVK/VKD3D-Proton plan, licensing, activation model).

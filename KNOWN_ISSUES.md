@@ -211,6 +211,15 @@
   `presented-unvalidated` and success is false. The host round-trip is not a
   production zero-copy path.
 
+- **K-037** The continuous presentation loop is a synthetic probe, not a game
+  loop. It animates a validated base frame with a moving bar rather than
+  rendering new game content. Per-frame readback synchronizes the CPU and
+  limits throughput (about 28-29 fps at a 30 fps target on this machine). The
+  swapchain is recreated on explicit intervals, out-of-date/suboptimal results
+  and window resize; resized frames are not readback-validated because the
+  extent differs from the base frame. The window is a probe window, not a game
+  window. It does not process a game's swapchain or present game frames.
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

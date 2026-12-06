@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 42 unit tests passing; child-process benchmark isolation.
+6. 43 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -89,6 +89,10 @@ but it is still an experimental milestone pending a fresh independent review:
     presented successfully. This is a one-shot probe, not a game presentation
     loop. T-058/T-059 review accepted the probe as experimental with no
     Critical/High/Medium findings; Low residuals fixed.
+20. T-060 adds `--present-loop`: a persistent window/swapchain presents an
+    animated validated base frame at a target FPS with frame pacing, explicit
+    and out-of-date swapchain recreation, and per-frame readback validation.
+    It is still a synthetic probe, not a game loop. Review is T-061.
 
 ## How to resume
 
@@ -117,6 +121,8 @@ but it is still an experimental milestone pending a fresh independent review:
    .\build\bin\vultra_bench.exe --translation-present
    .\build\bin\vultra_bench.exe --translation-adapters
    .\build\bin\vultra_bench.exe --translation-features
+   .\build\bin\vultra_bench.exe --present-distributed
+   .\build\bin\vultra_bench.exe --present-loop --frames 60 --fps 30 --recreate-every 20
    .\build\bin\vultra_bench.exe --benchmark all --quick
    .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
    ```

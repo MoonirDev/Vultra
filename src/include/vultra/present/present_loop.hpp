@@ -1,0 +1,51 @@
+#pragma once
+
+#include "vultra/core/json.hpp"
+#include "vultra/gpu/gpu_info.hpp"
+#include "vultra/vulkan/instance.hpp"
+#include "vultra/vulkan/loader.hpp"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace vultra::present {
+
+struct LoopOptions {
+    uint32_t width = 1280;
+    uint32_t height = 720;
+    const std::vector<uint32_t>* base_pixels = nullptr;
+    uint32_t frames = 120;
+    uint32_t target_fps = 60;
+    uint32_t recreate_every = 0; // 0 = only on resize/out-of-date
+    bool enable_validation = false;
+};
+
+struct LoopResult {
+    bool success = false;
+    uint32_t frames_requested = 0;
+    uint32_t frames_presented = 0;
+    uint32_t frames_validated = 0;
+    uint32_t readback_mismatches = 0;
+    uint32_t recreations = 0;
+    uint32_t resized_frames = 0;
+    double target_fps = 0.0;
+    double average_fps = 0.0;
+    double average_frame_ms = 0.0;
+    double p95_frame_ms = 0.0;
+    uint64_t base_checksum = 0;
+    std::string outcome;
+    std::string error;
+};
+
+// Persistent-window continuous presentation. The base frame is validated by
+// the caller; this loop animates it deterministically, presents N frames at a
+// target FPS, recreates the swapchain on resize/out-of-date/explicit intervals,
+// and validates each presented image by readback when the extent permits it.
+LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::GpuInfo& gpu,
+                       const LoopOptions& options);
+
+json::Value LoopResultToJson(const LoopResult& result, const std::string& build,
+                             const std::string& timestamp);
+
+} // namespace vultra::present
