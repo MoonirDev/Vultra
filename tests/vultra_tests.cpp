@@ -9,6 +9,7 @@
 #include "vultra/core/version.hpp"
 #include "vultra/scheduler/partition.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -236,8 +237,12 @@ VULTRA_TEST(profile_roundtrip_and_validation) {
 }
 
 VULTRA_TEST(profile_delete_uses_sanitized_filename) {
-    const auto temp_config = std::filesystem::temp_directory_path() / "vultra-test-config.json";
-    const auto temp_profiles = std::filesystem::temp_directory_path() / "vultra-test-profiles";
+    const auto unique = std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto temp_config = std::filesystem::temp_directory_path() /
+                             ("vultra-test-config-" + unique + ".json");
+    const auto temp_profiles = std::filesystem::temp_directory_path() /
+                               ("vultra-test-profiles-" + unique);
     std::error_code ec;
     std::filesystem::remove_all(temp_profiles, ec);
     vultra::config::ConfigStore store(temp_config, temp_profiles);
