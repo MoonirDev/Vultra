@@ -45,7 +45,7 @@ access host memory over PCIe.
 | L1 | Low | Final-state verification could be masked by warm-up data if a measured copy silently did nothing. | **Fixed.** After warm-up, shared host memory and the destination buffer are poisoned; measured copies must overwrite the poison. |
 | L2 | Low | `attempted` was set before extension/importability checks, so unsupported reports claimed `shared-host-memory` identity. | **Fixed.** `attempted` is set after support/alignment checks; unsupported reports use `mechanism/pair_kind/handle_type = none`. |
 | L3 | Low | Launcher parser accepted any nonzero schema and did not validate identity fields; the card used `content_match` alone. | **Fixed.** Schema must be 1; mechanism/pair/handle must be consistent with `attempted`; the card uses `success`. |
-| L4 | Low | ADR-021 was marked accepted while README/ROADMAP/PROJECT_STATE said pending review; README called shared host memory a fallback; historical review record had stale T-040 text. | **Fixed.** ADR-021 is conditional pending T-043; wording distinguishes the host-staging fallback from the alternative shared-host path; historical T-040 text corrected. |
+| L4 | Low | ADR-021 was marked accepted while README/ROADMAP/PROJECT_STATE said pending review; README called shared host memory a fallback; historical review record had stale T-040 text. | **Fixed.** ADR-021 was made conditional pending T-043 and is now accepted after the follow-up; wording distinguishes the host-staging fallback from the alternative shared-host path; historical T-040 text corrected. |
 | L5 | Low | No parser, CLI exit-code, prefix-collision or forced failure tests. | **Partially fixed.** Prefix-collision regression added; parser/CLI/failure-injection remain backlog. |
 | L6 | Low | Destination host-pointer properties were queried before the source import. | **Fixed.** Destination properties are queried after the source import. |
 | L7 | Low | 4 MiB synchronous copies are latency/cache-influenced; docs did not state this; AMD has no UUID. | **Fixed.** Docs call the rates effective probe rates, note the 4 MiB/cache/latency caveat and AMD UUID gap. |
@@ -62,7 +62,33 @@ access host memory over PCIe.
 - The 4 MiB working set is small and cache/latency-influenced; rates are not
   steady-state link bandwidth.
 
-## Follow-up
+## Follow-up review (T-043)
 
-A focused follow-up review of the M1/M2 and L1-L4 fixes is tracked as T-043.
-This record will be updated with its verdict.
+Verdict: **Accept as an experimental shared-host-memory baseline.** No
+Critical, High or Medium findings remained.
+
+Verified:
+
+- `bridge-host-` discovery no longer matches `bridge-host-memory-`; the
+  prefix-collision regression test passes.
+- Host-staged BENCHMARKS text and ADR-020 point shared host memory to T-040 and
+  true P2P to T-042.
+- Post-warm-up poisoning is present; all 16 reports still show both content
+  flags true.
+- Unsupported reports use `attempted=false` and
+  `mechanism/pair_kind/handle_type = none`; successful reports use the
+  shared-host-memory identity.
+- Parser requires schema 1 and consistent identity fields; the card uses
+  `success`.
+- Destination host-pointer properties are re-queried after the source import.
+- Docs record the 4 MiB/cache/latency caveat, AMD UUID gap and unarchived
+  validation logs.
+- Build, 22/22 tests, CTest 1/1, a fresh validation run and all 16 archived
+  reports (build `651338a0e52d`) are consistent.
+
+Remaining Low residuals: the launcher status line still keys off
+`content_match` rather than `success`; the parser does not cross-check
+`success` against `outcome` and content flags; old schema-1 unsupported reports
+from build `6a2057e` use `handle_type=HOST_ALLOCATION` and would be rejected by
+the stricter parser (no such archived report exists); the ADR-021 title was
+ambiguous and has been renamed. These do not block experimental acceptance.

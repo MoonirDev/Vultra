@@ -466,7 +466,8 @@ All 16 reports are content-exact with validation enabled. Validation messages
 are not archived; the "no VUID errors" statement comes from the run logs and
 independent review re-runs. The AMD integrated GPU reports no UUID, so AMD pair
 identity is not UUID-verifiable. The reports were produced by build
-`2026-12-06T19:17:55Z 651338a0e52d`.
+`2026-12-06T19:17:55Z 651338a0e52d`. The baseline was accepted as experimental
+after the T-043 follow-up.
 
 Archived reports:
 

@@ -1,12 +1,11 @@
 # Vultra - Task Board
 
-Updated: 2026-12-06, after the shared-host-memory cross-device baseline (T-040).
+Updated: 2026-12-06, after the shared-host-memory baseline was accepted as experimental (T-043).
 
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
 | T-042 | Evaluate true peer-to-peer transfer mechanisms | Agent 7 | T-040 | D3D12 cross-adapter heaps and vendor peer APIs; shared host memory is measured but still traverses host memory |
-| T-043 | Follow-up review of shared-host-memory fixes | Agent 10 | T-040 | Verify prefix collision, sentinel reset, report identity, stale docs and caveats |
 
 ## Completed
 | ID | Task | Evidence |
@@ -33,7 +32,8 @@ Updated: 2026-12-06, after the shared-host-memory cross-device baseline (T-040).
 | T-039 | Merge corrected same-device Bridge probe into main | `2aeb8a0`; main build and 17/17 tests verified; reports in `docs/benchmarks/2026-12-06-bridge-transfer-*-same-device.json` |
 | T-037 | Host-staged cross-device transfer baseline | `--bridge-host`; 4 MiB source readback -> host copy -> destination upload; four directions content-exact with validation enabled; three runs per direction archived in `docs/benchmarks/2026-12-06-host-bridge-*.json`; 22/22 tests; accepted as experimental after T-041. |
 | T-041 | Follow-up review of host bridge fixes | `docs/reviews/2026-12-06-agent-10-host-bridge.md`; accepted as experimental, no Critical/High/Medium findings; Low residuals documented |
-| T-040 | Shared-host-memory cross-device transfer baseline | `--bridge-host-memory`; `VK_EXT_external_memory_host` imports one aligned host allocation into two physical devices; four directions content-exact; median 4,012-4,164 MiB/s; reports in `docs/benchmarks/2026-12-06-shared-host-memory-*.json`; conditional acceptance pending T-043 |
+| T-040 | Shared-host-memory cross-device transfer baseline | `--bridge-host-memory`; `VK_EXT_external_memory_host` imports one aligned host allocation into two physical devices; four directions content-exact; median 4,012-4,164 MiB/s; reports in `docs/benchmarks/2026-12-06-shared-host-memory-*.json`; accepted as experimental after T-043 |
+| T-043 | Follow-up review of shared-host-memory fixes | `docs/reviews/2026-12-06-agent-10-shared-host-memory.md`; accepted as experimental, no Critical/High/Medium findings; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |

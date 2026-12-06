@@ -31,7 +31,7 @@ and the destination GPU reads it, with no CPU copy in the measured path. Both
 are measured cross-device paths; host staging is the fallback and shared host
 memory is an alternative direct shared-host path. Neither is peer-to-peer. The
 host-staged path was accepted as experimental after T-041; the shared-host-memory
-path has conditional acceptance pending T-043. The distributed path is currently **transfer-bound** on this machine
+path was accepted as experimental after T-043. The distributed path is currently **transfer-bound** on this machine
 because of the RTX 3050's observed PCIe link state; measured results are
 recorded without adjustment in `BENCHMARKS.md`.
 
@@ -56,7 +56,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Benchmark/launcher review | Five passes; final has no Critical/High/Medium, conditional experimental acceptance | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`, `docs/reviews/2026-12-06-agent-10-follow-up.md`, `docs/reviews/2026-12-06-agent-10-third.md`, `docs/reviews/2026-12-06-agent-10-fourth.md`, `docs/reviews/2026-12-06-agent-10-fifth.md` |
 | Bridge probe review | T-036 rejected invalid cross-device OPAQUE_WIN32 usage; T-038 conditionally accepted corrected same-device probe | `docs/reviews/2026-12-06-agent-10-bridge-transfer.md` |
 | Host bridge review | Accepted as experimental after T-041; M1/M2/M3 and Low fixes verified | `docs/reviews/2026-12-06-agent-10-host-bridge.md` |
-| Shared-host-memory review | Conditional experimental acceptance; prefix/sentinel/report/docs fixes applied; T-043 follow-up | `docs/reviews/2026-12-06-agent-10-shared-host-memory.md` |
+| Shared-host-memory review | Accepted as experimental after T-043; prefix/sentinel/report/docs fixes verified | `docs/reviews/2026-12-06-agent-10-shared-host-memory.md` |
 | Post-review 4K run | 128 compute / 32 render passes recorded; both exact | `docs/benchmarks/2026-12-06-post-review-4k.json` |
 | Requested-but-skipped distributed run | `distributed-skipped`, exit 3 | `docs/benchmarks/2026-12-06-post-review-one-gpu-skipped.json` |
 | Explicit single-GPU run | `single-gpu-only`, exit 0, not claimed as distributed | `docs/benchmarks/2026-12-06-post-review-single-quick.json` |

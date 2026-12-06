@@ -60,9 +60,8 @@ review rejection (T-036) for invalid cross-device `OPAQUE_WIN32` usage; the
 corrected same-device probe received conditional experimental acceptance
 (T-038) after validation-clean runs. The host-staged baseline was accepted as
 experimental after report-discovery/provenance fixes. The shared-host-memory
-baseline has conditional experimental acceptance; prefix, sentinel and report
-fixes are applied (T-043 follow-up). None is production-approved. See
-`docs/reviews/` for the records.
+baseline was accepted as experimental after the T-043 follow-up. None is
+production-approved. See `docs/reviews/` for the records.
 
 ## Requirements
 

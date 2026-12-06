@@ -200,6 +200,8 @@
   traverse PCIe to host memory; D3D12 cross-adapter and vendor peer APIs are
   T-042.
 - Reports are archived in `docs/benchmarks/2026-12-06-shared-host-memory-*.json`.
+- Independent review accepted the baseline as experimental after the T-043
+  follow-up; prefix discovery, sentinel reset and report identity were fixed.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

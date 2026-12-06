@@ -191,8 +191,8 @@ Reports must say so. The measured total includes synchronous submit/wait latency
 and a host memcpy; it is not a claim about direct Bridge throughput. Shared
 host memory is ADR-021; true peer-to-peer transfer remains T-042.
 
-## ADR-021 - Shared host memory is the first direct cross-device path
-Status: conditional experimental acceptance pending T-043 follow-up
+## ADR-021 - Shared host memory is a direct shared-host path
+Status: accepted (experimental, T-043)
 
 `vultra_bench --bridge-host-memory` imports one aligned host allocation into two
 distinct physical devices with `VK_EXT_external_memory_host`. The source GPU
