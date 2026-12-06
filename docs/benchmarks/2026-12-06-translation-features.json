@@ -1,6 +1,6 @@
 {
   "all_created": true,
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T22:30:35Z edbc2336c3e3)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T22:35:31Z 052082eac31a)",
   "cleanup_error": "",
   "cleanup_ok": true,
   "d3d11": {
@@ -42,6 +42,6 @@
   "outcome": "feature-levels-probed",
   "schema": 1,
   "success": true,
-  "timestamp": "2026-12-06T22:30:45Z",
+  "timestamp": "2026-12-06T22:35:40Z",
   "tool": "vultra_translation_features"
 }

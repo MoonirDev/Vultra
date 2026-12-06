@@ -686,7 +686,7 @@ creates devices/contexts; it does not render or create a swapchain.
 
 All devices/contexts were released and cleanup was checked. Report:
 `docs/benchmarks/2026-12-06-translation-features.json`, build
-`2026-12-06T22:30:35Z edbc2336c3e3`.
+`2026-12-06T22:35:31Z 052082eac31a`.
 
 ## Validation-layer smoke run
 
