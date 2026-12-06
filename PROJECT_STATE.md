@@ -101,9 +101,9 @@ adjustment in `BENCHMARKS.md`.
 
 - Multi-GPU end-to-end performance is slower than single-GPU on this machine:
   the secondary GPU's current PCIe link makes readback dominant. Recorded 4K
-  wall-clock speedups are 0.24x/0.61x in the original run and 0.21x/0.73x in
+  wall-clock speedups are 0.24x/0.61x in the original run and 0.67x/0.55x in
   the final schema-2 rerun, with a ~1.4x faster GPU phase. The launcher quick
-  run recorded 0.08x/0.19x, again showing small-workload variance. The owner
+  run recorded 0.07x/0.83x, again showing small-workload variance. The owner
   reports an external link/hardware fix is pending.
 - The transfer path is CPU-staged (ADR-004), not the planned Vultra Bridge
   external-memory path. No peer-to-peer transfer has been tested.

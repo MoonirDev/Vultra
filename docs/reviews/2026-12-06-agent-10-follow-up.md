@@ -67,7 +67,7 @@ required before the milestone is described as reviewed.
 - Launcher legacy-report probe: amber `unverified`, legacy message, no green
   suite validation (`docs/evidence/launcher-legacy-report-2026-12-06.png`).
 - Final post-review reports use schema 2 and build
-  `2026-12-06T14:13:54Z e0bafd2cd3f9`.
+  `2026-12-06T14:21:36Z 7767c9057857`.
 
 ## Remaining gaps
 

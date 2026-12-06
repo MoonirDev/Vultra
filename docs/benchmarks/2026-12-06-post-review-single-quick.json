@@ -26,38 +26,38 @@
         "checksum": "0xc0bf72ab99d4366b",
         "compose_ms": 0,
         "executed": true,
-        "fps": 698.7143655673558,
+        "fps": 696.4273278083431,
         "label": "single GPU (NVIDIA GeForce RTX 5060)",
-        "median_gpu_ms": 1.01296,
-        "median_transfer_ms": 0.286432,
-        "median_wall_ms": 1.4312000000000005,
+        "median_gpu_ms": 1.012672,
+        "median_transfer_ms": 0.286592,
+        "median_wall_ms": 1.4359000000000002,
         "samples": [
           {
             "checksum": "0xc0bf72ab99d4366b",
-            "gpu_busy_ms": 1.01296,
+            "gpu_busy_ms": 1.012672,
             "per_gpu_ms": [
-              1.01296
+              1.012672
             ],
-            "transfer_ms": 0.2864,
-            "wall_ms": 1.4787000000000003
+            "transfer_ms": 0.286592,
+            "wall_ms": 1.3661999999999999
           },
           {
             "checksum": "0xc0bf72ab99d4366b",
-            "gpu_busy_ms": 1.012896,
+            "gpu_busy_ms": 1.012736,
             "per_gpu_ms": [
-              1.012896
+              1.012736
             ],
-            "transfer_ms": 0.286432,
-            "wall_ms": 1.4303000000000008
+            "transfer_ms": 0.28656,
+            "wall_ms": 1.4359000000000002
           },
           {
             "checksum": "0xc0bf72ab99d4366b",
-            "gpu_busy_ms": 1.013376,
+            "gpu_busy_ms": 1.012672,
             "per_gpu_ms": [
-              1.013376
+              1.012672
             ],
-            "transfer_ms": 0.286432,
-            "wall_ms": 1.4312000000000005
+            "transfer_ms": 0.286592,
+            "wall_ms": 1.4373000000000005
           }
         ]
       },
@@ -69,7 +69,7 @@
       "width": 1920
     }
   ],
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T14:13:54Z e0bafd2cd3f9)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T14:21:36Z 7767c9057857)",
   "gpus": [
     {
       "api_version": "1.4.357",
@@ -139,7 +139,7 @@
     "render_status": "single-gpu-only",
     "render_success": true
   },
-  "timestamp": "2026-12-06T14:14:37Z",
+  "timestamp": "2026-12-06T14:22:11Z",
   "tool": "vultra_bench",
   "validation_enabled": false,
   "validation_note": "",

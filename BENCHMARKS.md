@@ -122,17 +122,18 @@ The report records `workload.compute_passes=128`, `workload.render_passes=32`,
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU 0 | 3.47 | 1.26 | — | 4.88 | 204.8 fps | 1.00x | checksum `0xcd5e7c0efa291896` |
-| Compute | 2 GPUs | 2.42 | 10.47 | 3.08 | 23.28 | 42.9 fps | 0.21x | same checksum, 0 mismatched bytes |
-| Render | single GPU 0 | 24.01 | 1.16 | — | 25.35 | 39.4 fps | 1.00x | checksum `0x0828a6346c80eeca` |
-| Render | 2 GPUs | 17.18 | 10.39 | 3.06 | 34.77 | 28.8 fps | 0.73x | same checksum, 0 mismatched pixels |
+| Compute | single GPU 0 | 3.30 | 1.38 | — | 4.97 | 201.3 fps | 1.00x | checksum `0xcd5e7c0efa291896` |
+| Compute | 2 GPUs | 2.31 | 1.60 | 2.84 | 7.46 | 134.0 fps | 0.67x | same checksum, 0 mismatched bytes |
+| Render | single GPU 0 | 23.99 | 1.16 | — | 25.52 | 39.2 fps | 1.00x | checksum `0x0828a6346c80eeca` |
+| Render | 2 GPUs | 17.40 | 20.14 | 3.40 | 46.70 | 21.4 fps | 0.55x | same checksum, 0 mismatched pixels |
 
-Partition: compute weights 0.686/0.314 → 1476 + 684 rows; render weights
-0.720/0.280 → 1549 + 611 rows. The GPU phase is still faster with two GPUs
-(compute 3.47 → 2.42 ms, render 24.01 → 17.18 ms), but the readback critical
-path remained dominant (10.47 ms compute, 10.39 ms render). The original 4K run
-recorded 0.24x/0.61x and an earlier post-review run recorded 0.14x/0.72x; this
-run recorded 0.21x/0.73x. All are honest samples of the same link problem.
+Partition: compute weights 0.685/0.315 → 1474 + 686 rows; render weights
+0.721/0.279 → 1549 + 611 rows. The GPU phase is still faster with two GPUs
+(compute 3.30 → 2.31 ms, render 23.99 → 17.40 ms). In this run the compute
+readback was fast (1.60 ms) while the render readback was slow (20.14 ms),
+showing that the link problem can vary by workload and direction within one
+run. Earlier 4K samples recorded 0.24x/0.61x, 0.14x/0.72x and 0.21x/0.73x; this
+run recorded 0.67x/0.55x. All are honest samples, not a performance claim.
 
 ### Quick suite after review — 1920x1080, 3 iterations
 
@@ -140,10 +141,10 @@ Archived report: `docs/benchmarks/2026-12-06-post-review-quick.json`
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU 0 | 0.22 | 0.31 | — | 0.67 | 1502.4 fps | 1.00x | checksum `0x81c061fa84190959` |
-| Compute | 2 GPUs | 0.16 | 0.41 | 0.38 | 1.03 | 968.7 fps | 0.64x | same checksum, 0 mismatched bytes |
-| Render | single GPU 0 | 1.01 | 0.29 | — | 1.56 | 642.5 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
-| Render | 2 GPUs | 0.74 | 0.36 | 0.41 | 1.61 | 621.2 fps | 0.97x | same checksum, 0 mismatched pixels |
+| Compute | single GPU 0 | 0.22 | 0.31 | — | 0.89 | 1128.0 fps | 1.00x | checksum `0x81c061fa84190959` |
+| Compute | 2 GPUs | 0.16 | 0.41 | 0.58 | 8.58 | 116.5 fps | 0.10x | same checksum, 0 mismatched bytes |
+| Render | single GPU 0 | 1.01 | 0.29 | — | 1.43 | 701.4 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
+| Render | 2 GPUs | 0.74 | 0.36 | 0.33 | 1.55 | 643.4 fps | 0.92x | same checksum, 0 mismatched pixels |
 
 The `workload` object confirms 32 compute passes, 16 render passes and 16
 layers. This is the corrected launcher-style quick workload, not the old
@@ -162,13 +163,13 @@ full-suite argument path is covered by the next section.
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU 0 | 0.22 | 0.31 | — | 0.65 | 1530.2 fps | 1.00x | checksum `0x81c061fa84190959` |
-| Compute | 2 GPUs | 0.16 | 0.41 | 0.45 | 7.88 | 126.9 fps | 0.08x | same checksum, 0 mismatched bytes |
-| Render | single GPU 0 | 1.01 | 0.29 | — | 1.44 | 692.0 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
-| Render | 2 GPUs | 0.75 | 0.36 | 0.43 | 7.58 | 131.9 fps | 0.19x | same checksum, 0 mismatched pixels |
+| Compute | single GPU 0 | 0.22 | 0.31 | — | 0.66 | 1519.8 fps | 1.00x | checksum `0x81c061fa84190959` |
+| Compute | 2 GPUs | 0.16 | 0.41 | 0.50 | 9.53 | 104.9 fps | 0.07x | same checksum, 0 mismatched bytes |
+| Render | single GPU 0 | 1.01 | 0.29 | — | 1.43 | 699.0 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
+| Render | 2 GPUs | 0.74 | 0.36 | 0.48 | 1.73 | 577.6 fps | 0.83x | same checksum, 0 mismatched pixels |
 
 This run shows that small-workload wall times are noisy: the same quick compute
-workload took 1.03 ms end-to-end in the CLI run above and 7.88 ms here, even
+workload took 8.58 ms end-to-end in the CLI run above and 9.53 ms here, even
 though the transfer samples were both about 0.41 ms. Validation remained exact
 in both. Do not treat quick-run wall times as stable performance numbers.
 

@@ -25,9 +25,9 @@
   prediction of game performance.
 - **K-013** On this machine, multi-GPU end-to-end time is slower than single-GPU
   despite exact validation and a ~1.38x-1.43x faster GPU phase (4K). Recorded
-  wall-clock speedups include 0.24x/0.61x (original 4K run), 0.21x/0.73x
+  wall-clock speedups include 0.24x/0.61x (original 4K run), 0.67x/0.55x
   (final schema-2 4K rerun), 0.04x/0.80x (pre-review launcher quick run) and
-  0.08x/0.19x (post-review launcher quick run). The RTX 3050 was
+  0.07x/0.83x (post-review launcher quick run). The RTX 3050 was
   observed at PCIe 1.0 x4 at idle (max 4.0 x16), and per-GPU readback varied
   substantially between runs. The machine owner has identified this as an
   external link/hardware issue with a fix pending. Vultra currently models

@@ -26,38 +26,38 @@
         "checksum": "0x81c061fa84190959",
         "compose_ms": 0,
         "executed": true,
-        "fps": 1525.5530129672006,
+        "fps": 1550.8684863523572,
         "label": "single GPU (NVIDIA GeForce RTX 5060)",
-        "median_gpu_ms": 0.215488,
+        "median_gpu_ms": 0.215456,
         "median_transfer_ms": 0.313216,
-        "median_wall_ms": 0.6555,
+        "median_wall_ms": 0.6448,
         "samples": [
           {
             "checksum": "0x81c061fa84190959",
-            "gpu_busy_ms": 0.21616,
+            "gpu_busy_ms": 0.216288,
             "per_gpu_ms": [
-              0.21616
+              0.216288
             ],
             "transfer_ms": 0.313216,
-            "wall_ms": 0.5811000000000002
+            "wall_ms": 0.5826
           },
           {
             "checksum": "0x81c061fa84190959",
-            "gpu_busy_ms": 0.214944,
+            "gpu_busy_ms": 0.215456,
             "per_gpu_ms": [
-              0.214944
+              0.215456
             ],
-            "transfer_ms": 0.313216,
-            "wall_ms": 0.6673000000000009
+            "transfer_ms": 0.315264,
+            "wall_ms": 0.6553000000000004
           },
           {
             "checksum": "0x81c061fa84190959",
-            "gpu_busy_ms": 0.215488,
+            "gpu_busy_ms": 0.215296,
             "per_gpu_ms": [
-              0.215488
+              0.215296
             ],
             "transfer_ms": 0.313216,
-            "wall_ms": 0.6555
+            "wall_ms": 0.6448
           }
         ]
       },
@@ -69,7 +69,7 @@
       "width": 1920
     }
   ],
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T14:13:54Z e0bafd2cd3f9)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T14:21:36Z 7767c9057857)",
   "gpus": [
     {
       "api_version": "1.4.357",
@@ -139,7 +139,7 @@
     "distributed_validated": false,
     "multi_gpu_requested": true
   },
-  "timestamp": "2026-12-06T14:14:49Z",
+  "timestamp": "2026-12-06T14:22:19Z",
   "tool": "vultra_bench",
   "validation_enabled": false,
   "validation_note": "",

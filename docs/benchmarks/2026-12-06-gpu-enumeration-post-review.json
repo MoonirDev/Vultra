@@ -1,6 +1,6 @@
 {
   "benchmarks": [],
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T14:13:54Z e0bafd2cd3f9)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T14:21:36Z 7767c9057857)",
   "gpus": [
     {
       "api_version": "1.4.357",
@@ -67,7 +67,7 @@
     "distributed_validated": false,
     "multi_gpu_requested": false
   },
-  "timestamp": "2026-12-06T14:14:11Z",
+  "timestamp": "2026-12-06T14:21:41Z",
   "tool": "vultra_bench",
   "validation_enabled": false,
   "validation_note": "",
