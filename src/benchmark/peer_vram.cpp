@@ -116,10 +116,10 @@ bool SamePhysicalDevice(const gpu::GpuInfo& left, const gpu::GpuInfo& right) {
     return false;
 }
 
-std::vector<uint8_t> MakePattern() {
+std::vector<uint8_t> MakePattern(uint32_t seed) {
     std::vector<uint8_t> pattern(4ull * 1024ull * 1024ull);
     for (size_t i = 0; i < pattern.size(); ++i) {
-        pattern[i] = static_cast<uint8_t>((i * 31u + (i >> 8) * 17u + 7u) & 0xFFu);
+        pattern[i] = static_cast<uint8_t>((i * 31u + (i >> 8) * 17u + seed * 131u + 7u) & 0xFFu);
     }
     return pattern;
 }
@@ -130,6 +130,7 @@ bool MatchCudaDevice(const CudaApi& api, const gpu::GpuInfo& gpu, int device, CU
     if (gpu.has_device_uuid) {
         return std::memcmp(uuid->bytes, gpu.device_uuid.data(), gpu.device_uuid.size()) == 0;
     }
+    if (!api.cuDeviceGetName) return false;
     char name[256] = {};
     if (api.cuDeviceGetName(name, sizeof(name), device) != kCudaSuccess) return false;
     return gpu.name == name;
@@ -192,16 +193,21 @@ PeerVramResult RunPeerVramProbe(const std::vector<gpu::GpuInfo>& gpus,
         result.error = error;
         return result;
     }
-    result.cuda_available = true;
-
     const CUresult init = api.cuInit(0);
     if (init != kCudaSuccess) {
         result.outcome = "unsupported";
         result.error = "cuInit failed: " + CudaError(api, init);
         return result;
     }
+    result.cuda_available = true;
     int count = 0;
-    if (api.cuDeviceGetCount(&count) != kCudaSuccess || count <= 0) {
+    const CUresult count_result = api.cuDeviceGetCount(&count);
+    if (count_result != kCudaSuccess) {
+        result.outcome = "unsupported";
+        result.error = "cuDeviceGetCount failed: " + CudaError(api, count_result);
+        return result;
+    }
+    if (count <= 0) {
         result.outcome = "unsupported";
         result.error = "CUDA reports no devices";
         return result;
@@ -228,6 +234,11 @@ PeerVramResult RunPeerVramProbe(const std::vector<gpu::GpuInfo>& gpus,
         result.error = "no CUDA device matched both selected Vulkan GPUs";
         return result;
     }
+    if (source_device == destination_device) {
+        result.outcome = "unsupported";
+        result.error = "both GPU indices resolved to the same CUDA device";
+        return result;
+    }
     result.source_cuda_device = source_device;
     result.destination_cuda_device = destination_device;
     result.source_cuda_uuid = CudaUuidString(source_uuid);
@@ -239,9 +250,16 @@ PeerVramResult RunPeerVramProbe(const std::vector<gpu::GpuInfo>& gpus,
         api.cuDeviceCanAccessPeer(&source_can_access, source_device, destination_device);
     const CUresult destination_access =
         api.cuDeviceCanAccessPeer(&destination_can_access, destination_device, source_device);
-    if (source_access != kCudaSuccess || destination_access != kCudaSuccess) {
+    if (source_access != kCudaSuccess) {
         result.outcome = "unsupported";
-        result.error = "cuDeviceCanAccessPeer failed";
+        result.error = "cuDeviceCanAccessPeer(source->destination) failed: " +
+                       CudaError(api, source_access);
+        return result;
+    }
+    if (destination_access != kCudaSuccess) {
+        result.outcome = "unsupported";
+        result.error = "cuDeviceCanAccessPeer(destination->source) failed: " +
+                       CudaError(api, destination_access);
         return result;
     }
     result.source_can_access_peer = source_can_access != 0;
@@ -329,9 +347,9 @@ PeerVramResult RunPeerVramProbe(const std::vector<gpu::GpuInfo>& gpus,
         return result;
     }
 
-    const std::vector<uint8_t> pattern = MakePattern();
+    const std::vector<uint8_t> warmup_pattern = MakePattern(0);
     api.cuCtxSetCurrent(source_context);
-    status = api.cuMemcpyHtoD(source_pointer, pattern.data(), pattern.size());
+    status = api.cuMemcpyHtoD(source_pointer, warmup_pattern.data(), warmup_pattern.size());
     if (status != kCudaSuccess) {
         result.outcome = "setup-failed";
         result.error = "cuMemcpyHtoD failed: " + CudaError(api, status);
@@ -357,6 +375,16 @@ PeerVramResult RunPeerVramProbe(const std::vector<gpu::GpuInfo>& gpus,
         *elapsed_ms = NowMs() - start;
         return true;
     };
+    const auto readback_and_compare = [&](const std::vector<uint8_t>& expected, bool* match) -> bool {
+        api.cuCtxSetCurrent(destination_context);
+        const CUresult read = api.cuMemcpyDtoH(readback.data(), destination_pointer, result.bytes);
+        if (read != kCudaSuccess) {
+            result.error = "cuMemcpyDtoH failed: " + CudaError(api, read);
+            return false;
+        }
+        *match = std::memcmp(readback.data(), expected.data(), expected.size()) == 0;
+        return true;
+    };
 
     double warmup_ms = 0.0;
     if (!copy_once(&warmup_ms)) {
@@ -366,9 +394,42 @@ PeerVramResult RunPeerVramProbe(const std::vector<gpu::GpuInfo>& gpus,
     }
     result.warmup_iterations = 1;
 
+    // Poison the destination and verify it before timing. Each measured
+    // iteration then uses a distinct pattern, so a no-op copy cannot pass.
+    std::vector<uint8_t> poison(static_cast<size_t>(result.bytes), 0xA5);
+    api.cuCtxSetCurrent(destination_context);
+    status = api.cuMemcpyHtoD(destination_pointer, poison.data(), poison.size());
+    if (status != kCudaSuccess) {
+        result.outcome = "failed";
+        result.error = "cuMemcpyHtoD (poison) failed: " + CudaError(api, status);
+        cleanup();
+        return result;
+    }
+    bool poison_match = false;
+    result.error.clear();
+    if (!readback_and_compare(poison, &poison_match) || !poison_match) {
+        const std::string detail = result.error;
+        result.outcome = "failed";
+        result.error = "destination poison verification failed";
+        if (!detail.empty()) result.error += ": " + detail;
+        cleanup();
+        return result;
+    }
+    result.poison_verified = true;
+
     std::vector<double> times;
     times.reserve(result.iterations);
     for (uint32_t i = 0; i < result.iterations; ++i) {
+        const std::vector<uint8_t> pattern = MakePattern(i + 1);
+        api.cuCtxSetCurrent(source_context);
+        status = api.cuMemcpyHtoD(source_pointer, pattern.data(), pattern.size());
+        if (status != kCudaSuccess) {
+            result.outcome = "failed";
+            result.error = "cuMemcpyHtoD (iteration) failed: " + CudaError(api, status);
+            cleanup();
+            return result;
+        }
+
         double elapsed = 0.0;
         if (!copy_once(&elapsed)) {
             result.outcome = "failed";
@@ -377,28 +438,25 @@ PeerVramResult RunPeerVramProbe(const std::vector<gpu::GpuInfo>& gpus,
         }
         times.push_back(elapsed);
         result.completed_iterations = i + 1;
-    }
 
-    api.cuCtxSetCurrent(destination_context);
-    status = api.cuMemcpyDtoH(readback.data(), destination_pointer, result.bytes);
-    if (status != kCudaSuccess) {
-        result.outcome = "failed";
-        result.error = "cuMemcpyDtoH failed: " + CudaError(api, status);
-        cleanup();
-        return result;
+        bool match = false;
+        result.error.clear();
+        if (!readback_and_compare(pattern, &match) || !match) {
+            const std::string detail = result.error;
+            result.outcome = "failed";
+            result.error = "destination content mismatch at iteration " + std::to_string(i + 1);
+            if (!detail.empty()) result.error += ": " + detail;
+            cleanup();
+            return result;
+        }
+        result.verified_iterations = i + 1;
     }
-    result.content_match = std::memcmp(readback.data(), pattern.data(), pattern.size()) == 0;
-    if (!result.content_match) {
-        result.outcome = "failed";
-        result.error = "destination content does not match the source pattern";
-        cleanup();
-        return result;
-    }
+    result.content_match = result.verified_iterations == result.iterations;
 
     result.total_median_ms = Median(times);
     result.mib_per_s = MebibytesPerSecond(result.bytes, result.total_median_ms);
-    result.success = true;
-    result.outcome = "cuda-p2p-validated";
+    result.success = result.content_match;
+    result.outcome = result.success ? "cuda-p2p-validated" : "failed";
     cleanup();
     return result;
 }
@@ -434,7 +492,9 @@ json::Value PeerVramToJson(const PeerVramResult& result, const std::string& buil
     root.Set("handle_type", result.attempted ? "CUDA_DEVICE_PTR" : "none");
     root.Set("iterations", result.iterations);
     root.Set("completed_iterations", result.completed_iterations);
+    root.Set("verified_iterations", result.verified_iterations);
     root.Set("warmup_iterations", result.warmup_iterations);
+    root.Set("poison_verified", result.poison_verified);
     root.Set("bytes", static_cast<double>(result.bytes));
     root.Set("total_median_ms", result.total_median_ms);
     root.Set("mib_per_s", result.mib_per_s);

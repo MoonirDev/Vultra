@@ -13,6 +13,7 @@ struct PeerVramResult {
     bool attempted = false;
     bool cuda_available = false;
     bool content_match = false;
+    bool poison_verified = false;
     bool success = false;
     bool source_can_access_peer = false;
     bool destination_can_access_peer = false;
@@ -31,6 +32,7 @@ struct PeerVramResult {
     int destination_cuda_device = -1;
     uint32_t iterations = 0;
     uint32_t completed_iterations = 0;
+    uint32_t verified_iterations = 0;
     uint32_t warmup_iterations = 0;
     uint64_t bytes = 0;
     double total_median_ms = 0.0;

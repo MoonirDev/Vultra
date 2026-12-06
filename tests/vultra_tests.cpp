@@ -748,6 +748,7 @@ VULTRA_TEST(peer_vram_json_shape) {
     result.cuda_available = true;
     result.success = true;
     result.content_match = true;
+    result.poison_verified = true;
     result.source_can_access_peer = true;
     result.destination_can_access_peer = true;
     result.same_vulkan_device_group = false;
@@ -766,6 +767,7 @@ VULTRA_TEST(peer_vram_json_shape) {
     result.bytes = 4096;
     result.iterations = 3;
     result.completed_iterations = 3;
+    result.verified_iterations = 3;
     result.warmup_iterations = 1;
     result.total_median_ms = 1.0;
     result.mib_per_s = 4.0;
@@ -787,6 +789,8 @@ VULTRA_TEST(peer_vram_json_shape) {
     CHECK_EQ(report.Find("bytes")->AsUInt64(), 4096ull);
     CHECK_EQ(report.Find("iterations")->AsUInt32(), 3u);
     CHECK_EQ(report.Find("completed_iterations")->AsUInt32(), 3u);
+    CHECK_EQ(report.Find("verified_iterations")->AsUInt32(), 3u);
+    CHECK(report.Find("poison_verified")->AsBool());
     CHECK_EQ(report.Find("mib_per_s")->AsDouble(), 4.0);
 }
 
