@@ -93,8 +93,8 @@ but it is still an experimental milestone pending a fresh independent review:
     animated validated base frame at a target FPS with frame pacing,
     explicit/out-of-date/resize swapchain recreation, separate work/paced
     timing, and per-frame readback validation. It is still a synthetic probe,
-    not a game loop. T-061 review is conditional; M1-M4 and Low fixes are
-    applied and T-062 follow-up is pending.
+    not a game loop. T-061/T-062 review accepted the probe as experimental with
+    no Critical/High/Medium findings; Low docs cleaned up.
 
 ## How to resume
 

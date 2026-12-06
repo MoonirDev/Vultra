@@ -214,17 +214,19 @@
 - **K-037** The continuous presentation loop is a synthetic probe, not a game
   loop. It animates a validated base frame with a moving bar rather than
   rendering new game content. Work time and paced period are reported
-  separately; average work is ~2.5-6.3 ms while the paced period and occasional
+  separately; average work is ~0.9-6.3 ms while the paced period and occasional
   scheduling/readback spikes dominate, so a 60 fps target at 640x360 measured
-  52.5 fps in the archived sample (about 52-58 fps across runs). The swapchain
+  52.5 fps in the archived sample (about 52-60 fps across runs). The swapchain
   is recreated on
   explicit intervals, out-of-date/suboptimal results and window resize;
   resize/recreation reasons are counted separately. Resized frames are not
   readback-validated because the extent differs from the base frame, so a
   resize run reports unvalidated frames and exits 3. `--validation` controls
   Vulkan API layers, not readback validation, which is always attempted when
-  supported. The window is a probe window, not a game window. It does not
-  process a game's swapchain or present game frames.
+  supported. `paused_frames` counts 16 ms pause iterations, not presentation
+  frames; `average_fps` includes pause and recreation time. The window is a
+  probe window, not a game window. It does not process a game's swapchain or
+  present game frames.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

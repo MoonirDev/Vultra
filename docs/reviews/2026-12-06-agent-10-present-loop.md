@@ -43,9 +43,9 @@
 ## Remaining gaps
 
 - Synthetic moving-bar animation only; not game content.
-- Average work is ~2.5-6.3 ms; the paced period, scheduling and occasional
+- Average work is ~0.9-6.3 ms; the paced period, scheduling and occasional
   readback spikes dominate, so a 60 fps target at 640x360 measured 52.5 fps in
-  the archived sample (about 52-58 fps across runs). Reports are single samples;
+  the archived sample (about 52-60 fps across runs). Reports are single samples;
   stable fields reproduce, timings vary.
 - Resized frames are not readback-validated when the extent differs from the
   base; the loop reports them as unvalidated and exits 3.
@@ -58,7 +58,7 @@ T-062 verified M1, M2, M4, the resize/fallback evidence and most Low fixes, then
 raised additional residuals:
 
 - M3 documentation said “about 52 fps” while an earlier report said 57.5;
-  corrected to the archived sample (52.5 fps) with 52-58 run-to-run variance and
+  corrected to the archived sample (52.5 fps) with 52-60 run-to-run variance and
   pacing/scheduling/spike-limited throughput. `average_paced_ms` now uses the
   same per-frame sample set as p95;
   `average_fps` remains wall-clock and includes recreation stalls.
@@ -72,4 +72,7 @@ raised additional residuals:
 - Reports are explicitly single samples; stable fields reproduce, timings vary.
 - Added a nonzero resize JSON test (44 tests).
 
-A final verification is pending; this record will be updated with the verdict.
+**Verdict: Accepted as an experimental continuous-presentation probe.** No
+Critical/High/Medium findings remain. The final Low residuals (throughput
+wording, 44-test count, observed 52-60 fps / 0.9-6.3 ms ranges and
+`paused_frames` semantics) are documented and fixed.

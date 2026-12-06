@@ -425,7 +425,11 @@
 - Fence resets are checked, blit format features are guarded, unused
   color-attachment usage is removed, upload scratch is reused, and minimized
   windows pause instead of aborting.
-- Archived fallback and resize loop reports; 43 tests.
+- Archived fallback and resize loop reports; 44 tests.
+- T-062 accepted the loop as an experimental probe with no
+  Critical/High/Medium findings. Documentation now reports the observed
+  52-60 fps / 0.9-6.3 ms work range, single-sample variance, and
+  `paused_frames` semantics.
 
 ### Test hardening
 - Added a unit test that loads `vultra_d3d11_proxy.dll` and checks all four

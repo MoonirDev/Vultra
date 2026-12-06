@@ -241,8 +241,8 @@ Deterministic `--resize-at`/`--resize-back-at` diagnostics exercise resize
 handling. Readback is skipped when the swapchain extent differs from the base
 extent, so resized frames are reported as unvalidated. `--validation` controls
 Vulkan API layers; readback validation is always attempted when supported. The
-loop is still a synthetic probe, not a game presentation loop; readback
-synchronization limits throughput.
+loop is still a synthetic probe, not a game presentation loop. Average work is
+small; pacing, scheduling and occasional readback spikes dominate throughput.
 
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and

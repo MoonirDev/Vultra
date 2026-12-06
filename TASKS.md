@@ -1,11 +1,9 @@
 # Vultra - Task Board
 
-Updated: 2026-12-06, after the continuous presentation loop review (T-061).
+Updated: 2026-12-06, after the presentation loop verification (T-062).
 
 ## In progress
-| ID | Task | Owner | Dependencies | Notes |
-|----|------|-------|--------------|-------|
-| T-062 | Follow-up verification of T-061 fixes | Agent 10 | T-061 | Verify resize/recreation accounting, report provenance, work/paced metrics, fallback/resize evidence and validation semantics |
+No active implementation task. Next candidates: game swapchain interception, direct GPU composition, or a shader-driven D3D11 translation sample.
 
 ## Completed
 | ID | Task | Evidence |
@@ -52,6 +50,7 @@ Updated: 2026-12-06, after the continuous presentation loop review (T-061).
 | T-059 | Follow-up verification of T-058 fixes | Same review record; verified composed-frame validation, unvalidated outcome, fallback provenance, guards and reports; three Low residuals fixed |
 | T-060 | Continuous paced presentation loop | `--present-loop`; persistent window/swapchain, deterministic animated frames, frame pacing, explicit/out-of-date/resize recreation, per-frame readback validation; reports in `docs/benchmarks/2026-12-06-present-loop*.json`; review in `docs/reviews/2026-12-06-agent-10-present-loop.md` |
 | T-061 | Independent review of the continuous presentation loop | `docs/reviews/2026-12-06-agent-10-present-loop.md`; conditional acceptance; M1-M4 and Low fixes applied |
+| T-062 | Follow-up verification of T-061 fixes | Same review record; accepted as an experimental continuous-presentation probe; no Critical/High/Medium findings; Low docs cleaned up |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
