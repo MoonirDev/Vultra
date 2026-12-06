@@ -731,14 +731,15 @@ enabled.
 | Readback mismatches | 0 |
 | Recreations | 2 explicit |
 | Resized frames | 0 |
-| Target / actual FPS | 30 / ~27.5-29 |
-| Average / p95 frame time | ~34-36 ms / ~35 ms |
+| Target / actual FPS | 30 / 29.0 |
+| Average / p95 frame time | 34.5 ms / 36.1 ms |
 | Validation | enabled, no VUID/errors |
 
 The base frame is the validated distributed render (or the single-GPU fallback
 when distributed validation fails). The loop is a synthetic probe; readback
 synchronization limits throughput. Report:
-`docs/benchmarks/2026-12-06-present-loop.json`.
+`docs/benchmarks/2026-12-06-present-loop.json`, build
+`2026-12-06T23:12:57Z 8d1e3d21bd5a` (validation enabled).
 
 ## Validation-layer smoke run
 
