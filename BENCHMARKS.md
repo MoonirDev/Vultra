@@ -491,11 +491,14 @@ and `D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER`, shares it with
 1. source local buffer -> shared texture on the source copy queue;
 2. shared texture -> destination local buffer on the destination copy queue.
 
-Both ends are poisoned after an uncounted warm-up, so a measured copy that
-silently does nothing cannot pass on warm-up data. The destination buffer is
-read back and compared byte-for-byte. The source and destination copies are
-submitted and waited synchronously; the reported total includes both submit/wait
-latencies. `mib_per_s` is `4 MiB / total median`.
+Both ends are poisoned after an uncounted warm-up, and the poison is read back
+and verified before timing. Each measured iteration uses a distinct pattern;
+after the timed write/read, both the shared texture and the destination buffer
+are read back and compared byte-for-byte with that iteration's pattern. A
+silently skipped source write or destination read therefore cannot pass. The
+source and destination copies are submitted and waited synchronously; the
+reported total includes both submit/wait latencies. `mib_per_s` is
+`4 MiB / total median`.
 
 `CrossAdapterRowMajorTextureSupported=false` means the device supports
 **copy-only** cross-adapter row-major textures; `true` adds SRV/UAV/RTV support.

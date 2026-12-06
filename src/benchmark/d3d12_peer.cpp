@@ -51,10 +51,10 @@ bool SamePhysicalDevice(const gpu::GpuInfo& left, const gpu::GpuInfo& right) {
     return false;
 }
 
-std::vector<uint8_t> MakePattern() {
+std::vector<uint8_t> MakePattern(uint32_t seed) {
     std::vector<uint8_t> pattern(static_cast<size_t>(kTransferBytes));
     for (size_t i = 0; i < pattern.size(); ++i) {
-        pattern[i] = static_cast<uint8_t>((i * 31u + (i >> 8) * 17u + 7u) & 0xFFu);
+        pattern[i] = static_cast<uint8_t>((i * 31u + (i >> 8) * 17u + seed * 131u + 7u) & 0xFFu);
     }
     return pattern;
 }
@@ -340,6 +340,7 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
     D3d12PeerResult result;
     result.bytes = kTransferBytes;
     result.iterations = iterations == 0 ? 1 : iterations;
+    result.debug_layer_status = enable_debug_layer ? "not_attempted" : "not_requested";
 
     std::vector<gpu::GpuInfo> selected;
     if (gpu_indices.empty()) {
@@ -385,14 +386,17 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
     const auto finish = []() {};
 
     if (enable_debug_layer) {
+        result.debug_layer_checked = true;
         ComPtr<ID3D12Debug> debug;
         if (FAILED(D3D12GetDebugInterface(IID_PPV_ARGS(&debug))) || !debug) {
+            result.debug_layer_status = "unavailable";
             result.outcome = "setup-failed";
             result.error = "D3D12 debug layer was requested but is unavailable";
             return result;
         }
         debug->EnableDebugLayer();
         result.debug_layer = true;
+        result.debug_layer_status = "enabled";
     }
 
     ComPtr<IDXGIFactory1> factory;
@@ -428,6 +432,13 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
     if (source_adapter.Get() == destination_adapter.Get() || source_dxgi_luid == destination_dxgi_luid) {
         result.outcome = "unsupported";
         result.error = "both GPU indices resolved to the same DXGI adapter";
+        finish();
+        return result;
+    }
+    if ((selected[0].has_device_luid && source_dxgi_luid != selected[0].device_luid) ||
+        (selected[1].has_device_luid && destination_dxgi_luid != selected[1].device_luid)) {
+        result.outcome = "unsupported";
+        result.error = "Vulkan and DXGI adapter LUIDs do not match";
         finish();
         return result;
     }
@@ -550,8 +561,8 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
         return result;
     }
 
-    const std::vector<uint8_t> pattern = MakePattern();
-    if (!MapAndFill(source_upload.Get(), pattern, &error)) {
+    const std::vector<uint8_t> warmup_pattern = MakePattern(0);
+    if (!MapAndFill(source_upload.Get(), warmup_pattern, &error)) {
         result.outcome = "setup-failed";
         result.error = error;
         cleanup();
@@ -639,6 +650,7 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
     if (!verify_shared_texture(poison, &poison_match) || !poison_match) {
         result.outcome = "failed";
         result.error = "shared texture poison verification failed";
+        if (!error.empty()) result.error += ": " + error;
         cleanup();
         finish();
         return result;
@@ -646,6 +658,7 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
     if (!verify_destination_buffer(poison, &poison_match) || !poison_match) {
         result.outcome = "failed";
         result.error = "destination buffer poison verification failed";
+        if (!error.empty()) result.error += ": " + error;
         cleanup();
         finish();
         return result;
@@ -660,6 +673,27 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
     total_times.reserve(result.iterations);
 
     for (uint32_t i = 0; i < result.iterations; ++i) {
+        const std::vector<uint8_t> pattern = MakePattern(i + 1);
+        if (!MapAndFill(source_upload.Get(), pattern, &error)) {
+            result.outcome = "failed";
+            result.error = error;
+            cleanup();
+            finish();
+            return result;
+        }
+        Transition(source_queue.list.Get(), source_buffer.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE,
+                   D3D12_RESOURCE_STATE_COPY_DEST);
+        source_queue.list->CopyBufferRegion(source_buffer.Get(), 0, source_upload.Get(), 0, kTransferBytes);
+        Transition(source_queue.list.Get(), source_buffer.Get(), D3D12_RESOURCE_STATE_COPY_DEST,
+                   D3D12_RESOURCE_STATE_COPY_SOURCE);
+        if (!ExecuteAndWait(source_queue, &error)) {
+            result.outcome = "failed";
+            result.error = error;
+            cleanup();
+            finish();
+            return result;
+        }
+
         const double start = NowMs();
         if (!source_write()) {
             result.outcome = "failed";
@@ -687,6 +721,7 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
         if (!verify_shared_texture(pattern, &shared_match) || !shared_match) {
             result.outcome = "failed";
             result.error = "shared texture content mismatch at iteration " + std::to_string(i + 1);
+            if (!error.empty()) result.error += ": " + error;
             cleanup();
             finish();
             return result;
@@ -694,6 +729,7 @@ D3d12PeerResult RunD3d12PeerProbe(const std::vector<gpu::GpuInfo>& gpus,
         if (!verify_destination_buffer(pattern, &destination_match) || !destination_match) {
             result.outcome = "failed";
             result.error = "destination content mismatch at iteration " + std::to_string(i + 1);
+            if (!error.empty()) result.error += ": " + error;
             cleanup();
             finish();
             return result;
@@ -758,6 +794,8 @@ json::Value D3d12PeerToJson(const D3d12PeerResult& result, const std::string& bu
     root.Set("poison_verified", result.poison_verified);
     root.Set("verified_iterations", result.verified_iterations);
     root.Set("d3d12_debug_layer", result.debug_layer);
+    root.Set("d3d12_debug_layer_checked", result.debug_layer_checked);
+    root.Set("d3d12_debug_layer_status", result.debug_layer_status);
     root.Set("debug_messages", static_cast<double>(result.debug_messages));
     root.Set("debug_errors", static_cast<double>(result.debug_errors));
     root.Set("debug_first_error", result.debug_first_error);

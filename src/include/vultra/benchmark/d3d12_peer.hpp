@@ -21,6 +21,8 @@ struct D3d12PeerResult {
     bool poison_verified = false;
     uint32_t verified_iterations = 0;
     bool debug_layer = false;
+    bool debug_layer_checked = false;
+    std::string debug_layer_status = "not_attempted";
     uint64_t debug_messages = 0;
     uint64_t debug_errors = 0;
     std::string debug_first_error;

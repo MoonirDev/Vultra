@@ -375,7 +375,7 @@ int wmain(int argc, wchar_t** argv) {
             true);
         std::cout << "\nVultra D3D12 cross-adapter peer probe\n";
         if (validation) {
-            std::cout << "D3D12 debug layer: " << (result.debug_layer ? "enabled" : "unavailable") << "\n";
+            std::cout << "D3D12 debug layer: " << result.debug_layer_status << "\n";
         }
         std::cout << serialized << "\n";
 

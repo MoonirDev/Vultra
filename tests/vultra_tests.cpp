@@ -673,6 +673,8 @@ VULTRA_TEST(d3d12_peer_json_shape) {
     result.poison_verified = true;
     result.verified_iterations = 3;
     result.debug_layer = true;
+    result.debug_layer_checked = true;
+    result.debug_layer_status = "enabled";
     result.debug_messages = 2;
     result.debug_errors = 0;
     result.source_index = 1;
@@ -708,6 +710,8 @@ VULTRA_TEST(d3d12_peer_json_shape) {
     CHECK(report.Find("poison_verified")->AsBool());
     CHECK_EQ(report.Find("verified_iterations")->AsUInt32(), 3u);
     CHECK(report.Find("d3d12_debug_layer")->AsBool());
+    CHECK(report.Find("d3d12_debug_layer_checked")->AsBool());
+    CHECK_EQ(report.Find("d3d12_debug_layer_status")->AsString(), "enabled");
     CHECK_EQ(report.Find("debug_errors")->AsUInt64(), 0ull);
     CHECK(report.Find("success")->AsBool());
     CHECK(report.Find("content_match")->AsBool());
