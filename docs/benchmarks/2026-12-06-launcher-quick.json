@@ -1,0 +1,270 @@
+{
+  "benchmarks": [
+    {
+      "distributed": true,
+      "height": 1080,
+      "kind": "compute",
+      "message": "distributed output matches the single-GPU reference byte-for-byte across 3 measured iterations",
+      "mismatched_pixels": 0,
+      "multi": {
+        "checksum": "0x81c061fa84190959",
+        "compose_ms": 0.7322999999999951,
+        "executed": true,
+        "fps": 56.28095452498874,
+        "label": "distributed (2 GPUs, weighted row tiles)",
+        "median_gpu_ms": 0.155104,
+        "median_transfer_ms": 11.331584,
+        "median_wall_ms": 17.768,
+        "samples": [
+          {
+            "checksum": "0x81c061fa84190959",
+            "gpu_busy_ms": 0.154976,
+            "per_gpu_ms": [
+              0.145408,
+              0.154976
+            ],
+            "transfer_ms": 11.488512,
+            "wall_ms": 22.97959999999999
+          },
+          {
+            "checksum": "0x81c061fa84190959",
+            "gpu_busy_ms": 0.155104,
+            "per_gpu_ms": [
+              0.145792,
+              0.155104
+            ],
+            "transfer_ms": 0.408576,
+            "wall_ms": 8.3707
+          },
+          {
+            "checksum": "0x81c061fa84190959",
+            "gpu_busy_ms": 0.155648,
+            "per_gpu_ms": [
+              0.145664,
+              0.155648
+            ],
+            "transfer_ms": 11.331584,
+            "wall_ms": 17.768
+          }
+        ]
+      },
+      "reference_gpu": "NVIDIA GeForce RTX 5060",
+      "single": {
+        "checksum": "0x81c061fa84190959",
+        "compose_ms": 0,
+        "executed": true,
+        "fps": 1556.420233463039,
+        "label": "single GPU (NVIDIA GeForce RTX 5060)",
+        "median_gpu_ms": 0.21536,
+        "median_transfer_ms": 0.313248,
+        "median_wall_ms": 0.6424999999999983,
+        "samples": [
+          {
+            "checksum": "0x81c061fa84190959",
+            "gpu_busy_ms": 0.216288,
+            "per_gpu_ms": [
+              0.216288
+            ],
+            "transfer_ms": 0.315296,
+            "wall_ms": 0.6042999999999985
+          },
+          {
+            "checksum": "0x81c061fa84190959",
+            "gpu_busy_ms": 0.21536,
+            "per_gpu_ms": [
+              0.21536
+            ],
+            "transfer_ms": 0.313248,
+            "wall_ms": 0.6584000000000003
+          },
+          {
+            "checksum": "0x81c061fa84190959",
+            "gpu_busy_ms": 0.214816,
+            "per_gpu_ms": [
+              0.214816
+            ],
+            "transfer_ms": 0.313248,
+            "wall_ms": 0.6424999999999983
+          }
+        ]
+      },
+      "speedup": 0.03616051328230517,
+      "status": "validated",
+      "success": true,
+      "tiles": [
+        {
+          "gpu_index": 0,
+          "row_count": 728,
+          "row_start": 0
+        },
+        {
+          "gpu_index": 1,
+          "row_count": 352,
+          "row_start": 728
+        }
+      ],
+      "weights": [
+        0.679383429672447,
+        0.32061657032755303
+      ],
+      "width": 1920
+    },
+    {
+      "distributed": true,
+      "height": 1080,
+      "kind": "render",
+      "message": "distributed frame matches the single-GPU reference pixel-for-pixel across 3 measured iterations",
+      "mismatched_pixels": 0,
+      "multi": {
+        "checksum": "0xc0bf72ab99d4366b",
+        "compose_ms": 0.536899999999946,
+        "executed": true,
+        "fps": 539.8402072986098,
+        "label": "distributed (2 GPUs, split-frame row tiles)",
+        "median_gpu_ms": 0.76736,
+        "median_transfer_ms": 0.373248,
+        "median_wall_ms": 1.8524000000001024,
+        "samples": [
+          {
+            "checksum": "0xc0bf72ab99d4366b",
+            "gpu_busy_ms": 0.76736,
+            "per_gpu_ms": [
+              0.713344,
+              0.76736
+            ],
+            "transfer_ms": 0.369504,
+            "wall_ms": 1.9688999999999623
+          },
+          {
+            "checksum": "0xc0bf72ab99d4366b",
+            "gpu_busy_ms": 0.767616,
+            "per_gpu_ms": [
+              0.713728,
+              0.767616
+            ],
+            "transfer_ms": 0.373248,
+            "wall_ms": 1.8524000000001024
+          },
+          {
+            "checksum": "0xc0bf72ab99d4366b",
+            "gpu_busy_ms": 0.766912,
+            "per_gpu_ms": [
+              0.714016,
+              0.766912
+            ],
+            "transfer_ms": 0.375136,
+            "wall_ms": 1.8415999999999713
+          }
+        ]
+      },
+      "reference_gpu": "NVIDIA GeForce RTX 5060",
+      "single": {
+        "checksum": "0xc0bf72ab99d4366b",
+        "compose_ms": 0,
+        "executed": true,
+        "fps": 676.1325219743399,
+        "label": "single GPU (NVIDIA GeForce RTX 5060)",
+        "median_gpu_ms": 1.012992,
+        "median_transfer_ms": 0.286528,
+        "median_wall_ms": 1.4789999999999281,
+        "samples": [
+          {
+            "checksum": "0xc0bf72ab99d4366b",
+            "gpu_busy_ms": 1.01312,
+            "per_gpu_ms": [
+              1.01312
+            ],
+            "transfer_ms": 0.360576,
+            "wall_ms": 1.653099999999995
+          },
+          {
+            "checksum": "0xc0bf72ab99d4366b",
+            "gpu_busy_ms": 1.012576,
+            "per_gpu_ms": [
+              1.012576
+            ],
+            "transfer_ms": 0.286528,
+            "wall_ms": 1.4789999999999281
+          },
+          {
+            "checksum": "0xc0bf72ab99d4366b",
+            "gpu_busy_ms": 1.012992,
+            "per_gpu_ms": [
+              1.012992
+            ],
+            "transfer_ms": 0.286304,
+            "wall_ms": 1.4639000000000806
+          }
+        ]
+      },
+      "speedup": 0.7984236665946051,
+      "status": "validated",
+      "success": true,
+      "tiles": [
+        {
+          "gpu_index": 0,
+          "row_count": 760,
+          "row_start": 0
+        },
+        {
+          "gpu_index": 1,
+          "row_count": 320,
+          "row_start": 760
+        }
+      ],
+      "weights": [
+        0.7102017002833806,
+        0.2897982997166194
+      ],
+      "width": 1920
+    }
+  ],
+  "gpus": [
+    {
+      "api_version": "1.4.357",
+      "device_group": "group 0 of 2",
+      "discrete": true,
+      "driver": "621.47.0.0",
+      "index": 0,
+      "memory_bytes": 8278507520,
+      "name": "NVIDIA GeForce RTX 5060",
+      "pci": "0000:01:00.0",
+      "selected": true,
+      "uuid": "721dd50d-1b8b-6287-35e5-7aaf48aabbdf",
+      "vendor": "NVIDIA"
+    },
+    {
+      "api_version": "1.4.357",
+      "device_group": "group 1 of 2",
+      "discrete": true,
+      "driver": "621.47.0.0",
+      "index": 1,
+      "memory_bytes": 8431599616,
+      "name": "NVIDIA GeForce RTX 3050",
+      "pci": "0000:05:00.0",
+      "selected": true,
+      "uuid": "7de6a251-6fb0-9607-7779-d017b3e21dd9",
+      "vendor": "NVIDIA"
+    }
+  ],
+  "host": {
+    "cpu": "AMD Ryzen 9 7900X 12-Core Processor            ",
+    "name": "DESKTOP-THHO0S7",
+    "os": "Windows 11 Pro 26H2 (build 26300)"
+  },
+  "schema": 1,
+  "summary": {
+    "all_valid": true,
+    "compute_speedup": 0.03616051328230517,
+    "compute_status": "validated",
+    "compute_success": true,
+    "render_speedup": 0.7984236665946051,
+    "render_status": "validated",
+    "render_success": true
+  },
+  "timestamp": "2026-12-06T12:26:30Z",
+  "tool": "vultra_bench",
+  "validation_note": "",
+  "validation_requested": false,
+  "version": "0.1.0"
+}

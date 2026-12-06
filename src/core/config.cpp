@@ -1,0 +1,328 @@
+#include "vultra/core/config.hpp"
+#include "vultra/core/json.hpp"
+#include "vultra/core/logging.hpp"
+#include "vultra/core/paths.hpp"
+#include "vultra/core/platform.hpp"
+
+#include <algorithm>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+namespace vultra::config {
+namespace {
+
+json::Value StringArray(const std::vector<std::string>& values) {
+    json::Value array = json::Value::Array{};
+    for (const auto& value : values) array.Push(value);
+    return array;
+}
+
+std::vector<std::string> ReadStringArray(const json::Value* value) {
+    std::vector<std::string> result;
+    if (!value) return result;
+    for (const auto& item : value->AsArray()) {
+        if (item.IsString()) result.push_back(item.AsString());
+    }
+    return result;
+}
+
+bool ReplaceFile(const std::filesystem::path& source, const std::filesystem::path& destination) {
+    std::error_code ec;
+#ifdef _WIN32
+    if (MoveFileExW(source.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        return true;
+    }
+    ec = std::error_code(static_cast<int>(GetLastError()), std::system_category());
+#else
+    std::filesystem::rename(source, destination, ec);
+#endif
+    if (ec) {
+        log::Write(log::Level::Warn, "config",
+                   "atomic replace failed: " + platform::FormatWindowsError(static_cast<uint32_t>(ec.value())));
+        std::filesystem::remove(source, ec);
+        return false;
+    }
+    return true;
+}
+
+bool WriteJsonAtomically(const std::filesystem::path& path, const std::string& content, std::string* error) {
+    const auto temp = path.parent_path() / (path.filename().wstring() + L".tmp");
+    if (!platform::WriteTextFile(temp, content)) {
+        if (error) *error = "failed to write " + temp.string();
+        return false;
+    }
+    if (!ReplaceFile(temp, path)) {
+        if (error) *error = "failed to replace " + path.string();
+        return false;
+    }
+    return true;
+}
+
+// Profile IDs become file names. Use one canonical mapping for save and delete
+// so a hand-edited id such as "../../x" can never escape the profiles folder.
+std::string SafeProfileFilename(std::string_view id) {
+    std::string safe;
+    safe.reserve(id.size() + 5);
+    for (const char c : id) {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
+            safe += c;
+        } else {
+            safe += '_';
+        }
+    }
+    if (safe.empty()) safe = "profile";
+    safe += ".json";
+    return safe;
+}
+
+bool IsInsideDirectory(const std::filesystem::path& file, const std::filesystem::path& directory) {
+    std::error_code ec;
+    const auto canonical_dir = std::filesystem::weakly_canonical(directory, ec);
+    if (ec) return false;
+    const auto canonical_file = std::filesystem::weakly_canonical(file, ec);
+    if (ec) return false;
+    return canonical_file.parent_path() == canonical_dir;
+}
+
+} // namespace
+
+std::string ToJson(const AppConfig& c) {
+    json::Value root = json::Value::Object{};
+    root.Set("version", c.version);
+    root.Set("theme", c.theme);
+    root.Set("telemetry", c.telemetry);
+    root.Set("safe_mode", c.safe_mode);
+    root.Set("overlay_enabled", c.overlay_enabled);
+    root.Set("developer_mode", c.developer_mode);
+
+    json::Value rendering = json::Value::Object{};
+    rendering.Set("mode", c.rendering.mode);
+    rendering.Set("strategy", c.rendering.strategy);
+    rendering.Set("optimization_policy", c.rendering.optimization_policy);
+    rendering.Set("multi_gpu", c.rendering.multi_gpu);
+    rendering.Set("shader_optimization", c.rendering.shader_optimization);
+    rendering.Set("transfer_compression", c.rendering.transfer_compression);
+    rendering.Set("vsync", c.rendering.vsync);
+    rendering.Set("primary_gpu", c.rendering.primary_gpu);
+    rendering.Set("target_fps", c.rendering.target_fps);
+    root.Set("rendering", std::move(rendering));
+
+    json::Value benchmark = json::Value::Object{};
+    benchmark.Set("width", c.benchmark.width);
+    benchmark.Set("height", c.benchmark.height);
+    benchmark.Set("iterations", c.benchmark.iterations);
+    benchmark.Set("compute_passes", c.benchmark.compute_passes);
+    benchmark.Set("render_passes", c.benchmark.render_passes);
+    benchmark.Set("render_layers", c.benchmark.render_layers);
+    benchmark.Set("validation", c.benchmark.validation);
+    root.Set("benchmark", std::move(benchmark));
+
+    return json::Serialize(root, true);
+}
+
+bool FromJson(const std::string& text, AppConfig* config, std::string* error) {
+    if (!config) return false;
+    const auto parsed = json::Parse(text, error);
+    if (!parsed || !parsed->IsObject()) {
+        if (error && error->empty()) *error = "configuration root must be an object";
+        return false;
+    }
+    AppConfig c;
+    if (const auto* v = parsed->Find("version")) c.version = v->AsInt(1);
+    if (const auto* v = parsed->Find("theme")) c.theme = v->AsString("dark");
+    if (c.theme != "dark" && c.theme != "light") c.theme = "dark";
+    if (const auto* v = parsed->Find("telemetry")) c.telemetry = v->AsBool(false);
+    if (const auto* v = parsed->Find("safe_mode")) c.safe_mode = v->AsBool(false);
+    if (const auto* v = parsed->Find("overlay_enabled")) c.overlay_enabled = v->AsBool(false);
+    if (const auto* v = parsed->Find("developer_mode")) c.developer_mode = v->AsBool(false);
+
+    if (const auto* r = parsed->Find("rendering"); r && r->IsObject()) {
+        if (const auto* v = r->Find("mode")) c.rendering.mode = v->AsString("auto");
+        if (const auto* v = r->Find("strategy")) c.rendering.strategy = v->AsString("auto");
+        if (const auto* v = r->Find("optimization_policy")) c.rendering.optimization_policy = v->AsString("balanced");
+        if (const auto* v = r->Find("multi_gpu")) c.rendering.multi_gpu = v->AsBool(true);
+        if (const auto* v = r->Find("shader_optimization")) c.rendering.shader_optimization = v->AsBool(true);
+        if (const auto* v = r->Find("transfer_compression")) c.rendering.transfer_compression = v->AsBool(true);
+        if (const auto* v = r->Find("vsync")) c.rendering.vsync = v->AsBool(true);
+        if (const auto* v = r->Find("primary_gpu")) c.rendering.primary_gpu = v->AsInt(-1);
+        if (const auto* v = r->Find("target_fps")) c.rendering.target_fps = v->AsInt(0);
+    }
+    if (const auto* b = parsed->Find("benchmark"); b && b->IsObject()) {
+        if (const auto* v = b->Find("width")) c.benchmark.width = std::clamp(v->AsUInt32(3840), 256u, 16384u);
+        if (const auto* v = b->Find("height")) c.benchmark.height = std::clamp(v->AsUInt32(2160), 256u, 16384u);
+        if (const auto* v = b->Find("iterations")) c.benchmark.iterations = std::clamp(v->AsUInt32(5), 1u, 100u);
+        if (const auto* v = b->Find("compute_passes")) c.benchmark.compute_passes = std::clamp(v->AsUInt32(128), 1u, 100000u);
+        if (const auto* v = b->Find("render_passes")) c.benchmark.render_passes = std::clamp(v->AsUInt32(32), 1u, 100000u);
+        if (const auto* v = b->Find("render_layers")) c.benchmark.render_layers = std::clamp(v->AsUInt32(48), 1u, 4096u);
+        if (const auto* v = b->Find("validation")) c.benchmark.validation = v->AsBool(false);
+    }
+    *config = std::move(c);
+    return true;
+}
+
+std::string ToJson(const GameProfile& p) {
+    json::Value root = json::Value::Object{};
+    root.Set("version", 1);
+    root.Set("id", p.id);
+    root.Set("name", p.name);
+    root.Set("executable", p.executable);
+    root.Set("api", p.api);
+    root.Set("strategy", p.strategy);
+    root.Set("optimization_policy", p.optimization_policy);
+    root.Set("notes", p.notes);
+    root.Set("launch_arguments", StringArray(p.launch_arguments));
+    root.Set("environment", StringArray(p.environment));
+    root.Set("primary_gpu", p.primary_gpu);
+    root.Set("multi_gpu", p.multi_gpu);
+    root.Set("shader_optimization", p.shader_optimization);
+    root.Set("enabled", p.enabled);
+    return json::Serialize(root, true);
+}
+
+bool FromJson(const std::string& text, GameProfile* profile, std::string* error) {
+    if (!profile) return false;
+    const auto parsed = json::Parse(text, error);
+    if (!parsed || !parsed->IsObject()) {
+        if (error && error->empty()) *error = "profile root must be an object";
+        return false;
+    }
+    GameProfile p;
+    if (const auto* v = parsed->Find("id")) p.id = v->AsString();
+    if (const auto* v = parsed->Find("name")) p.name = v->AsString();
+    if (const auto* v = parsed->Find("executable")) p.executable = v->AsString();
+    if (const auto* v = parsed->Find("api")) p.api = v->AsString("auto");
+    if (const auto* v = parsed->Find("strategy")) p.strategy = v->AsString("auto");
+    if (const auto* v = parsed->Find("optimization_policy")) p.optimization_policy = v->AsString("balanced");
+    if (const auto* v = parsed->Find("notes")) p.notes = v->AsString();
+    if (const auto* v = parsed->Find("launch_arguments")) p.launch_arguments = ReadStringArray(v);
+    if (const auto* v = parsed->Find("environment")) p.environment = ReadStringArray(v);
+    if (const auto* v = parsed->Find("primary_gpu")) p.primary_gpu = v->AsInt(-1);
+    if (const auto* v = parsed->Find("multi_gpu")) p.multi_gpu = v->AsBool(true);
+    if (const auto* v = parsed->Find("shader_optimization")) p.shader_optimization = v->AsBool(true);
+    if (const auto* v = parsed->Find("enabled")) p.enabled = v->AsBool(true);
+    if (p.id.empty()) {
+        if (error) *error = "profile id is required";
+        return false;
+    }
+    *profile = std::move(p);
+    return true;
+}
+
+ConfigStore::ConfigStore(std::filesystem::path config_path)
+    : path_(config_path.empty() ? paths::ConfigFile() : std::move(config_path)) {}
+
+bool ConfigStore::Load(std::string* error) {
+    paths::EnsureLayout();
+    if (!platform::FileExists(path_)) {
+        config_ = AppConfig{};
+        return true;
+    }
+    const auto content = platform::ReadTextFile(path_);
+    if (!content) {
+        if (error) *error = "unable to read " + path_.string();
+        return false;
+    }
+    std::string parse_error;
+    if (!FromJson(*content, &config_, &parse_error)) {
+        if (error) *error = "invalid configuration: " + parse_error;
+        return false;
+    }
+    log::Write(log::Level::Info, "config", "loaded " + path_.string());
+    return true;
+}
+
+bool ConfigStore::Save(std::string* error) const {
+    paths::EnsureLayout();
+    return WriteJsonAtomically(path_, ToJson(config_), error);
+}
+
+bool ConfigStore::LoadProfiles(std::string* error) {
+    profiles_.clear();
+    std::error_code ec;
+    const auto dir = paths::ProfilesDir();
+    std::filesystem::create_directories(dir, ec);
+    if (ec) {
+        if (error) *error = "failed to create the profiles directory: " + ec.message();
+        return false;
+    }
+    std::filesystem::directory_iterator iterator(dir, ec);
+    if (ec) {
+        if (error) *error = "failed to enumerate profiles: " + ec.message();
+        return false;
+    }
+    for (const auto& entry : iterator) {
+        std::error_code entry_error;
+        if (!entry.is_regular_file(entry_error) || entry_error) continue;
+        if (entry.path().extension() != ".json") continue;
+        const auto content = platform::ReadTextFile(entry.path());
+        if (!content) {
+            log::Write(log::Level::Warn, "config", "cannot read profile " + entry.path().string());
+            continue;
+        }
+        GameProfile profile;
+        std::string parse_error;
+        if (!FromJson(*content, &profile, &parse_error)) {
+            log::Write(log::Level::Warn, "config",
+                       "invalid profile " + entry.path().filename().string() + ": " + parse_error);
+            continue;
+        }
+        profiles_.push_back(std::move(profile));
+    }
+    std::sort(profiles_.begin(), profiles_.end(),
+              [](const GameProfile& a, const GameProfile& b) { return a.name < b.name; });
+    if (ec && error) *error = "failed to enumerate profiles: " + ec.message();
+    return true;
+}
+
+bool ConfigStore::SaveProfile(const GameProfile& profile, std::string* error) {
+    if (profile.id.empty()) {
+        if (error) *error = "profile id is required";
+        return false;
+    }
+    const auto file = paths::ProfilesDir() / SafeProfileFilename(profile.id);
+    if (!WriteJsonAtomically(file, ToJson(profile), error)) return false;
+
+    const auto it = std::find_if(profiles_.begin(), profiles_.end(),
+                                 [&](const GameProfile& p) { return p.id == profile.id; });
+    if (it == profiles_.end()) {
+        profiles_.push_back(profile);
+    } else {
+        *it = profile;
+    }
+    std::sort(profiles_.begin(), profiles_.end(),
+              [](const GameProfile& a, const GameProfile& b) { return a.name < b.name; });
+    return true;
+}
+
+bool ConfigStore::DeleteProfile(std::string_view id, std::string* error) {
+    const auto it = std::find_if(profiles_.begin(), profiles_.end(),
+                                 [&](const GameProfile& p) { return p.id == id; });
+    if (it == profiles_.end()) {
+        if (error) *error = "profile not found";
+        return false;
+    }
+    const auto file = paths::ProfilesDir() / SafeProfileFilename(it->id);
+    if (!IsInsideDirectory(file, paths::ProfilesDir())) {
+        if (error) *error = "profile path is outside the profiles directory";
+        return false;
+    }
+    std::error_code ec;
+    std::filesystem::remove(file, ec);
+    if (ec) {
+        if (error) *error = "failed to delete profile file: " + ec.message();
+        return false;
+    }
+    profiles_.erase(it);
+    return true;
+}
+
+const GameProfile* ConfigStore::FindProfile(std::string_view id) const {
+    for (const auto& profile : profiles_) {
+        if (profile.id == id) return &profile;
+    }
+    return nullptr;
+}
+
+} // namespace vultra::config

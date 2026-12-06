@@ -1,0 +1,49 @@
+#version 450
+
+// Vultra deterministic compute benchmark.
+// Integer-only math guarantees byte-identical results across GPU architectures.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(push_constant) uniform PushConstants {
+    uint width;
+    uint height;
+    uint row_offset;
+    uint passes;
+    uint seed;
+} pc;
+
+layout(std430, binding = 0) writeonly buffer OutputBuffer {
+    uint pixels[];
+} output_buffer;
+
+uint hash32(uint x) {
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+void main() {
+    const uvec2 gid = gl_GlobalInvocationID.xy;
+    if (gid.x >= pc.width || gid.y >= pc.height) {
+        return;
+    }
+
+    const uint px = gid.x;
+    const uint py = pc.row_offset + gid.y;
+    uint acc = hash32(px * 1973u ^ py * 9277u ^ pc.seed);
+    uint a = px + 0x9e3779b9u;
+    uint b = py + 0x85ebca6bu;
+
+    for (uint i = 0u; i < pc.passes; ++i) {
+        acc = hash32(acc ^ (a + i * 0x27d4eb2du));
+        b = b * 1664525u + 1013904223u + (acc & 7u);
+        a = a * 22695477u + (b >> 3);
+        acc ^= (a >> 13) ^ (b << 7) ^ (acc >> 11);
+    }
+
+    // Opaque alpha keeps the composed image fully defined.
+    output_buffer.pixels[gid.y * pc.width + gid.x] = acc | 0xff000000u;
+}

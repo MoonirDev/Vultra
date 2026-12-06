@@ -1,0 +1,60 @@
+# Vultra — Compatibility
+
+## Graphics APIs
+
+| API | Status | Notes |
+|---|---|---|
+| Native Vulkan | Supported (1.3+ recommended; validated on 1.4.357) | GPU management + compute/render benchmarks |
+| Direct3D 11 | Research / not integrated | DXVK-based design only; no DLLs shipped or loaded |
+| Direct3D 12 | Research / not integrated | VKD3D-Proton feasibility only |
+| Direct3D 9/10 | Research / not integrated | D8VK/DXVK considerations |
+| OpenGL | Research / not integrated | Zink evaluation pending |
+
+## Hardware validation status
+
+| Configuration | Status | Notes |
+|---|---|---|
+| Single NVIDIA GPU | Validated | RTX 5060 and RTX 3050 used individually as reference |
+| 2x NVIDIA (RTX 5060 + RTX 3050) | Validated in benchmark | Independent logical devices; exact output match at 1080p and 4K |
+| 2x identical NVIDIA GPUs | Untested | No such configuration available |
+| AMD GPUs | Untested | No hardware available |
+| Intel GPUs | Untested | No hardware available |
+| Mixed-vendor | Untested | Independent-device architecture; no cross-vendor run |
+| Integrated + discrete | Untested | Selection uses measured throughput; no iGPU test |
+| 3+ GPUs | Untested | Scheduler supports N devices; only 2 exercised |
+| eGPU / different PCIe generations | Untested | PCIe/UUID info captured; current 2-GPU link issue documented |
+
+The 2-GPU configuration validates correctness but is **not a performance
+endorsement**: the RTX 3050's current PCIe link makes host readback dominant.
+See `BENCHMARKS.md` and `KNOWN_ISSUES.md` K-013. The owner reports a pending
+external hardware fix; all affected numbers must be re-measured afterwards.
+
+## Games
+
+No game-specific compatibility profile is claimed. The library supports manually
+adding an executable; Vultra launches it unmodified with no injection, hooking,
+DLL replacement or translation layer. Automatic Steam/GOG/Epic library scanning
+is not implemented. Games therefore run with their native graphics stack and are
+outside Vultra's distributed-rendering path.
+
+## Runtime requirements
+
+- Windows 10/11 x64.
+- A Vulkan 1.0+ capable GPU and driver (1.3+ recommended).
+- Vultra loads the Vulkan loader dynamically: the system loader is used when
+  present; otherwise explicit loader/ICD configuration or the development
+  bootstrap is required.
+- No kernel driver, service, or system graphics modification is installed.
+- Benchmark children need `vultra_bench.exe` beside `Vultra.exe`.
+- The benchmark harness submits compute on the graphics queue. A device whose
+  graphics queue family does not advertise compute is marked unusable until
+  split graphics/compute queue-family support is implemented (T-027).
+
+## Compatibility policy
+
+- Protected/anti-cheat games are launched unmodified.
+- Unsupported features fall back to native single-GPU execution.
+- Every applied optimization must be reversible; no silent settings changes.
+- Unknown workloads are treated conservatively and remain on the primary GPU.
+- A benchmark being "validated" means output correctness only; performance is
+  reported separately and is never inferred from validation.

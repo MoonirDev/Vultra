@@ -1,0 +1,106 @@
+# Vultra
+
+Vultra is an experimental, Windows-first Vulkan graphics runtime and launcher
+for multi-GPU systems. This repository is an early milestone: it can detect
+multiple GPUs, distribute a deterministic Vulkan workload across them, validate
+the result against single-GPU output, and show the measurements in a native
+launcher.
+
+**Status: EXPERIMENTAL.** Translation layers, game injection, external-memory
+transfers, distributed presentation and the production Vultra Bridge are **not
+implemented**. No game has been run through Vultra.
+
+![Vultra launcher dashboard](docs/evidence/launcher-dashboard-2026-12-06.png)
+
+## What works today
+
+- Dynamic Vulkan loading with explicit loader/ICD diagnostics (no link-time
+  `vulkan-1.lib` dependency).
+- GPU enumeration: vendor/device IDs, driver/API versions, memory, queue
+  families, device groups, UUID, PCI bus and selected features.
+- Deterministic Vulkan benchmarks:
+  - integer compute workload, byte-exact single vs multi-GPU validation;
+  - offscreen render workload split by weighted row tiles, zero-tolerance pixel
+    mismatch reporting;
+  - per-GPU timestamps, transfer/compose/wall breakdown and JSON reports.
+- Independent logical devices and calibration-weighted scheduling across GPUs.
+- Win32 + Direct2D launcher: dashboard, benchmark runner, manual game library,
+  settings, activity log and latest-report summary.
+- Validation semantics that distinguish an explicit single-GPU run from a
+  requested distributed run that did not execute; reports record workload
+  identity so archived results are reproducible.
+- 14 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+  helpers and report shape.
+
+An independent Agent 10 review returned conditional approval for this
+experimental milestone. Its High/Medium findings were fixed; a follow-up
+independent pass is still pending. See
+`docs/reviews/2026-12-06-agent-10-initial-milestone.md`.
+
+## Requirements
+
+- Windows 10/11 x64.
+- Visual Studio with the C++ workload (MSVC), CMake/Ninja (bundled with Visual
+  Studio is fine), Vulkan SDK (for `glslc`), Python 3 (for shader embedding).
+- A Vulkan-capable GPU and driver.
+
+## Build
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Configuration Release
+```
+
+Outputs go to `build\bin\`:
+
+- `Vultra.exe` — launcher;
+- `vultra_bench.exe` — benchmark/CLI harness;
+- `vultra_tests.exe` — unit tests.
+
+## Run
+
+```powershell
+.\build\bin\vultra_tests.exe
+.\build\bin\vultra_bench.exe --list-gpus
+.\build\bin\vultra_bench.exe --benchmark all --quick
+.\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
+.\build\bin\Vultra.exe
+```
+
+Reports are written to `%LOCALAPPDATA%\Vultra\benchmarks\` unless `--json` is
+given. Logs are in `%LOCALAPPDATA%\Vultra\logs\`. Full defaults are 128 compute
+passes, 32 render passes and 48 render layers; override them independently with
+`--compute-passes` and `--render-passes`. A requested multi-GPU run that cannot
+execute writes `status=distributed-skipped` and exits 3; use `--single-only` to
+opt out explicitly.
+
+## Measured result
+
+On the development machine (RTX 5060 + RTX 3050, 4K, full defaults), distributed
+compute and render outputs match the single-GPU reference exactly (0
+mismatches). The distributed GPU phase is ~1.43x/1.40x faster, but end-to-end
+wall time is slower (0.24x/0.61x) because the RTX 3050's current PCIe link makes
+readback dominant. The full breakdown and raw reports are in `BENCHMARKS.md` and
+`docs/benchmarks/`. This is a hardware/link limitation, not a performance win.
+
+## Documentation
+
+- `PROJECT_STATE.md` — current status and verified evidence.
+- `ARCHITECTURE.md` — module design and data flow.
+- `ROADMAP.md`, `TASKS.md` — plan and task board.
+- `BENCHMARKS.md` — methodology and measured results.
+- `KNOWN_ISSUES.md`, `COMPATIBILITY.md` — limitations and tested configurations.
+- `DECISIONS.md` — architectural decision records.
+- `RESEARCH.md` + `docs/research/` — cited research (not implementation claims).
+- `docs/reviews/` — independent review records and dispositions.
+- `HANDOFF.md` — how to resume the project.
+- `AGENTS.md` — multi-agent development rules.
+
+## Safety and policy
+
+Vultra does not bypass DRM or anti-cheat, does not modify system files, does not
+install kernel drivers and does not inject into protected games. Games are
+launched unmodified. Any future translation/overlay work must be per-game,
+reversible and documented in `LICENSES.md`.
+
+Vultra's own source license has not been selected yet; do not redistribute the
+project until that decision is recorded.

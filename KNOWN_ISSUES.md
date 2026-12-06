@@ -1,0 +1,87 @@
+# Vultra — Known Issues and Limitations
+
+## Environment / Vulkan bootstrap
+- **K-001** The development machine has no Vulkan loader in `System32` and no
+  `HKLM\SOFTWARE\Khronos\Vulkan\Drivers` registration. Vultra's dynamic loader
+  locates `vulkan-1-x64.dll` and `nv-vk64.json` inside the NVIDIA DriverStore.
+  This is verified working for this machine but is not a general solution; on
+  normal systems the standard loader/ICD search path is used. No system files
+  are modified.
+- **K-002** The NVIDIA driver's loader emits a warning about a differing
+  `nvoglv64.dll` path case; it is benign on this machine and logged only.
+
+## Benchmark / validation
+- **K-003** Render and compute distribution read each GPU tile back to host
+  memory and compose on the CPU. GPU busy time excludes readback; wall time
+  includes submission, readback and composition (compose was 3.05 ms in the
+  original 4K run and 3.25-3.28 ms in the post-review 4K run). The per-GPU
+  readback critical path is reported separately.
+- **K-004** Cross-vendor visual parity has not been tested (only NVIDIA GPUs are
+  available). Render validation reports exact checksums and pixel mismatches
+  rather than claiming universal bit-exactness.
+- **K-005** Power, temperature, clocks and fan measurements are not collected.
+  The UI must not display fabricated values.
+- **K-006** The compute workload is intentionally synthetic. Its scaling is not a
+  prediction of game performance.
+- **K-013** On this machine, multi-GPU end-to-end time is slower than single-GPU
+  despite exact validation and a ~1.38x-1.43x faster GPU phase (4K). Recorded
+  wall-clock speedups include 0.24x/0.61x (original 4K run), 0.14x/0.72x
+  (post-review 4K rerun), 0.04x/0.80x (pre-review launcher quick run) and
+  0.11x/0.89x (post-review launcher quick run). The RTX 3050 was
+  observed at PCIe 1.0 x4 at idle (max 4.0 x16), and per-GPU readback varied
+  substantially between runs. The machine owner has identified this as an
+  external link/hardware issue with a fix pending. Vultra currently models
+  compute throughput only; transfer-aware scheduling is T-016.
+- **K-016** Validation-layer runs are not automated in CI. A manual
+  `--validation` smoke run completed with the layer enabled, zero validation
+  errors and exact output (`docs/benchmarks/2026-12-06-validation-quick.json`),
+  but CI does not yet require this on every change.
+- **K-017** The harness submits compute commands on the graphics queue. Devices
+  whose graphics family does not also advertise compute are now marked
+  unusable; split graphics/compute queue families are not supported yet. This
+  is a deliberate conservative restriction, not a general Vulkan limitation.
+- **K-018** Reports written before the post-review changes do not contain the
+  `workload`, `multi_gpu_requested` or `distributed_validated` fields. Their
+  configuration is recorded in `BENCHMARKS.md`; new reports are self-describing.
+- **K-019** Launcher benchmark children are attached to a kill-on-close job
+  object immediately after `CreateProcess`. If the launcher crashes in the
+  narrow window before attachment, the child can outlive it. Normal window
+  close and explicit timeout paths kill the child.
+- **K-020** An earlier manual screenshot showed the launcher status line
+  hard-clipped at one DPI/layout combination. The 96-DPI post-review screenshot
+  renders the status line fully, but high-DPI layouts have not been rechecked;
+  the trimming path should be exercised at 125%/150% scaling.
+
+## Launcher
+- **K-007** Game library discovery is manual only: the user picks an `.exe` with
+  a file dialog. Steam/GOG/Epic/Xbox/Ubisoft/EA/Battle.net/itch.io scanners are
+  not implemented (T-014).
+- **K-008** The launcher has five pages (Dashboard, Benchmark, Game library,
+  Settings, About). Unimplemented subsystems (translation, VGIR, compiler,
+  overlay, Bridge) are deliberately not presented as working pages; the UI is
+  labeled EXPERIMENTAL.
+- **K-009** Game launching does not apply any translation layer or multi-GPU
+  interception; it launches the executable unmodified with its normal arguments.
+- **K-010** The launcher is per-user and uses `%LOCALAPPDATA%\Vultra`; no
+  installer/uninstaller exists yet.
+- **K-014** There is no automated UI test. Verification is manual: window
+  creation, GPU scan, report load, screenshot and clean exit. T-024 tracks this.
+- **K-015** The launcher auto-loads only the newest `benchmark-*.json` by file
+  modification time. Older runs are on disk but not browsable in the UI (T-025).
+
+## Security
+- **K-011** No injection, hooking or anti-cheat bypass is implemented. Any future
+  overlay/translation feature must not evict or modify protected processes; the
+  design requires per-game opt-in and safe-mode fallback.
+- **K-012** Addon loading is not implemented; when implemented, native addons must
+  be treated as untrusted code with an explicit permission model.
+
+## Open technical questions
+- Whether the two GPUs can share external-memory resources via
+  `VK_KHR_external_memory_win32` and peer-to-peer DMA (probe in T-010). Both
+  devices advertise the extensions, but functionality is unverified.
+- How much of the current transfer cost disappears after the owner's PCIe link
+  fix; the recorded numbers must be re-measured, not extrapolated.
+- Render-pass distribution requires real dependency analysis (VGIR) before it can
+  be enabled safely.
+- AFR is not implemented; temporal effects require compatibility detection first.

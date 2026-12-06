@@ -1,0 +1,914 @@
+#include "launcher/ui.hpp"
+
+#include "launcher/benchmark_client.hpp"
+
+#include "vultra/core/platform.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <string>
+
+namespace vultra::launcher {
+namespace {
+
+constexpr float kSidebarWidth = 224.0f;
+constexpr float kHeaderHeight = 78.0f;
+constexpr float kContentTop = 102.0f;
+constexpr float kContentPad = 32.0f;
+constexpr float kStatusHeight = 30.0f;
+constexpr float kCardGap = 16.0f;
+
+D2D1_COLOR_F Color(uint32_t rgb, float alpha = 1.0f) {
+    return D2D1::ColorF(static_cast<float>((rgb >> 16) & 0xFF) / 255.0f,
+                        static_cast<float>((rgb >> 8) & 0xFF) / 255.0f,
+                        static_cast<float>(rgb & 0xFF) / 255.0f, alpha);
+}
+
+const D2D1_COLOR_F kBackground = Color(0x0E1015);
+const D2D1_COLOR_F kSidebar = Color(0x12151D);
+const D2D1_COLOR_F kCard = Color(0x191E29);
+const D2D1_COLOR_F kCardHover = Color(0x212838);
+const D2D1_COLOR_F kBorder = Color(0x2A3142);
+const D2D1_COLOR_F kAccent = Color(0x7C6BFF);
+const D2D1_COLOR_F kAccentSoft = Color(0x7C6BFF, 0.16f);
+const D2D1_COLOR_F kGreen = Color(0x3DDC97);
+const D2D1_COLOR_F kGreenSoft = Color(0x3DDC97, 0.14f);
+const D2D1_COLOR_F kAmber = Color(0xF2B84B);
+const D2D1_COLOR_F kAmberSoft = Color(0xF2B84B, 0.14f);
+const D2D1_COLOR_F kRed = Color(0xFF6B6B);
+const D2D1_COLOR_F kRedSoft = Color(0xFF6B6B, 0.14f);
+const D2D1_COLOR_F kText = Color(0xECEEF5);
+const D2D1_COLOR_F kMuted = Color(0x9AA3B7);
+const D2D1_COLOR_F kDim = Color(0x6C7488);
+const D2D1_COLOR_F kBlack = Color(0x0B0D12);
+
+std::string Fmt(const char* format, ...) {
+    char buffer[512];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(buffer, sizeof(buffer), format, args);
+    va_end(args);
+    return buffer;
+}
+
+std::string Elide(std::string text, size_t maximum) {
+    if (text.size() <= maximum) return text;
+    if (maximum <= 3) return text.substr(0, maximum);
+    size_t cut = maximum - 3;
+    // Do not split a UTF-8 multi-byte sequence; WideFromUtf8 would otherwise
+    // render a replacement character for truncated paths and names.
+    while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0) == 0x80) --cut;
+    return text.substr(0, cut) + "...";
+}
+
+D2D1_RECT_F Inset(D2D1_RECT_F rect, float dx, float dy) {
+    return D2D1::RectF(rect.left + dx, rect.top + dy, rect.right - dx, rect.bottom - dy);
+}
+
+bool PointInside(D2D1_RECT_F rect, float x, float y) {
+    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+}
+
+} // namespace
+
+bool Ui::Initialize(HWND window, std::string* error) {
+    window_ = window;
+    HRESULT hr = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, factory_.ReleaseAndGetAddressOf());
+    if (FAILED(hr)) {
+        if (error) *error = "Direct2D factory creation failed";
+        return false;
+    }
+    hr = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                             reinterpret_cast<IUnknown**>(write_factory_.ReleaseAndGetAddressOf()));
+    if (FAILED(hr)) {
+        if (error) *error = "DirectWrite factory creation failed";
+        return false;
+    }
+
+    const wchar_t* family = L"Segoe UI";
+    const wchar_t* mono_family = L"Consolas";
+    struct FormatSpec {
+        IDWriteTextFormat** target;
+        const wchar_t* family;
+        float size;
+        DWRITE_FONT_WEIGHT weight;
+        DWRITE_TEXT_ALIGNMENT alignment;
+        DWRITE_PARAGRAPH_ALIGNMENT paragraph;
+    };
+    const FormatSpec specs[] = {
+        {title_format_.ReleaseAndGetAddressOf(), family, 24.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+         DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR},
+        {heading_format_.ReleaseAndGetAddressOf(), family, 17.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+         DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR},
+        {card_title_format_.ReleaseAndGetAddressOf(), family, 15.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+         DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR},
+        {body_format_.ReleaseAndGetAddressOf(), family, 13.0f, DWRITE_FONT_WEIGHT_NORMAL,
+         DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR},
+        {small_format_.ReleaseAndGetAddressOf(), family, 11.5f, DWRITE_FONT_WEIGHT_NORMAL,
+         DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR},
+        {mono_format_.ReleaseAndGetAddressOf(), mono_family, 11.5f, DWRITE_FONT_WEIGHT_NORMAL,
+         DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR},
+        {button_format_.ReleaseAndGetAddressOf(), family, 12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+         DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER},
+        {number_format_.ReleaseAndGetAddressOf(), family, 26.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+         DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR},
+    };
+    for (const auto& spec : specs) {
+        hr = write_factory_->CreateTextFormat(spec.family, nullptr, spec.weight, DWRITE_FONT_STYLE_NORMAL,
+                                              DWRITE_FONT_STRETCH_NORMAL, spec.size, L"en-us", spec.target);
+        if (FAILED(hr)) {
+            if (error) *error = "DirectWrite text format creation failed";
+            return false;
+        }
+        (*spec.target)->SetTextAlignment(spec.alignment);
+        (*spec.target)->SetParagraphAlignment(spec.paragraph);
+    }
+    return true;
+}
+
+void Ui::Shutdown() {
+    brush_.Reset();
+    target_.Reset();
+    title_format_.Reset();
+    heading_format_.Reset();
+    card_title_format_.Reset();
+    body_format_.Reset();
+    small_format_.Reset();
+    mono_format_.Reset();
+    button_format_.Reset();
+    number_format_.Reset();
+    write_factory_.Reset();
+    factory_.Reset();
+}
+
+void Ui::SetDpi(float dpi) {
+    if (dpi <= 0.0f) return;
+    if (std::fabs(dpi - dpi_) < 0.5f) return;
+    dpi_ = dpi;
+    target_.Reset();
+}
+
+void Ui::Scroll(float wheel_delta) {
+    scroll_ -= wheel_delta / static_cast<float>(WHEEL_DELTA) * 96.0f;
+    scroll_ = std::clamp(scroll_, 0.0f, max_scroll_);
+}
+
+void Ui::ResetScroll() {
+    scroll_ = 0.0f;
+}
+
+void Ui::EnsureTarget(HWND window, int width, int height) {
+    if (width <= 0 || height <= 0) return;
+    const auto pixel_size = D2D1::SizeU(static_cast<UINT32>(width), static_cast<UINT32>(height));
+    if (target_) {
+        const auto current = target_->GetPixelSize();
+        float target_dpi_x = 0.0f;
+        float target_dpi_y = 0.0f;
+        target_->GetDpi(&target_dpi_x, &target_dpi_y);
+        if (current.width == pixel_size.width && current.height == pixel_size.height &&
+            std::fabs(target_dpi_x - dpi_) < 0.5f) {
+            return;
+        }
+    }
+    target_.Reset();
+    brush_.Reset();
+    const auto size = D2D1::SizeU(pixel_size.width, pixel_size.height);
+    if (FAILED(factory_->CreateHwndRenderTarget(D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
+                                                                            D2D1::PixelFormat(), dpi_, dpi_),
+                                                D2D1::HwndRenderTargetProperties(window, size),
+                                                target_.ReleaseAndGetAddressOf()))) {
+        return;
+    }
+    target_->SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    target_->CreateSolidColorBrush(kText, brush_.ReleaseAndGetAddressOf());
+}
+
+void Ui::Fill(D2D1_RECT_F rect, D2D1_COLOR_F color) {
+    brush_->SetColor(color);
+    target_->FillRectangle(rect, brush_.Get());
+}
+
+void Ui::FillRounded(D2D1_RECT_F rect, float radius, D2D1_COLOR_F color) {
+    brush_->SetColor(color);
+    target_->FillRoundedRectangle(D2D1::RoundedRect(rect, radius, radius), brush_.Get());
+}
+
+void Ui::StrokeRounded(D2D1_RECT_F rect, float radius, D2D1_COLOR_F color, float width) {
+    brush_->SetColor(color);
+    target_->DrawRoundedRectangle(D2D1::RoundedRect(rect, radius, radius), brush_.Get(), width);
+}
+
+void Ui::Text(const std::string& utf8, D2D1_RECT_F rect, IDWriteTextFormat* format, D2D1_COLOR_F color,
+              DWRITE_TEXT_ALIGNMENT alignment, DWRITE_WORD_WRAPPING wrapping) {
+    if (!format || utf8.empty()) return;
+    const std::wstring wide = platform::WideFromUtf8(utf8);
+    if (wide.empty()) return;
+    format->SetTextAlignment(alignment);
+    format->SetWordWrapping(wrapping);
+    brush_->SetColor(color);
+    target_->DrawTextW(wide.c_str(), static_cast<UINT32>(wide.size()), format, rect, brush_.Get(),
+                       D2D1_DRAW_TEXT_OPTIONS_CLIP);
+}
+
+void Ui::TextFitted(const std::string& utf8, D2D1_RECT_F rect, IDWriteTextFormat* format, D2D1_COLOR_F color) {
+    if (!format || utf8.empty() || !write_factory_) return;
+    const float max_width = std::max(0.0f, rect.right - rect.left);
+    const float max_height = std::max(0.0f, rect.bottom - rect.top);
+    if (max_width <= 0.0f || max_height <= 0.0f) return;
+    const std::wstring wide = platform::WideFromUtf8(utf8);
+    if (wide.empty()) return;
+
+    format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    Microsoft::WRL::ComPtr<IDWriteTextLayout> layout;
+    if (FAILED(write_factory_->CreateTextLayout(wide.c_str(), static_cast<UINT32>(wide.size()), format, max_width,
+                                                max_height, layout.GetAddressOf()))) {
+        return;
+    }
+    Microsoft::WRL::ComPtr<IDWriteInlineObject> ellipsis;
+    if (SUCCEEDED(write_factory_->CreateEllipsisTrimmingSign(format, ellipsis.GetAddressOf())) && ellipsis) {
+        const DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+        layout->SetTrimming(&trimming, ellipsis.Get());
+    }
+    brush_->SetColor(color);
+    target_->DrawTextLayout(D2D1::Point2F(rect.left, rect.top), layout.Get(), brush_.Get(),
+                            D2D1_DRAW_TEXT_OPTIONS_CLIP);
+}
+
+void Ui::Mono(const std::string& utf8, D2D1_RECT_F rect, D2D1_COLOR_F color, DWRITE_TEXT_ALIGNMENT alignment) {
+    Text(utf8, rect, mono_format_.Get(), color, alignment, DWRITE_WORD_WRAPPING_NO_WRAP);
+}
+
+void Ui::Panel(D2D1_RECT_F rect, bool highlight) {
+    FillRounded(rect, 12.0f, kCard);
+    StrokeRounded(rect, 12.0f, highlight ? Color(0x7C6BFF, 0.7f) : kBorder);
+}
+
+void Ui::Button(D2D1_RECT_F rect, const std::string& label, bool primary, bool enabled, UiAction action) {
+    if (!enabled) {
+        FillRounded(rect, 8.0f, Color(0x232936));
+        Text(label, rect, button_format_.Get(), kDim, DWRITE_TEXT_ALIGNMENT_CENTER);
+        return;
+    }
+    const bool hover = Hovered(rect);
+    if (primary) {
+        FillRounded(rect, 8.0f, hover ? Color(0x9385FF) : kAccent);
+    } else {
+        FillRounded(rect, 8.0f, hover ? kCardHover : Color(0x1E2431));
+        StrokeRounded(rect, 8.0f, hover ? Color(0x7C6BFF, 0.8f) : kBorder);
+    }
+    Text(label, rect, button_format_.Get(), primary ? kBlack : kText, DWRITE_TEXT_ALIGNMENT_CENTER);
+    AddHit(rect, std::move(action));
+}
+
+void Ui::Pill(D2D1_RECT_F rect, const std::string& label, D2D1_COLOR_F color) {
+    D2D1_COLOR_F soft = color;
+    soft.a = 0.15f;
+    FillRounded(rect, 6.0f, soft);
+    D2D1_RECT_F text_rect = D2D1::RectF(rect.left + 8.0f, rect.top + 3.0f, rect.right - 8.0f, rect.bottom - 1.0f);
+    Text(label, text_rect, small_format_.Get(), color);
+}
+
+void Ui::AddHit(D2D1_RECT_F rect, UiAction action) {
+    Hit hit;
+    hit.rect = rect;
+    hit.action = std::move(action);
+    hits_.push_back(std::move(hit));
+}
+
+bool Ui::Hovered(D2D1_RECT_F rect) const {
+    return PointInside(rect, mouse_x_, mouse_y_);
+}
+
+float Ui::ContentWidth(float window_width) const {
+    return window_width - kSidebarWidth - kContentPad * 2.0f;
+}
+
+void Ui::AdvanceContent(float bottom) {
+    content_bottom_ = std::max(content_bottom_, bottom);
+}
+
+UiAction Ui::Render(const ViewModel& vm, int mouse_x, int mouse_y, bool clicked, int client_width, int client_height) {
+    if (!factory_ || !write_factory_ || client_width <= 0 || client_height <= 0) return {};
+    const float scale = 96.0f / dpi_;
+    const float width = static_cast<float>(client_width) * scale;
+    const float height = static_cast<float>(client_height) * scale;
+    mouse_x_ = static_cast<float>(mouse_x) * scale;
+    mouse_y_ = static_cast<float>(mouse_y) * scale;
+    visible_ = client_width > 0 && client_height > 0;
+
+    EnsureTarget(window_, client_width, client_height);
+    if (!target_) return {};
+    if (!brush_) {
+        if (FAILED(target_->CreateSolidColorBrush(kText, brush_.ReleaseAndGetAddressOf()))) return {};
+    }
+
+    if (vm.page != last_page_) {
+        scroll_ = 0.0f;
+        last_page_ = vm.page;
+    }
+
+    hits_.clear();
+    content_bottom_ = kContentTop;
+
+    target_->BeginDraw();
+    target_->SetTransform(D2D1::Matrix3x2F::Identity());
+    target_->Clear(kBackground);
+
+    DrawSidebar(vm, width, height);
+    DrawHeader(vm, width);
+
+    target_->PushAxisAlignedClip(D2D1::RectF(kSidebarWidth, kHeaderHeight, width, height - kStatusHeight),
+                                 D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    const float content_x = kSidebarWidth + kContentPad;
+    const float content_width = ContentWidth(width);
+    const float content_y = kContentTop - scroll_;
+    switch (vm.page) {
+    case Page::Dashboard: DrawDashboard(vm, content_x, content_y, content_width); break;
+    case Page::Benchmark: DrawBenchmarkPage(vm, content_x, content_y, content_width); break;
+    case Page::Library: DrawLibraryPage(vm, content_x, content_y, content_width); break;
+    case Page::Settings: DrawSettingsPage(vm, content_x, content_y, content_width); break;
+    case Page::About: DrawAboutPage(vm, content_x, content_y, content_width); break;
+    }
+    target_->PopAxisAlignedClip();
+
+    const float viewport_bottom = height - kStatusHeight - 8.0f;
+    max_scroll_ = std::max(0.0f, content_bottom_ - viewport_bottom);
+    scroll_ = std::clamp(scroll_, 0.0f, max_scroll_);
+
+    DrawStatusBar(vm, width, height);
+
+    const HRESULT hr = target_->EndDraw();
+    if (hr == D2DERR_RECREATE_TARGET) {
+        target_.Reset();
+        brush_.Reset();
+    }
+
+    UiAction action;
+    if (clicked) {
+        // Controls inside the scrollable content must only receive clicks while
+        // the pointer is inside the visible viewport; otherwise a control that
+        // is scrolled under the header/status bar could still be activated.
+        const D2D1_RECT_F viewport =
+            D2D1::RectF(kSidebarWidth, kHeaderHeight, width, height - kStatusHeight);
+        for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+            const bool in_content = it->rect.left >= kSidebarWidth;
+            if (in_content && !PointInside(viewport, mouse_x_, mouse_y_)) continue;
+            if (PointInside(it->rect, mouse_x_, mouse_y_)) {
+                action = it->action;
+                break;
+            }
+        }
+    }
+    return action;
+}
+
+void Ui::DrawSidebar(const ViewModel& vm, float width, float height) {
+    (void)width;
+    Fill(D2D1::RectF(0.0f, 0.0f, kSidebarWidth, height), kSidebar);
+    Fill(D2D1::RectF(kSidebarWidth - 1.0f, 0.0f, kSidebarWidth, height), kBorder);
+
+    const D2D1_RECT_F logo = D2D1::RectF(24.0f, 24.0f, 58.0f, 58.0f);
+    FillRounded(logo, 10.0f, kAccent);
+    Text("V", D2D1::RectF(logo.left, logo.top + 1.0f, logo.right, logo.bottom), title_format_.Get(), kBlack,
+         DWRITE_TEXT_ALIGNMENT_CENTER);
+    Text("VULTRA", D2D1::RectF(70.0f, 26.0f, kSidebarWidth - 16.0f, 50.0f), heading_format_.Get(), kText);
+    Text("multi-GPU runtime", D2D1::RectF(70.0f, 48.0f, kSidebarWidth - 16.0f, 66.0f), small_format_.Get(),
+         kDim);
+
+    struct NavItem {
+        Page page;
+        const char* label;
+    };
+    const NavItem items[] = {
+        {Page::Dashboard, "Dashboard"}, {Page::Benchmark, "Benchmark"}, {Page::Library, "Game library"},
+        {Page::Settings, "Settings"},   {Page::About, "About"},
+    };
+    float y = 100.0f;
+    for (const auto& item : items) {
+        const D2D1_RECT_F rect = D2D1::RectF(16.0f, y, kSidebarWidth - 16.0f, y + 40.0f);
+        const bool active = vm.page == item.page;
+        if (active) {
+            FillRounded(rect, 8.0f, kAccentSoft);
+            FillRounded(D2D1::RectF(rect.left, rect.top + 10.0f, rect.left + 3.0f, rect.bottom - 10.0f), 2.0f,
+                        kAccent);
+        } else if (Hovered(rect)) {
+            FillRounded(rect, 8.0f, Color(0xFFFFFF, 0.04f));
+        }
+        Text(item.label, D2D1::RectF(rect.left + 18.0f, rect.top, rect.right - 10.0f, rect.bottom),
+             body_format_.Get(), active ? kText : kMuted);
+        AddHit(rect, UiAction{UiAction::Kind::Navigate, static_cast<int>(item.page), {}});
+        y += 46.0f;
+    }
+
+    const float footer_top = height - 134.0f;
+    Fill(D2D1::RectF(24.0f, footer_top, kSidebarWidth - 24.0f, footer_top + 1.0f), kBorder);
+    Text("EXPERIMENTAL BUILD", D2D1::RectF(24.0f, footer_top + 14.0f, kSidebarWidth - 16.0f, footer_top + 32.0f),
+         small_format_.Get(), kAmber);
+    Text("Version " + vm.version, D2D1::RectF(24.0f, footer_top + 38.0f, kSidebarWidth - 16.0f, footer_top + 56.0f),
+         small_format_.Get(), kMuted);
+    Text("Vulkan 1.2+ / Windows", D2D1::RectF(24.0f, footer_top + 58.0f, kSidebarWidth - 16.0f, footer_top + 76.0f),
+         small_format_.Get(), kDim);
+    Text("No vendor binaries redistributed", D2D1::RectF(24.0f, footer_top + 82.0f, kSidebarWidth - 16.0f,
+                                                        footer_top + 100.0f),
+         small_format_.Get(), kDim);
+}
+
+void Ui::DrawHeader(const ViewModel& vm, float width) {
+    const char* title = "Dashboard";
+    const char* subtitle = "Detected Vulkan devices and the latest validated run.";
+    switch (vm.page) {
+    case Page::Dashboard:
+        title = "System overview";
+        subtitle = "Detected Vulkan devices and the latest validated run.";
+        break;
+    case Page::Benchmark:
+        title = "Benchmark";
+        subtitle = "Single-GPU reference versus weighted multi-GPU execution.";
+        break;
+    case Page::Library:
+        title = "Game library";
+        subtitle = "Profiles and launch settings. Games run unmodified.";
+        break;
+    case Page::Settings:
+        title = "Settings";
+        subtitle = "Preferences stored in your Vultra data directory.";
+        break;
+    case Page::About:
+        title = "About Vultra";
+        subtitle = "Version, build information and current limitations.";
+        break;
+    }
+    Text(title, D2D1::RectF(kSidebarWidth + kContentPad, 16.0f, width - 340.0f, 46.0f), title_format_.Get(), kText);
+    Text(subtitle, D2D1::RectF(kSidebarWidth + kContentPad, 46.0f, width - 340.0f, 66.0f), small_format_.Get(),
+         kMuted);
+
+    float pill_right = width - kContentPad;
+    if (vm.busy) {
+        const D2D1_RECT_F busy_rect = D2D1::RectF(pill_right - 168.0f, 26.0f, pill_right, 52.0f);
+        Pill(busy_rect, "RUNNING", kAmber);
+        Text(Elide(vm.busy_label.empty() ? "Benchmark process" : vm.busy_label, 28),
+             D2D1::RectF(busy_rect.left - 240.0f, busy_rect.top, busy_rect.left - 10.0f, busy_rect.bottom),
+             small_format_.Get(), kMuted, DWRITE_TEXT_ALIGNMENT_TRAILING);
+    } else {
+        const D2D1_RECT_F badge = D2D1::RectF(pill_right - 150.0f, 26.0f, pill_right, 52.0f);
+        Pill(badge, "EXPERIMENTAL", kAmber);
+        size_t usable = 0;
+        for (const auto& gpu : vm.gpus) {
+            if (gpu.usable) ++usable;
+        }
+        Text(std::to_string(usable) + " usable GPU(s)", D2D1::RectF(badge.left - 150.0f, badge.top,
+                                                                   badge.left - 10.0f, badge.bottom),
+             small_format_.Get(), kMuted, DWRITE_TEXT_ALIGNMENT_TRAILING);
+    }
+    Fill(D2D1::RectF(kSidebarWidth, kHeaderHeight - 1.0f, width, kHeaderHeight), kBorder);
+}
+
+void Ui::DrawStatusBar(const ViewModel& vm, float width, float height) {
+    const float top = height - kStatusHeight;
+    Fill(D2D1::RectF(kSidebarWidth, top, width, height), Color(0x0B0D12));
+    Fill(D2D1::RectF(kSidebarWidth, top, width, top + 1.0f), kBorder);
+    const std::string message =
+        vm.status_message.empty() ? "Ready. Reports are written under the Vultra data directory." : vm.status_message;
+    TextFitted(message, D2D1::RectF(kSidebarWidth + kContentPad, top + 6.0f, width - kContentPad, height - 4.0f),
+               small_format_.Get(), vm.status_is_error ? kRed : kMuted);
+}
+
+void Ui::DrawDashboard(const ViewModel& vm, float x, float y, float width) {
+    Text("Graphics devices", D2D1::RectF(x, y, x + width - 140.0f, y + 24.0f), heading_format_.Get(), kText);
+    Button(D2D1::RectF(x + width - 132.0f, y - 2.0f, x + width, y + 28.0f), "Detect again", false, !vm.busy,
+           UiAction{UiAction::Kind::RefreshGpus, 0, {}});
+    y += 40.0f;
+
+    if (vm.gpus.empty()) {
+        Panel(D2D1::RectF(x, y, x + width, y + 96.0f));
+        Text(vm.gpu_note.empty() ? "Scanning Vulkan devices..." : vm.gpu_note,
+             D2D1::RectF(x + 20.0f, y + 18.0f, x + width - 20.0f, y + 50.0f), body_format_.Get(), kMuted,
+             DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
+        Text("If this persists, check that a Vulkan-capable GPU driver is installed.",
+             D2D1::RectF(x + 20.0f, y + 54.0f, x + width - 20.0f, y + 80.0f), small_format_.Get(), kDim,
+             DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
+        y += 112.0f;
+    } else {
+        const float minimum_card = 320.0f;
+        int columns = static_cast<int>((width + kCardGap) / (minimum_card + kCardGap));
+        columns = std::clamp(columns, 1, 3);
+        const float card_width = (width - kCardGap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+        int column = 0;
+        float row_y = y;
+        for (const auto& gpu : vm.gpus) {
+            const float card_x = x + static_cast<float>(column) * (card_width + kCardGap);
+            DrawGpuCard(gpu, card_x, row_y, card_width, 152.0f);
+            ++column;
+            if (column == columns) {
+                column = 0;
+                row_y += 168.0f;
+            }
+        }
+        if (column != 0) row_y += 168.0f;
+        y = row_y + 8.0f;
+    }
+
+    size_t usable = 0;
+    for (const auto& gpu : vm.gpus) {
+        if (gpu.usable) ++usable;
+    }
+    const bool multi = usable >= 2;
+    Panel(D2D1::RectF(x, y, x + width, y + 92.0f), multi);
+    FillRounded(D2D1::RectF(x + 20.0f, y + 24.0f, x + 32.0f, y + 36.0f), 6.0f, multi ? kGreen : kMuted);
+    Text(multi ? "Multi-GPU validation path ready" : "Single-GPU execution",
+         D2D1::RectF(x + 44.0f, y + 16.0f, x + width - 20.0f, y + 40.0f), card_title_format_.Get(), kText);
+    Text(multi ? "Weighted row tiles are rendered on independent logical devices, then read back and composed on "
+                 "the CPU to validate the combined frame. This is a benchmark/validation path, not the "
+                 "production Vultra Bridge."
+               : "Two or more usable Vulkan devices are required to validate distributed execution. The launcher "
+                 "does not fabricate a second device.",
+         D2D1::RectF(x + 44.0f, y + 42.0f, x + width - 20.0f, y + 82.0f), small_format_.Get(), kMuted,
+         DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
+    y += 108.0f;
+
+    Text("Latest benchmark", D2D1::RectF(x, y, x + width - 220.0f, y + 24.0f), heading_format_.Get(), kText);
+    Button(D2D1::RectF(x + width - 206.0f, y - 2.0f, x + width, y + 28.0f), "Run quick benchmark", true, !vm.busy,
+           UiAction{UiAction::Kind::RunQuickBenchmark, 0, {}});
+    y += 40.0f;
+
+    if (!vm.last_benchmark.available || vm.last_benchmark.results.empty()) {
+        Panel(D2D1::RectF(x, y, x + width, y + 96.0f));
+        Text("No benchmark report yet",
+             D2D1::RectF(x + 20.0f, y + 18.0f, x + width - 20.0f, y + 42.0f), card_title_format_.Get(), kMuted);
+        Text("Run the deterministic compute and render suite to compare single-GPU and distributed execution "
+             "with checksum validation.",
+             D2D1::RectF(x + 20.0f, y + 46.0f, x + width - 20.0f, y + 82.0f), small_format_.Get(), kDim,
+             DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
+        y += 112.0f;
+    } else {
+        for (const auto& result : vm.last_benchmark.results) {
+            y = DrawResultCard(result, x, y, width, false) + kCardGap;
+        }
+        Text("Report " + Elide(vm.last_benchmark.timestamp, 24) + "   " +
+                 Elide(vm.last_benchmark.host, 22) + "   " + Elide(vm.last_benchmark.os, 30),
+             D2D1::RectF(x, y - 4.0f, x + width, y + 16.0f), small_format_.Get(), kDim);
+        y += 26.0f;
+    }
+
+    Text("Recent activity", D2D1::RectF(x, y, x + width, y + 24.0f), heading_format_.Get(), kText);
+    y += 32.0f;
+    Panel(D2D1::RectF(x, y, x + width, y + 116.0f));
+    if (vm.activity.empty()) {
+        Text("No activity recorded yet.", D2D1::RectF(x + 20.0f, y + 16.0f, x + width - 20.0f, y + 34.0f),
+             small_format_.Get(), kDim);
+    } else {
+        float line_y = y + 12.0f;
+        for (const auto& line : vm.activity) {
+            Mono("> " + Elide(line, 118), D2D1::RectF(x + 20.0f, line_y, x + width - 20.0f, line_y + 17.0f),
+                 kMuted);
+            line_y += 17.0f;
+        }
+    }
+    AdvanceContent(y + 132.0f);
+}
+
+float Ui::DrawGpuCard(const GpuView& gpu, float x, float y, float width, float height) {
+    const D2D1_RECT_F rect = D2D1::RectF(x, y, x + width, y + height);
+    Panel(rect);
+    Text("GPU " + std::to_string(gpu.index) + (gpu.discrete ? "  /  DISCRETE" : "  /  VULKAN"),
+         D2D1::RectF(x + 18.0f, y + 14.0f, x + width - 130.0f, y + 32.0f), small_format_.Get(), kDim);
+    Pill(D2D1::RectF(x + width - 112.0f, y + 12.0f, x + width - 18.0f, y + 34.0f), gpu.usable ? "USABLE" : "UNAVAILABLE",
+         gpu.usable ? kGreen : kRed);
+
+    Text(Elide(gpu.name, 46), D2D1::RectF(x + 18.0f, y + 38.0f, x + width - 18.0f, y + 62.0f),
+         card_title_format_.Get(), kText);
+    Text(gpu.vendor + "  /  " + FormatBytes(gpu.memory_bytes) + "  /  Vulkan " + gpu.api_version,
+         D2D1::RectF(x + 18.0f, y + 64.0f, x + width - 18.0f, y + 82.0f), small_format_.Get(), kMuted);
+    Text("Driver " + gpu.driver + "   PCI " + gpu.pci,
+         D2D1::RectF(x + 18.0f, y + 86.0f, x + width - 18.0f, y + 104.0f), small_format_.Get(), kDim);
+    const std::string short_uuid = gpu.uuid.size() > 8 ? gpu.uuid.substr(0, 8) + "..." : gpu.uuid;
+    Text(Elide("UUID " + short_uuid + "   " + gpu.group, 34),
+         D2D1::RectF(x + 18.0f, y + 108.0f, x + width - 18.0f, y + 126.0f), small_format_.Get(), kDim);
+    Text(gpu.usable ? "Graphics + compute queues, timestamps available"
+                    : "Missing graphics/compute queue or timestamp support",
+         D2D1::RectF(x + 18.0f, y + 130.0f, x + width - 18.0f, y + 146.0f), small_format_.Get(),
+         gpu.usable ? kGreen : kRed);
+    return y + height;
+}
+
+float Ui::DrawResultCard(const BenchView& result, float x, float y, float width, bool detailed) {
+    const float height = detailed ? 176.0f : 108.0f;
+    Panel(D2D1::RectF(x, y, x + width, y + height));
+    std::string kind = result.kind;
+    std::transform(kind.begin(), kind.end(), kind.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    Text(kind, D2D1::RectF(x + 20.0f, y + 14.0f, x + width - 260.0f, y + 34.0f), small_format_.Get(), kAccent);
+    const bool ok = result.success;
+    const bool not_distributed = result.status == "single-gpu-only" || result.status == "distributed-skipped";
+    const D2D1_COLOR_F status_color = ok ? kGreen : (not_distributed || result.status == "skipped" ? kAmber : kRed);
+    Pill(D2D1::RectF(x + width - 176.0f, y + 12.0f, x + width - 20.0f, y + 34.0f),
+         Elide(result.status.empty() ? "unknown" : result.status, 22), status_color);
+    Text(Elide(result.message, detailed ? 150 : 110),
+         D2D1::RectF(x + 20.0f, y + 40.0f, x + width - 20.0f, y + 60.0f), small_format_.Get(), kMuted);
+
+    struct Metric {
+        const char* label;
+        std::string value;
+        D2D1_COLOR_F color;
+    };
+    const Metric metrics[] = {
+        {"SINGLE", result.single.executed ? Fmt("%.1f fps", result.single.fps) : "not run", kText},
+        {"MULTI", result.multi.executed ? Fmt("%.1f fps", result.multi.fps) : "skipped", kText},
+        {"SPEEDUP", result.distributed ? Fmt("%.2fx", result.speedup) : "n/a",
+         result.distributed ? (result.speedup >= 1.0 ? kGreen : kRed) : kDim},
+        {"MISMATCH",
+         result.distributed ? Fmt("%llu px", static_cast<unsigned long long>(result.mismatched_pixels)) : "n/a",
+         !result.distributed ? kDim : (result.mismatched_pixels == 0 ? kGreen : kRed)},
+        {detailed ? "SINGLE WALL" : "SINGLE MS",
+         result.single.executed ? Fmt("%.2f", result.single.median_wall_ms) : "-", kText},
+        {detailed ? "MULTI WALL" : "MULTI MS",
+         result.multi.executed ? Fmt("%.2f", result.multi.median_wall_ms) : "-", kText},
+    };
+    const int count = detailed ? 6 : 4;
+    const float metric_width = (width - 40.0f) / static_cast<float>(count);
+    for (int i = 0; i < count; ++i) {
+        const float mx = x + 20.0f + static_cast<float>(i) * metric_width;
+        Text(metrics[i].label, D2D1::RectF(mx, y + 64.0f, mx + metric_width - 8.0f, y + 80.0f), small_format_.Get(),
+             kDim);
+        Text(metrics[i].value, D2D1::RectF(mx, y + 80.0f, mx + metric_width - 8.0f, y + 102.0f), body_format_.Get(),
+             metrics[i].color);
+    }
+
+    if (detailed) {
+        const std::string checksums =
+            "single " + (result.single.checksum.empty() ? "-" : result.single.checksum) + "   multi " +
+            (result.multi.checksum.empty() ? "-" : result.multi.checksum);
+        Mono(Elide(checksums, 110), D2D1::RectF(x + 20.0f, y + 108.0f, x + width - 20.0f, y + 124.0f), kDim);
+        std::string tiles;
+        for (size_t i = 0; i < result.tiles.size(); ++i) {
+            if (i) tiles += "   ";
+            tiles += result.tiles[i];
+        }
+        Mono(Elide(tiles.empty() ? "no distributed tiles" : tiles, 130),
+             D2D1::RectF(x + 20.0f, y + 126.0f, x + width - 20.0f, y + 142.0f), kMuted);
+        if (!result.weights.empty()) {
+            std::string weights = "calibrated weights:";
+            for (const double weight : result.weights) weights += Fmt(" %.3f", weight);
+            weights += Fmt("   compose %.2f ms", result.multi.compose_ms);
+            Mono(Elide(weights, 120), D2D1::RectF(x + 20.0f, y + 144.0f, x + width - 20.0f, y + 160.0f), kDim);
+        }
+    }
+    return y + height;
+}
+
+void Ui::DrawBenchmarkPage(const ViewModel& vm, float x, float y, float width) {
+    Button(D2D1::RectF(x, y, x + 176.0f, y + 36.0f), "Run quick benchmark", true, !vm.busy,
+           UiAction{UiAction::Kind::RunQuickBenchmark, 0, {}});
+    Button(D2D1::RectF(x + 188.0f, y, x + 364.0f, y + 36.0f), "Run full suite", false, !vm.busy,
+           UiAction{UiAction::Kind::RunFullBenchmark, 0, {}});
+    Button(D2D1::RectF(x + 376.0f, y, x + 528.0f, y + 36.0f), "Open reports", false, true,
+           UiAction{UiAction::Kind::OpenReports, 0, {}});
+    Text(vm.benchmark_note, D2D1::RectF(x + 544.0f, y + 4.0f, x + width, y + 44.0f), small_format_.Get(), kDim,
+         DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
+    y += 54.0f;
+
+    Panel(D2D1::RectF(x, y, x + width, y + 84.0f), vm.busy);
+    Text(vm.busy ? "Benchmark process running" : "Benchmark process idle",
+         D2D1::RectF(x + 20.0f, y + 14.0f, x + width - 20.0f, y + 36.0f), card_title_format_.Get(),
+         vm.busy ? kAmber : kText);
+    Text(vm.busy ? "The benchmark runs as a child process. Results appear here when it exits; the launcher "
+                   "stays responsive and a GPU crash cannot take the UI down."
+                 : "Runs vultra_bench.exe with JSON reports. Multi-GPU results are only marked successful when "
+                   "the composed output matches the single-GPU reference checksum.",
+         D2D1::RectF(x + 20.0f, y + 40.0f, x + width - 20.0f, y + 74.0f), small_format_.Get(), kMuted,
+         DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
+    y += 100.0f;
+
+    if (vm.last_benchmark.available) {
+        Panel(D2D1::RectF(x, y, x + width, y + 92.0f));
+        Text("Last report", D2D1::RectF(x + 20.0f, y + 14.0f, x + 180.0f, y + 34.0f), card_title_format_.Get(), kText);
+        Text("Timestamp", D2D1::RectF(x + 220.0f, y + 16.0f, x + 290.0f, y + 32.0f), small_format_.Get(), kDim);
+        Text(vm.last_benchmark.timestamp.empty() ? "-" : vm.last_benchmark.timestamp,
+             D2D1::RectF(x + 220.0f, y + 32.0f, x + 420.0f, y + 50.0f), body_format_.Get(), kText);
+        Text("Host", D2D1::RectF(x + 440.0f, y + 16.0f, x + 500.0f, y + 32.0f), small_format_.Get(), kDim);
+        Text(Elide(vm.last_benchmark.host + " / " + vm.last_benchmark.os, 44),
+             D2D1::RectF(x + 440.0f, y + 32.0f, x + width - 20.0f, y + 50.0f), body_format_.Get(), kText);
+        Mono(Elide("CPU " + vm.last_benchmark.cpu, 86),
+             D2D1::RectF(x + 20.0f, y + 56.0f, x + width - 20.0f, y + 72.0f), kDim);
+        if (!vm.last_benchmark.validation_note.empty()) {
+            Mono(Elide("Validation: " + vm.last_benchmark.validation_note, 100),
+                 D2D1::RectF(x + 20.0f, y + 72.0f, x + width - 20.0f, y + 88.0f), kMuted);
+        } else {
+            Mono(Elide("Report: " + vm.last_benchmark.json_path, 110),
+                 D2D1::RectF(x + 20.0f, y + 72.0f, x + width - 20.0f, y + 88.0f), kDim);
+        }
+        y += 108.0f;
+    } else {
+        Panel(D2D1::RectF(x, y, x + width, y + 72.0f));
+        Text("No report loaded. Run a benchmark or check that vultra_bench.exe is present.",
+             D2D1::RectF(x + 20.0f, y + 24.0f, x + width - 20.0f, y + 48.0f), body_format_.Get(), kMuted);
+        y += 88.0f;
+    }
+
+    if (vm.last_benchmark.results.empty()) {
+        AdvanceContent(y + 20.0f);
+        return;
+    }
+    Text("Results", D2D1::RectF(x, y, x + width, y + 24.0f), heading_format_.Get(), kText);
+    y += 34.0f;
+    for (const auto& result : vm.last_benchmark.results) {
+        y = DrawResultCard(result, x, y, width, true) + kCardGap;
+    }
+
+    Panel(D2D1::RectF(x, y, x + width, y + 66.0f));
+    Text("How to read these numbers", D2D1::RectF(x + 20.0f, y + 12.0f, x + width - 20.0f, y + 30.0f),
+         small_format_.Get(), kText);
+    Text("Wall time includes submission, rendering, device-to-host readback and CPU composition. It is end-to-end "
+         "and therefore conservative; a production external-memory bridge is expected to reduce the transfer and "
+         "composition cost. None of these results are a game frame-rate claim.",
+         D2D1::RectF(x + 20.0f, y + 30.0f, x + width - 20.0f, y + 60.0f), small_format_.Get(), kMuted,
+         DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
+    y += 82.0f;
+    AdvanceContent(y);
+}
+
+void Ui::DrawLibraryPage(const ViewModel& vm, float x, float y, float width) {
+    Button(D2D1::RectF(x, y, x + 172.0f, y + 36.0f), "Add game executable", true, true,
+           UiAction{UiAction::Kind::AddGame, 0, {}});
+    Text("Profiles are stored as JSON under the Vultra data directory.", D2D1::RectF(x + 190.0f, y + 8.0f,
+                                                                                     x + width, y + 30.0f),
+         small_format_.Get(), kDim);
+    y += 52.0f;
+
+    if (vm.library.empty()) {
+        Panel(D2D1::RectF(x, y, x + width, y + 118.0f));
+        Text("Your library is empty", D2D1::RectF(x + 20.0f, y + 20.0f, x + width - 20.0f, y + 44.0f),
+             card_title_format_.Get(), kText);
+        Text("Add an executable to create a launch profile. Vultra does not download games or modify them.",
+             D2D1::RectF(x + 20.0f, y + 50.0f, x + width - 20.0f, y + 72.0f), small_format_.Get(), kMuted);
+        y += 134.0f;
+    } else {
+        int index = 0;
+        for (const auto& item : vm.library) {
+            const D2D1_RECT_F rect = D2D1::RectF(x, y, x + width, y + 88.0f);
+            Panel(rect, Hovered(rect));
+            Text(Elide(item.name, 44), D2D1::RectF(x + 20.0f, y + 14.0f, x + width - 300.0f, y + 36.0f),
+                 card_title_format_.Get(), kText);
+            Mono(Elide(item.executable, 74), D2D1::RectF(x + 20.0f, y + 38.0f, x + width - 300.0f, y + 54.0f),
+                 kDim);
+            std::string badges = "API " + item.api + "   strategy " + item.strategy;
+            badges += item.multi_gpu ? "   multi-GPU: metadata only" : "   single GPU: metadata only";
+            Text(badges, D2D1::RectF(x + 20.0f, y + 58.0f, x + width - 300.0f, y + 76.0f), small_format_.Get(),
+                 kMuted);
+            Button(D2D1::RectF(x + width - 286.0f, y + 26.0f, x + width - 196.0f, y + 60.0f), "Launch", true, true,
+                   UiAction{UiAction::Kind::LaunchProfile, index, item.id});
+            Button(D2D1::RectF(x + width - 184.0f, y + 26.0f, x + width - 92.0f, y + 60.0f), "Remove", false, true,
+                   UiAction{UiAction::Kind::RemoveProfile, index, item.id});
+            Button(D2D1::RectF(x + width - 80.0f, y + 26.0f, x + width - 20.0f, y + 60.0f), "Data", false, true,
+                   UiAction{UiAction::Kind::OpenDataFolder, 0, {}});
+            y += 100.0f;
+            ++index;
+        }
+    }
+
+    Panel(D2D1::RectF(x, y, x + width, y + 96.0f));
+    Text("Launch behavior in this build", D2D1::RectF(x + 20.0f, y + 14.0f, x + width - 20.0f, y + 34.0f),
+         small_format_.Get(), kAmber);
+    Text("Games launch unmodified. The D3D/OpenGL interception layer, shader pipeline and Vultra Bridge "
+         "external-memory path are not implemented yet, so per-profile multi-GPU settings are recorded metadata "
+         "only. Launching is never blocked and no anti-cheat bypass is attempted.",
+         D2D1::RectF(x + 20.0f, y + 36.0f, x + width - 20.0f, y + 84.0f), small_format_.Get(), kMuted,
+         DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
+    y += 112.0f;
+    AdvanceContent(y);
+}
+
+void Ui::DrawToggleRow(const std::string& title, const std::string& description, bool enabled,
+                       const UiAction& action, float x, float y, float width) {
+    const D2D1_RECT_F rect = D2D1::RectF(x, y, x + width, y + 68.0f);
+    Panel(rect, Hovered(rect));
+    Text(title, D2D1::RectF(x + 20.0f, y + 12.0f, x + width - 100.0f, y + 32.0f), card_title_format_.Get(), kText);
+    Text(description, D2D1::RectF(x + 20.0f, y + 34.0f, x + width - 100.0f, y + 58.0f), small_format_.Get(),
+         kMuted);
+    const D2D1_RECT_F track = D2D1::RectF(x + width - 76.0f, y + 20.0f, x + width - 20.0f, y + 44.0f);
+    FillRounded(track, 12.0f, enabled ? Color(0x3DDC97, 0.30f) : Color(0x2A3142));
+    if (enabled) {
+        FillRounded(track, 12.0f, kGreenSoft);
+        StrokeRounded(track, 12.0f, Color(0x3DDC97, 0.6f));
+    }
+    const float knob_x = enabled ? track.right - 20.0f : track.left + 4.0f;
+    FillRounded(D2D1::RectF(knob_x, track.top + 4.0f, knob_x + 16.0f, track.bottom - 4.0f), 8.0f,
+                enabled ? kGreen : kDim);
+    AddHit(rect, action);
+    AddHit(track, action);
+}
+
+void Ui::DrawSettingsPage(const ViewModel& vm, float x, float y, float width) {
+    Text("Rendering preferences", D2D1::RectF(x, y, x + width, y + 26.0f), heading_format_.Get(), kText);
+    y += 34.0f;
+
+    DrawToggleRow("Enable multi-GPU by default",
+                  "New profiles request the distributed path. Experimental: games are still launched unmodified.",
+                  vm.multi_gpu_enabled, UiAction{UiAction::Kind::ToggleMultiGpu, 0, {}}, x, y, width);
+    y += 78.0f;
+    DrawToggleRow("Request Vulkan validation",
+                  "Enables VK_LAYER_KHRONOS_validation for benchmark child processes when the layer is installed.",
+                  vm.validation, UiAction{UiAction::Kind::ToggleValidation, 0, {}}, x, y, width);
+    y += 78.0f;
+    DrawToggleRow("V-Sync preference",
+                  "Stored for future presentation work. Benchmarks render offscreen and are not v-synced.",
+                  vm.vsync, UiAction{UiAction::Kind::ToggleVsync, 0, {}}, x, y, width);
+    y += 86.0f;
+
+    Text("Rendering mode", D2D1::RectF(x, y, x + width, y + 24.0f), heading_format_.Get(), kText);
+    y += 32.0f;
+    const char* modes[] = {"auto", "native", "single"};
+    for (int i = 0; i < 3; ++i) {
+        const bool active = vm.rendering_mode == modes[i];
+        const D2D1_RECT_F button = D2D1::RectF(x + static_cast<float>(i) * 120.0f, y,
+                                               x + 104.0f + static_cast<float>(i) * 120.0f, y + 34.0f);
+        if (active) {
+            FillRounded(button, 8.0f, kAccentSoft);
+            StrokeRounded(button, 8.0f, kAccent);
+        } else {
+            FillRounded(button, 8.0f, Color(0x1E2431));
+            StrokeRounded(button, 8.0f, kBorder);
+        }
+        Text(modes[i], button, button_format_.Get(), active ? kAccent : kMuted, DWRITE_TEXT_ALIGNMENT_CENTER);
+        AddHit(button, UiAction{UiAction::Kind::SelectMode, i, {}});
+    }
+    y += 52.0f;
+
+    Button(D2D1::RectF(x, y, x + 168.0f, y + 36.0f), "Save preferences", true, true,
+           UiAction{UiAction::Kind::SaveSettings, 0, {}});
+    Button(D2D1::RectF(x + 180.0f, y, x + 332.0f, y + 36.0f), "Open data folder", false, true,
+           UiAction{UiAction::Kind::OpenDataFolder, 0, {}});
+    y += 56.0f;
+
+    Panel(D2D1::RectF(x, y, x + width, y + 96.0f));
+    Text("Storage", D2D1::RectF(x + 20.0f, y + 14.0f, x + width - 20.0f, y + 34.0f), small_format_.Get(), kText);
+    Mono(Elide("Data  " + vm.data_directory, 110), D2D1::RectF(x + 20.0f, y + 40.0f, x + width - 20.0f, y + 56.0f),
+         kMuted);
+    Mono(Elide("Config  " + vm.config_path, 110),
+         D2D1::RectF(x + 20.0f, y + 58.0f, x + width - 20.0f, y + 74.0f), kDim);
+    y += 112.0f;
+    AdvanceContent(y);
+}
+
+void Ui::DrawAboutPage(const ViewModel& vm, float x, float y, float width) {
+    Panel(D2D1::RectF(x, y, x + width, y + 112.0f), true);
+    Text("VULTRA", D2D1::RectF(x + 24.0f, y + 18.0f, x + 220.0f, y + 42.0f), small_format_.Get(), kAccent);
+    Text("Multi-GPU graphics runtime for Windows", D2D1::RectF(x + 24.0f, y + 42.0f, x + width - 24.0f, y + 70.0f),
+         title_format_.Get(), kText);
+    Mono("Version " + vm.version + "   " + vm.build_info, D2D1::RectF(x + 24.0f, y + 78.0f, x + width - 24.0f,
+                                                                       y + 98.0f),
+         kMuted);
+    y += 128.0f;
+
+    Text("Verified in this build", D2D1::RectF(x, y, x + width, y + 24.0f), heading_format_.Get(), kGreen);
+    y += 32.0f;
+    const char* verified[] = {
+        "Dynamic Vulkan loader discovery and per-GPU logical devices",
+        "Deterministic integer compute benchmark with byte-exact checksums",
+        "Split-frame render benchmark validated against a single-GPU reference",
+        "Measured-throughput weighted row scheduling with largest-remainder assignment",
+        "JSON reports, structured logs and a child-process isolation boundary",
+    };
+    for (const char* line : verified) {
+        Text("-  " + std::string(line), D2D1::RectF(x + 8.0f, y, x + width - 8.0f, y + 22.0f), body_format_.Get(),
+             kMuted);
+        y += 24.0f;
+    }
+    y += 10.0f;
+
+    Text("Not implemented yet", D2D1::RectF(x, y, x + width, y + 24.0f), heading_format_.Get(), kAmber);
+    y += 32.0f;
+    const char* pending[] = {
+        "D3D11/D3D12/OpenGL interception and Vulkan translation",
+        "Vultra Bridge external-memory sharing (current validation path stages through host memory)",
+        "Shader translation, SPIR-V optimization pipeline and persistent caches",
+        "Frame pacing, overlays and production game runtime injection",
+    };
+    for (const char* line : pending) {
+        Text("-  " + std::string(line), D2D1::RectF(x + 8.0f, y, x + width - 8.0f, y + 22.0f), body_format_.Get(),
+             kMuted);
+        y += 24.0f;
+    }
+    y += 10.0f;
+
+    Panel(D2D1::RectF(x, y, x + width, y + 96.0f));
+    Text("Compatibility and safety policy", D2D1::RectF(x + 20.0f, y + 14.0f, x + width - 20.0f, y + 34.0f),
+         small_format_.Get(), kText);
+    Text("No DRM or anti-cheat bypass, no unsigned kernel drivers and no silent system modification. Protected "
+         "games launch unmodified in normal mode. Runtime changes are opt-in and reversible; the driver package "
+         "loader is used only for this process when the system has no registered Vulkan ICD.",
+         D2D1::RectF(x + 20.0f, y + 38.0f, x + width - 20.0f, y + 86.0f), small_format_.Get(), kMuted,
+         DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
+    y += 112.0f;
+
+    Text("Reports: " + vm.data_directory + "\\benchmarks", D2D1::RectF(x, y, x + width, y + 20.0f),
+         small_format_.Get(), kDim);
+    y += 26.0f;
+    AdvanceContent(y);
+}
+
+} // namespace vultra::launcher

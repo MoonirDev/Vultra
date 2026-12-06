@@ -1,0 +1,8 @@
+add_executable(vultra_tests vultra_tests.cpp)
+target_link_libraries(vultra_tests PRIVATE vultra_core)
+target_compile_options(vultra_tests PRIVATE /W4 /permissive- /utf-8 /EHsc)
+if(VULTRA_WARNINGS_AS_ERRORS)
+  target_compile_options(vultra_tests PRIVATE /WX)
+endif()
+
+add_test(NAME vultra_tests COMMAND vultra_tests)

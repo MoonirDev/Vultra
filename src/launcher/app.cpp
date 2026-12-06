@@ -1,0 +1,656 @@
+#include "launcher/app.hpp"
+
+#include "launcher/library.hpp"
+
+#include "vultra/core/json.hpp"
+#include "vultra/core/logging.hpp"
+#include "vultra/core/paths.hpp"
+#include "vultra/core/platform.hpp"
+#include "vultra/core/version.hpp"
+
+#include <dwmapi.h>
+#include <shellapi.h>
+#include <shobjidl.h>
+#include <windowsx.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <iterator>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace vultra::launcher {
+namespace {
+
+constexpr UINT_PTR kPollTimer = 1;
+constexpr UINT kPollIntervalMs = 250;
+
+UINT WindowDpi(HWND window) {
+    using GetDpiForWindowFn = UINT(WINAPI*)(HWND);
+    static const auto fn = reinterpret_cast<GetDpiForWindowFn>(
+        GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow"));
+    if (fn) {
+        const UINT dpi = fn(window);
+        if (dpi >= 72) return dpi;
+    }
+    HDC dc = GetDC(nullptr);
+    const UINT dpi = dc ? static_cast<UINT>(GetDeviceCaps(dc, LOGPIXELSX)) : 96;
+    if (dc) ReleaseDC(nullptr, dc);
+    return dpi < 72 ? 96 : dpi;
+}
+
+std::string LocalTimeString() {
+    const auto now = std::chrono::system_clock::now();
+    const auto time = std::chrono::system_clock::to_time_t(now);
+    std::tm tm{};
+    localtime_s(&tm, &time);
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "%02d:%02d:%02d", tm.tm_hour, tm.tm_min, tm.tm_sec);
+    return buffer;
+}
+
+std::string LastLines(const std::string& text, size_t maximum_lines) {
+    std::vector<std::string> lines;
+    std::istringstream stream(text);
+    std::string line;
+    while (std::getline(stream, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.empty()) continue;
+        lines.push_back(line);
+    }
+    if (lines.empty()) return {};
+    const size_t start = lines.size() > maximum_lines ? lines.size() - maximum_lines : 0;
+    std::string result;
+    for (size_t i = start; i < lines.size(); ++i) {
+        if (!result.empty()) result += " | ";
+        result += lines[i];
+    }
+    return result;
+}
+
+std::string FormatDouble(const char* format, double value) {
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), format, value);
+    return buffer;
+}
+
+} // namespace
+
+App& App::Instance() {
+    static App app;
+    return app;
+}
+
+int App::Run(HINSTANCE instance, int show_command) {
+    instance_ = instance;
+    paths::EnsureLayout();
+    const auto log_path = paths::LogsDir() / ("launcher-" + paths::TimestampForFilename() + ".log");
+    log::Initialize(log_path, log::Level::Info);
+    log::Write(log::Level::Info, "launcher", BuildInfoSummary());
+
+    std::string config_error;
+    if (!store_.Load(&config_error)) {
+        log::Write(log::Level::Warn, "launcher", "configuration load failed: " + config_error);
+    }
+    store_.LoadProfiles(nullptr);
+    ApplyConfig();
+    LoadLatestReport();
+    RefreshLibrary();
+
+    vm_.status_message = "Ready. Reports are written under " + paths::BenchmarkDir().string();
+    vm_.gpu_note = "Scanning Vulkan devices...";
+
+    bench_executable_ = paths::BenchmarkExecutable();
+    if (!platform::FileExists(bench_executable_)) {
+        vm_.gpu_note = "vultra_bench.exe was not found next to Vultra.exe. Build the full project to enable "
+                       "device detection and benchmarks.";
+        vm_.SetStatus("Missing vultra_bench.exe; device detection is unavailable.", true);
+        vm_.AddActivity(LocalTimeString() + "  launcher error: " + vm_.gpu_note);
+    }
+
+    const wchar_t* class_name = L"VultraLauncherWindow";
+    WNDCLASSEXW window_class{};
+    window_class.cbSize = sizeof(window_class);
+    window_class.style = CS_HREDRAW | CS_VREDRAW;
+    window_class.lpfnWndProc = &App::WindowProc;
+    window_class.hInstance = instance;
+    window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    window_class.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    window_class.hbrBackground = nullptr;
+    window_class.lpszClassName = class_name;
+    if (!RegisterClassExW(&window_class)) {
+        log::Write(log::Level::Error, "launcher", "RegisterClassExW failed");
+        return 1;
+    }
+
+    RECT rect{0, 0, 1280, 860};
+    AdjustWindowRectEx(&rect, WS_OVERLAPPEDWINDOW, FALSE, 0);
+    const int width = rect.right - rect.left;
+    const int height = rect.bottom - rect.top;
+    const int screen_width = GetSystemMetrics(SM_CXSCREEN);
+    const int screen_height = GetSystemMetrics(SM_CYSCREEN);
+    const int x = std::max(0, (screen_width - width) / 2);
+    const int y = std::max(0, (screen_height - height) / 2);
+
+    window_ = CreateWindowExW(0, class_name, L"Vultra", WS_OVERLAPPEDWINDOW, x, y, width, height, nullptr, nullptr,
+                              instance, this);
+    if (!window_) {
+        log::Write(log::Level::Error, "launcher", "CreateWindowExW failed");
+        return 1;
+    }
+
+    BOOL dark = TRUE;
+    (void)DwmSetWindowAttribute(window_, 20, &dark, sizeof(dark)); // DWMWA_USE_IMMERSIVE_DARK_MODE
+    ShowWindow(window_, show_command);
+    UpdateWindow(window_);
+    SetTimer(window_, kPollTimer, kPollIntervalMs, nullptr);
+    UpdateDpi();
+    if (platform::FileExists(bench_executable_)) RefreshGpus();
+
+    MSG message{};
+    while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+    }
+
+    KillTimer(window_, kPollTimer);
+    if (initialized_) ui_.Shutdown();
+    client_.Poll(nullptr);
+    log::Write(log::Level::Info, "launcher", "launcher exiting");
+    log::Shutdown();
+    return static_cast<int>(message.wParam);
+}
+
+LRESULT CALLBACK App::WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+    App* app = reinterpret_cast<App*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+    if (message == WM_NCCREATE) {
+        const auto* create = reinterpret_cast<CREATESTRUCTW*>(lparam);
+        app = static_cast<App*>(create->lpCreateParams);
+        SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(app));
+        if (app) app->window_ = window;
+    }
+    if (app) return app->HandleMessage(window, message, wparam, lparam);
+    return DefWindowProcW(window, message, wparam, lparam);
+}
+
+LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+    switch (message) {
+    case WM_CREATE:
+        return OnCreate(window) ? 0 : -1;
+    case WM_PAINT:
+        OnPaint();
+        return 0;
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_SIZE:
+        InvalidateRect(window, nullptr, FALSE);
+        return 0;
+    case WM_GETMINMAXINFO: {
+        auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+        const UINT dpi = WindowDpi(window);
+        info->ptMinTrackSize.x = MulDiv(1024, static_cast<int>(dpi), 96);
+        info->ptMinTrackSize.y = MulDiv(700, static_cast<int>(dpi), 96);
+        return 0;
+    }
+    case WM_DPICHANGED: {
+        dpi_ = HIWORD(wparam);
+        ui_.SetDpi(static_cast<float>(dpi_));
+        const auto* suggested = reinterpret_cast<RECT*>(lparam);
+        SetWindowPos(window, nullptr, suggested->left, suggested->top, suggested->right - suggested->left,
+                     suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        InvalidateRect(window, nullptr, FALSE);
+        return 0;
+    }
+    case WM_MOUSEMOVE:
+        mouse_.x = GET_X_LPARAM(lparam);
+        mouse_.y = GET_Y_LPARAM(lparam);
+        if (!tracking_mouse_) {
+            TRACKMOUSEEVENT track{};
+            track.cbSize = sizeof(track);
+            track.dwFlags = TME_LEAVE;
+            track.hwndTrack = window;
+            TrackMouseEvent(&track);
+            tracking_mouse_ = true;
+        }
+        InvalidateRect(window, nullptr, FALSE);
+        return 0;
+    case WM_MOUSELEAVE:
+        tracking_mouse_ = false;
+        mouse_ = POINT{-1, -1};
+        InvalidateRect(window, nullptr, FALSE);
+        return 0;
+    case WM_LBUTTONDOWN:
+        click_point_.x = GET_X_LPARAM(lparam);
+        click_point_.y = GET_Y_LPARAM(lparam);
+        click_pending_ = true;
+        SetFocus(window);
+        InvalidateRect(window, nullptr, FALSE);
+        return 0;
+    case WM_MOUSEWHEEL: {
+        const int delta = GET_WHEEL_DELTA_WPARAM(wparam);
+        ui_.Scroll(static_cast<float>(delta));
+        InvalidateRect(window, nullptr, FALSE);
+        return 0;
+    }
+    case WM_TIMER:
+        if (wparam == kPollTimer) OnTimer();
+        return 0;
+    case WM_CLOSE:
+        DestroyWindow(window);
+        return 0;
+    case WM_DESTROY:
+        PostQuitMessage(0);
+        return 0;
+    default:
+        return DefWindowProcW(window, message, wparam, lparam);
+    }
+}
+
+bool App::OnCreate(HWND window) {
+    std::string error;
+    if (!ui_.Initialize(window, &error)) {
+        log::Write(log::Level::Error, "launcher", error);
+        MessageBoxW(window, platform::WideFromUtf8("The launcher UI could not start: " + error).c_str(), L"Vultra",
+                    MB_ICONERROR | MB_OK);
+        return false;
+    }
+    initialized_ = true;
+    dpi_ = WindowDpi(window);
+    ui_.SetDpi(static_cast<float>(dpi_));
+    return true;
+}
+
+void App::OnPaint() {
+    PAINTSTRUCT paint{};
+    HDC dc = BeginPaint(window_, &paint);
+    RECT client{};
+    GetClientRect(window_, &client);
+    const bool clicked = click_pending_;
+    click_pending_ = false;
+    const int mouse_x = clicked ? click_point_.x : mouse_.x;
+    const int mouse_y = clicked ? click_point_.y : mouse_.y;
+    const UiAction action =
+        ui_.Render(vm_, mouse_x, mouse_y, clicked, client.right, client.bottom);
+    EndPaint(window_, &paint);
+    (void)dc;
+    if (action.kind != UiAction::Kind::None) OnAction(action);
+}
+
+void App::OnTimer() {
+    PollClient();
+}
+
+void App::OnAction(const UiAction& action) {
+    switch (action.kind) {
+    case UiAction::Kind::None:
+        break;
+    case UiAction::Kind::Navigate:
+        vm_.page = static_cast<Page>(std::clamp(action.value, 0, 4));
+        Invalidate();
+        break;
+    case UiAction::Kind::RefreshGpus:
+        RefreshGpus();
+        break;
+    case UiAction::Kind::RunQuickBenchmark:
+        StartBenchmark(true);
+        break;
+    case UiAction::Kind::RunFullBenchmark:
+        StartBenchmark(false);
+        break;
+    case UiAction::Kind::OpenReports:
+        OpenFolder(paths::BenchmarkDir());
+        break;
+    case UiAction::Kind::AddGame:
+        AddGame();
+        break;
+    case UiAction::Kind::RemoveProfile:
+        RemoveProfile(action.text);
+        break;
+    case UiAction::Kind::LaunchProfile:
+        LaunchGame(action.text);
+        break;
+    case UiAction::Kind::SaveSettings:
+        SaveSettings();
+        break;
+    case UiAction::Kind::ToggleMultiGpu:
+        vm_.multi_gpu_enabled = !vm_.multi_gpu_enabled;
+        vm_.SetStatus(vm_.multi_gpu_enabled ? "Multi-GPU will be requested by default (experimental)."
+                                            : "Multi-GPU disabled by default.");
+        Invalidate();
+        break;
+    case UiAction::Kind::ToggleValidation:
+        vm_.validation = !vm_.validation;
+        vm_.SetStatus(vm_.validation ? "Vulkan validation will be requested for benchmark children."
+                                     : "Vulkan validation disabled.");
+        Invalidate();
+        break;
+    case UiAction::Kind::ToggleVsync:
+        vm_.vsync = !vm_.vsync;
+        vm_.SetStatus("V-Sync preference updated. Benchmarks are offscreen and unaffected.");
+        Invalidate();
+        break;
+    case UiAction::Kind::SelectMode: {
+        const char* modes[] = {"auto", "native", "single"};
+        const int index = std::clamp(action.value, 0, 2);
+        vm_.rendering_mode = modes[index];
+        vm_.SetStatus("Rendering mode preference set to '" + vm_.rendering_mode +
+                      "'. Modes beyond native/single are not implemented yet.");
+        Invalidate();
+        break;
+    }
+    case UiAction::Kind::OpenDataFolder:
+        OpenFolder(paths::DataDir());
+        break;
+    }
+}
+
+void App::RefreshGpus() {
+    if (client_.busy()) {
+        vm_.SetStatus("A benchmark process is already running.");
+        return;
+    }
+    if (!platform::FileExists(bench_executable_)) {
+        vm_.SetStatus("vultra_bench.exe was not found next to the launcher.", true);
+        Invalidate();
+        return;
+    }
+    std::vector<std::wstring> args;
+    if (vm_.validation) args.push_back(L"--validation");
+    std::string error;
+    if (!client_.StartListGpus(bench_executable_, args, &error)) {
+        vm_.SetStatus(error, true);
+        vm_.AddActivity(LocalTimeString() + "  GPU scan failed: " + error);
+        Invalidate();
+        return;
+    }
+    vm_.busy = true;
+    vm_.busy_label = client_.label();
+    vm_.gpu_note = "Scanning Vulkan devices...";
+    vm_.SetStatus("Scanning Vulkan devices in a child process.");
+    vm_.AddActivity(LocalTimeString() + "  started Vulkan device scan");
+    Invalidate();
+}
+
+void App::StartBenchmark(bool quick) {
+    if (client_.busy()) {
+        vm_.SetStatus("A benchmark or device scan is already running.");
+        return;
+    }
+    if (!platform::FileExists(bench_executable_)) {
+        vm_.SetStatus("vultra_bench.exe was not found next to the launcher.", true);
+        return;
+    }
+    std::vector<std::wstring> args;
+    if (quick) {
+        args.push_back(L"--quick");
+    } else {
+        const auto& benchmark = store_.config().benchmark;
+        args.push_back(L"--width");
+        args.push_back(std::to_wstring(benchmark.width));
+        args.push_back(L"--height");
+        args.push_back(std::to_wstring(benchmark.height));
+        args.push_back(L"--iterations");
+        args.push_back(std::to_wstring(benchmark.iterations));
+        args.push_back(L"--compute-passes");
+        args.push_back(std::to_wstring(benchmark.compute_passes));
+        args.push_back(L"--render-passes");
+        args.push_back(std::to_wstring(benchmark.render_passes));
+        args.push_back(L"--layers");
+        args.push_back(std::to_wstring(benchmark.render_layers));
+    }
+    if (vm_.validation) args.push_back(L"--validation");
+    if (!vm_.multi_gpu_enabled) args.push_back(L"--single-only");
+
+    std::string error;
+    if (!client_.StartBenchmark(bench_executable_, args, &error)) {
+        vm_.SetStatus(error, true);
+        vm_.AddActivity(LocalTimeString() + "  benchmark failed to start: " + error);
+        return;
+    }
+    vm_.busy = true;
+    vm_.busy_label = client_.label();
+    vm_.SetStatus(std::string("Benchmark started") + (quick ? " (quick preset)." : " (full suite)."));
+    vm_.AddActivity(LocalTimeString() + "  started benchmark child process");
+    Invalidate();
+}
+
+void App::PollClient() {
+    JobOutcome outcome;
+    if (!client_.Poll(&outcome)) return;
+
+    vm_.busy = false;
+    vm_.busy_label.clear();
+    AppendProcessOutput(outcome.process);
+
+    if (!outcome.json_text) {
+        vm_.SetStatus("The benchmark process did not produce a report. " + outcome.json_error, true);
+        vm_.AddActivity(LocalTimeString() + "  missing report: " + outcome.json_error);
+        Invalidate();
+        return;
+    }
+    if (outcome.kind == JobKind::ListGpus) {
+        std::vector<GpuView> gpus;
+        std::string parse_error;
+        if (ParseGpuList(*outcome.json_text, &gpus, &parse_error)) {
+            vm_.gpus = std::move(gpus);
+            size_t usable = 0;
+            for (const auto& gpu : vm_.gpus) {
+                if (gpu.usable) ++usable;
+            }
+            vm_.gpu_note = std::to_string(vm_.gpus.size()) + " Vulkan device(s), " +
+                           std::to_string(usable) + " usable for benchmarking.";
+            vm_.SetStatus("Detected " + vm_.gpu_note);
+            vm_.AddActivity(LocalTimeString() + "  scan: " + vm_.gpu_note);
+        } else {
+            vm_.SetStatus("Unable to read the GPU scan: " + parse_error, true);
+            vm_.AddActivity(LocalTimeString() + "  scan parse error: " + parse_error);
+        }
+    } else {
+        BenchmarkSummaryView summary;
+        std::string parse_error;
+        if (ParseBenchmarkReport(*outcome.json_text, &summary, &parse_error)) {
+            summary.json_path = outcome.json_path.string();
+            if (!summary.gpus.empty()) vm_.gpus = summary.gpus;
+            vm_.last_benchmark = std::move(summary);
+            bool any_failure = false;
+            bool any_distributed_skipped = false;
+            bool any_transfer_bound = false;
+            for (const auto& result : vm_.last_benchmark.results) {
+                std::string line = LocalTimeString() + "  " + result.kind + ": " + result.status;
+                if (result.distributed) {
+                    line += " (speedup " + FormatDouble("%.2fx", result.speedup) + ")";
+                    if (result.success && result.speedup < 1.0) any_transfer_bound = true;
+                }
+                vm_.AddActivity(line);
+                if (result.status == "distributed-skipped") any_distributed_skipped = true;
+                else if (!result.success) any_failure = true;
+            }
+            if (any_distributed_skipped && !any_failure) {
+                vm_.SetStatus("Single-GPU reference completed, but distributed validation was requested and did "
+                              "not run. This run is not a multi-GPU validation success.",
+                              true);
+            } else if (any_failure) {
+                vm_.SetStatus("Benchmark finished with validation failures. Review the report before using the "
+                              "distributed path.",
+                              true);
+            } else if (any_transfer_bound) {
+                vm_.SetStatus("Benchmark validated, but end-to-end multi-GPU time was slower than single-GPU. "
+                              "Check the transfer time in " + summary.json_path);
+            } else {
+                vm_.SetStatus("Benchmark finished and validated. Report saved to " + summary.json_path);
+            }
+        } else {
+            vm_.SetStatus("Benchmark finished but the report is unreadable: " + parse_error, true);
+            vm_.AddActivity(LocalTimeString() + "  report parse error: " + parse_error);
+        }
+    }
+    if (outcome.process.exit_code != 0 && outcome.process.exit_code != 3) {
+        vm_.AddActivity(LocalTimeString() + "  child exit code " + std::to_string(outcome.process.exit_code));
+    }
+    Invalidate();
+}
+
+void App::AppendProcessOutput(const platform::ProcessResult& process) {
+    const std::string combined = process.stdout_text + "\n" + process.stderr_text;
+    const std::string tail = LastLines(combined, 3);
+    if (!tail.empty()) vm_.AddActivity(LocalTimeString() + "  " + tail);
+}
+
+void App::LoadLatestReport() {
+    std::error_code ec;
+    const auto directory = paths::BenchmarkDir();
+    std::filesystem::path newest;
+    std::filesystem::file_time_type newest_time{};
+    for (const auto& entry : std::filesystem::directory_iterator(directory, ec)) {
+        if (ec) break;
+        if (!entry.is_regular_file()) continue;
+        const auto name = entry.path().filename().string();
+        if (name.rfind("benchmark-", 0) != 0 || entry.path().extension() != ".json") continue;
+        const auto time = entry.last_write_time(ec);
+        if (ec) continue;
+        if (newest.empty() || time > newest_time) {
+            newest = entry.path();
+            newest_time = time;
+        }
+    }
+    if (newest.empty()) return;
+    const auto text = platform::ReadTextFile(newest);
+    if (!text) return;
+    BenchmarkSummaryView summary;
+    std::string error;
+    if (!ParseBenchmarkReport(*text, &summary, &error)) {
+        log::Write(log::Level::Warn, "launcher", "latest report is unreadable: " + error);
+        return;
+    }
+    summary.json_path = newest.string();
+    vm_.last_benchmark = std::move(summary);
+    if (vm_.gpus.empty()) vm_.gpus = vm_.last_benchmark.gpus;
+    vm_.AddActivity(LocalTimeString() + "  loaded report " + newest.filename().string());
+}
+
+void App::RefreshLibrary() {
+    vm_.library = BuildLibraryView(store_);
+}
+
+void App::AddGame() {
+    Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
+    HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
+    if (FAILED(hr)) {
+        vm_.SetStatus("The file picker could not be created.", true);
+        return;
+    }
+    const COMDLG_FILTERSPEC filters[] = {{L"Game executables", L"*.exe"}, {L"All files", L"*.*"}};
+    dialog->SetFileTypes(static_cast<UINT>(std::size(filters)), filters);
+    dialog->SetTitle(L"Add a game executable to Vultra");
+    if (dialog->Show(window_) != S_OK) return;
+    Microsoft::WRL::ComPtr<IShellItem> item;
+    if (FAILED(dialog->GetResult(&item))) return;
+    PWSTR raw_path = nullptr;
+    if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &raw_path)) || !raw_path) return;
+    const std::filesystem::path executable(raw_path);
+    CoTaskMemFree(raw_path);
+
+    std::string name;
+    std::string error;
+    if (!AddProfileFromExecutable(store_, executable, &name, &error)) {
+        vm_.SetStatus(error, true);
+        vm_.AddActivity(LocalTimeString() + "  could not add game: " + error);
+        return;
+    }
+    RefreshLibrary();
+    vm_.SetStatus("Added '" + name + "' to the library. It will launch unmodified.");
+    vm_.AddActivity(LocalTimeString() + "  profile added: " + name);
+    Invalidate();
+}
+
+void App::RemoveProfile(const std::string& id) {
+    std::string error;
+    if (!store_.DeleteProfile(id, &error)) {
+        vm_.SetStatus(error, true);
+        return;
+    }
+    RefreshLibrary();
+    vm_.SetStatus("Profile removed. No game files were touched.");
+    vm_.AddActivity(LocalTimeString() + "  profile removed: " + id);
+    Invalidate();
+}
+
+void App::LaunchGame(const std::string& id) {
+    const config::GameProfile* profile = store_.FindProfile(id);
+    if (!profile) {
+        vm_.SetStatus("That profile no longer exists.", true);
+        return;
+    }
+    uint32_t pid = 0;
+    std::string error;
+    if (!LaunchProfile(*profile, &pid, &error)) {
+        vm_.SetStatus(error, true);
+        vm_.AddActivity(LocalTimeString() + "  launch failed: " + error);
+        return;
+    }
+    vm_.SetStatus("Launched " + profile->name + " (PID " + std::to_string(pid) +
+                  ") unmodified. Runtime injection is not implemented in this build.");
+    vm_.AddActivity(LocalTimeString() + "  launched " + profile->name + " (pid " + std::to_string(pid) + ")");
+    Invalidate();
+}
+
+void App::SaveSettings() {
+    auto& rendering = store_.config().rendering;
+    rendering.multi_gpu = vm_.multi_gpu_enabled;
+    rendering.vsync = vm_.vsync;
+    rendering.mode = vm_.rendering_mode;
+    store_.config().benchmark.validation = vm_.validation;
+    std::string error;
+    if (!store_.Save(&error)) {
+        vm_.SetStatus("Could not save settings: " + error, true);
+        return;
+    }
+    vm_.SetStatus("Settings saved to " + store_.path().string());
+    vm_.AddActivity(LocalTimeString() + "  settings saved");
+    Invalidate();
+}
+
+void App::OpenFolder(const std::filesystem::path& path) {
+    std::error_code ec;
+    std::filesystem::create_directories(path, ec);
+    const HINSTANCE result = ShellExecuteW(window_, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    if (reinterpret_cast<INT_PTR>(result) <= 32) {
+        vm_.SetStatus("Windows could not open " + path.string(), true);
+        return;
+    }
+    vm_.SetStatus("Opened " + path.string());
+    Invalidate();
+}
+
+void App::ApplyConfig() {
+    const auto& config = store_.config();
+    vm_.multi_gpu_enabled = config.rendering.multi_gpu;
+    vm_.validation = config.benchmark.validation;
+    vm_.vsync = config.rendering.vsync;
+    vm_.rendering_mode = config.rendering.mode;
+    vm_.data_directory = paths::DataDir().string();
+    vm_.config_path = store_.path().string();
+    vm_.benchmark_note = "Full suite uses config.json: " + std::to_string(config.benchmark.width) + "x" +
+                         std::to_string(config.benchmark.height) + ", " +
+                         std::to_string(config.benchmark.iterations) + " iterations, " +
+                         std::to_string(config.benchmark.compute_passes) + " compute / " +
+                         std::to_string(config.benchmark.render_passes) + " render passes, " +
+                         std::to_string(config.benchmark.render_layers) + " layers.";
+    vm_.version = std::string(VersionString());
+    vm_.build_info = BuildInfoSummary();
+}
+
+void App::UpdateDpi() {
+    if (!window_) return;
+    dpi_ = WindowDpi(window_);
+    ui_.SetDpi(static_cast<float>(dpi_));
+}
+
+void App::Invalidate() {
+    if (window_) InvalidateRect(window_, nullptr, FALSE);
+}
+
+} // namespace vultra::launcher

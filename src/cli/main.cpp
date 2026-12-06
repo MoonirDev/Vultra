@@ -1,0 +1,352 @@
+#include "vultra/benchmark/harness.hpp"
+#include "vultra/core/config.hpp"
+#include "vultra/core/logging.hpp"
+#include "vultra/core/paths.hpp"
+#include "vultra/core/platform.hpp"
+#include "vultra/core/version.hpp"
+#include "vultra/vulkan/instance.hpp"
+#include "vultra/vulkan/loader.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <iostream>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace {
+
+using vultra::bench::BenchmarkOptions;
+using vultra::bench::BenchmarkResult;
+using vultra::bench::SuiteResult;
+
+void PrintUsage() {
+    std::cout <<
+        "Vultra benchmark harness\n"
+        "\n"
+        "Usage:\n"
+        "  vultra_bench --list-gpus [--validation]\n"
+        "  vultra_bench --benchmark all|compute|render [options]\n"
+        "\n"
+        "Options:\n"
+        "  --width <pixels>       Image width (default 3840)\n"
+        "  --height <pixels>      Image height (default 2160)\n"
+        "  --iterations <n>       Measured iterations (default 5)\n"
+        "  --passes <n>           Shader passes for both workloads (compatibility alias)\n"
+        "  --compute-passes <n>   Compute shader passes (default 128)\n"
+        "  --render-passes <n>    Render shader passes (default 32)\n"
+        "  --layers <n>           Render layers (default 48)\n"
+        "  --seed <n>             Deterministic seed (default 0x1337)\n"
+        "  --gpus <0,1>           Restrict to GPU indices\n"
+        "  --single-only          Disable the multi-GPU run\n"
+        "  --validation           Enable Khronos validation layer when installed\n"
+        "  --json <path>          Write the JSON report to this path\n"
+        "  --quick                Preset: 1920x1080, 3 iterations, 32/16 passes, 16 layers\n"
+        "  --verbose              Debug logging\n"
+        "  --help                 Show this help\n"
+        "\n"
+        "Exit codes: 0 success, 2 initialization error, 3 validation failure or an "
+        "incomplete distributed run.\n";
+}
+
+std::optional<uint32_t> ParseU32(const std::string& text, uint32_t maximum) {
+    try {
+        size_t consumed = 0;
+        const unsigned long value = std::stoul(text, &consumed, 0);
+        if (consumed != text.size() || value > maximum) return std::nullopt;
+        return static_cast<uint32_t>(value);
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+bool ParseGpuList(const std::string& text, std::vector<uint32_t>* result, std::string* error) {
+    if (!result) return false;
+    result->clear();
+    if (text.empty()) {
+        if (error) *error = "GPU list is empty";
+        return false;
+    }
+    size_t start = 0;
+    while (start <= text.size()) {
+        const size_t comma = text.find(',', start);
+        const std::string token = text.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        if (token.empty()) {
+            if (error) *error = "GPU list contains an empty entry";
+            return false;
+        }
+        const auto value = ParseU32(token, 1023);
+        if (!value) {
+            if (error) *error = "invalid GPU index '" + token + "'";
+            return false;
+        }
+        if (std::find(result->begin(), result->end(), *value) != result->end()) {
+            if (error) *error = "GPU index " + std::to_string(*value) + " is listed more than once";
+            return false;
+        }
+        result->push_back(*value);
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    return !result->empty();
+}
+
+void PrintGpuDetails(const vultra::gpu::GpuInfo& gpu) {
+    std::printf("[%u] %s\n", gpu.index, gpu.name.c_str());
+    std::printf("    Vendor    : %s (0x%04x)  Type: %s\n", gpu.vendor_name.c_str(), gpu.vendor_id,
+                gpu.device_type_name.c_str());
+    std::printf("    API / drv : Vulkan %s / %s (%s %s)\n", gpu.ApiVersionString().c_str(),
+                gpu.DriverVersionString().c_str(), gpu.driver_name.c_str(), gpu.driver_info.c_str());
+    std::printf("    Memory    : %s device-local (%llu heaps)\n", gpu.MemorySummary().c_str(),
+                static_cast<unsigned long long>(gpu.heaps.size()));
+    std::printf("    PCI       : %s   UUID: %s\n", gpu.PciSummary().c_str(), gpu.UuidString().c_str());
+    std::printf("    Groups    : %s%s\n", gpu.GroupSummary().c_str(),
+                gpu.supports_device_group ? " (multi-device group)" : " (independent device)");
+    for (const auto& family : gpu.queue_families) {
+        std::string flags;
+        if (family.flags & VK_QUEUE_GRAPHICS_BIT) flags += "graphics ";
+        if (family.flags & VK_QUEUE_COMPUTE_BIT) flags += "compute ";
+        if (family.flags & VK_QUEUE_TRANSFER_BIT) flags += "transfer ";
+        if (family.flags & VK_QUEUE_SPARSE_BINDING_BIT) flags += "sparse ";
+        std::printf("    Queue %u   : %ux %s(timestamp bits %u)\n", family.index, family.queue_count, flags.c_str(),
+                    family.timestamp_valid_bits);
+    }
+    std::printf("    Features  : external-memory-win32=%s external-semaphore-win32=%s memory-budget=%s "
+                "timeline-semaphore=%s sync2=%s dynamic-rendering=%s descriptor-indexing=%s\n",
+                gpu.supports_external_memory_win32 ? "yes" : "no",
+                gpu.supports_external_semaphore_win32 ? "yes" : "no",
+                gpu.supports_memory_budget ? "yes" : "no",
+                gpu.supports_timeline_semaphore ? "yes" : "no",
+                gpu.supports_synchronization2 ? "yes" : "no",
+                gpu.supports_dynamic_rendering ? "yes" : "no",
+                gpu.supports_descriptor_indexing ? "yes" : "no");
+    std::printf("    Benchmark : %s\n\n", gpu.usable_for_benchmark() ? "usable" : "unusable (requires graphics+compute queues and timestamps)");
+}
+
+void PrintResult(const BenchmarkResult& result) {
+    std::printf("[%s] %s\n", result.kind.c_str(), result.message.c_str());
+    std::printf("    status=%s success=%s distributed=%s\n", result.status.c_str(), result.success ? "yes" : "no",
+                result.distributed ? "yes" : "no");
+    if (!result.single.executed) return;
+    std::printf("    single: median %.2f ms (GPU %.2f, transfer %.2f), %.1f fps, checksum %s\n",
+                result.single.median_wall_ms, result.single.median_gpu_ms, result.single.median_transfer_ms,
+                result.single.Fps(), vultra::json::HexU64(result.single.checksum).c_str());
+    if (result.multi.executed) {
+        std::printf("    multi : median %.2f ms (GPU %.2f, transfer %.2f), %.1f fps, checksum %s, compose %.2f ms\n",
+                    result.multi.median_wall_ms, result.multi.median_gpu_ms, result.multi.median_transfer_ms,
+                    result.multi.Fps(), vultra::json::HexU64(result.multi.checksum).c_str(), result.multi.compose_ms);
+        std::printf("    speedup: %.2fx; mismatched pixels: %llu\n", result.speedup,
+                    static_cast<unsigned long long>(result.mismatched_pixels));
+        std::printf("    weights:");
+        for (const double weight : result.weights) std::printf(" %.3f", weight);
+        std::printf("\n");
+        for (const auto& tile : result.tiles) {
+            std::printf("    GPU %u rows [%u, %u) = %u rows\n", tile.gpu_index, tile.row_start,
+                        tile.row_start + tile.row_count, tile.row_count);
+        }
+    } else {
+        std::printf("    multi : skipped\n");
+    }
+    std::printf("\n");
+}
+
+} // namespace
+
+int wmain(int argc, wchar_t** argv) {
+    std::vector<std::string> args;
+    args.reserve(static_cast<size_t>(argc));
+    for (int i = 1; i < argc; ++i) args.push_back(vultra::platform::Utf8FromWide(argv[i]));
+
+    bool list_gpus = false;
+    bool validation = false;
+    bool verbose = false;
+    bool quick = false;
+    std::string benchmark = "all";
+    std::string json_path;
+    BenchmarkOptions options;
+
+    for (size_t i = 0; i < args.size(); ++i) {
+        const std::string& arg = args[i];
+        auto value = [&](const char* name) -> std::optional<std::string> {
+            if (i + 1 >= args.size()) return std::nullopt;
+            (void)name;
+            return args[++i];
+        };
+        if (arg == "--help" || arg == "-h") {
+            PrintUsage();
+            return 0;
+        } else if (arg == "--list-gpus") {
+            list_gpus = true;
+        } else if (arg == "--validation") {
+            validation = true;
+        } else if (arg == "--verbose") {
+            verbose = true;
+        } else if (arg == "--quick") {
+            quick = true;
+        } else if (arg == "--single-only") {
+            options.multi_gpu = false;
+        } else if (arg == "--benchmark") {
+            const auto v = value("benchmark");
+            if (!v) { std::cerr << "--benchmark requires a value\n"; return 2; }
+            benchmark = *v;
+        } else if (arg.rfind("--benchmark=", 0) == 0) {
+            benchmark = arg.substr(12);
+        } else if (arg == "--width") {
+            const auto v = value("width");
+            const auto parsed = v ? ParseU32(*v, 32768) : std::nullopt;
+            if (!parsed) { std::cerr << "invalid --width\n"; return 2; }
+            options.width = *parsed;
+        } else if (arg == "--height") {
+            const auto v = value("height");
+            const auto parsed = v ? ParseU32(*v, 32768) : std::nullopt;
+            if (!parsed) { std::cerr << "invalid --height\n"; return 2; }
+            options.height = *parsed;
+        } else if (arg == "--iterations") {
+            const auto v = value("iterations");
+            const auto parsed = v ? ParseU32(*v, 100) : std::nullopt;
+            if (!parsed) { std::cerr << "invalid --iterations\n"; return 2; }
+            options.iterations = std::max(1u, *parsed);
+        } else if (arg == "--passes") {
+            const auto v = value("passes");
+            const auto parsed = v ? ParseU32(*v, 100000) : std::nullopt;
+            if (!parsed) { std::cerr << "invalid --passes\n"; return 2; }
+            options.compute_passes = *parsed;
+            options.render_passes = *parsed;
+        } else if (arg == "--compute-passes") {
+            const auto v = value("compute-passes");
+            const auto parsed = v ? ParseU32(*v, 100000) : std::nullopt;
+            if (!parsed) { std::cerr << "invalid --compute-passes\n"; return 2; }
+            options.compute_passes = *parsed;
+        } else if (arg == "--render-passes") {
+            const auto v = value("render-passes");
+            const auto parsed = v ? ParseU32(*v, 100000) : std::nullopt;
+            if (!parsed) { std::cerr << "invalid --render-passes\n"; return 2; }
+            options.render_passes = *parsed;
+        } else if (arg == "--layers") {
+            const auto v = value("layers");
+            const auto parsed = v ? ParseU32(*v, 4096) : std::nullopt;
+            if (!parsed) { std::cerr << "invalid --layers\n"; return 2; }
+            options.render_layers = *parsed;
+        } else if (arg == "--seed") {
+            const auto v = value("seed");
+            const auto parsed = v ? ParseU32(*v, 0xFFFFFFFFu) : std::nullopt;
+            if (!parsed) { std::cerr << "invalid --seed\n"; return 2; }
+            options.seed = *parsed;
+        } else if (arg == "--gpus") {
+            const auto v = value("gpus");
+            if (!v) { std::cerr << "--gpus requires a list\n"; return 2; }
+            std::string list_error;
+            if (!ParseGpuList(*v, &options.gpu_indices, &list_error)) {
+                std::cerr << "invalid --gpus: " << list_error << "\n";
+                return 2;
+            }
+        } else if (arg == "--json") {
+            const auto v = value("json");
+            if (!v) { std::cerr << "--json requires a path\n"; return 2; }
+            json_path = *v;
+        } else {
+            std::cerr << "unknown argument: " << arg << "\n";
+            PrintUsage();
+            return 2;
+        }
+    }
+
+    options.benchmark = benchmark;
+    options.validation = validation;
+    if (quick) {
+        options.width = 1920;
+        options.height = 1080;
+        options.iterations = 3;
+        options.compute_passes = 32;
+        options.render_passes = 16;
+        options.render_layers = 16;
+    }
+
+    vultra::paths::EnsureLayout();
+    const auto log_path = vultra::paths::LogsDir() / ("benchmark-" + vultra::paths::TimestampForFilename() + ".log");
+    vultra::log::Initialize(log_path, verbose ? vultra::log::Level::Debug : vultra::log::Level::Info);
+    vultra::log::Write(vultra::log::Level::Info, "bench", vultra::BuildInfoSummary());
+
+    std::cout << vultra::BuildInfoSummary() << "\n";
+    std::cout << "Log: " << log_path.string() << "\n";
+
+    vultra::vk::Loader loader;
+    std::string error;
+    if (!loader.Initialize(&error)) {
+        std::cerr << "Vulkan initialization failed: " << error << "\n";
+        vultra::log::Write(vultra::log::Level::Error, "bench", error);
+        return 2;
+    }
+
+    vultra::vk::Instance::Options instance_options;
+    instance_options.enable_validation = validation;
+    instance_options.enable_debug_messages = validation;
+    auto instance = vultra::vk::Instance::Create(loader, instance_options, &error);
+    if (!instance) {
+        std::cerr << "Vulkan instance creation failed: " << error << "\n";
+        return 2;
+    }
+    if (validation && !instance->validation_enabled()) {
+        std::cout << "Validation: " << instance->validation_note() << "\n";
+    } else if (validation) {
+        std::cout << "Validation: enabled\n";
+    }
+
+    std::string enumerate_error;
+    const auto gpu_list = instance->EnumerateGpus(&enumerate_error);
+    if (gpu_list.empty()) {
+        std::cerr << "No Vulkan GPUs found: " << enumerate_error << "\n";
+        return 2;
+    }
+
+    vultra::bench::BenchmarkHarness harness(loader, *instance);
+
+    if (list_gpus) {
+        std::cout << "\nVulkan devices:\n";
+        for (const auto& gpu : gpu_list) PrintGpuDetails(gpu);
+
+        // Also emit a JSON snapshot for the launcher/automation.
+        std::string list_error;
+        const auto suite = harness.List(&list_error);
+        const auto path = json_path.empty()
+                              ? (vultra::paths::BenchmarkDir() / ("gpus-" + vultra::paths::TimestampForFilename() + ".json"))
+                              : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (vultra::platform::WriteTextFile(path, vultra::json::Serialize(suite.ToJson(), true))) {
+            std::cout << "GPU snapshot: " << path.string() << "\n";
+        }
+        return 0;
+    }
+
+    std::cout << "\nRunning benchmark: " << options.benchmark << " at " << options.width << "x" << options.height
+              << ", " << options.iterations << " iterations, compute " << options.compute_passes
+              << " passes, render " << options.render_passes << " passes x " << options.render_layers
+              << " layers, seed " << options.seed << ", multi-GPU=" << (options.multi_gpu ? "on" : "off") << "\n\n";
+
+    const auto suite = harness.Run(
+        options, &error,
+        [](const std::string& message) { std::cout << "  " << message << "\n" << std::flush; });
+
+    if (!error.empty()) {
+        std::cerr << "Benchmark failed to start: " << error << "\n";
+        vultra::log::Write(vultra::log::Level::Error, "bench", error);
+        return 2;
+    }
+
+    for (const auto& result : suite.benchmarks) PrintResult(result);
+
+    const auto path = json_path.empty()
+                          ? (vultra::paths::BenchmarkDir() / ("benchmark-" + vultra::paths::TimestampForFilename() + ".json"))
+                          : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+    const std::string serialized = vultra::json::Serialize(suite.ToJson(), true);
+    if (!vultra::platform::WriteTextFile(path, serialized)) {
+        std::cerr << "Failed to write JSON report: " << path.string() << "\n";
+    } else {
+        std::cout << "JSON report: " << path.string() << "\n";
+    }
+
+    if (options.multi_gpu && !suite.distributed_validated()) {
+        std::cerr << "Distributed validation was requested but did not complete successfully.\n";
+    }
+    if (!suite.all_valid()) return 3;
+    return 0;
+}

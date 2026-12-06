@@ -1,0 +1,172 @@
+# Vultra — System Architecture
+
+## Overview
+
+Vultra is a Windows-first, vendor-independent graphics runtime and game launcher.
+It is organized as a set of modules with explicit interfaces so that each can be
+improved or replaced independently.
+
+```
++---------------------------------------------------------------+
+|                       Vultra Launcher (Win32/D2D)             |
+|  Dashboard | Benchmark | Game library | Settings | About      |
++-----------------------------+---------------------------------+
+                              | process boundary (child process)
++-----------------------------v---------------------------------+
+|                     vultra_bench (CLI harness)                |
+|   benchmark engine: compute + render workloads, JSON reports  |
++-----------------------------+---------------------------------+
+                              |
++-----------------------------v---------------------------------+
+|  Vultra Core: logging, config, JSON, GPU enumeration, Vulkan  |
+|  dynamic loader, capability model, telemetry, cache paths     |
++------+----------------------+----------------------+-----------+
+       |                      |                      |
++------v------+       +-------v-------+      +-------v--------+
+| Vultra      |       | Vultra        |      | Vultra         |
+| Fusion      |       | Scheduler     |      | Bridge         |
+| (devices,   |       | (weights,     |      | (transfers,    |
+|  modes)     |       |  partitions)  |      |  validation)   |
++-------------+       +---------------+      +----------------+
+```
+
+## Modules (current and planned)
+
+| Module | Status | Responsibility |
+|---|---|---|
+| Vultra Core | Implemented (MVP) | Vulkan bootstrap, GPU enumeration, capabilities, logging, JSON, config |
+| Vultra Benchmark | Implemented (MVP) | Deterministic compute + render benchmarks, single vs multi-GPU, correctness validation |
+| Vultra Fusion | Implemented (MVP) | Independent logical devices, weighted row-tile distribution |
+| Vultra Scheduler | Implemented (MVP) | Measurement-based weights, partition planning, deterministic selection |
+| Vultra Launcher | Implemented (MVP) | Native UI: dashboard/GPU view, benchmark runner, manual game library, settings, about |
+| Vultra Bridge | Planned | External memory/semaphore transfers, P2P probe, compression |
+| Vultra Compiler | Planned | SPIR-V ingestion/optimization, pipeline cache |
+| Vultra Inspector | Planned | VGIR, dependency graph, render analysis |
+| Vultra Translate | Research | DXVK/VKD3D-Proton integration strategy |
+| Vultra Adaptive | Planned | Online tuning with hysteresis |
+| Vultra Cache | Partial | Per-user benchmark/log directory layout only |
+| Vultra Compatibility | Partial | Per-game profile schema; no compatibility database yet |
+| Vultra Overlay | Planned | Performance overlay (no protected-game injection) |
+| Vultra SDK | Planned | Versioned addon API |
+
+The current implementation is an early milestone; "Planned" modules have no
+runtime code yet. The launcher exposes five pages and does not show fake pages
+for unfinished modules; it is labeled EXPERIMENTAL and states that only the
+benchmark/validation path exists.
+
+## Core design decisions
+
+### Dynamic Vulkan loading
+Vultra never links `vulkan-1.lib` directly. `vultra::vk::Loader` resolves the
+loader at runtime (`LoadLibraryW` / `vkGetInstanceProcAddr`) and loads only the
+entry points used by the application. This:
+- keeps the binaries runnable on systems without a system-wide loader,
+- allows explicit loader/ICD diagnostics,
+- prepares a Linux port (dlopen path is isolated in `src/vulkan`).
+
+On this development machine the system Vulkan loader is not registered. The
+runtime therefore supports:
+1. `VULTRA_VULKAN_LOADER` (explicit loader path),
+2. the system loader search path,
+3. the NVIDIA driver package's `vulkan-1-x64.dll` in the DriverStore,
+4. `VULTRA_VULKAN_DRIVER_JSON` / `VK_DRIVER_FILES` for ICD selection.
+
+This is an environment bootstrap, not a general requirement. It is logged and
+listed in KNOWN_ISSUES.md. No NVIDIA binaries are redistributed.
+
+### GPU model
+`vultra::gpu::GpuInfo` captures Vulkan properties (vendor, device, type, API,
+driver), memory heaps/budgets, queue families, timestamp validity, device group
+membership, and optional PCI bus information. No optimization is hardcoded to a
+GPU model; scheduling uses measured throughput.
+
+### Independent logical devices
+Vultra Fusion creates one `VkDevice` per physical GPU by default. Vulkan device
+groups are enumerated and reported, but are not assumed: mixed-vendor and
+differing-architecture systems cannot form a device group. The MVP validates
+that the two GPUs are in separate device groups and executes on independent
+devices.
+
+### Benchmark architecture
+Each benchmark run is a deterministic, self-validating pipeline:
+1. Enumerate devices and select participating GPUs.
+2. Compile/load embedded SPIR-V shaders.
+3. Run a short calibration workload per GPU to estimate relative throughput.
+4. Plan a weighted horizontal row partition (min tile height enforced).
+5. Render/compute the same deterministic image on one GPU (reference) and
+   distributed across GPUs.
+6. Compare outputs byte-exactly (compute) or pixel-exactly (render, zero
+   mismatched pixels), and fail on any difference.
+7. Report per-GPU times, wall times, transfer/compose time, checksums, speedup,
+   workload identity and whether distributed validation actually ran.
+
+Timing semantics are deliberately split: GPU busy time comes from per-device
+timestamps; transfer time is the slowest per-GPU readback (the critical path);
+wall time includes recording, submission, execution, readback and CPU
+composition. A validated run means output correctness only. A speedup below
+1.0x is displayed in red rather than being hidden.
+
+Frame data is integer-based so results are reproducible across GPU generations.
+Benchmark reports are JSON and are stored under `%LOCALAPPDATA%\Vultra\benchmarks`.
+
+### Process isolation
+The launcher starts the benchmark harness as a child process with a timeout and
+pipe capture. A hung or crashed benchmark cannot take down the UI; results are
+only displayed after a successful exit and JSON parse.
+
+## Directory layout
+
+```
+src/core      JSON, logging, config, paths, process helpers
+src/vulkan    dynamic loader, instance, device, resources, shaders
+src/benchmark compute/render workloads, validation, report writer
+src/scheduler throughput estimation, weighted partition planning
+src/launcher  Win32 + Direct2D launcher UI
+src/cli       vultra_bench command-line harness
+shaders       GLSL compute/render shaders (compiled to embedded SPIR-V)
+tests         unit tests (ctest)
+docs/research research database (citations)
+```
+
+## Key interfaces (C++)
+
+- `vultra::vk::Loader` — loads loader, resolves instance/device functions.
+- `vultra::vk::Instance` — owns `VkInstance`; `EnumerateGpus()`.
+- `vultra::gpu::GpuInfo` — immutable capability snapshot.
+- `vultra::gpu::Device` — owns `VkDevice`, queue, command pool; RAII.
+- `vultra::bench::BenchmarkHarness` — `RunCompute(...)`, `RunRender(...)`.
+- `vultra::sched::PartitionPlan` — weighted, validated row splits.
+- `vultra::json::Value` — minimal JSON DOM used for reports/config.
+- `vultra::paths` / `vultra::config::ConfigStore` — per-user data directories,
+  settings and game profiles.
+- `vultra::launcher::BenchmarkClient` — child-process jobs, JSON parsing,
+  detached polling; `Ui` renders a `ViewModel` snapshot.
+
+## Threading and synchronization
+
+- One thread drives Vulkan submission in the benchmark harness.
+- Each GPU has its own command pool and fence. Work is submitted on all GPUs,
+  then all fences are waited on (no inter-GPU dependencies in the MVP workload,
+  which is embarrassingly parallel by construction).
+- Readback uses host-visible staging buffers, preferring host-cached memory when
+  the device exposes it, and one fence per device. The benchmark validates that
+  every device finished before composition. GPU work on the two devices is
+  independent by construction; there are no inter-GPU dependencies in the MVP.
+- The launcher never blocks the UI thread: benchmark execution and process I/O
+  occur on a worker thread; UI reads snapshots atomically.
+
+## Failure handling
+
+- If a GPU fails device creation, it is excluded and the run continues if at
+  least one GPU remains; the report records the exclusion.
+- If multi-GPU output differs at all, the run is marked failed; the report
+  records the mismatch and the launcher advises reviewing it. Automatic runtime
+  fallback is not implemented.
+- If multi-GPU was requested but the distributed path could not run, the result
+  is `distributed-skipped`, not `validated`; `all_valid()` is false and the CLI
+  exits 3. A single-GPU run is valid only when explicitly requested.
+- If no Vulkan device is found, the launcher shows explicit loader/ICD status
+  text instead of pretending GPUs exist.
+- If the distributed path validates but is slower end-to-end, the launcher
+  reports that explicitly and points at the transfer time instead of calling the
+  run a performance success.

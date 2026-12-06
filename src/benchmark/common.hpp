@@ -1,0 +1,67 @@
+#pragma once
+
+#include "vultra/benchmark/harness.hpp"
+#include "vultra/core/checksum.hpp"
+#include "vultra/core/logging.hpp"
+#include "vultra/vulkan/device.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <string>
+
+namespace vultra::bench {
+
+struct TimestampCapture {
+    uint64_t start = 0;
+    uint64_t mid = 0;
+    uint64_t end = 0;
+    bool valid = false;
+};
+
+inline uint64_t TimestampMask(uint32_t valid_bits) {
+    return valid_bits >= 64 ? ~0ull : ((1ull << valid_bits) - 1ull);
+}
+
+inline double TicksToMs(uint64_t ticks, uint32_t valid_bits, float period_ns) {
+    return static_cast<double>(ticks & TimestampMask(valid_bits)) * static_cast<double>(period_ns) / 1.0e6;
+}
+
+inline bool ReadTimestamps(const vk::Device& device, VkQueryPool pool, TimestampCapture* capture,
+                           std::string* error) {
+    uint64_t values[3] = {};
+    const VkResult result = device.fn().vkGetQueryPoolResults(
+        device.handle(), pool, 0, 3, sizeof(values), values, sizeof(uint64_t),
+        VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+    if (result != VK_SUCCESS) {
+        if (error) *error = "vkGetQueryPoolResults failed (VkResult " + std::to_string(static_cast<int>(result)) + ")";
+        return false;
+    }
+    capture->start = values[0];
+    capture->mid = values[1];
+    capture->end = values[2];
+    capture->valid = true;
+    return true;
+}
+
+inline double Median(std::vector<double> values) {
+    if (values.empty()) return 0.0;
+    std::sort(values.begin(), values.end());
+    const size_t middle = values.size() / 2;
+    if (values.size() % 2 == 0) {
+        return (values[middle - 1] + values[middle]) * 0.5;
+    }
+    return values[middle];
+}
+
+inline double NowMs() {
+    using clock = std::chrono::steady_clock;
+    static const auto epoch = clock::now();
+    return std::chrono::duration<double, std::milli>(clock::now() - epoch).count();
+}
+
+inline uint64_t ChecksumBytes(const uint8_t* data, size_t size) {
+    return checksum::Fnv1a64(data, size);
+}
+
+} // namespace vultra::bench

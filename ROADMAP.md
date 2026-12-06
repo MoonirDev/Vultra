@@ -1,0 +1,101 @@
+# Vultra — Development Roadmap
+
+Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
+
+## Phase 0 — Research and architecture
+- [x] Inspect repository and environment (Windows 11, dual NVIDIA GPUs, MSVC/CMake/Vulkan SDK).
+- [x] Establish agent coordination (AGENTS.md) and persistent memory documents.
+- [x] Document architecture and interfaces (ARCHITECTURE.md).
+- [x] Establish licensing requirements (LICENSES.md).
+- [x] Identify technical risks (KNOWN_ISSUES.md).
+- [x] Create build infrastructure (CMake + Ninja + scripts).
+- [x] Research database: `docs/research/MULTIGPU_RESEARCH.md` (Agent 2, 49 refs) and
+  `docs/research/TRANSLATION_INTEGRATION.md` (Agent 3, 40 refs).
+
+## Phase 1 — Functional graphics foundation
+- [x] GPU enumeration through dynamically loaded Vulkan.
+- [x] Vulkan initialization and device capability detection.
+- [x] Native Vulkan benchmark harness (compute + render).
+- [x] Single-GPU reference rendering with deterministic output.
+- [x] GPU timestamp collection (per-device queries, validity bits handled).
+- [~] Resource management (dedicated allocations for MVP; pool/suballocator pending).
+- [ ] Automated validation-layer verification in CI (layers present; run pending).
+
+## Phase 2 — Multi-GPU proof of concept
+- [x] Independent logical devices (one VkDevice per GPU).
+- [x] Device-group compatibility investigation (enumerated; separate groups confirmed).
+- [x] Weighted row-tile workload distribution across two GPUs.
+- [x] Cross-GPU validation against single-GPU reference (byte-exact compute; zero-mismatch render).
+- [x] End-to-end comparison recorded with GPU/transfer/compose/wall breakdown.
+- [~] Cross-GPU transfers (CPU-staged readback/compose implemented; external memory pending).
+- [ ] Transfer benchmark (external memory / P2P probe).
+- [ ] Present a distributed frame to a window through a composite path.
+
+## Phase 3 — Graphics translation
+- [x] Translation strategy research (staged DXVK/VKD3D-Proton plan, licensing, activation model).
+- [ ] Licensing decision for shipping translation DLLs (ADR required before any binary is added).
+- [ ] Integrate DirectX 11 translation path for non-protected samples.
+- [ ] Per-game runtime activation with rollback.
+- [ ] Command instrumentation for VGIR.
+
+## Phase 4 — Rendering intermediate representation
+- [ ] VGIR schema and serialization.
+- [ ] Rendering command analysis and dependency tracking.
+- [ ] Render dependency graph construction.
+- [ ] Safe parallel execution identification.
+
+## Phase 5 — Shader compiler
+- [ ] Shader ingestion (SPIR-V embedded; DXBC/DXIL/GLSL/HLSL pipeline).
+- [ ] SPIR-V optimization integration (SPIRV-Tools available in SDK).
+- [ ] Shader cache and pipeline cache.
+- [ ] Optimized vs reference correctness comparison.
+
+## Phase 6 — Adaptive scheduler
+- [x] Calibration-based device weighting (MVP, compute throughput).
+- [x] Partition planning with minimum tile size and validation.
+- [ ] Cost model including transfer/sync overhead (T-016).
+- [ ] Hysteresis/cooldown-based adaptive mode selection.
+- [ ] Automatic single-GPU fallback in the runtime.
+
+## Phase 7 — Advanced multi-GPU rendering
+- [ ] AFR with temporal compatibility detection.
+- [x] SFR horizontal tile split (benchmark workload).
+- [ ] Render-pass distribution.
+- [ ] Asymmetric rendering.
+- [ ] Hybrid automatic mode.
+
+## Phase 8 — Unified launcher
+- [x] Native lightweight UI (Win32 + Direct2D, dark theme; EXPERIMENTAL label).
+- [x] GPU view with capability/memory/PCIe/group information.
+- [x] Benchmark runner with JSON reports, validation and speedup display.
+- [x] Per-game profile schema, manual add/remove via file picker, launch unmodified.
+- [~] Game library discovery (manual only; Steam/GOG/Epic scanners pending, T-014).
+- [ ] Runtime version management and rollback UI.
+
+## Phase 9 — Advanced compatibility
+- [ ] D3D12/OpenGL expansion.
+- [ ] Modern rendering technique handling (TAA/upscaling/ray tracing).
+- [ ] Game-specific compatibility profile database.
+
+## Phase 10 — SDK and ecosystem
+- [ ] Addon ABI, manifests, permission model.
+- [ ] Example addons.
+- [ ] MoonSR interoperability protocol.
+
+## Phase 11 — Release engineering
+- [~] Independent review of the first milestone (initial pass complete,
+  conditional approval; follow-up review of fixes pending, T-026).
+- [ ] Regression suite and extended stability tests.
+- [ ] Installer/portable build.
+- [ ] User documentation and compatibility report.
+- [ ] Published reproducible benchmarks (raw reports exist; publication format pending).
+
+## Phase 12 — Continuous improvement
+- [ ] Iterate on largest verified bottleneck with measurements and reviews.
+
+## Immediate next milestones
+1. Complete the follow-up independent review of the fix pass (T-026).
+2. Implement the Vultra Bridge transfer benchmark (external memory probe + CPU-staged baseline, T-010).
+3. Add transfer-aware weighting to the scheduler (T-016) so slow links receive less work.
+4. Present a distributed frame to a window (T-011).
+5. Decide translation-DLL distribution policy (ADR) before writing the Phase 3 path.

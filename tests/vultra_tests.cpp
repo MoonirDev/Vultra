@@ -1,0 +1,397 @@
+// Vultra unit tests. A deliberately small custom harness keeps the build
+// dependency-free; failures abort the current case and are reported by name.
+#include "vultra/benchmark/report.hpp"
+#include "vultra/core/checksum.hpp"
+#include "vultra/core/config.hpp"
+#include "vultra/core/json.hpp"
+#include "vultra/core/paths.hpp"
+#include "vultra/core/platform.hpp"
+#include "vultra/core/version.hpp"
+#include "vultra/scheduler/partition.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <exception>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace {
+
+struct TestCase {
+    std::string name;
+    std::function<void()> function;
+};
+
+std::vector<TestCase>& Registry() {
+    static std::vector<TestCase> registry;
+    return registry;
+}
+
+[[noreturn]] void Fail(const char* file, int line, const std::string& message) {
+    throw std::runtime_error(std::string(file) + ":" + std::to_string(line) + ": " + message);
+}
+
+bool Register(const char* name, std::function<void()> function) {
+    Registry().push_back(TestCase{name, std::move(function)});
+    return true;
+}
+
+#define VULTRA_TEST(name)                                                                          \
+    static void name();                                                                            \
+    [[maybe_unused]] static const bool name##_registered = Register(#name, name);                  \
+    static void name()
+
+#define CHECK(condition)                                                                           \
+    do {                                                                                           \
+        if (!(condition)) Fail(__FILE__, __LINE__, "CHECK failed: " #condition);                   \
+    } while (false)
+
+#define CHECK_EQ(left, right)                                                                      \
+    do {                                                                                           \
+        if (!((left) == (right))) {                                                                \
+            Fail(__FILE__, __LINE__, "CHECK_EQ failed: " #left " == " #right);                    \
+        }                                                                                          \
+    } while (false)
+
+#define CHECK_NEAR(left, right, tolerance)                                                         \
+    do {                                                                                           \
+        if (std::fabs((left) - (right)) > (tolerance)) {                                           \
+            Fail(__FILE__, __LINE__, "CHECK_NEAR failed: " #left " ~= " #right);                  \
+        }                                                                                          \
+    } while (false)
+
+VULTRA_TEST(checksum_known_fnv1a_vectors) {
+    CHECK_EQ(vultra::checksum::Fnv1a64(nullptr, 0), 0xcbf29ce484222325ull);
+    const char* a = "a";
+    CHECK_EQ(vultra::checksum::Fnv1a64(a, 1), 0xaf63dc4c8601ec8cull);
+    const char* fox = "foobar";
+    CHECK_EQ(vultra::checksum::Fnv1a64(fox, 6), 0x85944171f73967e8ull);
+}
+
+VULTRA_TEST(json_roundtrip_and_helpers) {
+    const std::string source =
+        R"({"name":"Vultra","version":1,"devices":[{"id":0,"ok":true},{"id":1,"ok":false}],)"
+        R"("ratio":0.25,"note":"line\nbreak \u2713","empty":null})";
+    std::string error;
+    const auto parsed = vultra::json::Parse(source, &error);
+    CHECK(parsed.has_value());
+    CHECK(parsed->IsObject());
+    const auto* devices = parsed->Find("devices");
+    CHECK(devices && devices->IsArray());
+    CHECK_EQ(devices->AsArray().size(), static_cast<size_t>(2));
+    CHECK(devices->At(0)->Find("ok")->AsBool());
+    CHECK_EQ(parsed->Find("name")->AsString(), std::string("Vultra"));
+    CHECK_NEAR(parsed->Find("ratio")->AsDouble(), 0.25, 1e-12);
+
+    const std::string serialized = vultra::json::Serialize(*parsed, false);
+    const auto reparsed = vultra::json::Parse(serialized, &error);
+    CHECK(reparsed.has_value());
+    CHECK(*reparsed == *parsed);
+
+    CHECK_EQ(vultra::json::HexU64(0x0123456789abcdefull), std::string("0x0123456789abcdef"));
+    uint64_t value = 0;
+    CHECK(vultra::json::ParseHexU64("0x0123456789abcdef", &value));
+    CHECK_EQ(value, 0x0123456789abcdefull);
+    CHECK(!vultra::json::ParseHexU64("not hex", &value));
+}
+
+VULTRA_TEST(json_rejects_trailing_content_and_bad_syntax) {
+    std::string error;
+    CHECK(!vultra::json::Parse("{\"a\":1} extra", &error).has_value());
+    error.clear();
+    CHECK(!vultra::json::Parse("{\"a\": }", &error).has_value());
+    error.clear();
+    CHECK(!vultra::json::Parse("[1,2,3", &error).has_value());
+}
+
+VULTRA_TEST(json_numeric_range_guards) {
+    std::string error;
+    const auto parsed = vultra::json::Parse(
+        R"({"huge":1e300,"negative":-1e300,"int64":1e30,"uint64":1.9e19})", &error);
+    CHECK(parsed.has_value());
+    CHECK_EQ(parsed->Find("huge")->AsInt(7), 7);
+    CHECK_EQ(parsed->Find("huge")->AsUInt32(7u), 7u);
+    CHECK_EQ(parsed->Find("negative")->AsUInt64(7ull), 7ull);
+    CHECK_EQ(parsed->Find("int64")->AsInt64(7), 7);
+    CHECK_EQ(parsed->Find("uint64")->AsUInt64(7ull), 7ull);
+    CHECK_EQ(parsed->Find("huge")->AsDouble(), 1e300);
+}
+
+VULTRA_TEST(partition_weighted_coverage) {
+    const double weights[] = {0.75, 0.25};
+    const auto plan = vultra::sched::PlanWeightedRows(weights, 100, 16);
+    CHECK(plan.valid);
+    CHECK(vultra::sched::ValidatePlan(plan));
+    CHECK_EQ(plan.tiles.size(), static_cast<size_t>(2));
+    CHECK_EQ(plan.tiles[0].gpu_index, 0u);
+    CHECK_EQ(plan.tiles[1].gpu_index, 1u);
+    CHECK(plan.tiles[0].row_count > plan.tiles[1].row_count);
+    CHECK_EQ(plan.tiles[0].row_count + plan.tiles[1].row_count, 100u);
+    CHECK_EQ(plan.tiles[0].row_start, 0u);
+    CHECK_EQ(plan.tiles[1].row_start, plan.tiles[0].row_count);
+}
+
+VULTRA_TEST(partition_minimum_rows_and_extremes) {
+    const double skewed[] = {0.99, 0.01};
+    const auto plan = vultra::sched::PlanWeightedRows(skewed, 100, 16);
+    CHECK(plan.valid);
+    for (const auto& tile : plan.tiles) CHECK(tile.row_count >= 16);
+
+    const double equal[] = {1.0, 1.0, 1.0};
+    const auto split = vultra::sched::PlanWeightedRows(equal, 100, 16);
+    CHECK(split.valid);
+    CHECK_EQ(split.tiles.size(), static_cast<size_t>(3));
+    CHECK_EQ(split.tiles[0].row_count + split.tiles[1].row_count + split.tiles[2].row_count, 100u);
+    CHECK(split.tiles[0].row_count - split.tiles[2].row_count <= 1);
+
+    const double fewer_rows[] = {0.6, 0.3, 0.1};
+    const auto tiny = vultra::sched::PlanWeightedRows(fewer_rows, 2, 16);
+    CHECK(tiny.valid);
+    CHECK_EQ(tiny.tiles.size(), static_cast<size_t>(2));
+    CHECK_EQ(tiny.tiles[0].gpu_index, 0u);
+    CHECK_EQ(tiny.tiles[1].gpu_index, 1u);
+
+    CHECK(!vultra::sched::PlanWeightedRows(std::span<const double>{}, 100, 16).valid);
+    CHECK(!vultra::sched::PlanWeightedRows(equal, 0, 16).valid);
+}
+
+VULTRA_TEST(weights_from_throughput) {
+    const double throughput[] = {100.0, 50.0};
+    const auto weights = vultra::sched::WeightsFromThroughput(throughput);
+    CHECK_EQ(weights.size(), static_cast<size_t>(2));
+    CHECK_NEAR(weights[0] + weights[1], 1.0, 1e-9);
+    CHECK(weights[0] > weights[1]);
+
+    const double invalid[] = {0.0, -5.0, std::nan("")};
+    CHECK(vultra::sched::WeightsFromThroughput(invalid).empty());
+
+    const double one_slow[] = {1000.0, 0.001};
+    const auto floored = vultra::sched::WeightsFromThroughput(one_slow, 0.10);
+    CHECK_EQ(floored.size(), static_cast<size_t>(2));
+    CHECK(floored[1] > 0.0);
+    CHECK_NEAR(floored[0] + floored[1], 1.0, 1e-9);
+}
+
+VULTRA_TEST(config_roundtrip) {
+    vultra::config::AppConfig config;
+    config.theme = "light";
+    config.telemetry = false;
+    config.rendering.mode = "sfr";
+    config.rendering.strategy = "balanced";
+    config.rendering.multi_gpu = false;
+    config.rendering.vsync = false;
+    config.rendering.primary_gpu = 1;
+    config.benchmark.width = 1920;
+    config.benchmark.height = 1080;
+    config.benchmark.iterations = 7;
+    config.benchmark.compute_passes = 64;
+    config.benchmark.render_passes = 12;
+    config.benchmark.render_layers = 24;
+    config.benchmark.validation = true;
+
+    vultra::config::AppConfig parsed;
+    std::string error;
+    CHECK(vultra::config::FromJson(vultra::config::ToJson(config), &parsed, &error));
+    CHECK_EQ(parsed.theme, config.theme);
+    CHECK_EQ(parsed.rendering.mode, config.rendering.mode);
+    CHECK_EQ(parsed.rendering.strategy, config.rendering.strategy);
+    CHECK_EQ(parsed.rendering.multi_gpu, config.rendering.multi_gpu);
+    CHECK_EQ(parsed.rendering.vsync, config.rendering.vsync);
+    CHECK_EQ(parsed.rendering.primary_gpu, config.rendering.primary_gpu);
+    CHECK_EQ(parsed.benchmark.width, config.benchmark.width);
+    CHECK_EQ(parsed.benchmark.height, config.benchmark.height);
+    CHECK_EQ(parsed.benchmark.iterations, config.benchmark.iterations);
+    CHECK_EQ(parsed.benchmark.compute_passes, config.benchmark.compute_passes);
+    CHECK_EQ(parsed.benchmark.render_passes, config.benchmark.render_passes);
+    CHECK_EQ(parsed.benchmark.render_layers, config.benchmark.render_layers);
+    CHECK_EQ(parsed.benchmark.validation, config.benchmark.validation);
+}
+
+VULTRA_TEST(profile_roundtrip_and_validation) {
+    vultra::config::GameProfile profile;
+    profile.id = "test-game";
+    profile.name = "Test Game";
+    profile.executable = R"(C:\Games\Test Game\game.exe)";
+    profile.api = "vulkan";
+    profile.strategy = "auto";
+    profile.launch_arguments = {"-windowed", "-novsync"};
+    profile.environment = {"VULTRA_TEST=1"};
+    profile.multi_gpu = false;
+    profile.enabled = true;
+
+    vultra::config::GameProfile parsed;
+    std::string error;
+    CHECK(vultra::config::FromJson(vultra::config::ToJson(profile), &parsed, &error));
+    CHECK_EQ(parsed.id, profile.id);
+    CHECK_EQ(parsed.name, profile.name);
+    CHECK_EQ(parsed.executable, profile.executable);
+    CHECK_EQ(parsed.launch_arguments.size(), profile.launch_arguments.size());
+    CHECK_EQ(parsed.launch_arguments[1], profile.launch_arguments[1]);
+    CHECK_EQ(parsed.multi_gpu, profile.multi_gpu);
+
+    vultra::config::GameProfile invalid;
+    CHECK(!vultra::config::FromJson(R"({"name":"no id"})", &invalid, &error));
+}
+
+VULTRA_TEST(profile_delete_uses_sanitized_filename) {
+    vultra::paths::EnsureLayout();
+    const auto temp_config = std::filesystem::temp_directory_path() / "vultra-test-config.json";
+    vultra::config::ConfigStore store(temp_config);
+    vultra::config::GameProfile profile;
+    profile.id = "..\\..\\vultra-delete-probe";
+    profile.name = "Delete Probe";
+    profile.executable = R"(C:\Games\Probe\probe.exe)";
+    std::string error;
+    CHECK(store.SaveProfile(profile, &error));
+
+    size_t matches = 0;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(vultra::paths::ProfilesDir(), ec)) {
+        if (entry.path().filename().wstring().find(L"vultra-delete-probe") != std::wstring::npos) ++matches;
+    }
+    CHECK_EQ(matches, static_cast<size_t>(1));
+    CHECK(store.DeleteProfile(profile.id, &error));
+    matches = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(vultra::paths::ProfilesDir(), ec)) {
+        if (entry.path().filename().wstring().find(L"vultra-delete-probe") != std::wstring::npos) ++matches;
+    }
+    CHECK_EQ(matches, static_cast<size_t>(0));
+    std::filesystem::remove(temp_config, ec);
+}
+
+VULTRA_TEST(platform_utf8_roundtrip_and_files) {
+    const std::string original = "Vultra test \xE2\x9C\x93 \xC3\xA9";
+    const std::wstring wide = vultra::platform::WideFromUtf8(original);
+    CHECK(!wide.empty());
+    CHECK_EQ(vultra::platform::Utf8FromWide(wide), original);
+
+    const auto path = std::filesystem::temp_directory_path() / "vultra-test-file.txt";
+    const std::string content = "line one\nline two \xE2\x9C\x93\n";
+    CHECK(vultra::platform::WriteTextFile(path, content));
+    const auto read = vultra::platform::ReadTextFile(path);
+    CHECK(read.has_value());
+    CHECK_EQ(*read, content);
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+VULTRA_TEST(version_is_populated) {
+    CHECK(!vultra::VersionString().empty());
+    CHECK(vultra::BuildInfoSummary().find("Vultra") != std::string::npos);
+}
+
+VULTRA_TEST(report_json_shape) {
+    vultra::bench::SuiteResult suite;
+    suite.tool_version = std::string(vultra::VersionString());
+    suite.timestamp_utc = "2026-01-01T00:00:00Z";
+    suite.host_name = "test";
+    suite.cpu = "test cpu";
+    suite.os = "test os";
+    suite.gpus.push_back(vultra::bench::GpuRunInfo{});
+    suite.gpus[0].name = "Test GPU";
+    suite.gpus[0].selected = true;
+
+    vultra::bench::BenchmarkResult compute;
+    compute.kind = "compute";
+    compute.success = true;
+    compute.status = "validated";
+    compute.message = "byte-exact";
+    compute.width = 1280;
+    compute.height = 720;
+    compute.distributed = true;
+    compute.distributed_validated = true;
+    compute.single.executed = true;
+    compute.single.median_wall_ms = 10.0;
+    compute.single.checksum = 0x1234;
+    compute.multi.executed = true;
+    compute.multi.median_wall_ms = 5.0;
+    compute.multi.checksum = 0x1234;
+    compute.speedup = 2.0;
+    compute.weights = {0.6, 0.4};
+    compute.tiles = {{0, 0, 432}, {1, 432, 288}};
+    compute.mismatched_pixels = 0;
+    suite.benchmarks.push_back(compute);
+    suite.multi_gpu_requested = true;
+    suite.width = 1280;
+    suite.height = 720;
+    suite.iterations = 5;
+    suite.compute_passes = 64;
+    suite.render_passes = 16;
+    suite.render_layers = 8;
+    suite.seed = 0x1337;
+    CHECK(suite.all_valid());
+    CHECK(suite.distributed_validated());
+
+    const std::string text = vultra::json::Serialize(suite.ToJson(), true);
+    std::string error;
+    const auto parsed = vultra::json::Parse(text, &error);
+    CHECK(parsed.has_value());
+    CHECK(parsed->Find("summary") != nullptr);
+    CHECK(parsed->Find("summary")->Find("all_valid")->AsBool());
+    CHECK(parsed->Find("summary")->Find("distributed_validated")->AsBool());
+    CHECK(parsed->Find("workload") != nullptr);
+    CHECK_EQ(parsed->Find("workload")->Find("compute_passes")->AsUInt32(), 64u);
+    CHECK_EQ(parsed->Find("workload")->Find("render_passes")->AsUInt32(), 16u);
+    CHECK(parsed->Find("summary")->Find("compute_speedup")->AsDouble() == 2.0);
+    CHECK_EQ(parsed->Find("benchmarks")->AsArray().size(), static_cast<size_t>(1));
+
+    vultra::bench::BenchmarkResult mismatch = compute;
+    mismatch.success = false;
+    mismatch.status = "mismatch";
+    vultra::bench::SuiteResult failed;
+    failed.multi_gpu_requested = true;
+    failed.benchmarks.push_back(mismatch);
+    CHECK(!failed.all_valid());
+
+    // A requested-but-skipped distributed run must not validate.
+    vultra::bench::BenchmarkResult skipped = compute;
+    skipped.success = false;
+    skipped.status = "distributed-skipped";
+    skipped.distributed = false;
+    skipped.distributed_validated = false;
+    vultra::bench::SuiteResult incomplete;
+    incomplete.multi_gpu_requested = true;
+    incomplete.benchmarks.push_back(skipped);
+    CHECK(!incomplete.all_valid());
+    CHECK(!incomplete.distributed_validated());
+
+    // With multi-GPU explicitly disabled, a completed single-GPU run is valid.
+    vultra::bench::BenchmarkResult single = compute;
+    single.status = "single-gpu-only";
+    single.distributed = false;
+    single.distributed_validated = false;
+    vultra::bench::SuiteResult single_suite;
+    single_suite.multi_gpu_requested = false;
+    single_suite.benchmarks.push_back(single);
+    CHECK(single_suite.all_valid());
+    CHECK(!single_suite.distributed_validated());
+}
+
+VULTRA_TEST(report_helpers) {
+    CHECK(!vultra::bench::HostName().empty());
+    CHECK(!vultra::bench::HostOs().empty());
+    CHECK(vultra::bench::UtcTimestamp().find('T') != std::string::npos);
+    CHECK(vultra::bench::MakeGpuRunInfo(vultra::gpu::GpuInfo{}, false).name.empty());
+}
+
+} // namespace
+
+int main() {
+    size_t failed = 0;
+    for (const auto& test : Registry()) {
+        try {
+            test.function();
+            std::printf("[ PASS ] %s\n", test.name.c_str());
+        } catch (const std::exception& error) {
+            ++failed;
+            std::printf("[ FAIL ] %s\n         %s\n", test.name.c_str(), error.what());
+        } catch (...) {
+            ++failed;
+            std::printf("[ FAIL ] %s\n         unknown exception\n", test.name.c_str());
+        }
+    }
+    std::printf("\n%zu test(s), %zu failure(s)\n", Registry().size(), failed);
+    return failed == 0 ? 0 : 1;
+}

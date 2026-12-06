@@ -1,0 +1,85 @@
+# Vultra — Handoff
+
+## Current state (2026-12-06)
+
+The first functional milestone is complete and validated on real hardware:
+
+1. Persistent documentation and architecture (read `ARCHITECTURE.md`, `DECISIONS.md`).
+2. CMake/Ninja Release build with MSVC and Vulkan SDK shader tooling.
+3. Dynamic Vulkan bootstrap and enumeration of both GPUs.
+4. Deterministic single/multi-GPU compute and render benchmarks with exact
+   validation, recorded in `BENCHMARKS.md` and `docs/benchmarks/`.
+5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
+   game profiles, settings, activity log.
+6. 14 unit tests passing; child-process benchmark isolation.
+7. Agent 10 completed an independent review with conditional approval
+   (`docs/reviews/2026-12-06-agent-10-initial-milestone.md`). The High/Medium
+   findings were fixed, but a fresh independent pass (T-026) is still pending;
+   do not describe the milestone as fully reviewed.
+
+## How to resume
+
+1. Read `PROJECT_STATE.md`, `ROADMAP.md`, `TASKS.md`, `KNOWN_ISSUES.md`, `BENCHMARKS.md`.
+2. Build:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Configuration Release
+   ```
+3. Run tests:
+   ```powershell
+   .\build\bin\vultra_tests.exe
+   ```
+   `ctest` is not on `PATH` by default; use the CMake-bundled copy:
+   ```powershell
+   & "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\ctest.exe" --test-dir .\build --output-on-failure -C Release
+   ```
+4. Verify GPUs and run benchmarks:
+   ```powershell
+   .\build\bin\vultra_bench.exe --list-gpus
+   .\build\bin\vultra_bench.exe --benchmark all --quick
+   .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
+   ```
+   The full defaults are 128 compute passes, 32 render passes and 48 layers.
+   Use `--compute-passes` / `--render-passes` to override them independently.
+   A requested distributed run that cannot execute now exits 3 and writes
+   `status=distributed-skipped`; `--single-only` is the explicit opt-out.
+5. Launch the UI:
+   ```powershell
+   .\build\bin\Vultra.exe
+   ```
+
+Reports without `--json` land in `%LOCALAPPDATA%\Vultra\benchmarks\`; the
+launcher auto-loads the newest `benchmark-*.json`. Logs are in
+`%LOCALAPPDATA%\Vultra\logs\`.
+
+## Environment caveats
+
+- The machine lacks a system Vulkan loader. Vultra locates the NVIDIA
+  DriverStore loader and `nv-vk64.json` for its own process. If the driver
+  updates, the path changes; the code searches by pattern. Override with
+  `VULTRA_VULKAN_LOADER` and `VULTRA_VULKAN_DRIVER_JSON`.
+- MSVC and CMake are not on `PATH`; `scripts/build.ps1` imports `vcvars64.bat`
+  and uses the CMake bundled with Visual Studio.
+- Vulkan SDK is at `C:\VulkanSDK\1.4.363.0`; `VULKAN_SDK` is set.
+- The RTX 3050 currently links at PCIe 1.0 x4 at idle (max 4.0 x16). The machine
+  owner has identified an external fix. Multi-GPU readback is dominated by this
+  link; see `BENCHMARKS.md` before judging distributed performance.
+
+## Priorities for next session
+
+1. Run the follow-up independent review of the fixes (T-026) and either accept
+   them or record remaining findings before the milestone is called reviewed.
+2. Implement the Vultra Bridge external-memory transfer probe and benchmark
+   (T-010), then compare against the CPU-staged baseline.
+3. Add transfer cost to scheduler weights (T-016) so a slow link receives less
+   work instead of only being reported.
+4. Present a distributed frame to a window/swapchain (T-011).
+5. Make the translation-distribution decision (new ADR) before Phase 3 code.
+6. Add automated launcher smoke tests, CLI/report regression tests and report
+   history (T-024/T-025/T-028).
+7. Support split graphics/compute queue families or keep the conservative
+   restriction documented (T-027).
+
+## Session limits
+
+This is a long-running project. Commit after each coherent milestone and update
+this file so another session can resume without reading the entire repository.

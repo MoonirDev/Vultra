@@ -1,0 +1,180 @@
+cmake_minimum_required(VERSION 3.25)
+project(Vultra VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(NOT WIN32)
+  message(FATAL_ERROR "Vultra currently targets Windows. Linux support is a future milestone.")
+endif()
+
+option(VULTRA_BUILD_TESTS "Build Vultra unit tests" ON)
+option(VULTRA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
+
+# ---------------------------------------------------------------------------
+# Toolchain discovery
+# ---------------------------------------------------------------------------
+if(DEFINED ENV{VULKAN_SDK})
+  set(VULKAN_SDK_DIR "$ENV{VULKAN_SDK}")
+else()
+  file(GLOB _vulkan_dirs "C:/VulkanSDK/*")
+  if(_vulkan_dirs)
+    list(SORT _vulkan_dirs)
+    list(REVERSE _vulkan_dirs)
+    list(GET _vulkan_dirs 0 VULKAN_SDK_DIR)
+  endif()
+endif()
+if(NOT VULKAN_SDK_DIR OR NOT EXISTS "${VULKAN_SDK_DIR}/Include/vulkan/vulkan.h")
+  message(FATAL_ERROR "Vulkan SDK not found. Set VULKAN_SDK to a Vulkan SDK installation.")
+endif()
+message(STATUS "Vulkan SDK: ${VULKAN_SDK_DIR}")
+
+find_program(GLSLC_EXECUTABLE
+  NAMES glslc
+  HINTS "${VULKAN_SDK_DIR}/Bin"
+  DOC "glslc shader compiler from the Vulkan SDK")
+if(NOT GLSLC_EXECUTABLE)
+  message(FATAL_ERROR "glslc not found (expected in ${VULKAN_SDK_DIR}/Bin).")
+endif()
+
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+
+# ---------------------------------------------------------------------------
+# Shaders: compile GLSL -> SPIR-V -> embedded C++ header
+# ---------------------------------------------------------------------------
+set(SHADER_GEN_DIR "${CMAKE_BINARY_DIR}/generated")
+file(MAKE_DIRECTORY "${SHADER_GEN_DIR}")
+
+set(COMPUTE_SPV "${SHADER_GEN_DIR}/compute_bench.spv")
+set(RENDER_VERT_SPV "${SHADER_GEN_DIR}/render_bench.vert.spv")
+set(RENDER_FRAG_SPV "${SHADER_GEN_DIR}/render_bench.frag.spv")
+set(SHADERS_HEADER "${SHADER_GEN_DIR}/vultra_shaders_embedded.hpp")
+
+add_custom_command(
+  OUTPUT "${COMPUTE_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=compute "${CMAKE_SOURCE_DIR}/shaders/compute_bench.comp"
+          -o "${COMPUTE_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/compute_bench.comp"
+  COMMENT "Compiling compute benchmark shader")
+
+add_custom_command(
+  OUTPUT "${RENDER_VERT_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=vertex "${CMAKE_SOURCE_DIR}/shaders/render_bench.vert"
+          -o "${RENDER_VERT_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/render_bench.vert"
+  COMMENT "Compiling render vertex shader")
+
+add_custom_command(
+  OUTPUT "${RENDER_FRAG_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=fragment "${CMAKE_SOURCE_DIR}/shaders/render_bench.frag"
+          -o "${RENDER_FRAG_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/render_bench.frag"
+  COMMENT "Compiling render fragment shader")
+
+add_custom_command(
+  OUTPUT "${SHADERS_HEADER}"
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
+          --output "${SHADERS_HEADER}"
+          --shader compute_bench="${COMPUTE_SPV}"
+          --shader render_bench_vert="${RENDER_VERT_SPV}"
+          --shader render_bench_frag="${RENDER_FRAG_SPV}"
+  DEPENDS "${COMPUTE_SPV}" "${RENDER_VERT_SPV}" "${RENDER_FRAG_SPV}"
+          "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
+  COMMENT "Embedding SPIR-V shaders")
+
+add_custom_target(vultra_shaders DEPENDS "${SHADERS_HEADER}")
+
+# ---------------------------------------------------------------------------
+# Core runtime library
+# ---------------------------------------------------------------------------
+set(VULTRA_CORE_SOURCES
+  src/core/json.cpp
+  src/core/logging.cpp
+  src/core/paths.cpp
+  src/core/platform.cpp
+  src/core/config.cpp
+  src/core/checksum.cpp
+  src/scheduler/partition.cpp
+  src/vulkan/loader.cpp
+  src/vulkan/instance.cpp
+  src/vulkan/device.cpp
+  src/gpu/gpu_info.cpp
+  src/benchmark/compute_bench.cpp
+  src/benchmark/render_bench.cpp
+  src/benchmark/harness.cpp
+  src/benchmark/report.cpp
+)
+
+add_library(vultra_core STATIC ${VULTRA_CORE_SOURCES} "${SHADERS_HEADER}" src/core/version.cpp)
+add_dependencies(vultra_core vultra_shaders)
+target_include_directories(vultra_core
+  PUBLIC
+    "${CMAKE_SOURCE_DIR}/src/include"
+    "${CMAKE_SOURCE_DIR}/src"
+    "${SHADER_GEN_DIR}"
+    "${VULKAN_SDK_DIR}/Include")
+target_compile_definitions(vultra_core
+  PUBLIC
+    VK_USE_PLATFORM_WIN32_KHR
+    UNICODE
+    _UNICODE
+    NOMINMAX
+    WIN32_LEAN_AND_MEAN
+    VULTRA_VERSION="${PROJECT_VERSION}")
+target_compile_options(vultra_core PRIVATE /W4 /permissive- /utf-8 /EHsc)
+if(VULTRA_WARNINGS_AS_ERRORS)
+  target_compile_options(vultra_core PRIVATE /WX)
+endif()
+
+# ---------------------------------------------------------------------------
+# CLI benchmark harness
+# ---------------------------------------------------------------------------
+add_executable(vultra_bench src/cli/main.cpp)
+target_link_libraries(vultra_bench PRIVATE vultra_core)
+target_compile_options(vultra_bench PRIVATE /W4 /permissive- /utf-8 /EHsc)
+if(VULTRA_WARNINGS_AS_ERRORS)
+  target_compile_options(vultra_bench PRIVATE /WX)
+endif()
+
+# ---------------------------------------------------------------------------
+# Launcher (Win32 + Direct2D)
+# ---------------------------------------------------------------------------
+add_executable(Vultra WIN32
+  src/launcher/main.cpp
+  src/launcher/app.cpp
+  src/launcher/ui.cpp
+  src/launcher/library.cpp
+  src/launcher/benchmark_client.cpp)
+target_link_libraries(Vultra PRIVATE
+  vultra_core
+  d2d1
+  dwrite
+  dwmapi
+  windowscodecs
+  shell32
+  ole32
+  uuid
+  user32
+  gdi32
+  advapi32)
+target_compile_options(Vultra PRIVATE /W4 /permissive- /utf-8 /EHsc)
+if(VULTRA_WARNINGS_AS_ERRORS)
+  target_compile_options(Vultra PRIVATE /WX)
+endif()
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+if(VULTRA_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
+endif()
+
+message(STATUS "Vultra ${PROJECT_VERSION} configured for ${CMAKE_BUILD_TYPE}")

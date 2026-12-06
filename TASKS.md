@@ -1,0 +1,50 @@
+# Vultra — Task Board
+
+Updated: 2026-12-06, after the initial independent review and fix pass.
+
+## In progress
+| ID | Task | Owner | Dependencies | Notes |
+|----|------|-------|--------------|-------|
+| T-026 | Follow-up independent review of review fixes | Agent 10 | T-009, fixes | Verify R-001..R-008; no self-approval. Commit remains labelled experimental until this pass. |
+
+## Completed
+| ID | Task | Evidence |
+|----|------|----------|
+| T-000 | Repository/environment inspection | PROJECT_STATE.md, RESEARCH.md |
+| T-001 | Phase 0 docs and build infrastructure | Root docs; `scripts/build.ps1`; Release build passes |
+| T-002 | Vulkan foundation + GPU enumeration | `docs/benchmarks/2026-12-06-gpu-enumeration.json` |
+| T-003 | Deterministic compute benchmark (single/multi) | 4K + 1080p reports; byte-exact validation |
+| T-004 | Distributed render benchmark (SFR tiles) | 4K + 1080p reports; 0 mismatched pixels |
+| T-005 | Launcher MVP (Win32/D2D) | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; child-process benchmark runs from the Dashboard button |
+| T-006 | Unit tests (JSON, scheduler, checksum, config) | 14/14 pass, CTest 1/1 |
+| T-007 | Research report: multi-GPU fundamentals | `docs/research/MULTIGPU_RESEARCH.md` |
+| T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
+| T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
+| T-021 | Manual launcher verification | Start → GPU scan → report load → clean exit; log captured |
+| T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
+| T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |
+
+## Backlog (prioritized)
+| ID | Task | Owner | Notes |
+|----|------|-------|-------|
+| T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Probe + CPU-staged baseline |
+| T-011 | Present distributed frames to a Vulkan window | Agent 5 | Compose + swapchain |
+| T-012 | SPIR-V optimization pipeline and pipeline cache | Agent 4 | SPIRV-Tools from SDK |
+| T-013 | VGIR schema + render graph MVP | Agent 5/4 | Conservative dependency tracking |
+| T-014 | Steam/GOG/Epic library discovery | Agent 8 | Currently manual add-game only |
+| T-015 | AFR mode with temporal compatibility detection | Agent 5/6 | Benchmark-driven |
+| T-016 | Scheduler cost model + hysteresis | Agent 6 | Include transfer costs; link bottleneck measured |
+| T-017 | Performance overlay | Agent 8 | No protected-game injection |
+| T-018 | D3D11 translation path (non-protected sample) | Agent 3 | License decision + review required |
+| T-019 | Installer/portable packaging | Agent 11 | |
+| T-020 | CI pipeline with validation layers | Agent 11/9 | Manual validation smoke run passed; automation pending |
+| T-024 | Automated launcher UI smoke test | Agent 8/9 | Window creation, report load and button-triggered run verified manually; automation still missing |
+| T-025 | Report history UI (not only newest report) | Agent 8 | Launcher currently loads newest `benchmark-*.json` |
+| T-027 | Split graphics/compute queue-family support | Agent 5/7 | Current usability check conservatively requires compute on the graphics family |
+| T-028 | Automated CLI and report-compatibility tests | Agent 9 | Covers malformed `--gpus`, pass options, skipped-distributed exit codes and old-report parsing |
+
+## Blocked / external
+- The RTX 3050's current PCIe link limits cross-GPU readback. The machine owner
+  reports this is an external hardware issue with a fix pending; Vultra records
+  the measured impact rather than compensating for it in scheduler weights.
+- No AMD/Intel hardware is available for cross-vendor validation.

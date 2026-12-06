@@ -1,0 +1,290 @@
+#include "vultra/core/platform.hpp"
+#include "vultra/core/logging.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <fstream>
+#include <thread>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+namespace vultra::platform {
+
+std::string Utf8FromWide(std::wstring_view wide) {
+    if (wide.empty()) return {};
+    const int size = WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
+                                         nullptr, 0, nullptr, nullptr);
+    if (size <= 0) return {};
+    std::string result(static_cast<size_t>(size), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
+                        result.data(), size, nullptr, nullptr);
+    return result;
+}
+
+std::wstring WideFromUtf8(std::string_view utf8) {
+    if (utf8.empty()) return {};
+    const int size = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
+    if (size <= 0) return {};
+    std::wstring result(static_cast<size_t>(size), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), result.data(), size);
+    return result;
+}
+
+std::optional<std::string> GetEnv(std::string_view name) {
+#ifdef _WIN32
+    const std::wstring wide_name = WideFromUtf8(name);
+    DWORD size = GetEnvironmentVariableW(wide_name.c_str(), nullptr, 0);
+    if (size == 0) return std::nullopt;
+    std::wstring buffer(size, L'\0');
+    const DWORD written = GetEnvironmentVariableW(wide_name.c_str(), buffer.data(), size);
+    if (written == 0 || written >= size) return std::nullopt;
+    buffer.resize(written);
+    return Utf8FromWide(buffer);
+#else
+    const std::string key(name);
+    const char* value = std::getenv(key.c_str());
+    if (!value) return std::nullopt;
+    return std::string(value);
+#endif
+}
+
+void SetEnv(std::string_view name, std::string_view value) {
+#ifdef _WIN32
+    SetEnvironmentVariableW(WideFromUtf8(name).c_str(), WideFromUtf8(value).c_str());
+#else
+    setenv(std::string(name).c_str(), std::string(value).c_str(), 1);
+#endif
+}
+
+std::string FormatWindowsError(uint32_t error_code) {
+#ifdef _WIN32
+    wchar_t* buffer = nullptr;
+    const DWORD length = FormatMessageW(
+        FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+        nullptr, error_code, 0, reinterpret_cast<wchar_t*>(&buffer), 0, nullptr);
+    if (length == 0 || !buffer) {
+        return "Windows error " + std::to_string(error_code);
+    }
+    std::wstring text(buffer, length);
+    LocalFree(buffer);
+    while (!text.empty() && (text.back() == L'\r' || text.back() == L'\n' || text.back() == L' ')) {
+        text.pop_back();
+    }
+    return Utf8FromWide(text) + " (0x" + [&] {
+        char buf[16];
+        std::snprintf(buf, sizeof(buf), "%08x", error_code);
+        return std::string(buf);
+    }() + ")";
+#else
+    return "error " + std::to_string(error_code);
+#endif
+}
+
+std::wstring QuoteArg(const std::wstring& arg) {
+    if (arg.empty()) return L"\"\"";
+    bool needs_quotes = false;
+    for (const wchar_t c : arg) {
+        if (c == L' ' || c == L'\t' || c == L'"' || c == L'\n' || c == L'\v') {
+            needs_quotes = true;
+            break;
+        }
+    }
+    if (!needs_quotes) return arg;
+
+    std::wstring result = L"\"";
+    size_t backslashes = 0;
+    for (const wchar_t c : arg) {
+        if (c == L'\\') {
+            ++backslashes;
+        } else if (c == L'"') {
+            result.append(backslashes * 2 + 1, L'\\');
+            result.push_back(L'"');
+            backslashes = 0;
+        } else {
+            result.append(backslashes, L'\\');
+            backslashes = 0;
+            result.push_back(c);
+        }
+    }
+    result.append(backslashes * 2, L'\\');
+    result.push_back(L'"');
+    return result;
+}
+
+#ifdef _WIN32
+
+ProcessResult RunProcess(const std::filesystem::path& application,
+                         const std::vector<std::wstring>& arguments,
+                         uint32_t timeout_ms,
+                         const std::filesystem::path& working_directory) {
+    ProcessResult result;
+    const auto start_time = std::chrono::steady_clock::now();
+
+    SECURITY_ATTRIBUTES attributes{};
+    attributes.nLength = sizeof(attributes);
+    attributes.bInheritHandle = TRUE;
+
+    HANDLE stdout_read = nullptr;
+    HANDLE stdout_write = nullptr;
+    HANDLE stderr_read = nullptr;
+    HANDLE stderr_write = nullptr;
+    if (!CreatePipe(&stdout_read, &stdout_write, &attributes, 0)) {
+        log::Write(log::Level::Error, "process", "CreatePipe failed: " + FormatWindowsError(GetLastError()));
+        return result;
+    }
+    if (!CreatePipe(&stderr_read, &stderr_write, &attributes, 0)) {
+        const DWORD error = GetLastError();
+        CloseHandle(stdout_read);
+        CloseHandle(stdout_write);
+        log::Write(log::Level::Error, "process", "CreatePipe failed: " + FormatWindowsError(error));
+        return result;
+    }
+    SetHandleInformation(stdout_read, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(stderr_read, HANDLE_FLAG_INHERIT, 0);
+
+    std::wstring command_line = QuoteArg(application.wstring());
+    for (const auto& argument : arguments) {
+        command_line.push_back(L' ');
+        command_line += QuoteArg(argument);
+    }
+
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    startup.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+    startup.wShowWindow = SW_HIDE;
+    startup.hStdOutput = stdout_write;
+    startup.hStdError = stderr_write;
+    startup.hStdInput = nullptr;
+
+    PROCESS_INFORMATION process{};
+    const std::wstring cwd = working_directory.empty() ? std::wstring() : working_directory.wstring();
+    const BOOL created = CreateProcessW(
+        application.c_str(),
+        command_line.data(),
+        nullptr,
+        nullptr,
+        TRUE,
+        CREATE_NO_WINDOW,
+        nullptr,
+        cwd.empty() ? nullptr : cwd.c_str(),
+        &startup,
+        &process);
+
+    // Parent no longer needs the write ends; the child owns them now.
+    CloseHandle(stdout_write);
+    CloseHandle(stderr_write);
+
+    if (!created) {
+        const DWORD error = GetLastError();
+        log::Write(log::Level::Error, "process",
+                   "CreateProcess failed for " + Utf8FromWide(application.wstring()) + ": " + FormatWindowsError(error));
+        CloseHandle(stdout_read);
+        CloseHandle(stderr_read);
+        return result;
+    }
+
+    // Kill the child if the launcher exits unexpectedly. The job handle stays
+    // open until this function returns; closing it then is harmless because the
+    // process has already exited (or was terminated on timeout).
+    HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    if (job) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)) ||
+            !AssignProcessToJobObject(job, process.hProcess)) {
+            log::Write(log::Level::Warn, "process",
+                       "could not attach child to kill-on-close job: " + FormatWindowsError(GetLastError()));
+            CloseHandle(job);
+            job = nullptr;
+        }
+    }
+
+    result.launched = true;
+
+    std::string stdout_text;
+    std::string stderr_text;
+    std::thread stdout_thread([&] {
+        char buffer[4096];
+        DWORD read = 0;
+        while (ReadFile(stdout_read, buffer, sizeof(buffer), &read, nullptr) && read > 0) {
+            stdout_text.append(buffer, read);
+        }
+    });
+    std::thread stderr_thread([&] {
+        char buffer[4096];
+        DWORD read = 0;
+        while (ReadFile(stderr_read, buffer, sizeof(buffer), &read, nullptr) && read > 0) {
+            stderr_text.append(buffer, read);
+        }
+    });
+
+    const DWORD wait = WaitForSingleObject(process.hProcess, timeout_ms);
+    if (wait == WAIT_TIMEOUT) {
+        result.timed_out = true;
+        TerminateProcess(process.hProcess, 1);
+        WaitForSingleObject(process.hProcess, 5000);
+    }
+
+    DWORD exit_code = 1;
+    GetExitCodeProcess(process.hProcess, &exit_code);
+    result.exit_code = static_cast<int>(exit_code);
+
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    // Closing read handles ends the reader threads if the child leaked handles.
+    CloseHandle(stdout_read);
+    CloseHandle(stderr_read);
+    stdout_thread.join();
+    stderr_thread.join();
+    if (job) CloseHandle(job);
+
+    result.stdout_text = std::move(stdout_text);
+    result.stderr_text = std::move(stderr_text);
+    result.duration_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start_time).count();
+    return result;
+}
+
+#else
+
+ProcessResult RunProcess(const std::filesystem::path&,
+                         const std::vector<std::wstring>&,
+                         uint32_t,
+                         const std::filesystem::path&) {
+    return {};
+}
+
+#endif
+
+bool DirectoryExists(const std::filesystem::path& path) {
+    std::error_code ec;
+    return std::filesystem::is_directory(path, ec);
+}
+
+bool FileExists(const std::filesystem::path& path) {
+    std::error_code ec;
+    return std::filesystem::is_regular_file(path, ec);
+}
+
+std::optional<std::string> ReadTextFile(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return std::nullopt;
+    std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    if (!file.good() && !file.eof()) return std::nullopt;
+    return content;
+}
+
+bool WriteTextFile(const std::filesystem::path& path, std::string_view content) {
+    std::error_code ec;
+    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    if (!file) return false;
+    file.write(content.data(), static_cast<std::streamsize>(content.size()));
+    file.flush();
+    return file.good();
+}
+
+} // namespace vultra::platform

@@ -1,0 +1,120 @@
+# Vultra — Architectural Decisions
+
+Format: ID, date, status, decision, rationale, consequences.
+
+## ADR-001 — C++20 + CMake + Ninja for the runtime
+Status: accepted
+The performance-critical runtime uses C++20 with MSVC on Windows. CMake with the
+Ninja generator is the single build system. Rust remains an option for isolated
+future components (e.g., installer or addon host), but the rendering path is C++
+to keep Vulkan interop and allocation control direct.
+
+## ADR-002 — Dynamic Vulkan loading, no link-time loader dependency
+Status: accepted
+All Vulkan entry points are resolved at runtime. Rationale: the development
+machine has NVIDIA's Vulkan driver but no registered system loader; dynamic
+loading lets Vultra locate a driver-provided loader, report precise diagnostics,
+and port to Linux via dlopen. Consequence: every used function must be declared
+and resolved; missing functions fail with an explicit error.
+
+## ADR-003 — Independent logical devices for multi-GPU
+Status: accepted
+Vultra creates one VkDevice per physical GPU and never assumes that GPUs can form
+a device group. The two GPUs on the development machine report separate device
+groups (no SLI/NVLink). Device groups are enumerated and may be used later as an
+optimization when available.
+
+## ADR-004 — CPU-staged readback for the first validated workload
+Status: accepted (MVP), superseded later by Vultra Bridge
+The first split-frame benchmark reads each GPU's tile back to host memory and
+composes on the CPU. This is transparent, portable across vendors, and easy to
+validate. It is not the production transfer path; external memory/semaphore
+interop is planned in Vultra Bridge. Performance reports separate transfer and
+compose time from GPU execution so the bottleneck is explicit.
+
+## ADR-005 — Integer-deterministic workloads for correctness
+Status: accepted
+Benchmark shaders use 32-bit integer math where final validation must be
+byte-exact across GPU architectures. Render validation additionally reports
+per-pixel mismatches. This avoids masking real differences behind float
+tolerances and makes regression detection meaningful.
+
+## ADR-006 — Weighted row partition with measured calibration
+Status: accepted
+The scheduler measures each GPU's throughput on a short calibration pass and
+allocates rows proportionally, with a minimum tile height and a deterministic
+remainder rule. No GPU model names are hardcoded. Hysteresis/cooldowns and
+transfer-aware cost modeling are planned; the MVP plan is recomputed per run.
+
+## ADR-007 — Launcher: Win32 + Direct2D instead of Qt/WinUI/Dear ImGui
+Status: accepted
+A native Win32 window with Direct2D/DirectWrite provides a lightweight,
+dependency-free UI (no Qt runtime, no web runtime) and full control over
+rendering performance. Trade-off: more manual UI code than Dear ImGui. The
+launcher never blocks on benchmark execution; work runs in a child process.
+Qt/WinUI were rejected for deployment size and dependency complexity at this
+stage; Dear ImGui remains an option for developer tools.
+
+## ADR-008 — Benchmarks run in a separate process
+Status: accepted
+A benchmark crash or device loss cannot destabilize the launcher. The launcher
+invokes `vultra_bench.exe` with JSON output, captures logs, enforces a timeout,
+and displays results only after parsing. This also enables headless CI runs.
+
+## ADR-009 — No bundled third-party binaries
+Status: accepted
+The repository contains no NVIDIA/AMD/Intel binaries and no translation-layer
+binaries. The runtime locates installed Vulkan drivers and shader tools at
+runtime. This avoids redistribution/licensing problems. Any future third-party
+integration must be documented in LICENSES.md with its obligations.
+
+## ADR-010 — Environment-specific Vulkan bootstrap, not a system modification
+Status: accepted
+When no system loader is registered, Vultra locates the loader shipped inside
+the installed display driver and the driver's ICD JSON, then loads them for its
+own process only. It does not write to System32, the registry, or global
+environment variables without explicit user action. This is documented as a
+development-environment workaround in KNOWN_ISSUES.md.
+
+## ADR-011 — Archive raw benchmark reports as evidence
+Status: accepted
+Unmodified JSON reports from real runs are copied into `docs/benchmarks/` with
+date/hardware names, and `BENCHMARKS.md` cites them. Numbers are never
+hand-entered without a report, and reports are never edited to look better.
+Consequence: the repository grows slightly and reports contain the host name,
+GPU UUIDs and driver versions. That is acceptable for this development
+repository; reports must be scrubbed or regenerated before any public release.
+
+## ADR-012 — Correctness and performance are reported separately
+Status: accepted
+A green "validated" status means output correctness only. Speedup is a separate
+metric, displayed in red when below 1.0x, and the launcher explicitly says when
+an end-to-end run was slower than single-GPU due to transfer time. Rationale:
+the first distributed workload validates exactly but is transfer-bound on the
+current hardware; conflating validation with a performance win would be
+misleading. Consequence: the UI may report a successful run as slower, which is
+the intended honest behavior.
+
+## ADR-013 — Requested distributed validation must actually run
+Status: accepted
+A multi-GPU request does not count as validated unless the distributed workload
+executed and its output matched the single-GPU reference. If only one usable GPU
+or fewer than two calibrated workers are available, the result is
+`distributed-skipped` with `success=false`, `distributed_validated=false` and CLI
+exit code 3. An explicitly requested single-GPU run (`--single-only`) may be
+`single-gpu-only` and successful. Rationale: an earlier implementation wrote
+`success=true` for skipped distributed paths, which could show green
+"validated" and exit 0 without testing multi-GPU execution. Consequence:
+launchers and CI must distinguish "correct single-GPU run", "validated
+distributed run" and "requested distributed run that did not execute"; reports
+carry `multi_gpu_requested` and `distributed_validated` for this purpose.
+
+## ADR-014 — Reports must describe their own workload
+Status: accepted
+Every report records resolution, iterations, compute/render passes, render
+layers, seed, build information, multi-GPU request and distributed-validation
+state. Rationale: archived evidence is only reproducible if the workload is
+recorded with it; the earlier reports required `BENCHMARKS.md` to explain their
+configuration. Consequence: reports written before this change are marked as
+lacking workload metadata; comparisons across report generations must check the
+fields rather than assume defaults.
