@@ -309,14 +309,15 @@ host-visible memory; it is not a destination GPU transfer.
 
 | GPU | External import | External round trip | CPU baseline | Content | Validation |
 |---|---|---:|---:|---|---|
-| AMD integrated | success | 4,153 MiB/s (0.963 ms) | 3,779 MiB/s (1.059 ms) | match | enabled, no VUID errors |
-| RTX 5060 | success | 6,798 MiB/s (0.588 ms) | 5,450 MiB/s (0.734 ms) | match | enabled, no VUID errors |
-| RTX 3050 | success | 1,554 MiB/s (2.574 ms) | 311 MiB/s (12.877 ms) | match | enabled, no VUID errors |
+| AMD integrated | success | 3,565 MiB/s (1.122 ms) | 3,552 MiB/s (1.126 ms) | match | enabled, no VUID errors |
+| RTX 5060 | success | 6,232 MiB/s (0.642 ms) | 5,228 MiB/s (0.765 ms) | match | enabled, no VUID errors |
+| RTX 3050 | success | 2,280 MiB/s (1.755 ms) | 2,886 MiB/s (1.386 ms) | match | enabled, no VUID errors |
 
 All three same-device controls pass. This validates the handle export/import
 path and the source allocation metadata reuse. It does **not** validate
 cross-device sharing; that is not permitted for `OPAQUE_WIN32`. The CPU-staged
-path remains the validated cross-device fallback.
+path remains the validated cross-device fallback. The archived reports were
+produced by build `2026-12-06T17:49:32Z 7a920eeea260`.
 
 Archived reports:
 

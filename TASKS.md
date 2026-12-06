@@ -5,7 +5,7 @@ Updated: 2026-12-06, after five independent reviews and the residual fix pass.
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-036 | Independent review of Bridge transfer probe | Agent 10 | T-034 | Verify same-device export/import, spec compliance, fallback and reports |
+| T-038 | Follow-up review of corrected same-device Bridge probe | Agent 10 | T-036 | Verify VUID fixes, same-device results, fallback and reports |
 
 ## Completed
 | ID | Task | Evidence |
@@ -27,6 +27,7 @@ Updated: 2026-12-06, after five independent reviews and the residual fix pass.
 | T-032 | Fourth independent review | `docs/reviews/2026-12-06-agent-10-fourth.md`; no Critical/High, T3-5 launcher participation residual, fixes applied |
 | T-033 | Fifth independent review | `docs/reviews/2026-12-06-agent-10-fifth.md`; no Critical/High/Medium, Low residuals fixed, conditional experimental acceptance |
 | T-034 | Bridge same-device export/import probe | All three GPUs validate same-device import with validation enabled; CPU baseline measured; reports in `docs/benchmarks/2026-12-06-bridge-transfer-*-same-device.json` |
+| T-036 | Independent review of initial Bridge transfer probe | `docs/reviews/2026-12-06-agent-10-bridge-transfer.md`; rejected invalid opaque-handle usage and cross-device attempts; fixes applied |
 | T-021 | Manual launcher verification | Start → GPU scan → quick and full-suite runs → report load → clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |

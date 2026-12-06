@@ -144,8 +144,8 @@
   source allocation size/memory type, verifies contents, and compares with a
   CPU-staged baseline.
 - Same-device import validated on all three GPUs with validation enabled and no
-  VUID errors: AMD integrated 4,153 MiB/s vs 3,779 CPU; RTX 5060 6,798 vs 5,450;
-  RTX 3050 1,554 vs 311.
+  VUID errors: AMD integrated 3,565 MiB/s vs 3,552 CPU; RTX 5060 6,232 vs 5,228;
+  RTX 3050 2,280 vs 2,886.
 - Cross-physical-device `OPAQUE_WIN32` import is invalid per Vulkan and is not
   attempted. A different mechanism is required for cross-GPU transfer (T-037);
   CPU staging remains the cross-device fallback.
