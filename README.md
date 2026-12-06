@@ -35,9 +35,10 @@ implemented**. No game has been run through Vultra.
 
 Agent 10 completed three independent review passes. The latest returned
 conditional experimental acceptance with no Critical/High findings; its
-remaining Medium/Low findings have been addressed, and a fourth review is
-pending. The milestone is not claimed as fully reviewed. See `docs/reviews/` for
-the records.
+remaining Medium/Low findings have been addressed. A fourth review returned
+conditional experimental acceptance with one launcher-participation residual;
+that is fixed and a focused fifth review is pending. The milestone is not
+claimed as fully reviewed. See `docs/reviews/` for the records.
 
 ## Requirements
 

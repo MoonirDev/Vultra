@@ -123,17 +123,17 @@ The report records `workload.compute_passes=128`, `workload.render_passes=32`,
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU (RTX 5060) | 3.30 | 1.26 | — | 4.85 | 206.4 fps | 1.00x | checksum `0xcd5e7c0efa291896` |
-| Compute | 2 GPUs | 2.46 | 23.83 | 3.15 | 57.04 | 17.5 fps | 0.08x | same checksum, 0 mismatched bytes |
-| Render | single GPU (RTX 5060) | 23.15 | 1.15 | — | 24.64 | 40.6 fps | 1.00x | checksum `0x0828a6346c80eeca` |
-| Render | 2 GPUs | 16.34 | 22.88 | 3.15 | 55.07 | 18.2 fps | 0.45x | same checksum, 0 mismatched pixels |
+| Compute | single GPU (RTX 5060) | 3.47 | 1.33 | — | 6.27 | 159.5 fps | 1.00x | checksum `0xcd5e7c0efa291896` |
+| Compute | 2 GPUs | 2.92 | 11.92 | 3.85 | 30.12 | 33.2 fps | 0.21x | same checksum, 0 mismatched bytes |
+| Render | single GPU (RTX 5060) | 23.17 | 1.16 | — | 25.03 | 39.9 fps | 1.00x | checksum `0x0828a6346c80eeca` |
+| Render | 2 GPUs | 21.84 | 8.52 | 3.63 | 48.13 | 20.8 fps | 0.52x | same checksum, 0 mismatched pixels |
 
-Partition: compute weights 0.685/0.315 → 1474 + 686 rows; render weights
-0.705/0.295 → 1517 + 643 rows. The GPU phase is still faster with two GPUs
-(compute 3.30 → 2.46 ms, render 23.15 → 16.34 ms), but the readback critical
-path dominated this run (23.83 ms compute, 22.88 ms render). Earlier 4K samples
-recorded 0.24x/0.61x, 0.14x/0.72x and 0.21x/0.73x; this run recorded
-0.08x/0.45x. The 0.14/0.72 and 0.21/0.73 reports were overwritten during
+Partition: compute weights 0.730/0.270 → 1569 + 591 rows; render weights
+0.952/0.048 → 2041 + 119 rows. The GPU phase was only modestly faster with two
+GPUs in this run (compute 3.47 → 2.92 ms, render 23.17 → 21.84 ms), while the
+readback critical path and composition still dominated end-to-end time. Earlier
+4K samples recorded 0.24x/0.61x, 0.14x/0.72x and 0.21x/0.73x; this run recorded
+0.21x/0.52x. The 0.14/0.72 and 0.21/0.73 reports were overwritten during
 evidence refresh and came from earlier builds; only the final sample is
 archived here. None is a performance claim.
 
@@ -143,10 +143,10 @@ Archived report: `docs/benchmarks/2026-12-06-post-review-quick.json`
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU (RTX 5060) | 0.22 | 0.31 | — | 0.67 | 1495.2 fps | 1.00x | checksum `0x81c061fa84190959` |
-| Compute | 2 GPUs | 0.15 | 11.85 | 0.55 | 22.89 | 43.7 fps | 0.03x | same checksum, 0 mismatched bytes |
-| Render | single GPU (RTX 5060) | 1.01 | 0.29 | — | 7.24 | 138.2 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
-| Render | 2 GPUs | 0.75 | 10.85 | 0.81 | 19.21 | 52.0 fps | 0.38x | same checksum, 0 mismatched pixels |
+| Compute | single GPU (RTX 5060) | 0.22 | 0.31 | — | 0.61 | 1634.3 fps | 1.00x | checksum `0x81c061fa84190959` |
+| Compute | 2 GPUs | 0.16 | 2.53 | 0.83 | 12.56 | 79.6 fps | 0.05x | same checksum, 0 mismatched bytes |
+| Render | single GPU (RTX 5060) | 1.02 | 0.29 | — | 1.47 | 678.7 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
+| Render | 2 GPUs | 0.74 | 11.31 | 0.95 | 20.08 | 49.8 fps | 0.07x | same checksum, 0 mismatched pixels |
 
 The `workload` object confirms 32 compute passes, 16 render passes and 16
 layers. This is the corrected launcher-style quick workload, not the old
@@ -165,15 +165,15 @@ full-suite argument path is covered by the next section.
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU (RTX 5060) | 0.22 | 0.31 | — | 0.60 | 1662.8 fps | 1.00x | checksum `0x81c061fa84190959` |
-| Compute | 2 GPUs | 0.16 | 0.41 | 0.58 | 11.90 | 84.0 fps | 0.05x | same checksum, 0 mismatched bytes |
-| Render | single GPU (RTX 5060) | 1.01 | 0.29 | — | 1.47 | 682.0 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
-| Render | 2 GPUs | 0.78 | 0.38 | 0.66 | 29.26 | 34.2 fps | 0.05x | same checksum, 0 mismatched pixels |
+| Compute | single GPU (RTX 5060) | 0.22 | 0.31 | — | 0.64 | 1560.1 fps | 1.00x | checksum `0x81c061fa84190959` |
+| Compute | 2 GPUs | 0.16 | 0.42 | 0.41 | 1.40 | 714.7 fps | 0.46x | same checksum, 0 mismatched bytes |
+| Render | single GPU (RTX 5060) | 1.01 | 0.29 | — | 1.44 | 695.5 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
+| Render | 2 GPUs | 0.76 | 0.37 | 0.33 | 1.63 | 613.3 fps | 0.88x | same checksum, 0 mismatched pixels |
 
 This run shows that small-workload wall times are noisy: the same quick compute
-workload took 22.89 ms end-to-end in the CLI run above and 11.90 ms here, and
-the render multi wall was 29.26 ms despite a 0.38 ms transfer sample. Validation
-remained exact. Do not treat quick-run wall times as stable performance numbers.
+workload took 12.56 ms end-to-end in the CLI run above and 1.40 ms here, with
+transfer samples of 2.53 ms and 0.42 ms. Validation remained exact. Do not treat
+quick-run wall times as stable performance numbers.
 
 ### Launcher full-suite argument path after review
 
@@ -182,10 +182,10 @@ archived report
 `docs/benchmarks/2026-12-06-launcher-full-suite-post-review-small.json`.
 
 This is a plumbing verification, not a performance sample. The launcher was
-started with a temporary `config.json` of 320x256, 1 iteration, 3 compute
+started with a temporary `config.json` of 320x64, 1 iteration, 3 compute
 passes, 5 render passes and 2 layers. The "Run full suite" button spawned the
 child and the resulting report records exactly
-`workload={320,256,1,3,5,2}`. Both workloads validated exactly and the launcher
+`workload={320,64,1,3,5,2}`. Both workloads validated exactly and the launcher
 loaded the report. This proves the launcher sends the separate compute/render
 pass values on the full-suite path; earlier evidence only covered `--quick`.
 
@@ -203,9 +203,11 @@ pass values on the full-suite path; earlier evidence only covered `--quick`.
 - `docs/benchmarks/2026-12-06-post-review-h1-small.json`:
   `--width 64 --height 1` with two calibrated GPUs. The scheduler produces one
   tile, so the benchmark refuses to call it distributed: `distributed-skipped`,
-  `success=false`, exit 3. `participating_gpus` contains only the reference GPU;
-  the other GPU records `participated=false`. This is the regression case for
-  follow-up finding H-1 and the third-review participation defect.
+  `success=false`, exit 3. `participating_gpus` contains only the reference GPU,
+  the other GPU records `participated=false`, and `weights`/`tiles` are empty.
+  This is the regression case for follow-up finding H-1 and the third-review
+  participation defect. The launcher participation view is captured in
+  `docs/evidence/launcher-h1-participation-2026-12-06.png`.
 
 ## GPU enumeration evidence
 

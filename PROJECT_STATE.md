@@ -18,14 +18,14 @@ buildable Windows Vulkan runtime and launcher that:
 
 The first milestone in `Goal.md` §26 is therefore functionally met: GPU
 detection, a validated distributed workload, and comparison against single-GPU
-execution all run on real hardware. Agent 10 completed three review passes, all
+execution all run on real hardware. Agent 10 completed four review passes, all
 with conditional experimental acceptance. Their findings are recorded in
 `docs/reviews/`; the latest pass found no Critical/High issues, and its Medium
-participation-reporting defect and Low residuals have been addressed. A fourth
-independent pass (T-032) is still required before calling the milestone fully
-reviewed. The distributed path is currently **transfer-bound**
-on this machine because of the RTX 3050's observed PCIe link state; measured
-results are recorded without adjustment in `BENCHMARKS.md`.
+launcher-participation residual has been fixed. A focused fifth pass (T-033) is
+still required before calling the milestone fully reviewed. The distributed
+path is currently **transfer-bound** on this machine because of the RTX 3050's
+observed PCIe link state; measured results are recorded without adjustment in
+`BENCHMARKS.md`.
 
 ## Verified evidence
 
@@ -42,14 +42,14 @@ results are recorded without adjustment in `BENCHMARKS.md`.
 | Launcher benchmark button | Starts child benchmark, reloads report, shows validated results | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-quick.json` |
 | Launcher quick path | UI run sent 32 compute / 16 render passes; new report loaded; screenshot shows exact 0 px | `docs/evidence/launcher-post-review-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-post-review-quick.json` |
 | Launcher full-suite path | UI run sent 3 compute / 5 render passes and 2 layers; report matches; both validated | `docs/evidence/launcher-full-suite-post-review-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-full-suite-post-review-small.json` |
-| Legacy report handling | Schema-1 report shown as `unverified`, not green validated | `docs/evidence/launcher-legacy-report-2026-12-06.png` |
+| Legacy report handling | Schema-1 report shown as `unverified`; with no live scan, GPU cards show UNKNOWN | `docs/evidence/launcher-legacy-report-2026-12-06.png`, `docs/evidence/launcher-legacy-unknown-2026-12-06.png` |
 | Benchmark isolation | Child process + JSON, timeout, kill-on-close job | `src/launcher/benchmark_client.*`, `src/core/platform.cpp` |
 | Validation-layer run | Layer enabled, no validation errors, outputs still exact | `docs/benchmarks/2026-12-06-post-review-validation-quick.json` |
-| Independent review | Three conditional reviews; latest has no Critical/High, residual fixes applied | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`, `docs/reviews/2026-12-06-agent-10-follow-up.md`, `docs/reviews/2026-12-06-agent-10-third.md` |
+| Independent review | Four conditional reviews; latest has no Critical/High, launcher participation residual fixed | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`, `docs/reviews/2026-12-06-agent-10-follow-up.md`, `docs/reviews/2026-12-06-agent-10-third.md`, `docs/reviews/2026-12-06-agent-10-fourth.md` |
 | Post-review 4K run | 128 compute / 32 render passes recorded; both exact | `docs/benchmarks/2026-12-06-post-review-4k.json` |
 | Requested-but-skipped distributed run | `distributed-skipped`, exit 3 | `docs/benchmarks/2026-12-06-post-review-one-gpu-skipped.json` |
 | Explicit single-GPU run | `single-gpu-only`, exit 0, not claimed as distributed | `docs/benchmarks/2026-12-06-post-review-single-quick.json` |
-| Degenerate one-row workload | `distributed-skipped`, exit 3 | `docs/benchmarks/2026-12-06-post-review-h1-small.json` |
+| Degenerate one-row workload | `distributed-skipped`, exit 3; only reference GPU participated | `docs/benchmarks/2026-12-06-post-review-h1-small.json`, `docs/evidence/launcher-h1-participation-2026-12-06.png` |
 
 ## What exists now
 
@@ -89,22 +89,23 @@ results are recorded without adjustment in `BENCHMARKS.md`.
 - Agent 3 (translation research) completed
   `docs/research/TRANSLATION_INTEGRATION.md` (400 lines, 40 references).
 - Agent 1 implemented the runtime, benchmarks, scheduler, launcher and tests.
-- Agent 10 completed an initial review, a follow-up review and a third review,
-  all with conditional experimental acceptance. Findings are summarized in
-  `docs/reviews/`; fixes are tracked in `TASKS.md` and `KNOWN_ISSUES.md`.
-- The third-review response has not received a fresh independent review (T-032).
-  No self-approval is claimed and the milestone is not described as fully
-  reviewed.
+- Agent 10 completed an initial review, a follow-up review, a third review and
+  a fourth review, all with conditional experimental acceptance. Findings are
+  summarized in `docs/reviews/`; fixes are tracked in `TASKS.md` and
+  `KNOWN_ISSUES.md`.
+- The fourth-review response has not received a focused independent review
+  (T-033). No self-approval is claimed and the milestone is not described as
+  fully reviewed.
 - No subagent result is claimed unless the subagent actually returned it.
 
 ## Honest limitations
 
 - Multi-GPU end-to-end performance is slower than single-GPU on this machine:
   the secondary GPU's current PCIe link makes readback dominant. Recorded 4K
-  wall-clock speedups are 0.24x/0.61x in the original run and 0.08x/0.45x in
-  the final schema-2 rerun, with a ~1.4x faster GPU phase. The launcher quick
-  run recorded 0.05x/0.05x, again showing small-workload variance. The owner
-  reports an external link/hardware fix is pending.
+  wall-clock speedups are 0.24x/0.61x in the original run and 0.21x/0.52x in
+  the final schema-2 rerun; the GPU phase was only modestly faster in that run.
+  The launcher quick run recorded 0.46x/0.88x, again showing small-workload
+  variance. The owner reports an external link/hardware fix is pending.
 - The transfer path is CPU-staged (ADR-004), not the planned Vultra Bridge
   external-memory path. No peer-to-peer transfer has been tested.
 - No distributed frame has been presented to a window or swapchain.

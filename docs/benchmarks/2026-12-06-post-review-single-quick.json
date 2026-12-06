@@ -26,38 +26,38 @@
         "checksum": "0xc0bf72ab99d4366b",
         "compose_ms": 0,
         "executed": true,
-        "fps": 698.6655488017884,
+        "fps": 697.6419701409242,
         "label": "single GPU (NVIDIA GeForce RTX 5060)",
-        "median_gpu_ms": 1.013024,
-        "median_transfer_ms": 0.28656,
-        "median_wall_ms": 1.4313000000000002,
+        "median_gpu_ms": 1.012576,
+        "median_transfer_ms": 0.286528,
+        "median_wall_ms": 1.433399999999999,
         "samples": [
           {
             "checksum": "0xc0bf72ab99d4366b",
-            "gpu_busy_ms": 1.013024,
+            "gpu_busy_ms": 1.012576,
             "per_gpu_ms": [
-              1.013024
+              1.012576
             ],
             "transfer_ms": 0.286528,
-            "wall_ms": 1.3602999999999996
+            "wall_ms": 1.3599
           },
           {
             "checksum": "0xc0bf72ab99d4366b",
-            "gpu_busy_ms": 1.012224,
+            "gpu_busy_ms": 1.012032,
             "per_gpu_ms": [
-              1.012224
+              1.012032
             ],
-            "transfer_ms": 0.28656,
-            "wall_ms": 1.4313000000000002
+            "transfer_ms": 0.286528,
+            "wall_ms": 1.433399999999999
           },
           {
             "checksum": "0xc0bf72ab99d4366b",
-            "gpu_busy_ms": 1.19616,
+            "gpu_busy_ms": 1.01264,
             "per_gpu_ms": [
-              1.19616
+              1.01264
             ],
-            "transfer_ms": 0.28656,
-            "wall_ms": 1.5549
+            "transfer_ms": 0.286528,
+            "wall_ms": 1.445999999999998
           }
         ]
       },
@@ -69,7 +69,7 @@
       "width": 1920
     }
   ],
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T15:03:21Z ca004e125efc)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T15:40:57Z 8efea45a117f)",
   "gpus": [
     {
       "api_version": "1.4.357",
@@ -92,7 +92,7 @@
       "participated": false,
       "pci": "0000:05:00.0",
       "queue_summary": "graphics family 0 (16 queues), timestamps 64-bit",
-      "selected": true,
+      "selected": false,
       "usable": true,
       "uuid": "7de6a251-6fb0-9607-7779-d017b3e21dd9",
       "vendor": "NVIDIA"
@@ -139,7 +139,7 @@
     "render_status": "single-gpu-only",
     "render_success": true
   },
-  "timestamp": "2026-12-06T15:04:24Z",
+  "timestamp": "2026-12-06T15:41:43Z",
   "tool": "vultra_bench",
   "validation_enabled": false,
   "validation_note": "",

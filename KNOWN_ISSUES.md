@@ -24,10 +24,11 @@
 - **K-006** The compute workload is intentionally synthetic. Its scaling is not a
   prediction of game performance.
 - **K-013** On this machine, multi-GPU end-to-end time is slower than single-GPU
-  despite exact validation and a ~1.34x-1.42x faster GPU phase (4K). Recorded
-  wall-clock speedups include 0.24x/0.61x (original 4K run), 0.08x/0.45x
-  (final schema-2 4K rerun), 0.04x/0.80x (pre-review launcher quick run) and
-  0.05x/0.05x (post-review launcher quick run). The RTX 3050 was
+  despite exact validation; the GPU phase is only modestly faster in the final
+  4K run (1.19x compute, 1.06x render). Recorded wall-clock speedups include
+  0.24x/0.61x (original 4K run), 0.21x/0.52x (final schema-2 4K rerun),
+  0.04x/0.80x (pre-review launcher quick run) and 0.46x/0.88x (post-review
+  launcher quick run). The RTX 3050 was
   observed at PCIe 1.0 x4 at idle (max 4.0 x16), and per-GPU readback varied
   substantially between runs. The machine owner has identified this as an
   external link/hardware issue with a fix pending. Vultra currently models

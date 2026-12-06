@@ -109,9 +109,9 @@
 - End-to-end is slower (0.24x compute, 0.61x render) because the secondary GPU's
   current PCIe link makes readback dominant (12.39/22.10 ms vs 1.42/1.23 ms).
   This is recorded as a hardware/link limitation, not presented as a win.
-- The final schema-2 4K rerun recorded 0.08x/0.45x; the GPU phase remained
-  faster (1.34x/1.42x). Earlier post-review samples include 0.14x/0.72x and
-  0.21x/0.73x; they came from earlier builds and were overwritten during
+- The final schema-2 4K rerun recorded 0.21x/0.52x; the GPU phase was only
+  modestly faster (1.19x/1.06x). Earlier post-review samples include 0.14x/0.72x
+  and 0.21x/0.73x; they came from earlier builds and were overwritten during
   evidence refresh, so only the final sample is archived here. None is
   extrapolated into a performance claim.
 

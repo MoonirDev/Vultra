@@ -26,20 +26,20 @@
         "checksum": "0x6a1d717b8f4af0ff",
         "compose_ms": 0,
         "executed": true,
-        "fps": 20449.89775051118,
+        "fps": 14771.0487444604,
         "label": "single GPU (NVIDIA GeForce RTX 5060)",
-        "median_gpu_ms": 0.001984,
-        "median_transfer_ms": 8e-04,
-        "median_wall_ms": 0.048900000000000166,
+        "median_gpu_ms": 0.002336,
+        "median_transfer_ms": 0.000864,
+        "median_wall_ms": 0.06770000000000209,
         "samples": [
           {
             "checksum": "0x6a1d717b8f4af0ff",
-            "gpu_busy_ms": 0.001984,
+            "gpu_busy_ms": 0.002336,
             "per_gpu_ms": [
-              0.001984
+              0.002336
             ],
-            "transfer_ms": 8e-04,
-            "wall_ms": 0.048900000000000166
+            "transfer_ms": 0.000864,
+            "wall_ms": 0.06770000000000209
           }
         ]
       },
@@ -47,14 +47,11 @@
       "status": "distributed-skipped",
       "success": false,
       "tiles": [],
-      "weights": [
-        0.5599999999999999,
-        0.44
-      ],
+      "weights": [],
       "width": 64
     }
   ],
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T15:03:21Z ca004e125efc)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T15:40:57Z 8efea45a117f)",
   "gpus": [
     {
       "api_version": "1.4.357",
@@ -124,7 +121,7 @@
     "distributed_validated": false,
     "multi_gpu_requested": true
   },
-  "timestamp": "2026-12-06T15:05:09Z",
+  "timestamp": "2026-12-06T15:42:15Z",
   "tool": "vultra_bench",
   "validation_enabled": false,
   "validation_note": "",

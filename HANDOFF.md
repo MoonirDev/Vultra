@@ -16,8 +16,9 @@ but it is still an experimental milestone pending a fresh independent review:
 7. Agent 10 completed three review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; the third found no
    Critical/High issues but a Medium participation-reporting defect and several
-   Low residuals. Those are addressed; a fourth independent review (T-032) is
-   pending. Do not describe the milestone as fully reviewed or approved.
+   Low residuals. The fourth review found one Medium launcher-participation
+   residual; that is fixed, and a focused fifth review (T-033) is pending. Do
+   not describe the milestone as fully reviewed or approved.
 
 ## How to resume
 
@@ -69,8 +70,8 @@ launcher auto-loads the newest `benchmark-*.json`. Logs are in
 
 ## Priorities for next session
 
-1. Complete the fourth independent review of the residual fixes (T-032), then
-   decide whether the milestone can be called reviewed.
+1. Complete the focused fifth review of the launcher participation fix (T-033),
+   then decide whether the milestone can be called reviewed.
 2. Implement the Vultra Bridge external-memory transfer probe and benchmark
    (T-010), then compare against the CPU-staged baseline.
 3. Add transfer cost to scheduler weights (T-016) so a slow link receives less
