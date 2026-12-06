@@ -667,7 +667,8 @@ Read-only DXGI enumeration; no D3D device or swapchain is created.
 | 2 | AMD Radeon(TM) Graphics | 0x1002 | 0x164E | 00000000-0371C309 | 509,378,560 | hardware |
 | 3 | Microsoft Basic Render Driver | 0x1414 | 0x008C | 00000000-00014572 | 0 | software |
 
-Report: `docs/benchmarks/2026-12-06-translation-adapters.json`.
+Report: `docs/benchmarks/2026-12-06-translation-adapters.json`, build
+`2026-12-06T21:36:46Z 31ae24aeaac1`.
 
 ## Validation-layer smoke run
 

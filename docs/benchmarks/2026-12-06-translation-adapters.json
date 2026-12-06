@@ -1,0 +1,69 @@
+{
+  "adapter_count": 4,
+  "adapters": [
+    {
+      "dedicated_system_memory": 0,
+      "dedicated_video_memory": 8431599616,
+      "description": "NVIDIA GeForce RTX 3050",
+      "device_id": 9479,
+      "index": 0,
+      "luid": "00000000-000145B2",
+      "remote": false,
+      "revision": 161,
+      "shared_system_memory": 16688300032,
+      "software": false,
+      "subsystem_id": 2289438787,
+      "vendor_id": 4318
+    },
+    {
+      "dedicated_system_memory": 0,
+      "dedicated_video_memory": 8278507520,
+      "description": "NVIDIA GeForce RTX 5060",
+      "device_id": 11525,
+      "index": 1,
+      "luid": "00000000-00010E44",
+      "remote": false,
+      "revision": 161,
+      "shared_system_memory": 16688300032,
+      "software": false,
+      "subsystem_id": 394271194,
+      "vendor_id": 4318
+    },
+    {
+      "dedicated_system_memory": 0,
+      "dedicated_video_memory": 509378560,
+      "description": "AMD Radeon(TM) Graphics",
+      "device_id": 5710,
+      "index": 2,
+      "luid": "00000000-0371C309",
+      "remote": false,
+      "revision": 194,
+      "shared_system_memory": 16688300032,
+      "software": false,
+      "subsystem_id": 911087689,
+      "vendor_id": 4098
+    },
+    {
+      "dedicated_system_memory": 0,
+      "dedicated_video_memory": 0,
+      "description": "Microsoft Basic Render Driver",
+      "device_id": 140,
+      "index": 3,
+      "luid": "00000000-00014572",
+      "remote": false,
+      "revision": 0,
+      "shared_system_memory": 16688300032,
+      "software": true,
+      "subsystem_id": 0,
+      "vendor_id": 5140
+    }
+  ],
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T21:36:46Z 31ae24aeaac1)",
+  "error": "",
+  "note": "Read-only DXGI adapter enumeration. No D3D device, swapchain, rendering context, hooking or injection is used.",
+  "outcome": "dxgi-adapters-enumerated",
+  "schema": 1,
+  "success": true,
+  "timestamp": "2026-12-06T21:36:55Z",
+  "tool": "vultra_dxgi_adapters"
+}
