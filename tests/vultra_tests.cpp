@@ -9,6 +9,7 @@
 #include "vultra/benchmark/host_memory_bridge.hpp"
 #include "vultra/benchmark/peer_vram.hpp"
 #include "vultra/benchmark/report.hpp"
+#include "vultra/benchmark/translation_probe.hpp"
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/config.hpp"
 #include "vultra/core/json.hpp"
@@ -814,6 +815,35 @@ VULTRA_TEST(peer_vram_failure_json) {
     CHECK_EQ(report.Find("error")->AsString(), "CUDA reports no peer access");
 }
 
+VULTRA_TEST(translation_probe_json_shape) {
+    vultra::bench::TranslationProbeResult result;
+    result.success = true;
+    result.outcome = "translation-capability-probe";
+    vultra::bench::TranslationApiInfo api;
+    api.name = "d3d11";
+    api.path = "C:\\Windows\\System32\\d3d11.dll";
+    api.version = "10.0.1.2";
+    api.available = true;
+    api.entry_points = {"D3D11CreateDevice"};
+    api.entry_point_available = {true};
+    result.apis.push_back(api);
+
+    const auto report =
+        vultra::bench::TranslationProbeToJson(result, "test build", "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_probe");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK(report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "translation-capability-probe");
+    const auto* apis = report.Find("apis");
+    CHECK(apis && apis->IsArray());
+    CHECK_EQ(apis->AsArray().size(), static_cast<size_t>(1));
+    CHECK_EQ(apis->At(0)->Find("name")->AsString(), "d3d11");
+    CHECK_EQ(apis->At(0)->Find("version")->AsString(), "10.0.1.2");
+    CHECK(apis->At(0)->Find("available")->AsBool());
+    CHECK_EQ(apis->At(0)->Find("entry_points")->AsArray().size(), static_cast<size_t>(1));
+    CHECK(apis->At(0)->Find("entry_points")->At(0)->Find("available")->AsBool());
+}
+
 VULTRA_TEST(report_selection_ignores_host_bridge) {
     namespace fs = std::filesystem;
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
@@ -827,6 +857,8 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("peer-d3d12-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::PeerVram)),
              std::string("peer-vram-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationProbe)),
+             std::string("translation-probe-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::Benchmark),
              std::string("benchmark-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::HostBridge),

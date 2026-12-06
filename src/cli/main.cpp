@@ -5,6 +5,7 @@
 #include "vultra/benchmark/peer_vram.hpp"
 #include "vultra/benchmark/host_bridge.hpp"
 #include "vultra/benchmark/host_memory_bridge.hpp"
+#include "vultra/benchmark/translation_probe.hpp"
 #include "vultra/core/config.hpp"
 #include "vultra/core/logging.hpp"
 #include "vultra/core/paths.hpp"
@@ -38,6 +39,7 @@ void PrintUsage() {
         "  vultra_bench --bridge-host-memory [--gpus a,b] [--iterations n] [--json <path>]\n"
         "  vultra_bench --bridge-peer-d3d12 [--gpus a,b] [--iterations n] [--json <path>]\n"
         "  vultra_bench --bridge-peer-vram [--gpus a,b] [--iterations n] [--json <path>]\n"
+        "  vultra_bench --translation-probe [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
         "\n"
         "Options:\n"
@@ -56,6 +58,7 @@ void PrintUsage() {
         "  --bridge-host-memory   Shared host memory via VK_EXT_external_memory_host\n"
         "  --bridge-peer-d3d12    D3D12 cross-adapter shared-texture probe\n"
         "  --bridge-peer-vram     CUDA peer-VRAM capability/transfer probe\n"
+        "  --translation-probe    Read-only D3D11/DXGI/D3D12/OpenGL capability probe\n"
         "  --gpus <a,b>           GPU indices for bridge modes (default: first two usable)\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Vulkan validation / D3D12 debug layer when available\n"
@@ -195,6 +198,7 @@ int wmain(int argc, wchar_t** argv) {
     bool bridge_host_memory = false;
     bool bridge_peer_d3d12 = false;
     bool bridge_peer_vram = false;
+    bool translation_probe = false;
     bool bridge_same_device = false;
     bool validation = false;
     bool verbose = false;
@@ -228,6 +232,8 @@ int wmain(int argc, wchar_t** argv) {
             bridge_peer_d3d12 = true;
         } else if (arg == "--bridge-peer-vram") {
             bridge_peer_vram = true;
+        } else if (arg == "--translation-probe") {
+            translation_probe = true;
         } else if (arg == "--bridge-same-device") {
             bridge_same_device = true;
         } else if (arg == "--validation") {
@@ -352,6 +358,32 @@ int wmain(int argc, wchar_t** argv) {
     if (gpu_list.empty()) {
         std::cerr << "No Vulkan GPUs found: " << enumerate_error << "\n";
         return 2;
+    }
+
+    if (translation_probe && (bridge_transfer || bridge_capabilities || bridge_same_device ||
+                              bridge_host || bridge_host_memory || bridge_peer_d3d12 ||
+                              bridge_peer_vram || list_gpus || benchmark_requested)) {
+        std::cerr << "--translation-probe cannot be combined with other modes\n";
+        return 2;
+    }
+    if (translation_probe) {
+        const auto result = vultra::bench::RunTranslationProbe();
+        const std::string serialized = vultra::json::Serialize(
+            vultra::bench::TranslationProbeToJson(result, vultra::BuildInfoSummary(),
+                                                  vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra translation capability probe\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("translation-probe-")
+                              : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write translation probe report: " << path.string() << "\n";
+            return 2;
+        }
+        std::cout << "Translation probe report: " << path.string() << "\n";
+        return result.success ? 0 : 2;
     }
 
     if (bridge_host && (bridge_transfer || bridge_capabilities || bridge_same_device || list_gpus ||
