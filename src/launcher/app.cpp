@@ -344,6 +344,9 @@ void App::OnAction(const UiAction& action) {
     case UiAction::Kind::RunFullBenchmark:
         StartBenchmark(false);
         break;
+    case UiAction::Kind::RunHostBridge:
+        StartHostBridge();
+        break;
     case UiAction::Kind::OpenReports:
         OpenFolder(paths::BenchmarkDir());
         break;
@@ -461,6 +464,33 @@ void App::StartBenchmark(bool quick) {
     Invalidate();
 }
 
+void App::StartHostBridge() {
+    if (client_.busy()) {
+        vm_.SetStatus("A benchmark or device scan is already running.");
+        return;
+    }
+    if (!platform::FileExists(bench_executable_)) {
+        vm_.SetStatus("vultra_bench.exe was not found next to the launcher.", true);
+        return;
+    }
+    std::vector<std::wstring> args;
+    args.push_back(L"--iterations");
+    args.push_back(std::to_wstring(store_.config().benchmark.iterations));
+    if (vm_.validation) args.push_back(L"--validation");
+
+    std::string error;
+    if (!client_.StartHostBridge(bench_executable_, args, &error)) {
+        vm_.SetStatus(error, true);
+        vm_.AddActivity(LocalTimeString() + "  host bridge failed to start: " + error);
+        return;
+    }
+    vm_.busy = true;
+    vm_.busy_label = client_.label();
+    vm_.SetStatus("Host-staged cross-device transfer started.");
+    vm_.AddActivity(LocalTimeString() + "  started host bridge child process");
+    Invalidate();
+}
+
 void App::PollClient() {
     JobOutcome outcome;
     if (!client_.Poll(&outcome)) return;
@@ -479,6 +509,30 @@ void App::PollClient() {
         Invalidate();
         return;
     }
+    if (outcome.kind == JobKind::HostBridge) {
+        HostBridgeView view;
+        std::string parse_error;
+        if (!ParseHostBridgeReport(*outcome.json_text, &view, &parse_error)) {
+            vm_.SetStatus("Host bridge report is unreadable: " + parse_error, true);
+            vm_.AddActivity(LocalTimeString() + "  host bridge parse error: " + parse_error);
+            Invalidate();
+            return;
+        }
+        view.json_path = outcome.json_path.string();
+        vm_.last_host_bridge = std::move(view);
+        const auto& bridge = vm_.last_host_bridge;
+        if (bridge.outcome == "host-staged-validated" && bridge.content_match) {
+            vm_.SetStatus("Host bridge validated: " + FormatDouble("%.0f", bridge.mib_per_s) + " MiB/s from " +
+                          bridge.source_name + " to " + bridge.destination_name + ".");
+        } else {
+            vm_.SetStatus("Host bridge did not validate: " + bridge.error, true);
+        }
+        vm_.AddActivity(LocalTimeString() + "  host bridge: " + bridge.outcome + ", " +
+                        FormatDouble("%.0f", bridge.mib_per_s) + " MiB/s");
+        Invalidate();
+        return;
+    }
+
     if (outcome.kind == JobKind::ListGpus) {
         std::vector<GpuView> gpus;
         std::string parse_error;

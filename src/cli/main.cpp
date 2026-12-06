@@ -1,6 +1,7 @@
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
 #include "vultra/benchmark/harness.hpp"
+#include "vultra/benchmark/host_bridge.hpp"
 #include "vultra/core/config.hpp"
 #include "vultra/core/logging.hpp"
 #include "vultra/core/paths.hpp"
@@ -30,6 +31,7 @@ void PrintUsage() {
         "  vultra_bench --list-gpus [--validation]\n"
         "  vultra_bench --bridge-capabilities [--json <path>]\n"
         "  vultra_bench --bridge-transfer --bridge-same-device [--gpus n] [--iterations n] [--json <path>]\n"
+        "  vultra_bench --bridge-host [--gpus a,b] [--iterations n] [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
         "\n"
         "Options:\n"
@@ -44,7 +46,8 @@ void PrintUsage() {
         "  --bridge-capabilities  Query external-memory/semaphore support (read-only)\n"
         "  --bridge-transfer      Export/import a Win32 handle and compare with CPU staging\n"
         "  --bridge-same-device   Required: OPAQUE_WIN32 is same-physical-device only\n"
-        "  --gpus <n>             GPU index for bridge-transfer (default: first usable)\n"
+        "  --bridge-host          Host-staged cross-device buffer transfer (valid fallback)\n"
+        "  --gpus <a,b>           GPU indices for bridge-host (default: first two usable)\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Khronos validation layer when installed\n"
         "  --json <path>          Write the JSON report to this path\n"
@@ -179,10 +182,12 @@ int wmain(int argc, wchar_t** argv) {
     bool list_gpus = false;
     bool bridge_capabilities = false;
     bool bridge_transfer = false;
+    bool bridge_host = false;
     bool bridge_same_device = false;
     bool validation = false;
     bool verbose = false;
     bool quick = false;
+    bool benchmark_requested = false;
     std::string benchmark = "all";
     std::string json_path;
     BenchmarkOptions options;
@@ -203,6 +208,8 @@ int wmain(int argc, wchar_t** argv) {
             bridge_capabilities = true;
         } else if (arg == "--bridge-transfer") {
             bridge_transfer = true;
+        } else if (arg == "--bridge-host") {
+            bridge_host = true;
         } else if (arg == "--bridge-same-device") {
             bridge_same_device = true;
         } else if (arg == "--validation") {
@@ -217,8 +224,10 @@ int wmain(int argc, wchar_t** argv) {
             const auto v = value("benchmark");
             if (!v) { std::cerr << "--benchmark requires a value\n"; return 2; }
             benchmark = *v;
+            benchmark_requested = true;
         } else if (arg.rfind("--benchmark=", 0) == 0) {
             benchmark = arg.substr(12);
+            benchmark_requested = true;
         } else if (arg == "--width") {
             const auto v = value("width");
             const auto parsed = v ? ParseU32(*v, 8192) : std::nullopt;
@@ -325,6 +334,37 @@ int wmain(int argc, wchar_t** argv) {
     if (gpu_list.empty()) {
         std::cerr << "No Vulkan GPUs found: " << enumerate_error << "\n";
         return 2;
+    }
+
+    if (bridge_host && (bridge_transfer || bridge_capabilities || bridge_same_device || list_gpus ||
+                        benchmark_requested)) {
+        std::cerr << "--bridge-host cannot be combined with other modes\n";
+        return 2;
+    }
+    if (bridge_host) {
+        if (options.gpu_indices.size() > 2) {
+            std::cerr << "--bridge-host accepts at most two GPU indices\n";
+            return 2;
+        }
+        const auto result = vultra::bench::RunHostBridgeBenchmark(
+            loader, *instance, gpu_list, options.gpu_indices, options.iterations);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::bench::HostBridgeToJson(result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra host-staged cross-device transfer\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("bridge-host-")
+                              : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write host bridge report: " << path.string() << "\n";
+            return 2;
+        }
+        std::cout << "Host bridge report: " << path.string() << "\n";
+        if (result.success) return 0;
+        if (result.outcome == "setup-failed" || result.outcome == "unsupported") return 2;
+        return 3;
     }
 
     if (bridge_same_device && !bridge_transfer) {

@@ -13,7 +13,7 @@
 
 namespace vultra::launcher {
 
-enum class JobKind { ListGpus, Benchmark };
+enum class JobKind { ListGpus, Benchmark, HostBridge };
 
 struct JobOutcome {
     JobKind kind = JobKind::ListGpus;
@@ -36,6 +36,8 @@ public:
                        std::string* error);
     bool StartBenchmark(const std::filesystem::path& executable, const std::vector<std::wstring>& extra_args,
                         std::string* error);
+    bool StartHostBridge(const std::filesystem::path& executable, const std::vector<std::wstring>& extra_args,
+                         std::string* error);
 
     bool busy() const;
     std::string label() const;
@@ -54,6 +56,7 @@ private:
 // Parsers for the JSON reports emitted by vultra_bench.
 bool ParseGpuList(const std::string& text, std::vector<GpuView>* gpus, std::string* error);
 bool ParseBenchmarkReport(const std::string& text, BenchmarkSummaryView* summary, std::string* error);
+bool ParseHostBridgeReport(const std::string& text, HostBridgeView* view, std::string* error);
 
 std::string FormatBytes(uint64_t bytes);
 std::string FormatDurationMs(double ms);

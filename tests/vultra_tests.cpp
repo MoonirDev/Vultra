@@ -3,6 +3,7 @@
 #include "benchmark/common.hpp"
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
+#include "vultra/benchmark/host_bridge.hpp"
 #include "vultra/benchmark/report.hpp"
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/config.hpp"
@@ -527,6 +528,62 @@ VULTRA_TEST(bridge_transfer_json_shape) {
     CHECK(fallback_report.Find("fallback_used")->AsBool());
     CHECK(fallback_report.Find("fallback_valid")->AsBool());
     CHECK_EQ(fallback_report.Find("error")->AsString(), "import failed");
+}
+
+VULTRA_TEST(host_bridge_json_shape) {
+    vultra::bench::HostBridgeResult result;
+    result.attempted = true;
+    result.setup_complete = true;
+    result.success = true;
+    result.content_match = true;
+    result.source_index = 1;
+    result.destination_index = 0;
+    result.source_name = "Source";
+    result.destination_name = "Destination";
+    result.bytes = 4096;
+    result.iterations = 3;
+    result.warmup_iterations = 1;
+    result.validation_enabled = true;
+    result.readback_median_ms = 1.0;
+    result.upload_median_ms = 1.5;
+    result.host_copy_median_ms = 0.5;
+    result.total_median_ms = 3.0;
+    result.readback_mib_per_s = 2.0;
+    result.upload_mib_per_s = 1.75;
+    result.host_copy_mib_per_s = 1.5;
+    result.mib_per_s = 1.25;
+    result.outcome = "host-staged-validated";
+
+    const auto report = vultra::bench::HostBridgeToJson(result, "test build", "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK_EQ(report.Find("mechanism")->AsString(), "host-staged");
+    CHECK_EQ(report.Find("pair_kind")->AsString(), "cross-physical-device");
+    CHECK(report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "host-staged-validated");
+    CHECK_EQ(report.Find("source_index")->AsUInt32(), 1u);
+    CHECK_EQ(report.Find("destination_index")->AsUInt32(), 0u);
+    CHECK_EQ(report.Find("bytes")->AsUInt64(), 4096ull);
+    CHECK_EQ(report.Find("iterations")->AsUInt32(), 3u);
+    CHECK_EQ(report.Find("warmup_iterations")->AsUInt32(), 1u);
+    CHECK(report.Find("content_match")->AsBool());
+    CHECK_EQ(report.Find("readback_mib_per_s")->AsDouble(), 2.0);
+    CHECK_EQ(report.Find("upload_mib_per_s")->AsDouble(), 1.75);
+    CHECK_EQ(report.Find("host_copy_mib_per_s")->AsDouble(), 1.5);
+    CHECK_EQ(report.Find("mib_per_s")->AsDouble(), 1.25);
+}
+
+VULTRA_TEST(host_bridge_failure_json) {
+    vultra::bench::HostBridgeResult result;
+    result.attempted = false;
+    result.outcome = "unsupported";
+    result.error = "host bridge requires two different usable GPUs";
+
+    const auto report = vultra::bench::HostBridgeToJson(result, "test build", "2026-01-01T00:00:00Z");
+    CHECK(!report.Find("attempted")->AsBool());
+    CHECK(!report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "unsupported");
+    CHECK_EQ(report.Find("error")->AsString(), "host bridge requires two different usable GPUs");
+    CHECK(report.Find("note")->AsString().find("not a peer-to-peer") != std::string::npos);
 }
 
 VULTRA_TEST(report_helpers) {

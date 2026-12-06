@@ -19,6 +19,7 @@ struct UiAction {
         RefreshGpus,
         RunQuickBenchmark,
         RunFullBenchmark,
+        RunHostBridge,
         OpenReports,
         AddGame,
         RemoveProfile,

@@ -693,11 +693,13 @@ void Ui::DrawBenchmarkPage(const ViewModel& vm, float x, float y, float width) {
            UiAction{UiAction::Kind::RunQuickBenchmark, 0, {}});
     Button(D2D1::RectF(x + 188.0f, y, x + 364.0f, y + 36.0f), "Run full suite", false, !vm.busy,
            UiAction{UiAction::Kind::RunFullBenchmark, 0, {}});
-    Button(D2D1::RectF(x + 376.0f, y, x + 528.0f, y + 36.0f), "Open reports", false, true,
+    Button(D2D1::RectF(x + 376.0f, y, x + 552.0f, y + 36.0f), "Run host bridge", false, !vm.busy,
+           UiAction{UiAction::Kind::RunHostBridge, 0, {}});
+    Button(D2D1::RectF(x + 564.0f, y, x + 716.0f, y + 36.0f), "Open reports", false, true,
            UiAction{UiAction::Kind::OpenReports, 0, {}});
-    Text(vm.benchmark_note, D2D1::RectF(x + 544.0f, y + 4.0f, x + width, y + 44.0f), small_format_.Get(), kDim,
+    Text(vm.benchmark_note, D2D1::RectF(x, y + 44.0f, x + width, y + 84.0f), small_format_.Get(), kDim,
          DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
-    y += 54.0f;
+    y += 96.0f;
 
     Panel(D2D1::RectF(x, y, x + width, y + 84.0f), vm.busy);
     Text(vm.busy ? "Benchmark process running" : "Benchmark process idle",
@@ -747,6 +749,26 @@ void Ui::DrawBenchmarkPage(const ViewModel& vm, float x, float y, float width) {
         Text("No report loaded. Run a benchmark or check that vultra_bench.exe is present.",
              D2D1::RectF(x + 20.0f, y + 24.0f, x + width - 20.0f, y + 48.0f), body_format_.Get(), kMuted);
         y += 88.0f;
+    }
+
+    if (vm.last_host_bridge.available) {
+        const auto& bridge = vm.last_host_bridge;
+        Panel(D2D1::RectF(x, y, x + width, y + 104.0f), bridge.content_match);
+        Text("Host-staged bridge", D2D1::RectF(x + 20.0f, y + 12.0f, x + 260.0f, y + 32.0f),
+             card_title_format_.Get(), kText);
+        Pill(D2D1::RectF(x + width - 156.0f, y + 12.0f, x + width - 20.0f, y + 34.0f),
+             bridge.content_match ? "validated" : "failed", bridge.content_match ? kGreen : kRed);
+        Text(Elide(bridge.source_name + " -> " + bridge.destination_name, 70),
+             D2D1::RectF(x + 20.0f, y + 36.0f, x + width - 20.0f, y + 54.0f), small_format_.Get(), kMuted);
+        Mono(Elide(Fmt("%s, %u iterations, %.2f ms total, %.0f MiB/s, readback %.2f / upload %.2f / host %.2f ms",
+                       FormatBytes(bridge.bytes).c_str(), bridge.iterations, bridge.total_ms, bridge.mib_per_s,
+                       bridge.readback_ms, bridge.upload_ms, bridge.host_copy_ms),
+                    120),
+             D2D1::RectF(x + 20.0f, y + 58.0f, x + width - 20.0f, y + 76.0f), kDim);
+        Mono(Elide(bridge.error.empty() ? "Report: " + bridge.json_path : bridge.error, 110),
+             D2D1::RectF(x + 20.0f, y + 78.0f, x + width - 20.0f, y + 96.0f),
+             bridge.error.empty() ? kDim : kRed);
+        y += 120.0f;
     }
 
     if (vm.last_benchmark.results.empty()) {

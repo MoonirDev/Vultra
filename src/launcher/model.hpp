@@ -64,6 +64,27 @@ struct BenchView {
     std::vector<std::string> tiles;
 };
 
+struct HostBridgeView {
+    bool available = false;
+    std::string timestamp;
+    std::string source_name;
+    std::string destination_name;
+    uint32_t source_index = 0;
+    uint32_t destination_index = 0;
+    uint64_t bytes = 0;
+    uint32_t iterations = 0;
+    bool content_match = false;
+    bool validation_enabled = false;
+    double readback_ms = 0.0;
+    double upload_ms = 0.0;
+    double host_copy_ms = 0.0;
+    double total_ms = 0.0;
+    double mib_per_s = 0.0;
+    std::string outcome;
+    std::string error;
+    std::string json_path;
+};
+
 struct BenchmarkSummaryView {
     bool available = false;
     std::string timestamp;
@@ -106,6 +127,7 @@ struct ViewModel {
 
     std::vector<std::string> activity;
     BenchmarkSummaryView last_benchmark;
+    HostBridgeView last_host_bridge;
 
     std::vector<LibraryItemView> library;
 

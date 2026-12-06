@@ -34,6 +34,7 @@ private:
 
     void RefreshGpus();
     void StartBenchmark(bool quick);
+    void StartHostBridge();
     void PollClient();
     void LoadLatestReport();
     void RefreshLibrary();
