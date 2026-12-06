@@ -3,6 +3,7 @@
 #include "launcher/model.hpp"
 
 #include "vultra/core/platform.hpp"
+#include "vultra/core/report_names.hpp"
 
 #include <filesystem>
 #include <memory>
@@ -14,6 +15,22 @@
 namespace vultra::launcher {
 
 enum class JobKind { ListGpus, Benchmark, HostBridge };
+
+inline vultra::reports::Kind ReportKindForJob(JobKind kind) {
+    switch (kind) {
+    case JobKind::ListGpus:
+        return vultra::reports::Kind::GpuList;
+    case JobKind::HostBridge:
+        return vultra::reports::Kind::HostBridge;
+    case JobKind::Benchmark:
+        break;
+    }
+    return vultra::reports::Kind::Benchmark;
+}
+
+inline std::string ReportPrefixForJob(JobKind kind) {
+    return std::string(vultra::reports::Prefix(ReportKindForJob(kind)));
+}
 
 struct JobOutcome {
     JobKind kind = JobKind::ListGpus;

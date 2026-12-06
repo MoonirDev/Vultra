@@ -276,9 +276,10 @@ The archived report was produced by build
 `2026-12-06T16:42:48Z 38601de3a75e`. **This is a capability probe only.** It
 does not export a Win32 handle, import it on another device, or measure transfer
 bandwidth/latency. The report's `note` field states this explicitly. For
-`OPAQUE_WIN32`, cross-device import is not permitted by Vulkan; a valid
-cross-device mechanism is still unimplemented (T-037). Capability bits alone do
-not prove a working import, even on the same physical device.
+`OPAQUE_WIN32`, cross-device import is not permitted by Vulkan. T-037 measures
+the host-staged fallback; direct cross-device mechanisms remain unimplemented
+(T-040). Capability bits alone do not prove a working import, even on the same
+physical device.
 
 ## Vultra Bridge transfer probe (T-010)
 
@@ -298,8 +299,8 @@ not be called with an opaque handle type (`VUID-...-handleType-00666`). The prob
 therefore creates two logical devices on the **same physical GPU**, reuses the
 source allocation size/memory type for import
 (`VUID-VkMemoryAllocateInfo-allocationSize-01743`), and never attempts a
-cross-physical-device import. Cross-device transfer needs a different mechanism
-(T-037).
+cross-physical-device import. Direct cross-device transfer needs a different
+mechanism (T-040); T-037 measures the host-staged fallback.
 
 The probe exports a 4 MiB buffer as a Win32 NT handle, imports it on the second
 logical device, reads it back, and compares it with the source pattern. The

@@ -1,5 +1,6 @@
 #include "vultra/core/paths.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <ctime>
 #include <iomanip>
@@ -79,6 +80,35 @@ std::string TimestampForFilename() {
     std::ostringstream os;
     os << std::put_time(&tm, "%Y%m%d-%H%M%S");
     return os.str();
+}
+
+std::vector<std::filesystem::path> FindReportsByPrefix(const std::filesystem::path& directory,
+                                                       std::string_view prefix) {
+    std::vector<std::filesystem::path> reports;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(directory, ec)) {
+        if (ec) break;
+        std::error_code entry_error;
+        if (!entry.is_regular_file(entry_error) || entry_error) continue;
+        const auto path = entry.path();
+        if (path.extension() != ".json") continue;
+        const auto name = path.filename().string();
+        if (name.size() < prefix.size() ||
+            name.compare(0, prefix.size(), prefix.data(), prefix.size()) != 0) {
+            continue;
+        }
+        reports.push_back(path);
+    }
+
+    std::sort(reports.begin(), reports.end(), [](const auto& left, const auto& right) {
+        std::error_code left_error;
+        std::error_code right_error;
+        const auto left_time = std::filesystem::last_write_time(left, left_error);
+        const auto right_time = std::filesystem::last_write_time(right, right_error);
+        if (!left_error && !right_error && left_time != right_time) return left_time > right_time;
+        return left.filename() < right.filename();
+    });
+    return reports;
 }
 
 } // namespace vultra::paths

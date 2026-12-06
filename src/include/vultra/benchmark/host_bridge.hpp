@@ -25,6 +25,7 @@ struct HostBridgeResult {
     std::string source_driver;
     std::string destination_driver;
     uint32_t iterations = 0;
+    uint32_t completed_iterations = 0;
     uint32_t warmup_iterations = 0;
     uint64_t bytes = 0;
     bool validation_enabled = false;

@@ -1,6 +1,7 @@
 #include "launcher/benchmark_client.hpp"
 
 #include "vultra/core/json.hpp"
+#include "vultra/core/report_names.hpp"
 #include "vultra/core/logging.hpp"
 #include "vultra/core/paths.hpp"
 
@@ -125,8 +126,7 @@ bool BenchmarkClient::Start(const std::filesystem::path& executable, const std::
 
     auto job = std::make_shared<Job>();
     job->kind = kind;
-    const std::string stem = (kind == JobKind::ListGpus ? "gpus-" : "benchmark-") +
-                             paths::TimestampForFilename();
+    const std::string stem = ReportPrefixForJob(kind) + paths::TimestampForFilename();
     job->json_path = paths::BenchmarkDir() / (stem + ".json");
     for (int suffix = 1; platform::FileExists(job->json_path) && suffix < 1000; ++suffix) {
         job->json_path = paths::BenchmarkDir() / (stem + "-" + std::to_string(suffix) + ".json");
@@ -327,6 +327,16 @@ bool ParseHostBridgeReport(const std::string& text, HostBridgeView* view, std::s
     const auto parsed = json::Parse(text, &parse_error);
     if (!parsed || !parsed->IsObject()) {
         if (error) *error = "invalid host bridge JSON: " + parse_error;
+        return false;
+    }
+    const auto* tool = parsed->Find("tool");
+    if (!tool || tool->AsString() != "vultra_bridge_host") {
+        if (error) *error = "not a Vultra host bridge report";
+        return false;
+    }
+    const auto* schema = parsed->Find("schema");
+    if (!schema || schema->AsUInt32() == 0) {
+        if (error) *error = "host bridge report has no schema";
         return false;
     }
     HostBridgeView result;

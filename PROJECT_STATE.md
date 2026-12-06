@@ -35,7 +35,7 @@ state; measured results are recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 19/19 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 20/20 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -57,7 +57,7 @@ state; measured results are recorded without adjustment in `BENCHMARKS.md`.
 | Bridge capability probe | All three GPUs expose exportable/importable OPAQUE_WIN32 buffers and semaphores; no transfer attempted | `docs/benchmarks/2026-12-06-bridge-capabilities.json` |
 | Three-GPU cross-vendor quick | Compute and render match exactly across 2 NVIDIA + AMD integrated | `docs/benchmarks/2026-12-06-three-gpu-quick.json` |
 | Bridge transfer probe | Same-device import validates on all three GPUs; CPU baseline measured; cross-device is not a valid OPAQUE_WIN32 path | `docs/benchmarks/2026-12-06-bridge-transfer-*-same-device.json` |
-| Host-staged cross-device baseline | Four directions content-exact with validation enabled; 1.7-3.0 GiB/s effective; RTX 3050 directions unstable | `docs/benchmarks/2026-12-06-host-bridge-*.json`; `BENCHMARKS.md` |
+| Host-staged cross-device baseline | Four directions content-exact with validation enabled; 1,700-3,000 MiB/s effective; RTX 3050 directions unstable | `docs/benchmarks/2026-12-06-host-bridge-*.json`; `BENCHMARKS.md` |
 
 ## What exists now
 
@@ -75,7 +75,7 @@ state; measured results are recorded without adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 19 cases; CTest integration; still thin around CLI/launcher parsing |
+| Unit tests | Working | 20 cases; CTest integration; still thin around CLI/launcher parsing |
 | Translation layers | Research only | No `src/translate`, no DLL replacement, no game tested |
 | Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host-staged cross-device transfer. No direct P2P path or production Bridge. |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |

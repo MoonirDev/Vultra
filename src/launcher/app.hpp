@@ -37,6 +37,7 @@ private:
     void StartHostBridge();
     void PollClient();
     void LoadLatestReport();
+    void LoadLatestHostBridge();
     void RefreshLibrary();
     void AddGame();
     void RemoveProfile(const std::string& id);

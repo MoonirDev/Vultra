@@ -173,8 +173,8 @@ probe therefore creates two logical devices on one physical GPU, reuses the
 source allocation size and memory type
 (`VUID-VkMemoryAllocateInfo-allocationSize-01743`), and never attempts a
 cross-physical-device import. Same-device import validated on all three GPUs;
-cross-device transfer needs a different mechanism (T-037), not another
-`OPAQUE_WIN32` attempt. The CPU-staged path remains the cross-device fallback.
+direct cross-device transfer needs a different mechanism (T-040), not another
+`OPAQUE_WIN32` attempt. T-037 measures the host-staged fallback.
 
 ## ADR-020 - Host-staged transfer is the cross-device baseline
 Status: accepted (experimental)

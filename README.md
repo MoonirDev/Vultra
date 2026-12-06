@@ -38,15 +38,14 @@ fallback. No game has been run through Vultra.
 - Bridge transfer probe: `--bridge-transfer --bridge-same-device` exports and
   re-imports a Win32 handle on two logical devices from one physical GPU and
   compares it with CPU staging. Same-device import validates on all three GPUs.
-  `OPAQUE_WIN32` is not a valid cross-device path; a different mechanism is
-  required for cross-GPU transfer.
+  `OPAQUE_WIN32` is not a valid cross-device path; direct mechanisms are T-040.
 - Host-staged cross-device benchmark: `--bridge-host` reads a source GPU buffer
   back to host memory, copies it, uploads it to a destination GPU and verifies
   the bytes. It measures the validated fallback path; it is not peer-to-peer.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 19 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 20 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON and host-staged bridge JSON.
 
@@ -102,8 +101,8 @@ compute and render outputs match the single-GPU reference exactly (0
 mismatches). The distributed GPU phase is ~1.43x/1.40x faster, but end-to-end
 wall time is slower (0.24x/0.61x) because the RTX 3050's current PCIe link makes
 readback dominant. The host-staged cross-device benchmark is content-exact in
-all four tested directions, with effective rates of about 1.7-3.0 GiB/s; the
-RTX 3050 directions are unstable because of the same link. This is a
+all four tested directions, with effective rates of about 1,700-3,000 MiB/s;
+the RTX 3050 directions are unstable because of the same link. This is a
 hardware/link limitation, not a performance win. The full breakdown and raw
 reports are in `BENCHMARKS.md` and `docs/benchmarks/`.
 

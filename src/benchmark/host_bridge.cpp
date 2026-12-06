@@ -60,6 +60,13 @@ bool ContentMatches(const void* data, const std::vector<uint8_t>& pattern) {
     return data && std::memcmp(data, pattern.data(), pattern.size()) == 0;
 }
 
+bool SamePhysicalDevice(const gpu::GpuInfo& left, const gpu::GpuInfo& right) {
+    if (left.physical_device == right.physical_device) return true;
+    if (left.has_device_uuid && right.has_device_uuid && left.device_uuid == right.device_uuid) return true;
+    if (left.has_device_luid && right.has_device_luid && left.device_luid == right.device_luid) return true;
+    return false;
+}
+
 double MebibytesPerSecond(uint64_t bytes, double ms) {
     if (ms <= 0.0) return 0.0;
     return static_cast<double>(bytes) / (ms / 1000.0) / (1024.0 * 1024.0);
@@ -94,9 +101,10 @@ HostBridgeResult RunHostBridgeBenchmark(vk::Loader& loader, vk::Instance& instan
             selected.push_back(*it);
         }
     }
-    if (selected.size() != 2 || selected[0].index == selected[1].index) {
+    if (selected.size() != 2 || selected[0].index == selected[1].index ||
+        SamePhysicalDevice(selected[0], selected[1])) {
         result.outcome = "unsupported";
-        result.error = "host bridge requires two different usable GPUs";
+        result.error = "host bridge requires two distinct usable GPUs";
         return result;
     }
 
@@ -253,6 +261,7 @@ HostBridgeResult RunHostBridgeBenchmark(vk::Loader& loader, vk::Instance& instan
         }
     }
 
+    result.completed_iterations = static_cast<uint32_t>(total_times.size());
     if (!readback_times.empty()) {
         result.readback_median_ms = Median(readback_times);
         result.upload_median_ms = Median(upload_times);
@@ -288,9 +297,10 @@ json::Value HostBridgeToJson(const HostBridgeResult& result, const std::string& 
     root.Set("destination_name", result.destination_name);
     root.Set("destination_uuid", result.destination_uuid);
     root.Set("destination_driver", result.destination_driver);
-    root.Set("mechanism", "host-staged");
-    root.Set("pair_kind", "cross-physical-device");
+    root.Set("mechanism", result.attempted ? "host-staged" : "none");
+    root.Set("pair_kind", result.attempted ? "cross-physical-device" : "none");
     root.Set("iterations", result.iterations);
+    root.Set("completed_iterations", result.completed_iterations);
     root.Set("warmup_iterations", result.warmup_iterations);
     root.Set("bytes", static_cast<double>(result.bytes));
     root.Set("validation_enabled", result.validation_enabled);

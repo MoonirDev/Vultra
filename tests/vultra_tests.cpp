@@ -1,6 +1,7 @@
 // Vultra unit tests. A deliberately small custom harness keeps the build
 // dependency-free; failures abort the current case and are reported by name.
 #include "benchmark/common.hpp"
+#include "launcher/benchmark_client.hpp"
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
 #include "vultra/benchmark/host_bridge.hpp"
@@ -10,6 +11,7 @@
 #include "vultra/core/json.hpp"
 #include "vultra/core/paths.hpp"
 #include "vultra/core/platform.hpp"
+#include "vultra/core/report_names.hpp"
 #include "vultra/core/version.hpp"
 #include "vultra/scheduler/partition.hpp"
 
@@ -542,6 +544,7 @@ VULTRA_TEST(host_bridge_json_shape) {
     result.destination_name = "Destination";
     result.bytes = 4096;
     result.iterations = 3;
+    result.completed_iterations = 3;
     result.warmup_iterations = 1;
     result.validation_enabled = true;
     result.readback_median_ms = 1.0;
@@ -564,6 +567,7 @@ VULTRA_TEST(host_bridge_json_shape) {
     CHECK_EQ(report.Find("destination_index")->AsUInt32(), 0u);
     CHECK_EQ(report.Find("bytes")->AsUInt64(), 4096ull);
     CHECK_EQ(report.Find("iterations")->AsUInt32(), 3u);
+    CHECK_EQ(report.Find("completed_iterations")->AsUInt32(), 3u);
     CHECK_EQ(report.Find("warmup_iterations")->AsUInt32(), 1u);
     CHECK(report.Find("content_match")->AsBool());
     CHECK_EQ(report.Find("readback_mib_per_s")->AsDouble(), 2.0);
@@ -576,14 +580,60 @@ VULTRA_TEST(host_bridge_failure_json) {
     vultra::bench::HostBridgeResult result;
     result.attempted = false;
     result.outcome = "unsupported";
-    result.error = "host bridge requires two different usable GPUs";
+    result.error = "host bridge requires two distinct usable GPUs";
 
     const auto report = vultra::bench::HostBridgeToJson(result, "test build", "2026-01-01T00:00:00Z");
     CHECK(!report.Find("attempted")->AsBool());
     CHECK(!report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("mechanism")->AsString(), "none");
+    CHECK_EQ(report.Find("pair_kind")->AsString(), "none");
+    CHECK_EQ(report.Find("completed_iterations")->AsUInt32(), 0u);
     CHECK_EQ(report.Find("outcome")->AsString(), "unsupported");
-    CHECK_EQ(report.Find("error")->AsString(), "host bridge requires two different usable GPUs");
+    CHECK_EQ(report.Find("error")->AsString(), "host bridge requires two distinct usable GPUs");
     CHECK(report.Find("note")->AsString().find("not a peer-to-peer") != std::string::npos);
+}
+
+VULTRA_TEST(report_selection_ignores_host_bridge) {
+    namespace fs = std::filesystem;
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::Benchmark)),
+             std::string("benchmark-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::HostBridge)),
+             std::string("bridge-host-"));
+    CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::Benchmark),
+             std::string("benchmark-"));
+    CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::HostBridge),
+             std::string("bridge-host-"));
+    CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::ListGpus),
+             std::string("gpus-"));
+
+    const auto directory =
+        fs::temp_directory_path() / ("vultra-report-selection-" + vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+
+    const auto benchmark = directory / "benchmark-20260101-000000.json";
+    const auto host_bridge = directory / "bridge-host-20260101-000001.json";
+    CHECK(vultra::platform::WriteTextFile(benchmark, "{}"));
+    CHECK(vultra::platform::WriteTextFile(host_bridge, "{}"));
+    fs::last_write_time(benchmark, fs::file_time_type::clock::now() - std::chrono::hours(1), ec);
+    CHECK(!ec);
+    fs::last_write_time(host_bridge, fs::file_time_type::clock::now(), ec);
+    CHECK(!ec);
+
+    const auto benchmark_reports = vultra::paths::FindReportsByPrefix(
+        directory, vultra::reports::Prefix(vultra::reports::Kind::Benchmark));
+    CHECK_EQ(benchmark_reports.size(), static_cast<size_t>(1));
+    CHECK_EQ(benchmark_reports[0].filename().string(), std::string("benchmark-20260101-000000.json"));
+
+    const auto host_bridge_reports = vultra::paths::FindReportsByPrefix(
+        directory, vultra::reports::Prefix(vultra::reports::Kind::HostBridge));
+    CHECK_EQ(host_bridge_reports.size(), static_cast<size_t>(1));
+    CHECK_EQ(host_bridge_reports[0].filename().string(), std::string("bridge-host-20260101-000001.json"));
+
+    fs::remove_all(directory, ec);
 }
 
 VULTRA_TEST(report_helpers) {

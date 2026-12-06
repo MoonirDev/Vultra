@@ -2,6 +2,8 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace vultra::paths {
 
@@ -21,5 +23,10 @@ std::filesystem::path BenchmarkExecutable();
 
 void EnsureLayout();
 std::string TimestampForFilename();
+
+// Returns regular .json files whose filename starts with `prefix`, newest
+// first. Missing directories and unreadable entries are ignored.
+std::vector<std::filesystem::path> FindReportsByPrefix(const std::filesystem::path& directory,
+                                                       std::string_view prefix);
 
 } // namespace vultra::paths

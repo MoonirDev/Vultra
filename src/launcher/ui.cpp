@@ -539,7 +539,9 @@ void Ui::DrawDashboard(const ViewModel& vm, float x, float y, float width) {
          DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
     y += 108.0f;
 
-    Text("Latest benchmark", D2D1::RectF(x, y, x + width - 220.0f, y + 24.0f), heading_format_.Get(), kText);
+    Text("Latest benchmark", D2D1::RectF(x, y, x + width - 350.0f, y + 24.0f), heading_format_.Get(), kText);
+    Button(D2D1::RectF(x + width - 336.0f, y - 2.0f, x + width - 220.0f, y + 28.0f), "Run bridge", false,
+           !vm.busy, UiAction{UiAction::Kind::RunHostBridge, 0, {}});
     Button(D2D1::RectF(x + width - 206.0f, y - 2.0f, x + width, y + 28.0f), "Run quick benchmark", true, !vm.busy,
            UiAction{UiAction::Kind::RunQuickBenchmark, 0, {}});
     y += 40.0f;

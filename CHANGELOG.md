@@ -32,7 +32,7 @@
 - Per-user JSON configuration and profile storage under `%LOCALAPPDATA%\Vultra`.
 - Unit tests for JSON, checksum, scheduler, config/profiles, platform helpers,
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
-  and host-staged bridge JSON (19 cases).
+  and host-staged bridge JSON (20 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -147,8 +147,8 @@
   VUID errors: AMD integrated 3,565 MiB/s vs 3,552 CPU; RTX 5060 6,232 vs 5,228;
   RTX 3050 2,280 vs 2,886.
 - Cross-physical-device `OPAQUE_WIN32` import is invalid per Vulkan and is not
-  attempted. A different mechanism is required for cross-GPU transfer (T-037);
-  CPU staging remains the cross-device fallback.
+  attempted. Direct cross-GPU transfer is T-040; T-037 later adds a measured
+  host-staged fallback.
 - Independent review: T-036 rejected the initial invalid opaque-handle usage and
   cross-device attempts; T-038 conditionally accepted the corrected same-device
   probe after VUID-clean runs.

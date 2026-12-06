@@ -5,6 +5,7 @@
 #include "vultra/core/json.hpp"
 #include "vultra/core/logging.hpp"
 #include "vultra/core/paths.hpp"
+#include "vultra/core/report_names.hpp"
 #include "vultra/core/platform.hpp"
 #include "vultra/core/version.hpp"
 
@@ -140,6 +141,7 @@ int App::Run(HINSTANCE instance, int show_command) {
     store_.LoadProfiles(nullptr);
     ApplyConfig();
     LoadLatestReport();
+    LoadLatestHostBridge();
     RefreshLibrary();
 
     vm_.status_message = "Ready. Reports are written under " + paths::BenchmarkDir().string();
@@ -513,6 +515,7 @@ void App::PollClient() {
         HostBridgeView view;
         std::string parse_error;
         if (!ParseHostBridgeReport(*outcome.json_text, &view, &parse_error)) {
+            vm_.last_host_bridge = HostBridgeView{};
             vm_.SetStatus("Host bridge report is unreadable: " + parse_error, true);
             vm_.AddActivity(LocalTimeString() + "  host bridge parse error: " + parse_error);
             Invalidate();
@@ -627,37 +630,52 @@ void App::AppendProcessOutput(const platform::ProcessResult& process) {
 }
 
 void App::LoadLatestReport() {
-    std::error_code ec;
-    const auto directory = paths::BenchmarkDir();
-    std::filesystem::path newest;
-    std::filesystem::file_time_type newest_time{};
-    for (const auto& entry : std::filesystem::directory_iterator(directory, ec)) {
-        if (ec) break;
-        if (!entry.is_regular_file()) continue;
-        const auto name = entry.path().filename().string();
-        if (name.rfind("benchmark-", 0) != 0 || entry.path().extension() != ".json") continue;
-        const auto time = entry.last_write_time(ec);
-        if (ec) continue;
-        if (newest.empty() || time > newest_time) {
-            newest = entry.path();
-            newest_time = time;
+    const auto candidates = paths::FindReportsByPrefix(
+        paths::BenchmarkDir(), reports::Prefix(reports::Kind::Benchmark));
+    for (const auto& candidate : candidates) {
+        const auto text = platform::ReadTextFile(candidate);
+        if (!text) {
+            log::Write(log::Level::Warn, "launcher", "report is unreadable: " + candidate.string());
+            continue;
         }
-    }
-    if (newest.empty()) return;
-    const auto text = platform::ReadTextFile(newest);
-    if (!text) return;
-    BenchmarkSummaryView summary;
-    std::string error;
-    if (!ParseBenchmarkReport(*text, &summary, &error)) {
-        log::Write(log::Level::Warn, "launcher", "latest report is unreadable: " + error);
+        BenchmarkSummaryView summary;
+        std::string error;
+        if (!ParseBenchmarkReport(*text, &summary, &error)) {
+            log::Write(log::Level::Warn, "launcher",
+                       "skipping unreadable report " + candidate.filename().string() + ": " + error);
+            continue;
+        }
+        summary.json_path = candidate.string();
+        vm_.last_benchmark = std::move(summary);
+        if (vm_.gpus.empty()) vm_.gpus = vm_.last_benchmark.gpus;
+        MergeReportParticipation(vm_);
+        vm_.AddActivity(LocalTimeString() + "  loaded report " + candidate.filename().string() +
+                        (vm_.last_benchmark.legacy_report ? " (legacy; unverified)" : ""));
         return;
     }
-    summary.json_path = newest.string();
-    vm_.last_benchmark = std::move(summary);
-    if (vm_.gpus.empty()) vm_.gpus = vm_.last_benchmark.gpus;
-    MergeReportParticipation(vm_);
-    vm_.AddActivity(LocalTimeString() + "  loaded report " + newest.filename().string() +
-                    (vm_.last_benchmark.legacy_report ? " (legacy; unverified)" : ""));
+}
+
+void App::LoadLatestHostBridge() {
+    const auto candidates = paths::FindReportsByPrefix(
+        paths::BenchmarkDir(), reports::Prefix(reports::Kind::HostBridge));
+    for (const auto& candidate : candidates) {
+        const auto text = platform::ReadTextFile(candidate);
+        if (!text) {
+            log::Write(log::Level::Warn, "launcher", "host bridge report is unreadable: " + candidate.string());
+            continue;
+        }
+        HostBridgeView view;
+        std::string error;
+        if (!ParseHostBridgeReport(*text, &view, &error)) {
+            log::Write(log::Level::Warn, "launcher",
+                       "skipping unreadable host bridge report " + candidate.filename().string() + ": " + error);
+            continue;
+        }
+        view.json_path = candidate.string();
+        vm_.last_host_bridge = std::move(view);
+        vm_.AddActivity(LocalTimeString() + "  loaded host bridge report " + candidate.filename().string());
+        return;
+    }
 }
 
 void App::RefreshLibrary() {
