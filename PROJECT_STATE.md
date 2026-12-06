@@ -111,7 +111,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |
 | Distributed presentation | Distributed render composed and presented through a Win32 Vulkan swapchain on RTX 5060; readback exact; validation-clean; single-GPU fallback validated | `docs/benchmarks/2026-12-06-present-distributed.json`; `--present-distributed` |
-| Continuous presentation loop | 60 frames at a 30 fps target (26.9 measured), all readback-validated, 2 explicit recreations; 60 fps 640x360 sample (57.5 fps); resize diagnostics and single-GPU fallback validated | `docs/benchmarks/2026-12-06-present-loop*.json`; `--present-loop` |
+| Continuous presentation loop | 60 frames at a 30 fps target (27.0 measured), all readback-validated, 2 explicit recreations; 60 fps 640x360 sample (52.5 fps, 52-58 variance); resize diagnostics and single-GPU fallback validated | `docs/benchmarks/2026-12-06-present-loop*.json`; `--present-loop` |
 
 ## What exists now
 
@@ -187,9 +187,10 @@ recorded without adjustment in `BENCHMARKS.md`.
   continuous loop (T-060) presents a deterministically animated base frame at a
   target FPS with swapchain recreation and per-frame readback, but it is still a
   synthetic probe, not a game presentation loop. Work time and paced time are
-  reported separately; average work is small (~3.2 ms at 60 fps), while pacing,
-  scheduling and occasional readback spikes dominate, so a 60 fps target at
-  640x360 measured 57.5 fps. Resized frames are reported as
+  reported separately; average work is ~2.5-6.3 ms, while pacing, scheduling and
+  occasional readback spikes dominate, so a 60 fps target at 640x360 measured
+  52.5 fps in the archived sample (about 52-58 fps across runs). Resized frames
+  are reported as
   unvalidated because the swapchain extent differs from the base frame.
   `--validation` controls Vulkan API layers; readback validation is always
   attempted when supported. The window is a probe window, not a game window.

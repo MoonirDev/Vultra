@@ -35,7 +35,7 @@
 | DXGI adapter enumeration | Validated read-only | Four adapters (3 hardware + Basic Render Driver) with vendor/device IDs, LUIDs and VRAM; no D3D device or swapchain |
 | D3D11/D3D12/OpenGL feature levels | Validated opt-in | D3D11 hardware 11_1; D3D12 max 12_2; OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; devices/context released; no rendering |
 | Distributed presentation | Validated on this machine | One distributed frame composed on the host, uploaded to a Win32 Vulkan swapchain on the RTX 5060, read back exactly and presented; single-GPU fallback validated. One-shot probe, not a game loop |
-| Continuous presentation loop | Validated on this machine | 60 frames at a 30 fps target (26.9 measured), every frame readback-validated, 2 explicit recreations; 60 fps 640x360 sample (57.5 fps); resize/fallback reports archived. Work/paced timing separate; resized frames unvalidated. Synthetic probe, not a game loop |
+| Continuous presentation loop | Validated on this machine | 60 frames at a 30 fps target (27.0 measured), every frame readback-validated, 2 explicit recreations; 60 fps 640x360 sample (52.5 fps, 52-58 variance); resize/fallback reports archived. Work/paced timing separate; resized frames unvalidated. Synthetic probe, not a game loop |
 
 The 2-GPU 4K/full-suite and 3-GPU quick configurations validate correctness but
 are **not performance endorsements**: the RTX 3050's current PCIe link and the

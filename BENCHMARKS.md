@@ -731,19 +731,21 @@ enabled.
 | Readback mismatches | 0 |
 | Recreations | 2 explicit |
 | Resized frames | 0 |
-| Target / actual FPS | 30 / 26.9 |
-| Paced avg / p95 | 37.1 ms / 35.3 ms |
-| Work avg / p95 | 2.7 ms / 3.2 ms |
+| Target / actual FPS | 30 / 27.0 |
+| Paced avg / p95 | 32.1 ms / 34.2 ms |
+| Work avg / p95 | 2.5 ms / 2.7 ms |
 | Validation | enabled, no VUID/errors |
 
 The base frame is the validated distributed render (or the single-GPU fallback
 when distributed validation fails). Work time covers upload/blit/readback/submit;
 the paced period includes the target-FPS sleep. Report:
 `docs/benchmarks/2026-12-06-present-loop.json`, build
-`2026-12-06T23:34:43Z eac020580942` (validation enabled).
+`2026-12-06T23:44:40Z 307efd1476aa` (validation enabled).
 
-60 fps sample at 640x360: 60/60 frames, 60 validated, 0 mismatches, 57.5 fps,
-paced avg/p95 17.4/23.8 ms, work avg/p95 3.2/13.8 ms. Report:
+60 fps sample at 640x360: 60/60 frames, 60 validated, 0 mismatches, 52.5 fps,
+paced avg/p95 19.0/29.3 ms, work avg/p95 6.3/29.3 ms. This is a single sample;
+run-to-run variance is about 52-58 fps, driven by scheduling and occasional
+readback spikes rather than average work. Report:
 `docs/benchmarks/2026-12-06-present-loop-60fps.json`, same build.
 
 Forced fallback (`--gpus 1`, 320x180, 10 frames): `fallback_used=true`,

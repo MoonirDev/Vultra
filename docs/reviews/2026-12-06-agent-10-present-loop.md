@@ -43,9 +43,10 @@
 ## Remaining gaps
 
 - Synthetic moving-bar animation only; not game content.
-- Average work is small (~3.2 ms at 60 fps); the paced period, scheduling and
-  occasional readback spikes dominate, so a 60 fps target at 640x360 measured
-  57.5 fps. Reports are single samples; stable fields reproduce, timings vary.
+- Average work is ~2.5-6.3 ms; the paced period, scheduling and occasional
+  readback spikes dominate, so a 60 fps target at 640x360 measured 52.5 fps in
+  the archived sample (about 52-58 fps across runs). Reports are single samples;
+  stable fields reproduce, timings vary.
 - Resized frames are not readback-validated when the extent differs from the
   base; the loop reports them as unvalidated and exits 3.
 - No game process, translation, VGIR, production multi-GPU modes, overlay, SDK
@@ -56,9 +57,10 @@
 T-062 verified M1, M2, M4, the resize/fallback evidence and most Low fixes, then
 raised additional residuals:
 
-- M3 documentation still said “about 52 fps”; corrected to the archived 57.5 fps
-  and reworded throughput as pacing/scheduling/spike-limited, with average work
-  ~3.2 ms. `average_paced_ms` now uses the same per-frame sample set as p95;
+- M3 documentation said “about 52 fps” while an earlier report said 57.5;
+  corrected to the archived sample (52.5 fps) with 52-58 run-to-run variance and
+  pacing/scheduling/spike-limited throughput. `average_paced_ms` now uses the
+  same per-frame sample set as p95;
   `average_fps` remains wall-clock and includes recreation stalls.
 - Minimize pause was unreliable; `minimized()` now also checks `IsIconic`, and
   out-of-date acquire/present returns a paused status instead of recreating.
