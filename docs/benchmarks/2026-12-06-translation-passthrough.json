@@ -1,0 +1,43 @@
+{
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T21:23:15Z 4622c66ae31d)",
+  "direct": {
+    "context_created": true,
+    "device_created": true,
+    "driver_type": "hardware",
+    "entry_resolved": true,
+    "feature_level": 45312,
+    "feature_level_name": "11_1",
+    "hresult": 0,
+    "hresult_hex": "0x00000000",
+    "loaded": true,
+    "module_path": "C:\\WINDOWS\\system32\\d3d11.dll",
+    "real_dll_path": "",
+    "source_path": "C:\\WINDOWS\\system32\\d3d11.dll",
+    "success": true
+  },
+  "entry_points_differ": true,
+  "error": "",
+  "match": true,
+  "note": "Opt-in proxy probe. The proxy DLL is loaded from a temporary directory under the name d3d11.dll and forwards to System32\\d3d11.dll. System32 is not modified, no process is injected and no game is involved.",
+  "outcome": "passthrough-validated",
+  "proxy": {
+    "context_created": true,
+    "device_created": true,
+    "driver_type": "hardware",
+    "entry_resolved": true,
+    "feature_level": 45312,
+    "feature_level_name": "11_1",
+    "hresult": 0,
+    "hresult_hex": "0x00000000",
+    "loaded": true,
+    "module_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-passthrough-10496-24306968\\d3d11.dll",
+    "real_dll_path": "C:\\WINDOWS\\system32\\d3d11.dll",
+    "source_path": "C:\\Users\\LocalAcnt\\Documents\\Claude Projects\\Vultra\\build\\bin\\vultra_d3d11_proxy.dll",
+    "success": true
+  },
+  "proxy_forwarded_to_system32": true,
+  "schema": 1,
+  "success": true,
+  "timestamp": "2026-12-06T21:23:24Z",
+  "tool": "vultra_translation_passthrough"
+}

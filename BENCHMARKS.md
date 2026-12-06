@@ -634,7 +634,8 @@ This is a correctness/feasibility check, not a performance benchmark.
 The proxy reported `C:\Windows\System32\d3d11.dll` as its forwarding target, the
 direct and proxy export addresses differ, and the temporary copy was removed.
 No swapchain, rendering or shader translation is exercised. Report:
-`docs/benchmarks/2026-12-06-translation-passthrough.json`.
+`docs/benchmarks/2026-12-06-translation-passthrough.json`, build
+`2026-12-06T21:23:15Z 4622c66ae31d`.
 
 ## Validation-layer smoke run
 
