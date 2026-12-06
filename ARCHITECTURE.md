@@ -232,13 +232,17 @@ swapchain alive across frames. It starts from a validated distributed (or
 single-GPU fallback) base frame, applies a deterministic moving-bar animation,
 uploads the frame, blits it into an acquired swapchain image, optionally reads
 it back for exact validation, and presents it. A steady-clock deadline enforces
-the target FPS; the loop sleeps until each deadline and reports actual FPS and
-p95 frame time. The swapchain is recreated on explicit intervals, on
-`VK_ERROR_OUT_OF_DATE_KHR`, on `VK_SUBOPTIMAL_KHR`, and when the window client
-area changes. Readback is skipped when the swapchain extent differs from the
-base extent, so resized frames are reported as unvalidated. The loop is still a
-synthetic probe, not a game presentation loop; readback synchronization limits
-throughput.
+the target FPS using a short spin-window sleep; the report separates work time
+(upload/blit/readback/submit) from the paced period and reports actual FPS,
+p95 paced time and p95 work time. The swapchain is recreated on explicit
+intervals, on `VK_ERROR_OUT_OF_DATE_KHR`, on `VK_SUBOPTIMAL_KHR`, and when the
+window client area changes; recreation reasons are counted separately.
+Deterministic `--resize-at`/`--resize-back-at` diagnostics exercise resize
+handling. Readback is skipped when the swapchain extent differs from the base
+extent, so resized frames are reported as unvalidated. `--validation` controls
+Vulkan API layers; readback validation is always attempted when supported. The
+loop is still a synthetic probe, not a game presentation loop; readback
+synchronization limits throughput.
 
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and

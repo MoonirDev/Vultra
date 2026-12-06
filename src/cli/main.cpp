@@ -81,6 +81,10 @@ void PrintUsage() {
         "  --frames <n>           Presentation loop frames (default 120)\n"
         "  --fps <n>              Presentation loop target FPS (default 60)\n"
         "  --recreate-every <n>   Recreate the loop swapchain every n frames (default 0)\n"
+        "  --resize-at <n>        Diagnostic: resize the loop window at frame n\n"
+        "  --resize-back-at <n>   Diagnostic: restore the loop window size at frame n\n"
+        "  --resize-width <n>     Diagnostic resize width (default: unchanged)\n"
+        "  --resize-height <n>    Diagnostic resize height (default: unchanged)\n"
         "  --gpus <a,b>           GPU indices for bridge modes (default: first two usable)\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Vulkan validation / D3D12 debug layer when available\n"
@@ -232,6 +236,10 @@ int wmain(int argc, wchar_t** argv) {
     uint32_t loop_frames = 120;
     uint32_t loop_fps = 60;
     uint32_t loop_recreate_every = 0;
+    uint32_t loop_resize_at = 0;
+    uint32_t loop_resize_back_at = 0;
+    uint32_t loop_resize_width = 0;
+    uint32_t loop_resize_height = 0;
     bool width_set = false;
     bool height_set = false;
     bool bridge_same_device = false;
@@ -296,6 +304,26 @@ int wmain(int argc, wchar_t** argv) {
             const auto parsed = v ? ParseU32(*v, 100000) : std::nullopt;
             if (!parsed) { std::cerr << "invalid --recreate-every\n"; return 2; }
             loop_recreate_every = *parsed;
+        } else if (arg == "--resize-at") {
+            const auto v = value("resize-at");
+            const auto parsed = v ? ParseU32(*v, 100000) : std::nullopt;
+            if (!parsed) { std::cerr << "invalid --resize-at\n"; return 2; }
+            loop_resize_at = *parsed;
+        } else if (arg == "--resize-back-at") {
+            const auto v = value("resize-back-at");
+            const auto parsed = v ? ParseU32(*v, 100000) : std::nullopt;
+            if (!parsed) { std::cerr << "invalid --resize-back-at\n"; return 2; }
+            loop_resize_back_at = *parsed;
+        } else if (arg == "--resize-width") {
+            const auto v = value("resize-width");
+            const auto parsed = v ? ParseU32(*v, 8192) : std::nullopt;
+            if (!parsed || *parsed == 0) { std::cerr << "invalid --resize-width\n"; return 2; }
+            loop_resize_width = *parsed;
+        } else if (arg == "--resize-height") {
+            const auto v = value("resize-height");
+            const auto parsed = v ? ParseU32(*v, 8192) : std::nullopt;
+            if (!parsed || *parsed == 0) { std::cerr << "invalid --resize-height\n"; return 2; }
+            loop_resize_height = *parsed;
         } else if (arg == "--bridge-same-device") {
             bridge_same_device = true;
         } else if (arg == "--validation") {
@@ -787,7 +815,10 @@ int wmain(int argc, wchar_t** argv) {
         loop_options.frames = loop_frames;
         loop_options.target_fps = loop_fps;
         loop_options.recreate_every = loop_recreate_every;
-        loop_options.enable_validation = validation;
+        loop_options.resize_at_frame = loop_resize_at;
+        loop_options.resize_back_at_frame = loop_resize_back_at;
+        loop_options.resize_width = loop_resize_width;
+        loop_options.resize_height = loop_resize_height;
         const vultra::present::LoopResult loop =
             vultra::present::PresentLoop(loader, *instance, *present_gpu, loop_options);
 

@@ -90,9 +90,11 @@ but it is still an experimental milestone pending a fresh independent review:
     loop. T-058/T-059 review accepted the probe as experimental with no
     Critical/High/Medium findings; Low residuals fixed.
 20. T-060 adds `--present-loop`: a persistent window/swapchain presents an
-    animated validated base frame at a target FPS with frame pacing, explicit
-    and out-of-date swapchain recreation, and per-frame readback validation.
-    It is still a synthetic probe, not a game loop. Review is T-061.
+    animated validated base frame at a target FPS with frame pacing,
+    explicit/out-of-date/resize swapchain recreation, separate work/paced
+    timing, and per-frame readback validation. It is still a synthetic probe,
+    not a game loop. T-061 review is conditional; M1-M4 and Low fixes are
+    applied and T-062 follow-up is pending.
 
 ## How to resume
 
@@ -153,20 +155,23 @@ launcher auto-loads the newest `benchmark-*.json`, `bridge-host-*.json` and
   owner has identified an external fix. Multi-GPU readback is dominated by this
   link; see `BENCHMARKS.md` before judging distributed performance.
 
-## Distributed presentation (T-011) — implemented
+## Presentation (T-011/T-060) - implemented
 
-`vultra_bench --present-distributed` now runs one distributed render, exposes
-the composed host buffer, uploads it, blits it into a Win32 Vulkan swapchain on
-the reference GPU, reads the swapchain image back for an exact comparison and
-presents once. A single-GPU fallback is validated.
+`vultra_bench --present-distributed` presents one host-composed distributed
+frame through a Win32 Vulkan swapchain and validates the readback.
+`vultra_bench --present-loop` keeps the swapchain alive, presents an animated
+base frame at a target FPS, recreates on explicit/out-of-date/resize events,
+and validates each frame by readback when the extent matches. Both have a
+single-GPU fallback.
 
 Next steps for presentation:
-1. Turn the one-shot probe into a continuous presentation loop with frame
-   pacing and swapchain recreation on resize/out-of-date.
+1. Intercept and present a real game's swapchain instead of a synthetic frame.
 2. Present directly from GPU-composed tiles where possible instead of a host
    round-trip.
-3. Add temporal/presentation-order handling before any AFR work.
-4. Keep the single-GPU/native fallback and record it explicitly.
+3. Optimize the 60 fps path (readback synchronization currently limits
+   throughput) and handle DPI/close/minimize polish.
+4. Add temporal/presentation-order handling before any AFR work.
+5. Keep the single-GPU/native fallback and record it explicitly.
 
 ## Priorities for next session
 
@@ -185,9 +190,9 @@ Next steps for presentation:
 3. Keep T-028/T-024 automated coverage on the backlog.
 4. Add transfer cost to scheduler weights (T-016) so a slow link receives less
    work instead of only being reported.
-5. T-011 presents one distributed frame through a Vulkan swapchain; review it
-   (T-058), then extend it to a continuous presentation loop with frame pacing
-   and swapchain recreation.
+5. T-011/T-060 present one frame and a continuous synthetic loop through a
+   Vulkan swapchain. Review the loop fixes (T-062), then move toward game
+   swapchain interception and direct GPU composition.
 6. Make the translation-distribution decision (new ADR) before Phase 3 code.
 7. Add automated launcher smoke tests, CLI/report regression tests and report
    history (T-024/T-025/T-028).

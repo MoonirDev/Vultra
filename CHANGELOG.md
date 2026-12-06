@@ -408,6 +408,24 @@
   readback synchronization limits throughput.
 - Report: `docs/benchmarks/2026-12-06-present-loop.json`.
 
+### Presentation loop review fixes (T-061/T-062)
+- Resize events are counted independently of swapchain recreation; recreation
+  reasons are split into explicit/out-of-date/suboptimal/resize. Deterministic
+  `--resize-at`/`--resize-back-at` diagnostics exercise the path.
+- The loop report records width/height, swapchain extent, format, present mode,
+  readback support, recreate interval, unvalidated/paused frames and recreation
+  reasons.
+- Work time (upload/blit/readback/submit) and paced period are reported
+  separately; precise sleep uses a short spin window. A 60 fps 640x360 sample is
+  archived.
+- The dead loop validation option was removed; `--validation` is documented as
+  Vulkan API-layer validation, while readback validation is always attempted
+  when supported.
+- Fence resets are checked, blit format features are guarded, unused
+  color-attachment usage is removed, upload scratch is reused, and minimized
+  windows pause instead of aborting.
+- Archived fallback and resize loop reports; 43 tests.
+
 ### Test hardening
 - Added a unit test that loads `vultra_d3d11_proxy.dll` and checks all four
   exports (`D3D11CreateDevice`, `D3D11CreateDeviceAndSwapChain`,

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -45,7 +46,9 @@ const char* PresentModeName(VkPresentModeKHR mode) {
 }
 
 struct LoopWindowState {
+    bool ready = false;
     bool resized = false;
+    bool minimized = false;
     bool close_requested = false;
 };
 
@@ -60,7 +63,10 @@ LRESULT CALLBACK LoopWindowProc(HWND window, UINT message, WPARAM wparam, LPARAM
     LoopWindowState* state =
         reinterpret_cast<LoopWindowState*>(GetWindowLongPtrW(window, GWLP_USERDATA));
     if (state != nullptr) {
-        if (message == WM_SIZE) state->resized = true;
+        if (message == WM_SIZE && state->ready) {
+            state->resized = true;
+            state->minimized = wparam == SIZE_MINIMIZED;
+        }
         if (message == WM_CLOSE) state->close_requested = true;
     }
     if (message == WM_DESTROY) {
@@ -94,6 +100,9 @@ HWND CreateLoopWindow(uint32_t width, uint32_t height, LoopWindowState* state, s
     SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(state));
     ShowWindow(window, SW_SHOWNA);
     UpdateWindow(window);
+    state->ready = true;
+    state->resized = false;
+    state->minimized = false;
     return window;
 }
 
@@ -102,6 +111,17 @@ void PumpMessages() {
     while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
         TranslateMessage(&message);
         DispatchMessageW(&message);
+    }
+}
+
+void SleepUntilPrecise(std::chrono::steady_clock::time_point deadline) {
+    constexpr auto kSpinWindow = std::chrono::milliseconds(2);
+    const auto now = std::chrono::steady_clock::now();
+    if (deadline > now + kSpinWindow) {
+        std::this_thread::sleep_until(deadline - kSpinWindow);
+    }
+    while (std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::yield();
     }
 }
 
@@ -131,13 +151,12 @@ enum class FrameStatus { Presented, RecreateAndRetry, Failed };
 class LoopPresenter {
 public:
     LoopPresenter(vk::Loader& loader, vk::Instance& instance, const gpu::GpuInfo& gpu,
-                  uint32_t base_width, uint32_t base_height, bool enable_validation)
+                  uint32_t base_width, uint32_t base_height)
         : loader_(loader),
           instance_(instance),
           gpu_(gpu),
           base_width_(base_width),
-          base_height_(base_height),
-          enable_validation_(enable_validation) {}
+          base_height_(base_height) {}
 
     ~LoopPresenter() { Cleanup(); }
 
@@ -174,7 +193,8 @@ public:
 
         if (!ChooseFormatAndMode(error)) return false;
 
-        device_ = vk::Device::Create(loader_, gpu_, enable_validation_, error, false, false, true);
+        device_ = vk::Device::Create(loader_, gpu_, instance_.validation_enabled(), error, false,
+                                     false, true);
         if (!device_) {
             if (error && error->empty()) *error = "failed to create presentation device";
             return false;
@@ -193,6 +213,7 @@ public:
         if (!upload_image_.image) return false;
         const VkDeviceSize base_bytes =
             static_cast<VkDeviceSize>(base_width_) * base_height_ * sizeof(uint32_t);
+        upload_scratch_.resize(static_cast<size_t>(base_bytes));
         staging_ = device_->CreateBuffer(
             base_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, error,
@@ -212,10 +233,11 @@ public:
     }
 
     FrameStatus PresentFrame(const std::vector<uint32_t>& pixels, bool* validated, bool* mismatch,
-                             bool* recreate_next, std::string* error) {
+                             bool* out_of_date, bool* suboptimal, std::string* error) {
         *validated = false;
         *mismatch = false;
-        *recreate_next = false;
+        *out_of_date = false;
+        *suboptimal = false;
         if (pixels.size() < static_cast<size_t>(base_width_) * base_height_) {
             if (error) *error = "frame buffer is smaller than the base extent";
             return FrameStatus::Failed;
@@ -225,19 +247,18 @@ public:
             return FrameStatus::Failed;
         }
 
-        std::vector<uint8_t> upload(static_cast<size_t>(base_width_) * base_height_ * 4);
         const auto* source = reinterpret_cast<const uint8_t*>(pixels.data());
         if (format_ == VK_FORMAT_R8G8B8A8_UNORM) {
-            std::memcpy(upload.data(), source, upload.size());
+            std::memcpy(upload_scratch_.data(), source, upload_scratch_.size());
         } else {
-            for (size_t i = 0; i < upload.size(); i += 4) {
-                upload[i + 0] = source[i + 2];
-                upload[i + 1] = source[i + 1];
-                upload[i + 2] = source[i + 0];
-                upload[i + 3] = source[i + 3];
+            for (size_t i = 0; i < upload_scratch_.size(); i += 4) {
+                upload_scratch_[i + 0] = source[i + 2];
+                upload_scratch_[i + 1] = source[i + 1];
+                upload_scratch_[i + 2] = source[i + 0];
+                upload_scratch_[i + 3] = source[i + 3];
             }
         }
-        std::memcpy(staging_.mapped, upload.data(), upload.size());
+        std::memcpy(staging_.mapped, upload_scratch_.data(), upload_scratch_.size());
 
         VkResult vk = device_->fn().vkResetCommandBuffer(command_buffer_, 0);
         if (vk != VK_SUCCESS) {
@@ -271,6 +292,7 @@ public:
         VkResult acquire = device_->fn().vkAcquireNextImageKHR(
             device_->handle(), swapchain_, UINT64_MAX, VK_NULL_HANDLE, fence_, &image_index);
         if (acquire == VK_ERROR_OUT_OF_DATE_KHR) {
+            *out_of_date = true;
             if (error) *error = "swapchain out of date (acquire)";
             return FrameStatus::RecreateAndRetry;
         }
@@ -278,12 +300,16 @@ public:
             if (error) *error = VkError("vkAcquireNextImageKHR", acquire);
             return FrameStatus::Failed;
         }
-        if (acquire == VK_SUBOPTIMAL_KHR) *recreate_next = true;
+        if (acquire == VK_SUBOPTIMAL_KHR) *suboptimal = true;
 
         vk = device_->fn().vkWaitForFences(device_->handle(), 1, &fence_, VK_TRUE, UINT64_MAX);
-        device_->fn().vkResetFences(device_->handle(), 1, &fence_);
         if (vk != VK_SUCCESS) {
             if (error) *error = VkError("vkWaitForFences (acquire)", vk);
+            return FrameStatus::Failed;
+        }
+        vk = device_->fn().vkResetFences(device_->handle(), 1, &fence_);
+        if (vk != VK_SUCCESS) {
+            if (error) *error = VkError("vkResetFences (acquire)", vk);
             return FrameStatus::Failed;
         }
 
@@ -347,14 +373,18 @@ public:
             if (error) *error = VkError("vkWaitForFences (submit)", vk);
             return FrameStatus::Failed;
         }
-        device_->fn().vkResetFences(device_->handle(), 1, &fence_);
+        vk = device_->fn().vkResetFences(device_->handle(), 1, &fence_);
+        if (vk != VK_SUCCESS) {
+            if (error) *error = VkError("vkResetFences (submit)", vk);
+            return FrameStatus::Failed;
+        }
         if (readback_supported_) {
             const auto* readback_bytes = static_cast<const uint8_t*>(readback_.mapped);
             bool match = true;
             if (format_ == VK_FORMAT_R8G8B8A8_UNORM) {
-                match = std::memcmp(readback_bytes, source, upload.size()) == 0;
+                match = std::memcmp(readback_bytes, source, upload_scratch_.size()) == 0;
             } else {
-                for (size_t i = 0; i < upload.size(); i += 4) {
+                for (size_t i = 0; i < upload_scratch_.size(); i += 4) {
                     if (readback_bytes[i + 0] != source[i + 2] ||
                         readback_bytes[i + 1] != source[i + 1] ||
                         readback_bytes[i + 2] != source[i + 0] ||
@@ -374,10 +404,11 @@ public:
         present.pImageIndices = &image_index;
         const VkResult present_result = device_->fn().vkQueuePresentKHR(device_->queue(), &present);
         if (present_result == VK_ERROR_OUT_OF_DATE_KHR) {
+            *out_of_date = true;
             if (error) *error = "swapchain out of date (present)";
             return FrameStatus::RecreateAndRetry;
         }
-        if (present_result == VK_SUBOPTIMAL_KHR) *recreate_next = true;
+        if (present_result == VK_SUBOPTIMAL_KHR) *suboptimal = true;
         if (present_result != VK_SUCCESS && present_result != VK_SUBOPTIMAL_KHR) {
             if (error) *error = VkError("vkQueuePresentKHR", present_result);
             return FrameStatus::Failed;
@@ -398,6 +429,9 @@ public:
     bool ConsumeResize() {
         if (!state_.resized) return false;
         state_.resized = false;
+        return true;
+    }
+    bool ClientSizeDiffers() const {
         RECT client{};
         GetClientRect(window_, &client);
         const uint32_t width =
@@ -406,9 +440,22 @@ public:
             static_cast<uint32_t>(std::max<LONG>(1, client.bottom - client.top));
         return width != extent_.width || height != extent_.height;
     }
+    bool ResizeWindow(uint32_t width, uint32_t height, std::string* error) {
+        RECT rect{0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
+        AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
+        if (!SetWindowPos(window_, nullptr, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
+                          SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE)) {
+            if (error) *error = "SetWindowPos failed";
+            return false;
+        }
+        return true;
+    }
+    bool minimized() const { return state_.minimized; }
     bool close_requested() const { return state_.close_requested; }
     uint32_t swapchain_width() const { return extent_.width; }
     uint32_t swapchain_height() const { return extent_.height; }
+    std::string format_name() const { return FormatName(format_); }
+    std::string present_mode_name() const { return PresentModeName(present_mode_); }
     bool readback_supported() const { return readback_supported_; }
 
 private:
@@ -456,6 +503,16 @@ private:
         }
         if (format_ == VK_FORMAT_UNDEFINED) {
             if (error) *error = "no R8G8B8A8_UNORM/B8G8R8A8_UNORM surface format";
+            return false;
+        }
+        VkFormatProperties2 format_properties{VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2};
+        fn.vkGetPhysicalDeviceFormatProperties2(gpu_.physical_device, format_,
+                                                &format_properties);
+        const VkFormatFeatureFlags features =
+            format_properties.formatProperties.optimalTilingFeatures;
+        if ((features & VK_FORMAT_FEATURE_BLIT_SRC_BIT) == 0 ||
+            (features & VK_FORMAT_FEATURE_BLIT_DST_BIT) == 0) {
+            if (error) *error = "swapchain format does not support blit source/destination";
             return false;
         }
         uint32_t mode_count = 0;
@@ -508,9 +565,6 @@ private:
                               extent.width == base_width_ && extent.height == base_height_;
 
         VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        if ((caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) != 0) {
-            usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-        }
         if (readback_supported_) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 
         VkCompositeAlphaFlagBitsKHR composite_alpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
@@ -594,7 +648,6 @@ private:
     gpu::GpuInfo gpu_;
     uint32_t base_width_ = 0;
     uint32_t base_height_ = 0;
-    bool enable_validation_ = false;
     LoopWindowState state_{};
     HWND window_ = nullptr;
     VkSurfaceKHR surface_ = VK_NULL_HANDLE;
@@ -606,6 +659,7 @@ private:
     std::vector<VkImage> images_;
     VkExtent2D extent_{};
     bool readback_supported_ = false;
+    std::vector<uint8_t> upload_scratch_;
     vk::ImageAllocation upload_image_{};
     vk::BufferAllocation staging_{};
     vk::BufferAllocation readback_{};
@@ -616,8 +670,10 @@ private:
 double Percentile95(std::vector<double> values) {
     if (values.empty()) return 0.0;
     std::sort(values.begin(), values.end());
-    const size_t index = std::min(values.size() - 1, (values.size() * 95) / 100);
-    return values[index];
+    size_t rank = static_cast<size_t>(std::ceil(static_cast<double>(values.size()) * 0.95));
+    if (rank == 0) rank = 1;
+    rank = std::min(values.size(), rank) - 1;
+    return values[rank];
 }
 
 } // namespace
@@ -640,17 +696,26 @@ LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::Gp
     result.base_checksum = vultra::checksum::Fnv1a64(
         options.base_pixels->data(), static_cast<size_t>(options.width) * options.height * 4);
 
-    LoopPresenter presenter(loader, instance, gpu, options.width, options.height,
-                            options.enable_validation);
+    LoopPresenter presenter(loader, instance, gpu, options.width, options.height);
     std::string error;
     if (!presenter.Initialize(&error)) {
         result.error = error;
         return result;
     }
 
+    result.width = options.width;
+    result.height = options.height;
+    result.recreate_every = options.recreate_every;
+    result.resize_at_frame = options.resize_at_frame;
+    result.resize_back_at_frame = options.resize_back_at_frame;
+    result.resize_width = options.resize_width;
+    result.resize_height = options.resize_height;
+
     std::vector<uint32_t> frame(options.base_pixels->begin(), options.base_pixels->end());
-    std::vector<double> frame_wall_times;
-    frame_wall_times.reserve(options.frames);
+    std::vector<double> paced_times;
+    std::vector<double> work_times;
+    paced_times.reserve(options.frames);
+    work_times.reserve(options.frames);
     const auto frame_interval =
         std::chrono::microseconds(static_cast<int64_t>(1000000 / options.target_fps));
     const auto loop_start = std::chrono::steady_clock::now();
@@ -661,13 +726,34 @@ LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::Gp
     while (frame_index < options.frames && !presenter.close_requested()) {
         PumpMessages();
         if (presenter.close_requested()) break;
-        if (presenter.ConsumeResize()) {
-            if (!presenter.RecreateSwapchain(&error)) {
+        if (presenter.minimized()) {
+            ++result.paused_frames;
+            std::this_thread::sleep_for(std::chrono::milliseconds(16));
+            continue;
+        }
+        if (options.resize_at_frame > 0 && frame_index == options.resize_at_frame &&
+            options.resize_width > 0 && options.resize_height > 0) {
+            if (!presenter.ResizeWindow(options.resize_width, options.resize_height, &error)) {
                 result.error = error;
                 break;
             }
-            ++result.recreations;
+        }
+        if (options.resize_back_at_frame > 0 && frame_index == options.resize_back_at_frame) {
+            if (!presenter.ResizeWindow(options.width, options.height, &error)) {
+                result.error = error;
+                break;
+            }
+        }
+        if (presenter.ConsumeResize()) {
+            ++result.resize_recreations;
             ++result.resized_frames;
+            if (presenter.ClientSizeDiffers()) {
+                if (!presenter.RecreateSwapchain(&error)) {
+                    result.error = error;
+                    break;
+                }
+                ++result.recreations;
+            }
         }
         if (options.recreate_every > 0 && frame_index > 0 &&
             frame_index % options.recreate_every == 0) {
@@ -676,9 +762,10 @@ LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::Gp
                 break;
             }
             ++result.recreations;
+            ++result.explicit_recreations;
         }
 
-        frame.assign(options.base_pixels->begin(), options.base_pixels->end());
+        std::copy(options.base_pixels->begin(), options.base_pixels->end(), frame.begin());
         const uint32_t bar_width = 8;
         const uint32_t x0 = (frame_index * 4) % options.width;
         const uint32_t y0 = options.height > 32 ? options.height / 2 - 16 : 0;
@@ -692,14 +779,21 @@ LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::Gp
         const auto frame_start = std::chrono::steady_clock::now();
         bool validated = false;
         bool mismatch = false;
-        bool recreate_next = false;
+        bool out_of_date = false;
+        bool suboptimal = false;
         const FrameStatus status = presenter.PresentFrame(frame, &validated, &mismatch,
-                                                          &recreate_next, &error);
+                                                          &out_of_date, &suboptimal, &error);
+        const auto work_end = std::chrono::steady_clock::now();
         if (status == FrameStatus::Failed) {
             result.error = error;
             break;
         }
         if (status == FrameStatus::RecreateAndRetry) {
+            if (out_of_date) {
+                ++result.out_of_date_recreations;
+            } else {
+                ++result.suboptimal_recreations;
+            }
             if (retry_count++ >= 2) {
                 result.error = error.empty() ? "swapchain recreation retry limit" : error;
                 break;
@@ -715,8 +809,11 @@ LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::Gp
         ++result.frames_presented;
         if (validated) ++result.frames_validated;
         if (mismatch) ++result.readback_mismatches;
+        work_times.push_back(
+            std::chrono::duration<double, std::milli>(work_end - frame_start).count());
 
-        if (recreate_next) {
+        if (suboptimal) {
+            ++result.suboptimal_recreations;
             if (!presenter.RecreateSwapchain(&error)) {
                 result.error = error;
                 break;
@@ -727,11 +824,11 @@ LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::Gp
         next_deadline += frame_interval;
         const auto now = std::chrono::steady_clock::now();
         if (next_deadline > now) {
-            std::this_thread::sleep_until(next_deadline);
+            SleepUntilPrecise(next_deadline);
         } else {
             next_deadline = now;
         }
-        frame_wall_times.push_back(
+        paced_times.push_back(
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - frame_start)
                 .count());
         ++frame_index;
@@ -741,11 +838,21 @@ LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::Gp
     const double wall_seconds = std::chrono::duration<double>(loop_end - loop_start).count();
     result.average_fps =
         wall_seconds > 0.0 ? static_cast<double>(result.frames_presented) / wall_seconds : 0.0;
-    result.average_frame_ms =
+    result.average_paced_ms =
         result.frames_presented > 0
             ? wall_seconds * 1000.0 / static_cast<double>(result.frames_presented)
             : 0.0;
-    result.p95_frame_ms = Percentile95(frame_wall_times);
+    result.p95_paced_ms = Percentile95(paced_times);
+    double total_work = 0.0;
+    for (const double ms : work_times) total_work += ms;
+    result.average_work_ms = work_times.empty() ? 0.0 : total_work / work_times.size();
+    result.p95_work_ms = Percentile95(work_times);
+    result.unvalidated_frames = result.frames_presented - result.frames_validated;
+    result.swapchain_width = presenter.swapchain_width();
+    result.swapchain_height = presenter.swapchain_height();
+    result.format = presenter.format_name();
+    result.present_mode = presenter.present_mode_name();
+    result.readback_supported = presenter.readback_supported();
     result.success = result.frames_presented == result.frames_requested &&
                      result.readback_mismatches == 0 &&
                      result.frames_validated == result.frames_presented;
@@ -769,16 +876,38 @@ json::Value LoopResultToJson(const LoopResult& result, const std::string& build,
     root.Set("success", result.success);
     root.Set("outcome", result.outcome);
     root.Set("error", result.error);
+    root.Set("width", result.width);
+    root.Set("height", result.height);
+    root.Set("swapchain_width", result.swapchain_width);
+    root.Set("swapchain_height", result.swapchain_height);
+    root.Set("format", result.format);
+    root.Set("present_mode", result.present_mode);
+    root.Set("readback_supported", result.readback_supported);
+    root.Set("recreate_every", result.recreate_every);
+    root.Set("resize_at_frame", result.resize_at_frame);
+    root.Set("resize_back_at_frame", result.resize_back_at_frame);
+    root.Set("resize_width", result.resize_width);
+    root.Set("resize_height", result.resize_height);
     root.Set("frames_requested", result.frames_requested);
     root.Set("frames_presented", result.frames_presented);
     root.Set("frames_validated", result.frames_validated);
+    root.Set("unvalidated_frames", result.unvalidated_frames);
     root.Set("readback_mismatches", result.readback_mismatches);
+    root.Set("paused_frames", result.paused_frames);
     root.Set("recreations", result.recreations);
+    root.Set("explicit_recreations", result.explicit_recreations);
+    root.Set("out_of_date_recreations", result.out_of_date_recreations);
+    root.Set("suboptimal_recreations", result.suboptimal_recreations);
+    root.Set("resize_recreations", result.resize_recreations);
     root.Set("resized_frames", result.resized_frames);
     root.Set("target_fps", result.target_fps);
     root.Set("average_fps", result.average_fps);
-    root.Set("average_frame_ms", result.average_frame_ms);
-    root.Set("p95_frame_ms", result.p95_frame_ms);
+    root.Set("average_paced_ms", result.average_paced_ms);
+    root.Set("p95_paced_ms", result.p95_paced_ms);
+    root.Set("average_work_ms", result.average_work_ms);
+    root.Set("p95_work_ms", result.p95_work_ms);
+    root.Set("average_frame_ms", result.average_paced_ms);
+    root.Set("p95_frame_ms", result.p95_paced_ms);
     root.Set("base_checksum", json::HexU64(result.base_checksum));
     root.Set("note",
              "Continuous one-window presentation of a validated base frame with deterministic "

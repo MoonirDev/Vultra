@@ -77,8 +77,10 @@ run through Vultra.
   reference frame and records the fallback.
 - Continuous presentation loop: `--present-loop` presents a deterministically
   animated base frame at a target FPS through a persistent swapchain, with
-  explicit/out-of-date recreation and per-frame readback validation. It is a
-  synthetic probe, not a game presentation loop.
+  explicit/out-of-date/resize recreation, separate work/paced timing and
+  per-frame readback validation. It is a synthetic probe, not a game
+  presentation loop. `--validation` controls Vulkan API layers; readback
+  validation is always attempted when the extent matches the base frame.
 - Opt-in feature-level probe: `--translation-features` deliberately creates a
   D3D11 device, a D3D12 device and an OpenGL context, reports the actual
   feature levels/version, and releases them. It does not render or touch a
@@ -142,6 +144,8 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --translation-features
 .\build\bin\vultra_bench.exe --present-distributed --width 1280 --height 720
 .\build\bin\vultra_bench.exe --present-loop --width 1280 --height 720 --frames 60 --fps 30 --recreate-every 20
+.\build\bin\vultra_bench.exe --present-loop --width 640 --height 360 --frames 60 --fps 60
+.\build\bin\vultra_bench.exe --present-loop --width 640 --height 360 --frames 60 --fps 30 --resize-at 20 --resize-width 800 --resize-height 500 --resize-back-at 40
 .\build\bin\vultra_bench.exe --benchmark all --quick
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
 .\build\bin\Vultra.exe

@@ -104,14 +104,14 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Pass-through probe review | Accepted as experimental after T-049/T-055; no Critical/High/Medium findings; Low residuals documented | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe review | Accepted as opt-in after T-056/T-057; no Critical/High/Medium findings; Low residuals fixed | `docs/reviews/2026-12-06-agent-10-feature-probe.md` |
 | Distributed presentation review | Accepted as experimental after T-058/T-059; no Critical/High/Medium findings; Low residuals fixed | `docs/reviews/2026-12-06-agent-10-distributed-presentation.md` |
-| Presentation loop review | Pending independent review (T-061) | Review record to be added |
+| Presentation loop review | Conditional acceptance after T-061; M1-M4 and Low fixes applied; T-062 follow-up pending | `docs/reviews/2026-12-06-agent-10-present-loop.md` |
 | D3D11 pass-through proxy | Direct and proxied device creation both succeed at feature level 11_1; export addresses differ; proxy reports System32 path; temporary copy removed | `docs/benchmarks/2026-12-06-translation-passthrough.json`; `--translation-passthrough` |
 | Windowed D3D11 pass-through | 256x256 swapchain created, cleared, read back and presented through direct and proxy paths; identical checksum; present succeeds | `docs/benchmarks/2026-12-06-translation-present.json`; `--translation-present` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |
 | Distributed presentation | Distributed render composed and presented through a Win32 Vulkan swapchain on RTX 5060; readback exact; validation-clean; single-GPU fallback validated | `docs/benchmarks/2026-12-06-present-distributed.json`; `--present-distributed` |
-| Continuous presentation loop | 60 paced frames at 30 fps, all readback-validated, 2 explicit swapchain recreations, 0 mismatches; single-GPU fallback loop validated | `docs/benchmarks/2026-12-06-present-loop.json`; `--present-loop` |
+| Continuous presentation loop | 60 paced frames at 30 fps, all readback-validated, 2 explicit recreations; 60 fps 640x360 throughput sample; resize diagnostics and single-GPU fallback validated | `docs/benchmarks/2026-12-06-present-loop*.json`; `--present-loop` |
 
 ## What exists now
 
@@ -186,9 +186,14 @@ recorded without adjustment in `BENCHMARKS.md`.
   are uploaded, blitted into a Win32 Vulkan swapchain and presented once. The
   continuous loop (T-060) presents a deterministically animated base frame at a
   target FPS with swapchain recreation and per-frame readback, but it is still a
-  synthetic probe, not a game presentation loop. Readback synchronization limits
-  throughput, and the window is a probe window, not a game window. The loop
-  falls back to a single-GPU base frame if distributed validation fails.
+  synthetic probe, not a game presentation loop. Work time and paced time are
+  reported separately; readback synchronization limits throughput (a 60 fps
+  target at 640x360 measured about 52 fps). Resized frames are reported as
+  unvalidated because the swapchain extent differs from the base frame.
+  `--validation` controls Vulkan API layers; readback validation is always
+  attempted when supported. The window is a probe window, not a game window.
+  The loop falls back to a single-GPU base frame if distributed validation
+  fails.
 - No game has been run through Vultra. The launcher adds profiles and launches
   executables unmodified; there is no injection, hooking or translation. The
   T-047 probe only loads system DLLs and resolves exports in the probe process.
