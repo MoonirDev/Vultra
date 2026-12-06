@@ -115,6 +115,7 @@ set(VULTRA_CORE_SOURCES
   src/benchmark/host_bridge.cpp
   src/benchmark/host_memory_bridge.cpp
   src/benchmark/d3d12_peer.cpp
+  src/benchmark/peer_vram.cpp
 )
 
 find_package(Git QUIET)

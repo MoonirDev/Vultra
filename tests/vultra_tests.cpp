@@ -7,6 +7,7 @@
 #include "vultra/benchmark/host_bridge.hpp"
 #include "vultra/benchmark/d3d12_peer.hpp"
 #include "vultra/benchmark/host_memory_bridge.hpp"
+#include "vultra/benchmark/peer_vram.hpp"
 #include "vultra/benchmark/report.hpp"
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/config.hpp"
@@ -741,6 +742,74 @@ VULTRA_TEST(d3d12_peer_failure_json) {
     CHECK_EQ(report.Find("error")->AsString(), "D3D12 cross-adapter probe requires two distinct usable GPUs");
 }
 
+VULTRA_TEST(peer_vram_json_shape) {
+    vultra::bench::PeerVramResult result;
+    result.attempted = true;
+    result.cuda_available = true;
+    result.success = true;
+    result.content_match = true;
+    result.source_can_access_peer = true;
+    result.destination_can_access_peer = true;
+    result.same_vulkan_device_group = false;
+    result.source_index = 1;
+    result.destination_index = 0;
+    result.source_name = "Source";
+    result.destination_name = "Destination";
+    result.source_uuid = "source-uuid";
+    result.destination_uuid = "destination-uuid";
+    result.source_cuda_uuid = "cuda-source";
+    result.destination_cuda_uuid = "cuda-destination";
+    result.source_group = "group 0";
+    result.destination_group = "group 1";
+    result.source_cuda_device = 0;
+    result.destination_cuda_device = 1;
+    result.bytes = 4096;
+    result.iterations = 3;
+    result.completed_iterations = 3;
+    result.warmup_iterations = 1;
+    result.total_median_ms = 1.0;
+    result.mib_per_s = 4.0;
+    result.outcome = "cuda-p2p-validated";
+
+    const auto report = vultra::bench::PeerVramToJson(result, "test build", "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_bridge_peer_vram");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK_EQ(report.Find("mechanism")->AsString(), "cuda-p2p");
+    CHECK_EQ(report.Find("pair_kind")->AsString(), "cross-physical-device");
+    CHECK_EQ(report.Find("handle_type")->AsString(), "CUDA_DEVICE_PTR");
+    CHECK(report.Find("success")->AsBool());
+    CHECK(report.Find("content_match")->AsBool());
+    CHECK(report.Find("source_can_access_peer")->AsBool());
+    CHECK(report.Find("destination_can_access_peer")->AsBool());
+    CHECK(!report.Find("same_vulkan_device_group")->AsBool());
+    CHECK_EQ(report.Find("source_cuda_device")->AsInt(), 0);
+    CHECK_EQ(report.Find("destination_cuda_device")->AsInt(), 1);
+    CHECK_EQ(report.Find("bytes")->AsUInt64(), 4096ull);
+    CHECK_EQ(report.Find("iterations")->AsUInt32(), 3u);
+    CHECK_EQ(report.Find("completed_iterations")->AsUInt32(), 3u);
+    CHECK_EQ(report.Find("mib_per_s")->AsDouble(), 4.0);
+}
+
+VULTRA_TEST(peer_vram_failure_json) {
+    vultra::bench::PeerVramResult result;
+    result.cuda_available = true;
+    result.source_index = 1;
+    result.destination_index = 0;
+    result.source_name = "Source";
+    result.destination_name = "Destination";
+    result.outcome = "unsupported";
+    result.error = "CUDA reports no peer access";
+
+    const auto report = vultra::bench::PeerVramToJson(result, "test build", "2026-01-01T00:00:00Z");
+    CHECK(!report.Find("attempted")->AsBool());
+    CHECK(!report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("mechanism")->AsString(), "none");
+    CHECK_EQ(report.Find("pair_kind")->AsString(), "none");
+    CHECK_EQ(report.Find("handle_type")->AsString(), "none");
+    CHECK_EQ(report.Find("outcome")->AsString(), "unsupported");
+    CHECK_EQ(report.Find("error")->AsString(), "CUDA reports no peer access");
+}
+
 VULTRA_TEST(report_selection_ignores_host_bridge) {
     namespace fs = std::filesystem;
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
@@ -752,6 +821,8 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("bridge-host-memory-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::D3d12Peer)),
              std::string("peer-d3d12-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::PeerVram)),
+             std::string("peer-vram-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::Benchmark),
              std::string("benchmark-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::HostBridge),
