@@ -34,7 +34,7 @@
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON and windowed
-  present JSON (32 cases).
+  present JSON (34 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -292,6 +292,15 @@
   command interception, DXGI proxy or game. The probe requires an interactive
   desktop and briefly shows a small window.
 - Report: `docs/benchmarks/2026-12-06-translation-present.json`.
+
+### Read-only DXGI adapter probe (T-051)
+- Added `vultra_bench --translation-adapters`: creates a DXGI factory and
+  enumerates adapters with description, vendor/device/subsystem IDs, revision,
+  LUID, dedicated/shared memory and software/remote flags.
+- On this machine it reports four adapters: RTX 3050, RTX 5060, AMD Radeon
+  integrated and the Microsoft Basic Render Driver. No D3D device, swapchain,
+  rendering context, hook or injection is created.
+- Report: `docs/benchmarks/2026-12-06-translation-adapters.json`.
 
 ### Test hardening
 - Added a unit test that loads `vultra_d3d11_proxy.dll` and checks all four

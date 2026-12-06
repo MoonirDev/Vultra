@@ -656,6 +656,19 @@ pass-through only; no shader or scene is rendered. Report:
 `docs/benchmarks/2026-12-06-translation-present.json`, build
 `2026-12-06T21:26:28Z 949a7c58660a`.
 
+## DXGI adapter enumeration (T-051)
+
+Read-only DXGI enumeration; no D3D device or swapchain is created.
+
+| Index | Description | Vendor | Device | LUID | Dedicated VRAM | Flags |
+|---|---|---|---|---|---|---|
+| 0 | NVIDIA GeForce RTX 3050 | 0x10DE | 0x2507 | 00000000-000145B2 | 8,431,599,616 | hardware |
+| 1 | NVIDIA GeForce RTX 5060 | 0x10DE | 0x2D05 | 00000000-00010E44 | 8,278,507,520 | hardware |
+| 2 | AMD Radeon(TM) Graphics | 0x1002 | 0x164E | 00000000-0371C309 | 509,378,560 | hardware |
+| 3 | Microsoft Basic Render Driver | 0x1414 | 0x008C | 00000000-00014572 | 0 | software |
+
+Report: `docs/benchmarks/2026-12-06-translation-adapters.json`.
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`

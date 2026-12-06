@@ -12,6 +12,7 @@
 #include "vultra/benchmark/translation_probe.hpp"
 #include "vultra/translate/passthrough.hpp"
 #include "vultra/translate/present_probe.hpp"
+#include "vultra/translate/dxgi_probe.hpp"
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/config.hpp"
 #include "vultra/core/json.hpp"
@@ -1009,6 +1010,59 @@ VULTRA_TEST(translation_present_json_shape) {
              "C:\\Windows\\System32\\d3d11.dll");
 }
 
+VULTRA_TEST(dxgi_probe_json_shape) {
+    vultra::translate::DxgiProbeResult result;
+    result.success = true;
+    result.outcome = "dxgi-adapters-enumerated";
+    vultra::translate::DxgiAdapterInfo hardware;
+    hardware.index = 0;
+    hardware.description = "Test GPU";
+    hardware.vendor_id = 0x10DE;
+    hardware.device_id = 0x2D05;
+    hardware.subsystem_id = 0x1234;
+    hardware.revision = 1;
+    hardware.dedicated_video_memory = 8ull * 1024 * 1024 * 1024;
+    hardware.dedicated_system_memory = 0;
+    hardware.shared_system_memory = 16ull * 1024 * 1024 * 1024;
+    hardware.luid = "00000000-0000ABCD";
+    vultra::translate::DxgiAdapterInfo software;
+    software.index = 1;
+    software.description = "Microsoft Basic Render Driver";
+    software.vendor_id = 0x1414;
+    software.device_id = 0x008C;
+    software.software = true;
+    software.remote = true;
+    result.adapters = {hardware, software};
+
+    const auto report =
+        vultra::translate::DxgiProbeToJson(result, "test build", "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_dxgi_adapters");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK(report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("adapter_count")->AsUInt32(), 2u);
+    const auto* adapters = report.Find("adapters");
+    CHECK(adapters && adapters->IsArray());
+    CHECK_EQ(adapters->AsArray().size(), static_cast<size_t>(2));
+    CHECK_EQ(adapters->At(0)->Find("description")->AsString(), "Test GPU");
+    CHECK_EQ(adapters->At(0)->Find("vendor_id")->AsUInt32(), 0x10DEu);
+    CHECK_EQ(adapters->At(0)->Find("dedicated_video_memory")->AsUInt64(),
+             8ull * 1024 * 1024 * 1024);
+    CHECK_EQ(adapters->At(0)->Find("luid")->AsString(), "00000000-0000ABCD");
+    CHECK(!adapters->At(0)->Find("software")->AsBool());
+    CHECK(adapters->At(1)->Find("software")->AsBool());
+    CHECK(adapters->At(1)->Find("remote")->AsBool());
+}
+
+VULTRA_TEST(dxgi_probe_runs) {
+    const auto result = vultra::translate::RunDxgiProbe();
+    CHECK(result.success);
+    CHECK(!result.adapters.empty());
+    for (const auto& adapter : result.adapters) {
+        CHECK(!adapter.description.empty());
+        CHECK(!adapter.luid.empty());
+    }
+}
+
 VULTRA_TEST(report_selection_ignores_host_bridge) {
     namespace fs = std::filesystem;
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
@@ -1028,6 +1082,8 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("translation-passthrough-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationPresent)),
              std::string("translation-present-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationAdapters)),
+             std::string("translation-adapters-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::Benchmark),
              std::string("benchmark-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::HostBridge),

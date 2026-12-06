@@ -168,13 +168,15 @@
   latency are not measured. The checksum match proves the clear path is
   forwarded identically, not that arbitrary D3D11 content renders correctly.
 - **K-034** The translation capability probe is intentionally read-only. It
-  does not enumerate DXGI adapters or create a D3D/OpenGL device, so it reports
-  DLL availability, string/fixed file versions and entry-point resolution only.
-  Adapter enumeration is T-051; feature-level probing requires device/context
-  creation and is T-052. `success=true` means the probe completed, not that all
-  APIs are available; inspect `all_available` and each `apis[].available`. The
-  string `FileVersion` can include a Windows build suffix; the report also
-  stores the fixed numeric version.
+  reports DLL availability, string/fixed file versions and entry-point
+  resolution; `--translation-adapters` separately enumerates DXGI adapters
+  without device creation. Neither creates a D3D/OpenGL device. Feature-level
+  probing requires device/context creation and is T-052. `success=true` on the
+  capability probe means the probe completed, not that all APIs are available;
+  inspect `all_available` and each `apis[].available`. The string `FileVersion`
+  can include a Windows build suffix; the report also stores the fixed numeric
+  version. DXGI adapter VRAM is the adapter's dedicated/shared report, not a
+  Vulkan heap total.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

@@ -33,6 +33,12 @@ non-protected applications to Vulkan and feed Vultra's multi-GPU runtime.
   (T-051); device/feature-level probing is a separate opt-in probe (T-052).
 - No DLL replacement, no injection, no game process changes.
 
+Progress: the read-only probe is implemented (T-047), and DXGI adapter
+enumeration is now a separate read-only mode (T-051). It reports four adapters
+on this machine, including the Microsoft Basic Render Driver. Feature levels
+remain deferred to T-052 because they require deliberate device/context
+creation.
+
 Acceptance: report generated on this machine, no hooking, tests for JSON shape
 and failure shape, and explicit deferral of adapter/feature-level queries.
 

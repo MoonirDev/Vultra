@@ -67,14 +67,17 @@ run through Vultra.
 - Windowed D3D11 pass-through probe: `--translation-present` creates a 256x256
   window and swapchain, clears the backbuffer, reads it back and presents once
   through the direct and proxied paths. The readback checksums match.
+- Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
+  with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
+  D3D device or swapchain.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 32 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 34 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
-  JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON and windowed
-  present JSON.
+  JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed
+  present JSON and DXGI adapter JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial
@@ -121,6 +124,7 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --translation-probe
 .\build\bin\vultra_bench.exe --translation-passthrough
 .\build\bin\vultra_bench.exe --translation-present
+.\build\bin\vultra_bench.exe --translation-adapters
 .\build\bin\vultra_bench.exe --benchmark all --quick
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
 .\build\bin\Vultra.exe

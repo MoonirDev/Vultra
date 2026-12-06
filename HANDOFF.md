@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 32 unit tests passing; child-process benchmark isolation.
+6. 34 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -65,6 +65,10 @@ but it is still an experimental milestone pending a fresh independent review:
     proxied paths. Both succeed at 11_1 and the readback checksums match. The
     probe requires an interactive desktop and briefly shows a small window. It
     is still pass-through, not translation; no shader or scene is involved.
+16. T-051 adds `--translation-adapters`: read-only DXGI adapter enumeration.
+    It reports four adapters on this machine (RTX 3050, RTX 5060, AMD Radeon
+    integrated, Microsoft Basic Render Driver) with LUIDs and VRAM. It creates
+    no D3D device or swapchain. Feature-level probing remains T-052.
 
 ## How to resume
 
@@ -91,6 +95,7 @@ but it is still an experimental milestone pending a fresh independent review:
    .\build\bin\vultra_bench.exe --translation-probe
    .\build\bin\vultra_bench.exe --translation-passthrough
    .\build\bin\vultra_bench.exe --translation-present
+   .\build\bin\vultra_bench.exe --translation-adapters
    .\build\bin\vultra_bench.exe --benchmark all --quick
    .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
    ```
@@ -130,9 +135,10 @@ launcher auto-loads the newest `benchmark-*.json`, `bridge-host-*.json` and
    system-memory-backed, not peer VRAM. Accepted as experimental after T-044.
    T-045 CUDA peer-VRAM probe reports no peer access and no NVLink on this
    machine; true peer VRAM requires different hardware.
-2. Continue the translation/interception milestone (T-046/T-047/T-048/T-050
-   done): review both pass-through probes (T-049), then add a DXGI proxy and a
-   small shader-driven D3D11 sample rendered through the proxy. Shader
+2. Continue the translation/interception milestone (T-046/T-047/T-048/T-050/
+   T-051 done): finish the pass-through probe review (T-049) and the T-047
+   follow-up (T-053), then add a DXGI proxy and a small shader-driven D3D11
+   sample rendered through the proxy. Feature-level probing is T-052. Shader
    extraction and the third-party DLL licensing ADR come before any translated
    rendering. No anti-cheat bypass.
 3. Keep T-028/T-024 automated coverage on the backlog.

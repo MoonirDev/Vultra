@@ -32,6 +32,7 @@
 | Translation runtimes | Available, probe only | D3D11, DXGI, D3D12 and OpenGL system DLLs and creation entry points resolved; no interception or translation |
 | D3D11 pass-through proxy | Validated in a probe process | Temporary `d3d11.dll` proxy forwards device creation to System32; direct/proxy both 11_1 hardware; no game integration |
 | Windowed D3D11 pass-through | Validated in a probe process | 256x256 swapchain clear/readback/present through direct and proxied paths; identical checksum; no shader, scene or game integration |
+| DXGI adapter enumeration | Validated read-only | Four adapters (3 hardware + Basic Render Driver) with vendor/device IDs, LUIDs and VRAM; no D3D device or swapchain |
 
 The 2-GPU 4K/full-suite and 3-GPU quick configurations validate correctness but
 are **not performance endorsements**: the RTX 3050's current PCIe link and the

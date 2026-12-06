@@ -1,14 +1,14 @@
 # Vultra - Task Board
 
-Updated: 2026-12-06, after the windowed D3D11 pass-through probe (T-050).
+Updated: 2026-12-06, after the read-only DXGI adapter probe (T-051).
 
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
 | T-049 | Independent review of the D3D11 pass-through probes | Agent 10 | T-048, T-050 | Verify forwarding, staging/cleanup, windowed clear/readback/present, no system modification, report honesty, and tests |
-| T-051 | Read-only DXGI adapter enumeration probe | Agent 3 | T-047 | Enumerate adapters through DXGI without device creation; separate from the DLL/entry-point probe |
 | T-052 | Opt-in D3D11/D3D12/OpenGL feature-level probe | Agent 3 | T-047 | Create a device/context deliberately and report feature levels; must be clearly opt-in, not part of the read-only probe |
 | T-053 | Follow-up verification of T-047 fixes | Agent 10 | T-047 | Verify Vulkan-independent dispatch, schema-2 version fields, loader hardening, failure tests and scope docs |
+| T-054 | Independent review of the DXGI adapter probe | Agent 10 | T-051 | Verify read-only enumeration, LUID/description accuracy, no device creation, report honesty and tests |
 
 ## Completed
 | ID | Task | Evidence |
@@ -19,7 +19,7 @@ Updated: 2026-12-06, after the windowed D3D11 pass-through probe (T-050).
 | T-003 | Deterministic compute benchmark (single/multi) | 4K + 1080p reports; byte-exact validation |
 | T-004 | Distributed render benchmark (SFR tiles) | 4K + 1080p reports; 0 mismatched pixels |
 | T-005 | Launcher MVP (Win32/D2D) | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; child-process benchmark runs from the Dashboard button |
-| T-006 | Unit tests (JSON, scheduler, checksum, config) | 32/32 pass, CTest 1/1 |
+| T-006 | Unit tests (JSON, scheduler, checksum, config) | 34/34 pass, CTest 1/1 |
 | T-007 | Research report: multi-GPU fundamentals | `docs/research/MULTIGPU_RESEARCH.md` |
 | T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
@@ -44,6 +44,7 @@ Updated: 2026-12-06, after the windowed D3D11 pass-through probe (T-050).
 | T-047 | Translation capability probe | `--translation-probe`; D3D11/DXGI/D3D12/OpenGL DLLs available with string version 10.0.26100.9818 (fixed 6.2.26100.9818) and creation entry points resolved; no hooking, injection, DLL replacement, device creation, adapter enumeration or feature-level query; report in `docs/benchmarks/2026-12-06-translation-probe.json`; review in `docs/reviews/2026-12-06-agent-10-translation-probe.md` |
 | T-048 | Pass-through D3D11 proxy skeleton | `--translation-passthrough`; proxy staged as `d3d11.dll` in a temp directory and loaded explicitly; direct/proxy device creation both succeed at 11_1 hardware; export addresses differ; proxy forwards to System32; temp copy removed; report in `docs/benchmarks/2026-12-06-translation-passthrough.json` |
 | T-050 | Windowed D3D11 pass-through probe | `--translation-present`; 256x256 swapchain created, cleared, read back and presented once through direct and proxy paths; both succeed at 11_1 hardware; identical readback checksum; report in `docs/benchmarks/2026-12-06-translation-present.json` |
+| T-051 | Read-only DXGI adapter enumeration probe | `--translation-adapters`; enumerates 4 DXGI adapters (RTX 3050, RTX 5060, AMD Radeon integrated, Microsoft Basic Render Driver) with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation; report in `docs/benchmarks/2026-12-06-translation-adapters.json` |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |

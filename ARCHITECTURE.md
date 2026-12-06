@@ -181,6 +181,12 @@ that the two export addresses differ, and checks that the proxy reports the
 System32 DLL path. The temporary copy is deleted after the run. System32 is
 never modified, no process is injected, and no game is involved.
 
+`vultra_bench --translation-adapters` creates a DXGI factory and enumerates
+adapters with description, vendor/device/subsystem IDs, revision, LUID,
+dedicated/shared memory and software/remote flags. It creates no D3D device,
+swapchain or rendering context. On this machine it reports the two NVIDIA GPUs,
+the AMD integrated GPU and the Microsoft Basic Render Driver.
+
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain
 (`DXGI_FORMAT_B8G8R8A8_UNORM`, discard model), clears the backbuffer to a known
