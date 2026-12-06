@@ -705,7 +705,8 @@ swapchain upload/blit -> readback comparison -> present.
 
 The readback checksum differs from the composed checksum because the composed
 RGBA bytes are swizzled to BGRA for the chosen swapchain format; the uploaded
-and readback bytes match exactly. Report:
+and readback bytes match exactly. A validation-layer run at 320x180 completed
+with no validation errors. Report:
 `docs/benchmarks/2026-12-06-present-distributed.json`, build
 `2026-12-06T22:43:37Z e5553ae2df79`.
 

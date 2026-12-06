@@ -619,6 +619,8 @@ int wmain(int argc, wchar_t** argv) {
         report.Set("render_passes", render_options.render_passes);
         report.Set("render_layers", render_options.render_layers);
         report.Set("composed_checksum", vultra::json::HexU64(render->BestSide().checksum));
+        report.Set("validation_requested", validation);
+        report.Set("validation_enabled", instance->validation_enabled());
         const std::string serialized = vultra::json::Serialize(report, true);
         std::cout << "\nVultra distributed presentation\n";
         std::cout << serialized << "\n";

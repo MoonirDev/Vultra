@@ -370,6 +370,8 @@
   single-GPU fallback run also presented successfully.
 - This is one synchronous probe frame, not a continuous game presentation loop;
   it has no frame pacing and uses a probe window.
+- Validation-layer run passes with no errors after removing unused swapchain
+  image views and giving the upload image a view-compatible usage bit.
 - Report: `docs/benchmarks/2026-12-06-present-distributed.json`.
 
 ### Test hardening

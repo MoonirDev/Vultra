@@ -282,31 +282,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         DestroyWindow(window);
         return result;
     }
-    std::vector<VkImageView> views(swapchain_image_count, VK_NULL_HANDLE);
-    for (uint32_t i = 0; i < swapchain_image_count; ++i) {
-        VkImageViewCreateInfo view_info{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-        view_info.image = swapchain_images[i];
-        view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        view_info.format = chosen.format;
-        view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        view_info.subresourceRange.levelCount = 1;
-        view_info.subresourceRange.layerCount = 1;
-        vk = device->fn().vkCreateImageView(device->handle(), &view_info, nullptr, &views[i]);
-        if (vk != VK_SUCCESS) {
-            result.error = VkError("vkCreateImageView", vk);
-            break;
-        }
-    }
-    if (vk != VK_SUCCESS) {
-        for (VkImageView view : views) {
-            if (view != VK_NULL_HANDLE) device->fn().vkDestroyImageView(device->handle(), view, nullptr);
-        }
-        device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
-        fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
-        return result;
-    }
-
     std::vector<uint8_t> upload_bytes(static_cast<size_t>(options.width) * options.height * 4);
     const auto* source = reinterpret_cast<const uint8_t*>(options.pixels->data());
     if (chosen.format == VK_FORMAT_R8G8B8A8_UNORM) {
@@ -321,12 +296,14 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     }
     result.source_checksum = vultra::checksum::Fnv1a64(upload_bytes.data(), upload_bytes.size());
 
+    // SAMPLED is included so CreateImage2D can create a valid view; the view is
+    // not used, but the usage keeps the image view spec-compliant.
     vk::ImageAllocation upload_image = device->CreateImage2D(
         options.width, options.height, chosen.format,
-        VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+            VK_IMAGE_USAGE_SAMPLED_BIT,
         VK_IMAGE_ASPECT_COLOR_BIT, &result.error);
     if (!upload_image.image) {
-        for (VkImageView view : views) device->fn().vkDestroyImageView(device->handle(), view, nullptr);
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
         DestroyWindow(window);
@@ -338,7 +315,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         true);
     if (!staging.buffer) {
         device->DestroyImage(upload_image);
-        for (VkImageView view : views) device->fn().vkDestroyImageView(device->handle(), view, nullptr);
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
         DestroyWindow(window);
@@ -355,8 +331,7 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         if (!readback.buffer) {
             device->DestroyBuffer(staging);
             device->DestroyImage(upload_image);
-            for (VkImageView view : views) device->fn().vkDestroyImageView(device->handle(), view, nullptr);
-            device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
+                device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
             fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
             DestroyWindow(window);
             return result;
@@ -368,7 +343,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         if (readback.buffer) device->DestroyBuffer(readback);
         device->DestroyBuffer(staging);
         device->DestroyImage(upload_image);
-        for (VkImageView view : views) device->fn().vkDestroyImageView(device->handle(), view, nullptr);
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
         DestroyWindow(window);
@@ -385,7 +359,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         if (readback.buffer) device->DestroyBuffer(readback);
         device->DestroyBuffer(staging);
         device->DestroyImage(upload_image);
-        for (VkImageView view : views) device->fn().vkDestroyImageView(device->handle(), view, nullptr);
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
         DestroyWindow(window);
@@ -399,7 +372,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         if (readback.buffer) device->DestroyBuffer(readback);
         device->DestroyBuffer(staging);
         device->DestroyImage(upload_image);
-        for (VkImageView view : views) device->fn().vkDestroyImageView(device->handle(), view, nullptr);
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
         DestroyWindow(window);
@@ -412,7 +384,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         if (readback.buffer) device->DestroyBuffer(readback);
         device->DestroyBuffer(staging);
         device->DestroyImage(upload_image);
-        for (VkImageView view : views) device->fn().vkDestroyImageView(device->handle(), view, nullptr);
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
         DestroyWindow(window);
@@ -428,7 +399,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         if (readback.buffer) device->DestroyBuffer(readback);
         device->DestroyBuffer(staging);
         device->DestroyImage(upload_image);
-        for (VkImageView view : views) device->fn().vkDestroyImageView(device->handle(), view, nullptr);
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
         DestroyWindow(window);
@@ -528,7 +498,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     if (readback.buffer) device->DestroyBuffer(readback);
     device->DestroyBuffer(staging);
     device->DestroyImage(upload_image);
-    for (VkImageView view : views) device->fn().vkDestroyImageView(device->handle(), view, nullptr);
     device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
     fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
     DestroyWindow(window);
