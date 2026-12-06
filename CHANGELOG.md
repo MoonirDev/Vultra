@@ -34,7 +34,7 @@
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON and windowed
-  present JSON (30 cases).
+  present JSON (32 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -244,11 +244,24 @@
   D3D12 and OpenGL DLLs, their file versions and creation entry points, and
   writes a JSON report. It performs no hooking, injection, DLL replacement or
   device creation.
-- On this machine all four DLLs are available (version 6.2.26100.9818) and all
+- On this machine all four DLLs are available (FileVersion 10.0.26100.9818, fixed 6.2.26100.9818) and all
   probed entry points resolve.
 - This is a read-only capability probe, not a translation layer; no game has
   been run through Vultra.
 - Report: `docs/benchmarks/2026-12-06-translation-probe.json`.
+
+### Translation probe review fixes (T-047/T-053)
+- Translation modes now run before Vulkan initialization, so a broken Vulkan
+  loader or zero Vulkan GPUs cannot block the read-only probe. Verified with a
+  deliberately broken ICD: the probe exits 0 while the benchmark fails.
+- Report schema 2 records both the string `FileVersion` and the fixed
+  `VS_FIXEDFILEINFO` version, plus `all_available` and `success_note`.
+- Probe loads use `LOAD_LIBRARY_SEARCH_SYSTEM32`; fixed-info signature/size and
+  UTF-8 conversion length are checked.
+- Added multi-API/unavailable, failure-shape and direct-probe tests (32 tests).
+- The milestone plan now explicitly defers DXGI adapter enumeration (T-051) and
+  feature-level probing (T-052) from the read-only probe.
+- Review: `docs/reviews/2026-12-06-agent-10-translation-probe.md`.
 
 ### D3D11 pass-through proxy skeleton (T-048)
 - Added `vultra_d3d11_proxy.dll`, an original proxy that exports

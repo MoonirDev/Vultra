@@ -26,11 +26,15 @@ non-protected applications to Vulkan and feed Vultra's multi-GPU runtime.
   and file versions.
 - Resolve `D3D11CreateDevice`, `CreateDXGIFactory1`, `D3D12CreateDevice` and
   `wglCreateContext` entry points without hooking.
-- Report API availability, adapter enumeration and feature-level support as
-  JSON.
+- Report API availability, file versions and entry-point resolution as JSON.
+- Do not enumerate DXGI adapters or query D3D12/OpenGL feature levels in this
+  probe: feature levels require device/context creation, which is outside the
+  read-only scope. Adapter enumeration is a separate read-only follow-up
+  (T-051); device/feature-level probing is a separate opt-in probe (T-052).
 - No DLL replacement, no injection, no game process changes.
 
-Acceptance: report generated on this machine, no hooking, tests for JSON shape.
+Acceptance: report generated on this machine, no hooking, tests for JSON shape
+and failure shape, and explicit deferral of adapter/feature-level queries.
 
 ## Phase B - Pass-through proxy skeleton
 

@@ -612,15 +612,18 @@ This is a read-only availability check, not a translation benchmark.
 
 | API | DLL version | Entry point | Result |
 |---|---|---|---|
-| D3D11 | 6.2.26100.9818 | `D3D11CreateDevice` | available |
-| DXGI | 6.2.26100.9818 | `CreateDXGIFactory1` | available |
-| D3D12 | 6.2.26100.9818 | `D3D12CreateDevice` | available |
-| OpenGL | 6.2.26100.9818 | `wglCreateContext`, `wglGetProcAddress` | available |
+| D3D11 | 10.0.26100.9818 | `D3D11CreateDevice` | available |
+| DXGI | 10.0.26100.9818 | `CreateDXGIFactory1` | available |
+| D3D12 | 10.0.26100.9818 | `D3D12CreateDevice` | available |
+| OpenGL | 10.0.26100.9818 | `wglCreateContext`, `wglGetProcAddress` | available |
 
-Report: `docs/benchmarks/2026-12-06-translation-probe.json`, build
-`2026-12-06T21:18:21Z 9d2c675ab11d`. The probe loads the DLLs and resolves
-exports in its own process; it does not hook, inject, replace a DLL or create a
-graphics device. No translation or game performance is measured.
+Report: `docs/benchmarks/2026-12-06-translation-probe.json`. The report records
+both the human-readable string `FileVersion` and the fixed
+`VS_FIXEDFILEINFO` version; the table shows the string version without the
+Windows build suffix. The probe loads the DLLs and resolves exports in its own
+process; it does not hook, inject, replace a DLL, create a graphics device,
+enumerate DXGI adapters or query feature levels. No translation or game
+performance is measured.
 
 ## D3D11 pass-through proxy probe (T-048)
 

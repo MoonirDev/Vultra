@@ -822,30 +822,72 @@ VULTRA_TEST(peer_vram_failure_json) {
 VULTRA_TEST(translation_probe_json_shape) {
     vultra::bench::TranslationProbeResult result;
     result.success = true;
+    result.all_available = false;
     result.outcome = "translation-capability-probe";
-    vultra::bench::TranslationApiInfo api;
-    api.name = "d3d11";
-    api.path = "C:\\Windows\\System32\\d3d11.dll";
-    api.version = "10.0.1.2";
-    api.available = true;
-    api.entry_points = {"D3D11CreateDevice"};
-    api.entry_point_available = {true};
-    result.apis.push_back(api);
+    vultra::bench::TranslationApiInfo d3d11;
+    d3d11.name = "d3d11";
+    d3d11.path = "C:\\Windows\\System32\\d3d11.dll";
+    d3d11.version = "10.0.26100.9818";
+    d3d11.fixed_version = "6.2.26100.9818";
+    d3d11.available = true;
+    d3d11.entry_points = {"D3D11CreateDevice"};
+    d3d11.entry_point_available = {true};
+    vultra::bench::TranslationApiInfo opengl;
+    opengl.name = "opengl32";
+    opengl.path = "C:\\Windows\\System32\\opengl32.dll";
+    opengl.version = "10.0.26100.9818";
+    opengl.fixed_version = "6.2.26100.9818";
+    opengl.available = false;
+    opengl.entry_points = {"wglCreateContext"};
+    opengl.entry_point_available = {false};
+    result.apis = {d3d11, opengl};
 
     const auto report =
         vultra::bench::TranslationProbeToJson(result, "test build", "2026-01-01T00:00:00Z");
     CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_probe");
-    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 2u);
     CHECK(report.Find("success")->AsBool());
+    CHECK(!report.Find("all_available")->AsBool());
+    CHECK(!report.Find("success_note")->AsString().empty());
     CHECK_EQ(report.Find("outcome")->AsString(), "translation-capability-probe");
     const auto* apis = report.Find("apis");
     CHECK(apis && apis->IsArray());
-    CHECK_EQ(apis->AsArray().size(), static_cast<size_t>(1));
+    CHECK_EQ(apis->AsArray().size(), static_cast<size_t>(2));
     CHECK_EQ(apis->At(0)->Find("name")->AsString(), "d3d11");
-    CHECK_EQ(apis->At(0)->Find("version")->AsString(), "10.0.1.2");
+    CHECK_EQ(apis->At(0)->Find("version")->AsString(), "10.0.26100.9818");
+    CHECK_EQ(apis->At(0)->Find("fixed_version")->AsString(), "6.2.26100.9818");
     CHECK(apis->At(0)->Find("available")->AsBool());
     CHECK_EQ(apis->At(0)->Find("entry_points")->AsArray().size(), static_cast<size_t>(1));
     CHECK(apis->At(0)->Find("entry_points")->At(0)->Find("available")->AsBool());
+    CHECK_EQ(apis->At(1)->Find("name")->AsString(), "opengl32");
+    CHECK(!apis->At(1)->Find("available")->AsBool());
+    CHECK(!apis->At(1)->Find("entry_points")->At(0)->Find("available")->AsBool());
+}
+
+VULTRA_TEST(translation_probe_failure_json) {
+    vultra::bench::TranslationProbeResult result;
+    result.outcome = "failed";
+    result.error = "GetSystemDirectoryW failed";
+    const auto report =
+        vultra::bench::TranslationProbeToJson(result, "test build", "2026-01-01T00:00:00Z");
+    CHECK(!report.Find("success")->AsBool());
+    CHECK(!report.Find("all_available")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "failed");
+    CHECK_EQ(report.Find("error")->AsString(), "GetSystemDirectoryW failed");
+    CHECK(report.Find("apis")->AsArray().empty());
+}
+
+VULTRA_TEST(translation_probe_runs) {
+    const auto result = vultra::bench::RunTranslationProbe();
+    CHECK(result.success);
+    CHECK_EQ(result.apis.size(), static_cast<size_t>(4));
+    CHECK(result.apis[0].available);
+    CHECK(result.apis[1].available);
+    for (const auto& api : result.apis) {
+        CHECK(!api.version.empty());
+        CHECK(!api.fixed_version.empty());
+        CHECK(!api.entry_points.empty());
+    }
 }
 
 VULTRA_TEST(translation_passthrough_json_shape) {

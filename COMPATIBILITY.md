@@ -5,11 +5,11 @@
 | API | Status | Notes |
 |---|---|---|
 | Native Vulkan | Supported (1.3+ recommended; validated on 1.4.357) | GPU management + compute/render benchmarks |
-| Direct3D 11 | Runtime detected / translation not integrated | `d3d11.dll` 6.2.26100.9818 and `D3D11CreateDevice` available; no translation DLL shipped or loaded |
-| Direct3D 12 | Runtime detected / translation not integrated | `d3d12.dll` 6.2.26100.9818 and `D3D12CreateDevice` available; VKD3D-Proton is feasibility only |
+| Direct3D 11 | Runtime detected / translation not integrated | `d3d11.dll` 10.0.26100.9818 and `D3D11CreateDevice` available; no translation DLL shipped or loaded |
+| Direct3D 12 | Runtime detected / translation not integrated | `d3d12.dll` 10.0.26100.9818 and `D3D12CreateDevice` available; VKD3D-Proton is feasibility only |
 | Direct3D 9/10 | Research / not integrated | D8VK/DXVK considerations |
-| OpenGL | Runtime detected / translation not integrated | `opengl32.dll` 6.2.26100.9818, `wglCreateContext`/`wglGetProcAddress` available; Zink evaluation pending |
-| DXGI | Runtime detected | `dxgi.dll` 6.2.26100.9818 and `CreateDXGIFactory1` available; no proxy or interception |
+| OpenGL | Runtime detected / translation not integrated | `opengl32.dll` 10.0.26100.9818, `wglCreateContext`/`wglGetProcAddress` available; Zink evaluation pending |
+| DXGI | Runtime detected | `dxgi.dll` 10.0.26100.9818 and `CreateDXGIFactory1` available; no proxy or interception |
 
 ## Hardware validation status
 
