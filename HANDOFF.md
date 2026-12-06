@@ -20,6 +20,10 @@ but it is still an experimental milestone pending a fresh independent review:
    Critical/High/Medium issues and accepted the milestone as independently
    reviewed with conditional experimental acceptance. It is not production
    approved.
+8. The Bridge transfer probe was reviewed separately: T-036 rejected the
+   initial invalid cross-device `OPAQUE_WIN32` usage, and T-038 conditionally
+   accepted the corrected same-device probe. All three GPUs validate same-device
+   import with no VUID errors. Cross-device transfer remains T-037.
 
 ## How to resume
 

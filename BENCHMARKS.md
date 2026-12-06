@@ -91,10 +91,10 @@ multi-GPU is nevertheless slower because the composed frame must return through
 host memory: the slowest per-GPU readback is 12.39 ms (compute) and 22.10 ms
 (render), versus 1.42 ms / 1.23 ms for the single-GPU reference. This is the
 current PCIe link limitation, not a validation failure. The CPU-staged path is
-the deliberately transparent MVP (ADR-004); the external-memory transfer probe
-is implemented but cross-device import fails on this machine (see the Bridge
-transfer section), and presentation is not implemented. No game-performance
-claim is made.
+the deliberately transparent MVP (ADR-004); a same-device external-memory
+transfer probe is implemented, but `OPAQUE_WIN32` is not a valid cross-device
+path (see the Bridge transfer section), and presentation is not implemented.
+No game-performance claim is made.
 
 ### 1080p full suite — 1920x1080, full defaults, 5 measured iterations
 
@@ -274,10 +274,10 @@ source/destination buffer reports:
 The archived report was produced by build
 `2026-12-06T16:42:48Z 38601de3a75e`. **This is a capability probe only.** It
 does not export a Win32 handle, import it on another device, or measure transfer
-bandwidth/latency. The report's `note` field states this explicitly. Cross-device
-handle compatibility still needs an actual export/import experiment; the
-capability bits alone do not prove that a handle from one GPU can be imported by
-another.
+bandwidth/latency. The report's `note` field states this explicitly. For
+`OPAQUE_WIN32`, cross-device import is not permitted by Vulkan; a valid
+cross-device mechanism is still unimplemented (T-037). Capability bits alone do
+not prove a working import, even on the same physical device.
 
 ## Vultra Bridge transfer probe (T-010)
 
@@ -383,8 +383,9 @@ identity, GPU usability/participation and per-iteration samples.
 
 ## Not measured yet
 
-- Successful cross-device external-memory or peer-to-peer transfer; the probe
-  exported handles but import failed on the current drivers (K-027/T-037).
+- A valid cross-device external-memory or peer-to-peer transfer mechanism.
+  `OPAQUE_WIN32` is same-physical-device only; T-037 evaluates D3D12 interop,
+  shared system memory, vendor APIs or host staging.
 - Presenting a distributed frame to a window (T-011).
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Any game or translation layer.

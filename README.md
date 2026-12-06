@@ -46,10 +46,11 @@ path remains the cross-device fallback. No game has been run through Vultra.
   helpers, report shape, PCI-order determinism, bridge capability JSON and
   bridge transfer JSON.
 
-Agent 10 completed five independent review passes. The latest returned
-conditional experimental acceptance with no Critical/High/Medium findings; the
-remaining Low/documentation items have been addressed. The milestone is
-independently reviewed as experimental, not approved for production. See
+The benchmark/launcher milestone completed five independent review passes and
+is accepted as experimental. The Bridge transfer probe had a separate initial
+review rejection (T-036) for invalid cross-device `OPAQUE_WIN32` usage; the
+corrected same-device probe received conditional experimental acceptance
+(T-038) after validation-clean runs. Neither is production-approved. See
 `docs/reviews/` for the records.
 
 ## Requirements

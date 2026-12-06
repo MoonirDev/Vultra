@@ -83,8 +83,11 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [ ] MoonSR interoperability protocol.
 
 ## Phase 11 — Release engineering
-- [x] Independent review of the first milestone (five passes; conditional
-  experimental acceptance, no Critical/High/Medium findings).
+- [x] Independent review of the benchmark/launcher milestone (five passes;
+  conditional experimental acceptance).
+- [x] Bridge transfer probe reviewed separately: T-036 rejected invalid
+  cross-device `OPAQUE_WIN32` usage; T-038 conditionally accepted the corrected
+  same-device probe.
 - [ ] Regression suite and extended stability tests.
 - [ ] Installer/portable build.
 - [ ] User documentation and compatibility report.

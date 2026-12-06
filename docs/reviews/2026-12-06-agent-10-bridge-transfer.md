@@ -41,11 +41,34 @@ reviewer did not approve the response; a follow-up review is still required.
 - Invalid cross-device reports were removed; cross-device `OPAQUE_WIN32` is not
   attempted.
 
+## Follow-up review (T-038)
+
+The corrected same-device probe was re-reviewed. Verdict: **conditional
+experimental acceptance**. The reviewer confirmed:
+
+- no `vkGetMemoryWin32HandlePropertiesKHR` call remains;
+- `OPAQUE_WIN32` is same-physical-device only and cross-device is never
+  attempted;
+- source allocation size/type are reused for import;
+- staging usage is validation-clean; all three same-device runs report
+  `validation_enabled=true` and no VUID errors;
+- outcome/exit mapping, external-vs-baseline error separation and metadata are
+  correct;
+- no Critical/High code issue remains.
+
+The only condition was two stale `BENCHMARKS.md` cross-device claims, which have
+been corrected, plus distinguishing the benchmark/launcher review status from
+the Bridge probe review. The probe is accepted as an experimental same-device
+probe, not a production or cross-device transfer path.
+
 ## Remaining gaps
 
-- Aliasing vs copy-on-import is not proven (M7).
+- Aliasing vs copy-on-import is not proven (M7). Describe the result as
+  import/readback validation, not payload sharing.
+- No external-buffer capability/dedicated-only precheck; current GPUs are
+  compatible, but this is a portability gap.
 - Cross-device transfer needs a different mechanism (T-037); CPU staging remains
   the fallback.
+- Hardware fallback-only/failed paths are not exercised; tests cover success and
+  fallback JSON only.
 - Hardware path has no automated test.
-- A follow-up independent review of this corrected same-device probe is still
-  required.

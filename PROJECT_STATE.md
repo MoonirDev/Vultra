@@ -18,13 +18,14 @@ buildable Windows Vulkan runtime and launcher that:
 
 The first milestone in `Goal.md` §26 is therefore functionally met: GPU
 detection, a validated distributed workload, and comparison against single-GPU
-execution all run on real hardware. Agent 10 completed five review passes; the
-final pass found no Critical/High/Medium issues and accepted the milestone as
-independently reviewed with conditional experimental acceptance. Remaining
-Low/documentation items were addressed. This is not production approval. The
-distributed path is currently **transfer-bound** on this machine because of the
-RTX 3050's observed PCIe link state; measured results are recorded without
-adjustment in `BENCHMARKS.md`.
+execution all run on real hardware. The benchmark/launcher milestone completed
+five review passes and is accepted as experimental. The Bridge transfer probe
+had a separate initial rejection (T-036) for invalid cross-device
+`OPAQUE_WIN32` usage; the corrected same-device probe received conditional
+experimental acceptance (T-038) after validation-clean runs. Neither is
+production-approved. The distributed path is currently **transfer-bound** on
+this machine because of the RTX 3050's observed PCIe link state; measured
+results are recorded without adjustment in `BENCHMARKS.md`.
 
 ## Verified evidence
 
@@ -44,7 +45,8 @@ adjustment in `BENCHMARKS.md`.
 | Legacy report handling | Schema-1 report shown as `unverified`; with no live scan, GPU cards show UNKNOWN | `docs/evidence/launcher-legacy-report-2026-12-06.png`, `docs/evidence/launcher-legacy-unknown-2026-12-06.png` |
 | Benchmark isolation | Child process + JSON, timeout, kill-on-close job | `src/launcher/benchmark_client.*`, `src/core/platform.cpp` |
 | Validation-layer run | Layer enabled, no validation errors, outputs still exact | `docs/benchmarks/2026-12-06-post-review-validation-quick.json` |
-| Independent review | Five passes; final has no Critical/High/Medium, conditional experimental acceptance | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`, `docs/reviews/2026-12-06-agent-10-follow-up.md`, `docs/reviews/2026-12-06-agent-10-third.md`, `docs/reviews/2026-12-06-agent-10-fourth.md`, `docs/reviews/2026-12-06-agent-10-fifth.md` |
+| Benchmark/launcher review | Five passes; final has no Critical/High/Medium, conditional experimental acceptance | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`, `docs/reviews/2026-12-06-agent-10-follow-up.md`, `docs/reviews/2026-12-06-agent-10-third.md`, `docs/reviews/2026-12-06-agent-10-fourth.md`, `docs/reviews/2026-12-06-agent-10-fifth.md` |
+| Bridge probe review | T-036 rejected invalid cross-device OPAQUE_WIN32 usage; T-038 conditionally accepted corrected same-device probe | `docs/reviews/2026-12-06-agent-10-bridge-transfer.md` |
 | Post-review 4K run | 128 compute / 32 render passes recorded; both exact | `docs/benchmarks/2026-12-06-post-review-4k.json` |
 | Requested-but-skipped distributed run | `distributed-skipped`, exit 3 | `docs/benchmarks/2026-12-06-post-review-one-gpu-skipped.json` |
 | Explicit single-GPU run | `single-gpu-only`, exit 0, not claimed as distributed | `docs/benchmarks/2026-12-06-post-review-single-quick.json` |
@@ -93,10 +95,12 @@ adjustment in `BENCHMARKS.md`.
 - Agent 3 (translation research) completed
   `docs/research/TRANSLATION_INTEGRATION.md` (400 lines, 40 references).
 - Agent 1 implemented the runtime, benchmarks, scheduler, launcher and tests.
-- Agent 10 completed five review passes. The final pass found no
-  Critical/High/Medium issues and accepted the milestone as independently
-  reviewed with conditional experimental acceptance. Findings are summarized
-  in `docs/reviews/`; fixes are tracked in `TASKS.md` and `KNOWN_ISSUES.md`.
+- Agent 10 completed five review passes for the benchmark/launcher milestone
+  and accepted it as experimental. The Bridge transfer probe was reviewed
+  separately: T-036 rejected the initial invalid cross-device `OPAQUE_WIN32`
+  probe, and T-038 conditionally accepted the corrected same-device probe.
+  Findings are summarized in `docs/reviews/`; fixes are tracked in `TASKS.md`
+  and `KNOWN_ISSUES.md`.
 - Remaining Low/documentation items were corrected after the fifth pass. This
   is experimental acceptance, not production approval.
 - No subagent result is claimed unless the subagent actually returned it.

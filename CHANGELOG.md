@@ -149,6 +149,9 @@
 - Cross-physical-device `OPAQUE_WIN32` import is invalid per Vulkan and is not
   attempted. A different mechanism is required for cross-GPU transfer (T-037);
   CPU staging remains the cross-device fallback.
+- Independent review: T-036 rejected the initial invalid opaque-handle usage and
+  cross-device attempts; T-038 conditionally accepted the corrected same-device
+  probe after VUID-clean runs.
 ### Three-GPU cross-vendor quick validation
 - The machine now exposes an AMD Radeon integrated GPU as a third independent
   device alongside the RTX 5060 and RTX 3050.
