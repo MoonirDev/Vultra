@@ -5,7 +5,7 @@ Updated: 2026-12-06, after five independent reviews and the residual fix pass.
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-034 | Implement Bridge export/import transfer experiment | Agent 7/1 | T-010 | Capability probe is read-only; next is a Win32 handle export/import with content verification and fallback |
+| T-036 | Independent review of Bridge transfer probe | Agent 10 | T-034 | Verify export/import code, fallback, reports and negative-result claims |
 
 ## Completed
 | ID | Task | Evidence |
@@ -16,7 +16,7 @@ Updated: 2026-12-06, after five independent reviews and the residual fix pass.
 | T-003 | Deterministic compute benchmark (single/multi) | 4K + 1080p reports; byte-exact validation |
 | T-004 | Distributed render benchmark (SFR tiles) | 4K + 1080p reports; 0 mismatched pixels |
 | T-005 | Launcher MVP (Win32/D2D) | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; child-process benchmark runs from the Dashboard button |
-| T-006 | Unit tests (JSON, scheduler, checksum, config) | 16/16 pass, CTest 1/1 |
+| T-006 | Unit tests (JSON, scheduler, checksum, config) | 17/17 pass, CTest 1/1 |
 | T-007 | Research report: multi-GPU fundamentals | `docs/research/MULTIGPU_RESEARCH.md` |
 | T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
@@ -26,6 +26,7 @@ Updated: 2026-12-06, after five independent reviews and the residual fix pass.
 | T-031 | Address third-review residual findings | Participation/tile accuracy, list-snapshot exit code, PCI ordering, profile case collisions, legacy unknown state, config limits, docs; 15/15 tests |
 | T-032 | Fourth independent review | `docs/reviews/2026-12-06-agent-10-fourth.md`; no Critical/High, T3-5 launcher participation residual, fixes applied |
 | T-033 | Fifth independent review | `docs/reviews/2026-12-06-agent-10-fifth.md`; no Critical/High/Medium, Low residuals fixed, conditional experimental acceptance |
+| T-034 | Bridge export/import transfer probe | `--bridge-transfer`; AMD same-device control succeeds, NVIDIA/cross-device import fails, CPU fallback validates; reports in `docs/benchmarks/2026-12-06-bridge-transfer*.json` |
 | T-021 | Manual launcher verification | Start → GPU scan → quick and full-suite runs → report load → clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |
@@ -33,7 +34,7 @@ Updated: 2026-12-06, after five independent reviews and the residual fix pass.
 ## Backlog (prioritized)
 | ID | Task | Owner | Notes |
 |----|------|-------|-------|
-| T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Capability probe complete; export/import transfer + CPU-staged baseline still pending |
+| T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Probe implemented; cross-device import fails on current drivers, CPU fallback measured. Investigate handle-properties failure or alternative transfer path (T-037) |
 | T-011 | Present distributed frames to a Vulkan window | Agent 5 | Compose + swapchain |
 | T-012 | SPIR-V optimization pipeline and pipeline cache | Agent 4 | SPIRV-Tools from SDK |
 | T-013 | VGIR schema + render graph MVP | Agent 5/4 | Conservative dependency tracking |
@@ -49,6 +50,7 @@ Updated: 2026-12-06, after five independent reviews and the residual fix pass.
 | T-027 | Split graphics/compute queue-family support | Agent 5/7 | Current usability check conservatively requires compute on the graphics family |
 | T-028 | Automated CLI and report-compatibility tests | Agent 9 | Covers malformed `--gpus`, pass options, skipped-distributed exit codes, legacy reports, launcher parsing and job-attach failure |
 | T-035 | 4K/full-suite cross-vendor validation | Agent 5/7 | Three-GPU quick run is exact; 4K and discrete AMD/Intel untested |
+| T-037 | Investigate NVIDIA external-memory handle properties / cross-device import | Agent 7 | NVIDIA returns VK_ERROR_INITIALIZATION_FAILED; AMD same-device works. Check driver versions, handle metadata, D3D12 interop, alternative paths |
 
 ## Blocked / external
 - The RTX 3050's current PCIe link limits cross-GPU readback. The machine owner

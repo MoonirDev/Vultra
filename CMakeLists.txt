@@ -111,6 +111,7 @@ set(VULTRA_CORE_SOURCES
   src/benchmark/harness.cpp
   src/benchmark/report.cpp
   src/benchmark/bridge_probe.cpp
+  src/benchmark/bridge_transfer.cpp
 )
 
 find_package(Git QUIET)

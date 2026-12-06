@@ -33,7 +33,7 @@ struct ImageAllocation {
 class Device {
 public:
     static std::unique_ptr<Device> Create(Loader& loader, const gpu::GpuInfo& info, bool enable_validation,
-                                          std::string* error);
+                                          std::string* error, bool enable_external_memory = false);
     ~Device();
     Device(const Device&) = delete;
     Device& operator=(const Device&) = delete;
@@ -57,11 +57,11 @@ public:
     void FreeCommandBuffer(VkCommandBuffer command_buffer);
     VkFence CreateFence(bool signaled, std::string* error);
     VkQueryPool CreateTimestampQueryPool(uint32_t query_count, std::string* error);
+    uint32_t FindMemoryType(uint32_t type_bits, VkMemoryPropertyFlags required) const;
     void WaitIdle();
 
 private:
     Device() = default;
-    uint32_t FindMemoryType(uint32_t type_bits, VkMemoryPropertyFlags required) const;
 
     Loader* loader_ = nullptr;
     Functions functions_{};

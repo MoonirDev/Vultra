@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 16 unit tests passing; child-process benchmark isolation.
+6. 17 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -71,11 +71,11 @@ launcher auto-loads the newest `benchmark-*.json`. Logs are in
 
 ## Priorities for next session
 
-1. Land the read-only Bridge capability probe; both GPUs expose
-   exportable/importable `OPAQUE_WIN32` buffers and semaphores. Next, export a
-   Win32 handle on one device, import it on the other, verify contents, and
-   measure bandwidth/latency against the CPU-staged baseline (T-010/T-034).
-   Capability bits alone are not a transfer result.
+1. The Bridge transfer probe is implemented: AMD same-device export/import
+   works, but NVIDIA and cross-device imports fail on the current drivers. The
+   CPU-staged fallback validates. Investigate the NVIDIA handle-properties
+   failure and alternative sharing paths (T-037); do not assume capability bits
+   imply a working import.
 2. Keep T-028/T-024 automated coverage on the backlog.
 3. Add transfer cost to scheduler weights (T-016) so a slow link receives less
    work instead of only being reported.

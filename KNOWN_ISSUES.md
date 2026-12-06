@@ -105,10 +105,21 @@
 - **K-012** Addon loading is not implemented; when implemented, native addons must
   be treated as untrusted code with an explicit permission model.
 
+## Bridge transfer
+
+- **K-027** The Win32 external-memory transfer probe exports a valid NT handle,
+  but cross-device import does not work on the current machine/driver set.
+  NVIDIA returns `VK_ERROR_INITIALIZATION_FAILED` from
+  `vkGetMemoryWin32HandlePropertiesKHR` even for a same-physical-device handle;
+  NVIDIA→AMD handle properties succeed but imported `vkAllocateMemory` fails;
+  AMD→NVIDIA fails at NVIDIA properties. AMD same-device export/import succeeds
+  as a control. The CPU-staged fallback validates in every case. Investigate
+  with T-037; do not assume capability bits imply import support.
+
 ## Open technical questions
-- Whether the two GPUs can share external-memory resources via
-  `VK_KHR_external_memory_win32` and peer-to-peer DMA (probe in T-010). Both
-  devices advertise the extensions, but functionality is unverified.
+- Whether an alternative sharing mechanism (D3D12 interop, shared system-memory
+  heaps, vendor APIs) can provide a working cross-device path where
+  `VK_KHR_external_memory_win32` currently fails (T-037).
 - How much of the current transfer cost disappears after the owner's PCIe link
   fix; the recorded numbers must be re-measured, not extrapolated.
 - Render-pass distribution requires real dependency analysis (VGIR) before it can

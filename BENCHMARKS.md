@@ -91,8 +91,10 @@ multi-GPU is nevertheless slower because the composed frame must return through
 host memory: the slowest per-GPU readback is 12.39 ms (compute) and 22.10 ms
 (render), versus 1.42 ms / 1.23 ms for the single-GPU reference. This is the
 current PCIe link limitation, not a validation failure. The CPU-staged path is
-the deliberately transparent MVP (ADR-004); external-memory transfer and
-presentation are not implemented. No game-performance claim is made.
+the deliberately transparent MVP (ADR-004); the external-memory transfer probe
+is implemented but cross-device import fails on this machine (see the Bridge
+transfer section), and presentation is not implemented. No game-performance
+claim is made.
 
 ### 1080p full suite — 1920x1080, full defaults, 5 measured iterations
 
@@ -277,6 +279,47 @@ handle compatibility still needs an actual export/import experiment; the
 capability bits alone do not prove that a handle from one GPU can be imported by
 another.
 
+## Vultra Bridge transfer probe (T-010)
+
+Commands:
+
+```text
+vultra_bench.exe --bridge-transfer --iterations 3 --json docs/benchmarks/2026-12-06-bridge-transfer.json
+vultra_bench.exe --bridge-transfer --bridge-same-device --gpus 2 --iterations 3 --json docs/benchmarks/2026-12-06-bridge-transfer-amd-same-device.json
+vultra_bench.exe --bridge-transfer --gpus 1,2 --iterations 3 --json docs/benchmarks/2026-12-06-bridge-transfer-cross-vendor.json
+```
+
+The probe exports a 4 MiB buffer as a Win32 NT handle from the source device,
+imports it on the destination, reads it back, and compares it with the source
+pattern. It also runs a CPU-staged baseline: source readback, host copy, then
+write to destination host-visible memory. The external path timing includes a
+source upload and a destination readback; it is a probe, not a production
+transfer path.
+
+| Pair | External import | External | CPU fallback | Content |
+|---|---|---:|---:|---|
+| AMD integrated → AMD integrated (same device) | success | 6,629 MB/s (0.60 ms) | 3,986 MB/s (1.00 ms) | match |
+| RTX 5060 → RTX 5060 (same device) | `vkGetMemoryWin32HandlePropertiesKHR` failed, VkResult -3 | — | 5,667 MB/s (0.71 ms) | fallback match |
+| RTX 5060 → RTX 3050 | handle properties failed, VkResult -3 | — | 5,813 MB/s (0.69 ms) | fallback match |
+| RTX 5060 → AMD integrated | properties succeeded; imported `vkAllocateMemory` failed, VkResult -13 | — | 4,474 MB/s (0.89 ms) | fallback match |
+| AMD integrated → RTX 5060 | handle properties failed, VkResult -3 | — | 3,680 MB/s (1.09 ms) | fallback match |
+
+**Result: cross-device Win32 external-memory import did not work on this
+machine.** The AMD same-device control validates that the export/import code
+path works; NVIDIA returns `VK_ERROR_INITIALIZATION_FAILED` from
+`vkGetMemoryWin32HandlePropertiesKHR` even for a handle exported by the same
+physical GPU, and NVIDIA→AMD fails at imported-memory allocation. The CPU-staged
+fallback validated every time. This is an empirical negative result, not a
+claim that external memory is generally unsupported.
+
+Archived reports:
+
+- `docs/benchmarks/2026-12-06-bridge-transfer.json`
+- `docs/benchmarks/2026-12-06-bridge-transfer-nvidia-same-device.json`
+- `docs/benchmarks/2026-12-06-bridge-transfer-amd-same-device.json`
+- `docs/benchmarks/2026-12-06-bridge-transfer-cross-vendor.json`
+- `docs/benchmarks/2026-12-06-bridge-transfer-amd-to-nvidia.json`
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`
@@ -335,7 +378,8 @@ identity, GPU usability/participation and per-iteration samples.
 
 ## Not measured yet
 
-- External-memory / peer-to-peer transfer (Vultra Bridge, T-010).
+- Successful cross-device external-memory or peer-to-peer transfer; the probe
+  exported handles but import failed on the current drivers (K-027/T-037).
 - Presenting a distributed frame to a window (T-011).
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Any game or translation layer.

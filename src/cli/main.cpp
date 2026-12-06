@@ -1,4 +1,5 @@
 #include "vultra/benchmark/bridge_probe.hpp"
+#include "vultra/benchmark/bridge_transfer.hpp"
 #include "vultra/benchmark/harness.hpp"
 #include "vultra/core/config.hpp"
 #include "vultra/core/logging.hpp"
@@ -28,6 +29,7 @@ void PrintUsage() {
         "Usage:\n"
         "  vultra_bench --list-gpus [--validation]\n"
         "  vultra_bench --bridge-capabilities [--json <path>]\n"
+        "  vultra_bench --bridge-transfer [--gpus a,b] [--iterations n] [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
         "\n"
         "Options:\n"
@@ -40,7 +42,9 @@ void PrintUsage() {
         "  --layers <n>           Render layers (default 48)\n"
         "  --seed <n>             Deterministic seed (default 0x1337)\n"
         "  --bridge-capabilities  Query external-memory/semaphore support (read-only)\n"
-        "  --gpus <0,1>           Restrict to GPU indices\n"
+        "  --bridge-transfer      Export/import a Win32 handle and compare with CPU staging\n"
+        "  --bridge-same-device   Control: use one GPU for both logical devices\n"
+        "  --gpus <0,1>           Restrict to GPU indices (bridge-transfer needs two)\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Khronos validation layer when installed\n"
         "  --json <path>          Write the JSON report to this path\n"
@@ -173,6 +177,8 @@ int wmain(int argc, wchar_t** argv) {
 
     bool list_gpus = false;
     bool bridge_capabilities = false;
+    bool bridge_transfer = false;
+    bool bridge_same_device = false;
     bool validation = false;
     bool verbose = false;
     bool quick = false;
@@ -194,6 +200,10 @@ int wmain(int argc, wchar_t** argv) {
             list_gpus = true;
         } else if (arg == "--bridge-capabilities") {
             bridge_capabilities = true;
+        } else if (arg == "--bridge-transfer") {
+            bridge_transfer = true;
+        } else if (arg == "--bridge-same-device") {
+            bridge_same_device = true;
         } else if (arg == "--validation") {
             validation = true;
         } else if (arg == "--verbose") {
@@ -314,6 +324,41 @@ int wmain(int argc, wchar_t** argv) {
     if (gpu_list.empty()) {
         std::cerr << "No Vulkan GPUs found: " << enumerate_error << "\n";
         return 2;
+    }
+
+    if (bridge_transfer) {
+        std::vector<uint32_t> bridge_gpus = options.gpu_indices;
+        if (bridge_same_device) {
+            if (bridge_gpus.size() != 1) {
+                std::cerr << "--bridge-same-device requires exactly one --gpus index\n";
+                return 2;
+            }
+            bridge_gpus.push_back(bridge_gpus.front());
+        }
+        const auto result = vultra::bench::RunBridgeTransferProbe(
+            loader, *instance, gpu_list, bridge_gpus, options.iterations);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::bench::BridgeTransferToJson(result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra Bridge transfer probe\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("bridge-transfer-")
+                              : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write bridge transfer report: " << path.string() << "\n";
+            return 2;
+        }
+        std::cout << "Bridge transfer report: " << path.string() << "\n";
+        if (!result.attempted) return 2;
+        if (result.success) return 0;
+        if (result.fallback_used && result.fallback_valid) {
+            std::cerr << "External handle path failed; CPU-staged fallback verified. "
+                      << (result.error.empty() ? "" : result.error) << "\n";
+            return 0;
+        }
+        return 3;
     }
 
     if (bridge_capabilities) {

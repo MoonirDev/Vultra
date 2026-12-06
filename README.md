@@ -6,9 +6,11 @@ multiple GPUs, distribute a deterministic Vulkan workload across them, validate
 the result against single-GPU output, and show the measurements in a native
 launcher.
 
-**Status: EXPERIMENTAL.** Translation layers, game injection, external-memory
-transfers, distributed presentation and the production Vultra Bridge are **not
-implemented**. No game has been run through Vultra.
+**Status: EXPERIMENTAL.** Translation layers, game injection, distributed
+presentation and the production Vultra Bridge are **not implemented**. A
+read-only capability probe and a Win32 export/import transfer probe exist;
+cross-device import currently fails on this machine, so the CPU-staged path
+remains the fallback. No game has been run through Vultra.
 
 ![Vultra launcher dashboard](docs/evidence/launcher-dashboard-2026-12-06.png)
 
@@ -31,13 +33,17 @@ implemented**. No game has been run through Vultra.
   workload identity, build ID, per-GPU usability/participation and distributed
   validation so archived results are reproducible.
 - Read-only Vultra Bridge capability probe: `--bridge-capabilities` reports
-  Win32 external-memory/semaphore support per GPU. It does not yet export,
-  import or benchmark a cross-GPU transfer.
+  Win32 external-memory/semaphore support per GPU.
+- Bridge transfer probe: `--bridge-transfer` exports/imports a Win32 handle and
+  compares it with CPU staging. AMD same-device import works; NVIDIA and
+  cross-device imports fail on the current drivers, and the CPU fallback
+  validates. This is a negative cross-device result, not a production path.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 16 unit tests covering JSON, checksums, scheduling, config/profiles, platform
-  helpers, report shape, PCI-order determinism and bridge JSON shape.
+- 17 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+  helpers, report shape, PCI-order determinism, bridge capability JSON and
+  bridge transfer JSON.
 
 Agent 10 completed five independent review passes. The latest returned
 conditional experimental acceptance with no Critical/High/Medium findings; the

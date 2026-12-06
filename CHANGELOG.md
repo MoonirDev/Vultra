@@ -31,7 +31,8 @@
   unmodified, with no injection, hooking or translation.
 - Per-user JSON configuration and profile storage under `%LOCALAPPDATA%\Vultra`.
 - Unit tests for JSON, checksum, scheduler, config/profiles, platform helpers,
-  report shape, version metadata and bridge capability JSON (16 cases).
+  report shape, version metadata, bridge capability JSON and bridge transfer
+  JSON (17 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -133,8 +134,22 @@
   heap/resource buffers as importable only; the AMD integrated GPU exposes
   D3D12 resource/D3D11 texture as dedicated-only + importable and no D3D12 heap
   feature.
-- The probe does **not** export/import a handle or measure GPU-to-GPU transfer.
-  That remains T-010 and requires an independent review.
+- The capability probe does **not** export/import a handle or measure
+  GPU-to-GPU transfer; that is covered by the transfer probe below.
+
+### Vultra Bridge transfer probe
+- Added `vultra_bench --bridge-transfer` and a `--bridge-same-device` control.
+  The probe exports a 4 MiB buffer as a Win32 NT handle, imports it, verifies
+  contents, and compares the external path with a CPU-staged baseline.
+- AMD same-device export/import succeeded at 6,629 MB/s versus 3,986 MB/s for
+  the CPU fallback, with exact content.
+- NVIDIA same-device and NVIDIA↔NVIDIA imports failed at
+  `vkGetMemoryWin32HandlePropertiesKHR` with `VK_ERROR_INITIALIZATION_FAILED`;
+  NVIDIA→AMD properties succeeded but imported `vkAllocateMemory` failed with
+  `VK_ERROR_UNKNOWN`; AMD→NVIDIA failed at NVIDIA handle properties.
+- The CPU-staged fallback validated in every failed case. Cross-device Win32
+  external-memory import is therefore not usable on this machine/driver set;
+  capability bits alone are insufficient. T-037 tracks investigation.
 
 ### Three-GPU cross-vendor quick validation
 - The machine now exposes an AMD Radeon integrated GPU as a third independent

@@ -2,6 +2,7 @@
 // dependency-free; failures abort the current case and are reported by name.
 #include "benchmark/common.hpp"
 #include "vultra/benchmark/bridge_probe.hpp"
+#include "vultra/benchmark/bridge_transfer.hpp"
 #include "vultra/benchmark/report.hpp"
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/config.hpp"
@@ -475,6 +476,34 @@ VULTRA_TEST(bridge_support_json_shape) {
     CHECK_EQ(gpu_json.Find("buffer_opaque_win32")->Find("compatible_handle_types")->AsArray().size(),
              static_cast<size_t>(1));
     CHECK(gpu_json.Find("semaphore_opaque_win32")->Find("queried")->AsBool());
+}
+
+VULTRA_TEST(bridge_transfer_json_shape) {
+    vultra::bench::BridgeTransferResult result;
+    result.attempted = true;
+    result.success = true;
+    result.handle_exported = true;
+    result.handle_imported = true;
+    result.content_match = true;
+    result.source_index = 1;
+    result.destination_index = 2;
+    result.source_name = "Source";
+    result.destination_name = "Destination";
+    result.bytes = 4096;
+    result.external_median_ms = 1.5;
+    result.external_mbps = 2.5;
+    result.cpu_median_ms = 3.5;
+    result.cpu_mbps = 1.5;
+    result.fallback_used = true;
+    result.fallback_valid = true;
+
+    const auto report = vultra::bench::BridgeTransferToJson(result, "test build", "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK(report.Find("success")->AsBool());
+    CHECK(report.Find("content_match")->AsBool());
+    CHECK_EQ(report.Find("source_index")->AsUInt32(), 1u);
+    CHECK_EQ(report.Find("bytes")->AsUInt64(), 4096ull);
+    CHECK(report.Find("fallback_valid")->AsBool());
 }
 
 VULTRA_TEST(report_helpers) {

@@ -31,7 +31,7 @@ adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 16/16 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 17/17 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -51,6 +51,7 @@ adjustment in `BENCHMARKS.md`.
 | Degenerate one-row workload | `distributed-skipped`, exit 3; only reference GPU participated | `docs/benchmarks/2026-12-06-post-review-h1-small.json`, `docs/evidence/launcher-h1-participation-2026-12-06.png` |
 | Bridge capability probe | All three GPUs expose exportable/importable OPAQUE_WIN32 buffers and semaphores; no transfer attempted | `docs/benchmarks/2026-12-06-bridge-capabilities.json` |
 | Three-GPU cross-vendor quick | Compute and render match exactly across 2 NVIDIA + AMD integrated | `docs/benchmarks/2026-12-06-three-gpu-quick.json` |
+| Bridge transfer probe | AMD same-device import works; NVIDIA and cross-device imports fail; CPU fallback validates | `docs/benchmarks/2026-12-06-bridge-transfer*.json` |
 
 ## What exists now
 
@@ -68,9 +69,9 @@ adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 16 cases; CTest integration; still thin around CLI/launcher parsing |
+| Unit tests | Working | 17 cases; CTest integration; still thin around CLI/launcher parsing |
 | Translation layers | Research only | No `src/translate`, no DLL replacement, no game tested |
-| Vultra Bridge | Capability probe only | `--bridge-capabilities` queries Win32 external-memory/semaphore support; no handle export/import or transfer yet |
+| Vultra Bridge | Transfer probe implemented, cross-device import blocked | `--bridge-transfer` exports/imports a Win32 handle and compares with CPU staging; AMD same-device works, cross-device/NVIDIA imports fail on current drivers |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
 
 ## Development environment
@@ -109,10 +110,11 @@ adjustment in `BENCHMARKS.md`.
   The launcher quick run recorded 0.46x/0.88x, again showing small-workload
   variance. The owner reports an external link/hardware fix is pending.
 - The transfer path is CPU-staged (ADR-004), not the planned Vultra Bridge
-  external-memory path. The capability probe shows both GPUs expose
-  exportable/importable `OPAQUE_WIN32` buffers and semaphores, but no handle has
-  been exported/imported across devices and no peer-to-peer transfer has been
-  tested.
+  external-memory path. The transfer probe exports a Win32 handle successfully,
+  but cross-device import fails on this machine: NVIDIA returns
+  `VK_ERROR_INITIALIZATION_FAILED` from handle properties even same-device, and
+  NVIDIA→AMD fails at imported-memory allocation. AMD same-device export/import
+  works as a control. CPU-staged fallback validated in every case.
 - No distributed frame has been presented to a window or swapchain.
 - No game has been run through Vultra. The launcher adds profiles and launches
   executables unmodified; there is no injection, hooking or translation.

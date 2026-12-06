@@ -15,7 +15,7 @@ std::string VkError(const char* operation, VkResult result) {
 } // namespace
 
 std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info, bool enable_validation,
-                                       std::string* error) {
+                                       std::string* error, bool enable_external_memory) {
     if (!info.physical_device) {
         if (error) *error = "invalid physical device";
         return nullptr;
@@ -36,7 +36,16 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
     queue_info.queueCount = 1;
     queue_info.pQueuePriorities = &priority;
 
-    const auto extensions = Instance::DeviceExtensionsFor(info);
+    const auto extensions = Instance::DeviceExtensionsFor(info, enable_external_memory);
+    if (enable_external_memory) {
+        std::string extension_list;
+        for (const char* extension : extensions) {
+            if (!extension_list.empty()) extension_list += ", ";
+            extension_list += extension;
+        }
+        log::Write(log::Level::Info, "vulkan",
+                   "external-memory device extensions for " + info.name + ": " + extension_list);
+    }
     VkPhysicalDeviceFeatures features{};
     features.robustBufferAccess = VK_FALSE;
 

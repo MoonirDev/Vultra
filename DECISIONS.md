@@ -160,3 +160,16 @@ the research shows external memory is UUID/driver-gated and capability bits do
 not prove cross-device interoperability. Consequence: a capability report must
 never be presented as a successful Bridge transfer; T-010 still requires an
 export/import experiment and measured copy.
+
+## ADR-019 — Cross-device Win32 handle import is not enabled by default
+Status: accepted (empirical, driver-dependent)
+The T-010 transfer probe successfully exports an NT handle, but cross-device
+import does not work on the current machine/driver set. NVIDIA returns
+`VK_ERROR_INITIALIZATION_FAILED` from `vkGetMemoryWin32HandlePropertiesKHR`
+even for a same-physical-device handle; NVIDIA→AMD handle properties succeed but
+imported `vkAllocateMemory` fails; AMD→NVIDIA fails at NVIDIA properties. AMD
+same-device export/import succeeds as a control. The CPU-staged path remains the
+default fallback and is measured in the same report. Revisit after driver
+updates or with an alternative sharing mechanism (D3D12 interop, shared
+system-memory heaps, vendor APIs) rather than assuming capability bits imply a
+working import.

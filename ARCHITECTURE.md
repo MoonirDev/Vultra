@@ -123,6 +123,13 @@ for Win32 external buffer/semaphore support. It records feature bits and
 compatible handle types but does not export/import handles or measure a
 transfer. The probe is a prerequisite for T-010, not a substitute for it.
 
+`vultra_bench --bridge-transfer` exports a Win32 NT handle for a 4 MiB buffer,
+imports it on a second logical device, verifies the bytes, and measures the
+external path against a CPU-staged baseline. If export/import fails, the report
+records the failure and the CPU fallback result; the CLI exits successfully only
+when the external path or the fallback validates. On the current machine AMD
+same-device import works, while NVIDIA and cross-device imports fail (K-027).
+
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and
 pipe capture. When job creation/configuration succeeds, the child is created
