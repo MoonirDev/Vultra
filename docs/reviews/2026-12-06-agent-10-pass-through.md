@@ -58,6 +58,25 @@
 
 ## Follow-up
 
-T-055 verifies the M1/M2 and Low fixes on the current tree, including the
-static-CRT proxy, strict `Present`, checked cleanup, regenerated reports and the
-new staging tests. This record will be updated with the follow-up verdict.
+T-055 verified the M1/M2 and Low fixes on the current tree:
+
+- `InitOnceExecuteOnce` proxy initialization; no remaining check/load/assign
+  race. The diagnostic export returns the actual loaded System32 path.
+- Shared `StagedProxy` creates an exclusive unique directory, rejects reparse
+  points, uses explicit load flags and checks cleanup. No `vul*.tmp` directories
+  remained after fresh runs.
+- Static-CRT proxy depends only on `KERNEL32.dll`; all four exports remain.
+- `Present` requires `S_OK`; readback/format/effect/buffer count/clear color/
+  dimensions are recorded; `mapped.pData` is checked.
+- Schema-2 reports match fresh runs; `cleanup_ok=true`; checksums unchanged;
+  build `2026-12-06T21:48:01Z 6b5ea0045202`.
+- 37/37 tests and CTest 1/1 at verification; staging success/failure and proxy
+  export tests present.
+
+Low residuals (non-blocking): stage-failure cleanup errors are now propagated,
+but exhaustive cleanup-failure tests are not present; the proxy caches the real
+System32 module for its process lifetime; the unique window class/fixed-size
+style are code-level and now also serialized as `window_class`/`fixed_size`.
+
+**Verdict: T-049 fixes verified; accepted as experimental with Low residuals.**
+No Critical, High or Medium findings remain.

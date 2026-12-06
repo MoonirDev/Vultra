@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-06, after the pass-through and DXGI adapter reviews.
+Last updated: 2026-12-06, after the pass-through follow-up verification (T-055).
 
 ## Summary
 
@@ -57,7 +57,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 37/37 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 38/38 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -91,7 +91,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Translation capability probe | D3D11, DXGI, D3D12 and OpenGL DLLs available (FileVersion 10.0.26100.9818, fixed 6.2.26100.9818); all creation entry points resolved; no hooking, device creation, adapter enumeration or feature-level query | `docs/benchmarks/2026-12-06-translation-probe.json`; `--translation-probe` |
 | Translation probe review | Fixes verified after T-047/T-053; two Low notes documented; no Critical/High/Medium findings | `docs/reviews/2026-12-06-agent-10-translation-probe.md` |
 | DXGI adapter probe review | Accepted as read-only; Low LUID/coverage/CLI fixes applied | `docs/reviews/2026-12-06-agent-10-dxgi-adapters.md` |
-| Pass-through probe review | Conditional acceptance; M1/M2 and Low fixes applied; follow-up T-055 pending | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
+| Pass-through probe review | Accepted as experimental after T-049/T-055; no Critical/High/Medium findings; Low residuals documented | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | D3D11 pass-through proxy | Direct and proxied device creation both succeed at feature level 11_1; export addresses differ; proxy reports System32 path; temporary copy removed | `docs/benchmarks/2026-12-06-translation-passthrough.json`; `--translation-passthrough` |
 | Windowed D3D11 pass-through | 256x256 swapchain created, cleared, read back and presented through direct and proxy paths; identical checksum; present succeeds | `docs/benchmarks/2026-12-06-translation-present.json`; `--translation-present` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
@@ -113,7 +113,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 37 cases; CTest integration; still thin around CLI/launcher parsing |
+| Unit tests | Working | 38 cases; CTest integration; still thin around CLI/launcher parsing |
 | Translation layers | Research + read-only probes + hardened pass-through skeleton | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path. The proxy uses `InitOnce` init, exclusive staging and static CRT. No shader translation, command interception, DLL installation or game tested |
 | Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host staging; `--bridge-host-memory` measures shared host memory; `--bridge-peer-d3d12` measures D3D12 cross-adapter sharing; `--bridge-peer-vram` reports CUDA peer access. No true peer-VRAM path or production Bridge. |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
@@ -145,6 +145,10 @@ recorded without adjustment in `BENCHMARKS.md`.
   and `KNOWN_ISSUES.md`.
 - Remaining Low/documentation items were corrected after the fifth pass. This
   is experimental acceptance, not production approval.
+- Agent 10 reviewed the translation probes separately: T-047 was conditionally
+  accepted and T-053 verified the fixes; T-048/T-050 were conditionally
+  accepted and T-055 verified the fixes; T-051 was accepted read-only with Low
+  fixes. These are experimental probes, not production approval.
 - No subagent result is claimed unless the subagent actually returned it.
 
 ## Honest limitations

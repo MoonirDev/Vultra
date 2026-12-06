@@ -365,7 +365,9 @@ VKD3D-Proton, shader translation or game compatibility.
   11_1; the export addresses differ; the proxy reports System32 as its target.
 - T-050 `--translation-present`: the same proxy path creates a 256x256 D3D11
   swapchain, clears the backbuffer, reads it back and presents once. Direct and
-  proxied readback checksums match exactly.
+  proxied readback checksums match exactly. The proxy uses thread-safe
+  `InitOnce` loading, exclusive staging with checked cleanup and a static CRT;
+  T-049/T-055 accepted it as experimental with Low residuals.
 - Not yet validated: DXGI proxy/interception, shader extraction, D3D11 command
   instrumentation, DXVK/VKD3D-Proton on native Windows, swapchain hooks,
   per-game activation, anti-cheat behavior. No game has been run through

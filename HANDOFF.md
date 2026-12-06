@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 37 unit tests passing; child-process benchmark isolation.
+6. 38 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -74,8 +74,9 @@ but it is still an experimental milestone pending a fresh independent review:
     `StagedProxy` helper with an exclusive unique temp directory, reparse-point
     rejection and checked cleanup; `Present` requires `S_OK`; the windowed
     report records readback HRESULTs and swapchain details. T-054 accepted the
-    DXGI probe; its Low LUID/coverage/CLI fixes are applied. T-055 follow-up is
-    pending.
+    DXGI probe; its Low LUID/coverage/CLI fixes are applied. T-055 follow-up
+    verified the pass-through fixes; only Low residuals remain (cached System32
+    module lifetime, limited stage-failure tests).
 
 ## How to resume
 

@@ -162,8 +162,10 @@
   and checks cleanup, but a process crash can still leave a stale temp
   directory. It creates a D3D11 device in the probe process and releases it.
   The proxy export set and staging helper are unit-tested; the end-to-end
-  device/swapchain probes are manual CLI runs. It must not be installed over
-  System32 or injected into a game.
+  device/swapchain probes are manual CLI runs. The proxy caches the real
+  System32 module handle for its process lifetime and does not release it;
+  benign for the one-shot probe process. It must not be installed over System32
+  or injected into a game.
 - **K-033** The windowed pass-through probe is not a rendering sample. It uses
   a fixed-size 256x256 window and swapchain, a fixed clear color, one present,
   and a readback comparison; there is no vertex/index buffer, shader, scene

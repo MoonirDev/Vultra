@@ -1,12 +1,9 @@
 # Vultra - Task Board
 
-Updated: 2026-12-06, after the pass-through and DXGI adapter reviews.
+Updated: 2026-12-06, after the pass-through follow-up verification (T-055).
 
 ## In progress
-| ID | Task | Owner | Dependencies | Notes |
-|----|------|-------|--------------|-------|
-| T-049 | Independent review of the D3D11 pass-through probes | Agent 10 | T-048, T-050 | Conditional acceptance; M1/M2 and Low fixes applied; follow-up verification is T-055 |
-| T-055 | Follow-up verification of T-049 fixes | Agent 10 | T-049 | Verify `InitOnce` proxy init, exclusive staging, strict present, static CRT, checked cleanup, regenerated reports and staging tests |
+No active implementation task. Next candidates: T-052 (opt-in feature-level probe) and T-011 (distributed presentation).
 
 ## Completed
 | ID | Task | Evidence |
@@ -17,7 +14,7 @@ Updated: 2026-12-06, after the pass-through and DXGI adapter reviews.
 | T-003 | Deterministic compute benchmark (single/multi) | 4K + 1080p reports; byte-exact validation |
 | T-004 | Distributed render benchmark (SFR tiles) | 4K + 1080p reports; 0 mismatched pixels |
 | T-005 | Launcher MVP (Win32/D2D) | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; child-process benchmark runs from the Dashboard button |
-| T-006 | Unit tests (JSON, scheduler, checksum, config) | 37/37 pass, CTest 1/1 |
+| T-006 | Unit tests (JSON, scheduler, checksum, config) | 38/38 pass, CTest 1/1 |
 | T-007 | Research report: multi-GPU fundamentals | `docs/research/MULTIGPU_RESEARCH.md` |
 | T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
@@ -45,6 +42,8 @@ Updated: 2026-12-06, after the pass-through and DXGI adapter reviews.
 | T-051 | Read-only DXGI adapter enumeration probe | `--translation-adapters`; enumerates 4 DXGI adapters (RTX 3050, RTX 5060, AMD Radeon integrated, Microsoft Basic Render Driver) with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation; report in `docs/benchmarks/2026-12-06-translation-adapters.json`; review in `docs/reviews/2026-12-06-agent-10-dxgi-adapters.md` |
 | T-053 | Follow-up verification of T-047 fixes | Verified at `e7067c4`/`fcd32f5`; M1/M2/L3-L8 confirmed; two Low notes documented; no Critical/High/Medium findings |
 | T-054 | Independent review of the DXGI adapter probe | `docs/reviews/2026-12-06-agent-10-dxgi-adapters.md`; accepted as read-only; Low LUID/coverage/CLI fixes applied |
+| T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
+| T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |

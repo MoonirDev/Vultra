@@ -50,14 +50,16 @@ and failure shape, and explicit deferral of adapter/feature-level queries.
 - Add activation/rollback through the launcher profile.
 - Licensing ADR required before any third-party binary is added.
 
-Progress (T-048/T-050): `vultra_d3d11_proxy.dll` forwards `D3D11CreateDevice`,
-`D3D11CreateDeviceAndSwapChain` and `D3D11On12CreateDevice` to System32. The
-`--translation-passthrough` probe stages it as `d3d11.dll` in a temp directory,
-loads it explicitly and validates device creation against the direct path. The
-`--translation-present` probe adds a 256x256 windowed swapchain, clears and
-reads back the backbuffer, and presents once; direct and proxy checksums match.
-This does not yet cover a DXGI proxy, shader-driven content or launcher
-activation.
+Progress (T-048/T-050, hardened after T-049/T-055): `vultra_d3d11_proxy.dll`
+forwards `D3D11CreateDevice`, `D3D11CreateDeviceAndSwapChain` and
+`D3D11On12CreateDevice` to System32. It uses `InitOnceExecuteOnce` for
+thread-safe loading and is statically linked. The `--translation-passthrough`
+probe stages it as `d3d11.dll` in an exclusively created temp directory, loads
+it explicitly and validates device creation against the direct path. The
+`--translation-present` probe adds a fixed-size 256x256 windowed swapchain,
+clears and reads back the backbuffer, and presents once (`S_OK` required);
+direct and proxy checksums match. Cleanup is checked. This does not yet cover a
+DXGI proxy, shader-driven content or launcher activation.
 
 Acceptance: pass-through sample renders identically; disabling the profile
 restores the system DLL; no protected process is touched.

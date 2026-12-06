@@ -34,7 +34,7 @@
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
-  JSON, DXGI adapter JSON and staging JSON (37 cases).
+  JSON, DXGI adapter JSON and staging JSON (38 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -315,7 +315,12 @@
   reports format/effect/buffer count/clear color/readback HRESULT, checks
   `mapped.pData`, uses actual staging dimensions, a unique window class and a
   fixed-size window.
-- Added staging success/failure tests (37 total).
+- Added staging success/failure tests (38 total). Staging-failure cleanup errors
+  are now propagated instead of discarded. The windowed report records
+  `window_class` and `fixed_size`.
+- T-055 follow-up verified the fixes; no Critical/High/Medium findings remain.
+  Low residuals: the proxy caches the real System32 module for its process
+  lifetime, and stage-failure cleanup is reported but not exhaustively tested.
 
 ### DXGI adapter review fixes (T-054)
 - LUIDs use the project-wide 16-hex format; failure-shape and full-field tests

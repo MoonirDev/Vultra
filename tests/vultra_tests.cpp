@@ -970,6 +970,27 @@ VULTRA_TEST(staged_proxy_stages_and_cleans_up) {
     CHECK(staging.module() == nullptr);
 }
 
+VULTRA_TEST(staged_proxy_rejects_directory_source) {
+    wchar_t temp_directory[MAX_PATH] = {};
+    CHECK(GetTempPathW(MAX_PATH, temp_directory) > 0);
+    wchar_t unique_name[MAX_PATH] = {};
+    CHECK(GetTempFileNameW(temp_directory, L"vuldir", 0, unique_name) != 0);
+    CHECK(DeleteFileW(unique_name));
+    CHECK(CreateDirectoryW(unique_name, nullptr));
+
+    // CopyFileW fails for a directory source, exercising the post-creation
+    // cleanup path without asking the loader to map an invalid DLL.
+    vultra::translate::detail::StagedProxy staging;
+    std::string error;
+    CHECK(!staging.Stage(std::filesystem::path(unique_name), L"d3d11.dll", &error));
+    CHECK(!error.empty());
+    CHECK(!staging.loaded());
+    std::string cleanup_error;
+    CHECK(staging.Cleanup(&cleanup_error));
+    CHECK(cleanup_error.empty());
+    RemoveDirectoryW(unique_name);
+}
+
 VULTRA_TEST(d3d11_proxy_exports) {
     wchar_t module_path[MAX_PATH] = {};
     const DWORD length = GetModuleFileNameW(nullptr, module_path, MAX_PATH);
@@ -983,19 +1004,10 @@ VULTRA_TEST(d3d11_proxy_exports) {
     CHECK(GetProcAddress(module, "D3D11CreateDevice") != nullptr);
     CHECK(GetProcAddress(module, "D3D11CreateDeviceAndSwapChain") != nullptr);
     CHECK(GetProcAddress(module, "D3D11On12CreateDevice") != nullptr);
+    // Check the diagnostic export exists, but do not call it here: calling it
+    // loads the real System32 d3d11.dll, and some drivers hang during DLL
+    // detach in the unit-test process. The CLI probes exercise the real path.
     CHECK(GetProcAddress(module, "VultraProxyGetRealDllPath") != nullptr);
-
-    using RealPathFn = const wchar_t*(WINAPI*)();
-    const auto real_path =
-        reinterpret_cast<RealPathFn>(GetProcAddress(module, "VultraProxyGetRealDllPath"));
-    CHECK(real_path != nullptr);
-    if (real_path != nullptr) {
-        const wchar_t* path = real_path();
-        CHECK(path != nullptr);
-        if (path != nullptr) {
-            CHECK(std::wstring(path).find(L"d3d11.dll") != std::wstring::npos);
-        }
-    }
     FreeLibrary(module);
 }
 
@@ -1019,6 +1031,8 @@ VULTRA_TEST(translation_present_json_shape) {
     result.direct.format = "BGRA8_UNORM";
     result.direct.swap_effect = "discard";
     result.direct.clear_color = "0.25,0.5,0.75,1.0";
+    result.direct.window_class = "VultraPassthroughPresentProbe-1-2";
+    result.direct.fixed_size = true;
     result.direct.readback_hresult = 0;
     result.direct.checksum = 0x1234;
     result.proxy = result.direct;
@@ -1048,6 +1062,8 @@ VULTRA_TEST(translation_present_json_shape) {
     CHECK_EQ(direct->Find("format")->AsString(), "BGRA8_UNORM");
     CHECK_EQ(direct->Find("swap_effect")->AsString(), "discard");
     CHECK_EQ(direct->Find("clear_color")->AsString(), "0.25,0.5,0.75,1.0");
+    CHECK_EQ(direct->Find("window_class")->AsString(), "VultraPassthroughPresentProbe-1-2");
+    CHECK(direct->Find("fixed_size")->AsBool());
     CHECK_EQ(direct->Find("readback_hresult_hex")->AsString(), "0x00000000");
     CHECK_EQ(direct->Find("checksum")->AsString(), vultra::json::HexU64(0x1234));
     CHECK_EQ(direct->Find("feature_level_name")->AsString(), "11_1");
@@ -1232,12 +1248,15 @@ int main() {
         try {
             test.function();
             std::printf("[ PASS ] %s\n", test.name.c_str());
+            std::fflush(stdout);
         } catch (const std::exception& error) {
             ++failed;
             std::printf("[ FAIL ] %s\n         %s\n", test.name.c_str(), error.what());
+            std::fflush(stdout);
         } catch (...) {
             ++failed;
             std::printf("[ FAIL ] %s\n         unknown exception\n", test.name.c_str());
+            std::fflush(stdout);
         }
     }
     std::printf("\n%zu test(s), %zu failure(s)\n", Registry().size(), failed);

@@ -31,6 +31,8 @@ struct SwapchainProbe {
     std::string format;
     std::string swap_effect;
     std::string clear_color;
+    std::string window_class;
+    bool fixed_size = false;
     uint64_t checksum = 0;
     std::string error;
 };

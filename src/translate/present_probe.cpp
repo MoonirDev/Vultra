@@ -90,6 +90,8 @@ void ProbeSwapchain(HMODULE module, SwapchainProbe* result) {
     result->format = "BGRA8_UNORM";
     result->swap_effect = "discard";
     result->clear_color = "0.25,0.5,0.75,1.0";
+    result->window_class = Narrow(WindowClass());
+    result->fixed_size = true;
     result->driver_type_requested = "hardware";
 
     const FARPROC entry =
@@ -272,6 +274,8 @@ json::Value SwapchainProbeToJson(const SwapchainProbe& probe) {
     value.Set("format", probe.format);
     value.Set("swap_effect", probe.swap_effect);
     value.Set("clear_color", probe.clear_color);
+    value.Set("window_class", probe.window_class);
+    value.Set("fixed_size", probe.fixed_size);
     value.Set("checksum", json::HexU64(probe.checksum));
     value.Set("error", probe.error);
     return value;

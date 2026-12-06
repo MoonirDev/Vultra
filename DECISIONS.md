@@ -243,7 +243,7 @@ machine. D3D12 cross-adapter sharing is system-memory-backed and does not
 substitute for peer VRAM.
 
 ## ADR-024 - Pass-through proxy is opt-in and forwards to System32
-Status: experimental; conditional acceptance after T-049, fixes applied, follow-up T-055 pending
+Status: experimental; accepted after T-049/T-055, Low residuals documented
 
 The D3D11 proxy is a separate DLL that exports the device-creation entry points
 and forwards each call to `System32\d3d11.dll`, loaded by absolute path. It is
@@ -268,4 +268,6 @@ the readback checksum, not a scene or shader. `Present` must return `S_OK`;
 occluded status is not counted as presented. The window is a fixed-size probe
 window, not a game window, and the probe requires an interactive desktop. The
 proxy is statically linked and is not a drop-in `d3d11.dll`; it exports three of
-the creation entry points and `D3D11CreateDeviceForD3D12` is omitted.
+the creation entry points and `D3D11CreateDeviceForD3D12` is omitted. The real
+System32 module handle is cached for the proxy's process lifetime and is not
+released; this is benign for the one-shot probe process.
