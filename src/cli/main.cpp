@@ -11,6 +11,7 @@
 #include "vultra/translate/present_probe.hpp"
 #include "vultra/translate/dxgi_probe.hpp"
 #include "vultra/translate/feature_probe.hpp"
+#include "vultra/translate/sample_probe.hpp"
 #include "vultra/core/logging.hpp"
 #include "vultra/core/paths.hpp"
 #include "vultra/core/report_names.hpp"
@@ -51,6 +52,7 @@ void PrintUsage() {
         "  vultra_bench --translation-present [--json <path>]\n"
         "  vultra_bench --translation-adapters [--json <path>]\n"
         "  vultra_bench --translation-features [--json <path>]\n"
+        "  vultra_bench --translation-sample [--json <path>]\n"
         "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --present-loop [--frames n] [--fps n] [--recreate-every n] [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
@@ -76,6 +78,7 @@ void PrintUsage() {
         "  --translation-present  Windowed D3D11 swapchain clear/readback/present probe\n"
         "  --translation-adapters Read-only DXGI adapter enumeration\n"
         "  --translation-features Opt-in D3D11/D3D12/OpenGL feature-level probe\n"
+        "  --translation-sample   Shader-driven D3D11 pass-through sample through the proxy\n"
         "  --present-distributed  Compose one distributed frame and present it in a Vulkan window\n"
         "  --present-loop         Continuous paced presentation of a distributed frame\n"
         "  --frames <n>           Presentation loop frames (default 120)\n"
@@ -231,6 +234,7 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_present = false;
     bool translation_adapters = false;
     bool translation_features = false;
+    bool translation_sample = false;
     bool present_distributed = false;
     bool present_loop = false;
     uint32_t loop_frames = 120;
@@ -285,6 +289,8 @@ int wmain(int argc, wchar_t** argv) {
             translation_adapters = true;
         } else if (arg == "--translation-features") {
             translation_features = true;
+        } else if (arg == "--translation-sample") {
+            translation_sample = true;
         } else if (arg == "--present-distributed") {
             present_distributed = true;
         } else if (arg == "--present-loop") {
@@ -428,7 +434,7 @@ int wmain(int argc, wchar_t** argv) {
     // deliberately create D3D/OpenGL devices for feature-level reporting.
     const bool translation_mode = translation_probe || translation_passthrough ||
                                   translation_present || translation_adapters ||
-                                  translation_features;
+                                  translation_features || translation_sample;
     if (translation_mode &&
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
          bridge_host_memory || bridge_peer_d3d12 || bridge_peer_vram || list_gpus ||
@@ -440,7 +446,8 @@ int wmain(int argc, wchar_t** argv) {
                                        static_cast<int>(translation_passthrough) +
                                        static_cast<int>(translation_present) +
                                        static_cast<int>(translation_adapters) +
-                                       static_cast<int>(translation_features);
+                                       static_cast<int>(translation_features) +
+                                       static_cast<int>(translation_sample);
     if (translation_mode_count > 1) {
         std::cerr << "translation modes cannot be combined with each other\n";
         return 2;
@@ -543,6 +550,27 @@ int wmain(int argc, wchar_t** argv) {
             return 2;
         }
         std::cout << "Feature-level report: " << path.string() << "\n";
+        return result.success ? 0 : 3;
+    }
+    if (translation_sample) {
+        const auto result = vultra::translate::RunSampleProbe();
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::SampleProbeToJson(result, vultra::BuildInfoSummary(),
+                                                 vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra shader-driven D3D11 pass-through sample\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath(std::string(vultra::reports::Prefix(
+                                    vultra::reports::Kind::TranslationSample)))
+                              : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write translation sample report: " << path.string() << "\n";
+            return 2;
+        }
+        std::cout << "Translation sample report: " << path.string() << "\n";
+        if (result.outcome == "setup-failed") return 2;
         return result.success ? 0 : 3;
     }
 

@@ -34,7 +34,13 @@
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
-  JSON, DXGI adapter JSON, feature-level JSON, presentation JSON, presentation loop JSON and staging JSON (44 cases).
+  JSON, shader sample JSON, DXGI adapter JSON, feature-level JSON, presentation
+  JSON, presentation loop JSON and staging JSON (46 cases).
+- Shader-driven D3D11 pass-through sample (`--translation-sample`): runtime HLSL
+  compilation via `D3DCompile`, vertex/pixel pipeline, fullscreen triangle draw,
+  exact backbuffer readback and one present, executed through System32
+  `d3d11.dll` and the staged proxy with matching checksums. Opt-in, interactive
+  and still pass-through; no game or translation layer is involved.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,

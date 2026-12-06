@@ -757,6 +757,29 @@ Scripted resize (`640x360`, resize to `800x500` at frame 20, back at frame 40):
 2 recreations; the loop reports `loop-incomplete` and exits 3 as designed.
 Report: `docs/benchmarks/2026-12-06-present-loop-resize.json`, same build.
 
+## Shader-driven D3D11 pass-through sample (T-063)
+
+Command: `vultra_bench.exe --translation-sample`
+
+This is a correctness probe, not a performance benchmark. HLSL is compiled at
+runtime with `D3DCompile`; a fullscreen triangle is drawn with a vertex/pixel
+pipeline into a 256x256 `B8G8R8A8_UNORM` swapchain; the backbuffer is copied to
+a staging texture, mapped and compared channel-wise against the expected color
+(tolerance 1); one frame is presented. The same sample runs through System32
+`d3d11.dll` and through the staged `vultra_d3d11_proxy.dll`.
+
+| Field | Direct | Proxy |
+|---|---|---|
+| Feature level | 11_1 hardware | 11_1 hardware |
+| VS / PS compile | `0x00000000` / `0x00000000` | `0x00000000` / `0x00000000` |
+| Pipeline / draw | created / issued | created / issued |
+| Readback / pixels | ok / match | ok / match |
+| Present | `S_OK` | `S_OK` |
+| Checksum | `0x3e909f32e8ba2325` | `0x3e909f32e8ba2325` |
+
+Entry points differ and the proxy reports System32 as its real DLL. Report:
+`docs/benchmarks/2026-12-06-translation-sample.json`.
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`
@@ -822,7 +845,7 @@ identity, GPU usability/participation and per-iteration samples.
 - True peer-VRAM transfer. CUDA reports no peer access between the installed
   NVIDIA GPUs and there is no NVLink; D3D12 cross-adapter sharing is
   system-memory-backed. No peer-VRAM path is available on this machine (T-045).
-- Presenting a distributed frame to a window (T-011).
+- DXGI/swapchain interception or presenting translated game frames.
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Any game or translation layer.
 - 4K/full-suite cross-vendor validation; only the quick 3-GPU run is measured.

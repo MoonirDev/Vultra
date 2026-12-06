@@ -67,6 +67,11 @@ run through Vultra.
 - Windowed D3D11 pass-through probe: `--translation-present` creates a 256x256
   window and swapchain, clears the backbuffer, reads it back and presents once
   through the direct and proxied paths. The readback checksums match.
+- Shader-driven D3D11 pass-through sample: `--translation-sample` compiles HLSL
+  at runtime with `D3DCompile`, builds a vertex/pixel pipeline, draws a
+  fullscreen triangle through the direct and proxied paths, verifies the
+  backbuffer exactly and presents one frame. The direct and proxy checksums
+  match. Still pass-through, not translation, and no game is involved.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
   with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
   D3D device or swapchain.
@@ -88,7 +93,7 @@ run through Vultra.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 44 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 46 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed

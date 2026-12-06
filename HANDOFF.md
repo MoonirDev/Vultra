@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 44 unit tests passing; child-process benchmark isolation.
+6. 46 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -95,6 +95,12 @@ but it is still an experimental milestone pending a fresh independent review:
     timing, and per-frame readback validation. It is still a synthetic probe,
     not a game loop. T-061/T-062 review accepted the probe as experimental with
     no Critical/High/Medium findings; Low docs cleaned up.
+21. T-063 adds `--translation-sample`: HLSL is compiled at runtime, a
+    vertex/pixel pipeline draws a fullscreen triangle, the backbuffer is read
+    back and verified, and one frame is presented through both System32 and the
+    staged proxy. Checksums match (`0x3e909f32e8ba2325`) at 11_1. It proves the
+    proxy forwards real rendering calls but remains pass-through, not
+    translation; no game is involved. Independent review (T-064) is pending.
 
 ## How to resume
 

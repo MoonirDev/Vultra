@@ -122,6 +122,7 @@ set(VULTRA_CORE_SOURCES
   src/translate/dxgi_probe.cpp
   src/translate/proxy_staging.cpp
   src/translate/feature_probe.cpp
+  src/translate/sample_probe.cpp
   src/present/presenter.cpp
   src/present/present_loop.cpp
 )

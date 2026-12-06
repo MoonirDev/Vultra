@@ -313,3 +313,19 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 `--validation` controls Vulkan API layers, while readback
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
+
+## ADR-028 - Shader-driven D3D11 sample is a pass-through correctness probe
+Status: experimental (T-063); review pending (T-064)
+
+The next translation step compiles a small HLSL vertex/pixel program at runtime
+with the system `D3DCompile`, creates a D3D11 pipeline, draws a fullscreen
+triangle into a 256x256 swapchain, reads the backbuffer back through a staging
+texture and presents one frame. The identical sample runs through System32
+`d3d11.dll` and through the staged `vultra_d3d11_proxy.dll`, and both paths must
+produce the same checksum and pass the same channel-wise comparison.
+Consequences: this validates that the proxy forwards real rendering calls, not
+only creation, and provides the pipeline scaffolding for later command
+interception. It is still pass-through: HLSL is compiled by D3DCompile, no game
+shader is translated, no DXGI/swapchain call is intercepted, and no game process
+is involved. The probe is opt-in, requires an interactive desktop and briefly
+shows a window.

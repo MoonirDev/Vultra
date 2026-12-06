@@ -14,6 +14,7 @@
 #include "vultra/translate/present_probe.hpp"
 #include "vultra/translate/dxgi_probe.hpp"
 #include "vultra/translate/feature_probe.hpp"
+#include "vultra/translate/sample_probe.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/present/present_loop.hpp"
 #include "translate/proxy_staging.hpp"
@@ -1408,6 +1409,74 @@ VULTRA_TEST(present_loop_resize_json) {
     CHECK_EQ(report.Find("resize_height")->AsUInt32(), 500u);
 }
 
+VULTRA_TEST(translation_sample_json) {
+    vultra::translate::SampleProbeResult result;
+    result.success = true;
+    result.outcome = "sample-passthrough-validated";
+    result.entry_points_differ = true;
+    result.proxy_forwarded_to_system32 = true;
+    result.checksum_match = true;
+    result.match = true;
+    result.cleanup_ok = true;
+    result.direct.loaded = true;
+    result.direct.entry_resolved = true;
+    result.direct.device_created = true;
+    result.direct.swapchain_created = true;
+    result.direct.vs_compiled = true;
+    result.direct.ps_compiled = true;
+    result.direct.pipeline_created = true;
+    result.direct.draw_issued = true;
+    result.direct.readback_ok = true;
+    result.direct.pixels_match = true;
+    result.direct.present_ok = true;
+    result.direct.feature_level = 45312;
+    result.direct.checksum = 0x3e909f32e8ba2325ull;
+    result.direct.width = 256;
+    result.direct.height = 256;
+    result.direct.format = "BGRA8_UNORM";
+    result.proxy = result.direct;
+    result.proxy.real_dll_path = "C:\\WINDOWS\\system32\\d3d11.dll";
+
+    const auto report = vultra::translate::SampleProbeToJson(result, "test build",
+                                                             "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_sample");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK(report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "sample-passthrough-validated");
+    CHECK(report.Find("checksum_match")->AsBool());
+    CHECK(report.Find("entry_points_differ")->AsBool());
+    CHECK(report.Find("proxy_forwarded_to_system32")->AsBool());
+    const auto* direct = report.Find("direct");
+    CHECK(direct && direct->IsObject());
+    CHECK(direct->Find("pipeline_created")->AsBool());
+    CHECK(direct->Find("draw_issued")->AsBool());
+    CHECK(direct->Find("pixels_match")->AsBool());
+    CHECK_EQ(direct->Find("feature_level_name")->AsString(), "11_1");
+    CHECK_EQ(direct->Find("checksum")->AsString(), "0x3e909f32e8ba2325");
+    CHECK_EQ(direct->Find("create_hresult_hex")->AsString(), "0x00000000");
+    const auto* proxy = report.Find("proxy");
+    CHECK(proxy && proxy->IsObject());
+    CHECK_EQ(proxy->Find("real_dll_path")->AsString(), "C:\\WINDOWS\\system32\\d3d11.dll");
+}
+
+VULTRA_TEST(translation_sample_failure_json) {
+    vultra::translate::SampleProbeResult result;
+    result.outcome = "failed";
+    result.error = "proxy path: HLSL compilation failed";
+    result.direct.vs_compiled = true;
+    result.direct.ps_compiled = true;
+    result.proxy.vs_error = "error X3000: syntax error";
+    result.proxy.pixels_match = false;
+
+    const auto report = vultra::translate::SampleProbeToJson(result, "test build",
+                                                             "2026-01-01T00:00:00Z");
+    CHECK(!report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "failed");
+    CHECK_EQ(report.Find("error")->AsString(), "proxy path: HLSL compilation failed");
+    CHECK(!report.Find("proxy")->Find("vs_compiled")->AsBool());
+    CHECK_EQ(report.Find("proxy")->Find("vs_error")->AsString(), "error X3000: syntax error");
+}
+
 VULTRA_TEST(report_selection_ignores_host_bridge) {
     namespace fs = std::filesystem;
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
@@ -1419,6 +1488,8 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("bridge-host-memory-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::D3d12Peer)),
              std::string("peer-d3d12-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationSample)),
+             std::string("translation-sample-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::PeerVram)),
              std::string("peer-vram-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationProbe)),
