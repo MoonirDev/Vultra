@@ -24,7 +24,7 @@
 | 3+ GPUs | Validated for 3 GPUs in quick run | 4+ GPUs untested; scheduler supports N devices |
 | eGPU / different PCIe generations | Untested | PCIe/UUID info captured; current NVIDIA link issue documented |
 | Win32 external-memory import | Same-device validated on all three GPUs | `OPAQUE_WIN32` is same-physical-device only; cross-device import is not a valid path |
-| Host-staged cross-device transfer | Validated on four directions | 4 MiB readback -> host copy -> upload, exact content; median 2,400-2,700 MiB/s, one 315 MiB/s RTX 3050 outlier. Not peer-to-peer |
+| Host-staged cross-device transfer | Validated on four directions | 4 MiB readback -> host copy -> upload, exact content; median 2,400-2,720 MiB/s, one 315 MiB/s RTX 3050 outlier. Not peer-to-peer |
 
 The 2-GPU 4K/full-suite and 3-GPU quick configurations validate correctness but
 are **not performance endorsements**: the RTX 3050's current PCIe link and the

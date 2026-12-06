@@ -25,8 +25,9 @@ had a separate initial rejection (T-036) for invalid cross-device
 experimental acceptance (T-038) after validation-clean runs. T-037 now provides
 a measured host-staged cross-device baseline: source GPU readback, host copy,
 destination GPU upload, exact content verification and per-component timing.
-It is the validated fallback, not a peer-to-peer path. Neither the probe nor the
-baseline is production-approved. The distributed path is currently
+It was accepted as experimental after the T-041 follow-up. It is the validated
+fallback, not a peer-to-peer path. Neither the probe nor the baseline is
+production-approved. The distributed path is currently
 **transfer-bound** on this machine because of the RTX 3050's observed PCIe link
 state; measured results are recorded without adjustment in `BENCHMARKS.md`.
 
@@ -50,7 +51,7 @@ state; measured results are recorded without adjustment in `BENCHMARKS.md`.
 | Validation-layer run | Layer enabled, no validation errors, outputs still exact | `docs/benchmarks/2026-12-06-post-review-validation-quick.json` |
 | Benchmark/launcher review | Five passes; final has no Critical/High/Medium, conditional experimental acceptance | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`, `docs/reviews/2026-12-06-agent-10-follow-up.md`, `docs/reviews/2026-12-06-agent-10-third.md`, `docs/reviews/2026-12-06-agent-10-fourth.md`, `docs/reviews/2026-12-06-agent-10-fifth.md` |
 | Bridge probe review | T-036 rejected invalid cross-device OPAQUE_WIN32 usage; T-038 conditionally accepted corrected same-device probe | `docs/reviews/2026-12-06-agent-10-bridge-transfer.md` |
-| Host bridge review | Conditional experimental acceptance; M1/M2/M3 and Low fixes applied; follow-up T-041 | `docs/reviews/2026-12-06-agent-10-host-bridge.md` |
+| Host bridge review | Accepted as experimental after T-041; M1/M2/M3 and Low fixes verified | `docs/reviews/2026-12-06-agent-10-host-bridge.md` |
 | Post-review 4K run | 128 compute / 32 render passes recorded; both exact | `docs/benchmarks/2026-12-06-post-review-4k.json` |
 | Requested-but-skipped distributed run | `distributed-skipped`, exit 3 | `docs/benchmarks/2026-12-06-post-review-one-gpu-skipped.json` |
 | Explicit single-GPU run | `single-gpu-only`, exit 0, not claimed as distributed | `docs/benchmarks/2026-12-06-post-review-single-quick.json` |
@@ -58,7 +59,7 @@ state; measured results are recorded without adjustment in `BENCHMARKS.md`.
 | Bridge capability probe | All three GPUs expose exportable/importable OPAQUE_WIN32 buffers and semaphores; no transfer attempted | `docs/benchmarks/2026-12-06-bridge-capabilities.json` |
 | Three-GPU cross-vendor quick | Compute and render match exactly across 2 NVIDIA + AMD integrated | `docs/benchmarks/2026-12-06-three-gpu-quick.json` |
 | Bridge transfer probe | Same-device import validates on all three GPUs; CPU baseline measured; cross-device is not a valid OPAQUE_WIN32 path | `docs/benchmarks/2026-12-06-bridge-transfer-*-same-device.json` |
-| Host-staged cross-device baseline | Four directions content-exact with validation enabled; median 2,400-2,700 MiB/s, one 315 MiB/s RTX 3050 outlier | `docs/benchmarks/2026-12-06-host-bridge-*.json`; `BENCHMARKS.md` |
+| Host-staged cross-device baseline | Four directions content-exact with validation enabled; median 2,400-2,720 MiB/s, one 315 MiB/s RTX 3050 outlier | `docs/benchmarks/2026-12-06-host-bridge-*.json`; `BENCHMARKS.md` |
 
 ## What exists now
 
@@ -136,7 +137,8 @@ state; measured results are recorded without adjustment in `BENCHMARKS.md`.
 - The launcher has no automated UI test; verification is manual screenshots and
   log inspection. The Dashboard quick button and the Benchmark-page full-suite
   button were both exercised end-to-end (child started, report reloaded, exact
-  validation). Only the latest `benchmark-*.json` report is auto-loaded.
+  validation). The latest `benchmark-*.json` and `bridge-host-*.json` reports
+  are auto-loaded.
 - Build IDs are generated at CMake configure time; direct Ninja builds without
   reconfiguring can carry the previous ID (K-021).
 - Profile environment variables are stored but not applied when launching games

@@ -506,6 +506,7 @@ void App::PollClient() {
     }
 
     if (!outcome.json_text) {
+        if (outcome.kind == JobKind::HostBridge) vm_.last_host_bridge = HostBridgeView{};
         vm_.SetStatus("The benchmark process did not produce a report. " + outcome.json_error, true);
         vm_.AddActivity(LocalTimeString() + "  missing report: " + outcome.json_error);
         Invalidate();

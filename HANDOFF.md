@@ -27,10 +27,9 @@ but it is still an experimental milestone pending a fresh independent review:
 9. T-037 implements and measures the valid cross-device fallback:
    `--bridge-host` performs source GPU readback -> host copy -> destination GPU
    upload with exact content verification. Four directions validate; median
-   rates are about 2,400-2,700 MiB/s, with one 315 MiB/s RTX 3050 outlier. This
-   is not a peer-to-peer path. Review was conditional; report-discovery,
-   provenance and documentation fixes are applied (T-041 follow-up). Direct
-   mechanisms remain T-040.
+   rates are about 2,400-2,720 MiB/s, with one 315 MiB/s RTX 3050 outlier. This
+   is not a peer-to-peer path. Accepted as experimental after the T-041
+   follow-up; Low residuals are documented. Direct mechanisms remain T-040.
 
 ## How to resume
 
@@ -64,8 +63,8 @@ but it is still an experimental milestone pending a fresh independent review:
    ```
 
 Reports without `--json` land in `%LOCALAPPDATA%\Vultra\benchmarks\`; the
-launcher auto-loads the newest `benchmark-*.json`. Logs are in
-`%LOCALAPPDATA%\Vultra\logs\`.
+launcher auto-loads the newest `benchmark-*.json` and `bridge-host-*.json`.
+Logs are in `%LOCALAPPDATA%\Vultra\logs\`.
 
 ## Environment caveats
 

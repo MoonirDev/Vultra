@@ -106,7 +106,7 @@ std::vector<std::filesystem::path> FindReportsByPrefix(const std::filesystem::pa
         const auto left_time = std::filesystem::last_write_time(left, left_error);
         const auto right_time = std::filesystem::last_write_time(right, right_error);
         if (!left_error && !right_error && left_time != right_time) return left_time > right_time;
-        return left.filename() < right.filename();
+        return left.filename() > right.filename();
     });
     return reports;
 }

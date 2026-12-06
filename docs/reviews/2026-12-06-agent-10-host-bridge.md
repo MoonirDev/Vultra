@@ -52,18 +52,38 @@ destination bytes, and never attempts cross-device `OPAQUE_WIN32` imports.
 
 ## Remaining gaps
 
-- Only one direction was rerun by the reviewer with validation; the final
-  archived set is being regenerated from the fixed build and all runs are
-  content-exact with validation enabled.
+- The reviewer reran one direction with validation; the final archived set
+  contains three runs per direction from the fixed build, all content-exact
+  with validation enabled.
 - No runtime content-mismatch/failure injection; exit 3 is code-inspected.
-- Launcher UI was not exercised by the reviewer; the parser and report
-  selection are unit-tested, but the full button path remains manual.
+- Launcher UI was not exercised by the reviewer; report prefix/selection is
+  unit-tested, while the parser and auto-load fallback are code-inspected and
+  manual.
 - Hardware coverage is one machine with three GPUs; 4+ GPUs, discrete
   AMD/Intel, eGPU and hybrid configurations are untested.
 - Validation logs are not archived, so "no VUID errors" is not reproducible
   from the JSON alone.
 
-## Follow-up
+## Follow-up review (T-041)
 
-A focused follow-up review of the M1/M2/M3 fixes is tracked as T-041. This
-record will be updated with its verdict.
+Verdict: **Accept as an experimental host-staged cross-device baseline.** No
+Critical, High or Medium findings remained. The reviewer verified:
+
+- `bridge-host-` report naming, prefix discovery, newest-first selection,
+  unreadable-report fallback and startup loading; the regression test passes.
+- Stale T-037 wording is gone; direct mechanisms point to T-040.
+- All 12 run files exist, match the documented rates, and the median reports
+  are byte-identical to the selected runs.
+- Unsupported reports use `mechanism/pair_kind = none` and
+  `completed_iterations = 0`; duplicate physical devices are rejected by
+  handle/UUID/LUID; the parser requires `tool`/`schema`; the Dashboard action
+  exists; component-median and unit wording are correct.
+- Release build, 20/20 tests, CTest 1/1, and a fresh validation run with no
+  VUID/validation errors.
+
+Remaining Low residuals: the missing-report path could leave a stale card
+(fixed after the follow-up), the review record's parser-test wording was
+broader than the actual test (corrected), equal-mtime ordering used ascending
+filenames (changed to newest-first), and summary ranges were slightly low
+(updated to 2,400-2,720 MiB/s). Runtime failure injection, UI click-path
+testing, archived validation logs and wider hardware coverage remain backlog.

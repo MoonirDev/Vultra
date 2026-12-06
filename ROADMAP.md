@@ -89,8 +89,8 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] Bridge transfer probe reviewed separately: T-036 rejected invalid
   cross-device `OPAQUE_WIN32` usage; T-038 conditionally accepted the corrected
   same-device probe.
-- [x] Host-staged baseline reviewed: conditional experimental acceptance;
-  report-discovery, provenance and documentation fixes applied (T-041).
+- [x] Host-staged baseline accepted as experimental after report-discovery,
+  provenance and documentation fixes (T-041).
 - [ ] Regression suite and extended stability tests.
 - [ ] Installer/portable build.
 - [ ] User documentation and compatibility report.

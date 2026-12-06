@@ -388,7 +388,8 @@ cross-device fallback; this probe measures it rather than claiming a
 peer-to-peer path.
 
 All archived runs are content-exact with validation enabled. They were produced
-by build `2026-12-06T18:35:51Z 67621e5ee8ac`.
+by build `2026-12-06T18:35:51Z 67621e5ee8ac`; later commits only changed
+launcher report discovery and documentation, not the transfer path.
 
 Archived reports:
 

@@ -614,19 +614,24 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
     fs::create_directories(directory, ec);
     CHECK(!ec);
 
-    const auto benchmark = directory / "benchmark-20260101-000000.json";
+    const auto benchmark_old = directory / "benchmark-20260101-000000.json";
+    const auto benchmark_new = directory / "benchmark-20260101-000002.json";
     const auto host_bridge = directory / "bridge-host-20260101-000001.json";
-    CHECK(vultra::platform::WriteTextFile(benchmark, "{}"));
+    CHECK(vultra::platform::WriteTextFile(benchmark_old, "{}"));
+    CHECK(vultra::platform::WriteTextFile(benchmark_new, "{}"));
     CHECK(vultra::platform::WriteTextFile(host_bridge, "{}"));
-    fs::last_write_time(benchmark, fs::file_time_type::clock::now() - std::chrono::hours(1), ec);
+    fs::last_write_time(benchmark_old, fs::file_time_type::clock::now() - std::chrono::hours(2), ec);
+    CHECK(!ec);
+    fs::last_write_time(benchmark_new, fs::file_time_type::clock::now() - std::chrono::hours(1), ec);
     CHECK(!ec);
     fs::last_write_time(host_bridge, fs::file_time_type::clock::now(), ec);
     CHECK(!ec);
 
     const auto benchmark_reports = vultra::paths::FindReportsByPrefix(
         directory, vultra::reports::Prefix(vultra::reports::Kind::Benchmark));
-    CHECK_EQ(benchmark_reports.size(), static_cast<size_t>(1));
-    CHECK_EQ(benchmark_reports[0].filename().string(), std::string("benchmark-20260101-000000.json"));
+    CHECK_EQ(benchmark_reports.size(), static_cast<size_t>(2));
+    CHECK_EQ(benchmark_reports[0].filename().string(), std::string("benchmark-20260101-000002.json"));
+    CHECK_EQ(benchmark_reports[1].filename().string(), std::string("benchmark-20260101-000000.json"));
 
     const auto host_bridge_reports = vultra::paths::FindReportsByPrefix(
         directory, vultra::reports::Prefix(vultra::reports::Kind::HostBridge));
