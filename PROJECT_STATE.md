@@ -111,7 +111,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |
 | Distributed presentation | Distributed render composed and presented through a Win32 Vulkan swapchain on RTX 5060; readback exact; validation-clean; single-GPU fallback validated | `docs/benchmarks/2026-12-06-present-distributed.json`; `--present-distributed` |
-| Continuous presentation loop | 60 paced frames at 30 fps, all readback-validated, 2 explicit recreations; 60 fps 640x360 throughput sample; resize diagnostics and single-GPU fallback validated | `docs/benchmarks/2026-12-06-present-loop*.json`; `--present-loop` |
+| Continuous presentation loop | 60 frames at a 30 fps target (26.9 measured), all readback-validated, 2 explicit recreations; 60 fps 640x360 sample (57.5 fps); resize diagnostics and single-GPU fallback validated | `docs/benchmarks/2026-12-06-present-loop*.json`; `--present-loop` |
 
 ## What exists now
 
