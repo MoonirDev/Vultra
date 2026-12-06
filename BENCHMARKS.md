@@ -685,7 +685,8 @@ creates devices/contexts; it does not render or create a swapchain.
 | OpenGL | context created | 4.6.0 NVIDIA 621.47, renderer `NVIDIA GeForce RTX 5060/PCIe/SSE2`, vendor `NVIDIA Corporation` |
 
 All devices/contexts were released and cleanup was checked. Report:
-`docs/benchmarks/2026-12-06-translation-features.json`.
+`docs/benchmarks/2026-12-06-translation-features.json`, build
+`2026-12-06T22:17:46Z 42d5a88314c9`.
 
 ## Validation-layer smoke run
 

@@ -1,0 +1,43 @@
+{
+  "all_created": true,
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T22:17:46Z 42d5a88314c9)",
+  "cleanup_error": "",
+  "cleanup_ok": true,
+  "d3d11": {
+    "attempted": true,
+    "cleanup_ok": true,
+    "device_created": true,
+    "driver_type_requested": "hardware",
+    "error": "",
+    "feature_level": 45312,
+    "feature_level_name": "11_1",
+    "hresult": 0,
+    "hresult_hex": "0x00000000"
+  },
+  "d3d12": {
+    "attempted": true,
+    "cleanup_ok": true,
+    "device_created": true,
+    "error": "",
+    "hresult": 0,
+    "hresult_hex": "0x00000000",
+    "max_feature_level": 49664,
+    "max_feature_level_name": "12_2"
+  },
+  "error": "",
+  "note": "Opt-in feature-level probe. Deliberately creates a D3D11 device, a D3D12 device and an OpenGL context, reports actual feature levels/version, and releases them. No rendering, swapchain, hooking, injection or game process is involved.",
+  "opengl": {
+    "attempted": true,
+    "cleanup_ok": true,
+    "context_created": true,
+    "error": "",
+    "renderer": "NVIDIA GeForce RTX 5060/PCIe/SSE2",
+    "vendor": "NVIDIA Corporation",
+    "version": "4.6.0 NVIDIA 621.47"
+  },
+  "outcome": "feature-levels-probed",
+  "schema": 1,
+  "success": true,
+  "timestamp": "2026-12-06T22:17:55Z",
+  "tool": "vultra_translation_features"
+}
