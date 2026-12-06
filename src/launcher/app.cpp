@@ -440,6 +440,10 @@ void App::PollClient() {
     vm_.busy = false;
     vm_.busy_label.clear();
     AppendProcessOutput(outcome.process);
+    if (!outcome.process.kill_on_close) {
+        vm_.AddActivity(LocalTimeString() +
+                        "  child was not attached to a kill-on-close job; it may outlive the launcher");
+    }
 
     if (!outcome.json_text) {
         vm_.SetStatus("The benchmark process did not produce a report. " + outcome.json_error, true);
@@ -471,9 +475,16 @@ void App::PollClient() {
             summary.json_path = outcome.json_path.string();
             vm_.last_benchmark = std::move(summary);
             // Never overwrite a live GPU scan with selection state from a
-            // benchmark report. Report GPU entries are a fallback only.
-            if (vm_.gpus.empty() && !vm_.last_benchmark.gpus.empty()) {
+            // benchmark report. Report GPU entries are a fallback only; merge
+            // participation flags into the live cards by index.
+            if (vm_.gpus.empty()) {
                 vm_.gpus = vm_.last_benchmark.gpus;
+            } else {
+                for (auto& gpu : vm_.gpus) {
+                    for (const auto& reported : vm_.last_benchmark.gpus) {
+                        if (gpu.index == reported.index) gpu.participated = reported.participated;
+                    }
+                }
             }
             const auto& loaded = vm_.last_benchmark;
             bool any_failure = false;
@@ -526,10 +537,6 @@ void App::PollClient() {
             vm_.AddActivity(LocalTimeString() + "  report parse error: " + parse_error);
         }
     }
-    if (!outcome.process.kill_on_close) {
-        vm_.AddActivity(LocalTimeString() +
-                        "  child was not attached to a kill-on-close job; it may outlive the launcher");
-    }
     if (outcome.process.exit_code != 0 && outcome.process.exit_code != 3) {
         vm_.AddActivity(LocalTimeString() + "  child exit code " + std::to_string(outcome.process.exit_code));
     }
@@ -570,7 +577,15 @@ void App::LoadLatestReport() {
     }
     summary.json_path = newest.string();
     vm_.last_benchmark = std::move(summary);
-    if (vm_.gpus.empty()) vm_.gpus = vm_.last_benchmark.gpus;
+    if (vm_.gpus.empty()) {
+        vm_.gpus = vm_.last_benchmark.gpus;
+    } else {
+        for (auto& gpu : vm_.gpus) {
+            for (const auto& reported : vm_.last_benchmark.gpus) {
+                if (gpu.index == reported.index) gpu.participated = reported.participated;
+            }
+        }
+    }
     vm_.AddActivity(LocalTimeString() + "  loaded report " + newest.filename().string() +
                     (vm_.last_benchmark.legacy_report ? " (legacy; unverified)" : ""));
 }

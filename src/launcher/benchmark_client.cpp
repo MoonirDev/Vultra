@@ -39,10 +39,13 @@ bool ParseGpuObject(const json::Value& gpu, GpuView* view) {
     if (const auto* v = gpu.Find("memory_bytes")) result.memory_bytes = v->AsUInt64();
     if (const auto* usable = gpu.Find("usable")) {
         result.usable = usable->AsBool();
+        result.usable_known = true;
     } else if (const auto* selected = gpu.Find("selected")) {
-        // Legacy reports only recorded "selected"; it is the closest available
-        // usability signal but is labelled legacy by the report parser.
+        // Legacy reports only recorded "selected"; it is not a usability
+        // signal. Keep the fallback but mark the state unknown so the UI does
+        // not claim a usable GPU is unavailable.
         result.usable = selected->AsBool();
+        result.usable_known = false;
     }
     if (const auto* v = gpu.Find("participated")) result.participated = v->AsBool();
     if (const auto* v = gpu.Find("discrete")) result.discrete = v->AsBool();

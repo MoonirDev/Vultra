@@ -33,10 +33,10 @@ implemented**. No game has been run through Vultra.
 - 14 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers and report shape.
 
-An independent Agent 10 review returned conditional approval for this
-experimental milestone. Its High/Medium findings were fixed; a follow-up
-independent pass is still pending. See
-`docs/reviews/2026-12-06-agent-10-initial-milestone.md`.
+Agent 10 completed three independent review passes. The latest returned
+conditional experimental acceptance with no Critical/High findings; its
+remaining Medium/Low findings are being addressed. The milestone is not claimed
+as fully reviewed. See `docs/reviews/` for the records.
 
 ## Requirements
 

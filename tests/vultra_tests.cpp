@@ -1,5 +1,6 @@
 // Vultra unit tests. A deliberately small custom harness keeps the build
 // dependency-free; failures abort the current case and are reported by name.
+#include "benchmark/common.hpp"
 #include "vultra/benchmark/report.hpp"
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/config.hpp"
@@ -207,6 +208,11 @@ VULTRA_TEST(config_roundtrip) {
     CHECK_EQ(parsed.benchmark.compute_passes, config.benchmark.compute_passes);
     CHECK_EQ(parsed.benchmark.render_passes, config.benchmark.render_passes);
     CHECK_EQ(parsed.benchmark.render_layers, config.benchmark.render_layers);
+
+    vultra::config::AppConfig clamped;
+    CHECK(vultra::config::FromJson(R"({"benchmark":{"width":10000,"height":10000}})", &clamped, &error));
+    CHECK_EQ(clamped.benchmark.width, 8192u);
+    CHECK_EQ(clamped.benchmark.height, 8192u);
     CHECK_EQ(parsed.benchmark.validation, config.benchmark.validation);
 }
 
@@ -276,18 +282,33 @@ VULTRA_TEST(profile_delete_uses_sanitized_filename) {
     CHECK(store.SaveProfile(collision_b, &error));
     CHECK_EQ(count_files(), static_cast<size_t>(3));
 
+    // NTFS is case-insensitive; case-only ids must not share a backing file.
+    vultra::config::GameProfile case_a;
+    case_a.id = "CaseProbe";
+    case_a.name = "Case A";
+    case_a.executable = R"(C:\Games\CaseA\case.exe)";
+    vultra::config::GameProfile case_b;
+    case_b.id = "caseprobe";
+    case_b.name = "Case B";
+    case_b.executable = R"(C:\Games\CaseB\case.exe)";
+    CHECK(store.SaveProfile(case_a, &error));
+    CHECK(store.SaveProfile(case_b, &error));
+    CHECK_EQ(count_files(), static_cast<size_t>(5));
+
     // Windows device names must not be used verbatim as profile filenames.
     vultra::config::GameProfile reserved;
     reserved.id = "CON";
     reserved.name = "Reserved";
     reserved.executable = R"(C:\Games\Reserved\reserved.exe)";
     CHECK(store.SaveProfile(reserved, &error));
-    CHECK_EQ(count_files(), static_cast<size_t>(4));
-    CHECK(std::filesystem::exists(temp_profiles / "_CON.json", ec));
+    CHECK_EQ(count_files(), static_cast<size_t>(6));
+    CHECK(!std::filesystem::exists(temp_profiles / "CON.json", ec));
 
     CHECK(store.DeleteProfile(profile.id, &error));
     CHECK(store.DeleteProfile(collision_a.id, &error));
     CHECK(store.DeleteProfile(collision_b.id, &error));
+    CHECK(store.DeleteProfile(case_a.id, &error));
+    CHECK(store.DeleteProfile(case_b.id, &error));
     CHECK(store.DeleteProfile(reserved.id, &error));
     CHECK_EQ(count_files(), static_cast<size_t>(0));
     std::filesystem::remove_all(temp_profiles, ec);
@@ -300,7 +321,10 @@ VULTRA_TEST(platform_utf8_roundtrip_and_files) {
     CHECK(!wide.empty());
     CHECK_EQ(vultra::platform::Utf8FromWide(wide), original);
 
-    const auto path = std::filesystem::temp_directory_path() / "vultra-test-file.txt";
+    const auto unique = std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("vultra-test-file-" + unique + ".txt");
     const std::string content = "line one\nline two \xE2\x9C\x93\n";
     CHECK(vultra::platform::WriteTextFile(path, content));
     const auto read = vultra::platform::ReadTextFile(path);
@@ -411,6 +435,19 @@ VULTRA_TEST(report_json_shape) {
     single_suite.benchmarks.push_back(single);
     CHECK(single_suite.all_valid());
     CHECK(!single_suite.distributed_validated());
+}
+
+VULTRA_TEST(gpu_sort_prefers_stable_pci_order) {
+    std::vector<vultra::gpu::GpuInfo> gpus(2);
+    gpus[0].index = 0;
+    gpus[0].has_pci_bus_info = true;
+    gpus[0].pci_bus = 5;
+    gpus[1].index = 1;
+    gpus[1].has_pci_bus_info = true;
+    gpus[1].pci_bus = 1;
+    vultra::bench::SortGpusForBenchmark(gpus);
+    CHECK_EQ(gpus[0].index, 1u);
+    CHECK_EQ(gpus[1].index, 0u);
 }
 
 VULTRA_TEST(report_helpers) {

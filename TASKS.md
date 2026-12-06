@@ -5,7 +5,7 @@ Updated: 2026-12-06, after the follow-up review and second fix pass.
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-029 | Third independent review of the follow-up fixes | Agent 10 | T-026, fixes | Verify H-1 and M-1..M-7; no self-approval. Commit remains experimental until this pass. |
+| T-031 | Address third-review residual findings | Agent 1 | T-029 | Participation reporting, list-snapshot exit code, profile case collisions, legacy usability, config limits, docs |
 
 ## Completed
 | ID | Task | Evidence |
@@ -21,6 +21,7 @@ Updated: 2026-12-06, after the follow-up review and second fix pass.
 | T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
 | T-026 | Follow-up independent review of the first fix pass | `docs/reviews/2026-12-06-agent-10-follow-up.md`; one High and seven Medium findings, fixes applied |
+| T-029 | Third independent review | `docs/reviews/2026-12-06-agent-10-third.md`; no Critical/High, one Medium residual, fixes applied |
 | T-021 | Manual launcher verification | Start → GPU scan → quick and full-suite runs → report load → clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |

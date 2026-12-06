@@ -36,7 +36,7 @@ public:
                     const ProgressCallback& progress = {});
 
     // Enumerates GPUs without running a workload (used by --list-gpus and the UI).
-    SuiteResult List(std::string* error);
+    SuiteResult List(std::string* error, bool validation_requested = false);
 
     vk::Loader& loader() { return loader_; }
     vk::Instance& instance() { return instance_; }

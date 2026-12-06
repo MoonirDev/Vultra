@@ -18,13 +18,14 @@ buildable Windows Vulkan runtime and launcher that:
 
 The first milestone in `Goal.md` §26 is therefore functionally met: GPU
 detection, a validated distributed workload, and comparison against single-GPU
-execution all run on real hardware. Agent 10 completed an initial review and a
-follow-up review, both with conditional experimental acceptance. Their findings
-are recorded in `docs/reviews/`; the second fix pass addresses the follow-up's
-High and Medium findings, but a third independent pass is still pending. The
-distributed path is currently **transfer-bound** on this machine because of the
-RTX 3050's observed PCIe link state; measured results are recorded without
-adjustment in `BENCHMARKS.md`.
+execution all run on real hardware. Agent 10 completed three review passes, all
+with conditional experimental acceptance. Their findings are recorded in
+`docs/reviews/`; the latest pass found no Critical/High issues, and its Medium
+participation-reporting defect and Low residuals have been addressed. A fresh
+independent pass over that response is still required before calling the
+milestone fully reviewed. The distributed path is currently **transfer-bound**
+on this machine because of the RTX 3050's observed PCIe link state; measured
+results are recorded without adjustment in `BENCHMARKS.md`.
 
 ## Verified evidence
 
@@ -44,7 +45,7 @@ adjustment in `BENCHMARKS.md`.
 | Legacy report handling | Schema-1 report shown as `unverified`, not green validated | `docs/evidence/launcher-legacy-report-2026-12-06.png` |
 | Benchmark isolation | Child process + JSON, timeout, kill-on-close job | `src/launcher/benchmark_client.*`, `src/core/platform.cpp` |
 | Validation-layer run | Layer enabled, no validation errors, outputs still exact | `docs/benchmarks/2026-12-06-post-review-validation-quick.json` |
-| Independent review | Two conditional reviews; findings and fixes recorded | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`, `docs/reviews/2026-12-06-agent-10-follow-up.md` |
+| Independent review | Three conditional reviews; latest has no Critical/High, residual fixes applied | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`, `docs/reviews/2026-12-06-agent-10-follow-up.md`, `docs/reviews/2026-12-06-agent-10-third.md` |
 | Post-review 4K run | 128 compute / 32 render passes recorded; both exact | `docs/benchmarks/2026-12-06-post-review-4k.json` |
 | Requested-but-skipped distributed run | `distributed-skipped`, exit 3 | `docs/benchmarks/2026-12-06-post-review-one-gpu-skipped.json` |
 | Explicit single-GPU run | `single-gpu-only`, exit 0, not claimed as distributed | `docs/benchmarks/2026-12-06-post-review-single-quick.json` |
@@ -88,12 +89,10 @@ adjustment in `BENCHMARKS.md`.
 - Agent 3 (translation research) completed
   `docs/research/TRANSLATION_INTEGRATION.md` (400 lines, 40 references).
 - Agent 1 implemented the runtime, benchmarks, scheduler, launcher and tests.
-- Agent 10 completed an initial review and a follow-up review, both with
-  conditional experimental acceptance. Findings are summarized in
-  `docs/reviews/2026-12-06-agent-10-initial-milestone.md` and
-  `docs/reviews/2026-12-06-agent-10-follow-up.md`; fixes are tracked in
-  `TASKS.md` and `KNOWN_ISSUES.md`.
-- The second fix pass has not received a fresh independent review (T-029). No
+- Agent 10 completed an initial review, a follow-up review and a third review,
+  all with conditional experimental acceptance. Findings are summarized in
+  `docs/reviews/`; fixes are tracked in `TASKS.md` and `KNOWN_ISSUES.md`.
+- The third-review response has not received a fresh independent review. No
   self-approval is claimed and the milestone is not described as fully reviewed.
 - No subagent result is claimed unless the subagent actually returned it.
 
@@ -111,6 +110,9 @@ adjustment in `BENCHMARKS.md`.
 - No game has been run through Vultra. The launcher adds profiles and launches
   executables unmodified; there is no injection, hooking or translation.
 - Cross-vendor, 3+ GPU, eGPU, hybrid and identical-SLI configurations are untested.
+- Windows GPU enumeration order can change between runs; benchmarks sort selected
+  GPUs by PCI address so the reference and scheduler weights stay stable. The
+  archived reports record the reference GPU by name.
 - The launcher has no automated UI test; verification is manual screenshots and
   log inspection. The Dashboard quick button and the Benchmark-page full-suite
   button were both exercised end-to-end (child started, report reloaded, exact

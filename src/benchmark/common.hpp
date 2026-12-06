@@ -44,6 +44,22 @@ inline bool ReadTimestamps(const vk::Device& device, VkQueryPool pool, Timestamp
     return true;
 }
 
+inline void SortGpusForBenchmark(std::vector<gpu::GpuInfo>& gpus) {
+    // Enumeration order is not stable across driver restarts. PCI address is a
+    // stable identity on this platform, so use it to choose the reference GPU
+    // and to keep scheduler weights reproducible.
+    std::sort(gpus.begin(), gpus.end(), [](const gpu::GpuInfo& a, const gpu::GpuInfo& b) {
+        if (a.has_pci_bus_info != b.has_pci_bus_info) return a.has_pci_bus_info;
+        if (a.has_pci_bus_info) {
+            if (a.pci_domain != b.pci_domain) return a.pci_domain < b.pci_domain;
+            if (a.pci_bus != b.pci_bus) return a.pci_bus < b.pci_bus;
+            if (a.pci_device != b.pci_device) return a.pci_device < b.pci_device;
+            if (a.pci_function != b.pci_function) return a.pci_function < b.pci_function;
+        }
+        return a.index < b.index;
+    });
+}
+
 inline double Median(std::vector<double> values) {
     if (values.empty()) return 0.0;
     std::sort(values.begin(), values.end());

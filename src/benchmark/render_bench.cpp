@@ -480,6 +480,7 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
         result.message = "no usable Vulkan GPU for rendering (graphics+compute queue and timestamps required)";
         return result;
     }
+    SortGpusForBenchmark(selected);
     if (!options.multi_gpu && selected.size() > 1) {
         // An explicit single-GPU run must not create unused logical devices.
         selected.resize(1);
@@ -503,7 +504,6 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
         result.message = "unable to create a graphics device for any GPU";
         return result;
     }
-    for (const auto& entry : workers) result.participating_gpus.push_back(entry.worker->info().index);
     result.reference_gpu = workers.front().worker->info().name;
     result.single.label = "single GPU (" + result.reference_gpu + ")";
 
@@ -559,6 +559,7 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
         return result;
     }
     result.single.executed = true;
+    result.participating_gpus = {workers.front().worker->info().index};
 
     std::vector<uint32_t> reference_pixels(
         static_cast<size_t>(options.width) * static_cast<size_t>(options.height), 0);
@@ -655,6 +656,14 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
     }
 
     result.multi.label = "distributed (" + std::to_string(active.size()) + " GPUs, split-frame row tiles)";
+    result.participating_gpus.clear();
+    for (const auto* worker : active) {
+        const uint32_t index = worker->info().index;
+        if (std::find(result.participating_gpus.begin(), result.participating_gpus.end(), index) ==
+            result.participating_gpus.end()) {
+            result.participating_gpus.push_back(index);
+        }
+    }
 
     std::vector<uint32_t> composed(reference_pixels.size(), 0);
     std::vector<double> compose_times;

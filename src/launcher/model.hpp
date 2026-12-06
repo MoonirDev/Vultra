@@ -19,6 +19,7 @@ struct GpuView {
     std::string uuid;
     uint64_t memory_bytes = 0;
     bool usable = false;
+    bool usable_known = false;
     bool participated = false;
     bool discrete = false;
     std::string queue_summary;

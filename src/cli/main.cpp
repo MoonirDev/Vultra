@@ -61,6 +61,16 @@ std::optional<uint32_t> ParseU32(const std::string& text, uint32_t maximum) {
     }
 }
 
+std::filesystem::path UniqueReportPath(const std::string& prefix) {
+    const auto directory = vultra::paths::BenchmarkDir();
+    const std::string stem = prefix + vultra::paths::TimestampForFilename();
+    std::filesystem::path path = directory / (stem + ".json");
+    for (int suffix = 1; vultra::platform::FileExists(path) && suffix < 1000; ++suffix) {
+        path = directory / (stem + "-" + std::to_string(suffix) + ".json");
+    }
+    return path;
+}
+
 bool ParseGpuList(const std::string& text, std::vector<uint32_t>* result, std::string* error) {
     if (!result) return false;
     result->clear();
@@ -308,13 +318,15 @@ int wmain(int argc, wchar_t** argv) {
 
         // Also emit a JSON snapshot for the launcher/automation.
         std::string list_error;
-        const auto suite = harness.List(&list_error);
+        const auto suite = harness.List(&list_error, validation);
         const auto path = json_path.empty()
-                              ? (vultra::paths::BenchmarkDir() / ("gpus-" + vultra::paths::TimestampForFilename() + ".json"))
+                              ? UniqueReportPath("gpus-")
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
-        if (vultra::platform::WriteTextFile(path, vultra::json::Serialize(suite.ToJson(), true))) {
-            std::cout << "GPU snapshot: " << path.string() << "\n";
+        if (!vultra::platform::WriteTextFile(path, vultra::json::Serialize(suite.ToJson(), true))) {
+            std::cerr << "Failed to write GPU snapshot: " << path.string() << "\n";
+            return 2;
         }
+        std::cout << "GPU snapshot: " << path.string() << "\n";
         return 0;
     }
 
@@ -336,7 +348,7 @@ int wmain(int argc, wchar_t** argv) {
     for (const auto& result : suite.benchmarks) PrintResult(result);
 
     const auto path = json_path.empty()
-                          ? (vultra::paths::BenchmarkDir() / ("benchmark-" + vultra::paths::TimestampForFilename() + ".json"))
+                          ? UniqueReportPath("benchmark-")
                           : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
     const std::string serialized = vultra::json::Serialize(suite.ToJson(), true);
     const bool report_written = vultra::platform::WriteTextFile(path, serialized);

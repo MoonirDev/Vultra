@@ -164,6 +164,9 @@ ProcessResult RunProcess(const std::filesystem::path& application,
             CloseHandle(job);
             job = nullptr;
         }
+    } else {
+        log::Write(log::Level::Warn, "process",
+                   "could not create kill-on-close job: " + FormatWindowsError(GetLastError()));
     }
 
     STARTUPINFOW startup{};

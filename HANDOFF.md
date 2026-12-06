@@ -13,10 +13,11 @@ but it is still an experimental milestone pending a fresh independent review:
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
 6. 14 unit tests passing; child-process benchmark isolation.
-7. Agent 10 completed two review passes. The first gave conditional approval;
-   the follow-up found one High and several Medium issues in the fix pass. Those
-   issues have been addressed, but the response has not been independently
-   approved yet (T-026). Do not describe the milestone as fully reviewed.
+7. Agent 10 completed three review passes. The first gave conditional approval;
+   the follow-up found one High and several Medium issues; the third found no
+   Critical/High issues but a Medium participation-reporting defect and several
+   Low residuals. Those are being addressed (T-031). Do not describe the
+   milestone as fully reviewed or approved.
 
 ## How to resume
 
@@ -68,8 +69,9 @@ launcher auto-loads the newest `benchmark-*.json`. Logs are in
 
 ## Priorities for next session
 
-1. Run the follow-up independent review of the fixes (T-026) and either accept
-   them or record remaining findings before the milestone is called reviewed.
+1. Finish the disposition of the third review's residual findings (T-031), then
+   decide whether another independent pass is required before calling the
+   milestone reviewed.
 2. Implement the Vultra Bridge external-memory transfer probe and benchmark
    (T-010), then compare against the CPU-staged baseline.
 3. Add transfer cost to scheduler weights (T-016) so a slow link receives less

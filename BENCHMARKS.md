@@ -8,8 +8,8 @@ on named hardware. Do not add estimated or invented numbers.
 | Item | Value |
 |---|---|
 | CPU | AMD Ryzen 9 7900X (12C/24T) |
-| GPU 0 | NVIDIA GeForce RTX 5060, 8,278,507,520 B device-local, PCI 0000:01:00.0 |
-| GPU 1 | NVIDIA GeForce RTX 3050, 8,431,599,616 B device-local, PCI 0000:05:00.0 |
+| GPU | NVIDIA GeForce RTX 5060, 8,278,507,520 B device-local, PCI 0000:01:00.0 |
+| GPU | NVIDIA GeForce RTX 3050, 8,431,599,616 B device-local, PCI 0000:05:00.0 |
 | Driver | NVIDIA 621.47.0.0, Vulkan 1.4.357 |
 | OS | Windows 11 Pro 10.0.26300 |
 | Toolchain | MSVC 19.52, CMake/Ninja, Vulkan SDK 1.4.363.0 (shader compilation) |
@@ -31,11 +31,12 @@ including that bottleneck.
 
 - **Compute benchmark:** deterministic 32-bit integer procedural image workload.
   A calibration pass estimates each GPU's throughput; rows are split by measured
-  weight with a minimum tile height. The full image is computed once on the
-  first successfully created selected GPU (GPU 0 on this machine) as the
-  reference and once distributed across both GPUs. Validation requires an equal
-  FNV-1a 64 checksum and an element-by-element 32-bit comparison (byte-exact,
-  no tolerance).
+  weight with a minimum tile height. Selected GPUs are sorted by PCI
+  bus/device/function so enumeration-order changes do not move the reference.
+  The full image is computed once on the first GPU in that order (RTX 5060 at
+  `0000:01:00.0` on this machine) and once distributed across both GPUs.
+  Validation requires an equal FNV-1a 64 checksum and an element-by-element
+  32-bit comparison (byte-exact, no tolerance).
 - **Render benchmark:** deterministic offscreen graphics pipeline (vertex +
   fragment shaders, integer output). Each GPU renders its row tile with the same
   draw stream; tiles are read back and composed on the CPU. Validation compares
@@ -69,9 +70,9 @@ Archived report: `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json`
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU 0 | 3.30 | 1.42 | — | 4.87 | 205.1 fps | 1.00x | checksum `0xcd5e7c0efa291896` |
+| Compute | single GPU (RTX 5060) | 3.30 | 1.42 | — | 4.87 | 205.1 fps | 1.00x | checksum `0xcd5e7c0efa291896` |
 | Compute | 2 GPUs | 2.31 | 12.39 | 3.14 | 20.60 | 48.5 fps | 0.24x | same checksum, 0 mismatched bytes |
-| Render | single GPU 0 | 24.33 | 1.23 | — | 25.91 | 38.6 fps | 1.00x | checksum `0x0828a6346c80eeca` |
+| Render | single GPU (RTX 5060) | 24.33 | 1.23 | — | 25.91 | 38.6 fps | 1.00x | checksum `0x0828a6346c80eeca` |
 | Render | 2 GPUs | 17.36 | 22.10 | 3.11 | 42.72 | 23.4 fps | 0.61x | same checksum, 0 mismatched pixels |
 
 Partition: compute weights 0.686/0.314 → 1476 + 684 rows; render weights
@@ -93,9 +94,9 @@ Archived report: `docs/benchmarks/2026-12-06-rtx5060-rtx3050-1080p.json`
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU 0 | 0.83 | 0.31 | — | 1.27 | 787.8 fps | 1.00x | checksum `0xd8fa6ead4479cde1` |
+| Compute | single GPU (RTX 5060) | 0.83 | 0.31 | — | 1.27 | 787.8 fps | 1.00x | checksum `0xd8fa6ead4479cde1` |
 | Compute | 2 GPUs | 0.60 | 11.61 | 0.60 | 17.32 | 57.7 fps | 0.07x | same checksum, 0 mismatched bytes |
-| Render | single GPU 0 | 5.81 | 0.29 | — | 6.52 | 153.4 fps | 1.00x | checksum `0x26a9e409faf60b5e` |
+| Render | single GPU (RTX 5060) | 5.81 | 0.29 | — | 6.52 | 153.4 fps | 1.00x | checksum `0x26a9e409faf60b5e` |
 | Render | 2 GPUs | 4.19 | 9.15 | 0.61 | 18.32 | 54.6 fps | 0.36x | same checksum, 0 mismatched pixels |
 
 Partition: compute weights 0.684/0.316 → 733 + 347 rows; render weights
@@ -122,9 +123,9 @@ The report records `workload.compute_passes=128`, `workload.render_passes=32`,
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU 0 | 3.30 | 1.38 | — | 4.97 | 201.3 fps | 1.00x | checksum `0xcd5e7c0efa291896` |
+| Compute | single GPU (RTX 5060) | 3.30 | 1.38 | — | 4.97 | 201.3 fps | 1.00x | checksum `0xcd5e7c0efa291896` |
 | Compute | 2 GPUs | 2.31 | 1.60 | 2.84 | 7.46 | 134.0 fps | 0.67x | same checksum, 0 mismatched bytes |
-| Render | single GPU 0 | 23.99 | 1.16 | — | 25.52 | 39.2 fps | 1.00x | checksum `0x0828a6346c80eeca` |
+| Render | single GPU (RTX 5060) | 23.99 | 1.16 | — | 25.52 | 39.2 fps | 1.00x | checksum `0x0828a6346c80eeca` |
 | Render | 2 GPUs | 17.40 | 20.14 | 3.40 | 46.70 | 21.4 fps | 0.55x | same checksum, 0 mismatched pixels |
 
 Partition: compute weights 0.685/0.315 → 1474 + 686 rows; render weights
@@ -133,7 +134,9 @@ Partition: compute weights 0.685/0.315 → 1474 + 686 rows; render weights
 readback was fast (1.60 ms) while the render readback was slow (20.14 ms),
 showing that the link problem can vary by workload and direction within one
 run. Earlier 4K samples recorded 0.24x/0.61x, 0.14x/0.72x and 0.21x/0.73x; this
-run recorded 0.67x/0.55x. All are honest samples, not a performance claim.
+run recorded 0.67x/0.55x. The 0.14/0.72 and 0.21/0.73 reports were overwritten
+during evidence refresh and came from earlier builds; only the final sample is
+archived here. None is a performance claim.
 
 ### Quick suite after review — 1920x1080, 3 iterations
 
@@ -141,9 +144,9 @@ Archived report: `docs/benchmarks/2026-12-06-post-review-quick.json`
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU 0 | 0.22 | 0.31 | — | 0.89 | 1128.0 fps | 1.00x | checksum `0x81c061fa84190959` |
+| Compute | single GPU (RTX 5060) | 0.22 | 0.31 | — | 0.89 | 1128.0 fps | 1.00x | checksum `0x81c061fa84190959` |
 | Compute | 2 GPUs | 0.16 | 0.41 | 0.58 | 8.58 | 116.5 fps | 0.10x | same checksum, 0 mismatched bytes |
-| Render | single GPU 0 | 1.01 | 0.29 | — | 1.43 | 701.4 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
+| Render | single GPU (RTX 5060) | 1.01 | 0.29 | — | 1.43 | 701.4 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
 | Render | 2 GPUs | 0.74 | 0.36 | 0.33 | 1.55 | 643.4 fps | 0.92x | same checksum, 0 mismatched pixels |
 
 The `workload` object confirms 32 compute passes, 16 render passes and 16
@@ -163,9 +166,9 @@ full-suite argument path is covered by the next section.
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---:|---:|---:|---:|---:|---|
-| Compute | single GPU 0 | 0.22 | 0.31 | — | 0.66 | 1519.8 fps | 1.00x | checksum `0x81c061fa84190959` |
+| Compute | single GPU (RTX 5060) | 0.22 | 0.31 | — | 0.66 | 1519.8 fps | 1.00x | checksum `0x81c061fa84190959` |
 | Compute | 2 GPUs | 0.16 | 0.41 | 0.50 | 9.53 | 104.9 fps | 0.07x | same checksum, 0 mismatched bytes |
-| Render | single GPU 0 | 1.01 | 0.29 | — | 1.43 | 699.0 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
+| Render | single GPU (RTX 5060) | 1.01 | 0.29 | — | 1.43 | 699.0 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
 | Render | 2 GPUs | 0.74 | 0.36 | 0.48 | 1.73 | 577.6 fps | 0.83x | same checksum, 0 mismatched pixels |
 
 This run shows that small-workload wall times are noisy: the same quick compute
@@ -240,9 +243,9 @@ process path; it uses the same harness as the CLI runs above.
 
 | Workload | Mode | GPU busy (ms) | Transfer (ms) | CPU compose (ms) | Wall (ms) | Output rate | Speedup | Validation |
 |---|---|---|---|---:|---:|---:|---:|---|
-| Compute | single GPU 0 | 0.22 | 0.31 | — | 0.64 | 1556.4 fps | 1.00x | checksum `0x81c061fa84190959` |
+| Compute | single GPU (RTX 5060) | 0.22 | 0.31 | — | 0.64 | 1556.4 fps | 1.00x | checksum `0x81c061fa84190959` |
 | Compute | 2 GPUs | 0.16 | 11.33 | 0.73 | 17.77 | 56.3 fps | 0.04x | same checksum, 0 mismatched bytes |
-| Render | single GPU 0 | 1.01 | 0.29 | — | 1.48 | 676.1 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
+| Render | single GPU (RTX 5060) | 1.01 | 0.29 | — | 1.48 | 676.1 fps | 1.00x | checksum `0xc0bf72ab99d4366b` |
 | Render | 2 GPUs | 0.77 | 0.37 | 0.54 | 1.85 | 539.8 fps | 0.80x | same checksum, 0 mismatched pixels |
 
 The compute readback samples were 11.49, 0.41 and 11.33 ms; the median reported

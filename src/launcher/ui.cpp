@@ -458,7 +458,7 @@ void Ui::DrawHeader(const ViewModel& vm, float width) {
         Pill(badge, "EXPERIMENTAL", kAmber);
         size_t usable = 0;
         for (const auto& gpu : vm.gpus) {
-            if (gpu.usable) ++usable;
+            if (gpu.usable_known && gpu.usable) ++usable;
         }
         Text(std::to_string(usable) + " usable GPU(s)", D2D1::RectF(badge.left - 150.0f, badge.top,
                                                                    badge.left - 10.0f, badge.bottom),
@@ -513,19 +513,25 @@ void Ui::DrawDashboard(const ViewModel& vm, float x, float y, float width) {
     }
 
     size_t usable = 0;
+    size_t unknown = 0;
     for (const auto& gpu : vm.gpus) {
-        if (gpu.usable) ++usable;
+        if (!gpu.usable_known) ++unknown;
+        else if (gpu.usable) ++usable;
     }
     const bool multi = usable >= 2;
     Panel(D2D1::RectF(x, y, x + width, y + 92.0f), multi);
-    FillRounded(D2D1::RectF(x + 20.0f, y + 24.0f, x + 32.0f, y + 36.0f), 6.0f, multi ? kGreen : kMuted);
-    Text(multi ? "Multi-GPU validation path ready" : "Single-GPU execution",
+    FillRounded(D2D1::RectF(x + 20.0f, y + 24.0f, x + 32.0f, y + 36.0f), 6.0f,
+                multi ? kGreen : (unknown > 0 ? kAmber : kMuted));
+    Text(multi ? "Multi-GPU validation path ready" : (unknown > 0 ? "GPU usability unknown" : "Single-GPU execution"),
          D2D1::RectF(x + 44.0f, y + 16.0f, x + width - 20.0f, y + 40.0f), card_title_format_.Get(), kText);
     Text(multi ? "Weighted row tiles are rendered on independent logical devices, then read back and composed on "
                  "the CPU to validate the combined frame. This is a benchmark/validation path, not the "
                  "production Vultra Bridge."
-               : "Two or more usable Vulkan devices are required to validate distributed execution. The launcher "
-                 "does not fabricate a second device.",
+               : (unknown > 0
+                      ? "The loaded report predates the usability fields. Run Detect again to query the live "
+                        "devices; the launcher will not infer usability from a legacy selection flag."
+                      : "Two or more usable Vulkan devices are required to validate distributed execution. The "
+                        "launcher does not fabricate a second device."),
          D2D1::RectF(x + 44.0f, y + 42.0f, x + width - 20.0f, y + 82.0f), small_format_.Get(), kMuted,
          DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
     y += 108.0f;
@@ -578,8 +584,9 @@ float Ui::DrawGpuCard(const GpuView& gpu, float x, float y, float width, float h
     Panel(rect);
     Text("GPU " + std::to_string(gpu.index) + (gpu.discrete ? "  /  DISCRETE" : "  /  VULKAN"),
          D2D1::RectF(x + 18.0f, y + 14.0f, x + width - 130.0f, y + 32.0f), small_format_.Get(), kDim);
-    Pill(D2D1::RectF(x + width - 112.0f, y + 12.0f, x + width - 18.0f, y + 34.0f), gpu.usable ? "USABLE" : "UNAVAILABLE",
-         gpu.usable ? kGreen : kRed);
+    const char* state = !gpu.usable_known ? "UNKNOWN" : (gpu.usable ? "USABLE" : "UNAVAILABLE");
+    const D2D1_COLOR_F state_color = !gpu.usable_known ? kAmber : (gpu.usable ? kGreen : kRed);
+    Pill(D2D1::RectF(x + width - 112.0f, y + 12.0f, x + width - 18.0f, y + 34.0f), state, state_color);
 
     Text(Elide(gpu.name, 46), D2D1::RectF(x + 18.0f, y + 38.0f, x + width - 18.0f, y + 62.0f),
          card_title_format_.Get(), kText);
@@ -590,11 +597,20 @@ float Ui::DrawGpuCard(const GpuView& gpu, float x, float y, float width, float h
     const std::string short_uuid = gpu.uuid.size() > 8 ? gpu.uuid.substr(0, 8) + "..." : gpu.uuid;
     Text(Elide("UUID " + short_uuid + "   " + gpu.group, 34),
          D2D1::RectF(x + 18.0f, y + 108.0f, x + width - 18.0f, y + 126.0f), small_format_.Get(), kDim);
-    std::string capability = gpu.usable ? "Graphics + compute queues, timestamps available"
-                                        : "Missing graphics/compute queue or timestamp support";
-    if (gpu.usable && gpu.participated) capability += " / participated in last run";
+    std::string capability;
+    D2D1_COLOR_F capability_color = kGreen;
+    if (!gpu.usable_known) {
+        capability = "Usability not recorded in this legacy report";
+        capability_color = kAmber;
+    } else if (gpu.usable) {
+        capability = "Graphics + compute queues, timestamps available";
+        if (gpu.participated) capability += " / participated in last run";
+    } else {
+        capability = "Missing graphics/compute queue or timestamp support";
+        capability_color = kRed;
+    }
     Text(Elide(capability, 60), D2D1::RectF(x + 18.0f, y + 130.0f, x + width - 18.0f, y + 146.0f),
-         small_format_.Get(), gpu.usable ? kGreen : kRed);
+         small_format_.Get(), capability_color);
     return y + height;
 }
 

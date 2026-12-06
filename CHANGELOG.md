@@ -87,6 +87,22 @@
   3-compute/5-render-pass, 2-layer run; the archived report matches the sent
   values and both workloads validated.
 
+### Third review follow-up (same experimental milestone)
+- Participation reporting now reflects actual accepted tiles: the H-1 report
+  no longer claims a GPU participated when it received no tile.
+- `--list-gpus --json` exits 2 on write failure; CLI report filenames avoid
+  same-second collisions.
+- Selected GPUs are sorted by PCI address so enumeration-order changes do not
+  move the single-GPU reference or scheduler weights.
+- Profile filenames avoid NTFS case-only collisions; config dimensions are
+  capped at the same 8192 limit as the CLI.
+- Legacy reports without a `usable` field show UNKNOWN instead of UNAVAILABLE;
+  live GPU scans receive only participation flags from loaded reports.
+- Job-creation failure is logged; the kill-on-close warning is recorded even
+  when no report is produced.
+- Added tests for PCI ordering, case-colliding profiles, config clamping and
+  `--list-gpus --validation` semantics.
+
 ### Measured result (RTX 5060 + RTX 3050, 4K, 5 iterations)
 - Compute and render distributed outputs validate exactly (0 mismatches).
 - Distributed GPU phase is ~1.43x/1.40x faster than single-GPU (2.31 vs 3.30 ms;
@@ -96,8 +112,9 @@
   This is recorded as a hardware/link limitation, not presented as a win.
 - The final schema-2 4K rerun recorded 0.67x/0.55x; the GPU phase remained
   faster (1.43x/1.38x). Earlier post-review samples include 0.14x/0.72x and
-  0.21x/0.73x. All samples are archived; none is extrapolated into a
-  performance claim.
+  0.21x/0.73x; they came from earlier builds and were overwritten during
+  evidence refresh, so only the final sample is archived here. None is
+  extrapolated into a performance claim.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

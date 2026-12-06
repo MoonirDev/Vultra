@@ -7,7 +7,7 @@ namespace vultra::bench {
 
 BenchmarkHarness::BenchmarkHarness(vk::Loader& loader, vk::Instance& instance) : loader_(loader), instance_(instance) {}
 
-SuiteResult BenchmarkHarness::List(std::string* error) {
+SuiteResult BenchmarkHarness::List(std::string* error, bool validation_requested) {
     SuiteResult suite;
     suite.tool_version = std::string(VersionString());
     suite.build = BuildInfoSummary();
@@ -15,7 +15,7 @@ SuiteResult BenchmarkHarness::List(std::string* error) {
     suite.host_name = HostName();
     suite.cpu = HostCpu();
     suite.os = HostOs();
-    suite.validation_requested = false;
+    suite.validation_requested = validation_requested;
     suite.validation_enabled = instance_.validation_enabled();
     suite.validation_note = std::string(instance_.validation_note());
 
