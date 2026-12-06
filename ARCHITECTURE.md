@@ -191,6 +191,15 @@ dedicated/shared memory and software/remote flags. It creates no D3D device,
 swapchain or rendering context. On this machine it reports the two NVIDIA GPUs,
 the AMD integrated GPU and the Microsoft Basic Render Driver.
 
+`vultra_bench --translation-features` is the opt-in feature-level probe. It
+loads System32 `d3d11.dll`, `d3d12.dll` and `opengl32.dll`, deliberately creates
+a D3D11 device (hardware, WARP fallback), a D3D12 device and an OpenGL context,
+and reports the chosen D3D11 feature level, the D3D12 maximum feature level and
+the OpenGL version/renderer/vendor. It releases every device/context and checks
+module/window cleanup. It does not create a swapchain, render a frame, hook or
+touch a game process. On this machine it reports D3D11 11_1, D3D12 12_2 and
+OpenGL 4.6.0 on the RTX 5060.
+
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain
 (`DXGI_FORMAT_B8G8R8A8_UNORM`, discard model), clears the backbuffer to a known

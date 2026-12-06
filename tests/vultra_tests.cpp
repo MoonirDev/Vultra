@@ -13,6 +13,7 @@
 #include "vultra/translate/passthrough.hpp"
 #include "vultra/translate/present_probe.hpp"
 #include "vultra/translate/dxgi_probe.hpp"
+#include "vultra/translate/feature_probe.hpp"
 #include "translate/proxy_staging.hpp"
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/config.hpp"
@@ -1146,6 +1147,54 @@ VULTRA_TEST(dxgi_probe_runs) {
     }
 }
 
+VULTRA_TEST(translation_features_json_shape) {
+    vultra::translate::FeatureProbeResult result;
+    result.success = true;
+    result.all_created = true;
+    result.outcome = "feature-levels-probed";
+    result.cleanup_ok = true;
+    result.d3d11.attempted = true;
+    result.d3d11.device_created = true;
+    result.d3d11.feature_level = 45312;
+    result.d3d11.driver_type_requested = "hardware";
+    result.d3d11.cleanup_ok = true;
+    result.d3d12.attempted = true;
+    result.d3d12.device_created = true;
+    result.d3d12.max_feature_level = 49408;
+    result.d3d12.cleanup_ok = true;
+    result.opengl.attempted = true;
+    result.opengl.context_created = true;
+    result.opengl.version = "4.6.0";
+    result.opengl.renderer = "Test Renderer";
+    result.opengl.vendor = "Test Vendor";
+    result.opengl.cleanup_ok = true;
+
+    const auto report = vultra::translate::FeatureProbeToJson(result, "test build",
+                                                              "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_features");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK(report.Find("success")->AsBool());
+    CHECK(report.Find("all_created")->AsBool());
+    CHECK(report.Find("cleanup_ok")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "feature-levels-probed");
+    const auto* d3d11 = report.Find("d3d11");
+    CHECK(d3d11 && d3d11->IsObject());
+    CHECK(d3d11->Find("device_created")->AsBool());
+    CHECK_EQ(d3d11->Find("feature_level_name")->AsString(), "11_1");
+    CHECK_EQ(d3d11->Find("driver_type_requested")->AsString(), "hardware");
+    CHECK(d3d11->Find("cleanup_ok")->AsBool());
+    const auto* d3d12 = report.Find("d3d12");
+    CHECK(d3d12 && d3d12->IsObject());
+    CHECK(d3d12->Find("device_created")->AsBool());
+    CHECK_EQ(d3d12->Find("max_feature_level_name")->AsString(), "12_1");
+    const auto* opengl = report.Find("opengl");
+    CHECK(opengl && opengl->IsObject());
+    CHECK(opengl->Find("context_created")->AsBool());
+    CHECK_EQ(opengl->Find("version")->AsString(), "4.6.0");
+    CHECK_EQ(opengl->Find("renderer")->AsString(), "Test Renderer");
+    CHECK_EQ(opengl->Find("vendor")->AsString(), "Test Vendor");
+}
+
 VULTRA_TEST(report_selection_ignores_host_bridge) {
     namespace fs = std::filesystem;
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
@@ -1167,6 +1216,8 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("translation-present-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationAdapters)),
              std::string("translation-adapters-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationFeatures)),
+             std::string("translation-features-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::Benchmark),
              std::string("benchmark-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::HostBridge),

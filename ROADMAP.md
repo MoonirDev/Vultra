@@ -41,6 +41,7 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] Pass-through D3D11 proxy skeleton with opt-in activation (T-048).
 - [x] Windowed D3D11 pass-through clear/readback/present probe (T-050).
 - [x] Read-only DXGI adapter enumeration probe (T-051).
+- [x] Opt-in D3D11/D3D12/OpenGL feature-level probe (T-052).
 - [ ] Licensing decision for shipping translation DLLs (ADR required before any binary is added).
 - [ ] Integrate DirectX 11 translation path for non-protected samples.
 - [ ] Per-game runtime activation with rollback.

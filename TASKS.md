@@ -1,9 +1,11 @@
 # Vultra - Task Board
 
-Updated: 2026-12-06, after the pass-through follow-up verification (T-055).
+Updated: 2026-12-06, after the opt-in feature-level probe (T-052).
 
 ## In progress
-No active implementation task. Next candidates: T-052 (opt-in feature-level probe) and T-011 (distributed presentation).
+| ID | Task | Owner | Dependencies | Notes |
+|----|------|-------|--------------|-------|
+| T-056 | Independent review of the feature-level probe | Agent 10 | T-052 | Verify opt-in device/context creation, feature-level/version reporting, cleanup, no rendering/game process, docs and tests |
 
 ## Completed
 | ID | Task | Evidence |
@@ -14,7 +16,7 @@ No active implementation task. Next candidates: T-052 (opt-in feature-level prob
 | T-003 | Deterministic compute benchmark (single/multi) | 4K + 1080p reports; byte-exact validation |
 | T-004 | Distributed render benchmark (SFR tiles) | 4K + 1080p reports; 0 mismatched pixels |
 | T-005 | Launcher MVP (Win32/D2D) | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; child-process benchmark runs from the Dashboard button |
-| T-006 | Unit tests (JSON, scheduler, checksum, config) | 38/38 pass, CTest 1/1 |
+| T-006 | Unit tests (JSON, scheduler, checksum, config) | 39/39 pass, CTest 1/1 |
 | T-007 | Research report: multi-GPU fundamentals | `docs/research/MULTIGPU_RESEARCH.md` |
 | T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
@@ -42,6 +44,7 @@ No active implementation task. Next candidates: T-052 (opt-in feature-level prob
 | T-051 | Read-only DXGI adapter enumeration probe | `--translation-adapters`; enumerates 4 DXGI adapters (RTX 3050, RTX 5060, AMD Radeon integrated, Microsoft Basic Render Driver) with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation; report in `docs/benchmarks/2026-12-06-translation-adapters.json`; review in `docs/reviews/2026-12-06-agent-10-dxgi-adapters.md` |
 | T-053 | Follow-up verification of T-047 fixes | Verified at `e7067c4`/`fcd32f5`; M1/M2/L3-L8 confirmed; two Low notes documented; no Critical/High/Medium findings |
 | T-054 | Independent review of the DXGI adapter probe | `docs/reviews/2026-12-06-agent-10-dxgi-adapters.md`; accepted as read-only; Low LUID/coverage/CLI fixes applied |
+| T-052 | Opt-in D3D11/D3D12/OpenGL feature-level probe | `--translation-features`; D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; all contexts released; report in `docs/benchmarks/2026-12-06-translation-features.json`; review pending T-056 |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
@@ -52,7 +55,6 @@ No active implementation task. Next candidates: T-052 (opt-in feature-level prob
 | ID | Task | Owner | Notes |
 |----|------|-------|-------|
 | T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Same-device probe, host staging, shared host memory, D3D12 cross-adapter probe and CUDA peer-VRAM capability probe implemented; true peer VRAM unavailable on this hardware |
-| T-052 | Opt-in D3D11/D3D12/OpenGL feature-level probe | Agent 3 | Create a device/context deliberately and report feature levels; must be clearly opt-in, not part of the read-only probe |
 | T-011 | Present distributed frames to a Vulkan window | Agent 5 | Compose + swapchain |
 | T-012 | SPIR-V optimization pipeline and pipeline cache | Agent 4 | SPIRV-Tools from SDK |
 | T-013 | VGIR schema + render graph MVP | Agent 5/4 | Conservative dependency tracking |

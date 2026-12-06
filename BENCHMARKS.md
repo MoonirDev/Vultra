@@ -673,6 +673,20 @@ Read-only DXGI enumeration; no D3D device or swapchain is created.
 Report: `docs/benchmarks/2026-12-06-translation-adapters.json`, build
 `2026-12-06T22:14:50Z 580e40c4e966`.
 
+## Opt-in feature-level probe (T-052)
+
+This is a capability check, not a performance benchmark. It deliberately
+creates devices/contexts; it does not render or create a swapchain.
+
+| API | Result | Detail |
+|---|---|---|
+| D3D11 | hardware device created | feature level 11_1, HRESULT `0x00000000` |
+| D3D12 | device created | maximum feature level 12_2, HRESULT `0x00000000` |
+| OpenGL | context created | 4.6.0 NVIDIA 621.47, renderer `NVIDIA GeForce RTX 5060/PCIe/SSE2`, vendor `NVIDIA Corporation` |
+
+All devices/contexts were released and cleanup was checked. Report:
+`docs/benchmarks/2026-12-06-translation-features.json`.
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`

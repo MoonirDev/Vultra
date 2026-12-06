@@ -121,6 +121,7 @@ set(VULTRA_CORE_SOURCES
   src/translate/present_probe.cpp
   src/translate/dxgi_probe.cpp
   src/translate/proxy_staging.cpp
+  src/translate/feature_probe.cpp
 )
 
 find_package(Git QUIET)

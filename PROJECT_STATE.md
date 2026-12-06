@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-06, after the pass-through follow-up verification (T-055).
+Last updated: 2026-12-06, after the opt-in feature-level probe (T-052).
 
 ## Summary
 
@@ -48,7 +48,10 @@ backbuffer, reads it back and presents once through both direct and proxied
 paths; the readback checksums match. T-051 adds a read-only DXGI adapter probe:
 it enumerates four adapters (three hardware GPUs plus the Microsoft Basic
 Render Driver) with vendor/device IDs, LUIDs, VRAM and software/remote flags,
-without creating a D3D device. The distributed path is currently **transfer-bound** on this machine
+without creating a D3D device. T-052 adds an opt-in feature-level probe:
+it deliberately creates a D3D11 device, a D3D12 device and an OpenGL context,
+reports 11_1 hardware, D3D12 feature level 12_2 and OpenGL 4.6.0 on the RTX
+5060, then releases everything. It does not render or touch a game. The distributed path is currently **transfer-bound** on this machine
 because of the RTX 3050's observed PCIe link state; measured results are
 recorded without adjustment in `BENCHMARKS.md`.
 
@@ -57,7 +60,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 38/38 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 39/39 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -92,10 +95,12 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Translation probe review | Fixes verified after T-047/T-053; two Low notes documented; no Critical/High/Medium findings | `docs/reviews/2026-12-06-agent-10-translation-probe.md` |
 | DXGI adapter probe review | Accepted as read-only; Low LUID/coverage/CLI fixes applied | `docs/reviews/2026-12-06-agent-10-dxgi-adapters.md` |
 | Pass-through probe review | Accepted as experimental after T-049/T-055; no Critical/High/Medium findings; Low residuals documented | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
+| Feature-level probe review | Pending independent review (T-056) | Review record to be added |
 | D3D11 pass-through proxy | Direct and proxied device creation both succeed at feature level 11_1; export addresses differ; proxy reports System32 path; temporary copy removed | `docs/benchmarks/2026-12-06-translation-passthrough.json`; `--translation-passthrough` |
 | Windowed D3D11 pass-through | 256x256 swapchain created, cleared, read back and presented through direct and proxy paths; identical checksum; present succeeds | `docs/benchmarks/2026-12-06-translation-present.json`; `--translation-present` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
+| Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |
 
 ## What exists now
 
@@ -113,8 +118,8 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 38 cases; CTest integration; still thin around CLI/launcher parsing |
-| Translation layers | Research + read-only probes + hardened pass-through skeleton | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path. The proxy uses `InitOnce` init, exclusive staging and static CRT. No shader translation, command interception, DLL installation or game tested |
+| Unit tests | Working | 39 cases; CTest integration; still thin around CLI/launcher parsing |
+| Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path. The proxy uses `InitOnce` init, exclusive staging and static CRT. No shader translation, command interception, DLL installation or game tested |
 | Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host staging; `--bridge-host-memory` measures shared host memory; `--bridge-peer-d3d12` measures D3D12 cross-adapter sharing; `--bridge-peer-vram` reports CUDA peer access. No true peer-VRAM path or production Bridge. |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
 
@@ -183,6 +188,10 @@ recorded without adjustment in `BENCHMARKS.md`.
   shader translation or command interception is involved. The proxy is not a
   drop-in `d3d11.dll`; `D3D11CreateDeviceForD3D12` is not exported and
   `D3D11On12CreateDevice` is untested.
+- The opt-in feature probe deliberately creates a D3D11 device, a D3D12 device
+  and an OpenGL context. It reports the default adapter's feature levels and
+  OpenGL strings, not per-GPU levels, and it does not render. It must not be
+  run against a game process.
 - Cross-vendor is validated only in the quick 3-GPU run; discrete AMD/Intel,
   4K cross-vendor, eGPU, hybrid and identical-SLI configurations are untested.
 - Windows GPU enumeration order can change between runs; benchmarks sort selected

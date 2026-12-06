@@ -189,6 +189,14 @@
   T-047 report is pinned to build `e7067c440f01`; later commits do not change
   the probe.
 
+- **K-035** The feature-level probe is opt-in and deliberately creates a D3D11
+  device, a D3D12 device and an OpenGL context. It reports the default adapter's
+  feature levels and OpenGL strings, not per-GPU levels, and it does not render,
+  create a swapchain or measure performance. The OpenGL context uses a hidden
+  window and the default pixel format; it is not a rendering context test. It
+  must not be run against a game process. Device creation can fail on headless
+  or driver-less systems; the report records per-API HRESULTs/errors.
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

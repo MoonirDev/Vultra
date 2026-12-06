@@ -1,0 +1,368 @@
+#include "vultra/translate/feature_probe.hpp"
+
+#include "d3d_common.hpp"
+
+#include <windows.h>
+
+#include <d3d11.h>
+#include <d3d12.h>
+
+#include <iterator>
+#include <string>
+
+namespace vultra::translate {
+namespace {
+
+using detail::HexHResult;
+using detail::Narrow;
+using detail::SystemDirectory;
+
+constexpr unsigned kGlVendor = 0x1F00;
+constexpr unsigned kGlRenderer = 0x1F01;
+constexpr unsigned kGlVersion = 0x1F02;
+
+const char* FeatureLevelName(int32_t level) {
+    switch (level) {
+    case static_cast<int32_t>(D3D_FEATURE_LEVEL_12_2):
+        return "12_2";
+    case static_cast<int32_t>(D3D_FEATURE_LEVEL_12_1):
+        return "12_1";
+    case static_cast<int32_t>(D3D_FEATURE_LEVEL_12_0):
+        return "12_0";
+    case static_cast<int32_t>(D3D_FEATURE_LEVEL_11_1):
+        return "11_1";
+    case static_cast<int32_t>(D3D_FEATURE_LEVEL_11_0):
+        return "11_0";
+    case static_cast<int32_t>(D3D_FEATURE_LEVEL_10_1):
+        return "10_1";
+    case static_cast<int32_t>(D3D_FEATURE_LEVEL_10_0):
+        return "10_0";
+    case static_cast<int32_t>(D3D_FEATURE_LEVEL_9_3):
+        return "9_3";
+    case static_cast<int32_t>(D3D_FEATURE_LEVEL_9_2):
+        return "9_2";
+    case static_cast<int32_t>(D3D_FEATURE_LEVEL_9_1):
+        return "9_1";
+    default:
+        return "unknown";
+    }
+}
+
+HMODULE LoadSystemDll(const wchar_t* name, std::string* error) {
+    const std::wstring directory = SystemDirectory();
+    if (directory.empty()) {
+        if (error != nullptr) *error = "GetSystemDirectoryW failed";
+        return nullptr;
+    }
+    const std::wstring path = directory + L"\\" + name;
+    HMODULE module = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (module == nullptr && error != nullptr) {
+        *error = "failed to load System32\\" + Narrow(name);
+    }
+    return module;
+}
+
+using CreateD3d11Fn = HRESULT(WINAPI*)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT,
+                                       const D3D_FEATURE_LEVEL*, UINT, UINT, ID3D11Device**,
+                                       D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
+
+void ProbeD3d11(D3d11FeatureInfo* result) {
+    result->attempted = true;
+    std::string load_error;
+    HMODULE module = LoadSystemDll(L"d3d11.dll", &load_error);
+    if (module == nullptr) {
+        result->error = load_error;
+        return;
+    }
+    const auto create = reinterpret_cast<CreateD3d11Fn>(GetProcAddress(module, "D3D11CreateDevice"));
+    if (create == nullptr) {
+        result->error = "D3D11CreateDevice not found";
+        FreeLibrary(module);
+        return;
+    }
+
+    const D3D_FEATURE_LEVEL levels[] = {
+        D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1,
+        D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_9_3,  D3D_FEATURE_LEVEL_9_2,
+        D3D_FEATURE_LEVEL_9_1,
+    };
+    ID3D11Device* device = nullptr;
+    ID3D11DeviceContext* context = nullptr;
+    D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_9_1;
+    HRESULT hr = create(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, levels,
+                        static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &device, &level,
+                        &context);
+    result->driver_type_requested = "hardware";
+    if (FAILED(hr)) {
+        if (context != nullptr) {
+            context->Release();
+            context = nullptr;
+        }
+        if (device != nullptr) {
+            device->Release();
+            device = nullptr;
+        }
+        hr = create(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, levels,
+                    static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &device, &level,
+                    &context);
+        result->driver_type_requested = "warp";
+    }
+    result->hresult = static_cast<int32_t>(hr);
+    result->device_created = SUCCEEDED(hr) && device != nullptr && context != nullptr;
+    result->feature_level = static_cast<int32_t>(level);
+    if (!result->device_created) {
+        result->error = "D3D11 device creation failed (" + HexHResult(result->hresult) + ")";
+    }
+    if (context != nullptr) context->Release();
+    if (device != nullptr) device->Release();
+    result->cleanup_ok = FreeLibrary(module) != FALSE;
+}
+
+using CreateD3d12Fn = HRESULT(WINAPI*)(IUnknown*, D3D_FEATURE_LEVEL, REFIID, void**);
+
+void ProbeD3d12(D3d12FeatureInfo* result) {
+    result->attempted = true;
+    std::string load_error;
+    HMODULE module = LoadSystemDll(L"d3d12.dll", &load_error);
+    if (module == nullptr) {
+        result->error = load_error;
+        return;
+    }
+    const auto create = reinterpret_cast<CreateD3d12Fn>(GetProcAddress(module, "D3D12CreateDevice"));
+    if (create == nullptr) {
+        result->error = "D3D12CreateDevice not found";
+        FreeLibrary(module);
+        return;
+    }
+
+    ID3D12Device* device = nullptr;
+    HRESULT hr = create(nullptr, D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device),
+                        reinterpret_cast<void**>(&device));
+    result->hresult = static_cast<int32_t>(hr);
+    result->device_created = SUCCEEDED(hr) && device != nullptr;
+    if (!result->device_created) {
+        result->error = "D3D12 device creation failed (" + HexHResult(result->hresult) + ")";
+        if (device != nullptr) device->Release();
+        FreeLibrary(module);
+        return;
+    }
+
+    const D3D_FEATURE_LEVEL levels[] = {
+        D3D_FEATURE_LEVEL_12_2, D3D_FEATURE_LEVEL_12_1, D3D_FEATURE_LEVEL_12_0,
+        D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0,
+    };
+    D3D12_FEATURE_DATA_FEATURE_LEVELS data{};
+    data.NumFeatureLevels = static_cast<UINT>(std::size(levels));
+    data.pFeatureLevelsRequested = levels;
+    const HRESULT support =
+        device->CheckFeatureSupport(D3D12_FEATURE_FEATURE_LEVELS, &data, sizeof(data));
+    if (SUCCEEDED(support)) {
+        result->max_feature_level = static_cast<int32_t>(data.MaxSupportedFeatureLevel);
+    } else {
+        result->error = "CheckFeatureSupport failed (" + HexHResult(static_cast<int32_t>(support)) +
+                        ")";
+    }
+    device->Release();
+    result->cleanup_ok = FreeLibrary(module) != FALSE;
+}
+
+const std::wstring& WindowClass() {
+    static const std::wstring name = L"VultraFeatureProbe-" +
+                                     std::to_wstring(GetCurrentProcessId()) + L"-" +
+                                     std::to_wstring(GetTickCount64());
+    return name;
+}
+
+void ProbeOpenGl(OpenGlFeatureInfo* result) {
+    result->attempted = true;
+    std::string load_error;
+    HMODULE module = LoadSystemDll(L"opengl32.dll", &load_error);
+    if (module == nullptr) {
+        result->error = load_error;
+        return;
+    }
+
+    using WglCreateContextFn = HGLRC(WINAPI*)(HDC);
+    using WglMakeCurrentFn = BOOL(WINAPI*)(HDC, HGLRC);
+    using WglDeleteContextFn = BOOL(WINAPI*)(HGLRC);
+    using GlGetStringFn = const unsigned char*(WINAPI*)(unsigned int);
+    const auto wgl_create =
+        reinterpret_cast<WglCreateContextFn>(GetProcAddress(module, "wglCreateContext"));
+    const auto wgl_make_current =
+        reinterpret_cast<WglMakeCurrentFn>(GetProcAddress(module, "wglMakeCurrent"));
+    const auto wgl_delete =
+        reinterpret_cast<WglDeleteContextFn>(GetProcAddress(module, "wglDeleteContext"));
+    const auto gl_get_string =
+        reinterpret_cast<GlGetStringFn>(GetProcAddress(module, "glGetString"));
+    if (wgl_create == nullptr || wgl_make_current == nullptr || wgl_delete == nullptr ||
+        gl_get_string == nullptr) {
+        result->error = "required OpenGL entry points were not found";
+        FreeLibrary(module);
+        return;
+    }
+
+    WNDCLASSW window_class{};
+    window_class.lpfnWndProc = DefWindowProcW;
+    window_class.hInstance = GetModuleHandleW(nullptr);
+    window_class.lpszClassName = WindowClass().c_str();
+    if (RegisterClassW(&window_class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+        result->error = "RegisterClassW failed";
+        FreeLibrary(module);
+        return;
+    }
+
+    HWND window = CreateWindowExW(0, WindowClass().c_str(), L"Vultra feature probe",
+                                  WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 64, 64,
+                                  nullptr, nullptr, window_class.hInstance, nullptr);
+    if (window == nullptr) {
+        result->error = "CreateWindowExW failed";
+        FreeLibrary(module);
+        return;
+    }
+
+    HDC dc = GetDC(window);
+    if (dc == nullptr) {
+        result->error = "GetDC failed";
+        DestroyWindow(window);
+        FreeLibrary(module);
+        return;
+    }
+    PIXELFORMATDESCRIPTOR pfd{};
+    pfd.nSize = sizeof(pfd);
+    pfd.nVersion = 1;
+    pfd.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+    pfd.iPixelType = PFD_TYPE_RGBA;
+    pfd.cColorBits = 32;
+    pfd.cDepthBits = 24;
+    pfd.iLayerType = PFD_MAIN_PLANE;
+    const int format = ChoosePixelFormat(dc, &pfd);
+    HGLRC context = nullptr;
+    if (format == 0 || !SetPixelFormat(dc, format, &pfd)) {
+        result->error = "pixel format selection failed";
+    } else {
+        context = wgl_create(dc);
+        if (context == nullptr) {
+            result->error = "wglCreateContext failed";
+        } else if (!wgl_make_current(dc, context)) {
+            result->error = "wglMakeCurrent failed";
+        } else {
+            const auto* version = gl_get_string(kGlVersion);
+            const auto* renderer = gl_get_string(kGlRenderer);
+            const auto* vendor = gl_get_string(kGlVendor);
+            if (version != nullptr) result->version = reinterpret_cast<const char*>(version);
+            if (renderer != nullptr) result->renderer = reinterpret_cast<const char*>(renderer);
+            if (vendor != nullptr) result->vendor = reinterpret_cast<const char*>(vendor);
+            result->context_created = !result->version.empty();
+            if (!result->context_created) result->error = "glGetString(GL_VERSION) returned null";
+            wgl_make_current(nullptr, nullptr);
+        }
+        if (context != nullptr && !wgl_delete(context)) {
+            if (!result->error.empty()) result->error += "; ";
+            result->error += "wglDeleteContext failed";
+        }
+    }
+    const bool dc_released = dc == nullptr || ReleaseDC(window, dc) != 0;
+    const bool window_destroyed = DestroyWindow(window) != FALSE;
+    const bool module_freed = FreeLibrary(module) != FALSE;
+    result->cleanup_ok = dc_released && window_destroyed && module_freed;
+    if (!result->cleanup_ok) {
+        if (!result->error.empty()) result->error += "; ";
+        result->error += "OpenGL cleanup failed";
+    }
+}
+
+json::Value D3d11ToJson(const D3d11FeatureInfo& info) {
+    json::Value value = json::Value::Object{};
+    value.Set("attempted", info.attempted);
+    value.Set("device_created", info.device_created);
+    value.Set("hresult", info.hresult);
+    value.Set("hresult_hex", HexHResult(info.hresult));
+    value.Set("feature_level", info.feature_level);
+    value.Set("feature_level_name", FeatureLevelName(info.feature_level));
+    value.Set("driver_type_requested", info.driver_type_requested);
+    value.Set("cleanup_ok", info.cleanup_ok);
+    value.Set("error", info.error);
+    return value;
+}
+
+json::Value D3d12ToJson(const D3d12FeatureInfo& info) {
+    json::Value value = json::Value::Object{};
+    value.Set("attempted", info.attempted);
+    value.Set("device_created", info.device_created);
+    value.Set("hresult", info.hresult);
+    value.Set("hresult_hex", HexHResult(info.hresult));
+    value.Set("max_feature_level", info.max_feature_level);
+    value.Set("max_feature_level_name", FeatureLevelName(info.max_feature_level));
+    value.Set("cleanup_ok", info.cleanup_ok);
+    value.Set("error", info.error);
+    return value;
+}
+
+json::Value OpenGlToJson(const OpenGlFeatureInfo& info) {
+    json::Value value = json::Value::Object{};
+    value.Set("attempted", info.attempted);
+    value.Set("context_created", info.context_created);
+    value.Set("version", info.version);
+    value.Set("renderer", info.renderer);
+    value.Set("vendor", info.vendor);
+    value.Set("cleanup_ok", info.cleanup_ok);
+    value.Set("error", info.error);
+    return value;
+}
+
+} // namespace
+
+FeatureProbeResult RunFeatureProbe() {
+    FeatureProbeResult result;
+    result.outcome = "feature-levels-probe";
+
+    ProbeD3d11(&result.d3d11);
+    ProbeD3d12(&result.d3d12);
+    ProbeOpenGl(&result.opengl);
+
+    result.all_created = result.d3d11.device_created && result.d3d12.device_created &&
+                         result.opengl.context_created;
+    result.cleanup_ok = result.d3d11.cleanup_ok && result.d3d12.cleanup_ok &&
+                        result.opengl.cleanup_ok;
+    result.success = result.all_created && result.cleanup_ok;
+    result.outcome = result.success ? "feature-levels-probed" : "failed";
+    if (!result.success) {
+        if (!result.d3d11.device_created) {
+            result.error = "D3D11: " + result.d3d11.error;
+        }
+        if (!result.d3d12.device_created) {
+            if (!result.error.empty()) result.error += "; ";
+            result.error += "D3D12: " + result.d3d12.error;
+        }
+        if (!result.opengl.context_created) {
+            if (!result.error.empty()) result.error += "; ";
+            result.error += "OpenGL: " + result.opengl.error;
+        }
+    }
+    return result;
+}
+
+json::Value FeatureProbeToJson(const FeatureProbeResult& result, const std::string& build,
+                               const std::string& timestamp) {
+    json::Value root = json::Value::Object{};
+    root.Set("tool", "vultra_translation_features");
+    root.Set("schema", 1);
+    root.Set("build", build);
+    root.Set("timestamp", timestamp);
+    root.Set("success", result.success);
+    root.Set("all_created", result.all_created);
+    root.Set("outcome", result.outcome);
+    root.Set("error", result.error);
+    root.Set("note",
+             "Opt-in feature-level probe. Deliberately creates a D3D11 device, a D3D12 device "
+             "and an OpenGL context, reports actual feature levels/version, and releases them. "
+             "No rendering, swapchain, hooking, injection or game process is involved.");
+    root.Set("d3d11", D3d11ToJson(result.d3d11));
+    root.Set("d3d12", D3d12ToJson(result.d3d12));
+    root.Set("opengl", OpenGlToJson(result.opengl));
+    root.Set("cleanup_ok", result.cleanup_ok);
+    root.Set("cleanup_error", result.cleanup_error);
+    return root;
+}
+
+} // namespace vultra::translate

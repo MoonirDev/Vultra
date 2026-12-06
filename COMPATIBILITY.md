@@ -33,6 +33,7 @@
 | D3D11 pass-through proxy | Validated in a probe process | Statically linked temporary `d3d11.dll` proxy forwards device/swapchain creation to System32; direct/proxy both 11_1 hardware; three creation exports, not a drop-in DLL; no game integration |
 | Windowed D3D11 pass-through | Validated in a probe process | 256x256 swapchain clear/readback/present through direct and proxied paths; identical checksum; no shader, scene or game integration |
 | DXGI adapter enumeration | Validated read-only | Four adapters (3 hardware + Basic Render Driver) with vendor/device IDs, LUIDs and VRAM; no D3D device or swapchain |
+| D3D11/D3D12/OpenGL feature levels | Validated opt-in | D3D11 hardware 11_1; D3D12 max 12_2; OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; devices/context released; no rendering |
 
 The 2-GPU 4K/full-suite and 3-GPU quick configurations validate correctness but
 are **not performance endorsements**: the RTX 3050's current PCIe link and the

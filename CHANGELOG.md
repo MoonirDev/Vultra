@@ -34,7 +34,7 @@
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
-  JSON, DXGI adapter JSON and staging JSON (38 cases).
+  JSON, DXGI adapter JSON, feature-level JSON and staging JSON (39 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -326,6 +326,18 @@
 - LUIDs use the project-wide 16-hex format; failure-shape and full-field tests
   were added; the live enumeration test no longer requires a non-empty adapter
   list; help text and HRESULT detail were corrected.
+
+### Opt-in feature-level probe (T-052)
+- Added `vultra_bench --translation-features`: deliberately creates a D3D11
+  device (hardware, WARP fallback), a D3D12 device and an OpenGL context, then
+  reports the chosen D3D11 feature level, the D3D12 maximum feature level and
+  the OpenGL version/renderer/vendor. Devices/contexts are released and module
+  cleanup is checked.
+- On this machine: D3D11 hardware 11_1; D3D12 maximum 12_2; OpenGL 4.6.0
+  NVIDIA 621.47 on the RTX 5060.
+- This is an opt-in capability probe, not rendering or translation. It does not
+  create a swapchain, render a frame or touch a game process.
+- Report: `docs/benchmarks/2026-12-06-translation-features.json`.
 
 ### Test hardening
 - Added a unit test that loads `vultra_d3d11_proxy.dll` and checks all four

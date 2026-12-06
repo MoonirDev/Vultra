@@ -35,9 +35,10 @@ non-protected applications to Vulkan and feed Vultra's multi-GPU runtime.
 
 Progress: the read-only probe is implemented (T-047), and DXGI adapter
 enumeration is now a separate read-only mode (T-051). It reports four adapters
-on this machine, including the Microsoft Basic Render Driver. Feature levels
-remain deferred to T-052 because they require deliberate device/context
-creation.
+on this machine, including the Microsoft Basic Render Driver. Feature levels are
+implemented as the separate opt-in `--translation-features` mode (T-052):
+D3D11 11_1, D3D12 12_2 and OpenGL 4.6.0 on the RTX 5060. It creates
+devices/contexts deliberately, reports per-API results, and does not render.
 
 Acceptance: report generated on this machine, no hooking, tests for JSON shape
 and failure shape, and explicit deferral of adapter/feature-level queries.
