@@ -3,9 +3,7 @@
 Updated: 2026-12-06, after the opt-in feature-level probe (T-052).
 
 ## In progress
-| ID | Task | Owner | Dependencies | Notes |
-|----|------|-------|--------------|-------|
-| T-057 | Follow-up verification of T-056 fixes | Agent 10 | T-056 | Verify feature-level success gating, OpenGL cleanup, failure fields, docs and regenerated report |
+No active implementation task. Next candidates: T-011 (distributed presentation) and a shader-driven D3D11 pass-through sample.
 
 ## Completed
 | ID | Task | Evidence |
@@ -46,6 +44,7 @@ Updated: 2026-12-06, after the opt-in feature-level probe (T-052).
 | T-054 | Independent review of the DXGI adapter probe | `docs/reviews/2026-12-06-agent-10-dxgi-adapters.md`; accepted as read-only; Low LUID/coverage/CLI fixes applied |
 | T-052 | Opt-in D3D11/D3D12/OpenGL feature-level probe | `--translation-features`; D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; all contexts released; report in `docs/benchmarks/2026-12-06-translation-features.json`; review in `docs/reviews/2026-12-06-agent-10-feature-probe.md` |
 | T-056 | Independent review of the feature-level probe | `docs/reviews/2026-12-06-agent-10-feature-probe.md`; conditional acceptance; M1/M2 and Low fixes applied |
+| T-057 | Follow-up verification of T-056 fixes | `docs/reviews/2026-12-06-agent-10-feature-probe.md`; verified success gating, OpenGL cleanup, failure fields and docs; two Low residuals fixed |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |

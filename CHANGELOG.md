@@ -351,6 +351,9 @@
   unregistered.
 - Added a failure/cleanup/unknown serialization test and a 12_2 mapping check
   (40 tests).
+- T-057 verified the fixes. Early OpenGL window/DC failure paths now unregister
+  the class and include it in `cleanup_ok`; K-035 now states that D3D12 has no
+  WARP fallback. Accepted as an opt-in capability probe.
 
 ### Test hardening
 - Added a unit test that loads `vultra_d3d11_proxy.dll` and checks all four

@@ -1183,6 +1183,8 @@ VULTRA_TEST(translation_features_json_shape) {
     CHECK(d3d11->Find("device_created")->AsBool());
     CHECK_EQ(d3d11->Find("feature_level_name")->AsString(), "11_1");
     CHECK_EQ(d3d11->Find("driver_type_requested")->AsString(), "hardware");
+    CHECK_EQ(d3d11->Find("hardware_hresult_hex")->AsString(), "0x00000000");
+    CHECK(!d3d11->Find("warp_fallback")->AsBool());
     CHECK(d3d11->Find("cleanup_ok")->AsBool());
     const auto* d3d12 = report.Find("d3d12");
     CHECK(d3d12 && d3d12->IsObject());
@@ -1203,6 +1205,8 @@ VULTRA_TEST(translation_features_failure_json) {
     result.error = "D3D11: device creation failed; OpenGL: context creation failed; cleanup: OpenGL cleanup failed";
     result.d3d11.attempted = true;
     result.d3d11.hresult = static_cast<int32_t>(0x80004005);
+    result.d3d11.hardware_hresult = static_cast<int32_t>(0x887A0004);
+    result.d3d11.warp_fallback = true;
     result.d3d11.feature_level = 0;
     result.d3d11.cleanup_ok = true;
     result.d3d12.attempted = true;
@@ -1226,6 +1230,8 @@ VULTRA_TEST(translation_features_failure_json) {
     CHECK(!d3d11->Find("device_created")->AsBool());
     CHECK_EQ(d3d11->Find("feature_level_name")->AsString(), "unknown");
     CHECK_EQ(d3d11->Find("hresult_hex")->AsString(), "0x80004005");
+    CHECK_EQ(d3d11->Find("hardware_hresult_hex")->AsString(), "0x887A0004");
+    CHECK(d3d11->Find("warp_fallback")->AsBool());
     const auto* d3d12 = report.Find("d3d12");
     CHECK(!d3d12->Find("device_created")->AsBool());
     CHECK(!d3d12->Find("feature_levels_reported")->AsBool());

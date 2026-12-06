@@ -197,7 +197,10 @@ void ProbeOpenGl(OpenGlFeatureInfo* result) {
                                   nullptr, nullptr, window_class.hInstance, nullptr);
     if (window == nullptr) {
         result->error = "CreateWindowExW failed";
-        result->cleanup_ok = FreeLibrary(module) != FALSE;
+        const bool class_unregistered =
+            UnregisterClassW(WindowClass().c_str(), GetModuleHandleW(nullptr)) != 0;
+        const bool module_freed = FreeLibrary(module) != FALSE;
+        result->cleanup_ok = class_unregistered && module_freed;
         return;
     }
 
@@ -205,8 +208,10 @@ void ProbeOpenGl(OpenGlFeatureInfo* result) {
     if (dc == nullptr) {
         result->error = "GetDC failed";
         const bool window_destroyed = DestroyWindow(window) != FALSE;
+        const bool class_unregistered =
+            UnregisterClassW(WindowClass().c_str(), GetModuleHandleW(nullptr)) != 0;
         const bool module_freed = FreeLibrary(module) != FALSE;
-        result->cleanup_ok = window_destroyed && module_freed;
+        result->cleanup_ok = window_destroyed && class_unregistered && module_freed;
         return;
     }
     PIXELFORMATDESCRIPTOR pfd{};

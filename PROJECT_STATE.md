@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-06, after the opt-in feature-level probe (T-052).
+Last updated: 2026-12-06, after the feature-level probe verification (T-057).
 
 ## Summary
 
@@ -95,7 +95,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Translation probe review | Fixes verified after T-047/T-053; two Low notes documented; no Critical/High/Medium findings | `docs/reviews/2026-12-06-agent-10-translation-probe.md` |
 | DXGI adapter probe review | Accepted as read-only; Low LUID/coverage/CLI fixes applied | `docs/reviews/2026-12-06-agent-10-dxgi-adapters.md` |
 | Pass-through probe review | Accepted as experimental after T-049/T-055; no Critical/High/Medium findings; Low residuals documented | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
-| Feature-level probe review | Conditional acceptance after T-056; M1/M2 and Low fixes applied; T-057 follow-up pending | `docs/reviews/2026-12-06-agent-10-feature-probe.md` |
+| Feature-level probe review | Accepted as opt-in after T-056/T-057; no Critical/High/Medium findings; Low residuals fixed | `docs/reviews/2026-12-06-agent-10-feature-probe.md` |
 | D3D11 pass-through proxy | Direct and proxied device creation both succeed at feature level 11_1; export addresses differ; proxy reports System32 path; temporary copy removed | `docs/benchmarks/2026-12-06-translation-passthrough.json`; `--translation-passthrough` |
 | Windowed D3D11 pass-through | 256x256 swapchain created, cleared, read back and presented through direct and proxy paths; identical checksum; present succeeds | `docs/benchmarks/2026-12-06-translation-present.json`; `--translation-present` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |

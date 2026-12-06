@@ -273,7 +273,7 @@ System32 module handle is cached for the proxy's process lifetime and is not
 released; this is benign for the one-shot probe process.
 
 ## ADR-025 - Feature-level probing is opt-in and separate from the read-only probe
-Status: experimental; conditional acceptance after T-056, fixes applied, follow-up T-057 pending
+Status: experimental; accepted after T-056/T-057, Low residuals fixed
 
 The read-only capability probe must not create devices. Feature levels require
 device/context creation, so they live in a separate `--translation-features`

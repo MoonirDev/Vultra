@@ -49,5 +49,23 @@
 
 ## Follow-up
 
-T-057 verifies the M1/M2 and Low fixes, the regenerated report and the new
-failure test. This record will be updated with the follow-up verdict.
+T-057 verified the M1/M2 and Low fixes:
+
+- `feature_levels_reported` gates `all_created`/`success`; a failed D3D12 query
+  yields `outcome="failed"` and exit 3. Nested/cleanup errors aggregate.
+- OpenGL unbind/delete/DC/window/class/module cleanup feeds `cleanup_ok`;
+  `cleanup_error` is populated and included in the top-level error.
+- Failure paths set meaningful HRESULTs and unknown levels; hardware
+  HRESULT/WARP fallback are recorded.
+- Docs no longer defer feature levels; ADR-025 follows the T-050 paragraph under
+  ADR-024; CLI help/comment updated.
+- 40/40 tests, CTest 1/1, `/W4 /WX`; failure/cleanup/unknown and 12_2 tests.
+- Report build `2026-12-06T22:30:35Z edbc2336c3e3`; fresh run matches except
+  timestamp; `cleanup_ok=true`, `cleanup_error=""`.
+
+Two Low residuals were raised and addressed: early OpenGL `CreateWindowExW`/
+`GetDC` failure paths now unregister the class and include it in `cleanup_ok`,
+and K-035 now states that D3D12 has no WARP fallback.
+
+**Verdict: T-056 fixes verified; accepted as an opt-in feature-level probe.**
+No Critical, High or Medium findings remain.

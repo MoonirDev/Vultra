@@ -196,7 +196,8 @@
   create a swapchain or measure performance. The OpenGL context uses a hidden
   window and the default pixel format; it is not a rendering context test. It
   must not be run against a game process. Device creation can fail on headless
-  or driver-less systems; the report records per-API HRESULTs/errors.
+  or driver-less systems; the report records per-API HRESULTs/errors. D3D11
+  falls back to WARP, but D3D12 has no WARP fallback in this probe.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

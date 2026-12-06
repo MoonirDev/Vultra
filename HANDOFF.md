@@ -81,8 +81,8 @@ but it is still an experimental milestone pending a fresh independent review:
 18. T-052 adds `--translation-features`: opt-in D3D11 device, D3D12 device and
     OpenGL context creation with feature-level/version reporting. On this
     machine: D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47.
-    It does not render or touch a game. T-056 review is conditional; M1/M2 and
-    Low fixes are applied and T-057 follow-up is pending.
+    It does not render or touch a game. T-056/T-057 review accepted the probe
+    as opt-in with no Critical/High/Medium findings; Low residuals fixed.
 
 ## How to resume
 
