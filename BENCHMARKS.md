@@ -778,7 +778,8 @@ a staging texture, mapped and compared channel-wise against the expected color
 | Checksum | `0x3e909f32e8ba2325` | `0x3e909f32e8ba2325` |
 
 Entry points differ and the proxy reports System32 as its real DLL. Report:
-`docs/benchmarks/2026-12-06-translation-sample.json`.
+`docs/benchmarks/2026-12-06-translation-sample.json`, build
+`2026-12-06T23:56:05Z b177005466d7`.
 
 ## Validation-layer smoke run
 
