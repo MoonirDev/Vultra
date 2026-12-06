@@ -14,7 +14,7 @@
 
 namespace vultra::launcher {
 
-enum class JobKind { ListGpus, Benchmark, HostBridge };
+enum class JobKind { ListGpus, Benchmark, HostBridge, HostMemoryBridge };
 
 inline vultra::reports::Kind ReportKindForJob(JobKind kind) {
     switch (kind) {
@@ -22,6 +22,8 @@ inline vultra::reports::Kind ReportKindForJob(JobKind kind) {
         return vultra::reports::Kind::GpuList;
     case JobKind::HostBridge:
         return vultra::reports::Kind::HostBridge;
+    case JobKind::HostMemoryBridge:
+        return vultra::reports::Kind::HostMemoryBridge;
     case JobKind::Benchmark:
         break;
     }
@@ -55,6 +57,8 @@ public:
                         std::string* error);
     bool StartHostBridge(const std::filesystem::path& executable, const std::vector<std::wstring>& extra_args,
                          std::string* error);
+    bool StartHostMemoryBridge(const std::filesystem::path& executable,
+                               const std::vector<std::wstring>& extra_args, std::string* error);
 
     bool busy() const;
     std::string label() const;
@@ -74,6 +78,7 @@ private:
 bool ParseGpuList(const std::string& text, std::vector<GpuView>* gpus, std::string* error);
 bool ParseBenchmarkReport(const std::string& text, BenchmarkSummaryView* summary, std::string* error);
 bool ParseHostBridgeReport(const std::string& text, HostBridgeView* view, std::string* error);
+bool ParseHostMemoryBridgeReport(const std::string& text, HostMemoryBridgeView* view, std::string* error);
 
 std::string FormatBytes(uint64_t bytes);
 std::string FormatDurationMs(double ms);

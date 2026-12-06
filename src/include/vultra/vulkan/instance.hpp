@@ -31,7 +31,8 @@ public:
     // Enables device extensions required for multi-GPU resource sharing when
     // the physical device exposes them. Used by benchmark workers.
     static std::vector<const char*> DeviceExtensionsFor(const gpu::GpuInfo& info,
-                                                        bool enable_external_memory = false);
+                                                        bool enable_external_memory = false,
+                                                        bool enable_host_memory = false);
 
 private:
     Instance() = default;

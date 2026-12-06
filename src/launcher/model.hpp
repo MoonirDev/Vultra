@@ -85,6 +85,32 @@ struct HostBridgeView {
     std::string json_path;
 };
 
+struct HostMemoryBridgeView {
+    bool available = false;
+    std::string timestamp;
+    std::string source_name;
+    std::string destination_name;
+    uint32_t source_index = 0;
+    uint32_t destination_index = 0;
+    uint64_t bytes = 0;
+    uint32_t iterations = 0;
+    uint32_t completed_iterations = 0;
+    bool content_match = false;
+    bool host_content_match = false;
+    bool destination_content_match = false;
+    bool validation_enabled = false;
+    uint64_t host_alignment = 0;
+    uint32_t source_memory_type = 0;
+    uint32_t destination_memory_type = 0;
+    double write_ms = 0.0;
+    double read_ms = 0.0;
+    double total_ms = 0.0;
+    double mib_per_s = 0.0;
+    std::string outcome;
+    std::string error;
+    std::string json_path;
+};
+
 struct BenchmarkSummaryView {
     bool available = false;
     std::string timestamp;
@@ -128,6 +154,7 @@ struct ViewModel {
     std::vector<std::string> activity;
     BenchmarkSummaryView last_benchmark;
     HostBridgeView last_host_bridge;
+    HostMemoryBridgeView last_host_memory_bridge;
 
     std::vector<LibraryItemView> library;
 

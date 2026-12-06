@@ -113,6 +113,7 @@ set(VULTRA_CORE_SOURCES
   src/benchmark/bridge_probe.cpp
   src/benchmark/bridge_transfer.cpp
   src/benchmark/host_bridge.cpp
+  src/benchmark/host_memory_bridge.cpp
 )
 
 find_package(Git QUIET)

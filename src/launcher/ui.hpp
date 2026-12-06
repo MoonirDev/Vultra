@@ -20,6 +20,7 @@ struct UiAction {
         RunQuickBenchmark,
         RunFullBenchmark,
         RunHostBridge,
+        RunHostMemoryBridge,
         OpenReports,
         AddGame,
         RemoveProfile,

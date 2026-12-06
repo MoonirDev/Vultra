@@ -5,6 +5,7 @@
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
 #include "vultra/benchmark/host_bridge.hpp"
+#include "vultra/benchmark/host_memory_bridge.hpp"
 #include "vultra/benchmark/report.hpp"
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/config.hpp"
@@ -593,6 +594,70 @@ VULTRA_TEST(host_bridge_failure_json) {
     CHECK(report.Find("note")->AsString().find("not a peer-to-peer") != std::string::npos);
 }
 
+VULTRA_TEST(host_memory_bridge_json_shape) {
+    vultra::bench::HostMemoryBridgeResult result;
+    result.attempted = true;
+    result.setup_complete = true;
+    result.success = true;
+    result.content_match = true;
+    result.host_content_match = true;
+    result.destination_content_match = true;
+    result.source_index = 1;
+    result.destination_index = 2;
+    result.source_name = "Source";
+    result.destination_name = "Destination";
+    result.bytes = 4096;
+    result.iterations = 3;
+    result.completed_iterations = 3;
+    result.warmup_iterations = 1;
+    result.host_alignment = 4096;
+    result.source_memory_type = 3;
+    result.destination_memory_type = 4;
+    result.validation_enabled = true;
+    result.write_median_ms = 0.25;
+    result.read_median_ms = 0.75;
+    result.total_median_ms = 1.0;
+    result.write_mib_per_s = 16.0;
+    result.read_mib_per_s = 5.33;
+    result.mib_per_s = 4.0;
+    result.outcome = "shared-host-memory-validated";
+
+    const auto report =
+        vultra::bench::HostMemoryBridgeToJson(result, "test build", "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_bridge_host_memory");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK_EQ(report.Find("mechanism")->AsString(), "shared-host-memory");
+    CHECK_EQ(report.Find("pair_kind")->AsString(), "cross-physical-device");
+    CHECK_EQ(report.Find("handle_type")->AsString(), "HOST_ALLOCATION");
+    CHECK(report.Find("success")->AsBool());
+    CHECK(report.Find("content_match")->AsBool());
+    CHECK(report.Find("host_content_match")->AsBool());
+    CHECK(report.Find("destination_content_match")->AsBool());
+    CHECK_EQ(report.Find("host_alignment")->AsUInt64(), 4096ull);
+    CHECK_EQ(report.Find("source_memory_type")->AsUInt32(), 3u);
+    CHECK_EQ(report.Find("destination_memory_type")->AsUInt32(), 4u);
+    CHECK_EQ(report.Find("iterations")->AsUInt32(), 3u);
+    CHECK_EQ(report.Find("completed_iterations")->AsUInt32(), 3u);
+    CHECK_EQ(report.Find("mib_per_s")->AsDouble(), 4.0);
+}
+
+VULTRA_TEST(host_memory_bridge_failure_json) {
+    vultra::bench::HostMemoryBridgeResult result;
+    result.attempted = false;
+    result.outcome = "unsupported";
+    result.error = "shared host memory requires two distinct usable GPUs";
+
+    const auto report =
+        vultra::bench::HostMemoryBridgeToJson(result, "test build", "2026-01-01T00:00:00Z");
+    CHECK(!report.Find("attempted")->AsBool());
+    CHECK(!report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("mechanism")->AsString(), "none");
+    CHECK_EQ(report.Find("pair_kind")->AsString(), "none");
+    CHECK_EQ(report.Find("completed_iterations")->AsUInt32(), 0u);
+    CHECK_EQ(report.Find("error")->AsString(), "shared host memory requires two distinct usable GPUs");
+    CHECK(report.Find("note")->AsString().find("not peer-to-peer") != std::string::npos);
+}
+
 VULTRA_TEST(report_selection_ignores_host_bridge) {
     namespace fs = std::filesystem;
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
@@ -600,10 +665,14 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("benchmark-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::HostBridge)),
              std::string("bridge-host-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::HostMemoryBridge)),
+             std::string("bridge-host-memory-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::Benchmark),
              std::string("benchmark-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::HostBridge),
              std::string("bridge-host-"));
+    CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::HostMemoryBridge),
+             std::string("bridge-host-memory-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::ListGpus),
              std::string("gpus-"));
 

@@ -142,6 +142,7 @@ int App::Run(HINSTANCE instance, int show_command) {
     ApplyConfig();
     LoadLatestReport();
     LoadLatestHostBridge();
+    LoadLatestHostMemoryBridge();
     RefreshLibrary();
 
     vm_.status_message = "Ready. Reports are written under " + paths::BenchmarkDir().string();
@@ -349,6 +350,9 @@ void App::OnAction(const UiAction& action) {
     case UiAction::Kind::RunHostBridge:
         StartHostBridge();
         break;
+    case UiAction::Kind::RunHostMemoryBridge:
+        StartHostMemoryBridge();
+        break;
     case UiAction::Kind::OpenReports:
         OpenFolder(paths::BenchmarkDir());
         break;
@@ -493,6 +497,33 @@ void App::StartHostBridge() {
     Invalidate();
 }
 
+void App::StartHostMemoryBridge() {
+    if (client_.busy()) {
+        vm_.SetStatus("A benchmark or device scan is already running.");
+        return;
+    }
+    if (!platform::FileExists(bench_executable_)) {
+        vm_.SetStatus("vultra_bench.exe was not found next to the launcher.", true);
+        return;
+    }
+    std::vector<std::wstring> args;
+    args.push_back(L"--iterations");
+    args.push_back(std::to_wstring(store_.config().benchmark.iterations));
+    if (vm_.validation) args.push_back(L"--validation");
+
+    std::string error;
+    if (!client_.StartHostMemoryBridge(bench_executable_, args, &error)) {
+        vm_.SetStatus(error, true);
+        vm_.AddActivity(LocalTimeString() + "  shared-memory bridge failed to start: " + error);
+        return;
+    }
+    vm_.busy = true;
+    vm_.busy_label = client_.label();
+    vm_.SetStatus("Shared-host-memory cross-device transfer started.");
+    vm_.AddActivity(LocalTimeString() + "  started shared-memory bridge child process");
+    Invalidate();
+}
+
 void App::PollClient() {
     JobOutcome outcome;
     if (!client_.Poll(&outcome)) return;
@@ -507,6 +538,7 @@ void App::PollClient() {
 
     if (!outcome.json_text) {
         if (outcome.kind == JobKind::HostBridge) vm_.last_host_bridge = HostBridgeView{};
+        if (outcome.kind == JobKind::HostMemoryBridge) vm_.last_host_memory_bridge = HostMemoryBridgeView{};
         vm_.SetStatus("The benchmark process did not produce a report. " + outcome.json_error, true);
         vm_.AddActivity(LocalTimeString() + "  missing report: " + outcome.json_error);
         Invalidate();
@@ -532,6 +564,31 @@ void App::PollClient() {
             vm_.SetStatus("Host bridge did not validate: " + bridge.error, true);
         }
         vm_.AddActivity(LocalTimeString() + "  host bridge: " + bridge.outcome + ", " +
+                        FormatDouble("%.0f", bridge.mib_per_s) + " MiB/s");
+        Invalidate();
+        return;
+    }
+
+    if (outcome.kind == JobKind::HostMemoryBridge) {
+        HostMemoryBridgeView view;
+        std::string parse_error;
+        if (!ParseHostMemoryBridgeReport(*outcome.json_text, &view, &parse_error)) {
+            vm_.last_host_memory_bridge = HostMemoryBridgeView{};
+            vm_.SetStatus("Shared-memory bridge report is unreadable: " + parse_error, true);
+            vm_.AddActivity(LocalTimeString() + "  shared-memory bridge parse error: " + parse_error);
+            Invalidate();
+            return;
+        }
+        view.json_path = outcome.json_path.string();
+        vm_.last_host_memory_bridge = std::move(view);
+        const auto& bridge = vm_.last_host_memory_bridge;
+        if (bridge.outcome == "shared-host-memory-validated" && bridge.content_match) {
+            vm_.SetStatus("Shared-memory bridge validated: " + FormatDouble("%.0f", bridge.mib_per_s) +
+                          " MiB/s from " + bridge.source_name + " to " + bridge.destination_name + ".");
+        } else {
+            vm_.SetStatus("Shared-memory bridge did not validate: " + bridge.error, true);
+        }
+        vm_.AddActivity(LocalTimeString() + "  shared-memory bridge: " + bridge.outcome + ", " +
                         FormatDouble("%.0f", bridge.mib_per_s) + " MiB/s");
         Invalidate();
         return;
@@ -675,6 +732,32 @@ void App::LoadLatestHostBridge() {
         view.json_path = candidate.string();
         vm_.last_host_bridge = std::move(view);
         vm_.AddActivity(LocalTimeString() + "  loaded host bridge report " + candidate.filename().string());
+        return;
+    }
+}
+
+void App::LoadLatestHostMemoryBridge() {
+    const auto candidates = paths::FindReportsByPrefix(
+        paths::BenchmarkDir(), reports::Prefix(reports::Kind::HostMemoryBridge));
+    for (const auto& candidate : candidates) {
+        const auto text = platform::ReadTextFile(candidate);
+        if (!text) {
+            log::Write(log::Level::Warn, "launcher",
+                       "shared-host-memory report is unreadable: " + candidate.string());
+            continue;
+        }
+        HostMemoryBridgeView view;
+        std::string error;
+        if (!ParseHostMemoryBridgeReport(*text, &view, &error)) {
+            log::Write(log::Level::Warn, "launcher",
+                       "skipping unreadable shared-host-memory report " + candidate.filename().string() + ": " +
+                           error);
+            continue;
+        }
+        view.json_path = candidate.string();
+        vm_.last_host_memory_bridge = std::move(view);
+        vm_.AddActivity(LocalTimeString() + "  loaded shared-memory bridge report " +
+                        candidate.filename().string());
         return;
     }
 }

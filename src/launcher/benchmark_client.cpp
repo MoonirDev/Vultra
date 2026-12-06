@@ -104,6 +104,7 @@ std::string BenchmarkClient::label() const {
     if (!job || job->done.load(std::memory_order_acquire)) return {};
     if (job->kind == JobKind::ListGpus) return "Scanning Vulkan devices";
     if (job->kind == JobKind::HostBridge) return "Running host bridge";
+    if (job->kind == JobKind::HostMemoryBridge) return "Running shared-memory bridge";
     return "Running benchmark";
 }
 
@@ -172,6 +173,13 @@ bool BenchmarkClient::StartHostBridge(const std::filesystem::path& executable,
     std::vector<std::wstring> args = extra_args;
     args.push_back(L"--bridge-host");
     return Start(executable, args, JobKind::HostBridge, error);
+}
+
+bool BenchmarkClient::StartHostMemoryBridge(const std::filesystem::path& executable,
+                                            const std::vector<std::wstring>& extra_args, std::string* error) {
+    std::vector<std::wstring> args = extra_args;
+    args.push_back(L"--bridge-host-memory");
+    return Start(executable, args, JobKind::HostMemoryBridge, error);
 }
 
 bool BenchmarkClient::Poll(JobOutcome* outcome) {
@@ -353,6 +361,51 @@ bool ParseHostBridgeReport(const std::string& text, HostBridgeView* view, std::s
     if (const auto* v = parsed->Find("readback_median_ms")) result.readback_ms = v->AsDouble();
     if (const auto* v = parsed->Find("upload_median_ms")) result.upload_ms = v->AsDouble();
     if (const auto* v = parsed->Find("host_copy_median_ms")) result.host_copy_ms = v->AsDouble();
+    if (const auto* v = parsed->Find("total_median_ms")) result.total_ms = v->AsDouble();
+    if (const auto* v = parsed->Find("mib_per_s")) result.mib_per_s = v->AsDouble();
+    if (const auto* v = parsed->Find("outcome")) result.outcome = v->AsString();
+    if (const auto* v = parsed->Find("error")) result.error = v->AsString();
+    *view = std::move(result);
+    return true;
+}
+
+bool ParseHostMemoryBridgeReport(const std::string& text, HostMemoryBridgeView* view, std::string* error) {
+    if (!view) return false;
+    std::string parse_error;
+    const auto parsed = json::Parse(text, &parse_error);
+    if (!parsed || !parsed->IsObject()) {
+        if (error) *error = "invalid shared-host-memory JSON: " + parse_error;
+        return false;
+    }
+    const auto* tool = parsed->Find("tool");
+    if (!tool || tool->AsString() != "vultra_bridge_host_memory") {
+        if (error) *error = "not a Vultra shared-host-memory report";
+        return false;
+    }
+    const auto* schema = parsed->Find("schema");
+    if (!schema || schema->AsUInt32() == 0) {
+        if (error) *error = "shared-host-memory report has no schema";
+        return false;
+    }
+    HostMemoryBridgeView result;
+    result.available = true;
+    if (const auto* v = parsed->Find("timestamp")) result.timestamp = v->AsString();
+    if (const auto* v = parsed->Find("source_index")) result.source_index = v->AsUInt32();
+    if (const auto* v = parsed->Find("source_name")) result.source_name = v->AsString();
+    if (const auto* v = parsed->Find("destination_index")) result.destination_index = v->AsUInt32();
+    if (const auto* v = parsed->Find("destination_name")) result.destination_name = v->AsString();
+    if (const auto* v = parsed->Find("bytes")) result.bytes = v->AsUInt64();
+    if (const auto* v = parsed->Find("iterations")) result.iterations = v->AsUInt32();
+    if (const auto* v = parsed->Find("completed_iterations")) result.completed_iterations = v->AsUInt32();
+    if (const auto* v = parsed->Find("content_match")) result.content_match = v->AsBool();
+    if (const auto* v = parsed->Find("host_content_match")) result.host_content_match = v->AsBool();
+    if (const auto* v = parsed->Find("destination_content_match")) result.destination_content_match = v->AsBool();
+    if (const auto* v = parsed->Find("validation_enabled")) result.validation_enabled = v->AsBool();
+    if (const auto* v = parsed->Find("host_alignment")) result.host_alignment = v->AsUInt64();
+    if (const auto* v = parsed->Find("source_memory_type")) result.source_memory_type = v->AsUInt32();
+    if (const auto* v = parsed->Find("destination_memory_type")) result.destination_memory_type = v->AsUInt32();
+    if (const auto* v = parsed->Find("write_median_ms")) result.write_ms = v->AsDouble();
+    if (const auto* v = parsed->Find("read_median_ms")) result.read_ms = v->AsDouble();
     if (const auto* v = parsed->Find("total_median_ms")) result.total_ms = v->AsDouble();
     if (const auto* v = parsed->Find("mib_per_s")) result.mib_per_s = v->AsDouble();
     if (const auto* v = parsed->Find("outcome")) result.outcome = v->AsString();

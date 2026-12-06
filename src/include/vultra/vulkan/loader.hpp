@@ -70,6 +70,7 @@ namespace vultra::vk {
     X(vkMapMemory)                                 \
     X(vkUnmapMemory)                               \
     X(vkBindBufferMemory)                          \
+    X(vkGetMemoryHostPointerPropertiesEXT)         \
     X(vkCreateImage)                               \
     X(vkDestroyImage)                              \
     X(vkGetImageMemoryRequirements)                \

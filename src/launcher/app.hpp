@@ -35,9 +35,11 @@ private:
     void RefreshGpus();
     void StartBenchmark(bool quick);
     void StartHostBridge();
+    void StartHostMemoryBridge();
     void PollClient();
     void LoadLatestReport();
     void LoadLatestHostBridge();
+    void LoadLatestHostMemoryBridge();
     void RefreshLibrary();
     void AddGame();
     void RemoveProfile(const std::string& id);

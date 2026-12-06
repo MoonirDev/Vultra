@@ -2,6 +2,7 @@
 #include "vultra/benchmark/bridge_transfer.hpp"
 #include "vultra/benchmark/harness.hpp"
 #include "vultra/benchmark/host_bridge.hpp"
+#include "vultra/benchmark/host_memory_bridge.hpp"
 #include "vultra/core/config.hpp"
 #include "vultra/core/logging.hpp"
 #include "vultra/core/paths.hpp"
@@ -32,6 +33,7 @@ void PrintUsage() {
         "  vultra_bench --bridge-capabilities [--json <path>]\n"
         "  vultra_bench --bridge-transfer --bridge-same-device [--gpus n] [--iterations n] [--json <path>]\n"
         "  vultra_bench --bridge-host [--gpus a,b] [--iterations n] [--json <path>]\n"
+        "  vultra_bench --bridge-host-memory [--gpus a,b] [--iterations n] [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
         "\n"
         "Options:\n"
@@ -47,7 +49,8 @@ void PrintUsage() {
         "  --bridge-transfer      Export/import a Win32 handle and compare with CPU staging\n"
         "  --bridge-same-device   Required: OPAQUE_WIN32 is same-physical-device only\n"
         "  --bridge-host          Host-staged cross-device buffer transfer (valid fallback)\n"
-        "  --gpus <a,b>           GPU indices for bridge-host (default: first two usable)\n"
+        "  --bridge-host-memory   Shared host memory via VK_EXT_external_memory_host\n"
+        "  --gpus <a,b>           GPU indices for bridge modes (default: first two usable)\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Khronos validation layer when installed\n"
         "  --json <path>          Write the JSON report to this path\n"
@@ -183,6 +186,7 @@ int wmain(int argc, wchar_t** argv) {
     bool bridge_capabilities = false;
     bool bridge_transfer = false;
     bool bridge_host = false;
+    bool bridge_host_memory = false;
     bool bridge_same_device = false;
     bool validation = false;
     bool verbose = false;
@@ -210,6 +214,8 @@ int wmain(int argc, wchar_t** argv) {
             bridge_transfer = true;
         } else if (arg == "--bridge-host") {
             bridge_host = true;
+        } else if (arg == "--bridge-host-memory") {
+            bridge_host_memory = true;
         } else if (arg == "--bridge-same-device") {
             bridge_same_device = true;
         } else if (arg == "--validation") {
@@ -337,9 +343,40 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     if (bridge_host && (bridge_transfer || bridge_capabilities || bridge_same_device || list_gpus ||
-                        benchmark_requested)) {
+                        benchmark_requested || bridge_host_memory)) {
         std::cerr << "--bridge-host cannot be combined with other modes\n";
         return 2;
+    }
+    if (bridge_host_memory && (bridge_transfer || bridge_capabilities || bridge_same_device || list_gpus ||
+                               benchmark_requested || bridge_host)) {
+        std::cerr << "--bridge-host-memory cannot be combined with other modes\n";
+        return 2;
+    }
+    if (bridge_host_memory) {
+        if (options.gpu_indices.size() > 2) {
+            std::cerr << "--bridge-host-memory accepts at most two GPU indices\n";
+            return 2;
+        }
+        const auto result = vultra::bench::RunHostMemoryBridge(
+            loader, *instance, gpu_list, options.gpu_indices, options.iterations);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::bench::HostMemoryBridgeToJson(result, vultra::BuildInfoSummary(),
+                                                  vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra shared-host-memory cross-device transfer\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("bridge-host-memory-")
+                              : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write shared-host-memory report: " << path.string() << "\n";
+            return 2;
+        }
+        std::cout << "Shared-host-memory report: " << path.string() << "\n";
+        if (result.success) return 0;
+        if (result.outcome == "setup-failed" || result.outcome == "unsupported") return 2;
+        return 3;
     }
     if (bridge_host) {
         if (options.gpu_indices.size() > 2) {

@@ -7,7 +7,7 @@ namespace vultra::reports {
 // Report filename prefixes are part of the launcher's report discovery
 // contract. Keep them distinct so a host-bridge report is never mistaken for
 // a benchmark report.
-enum class Kind { GpuList, Benchmark, HostBridge };
+enum class Kind { GpuList, Benchmark, HostBridge, HostMemoryBridge };
 
 constexpr std::string_view Prefix(Kind kind) {
     switch (kind) {
@@ -15,6 +15,8 @@ constexpr std::string_view Prefix(Kind kind) {
         return "gpus-";
     case Kind::HostBridge:
         return "bridge-host-";
+    case Kind::HostMemoryBridge:
+        return "bridge-host-memory-";
     case Kind::Benchmark:
         break;
     }
