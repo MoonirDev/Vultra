@@ -28,9 +28,10 @@ upload, exact content verification and per-component timing. T-040 adds a
 shared-host-memory path: one aligned host allocation is imported into both
 physical devices with `VK_EXT_external_memory_host`, the source GPU writes it
 and the destination GPU reads it, with no CPU copy in the measured path. Both
-are validated fallbacks; neither is peer-to-peer. The host-staged path was
-accepted as experimental after T-041; the shared-host-memory path is pending
-review. The distributed path is currently **transfer-bound** on this machine
+are measured cross-device paths; host staging is the fallback and shared host
+memory is an alternative direct shared-host path. Neither is peer-to-peer. The
+host-staged path was accepted as experimental after T-041; the shared-host-memory
+path has conditional acceptance pending T-043. The distributed path is currently **transfer-bound** on this machine
 because of the RTX 3050's observed PCIe link state; measured results are
 recorded without adjustment in `BENCHMARKS.md`.
 

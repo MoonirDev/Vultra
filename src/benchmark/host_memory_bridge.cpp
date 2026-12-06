@@ -75,6 +75,36 @@ bool CopyBuffer(vk::Device& device, VkBuffer source, VkBuffer destination, VkDev
     return true;
 }
 
+bool FillBuffer(vk::Device& device, VkBuffer buffer, VkDeviceSize size, uint32_t value, std::string* error) {
+    VkCommandBuffer command = device.AllocateCommandBuffer(error);
+    if (command == VK_NULL_HANDLE) return false;
+
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    if (device.fn().vkBeginCommandBuffer(command, &begin) != VK_SUCCESS) {
+        if (error) *error = "vkBeginCommandBuffer failed";
+        device.FreeCommandBuffer(command);
+        return false;
+    }
+    device.fn().vkCmdFillBuffer(command, buffer, 0, size, value);
+    if (device.fn().vkEndCommandBuffer(command) != VK_SUCCESS) {
+        if (error) *error = "vkEndCommandBuffer failed";
+        device.FreeCommandBuffer(command);
+        return false;
+    }
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &command;
+    if (device.fn().vkQueueSubmit(device.queue(), 1, &submit, VK_NULL_HANDLE) != VK_SUCCESS) {
+        if (error) *error = "vkQueueSubmit failed";
+        device.FreeCommandBuffer(command);
+        return false;
+    }
+    device.WaitIdle();
+    device.FreeCommandBuffer(command);
+    return true;
+}
+
 bool ContentMatches(const void* data, const std::vector<uint8_t>& pattern) {
     return data && std::memcmp(data, pattern.data(), pattern.size()) == 0;
 }
@@ -278,7 +308,6 @@ HostMemoryBridgeResult RunHostMemoryBridge(vk::Loader& loader, vk::Instance& ins
         return result;
     }
 
-    result.attempted = true;
     result.source_index = selected[0].index;
     result.destination_index = selected[1].index;
     result.source_name = selected[0].name;
@@ -311,6 +340,7 @@ HostMemoryBridgeResult RunHostMemoryBridge(vk::Loader& loader, vk::Instance& ins
         return result;
     }
     result.host_alignment = std::max(source_alignment, destination_alignment);
+    result.attempted = true;
 
     auto source = vk::Device::Create(loader, selected[0], false, &error, false, true);
     if (!source) {
@@ -375,20 +405,32 @@ HostMemoryBridgeResult RunHostMemoryBridge(vk::Loader& loader, vk::Instance& ins
     }
 
     uint32_t source_memory_type = UINT32_MAX;
-    uint32_t destination_memory_type = UINT32_MAX;
-    if (!ChooseMemoryType(*source, host.aligned, source_requirements.memoryTypeBits, &source_memory_type, &error) ||
-        !ChooseMemoryType(*destination, host.aligned, destination_requirements.memoryTypeBits,
-                          &destination_memory_type, &error)) {
+    if (!ChooseMemoryType(*source, host.aligned, source_requirements.memoryTypeBits, &source_memory_type, &error)) {
         result.outcome = "setup-failed";
         result.error = error;
         cleanup();
         return result;
     }
     result.source_memory_type = source_memory_type;
-    result.destination_memory_type = destination_memory_type;
+    if (!ImportSharedBuffer(*source, host.aligned, allocation_size, source_memory_type, &source_shared, &error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        cleanup();
+        return result;
+    }
 
-    if (!ImportSharedBuffer(*source, host.aligned, allocation_size, source_memory_type, &source_shared, &error) ||
-        !ImportSharedBuffer(*destination, host.aligned, allocation_size, destination_memory_type,
+    // Query the destination after the source import: host-pointer properties
+    // may change once the allocation has been imported.
+    uint32_t destination_memory_type = UINT32_MAX;
+    if (!ChooseMemoryType(*destination, host.aligned, destination_requirements.memoryTypeBits,
+                          &destination_memory_type, &error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        cleanup();
+        return result;
+    }
+    result.destination_memory_type = destination_memory_type;
+    if (!ImportSharedBuffer(*destination, host.aligned, allocation_size, destination_memory_type,
                             &destination_shared, &error)) {
         result.outcome = "setup-failed";
         result.error = error;
@@ -463,6 +505,15 @@ HostMemoryBridgeResult RunHostMemoryBridge(vk::Loader& loader, vk::Instance& ins
         return result;
     }
 
+    // Poison both ends after warm-up. A measured copy that silently does
+    // nothing must not pass by leaving the warm-up pattern in place.
+    std::memset(host.aligned, 0xA5, static_cast<size_t>(kTransferBytes));
+    if (!FillBuffer(*destination, destination_buffer.buffer, kTransferBytes, 0xA5A5A5A5u, &error)) {
+        result.outcome = "failed";
+        cleanup();
+        return result;
+    }
+
     bool ok = true;
     for (uint32_t i = 0; i < result.iterations; ++i) {
         double write_ms = 0.0;
@@ -529,7 +580,7 @@ json::Value HostMemoryBridgeToJson(const HostMemoryBridgeResult& result, const s
     root.Set("destination_driver", result.destination_driver);
     root.Set("mechanism", result.attempted ? "shared-host-memory" : "none");
     root.Set("pair_kind", result.attempted ? "cross-physical-device" : "none");
-    root.Set("handle_type", "HOST_ALLOCATION");
+    root.Set("handle_type", result.attempted ? "HOST_ALLOCATION" : "none");
     root.Set("iterations", result.iterations);
     root.Set("completed_iterations", result.completed_iterations);
     root.Set("warmup_iterations", result.warmup_iterations);

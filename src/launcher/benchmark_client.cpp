@@ -383,12 +383,34 @@ bool ParseHostMemoryBridgeReport(const std::string& text, HostMemoryBridgeView* 
         return false;
     }
     const auto* schema = parsed->Find("schema");
-    if (!schema || schema->AsUInt32() == 0) {
-        if (error) *error = "shared-host-memory report has no schema";
+    if (!schema || schema->AsUInt32() != 1) {
+        if (error) *error = "unsupported shared-host-memory report schema";
+        return false;
+    }
+    const auto* mechanism = parsed->Find("mechanism");
+    const auto* pair_kind = parsed->Find("pair_kind");
+    const auto* handle_type = parsed->Find("handle_type");
+    const auto* attempted = parsed->Find("attempted");
+    if (!mechanism || !pair_kind || !handle_type || !attempted) {
+        if (error) *error = "shared-host-memory report is missing identity fields";
+        return false;
+    }
+    const bool attempted_value = attempted->AsBool();
+    const std::string mechanism_value = mechanism->AsString();
+    const std::string pair_value = pair_kind->AsString();
+    const std::string handle_value = handle_type->AsString();
+    const bool identity_ok =
+        attempted_value
+            ? (mechanism_value == "shared-host-memory" && pair_value == "cross-physical-device" &&
+               handle_value == "HOST_ALLOCATION")
+            : (mechanism_value == "none" && pair_value == "none" && handle_value == "none");
+    if (!identity_ok) {
+        if (error) *error = "shared-host-memory report has inconsistent identity fields";
         return false;
     }
     HostMemoryBridgeView result;
     result.available = true;
+    result.success = attempted_value && parsed->Find("success") && parsed->Find("success")->AsBool();
     if (const auto* v = parsed->Find("timestamp")) result.timestamp = v->AsString();
     if (const auto* v = parsed->Find("source_index")) result.source_index = v->AsUInt32();
     if (const auto* v = parsed->Find("source_name")) result.source_name = v->AsString();

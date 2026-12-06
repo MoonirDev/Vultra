@@ -1,6 +1,7 @@
 #include "vultra/core/paths.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <ctime>
 #include <iomanip>
@@ -93,10 +94,13 @@ std::vector<std::filesystem::path> FindReportsByPrefix(const std::filesystem::pa
         const auto path = entry.path();
         if (path.extension() != ".json") continue;
         const auto name = path.filename().string();
-        if (name.size() < prefix.size() ||
+        if (name.size() <= prefix.size() ||
             name.compare(0, prefix.size(), prefix.data(), prefix.size()) != 0) {
             continue;
         }
+        // Report names append a timestamp. Requiring a digit after the prefix
+        // keeps `bridge-host-` from also matching `bridge-host-memory-`.
+        if (!std::isdigit(static_cast<unsigned char>(name[prefix.size()]))) continue;
         reports.push_back(path);
     }
 

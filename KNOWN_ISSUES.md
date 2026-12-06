@@ -121,17 +121,20 @@
   JSON shape are unit-tested. Do not treat these numbers as stable throughput
   or as a production Bridge implementation.
 - **K-029** The shared-host-memory baseline is exact but not peer-to-peer. It
-  requires `VK_EXT_external_memory_host`, importable host-allocation buffers,
-  and a host-visible coherent memory type; it imports the same allocation into
-  two distinct physical devices. It does not test multiple imports into one
-  physical device, dedicated-allocation requirements, non-coherent memory, or
-  4+ GPUs. The RTX 3050 outlier (333 MiB/s) is the known link issue. The
-  hardware path is manual; JSON shape is unit-tested.
+  uses a fixed 4 MiB transfer, requires `VK_EXT_external_memory_host`,
+  importable host-allocation buffers, and a host-visible coherent memory type,
+  and imports the same allocation into two distinct physical devices. It does
+  not test multiple imports into one physical device, dedicated-allocation
+  requirements, non-coherent memory, or 4+ GPUs. The RTX 3050 outlier
+  (333 MiB/s) is the known link issue. AMD reports no UUID, so AMD pair identity
+  is not UUID-verifiable. The hardware path is manual; JSON shape is
+  unit-tested. The rates are latency-influenced and not stable link bandwidth.
 
 ## Open technical questions
 - Which true peer-to-peer mechanism (D3D12 cross-adapter heaps or vendor APIs)
   can avoid host memory, since `OPAQUE_WIN32` is same-physical-device only
-  (T-042). Host staging and shared host memory are measured fallbacks.
+  (T-042). Host staging is the measured fallback; shared host memory is an
+  alternative direct shared-host path.
 - How much of the current transfer cost disappears after the owner's PCIe link
   fix; the recorded numbers must be re-measured, not extrapolated.
 - Render-pass distribution requires real dependency analysis (VGIR) before it can

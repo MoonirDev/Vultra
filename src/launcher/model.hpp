@@ -95,6 +95,7 @@ struct HostMemoryBridgeView {
     uint64_t bytes = 0;
     uint32_t iterations = 0;
     uint32_t completed_iterations = 0;
+    bool success = false;
     bool content_match = false;
     bool host_content_match = false;
     bool destination_content_match = false;

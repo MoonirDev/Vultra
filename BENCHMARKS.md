@@ -333,9 +333,9 @@ Archived reports:
 `OPAQUE_WIN32` cannot be imported across physical devices, so T-037 implements
 the vendor-independent fallback instead: source GPU -> host -> destination GPU.
 This is a real cross-device transfer with exact content verification, but it is
-**not** a peer-to-peer or external-memory transfer. Direct cross-device paths
-(D3D12 cross-adapter heaps, vendor APIs, shared system-memory heaps) remain
-unimplemented and need a separate design.
+**not** a peer-to-peer or external-memory transfer. Shared host memory is
+implemented in T-040; D3D12 cross-adapter heaps and vendor peer APIs remain
+unimplemented and need a separate design (T-042).
 
 Commands:
 
@@ -430,10 +430,13 @@ iterations of:
 1. source GPU copy device-local -> shared host memory;
 2. destination GPU copy shared host memory -> device-local.
 
-Each copy is submitted and waited synchronously. The shared host bytes and the
+Each copy is submitted and waited synchronously. After the warm-up, both shared
+host memory and the destination buffer are poisoned; the measured copies must
+overwrite the poison before the final comparison. The shared host bytes and the
 final destination buffer are both compared byte-for-byte with the source
 pattern. `mib_per_s` is `4 MiB / total median`; component rates use the write
-and read medians.
+and read medians. The 4 MiB synchronous copies are latency-influenced, not a
+stable link-bandwidth measurement.
 
 | Direction | Total median | Effective rate | Write | Read | Memory types | Content | Validation |
 |---|---:|---:|---:|---:|---|---|---|
@@ -457,8 +460,11 @@ host-staged path on this machine (about 4,000 vs 2,400-2,720 MiB/s median),
 because it removes the CPU copy; it is still limited by PCIe and host-memory
 access. Do not present it as a peer-to-peer result.
 
-All 16 reports are content-exact with validation enabled. They were produced by
-build `2026-12-06T18:55:00Z 6a2057e25320`.
+All 16 reports are content-exact with validation enabled. Validation messages
+are not archived; the "no VUID errors" statement comes from the run logs and
+independent review re-runs. The AMD integrated GPU reports no UUID, so AMD pair
+identity is not UUID-verifiable. The reports were produced by build
+`2026-12-06T18:55:00Z 6a2057e25320`.
 
 Archived reports:
 

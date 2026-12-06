@@ -39,7 +39,7 @@ destination bytes, and never attempts cross-device `OPAQUE_WIN32` imports.
 | ID | Severity | Finding | Disposition |
 |----|----------|---------|-------------|
 | M1 | Medium | Host-bridge reports were named `benchmark-*.json`; `LoadLatestReport` scanned that prefix and could not parse a host-bridge report, so a restart could hide the previous benchmark summary. | **Fixed.** Reports now use a distinct `bridge-host-` prefix; discovery is prefix-based and skips unreadable newest files; the launcher also loads the latest host-bridge report. Regression test added. |
-| M2 | Medium | Stale text in `BENCHMARKS.md` and `DECISIONS.md` still said a valid cross-device mechanism was unimplemented or pointed at T-037. | **Fixed.** Direct mechanisms now point to T-040; T-037 is described as the measured host-staged fallback. Historical changelog wording corrected. |
+| M2 | Medium | Stale text in `BENCHMARKS.md` and `DECISIONS.md` still said a valid cross-device mechanism was unimplemented or pointed at T-037. | **Fixed at review time.** Direct mechanisms then pointed to T-040; T-037 is described as the measured host-staged fallback. T-040 is now shared host memory and true P2P is T-042. Historical changelog wording corrected. |
 | M3 | Medium | The docs claimed the archived report was the median of three runs, but only one JSON per direction was archived. | **Fixed.** All three runs per direction are archived; the median run is identified and the run-by-run rates are recorded. |
 | L1 | Low | Unsupported reports still wrote `pair_kind=cross-physical-device`, `mechanism=host-staged` and `iterations=5` with no pair/iteration. | **Fixed.** Unsupported reports use `mechanism=none`, `pair_kind=none`; reports now include `completed_iterations` (0 on unsupported). |
 | L2 | Low | Distinct-device enforcement compared only GPU indices. | **Fixed.** The probe rejects equal physical-device handles, equal UUIDs or equal LUIDs. |
@@ -71,7 +71,8 @@ Critical, High or Medium findings remained. The reviewer verified:
 
 - `bridge-host-` report naming, prefix discovery, newest-first selection,
   unreadable-report fallback and startup loading; the regression test passes.
-- Stale T-037 wording is gone; direct mechanisms point to T-040.
+- Stale T-037 wording is gone; direct mechanisms pointed to T-040 at review
+  time. T-040 is now shared host memory; true P2P is T-042.
 - All 12 run files exist, match the documented rates, and the median reports
   are byte-identical to the selected runs.
 - Unsupported reports use `mechanism/pair_kind = none` and

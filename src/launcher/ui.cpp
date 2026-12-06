@@ -779,11 +779,11 @@ void Ui::DrawBenchmarkPage(const ViewModel& vm, float x, float y, float width) {
 
     if (vm.last_host_memory_bridge.available) {
         const auto& bridge = vm.last_host_memory_bridge;
-        Panel(D2D1::RectF(x, y, x + width, y + 104.0f), bridge.content_match);
+        Panel(D2D1::RectF(x, y, x + width, y + 104.0f), bridge.success);
         Text("Shared host memory", D2D1::RectF(x + 20.0f, y + 12.0f, x + 280.0f, y + 32.0f),
              card_title_format_.Get(), kText);
         Pill(D2D1::RectF(x + width - 156.0f, y + 12.0f, x + width - 20.0f, y + 34.0f),
-             bridge.content_match ? "validated" : "failed", bridge.content_match ? kGreen : kRed);
+             bridge.success ? "validated" : "failed", bridge.success ? kGreen : kRed);
         Text(Elide(bridge.source_name + " -> " + bridge.destination_name, 70),
              D2D1::RectF(x + 20.0f, y + 36.0f, x + width - 20.0f, y + 54.0f), small_format_.Get(), kMuted);
         Mono(Elide(Fmt("%s, %u/%u iterations, %.2f ms total, %.0f MiB/s, write %.2f / read %.2f ms, align %llu",

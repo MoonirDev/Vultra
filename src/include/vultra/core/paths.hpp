@@ -24,8 +24,9 @@ std::filesystem::path BenchmarkExecutable();
 void EnsureLayout();
 std::string TimestampForFilename();
 
-// Returns regular .json files whose filename starts with `prefix`, newest
-// first. Missing directories and unreadable entries are ignored.
+// Returns regular .json report files whose filename starts with `prefix`
+// followed by a digit (the timestamp), newest first. Missing directories and
+// unreadable entries are ignored.
 std::vector<std::filesystem::path> FindReportsByPrefix(const std::filesystem::path& directory,
                                                        std::string_view prefix);
 

@@ -10,8 +10,9 @@ launcher.
 presentation and the production Vultra Bridge are **not implemented**. A
 read-only capability probe, a same-device Win32 export/import probe, a
 host-staged benchmark and a shared-host-memory benchmark exist. `OPAQUE_WIN32`
-cannot be imported across physical devices; host staging and shared host memory
-are the validated cross-device fallbacks. No game has been run through Vultra.
+cannot be imported across physical devices; host staging is the validated
+fallback and shared host memory is an alternative direct shared-host path. No
+game has been run through Vultra.
 
 ![Vultra launcher dashboard](docs/evidence/launcher-dashboard-2026-12-06.png)
 

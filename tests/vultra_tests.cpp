@@ -653,6 +653,7 @@ VULTRA_TEST(host_memory_bridge_failure_json) {
     CHECK(!report.Find("success")->AsBool());
     CHECK_EQ(report.Find("mechanism")->AsString(), "none");
     CHECK_EQ(report.Find("pair_kind")->AsString(), "none");
+    CHECK_EQ(report.Find("handle_type")->AsString(), "none");
     CHECK_EQ(report.Find("completed_iterations")->AsUInt32(), 0u);
     CHECK_EQ(report.Find("error")->AsString(), "shared host memory requires two distinct usable GPUs");
     CHECK(report.Find("note")->AsString().find("not peer-to-peer") != std::string::npos);
@@ -686,14 +687,18 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
     const auto benchmark_old = directory / "benchmark-20260101-000000.json";
     const auto benchmark_new = directory / "benchmark-20260101-000002.json";
     const auto host_bridge = directory / "bridge-host-20260101-000001.json";
+    const auto host_memory = directory / "bridge-host-memory-20260101-000003.json";
     CHECK(vultra::platform::WriteTextFile(benchmark_old, "{}"));
     CHECK(vultra::platform::WriteTextFile(benchmark_new, "{}"));
     CHECK(vultra::platform::WriteTextFile(host_bridge, "{}"));
-    fs::last_write_time(benchmark_old, fs::file_time_type::clock::now() - std::chrono::hours(2), ec);
+    CHECK(vultra::platform::WriteTextFile(host_memory, "{}"));
+    fs::last_write_time(benchmark_old, fs::file_time_type::clock::now() - std::chrono::hours(3), ec);
     CHECK(!ec);
-    fs::last_write_time(benchmark_new, fs::file_time_type::clock::now() - std::chrono::hours(1), ec);
+    fs::last_write_time(benchmark_new, fs::file_time_type::clock::now() - std::chrono::hours(2), ec);
     CHECK(!ec);
-    fs::last_write_time(host_bridge, fs::file_time_type::clock::now(), ec);
+    fs::last_write_time(host_bridge, fs::file_time_type::clock::now() - std::chrono::hours(1), ec);
+    CHECK(!ec);
+    fs::last_write_time(host_memory, fs::file_time_type::clock::now(), ec);
     CHECK(!ec);
 
     const auto benchmark_reports = vultra::paths::FindReportsByPrefix(
@@ -706,6 +711,12 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
         directory, vultra::reports::Prefix(vultra::reports::Kind::HostBridge));
     CHECK_EQ(host_bridge_reports.size(), static_cast<size_t>(1));
     CHECK_EQ(host_bridge_reports[0].filename().string(), std::string("bridge-host-20260101-000001.json"));
+
+    const auto host_memory_reports = vultra::paths::FindReportsByPrefix(
+        directory, vultra::reports::Prefix(vultra::reports::Kind::HostMemoryBridge));
+    CHECK_EQ(host_memory_reports.size(), static_cast<size_t>(1));
+    CHECK_EQ(host_memory_reports[0].filename().string(),
+             std::string("bridge-host-memory-20260101-000003.json"));
 
     fs::remove_all(directory, ec);
 }
