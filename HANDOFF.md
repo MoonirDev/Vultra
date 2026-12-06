@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 22 unit tests passing; child-process benchmark isolation.
+6. 24 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -35,8 +35,14 @@ but it is still an experimental milestone pending a fresh independent review:
     `VK_EXT_external_memory_host`, writes it from the source GPU and reads it
     from the destination GPU with no CPU copy. Four directions validate at a
     median 4,012-4,164 MiB/s, with an observed 2,680-6,391 MiB/s range. It is
-    still not peer-to-peer. Accepted as experimental after T-043; true P2P
-    remains T-042.
+    still not peer-to-peer. Accepted as experimental after T-043.
+11. T-042 adds a D3D12-only cross-adapter shared-texture probe:
+    `--bridge-peer-d3d12` creates a shared row-major Texture2D, opens it on the
+    destination adapter, copies buffer -> texture -> buffer and verifies the
+    readback. Six directions are content-exact with zero D3D12 debug errors;
+    median rates are 2,646-5,937 MiB/s. Cross-adapter resources are
+    system-memory-backed, not peer VRAM. Independent review T-044 is pending;
+    launcher integration is not implemented.
 
 ## How to resume
 
@@ -58,6 +64,7 @@ but it is still an experimental milestone pending a fresh independent review:
    .\build\bin\vultra_bench.exe --list-gpus
    .\build\bin\vultra_bench.exe --bridge-host --gpus 1,2 --iterations 5 --validation
    .\build\bin\vultra_bench.exe --bridge-host-memory --gpus 1,2 --iterations 5 --validation
+   .\build\bin\vultra_bench.exe --bridge-peer-d3d12 --gpus 1,2 --iterations 5 --validation
    .\build\bin\vultra_bench.exe --benchmark all --quick
    .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
    ```
@@ -90,12 +97,12 @@ launcher auto-loads the newest `benchmark-*.json`, `bridge-host-*.json` and
 
 ## Priorities for next session
 
-1. The same-device Bridge probe, host-staged baseline (T-037) and
-   shared-host-memory baseline (T-040) are implemented. `OPAQUE_WIN32` is
-   same-physical-device only; do not attempt cross-device `OPAQUE_WIN32`
-   imports. Shared host memory still traverses host memory. Evaluate D3D12
-   cross-adapter heaps or vendor peer APIs under T-042 before claiming true
-   peer-to-peer support.
+1. The same-device Bridge probe, host-staged baseline (T-037),
+   shared-host-memory baseline (T-040) and D3D12 cross-adapter probe (T-042)
+   are implemented. `OPAQUE_WIN32` is same-physical-device only; do not attempt
+   cross-device `OPAQUE_WIN32` imports. D3D12 cross-adapter resources are
+   system-memory-backed, not peer VRAM. Complete T-044 review before claiming
+   acceptance; true peer-VRAM/vendor P2P remains open.
 2. Keep T-028/T-024 automated coverage on the backlog.
 3. Add transfer cost to scheduler weights (T-016) so a slow link receives less
    work instead of only being reported.

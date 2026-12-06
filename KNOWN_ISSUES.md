@@ -130,12 +130,20 @@
   4 MiB working set is cache/latency-influenced. AMD reports no UUID, so AMD
   pair identity is not UUID-verifiable. The hardware path is manual; JSON shape
   is unit-tested. The rates are not stable link bandwidth.
+- **K-030** The D3D12 cross-adapter probe is exact and debug-clean but is not
+  peer VRAM. Microsoft documents cross-adapter resources as system-memory-backed.
+  The `CrossAdapterRowMajorTextureSupported` feature bit is false on all three
+  adapters even though resource creation and copies succeed, so the feature bit
+  is advisory here. The probe is D3D12-only and does not provide Vulkan
+  interoperability; it uses a fixed 4 MiB row-major texture and a 1024x1024
+  RGBA8 copy path. One RTX 3050 run showed the known 335 MiB/s link outlier.
+  Launcher integration and a Vulkan interop path are not implemented.
 
 ## Open technical questions
-- Which true peer-to-peer mechanism (D3D12 cross-adapter heaps or vendor APIs)
-  can avoid host memory, since `OPAQUE_WIN32` is same-physical-device only
-  (T-042). Host staging is the measured fallback; shared host memory is an
-  alternative direct shared-host path.
+- Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
+  interop path) can avoid system memory, since D3D12 cross-adapter resources are
+  system-memory-backed and `OPAQUE_WIN32` is same-physical-device only.
+  Host staging, shared host memory and D3D12 cross-adapter sharing are measured.
 - How much of the current transfer cost disappears after the owner's PCIe link
   fix; the recorded numbers must be re-measured, not extrapolated.
 - Render-pass distribution requires real dependency analysis (VGIR) before it can

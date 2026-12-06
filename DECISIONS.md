@@ -208,3 +208,19 @@ traverse PCIe to host memory. The probe requires a host-visible coherent
 imported memory type and imports the same allocation into two different
 physical devices (the spec does not guarantee multiple imports into one
 physical device). D3D12 cross-adapter heaps and vendor peer APIs remain T-042.
+
+## ADR-022 - D3D12 cross-adapter sharing is a feasibility probe
+Status: experimental (T-042)
+
+`vultra_bench --bridge-peer-d3d12` creates a row-major `Texture2D` with
+`D3D12_HEAP_FLAG_SHARED | D3D12_HEAP_FLAG_SHARED_CROSS_ADAPTER`, shares it with
+`CreateSharedHandle`, opens it on the destination adapter, and copies source
+buffer -> shared texture -> destination buffer with D3D12 copy queues. Rationale:
+this is the vendor-supported cross-adapter mechanism available on this machine;
+the Vulkan external-memory path cannot do cross-physical-device `OPAQUE_WIN32`.
+Consequence: Microsoft documents cross-adapter resources as system-memory-backed,
+so this is not peer VRAM. It is a D3D12-only probe, not a Vulkan transfer path.
+The `CrossAdapterRowMajorTextureSupported` feature bit is false on these consumer
+drivers even though resource creation and copies succeed, so the probe records
+the feature bit and the effective result separately. True peer-VRAM/vendor P2P
+remains unimplemented.

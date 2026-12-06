@@ -32,7 +32,7 @@
 - Per-user JSON configuration and profile storage under `%LOCALAPPDATA%\Vultra`.
 - Unit tests for JSON, checksum, scheduler, config/profiles, platform helpers,
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
-  host-staged bridge JSON and shared-host-memory JSON (22 cases).
+  host-staged bridge JSON, shared-host-memory JSON and D3D12 peer JSON (24 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -197,11 +197,24 @@
   destination content. Median effective rates were 4,012-4,164 MiB/s; observed
   runs ranged from 2,680 to 6,391 MiB/s, showing link and cache variability.
 - This is a direct shared-host-memory path, not peer-to-peer. Both GPUs still
-  traverse PCIe to host memory; D3D12 cross-adapter and vendor peer APIs are
-  T-042.
+  traverse PCIe to host memory.
 - Reports are archived in `docs/benchmarks/2026-12-06-shared-host-memory-*.json`.
 - Independent review accepted the baseline as experimental after the T-043
   follow-up; prefix discovery, sentinel reset and report identity were fixed.
+
+### D3D12 cross-adapter feasibility probe (T-042)
+- Added `vultra_bench --bridge-peer-d3d12`: a D3D12 cross-adapter shared
+  row-major Texture2D is created on the source adapter, opened on the
+  destination adapter, and used for buffer -> texture -> buffer copies with
+  exact readback verification and post-warm-up poisoning.
+- All six GPU directions validate, including cross-vendor, with D3D12 debug
+  layer errors zero. Median effective rates were 2,646-5,937 MiB/s; one
+  RTX 3050 run fell to 335 MiB/s.
+- Microsoft documents cross-adapter resources as system-memory-backed; this is
+  not peer VRAM and not a Vulkan transfer path. The feature bit is false on
+  these consumer drivers even though resource creation and copies succeed.
+- Reports are archived in `docs/benchmarks/2026-12-06-d3d12-peer-*.json`.
+- The probe is CLI-only; launcher integration is future work.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

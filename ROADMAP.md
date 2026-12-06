@@ -27,9 +27,10 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] Weighted row-tile workload distribution across two GPUs.
 - [x] Cross-GPU validation against single-GPU reference (byte-exact compute; zero-mismatch render).
 - [x] End-to-end comparison recorded with GPU/transfer/compose/wall breakdown.
-- [~] Cross-GPU transfers (host-staged and shared-host-memory baselines measured; true P2P pending).
-- [x] Transfer benchmark (same-device external-memory probe, host staging and shared host memory).
-- [ ] True peer-to-peer transfer mechanism (T-042).
+- [~] Cross-GPU transfers (host staging, shared host memory and D3D12 cross-adapter sharing measured; true peer VRAM pending).
+- [x] Transfer benchmark (same-device external-memory probe, host staging, shared host memory and D3D12 cross-adapter).
+- [x] D3D12 cross-adapter feasibility probe (system-memory-backed, T-042).
+- [ ] True peer-VRAM/vendor P2P transfer mechanism.
 - [ ] Present a distributed frame to a window through a composite path.
 
 ## Phase 3 — Graphics translation
@@ -93,6 +94,8 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
   provenance and documentation fixes (T-041).
 - [x] Shared-host-memory baseline accepted as experimental after the T-043
   follow-up.
+- [x] D3D12 cross-adapter feasibility probe implemented and measured (T-042);
+  independent review T-044 pending.
 - [ ] Regression suite and extended stability tests.
 - [ ] Installer/portable build.
 - [ ] User documentation and compatibility report.
@@ -105,7 +108,8 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 1. Merge the read-only Bridge capability probe and implement the Win32
    handle export/import transfer experiment (T-010/T-034). **Done.**
 2. Implement the Vultra Bridge transfer benchmark (external memory probe,
-   host staging, shared host memory, T-010/T-037/T-040). **Done; true P2P is T-042.**
+   host staging, shared host memory, D3D12 cross-adapter, T-010/T-037/T-040/T-042).
+   **Done; true peer VRAM remains open.**
 3. Add transfer-aware weighting to the scheduler (T-016) so slow links receive less work.
 4. Present a distributed frame to a window (T-011).
 5. Decide translation-DLL distribution policy (ADR) before writing the Phase 3 path.

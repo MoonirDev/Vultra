@@ -1,11 +1,11 @@
 # Vultra - Task Board
 
-Updated: 2026-12-06, after the shared-host-memory baseline was accepted as experimental (T-043).
+Updated: 2026-12-06, after the D3D12 cross-adapter feasibility probe (T-042).
 
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-042 | Evaluate true peer-to-peer transfer mechanisms | Agent 7 | T-040 | D3D12 cross-adapter heaps and vendor peer APIs; shared host memory is measured but still traverses host memory |
+| T-044 | Independent review of D3D12 cross-adapter probe | Agent 10 | T-042 | Verify D3D12 resource/shared-handle path, exact readback, debug-clean runs, system-memory limitation and docs |
 
 ## Completed
 | ID | Task | Evidence |
@@ -16,7 +16,7 @@ Updated: 2026-12-06, after the shared-host-memory baseline was accepted as exper
 | T-003 | Deterministic compute benchmark (single/multi) | 4K + 1080p reports; byte-exact validation |
 | T-004 | Distributed render benchmark (SFR tiles) | 4K + 1080p reports; 0 mismatched pixels |
 | T-005 | Launcher MVP (Win32/D2D) | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; child-process benchmark runs from the Dashboard button |
-| T-006 | Unit tests (JSON, scheduler, checksum, config) | 22/22 pass, CTest 1/1 |
+| T-006 | Unit tests (JSON, scheduler, checksum, config) | 24/24 pass, CTest 1/1 |
 | T-007 | Research report: multi-GPU fundamentals | `docs/research/MULTIGPU_RESEARCH.md` |
 | T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
@@ -34,6 +34,7 @@ Updated: 2026-12-06, after the shared-host-memory baseline was accepted as exper
 | T-041 | Follow-up review of host bridge fixes | `docs/reviews/2026-12-06-agent-10-host-bridge.md`; accepted as experimental, no Critical/High/Medium findings; Low residuals documented |
 | T-040 | Shared-host-memory cross-device transfer baseline | `--bridge-host-memory`; `VK_EXT_external_memory_host` imports one aligned host allocation into two physical devices; four directions content-exact; median 4,012-4,164 MiB/s; reports in `docs/benchmarks/2026-12-06-shared-host-memory-*.json`; accepted as experimental after T-043 |
 | T-043 | Follow-up review of shared-host-memory fixes | `docs/reviews/2026-12-06-agent-10-shared-host-memory.md`; accepted as experimental, no Critical/High/Medium findings; Low residuals documented |
+| T-042 | D3D12 cross-adapter shared-texture feasibility probe | `--bridge-peer-d3d12`; six directions content-exact, D3D12 debug errors zero; median 2,646-5,937 MiB/s; system-memory-backed, not peer VRAM; reports in `docs/benchmarks/2026-12-06-d3d12-peer-*.json`; independent review T-044 pending |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |
@@ -41,7 +42,7 @@ Updated: 2026-12-06, after the shared-host-memory baseline was accepted as exper
 ## Backlog (prioritized)
 | ID | Task | Owner | Notes |
 |----|------|-------|-------|
-| T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Same-device probe, host staging and shared host memory implemented; true peer-to-peer remains T-042 |
+| T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Same-device probe, host staging, shared host memory and D3D12 cross-adapter probe implemented; true peer VRAM/vendor P2P remains open |
 | T-011 | Present distributed frames to a Vulkan window | Agent 5 | Compose + swapchain |
 | T-012 | SPIR-V optimization pipeline and pipeline cache | Agent 4 | SPIRV-Tools from SDK |
 | T-013 | VGIR schema + render graph MVP | Agent 5/4 | Conservative dependency tracking |

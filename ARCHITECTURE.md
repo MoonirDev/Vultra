@@ -39,7 +39,7 @@ improved or replaced independently.
 | Vultra Fusion | Implemented (MVP) | Independent logical devices, weighted row-tile distribution |
 | Vultra Scheduler | Implemented (MVP) | Measurement-based weights, partition planning, deterministic selection |
 | Vultra Launcher | Implemented (MVP) | Native UI: dashboard/GPU view, benchmark runner, manual game library, settings, about |
-| Vultra Bridge | Experimental probe | Same-device external-memory import, host-staged and shared-host-memory cross-device baselines, capability query; no production P2P path |
+| Vultra Bridge | Experimental probe | Same-device external-memory import, host-staged and shared-host-memory baselines, D3D12 cross-adapter probe, capability query; no production P2P path |
 | Vultra Compiler | Planned | SPIR-V ingestion/optimization, pipeline cache |
 | Vultra Inspector | Planned | VGIR, dependency graph, render analysis |
 | Vultra Translate | Research | DXVK/VKD3D-Proton integration strategy |
@@ -145,8 +145,15 @@ result includes submit/wait latency.
 allocation into both, and measures source GPU -> shared host memory ->
 destination GPU. The shared host bytes and destination buffer are verified
 byte-for-byte. This removes the CPU copy from the measured path but still
-traverses host memory over PCIe; it is not peer-to-peer. D3D12 cross-adapter
-heaps and vendor peer APIs remain unimplemented (T-042).
+traverses host memory over PCIe; it is not peer-to-peer.
+
+`vultra_bench --bridge-peer-d3d12` is a D3D12-only feasibility probe for
+cross-adapter shared resources. It creates a row-major `Texture2D` with
+`D3D12_HEAP_FLAG_SHARED_CROSS_ADAPTER`, shares it with `CreateSharedHandle`,
+opens it on the destination adapter, and copies source buffer -> shared texture
+-> destination buffer. Cross-adapter resources are documented as
+system-memory-backed, not peer VRAM. The probe is not a Vulkan transfer path;
+vendor peer APIs and true peer-VRAM transfers remain unimplemented (T-042).
 
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and

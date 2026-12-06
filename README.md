@@ -9,10 +9,10 @@ launcher.
 **Status: EXPERIMENTAL.** Translation layers, game injection, distributed
 presentation and the production Vultra Bridge are **not implemented**. A
 read-only capability probe, a same-device Win32 export/import probe, a
-host-staged benchmark and a shared-host-memory benchmark exist. `OPAQUE_WIN32`
-cannot be imported across physical devices; host staging is the validated
-fallback and shared host memory is an alternative direct shared-host path. No
-game has been run through Vultra.
+host-staged benchmark, a shared-host-memory benchmark and a D3D12
+cross-adapter feasibility probe exist. `OPAQUE_WIN32` cannot be imported across
+physical devices; host staging is the validated fallback and shared host memory
+is an alternative direct shared-host path. No game has been run through Vultra.
 
 ![Vultra launcher dashboard](docs/evidence/launcher-dashboard-2026-12-06.png)
 
@@ -47,12 +47,17 @@ game has been run through Vultra.
   allocation into both GPUs with `VK_EXT_external_memory_host`; the source GPU
   writes it and the destination GPU reads it, with no CPU copy in the measured
   path. It still traverses host memory and is not peer-to-peer.
+- D3D12 cross-adapter feasibility probe: `--bridge-peer-d3d12` creates a
+  shared row-major texture, opens it on the destination adapter, copies through
+  it and verifies the readback. Cross-adapter resources are system-memory-backed,
+  not peer VRAM; this is a D3D12-only probe.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 22 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 24 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
-  transfer JSON, host-staged bridge JSON and shared-host-memory JSON.
+  transfer JSON, host-staged bridge JSON, shared-host-memory JSON and D3D12 peer
+  JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial
@@ -60,8 +65,9 @@ review rejection (T-036) for invalid cross-device `OPAQUE_WIN32` usage; the
 corrected same-device probe received conditional experimental acceptance
 (T-038) after validation-clean runs. The host-staged baseline was accepted as
 experimental after report-discovery/provenance fixes. The shared-host-memory
-baseline was accepted as experimental after the T-043 follow-up. None is
-production-approved. See `docs/reviews/` for the records.
+baseline was accepted as experimental after the T-043 follow-up. The D3D12
+cross-adapter probe is pending independent review. None is production-approved.
+See `docs/reviews/` for the records.
 
 ## Requirements
 
@@ -90,6 +96,7 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --bridge-capabilities
 .\build\bin\vultra_bench.exe --bridge-host --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --bridge-host-memory --gpus 1,2 --iterations 5 --validation
+.\build\bin\vultra_bench.exe --bridge-peer-d3d12 --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --benchmark all --quick
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
 .\build\bin\Vultra.exe
@@ -113,9 +120,12 @@ all four tested directions, with median effective rates of about 2,400-2,720
 MiB/s; one RTX 3050 run fell to 315 MiB/s because of the same link. The
 shared-host-memory path is also content-exact at about 4,010-4,160 MiB/s median
 because it removes the CPU copy; one RTX 3050 run fell to 2,680 MiB/s and one
-AMD -> 5060 run reached 6,391 MiB/s, showing cache/latency variability. This is
-a hardware/link limitation, not a performance win. The full breakdown and raw
-reports are in `BENCHMARKS.md` and `docs/benchmarks/`.
+AMD -> 5060 run reached 6,391 MiB/s, showing cache/latency variability. The
+D3D12 cross-adapter probe is content-exact and debug-clean on all six
+directions, with median rates of about 2,646-5,937 MiB/s and one 335 MiB/s
+RTX 3050 link outlier. D3D12 cross-adapter resources are system-memory-backed,
+not peer VRAM. This is a hardware/link limitation, not a performance win. The
+full breakdown and raw reports are in `BENCHMARKS.md` and `docs/benchmarks/`.
 
 ## Documentation
 

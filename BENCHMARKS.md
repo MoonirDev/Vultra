@@ -479,6 +479,85 @@ Archived reports:
 Each direction also has `-run1.json`, `-run2.json` and `-run3.json` files
 alongside its median report.
 
+## D3D12 cross-adapter shared-resource probe (T-042)
+
+This is a D3D12-only feasibility probe, not a Vulkan transfer path. Microsoft
+documents cross-adapter shared resources as **system-memory-backed**, not peer
+VRAM. The probe creates a row-major `Texture2D` (1024x1024 RGBA8, 4 MiB) on the
+source adapter with `D3D12_HEAP_FLAG_SHARED | D3D12_HEAP_FLAG_SHARED_CROSS_ADAPTER`
+and `D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER`, shares it with
+`CreateSharedHandle`, opens it on the destination adapter with
+`OpenSharedHandle`, and copies:
+
+1. source local buffer -> shared texture on the source copy queue;
+2. shared texture -> destination local buffer on the destination copy queue.
+
+Both ends are poisoned after an uncounted warm-up, so a measured copy that
+silently does nothing cannot pass on warm-up data. The destination buffer is
+read back and compared byte-for-byte. The source and destination copies are
+submitted and waited synchronously; the reported total includes both submit/wait
+latencies. `mib_per_s` is `4 MiB / total median`.
+
+The `CrossAdapterRowMajorTextureSupported` feature bit is **false** on all three
+adapters here, but the actual committed-resource creation, shared-handle open
+and copies succeed. Reports therefore record `feature_cross_adapter=false` and
+`cross_adapter_supported=true`; the feature bit is advisory on these drivers.
+With `--validation`, the D3D12 debug layer is enabled and `debug_errors` must be
+zero for success.
+
+Commands:
+
+```text
+vultra_bench.exe --bridge-peer-d3d12 --gpus 1,0 --iterations 5 --validation --json docs/benchmarks/2026-12-06-d3d12-peer-5060-to-3050.json
+vultra_bench.exe --bridge-peer-d3d12 --gpus 0,1 --iterations 5 --validation --json docs/benchmarks/2026-12-06-d3d12-peer-3050-to-5060.json
+vultra_bench.exe --bridge-peer-d3d12 --gpus 1,2 --iterations 5 --validation --json docs/benchmarks/2026-12-06-d3d12-peer-5060-to-amd.json
+vultra_bench.exe --bridge-peer-d3d12 --gpus 2,1 --iterations 5 --validation --json docs/benchmarks/2026-12-06-d3d12-peer-amd-to-5060.json
+vultra_bench.exe --bridge-peer-d3d12 --gpus 0,2 --iterations 5 --validation --json docs/benchmarks/2026-12-06-d3d12-peer-3050-to-amd.json
+vultra_bench.exe --bridge-peer-d3d12 --gpus 2,0 --iterations 5 --validation --json docs/benchmarks/2026-12-06-d3d12-peer-amd-to-3050.json
+```
+
+| Direction | Total median | Effective rate | Write | Read | Content | Debug errors |
+|---|---:|---:|---:|---:|---|---:|
+| RTX 5060 -> RTX 3050 | 1.045 ms | 3,830 MiB/s | 0.248 ms | 0.797 ms | match | 0 |
+| RTX 3050 -> RTX 5060 | 1.208 ms | 3,312 MiB/s | 0.743 ms | 0.215 ms | match | 0 |
+| RTX 5060 -> AMD integrated | 0.700 ms | 5,715 MiB/s | 0.215 ms | 0.484 ms | match | 0 |
+| AMD integrated -> RTX 5060 | 0.674 ms | 5,937 MiB/s | 0.428 ms | 0.246 ms | match | 0 |
+| RTX 3050 -> AMD integrated | 1.511 ms | 2,646 MiB/s | 0.780 ms | 0.495 ms | match | 0 |
+| AMD integrated -> RTX 3050 | 1.186 ms | 3,372 MiB/s | 0.462 ms | 0.788 ms | match | 0 |
+
+All three runs per direction are archived:
+
+| Direction | Run 1 | Run 2 | Run 3 | Median run |
+|---|---:|---:|---:|---:|
+| RTX 5060 -> RTX 3050 | 4,146 MiB/s | 2,575 MiB/s | 3,830 MiB/s | run 3 |
+| RTX 3050 -> RTX 5060 | 3,312 MiB/s | 2,463 MiB/s | 4,289 MiB/s | run 1 |
+| RTX 5060 -> AMD integrated | 5,715 MiB/s | 5,807 MiB/s | 5,165 MiB/s | run 1 |
+| AMD integrated -> RTX 5060 | 5,220 MiB/s | 6,421 MiB/s | 5,937 MiB/s | run 3 |
+| RTX 3050 -> AMD integrated | 3,102 MiB/s | 2,646 MiB/s | 2,427 MiB/s | run 2 |
+| AMD integrated -> RTX 3050 | 335 MiB/s | 3,373 MiB/s | 3,372 MiB/s | run 3 |
+
+The 335 MiB/s AMD -> RTX 3050 run is the known intermittent RTX 3050 link
+problem. The D3D12 path is faster than shared host memory for the AMD
+directions (about 5.7-5.9 vs 4.0-4.2 GiB/s median) and similar or slower for the
+RTX 3050 directions. Both are system-memory-backed; neither is peer VRAM. The
+4 MiB working set is cache- and latency-influenced, so these are effective probe
+rates, not steady-state link bandwidth.
+
+All 24 reports are content-exact, debug-clean and validation-enabled. They were
+produced by build `2026-12-06T19:40:49Z a84bc868d0d8`. The probe is CLI-only for
+now; launcher integration is future work.
+
+Archived reports:
+
+- `docs/benchmarks/2026-12-06-d3d12-peer-5060-to-3050.json` (median run)
+- `docs/benchmarks/2026-12-06-d3d12-peer-3050-to-5060.json` (median run)
+- `docs/benchmarks/2026-12-06-d3d12-peer-5060-to-amd.json` (median run)
+- `docs/benchmarks/2026-12-06-d3d12-peer-amd-to-5060.json` (median run)
+- `docs/benchmarks/2026-12-06-d3d12-peer-3050-to-amd.json` (median run)
+- `docs/benchmarks/2026-12-06-d3d12-peer-amd-to-3050.json` (median run)
+
+Each direction also has `-run1.json`, `-run2.json` and `-run3.json` files.
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`
@@ -526,6 +605,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Configuration Rele
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
 .\build\bin\vultra_bench.exe --bridge-host --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --bridge-host-memory --gpus 1,2 --iterations 5 --validation
+.\build\bin\vultra_bench.exe --bridge-peer-d3d12 --gpus 1,2 --iterations 5 --validation
 .\build\bin\Vultra.exe
 ```
 
@@ -539,9 +619,9 @@ identity, GPU usability/participation and per-iteration samples.
 
 ## Not measured yet
 
-- True peer-to-peer or external-memory cross-device transfer. Shared host
-  memory is measured (T-040), but it still traverses host memory. D3D12
-  cross-adapter heaps and vendor peer APIs remain unimplemented (T-042).
+- True peer-VRAM transfer. D3D12 cross-adapter sharing is measured (T-042) but
+  is system-memory-backed; vendor peer APIs, NVLink and direct peer VRAM remain
+  untested.
 - Presenting a distributed frame to a window (T-011).
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Any game or translation layer.

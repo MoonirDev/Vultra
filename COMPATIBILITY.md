@@ -26,6 +26,7 @@
 | Win32 external-memory import | Same-device validated on all three GPUs | `OPAQUE_WIN32` is same-physical-device only; cross-device import is not a valid path |
 | Host-staged cross-device transfer | Validated on four directions | 4 MiB readback -> host copy -> upload, exact content; median 2,400-2,720 MiB/s, one 315 MiB/s RTX 3050 outlier. Not peer-to-peer |
 | Shared-host-memory transfer | Validated on four directions | `VK_EXT_external_memory_host`; one host allocation imported into two GPUs; median 4,012-4,164 MiB/s, with observed 2,680-6,391 MiB/s range. Not peer-to-peer |
+| D3D12 cross-adapter shared texture | Validated on six directions | D3D12-only feasibility probe; exact readback and debug-clean; median 2,646-5,937 MiB/s. System-memory-backed, not peer VRAM |
 
 The 2-GPU 4K/full-suite and 3-GPU quick configurations validate correctness but
 are **not performance endorsements**: the RTX 3050's current PCIe link and the
