@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 41 unit tests passing; child-process benchmark isolation.
+6. 42 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -87,7 +87,8 @@ but it is still an experimental milestone pending a fresh independent review:
     uploaded and presented through a Win32 Vulkan swapchain; readback matched
     exactly, a validation-layer run is clean, and the single-GPU fallback
     presented successfully. This is a one-shot probe, not a game presentation
-    loop. Review is T-058.
+    loop. T-058 review is conditional; M1-M3 and Low fixes are applied and
+    T-059 follow-up is pending.
 
 ## How to resume
 

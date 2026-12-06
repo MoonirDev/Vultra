@@ -25,6 +25,14 @@ const std::wstring& WindowClass() {
     return name;
 }
 
+struct WindowCleanup {
+    HWND window = nullptr;
+    ~WindowCleanup() {
+        if (window != nullptr) DestroyWindow(window);
+        UnregisterClassW(WindowClass().c_str(), GetModuleHandleW(nullptr));
+    }
+};
+
 HWND CreateWindowForPresent(uint32_t width, uint32_t height, std::string* error) {
     constexpr DWORD kStyle = WS_OVERLAPPEDWINDOW & ~WS_THICKFRAME & ~WS_MAXIMIZEBOX;
     WNDCLASSW window_class{};
@@ -132,8 +140,15 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         result.error = window_error;
         return result;
     }
+    WindowCleanup window_cleanup{window};
 
     const auto& fn = loader.functions();
+    if (!fn.vkCreateWin32SurfaceKHR || !fn.vkGetPhysicalDeviceSurfaceSupportKHR ||
+        !fn.vkGetPhysicalDeviceSurfaceCapabilitiesKHR || !fn.vkGetPhysicalDeviceSurfaceFormatsKHR ||
+        !fn.vkGetPhysicalDeviceSurfacePresentModesKHR || !fn.vkDestroySurfaceKHR) {
+        result.error = "required Vulkan surface functions are not loaded";
+        return result;
+    }
     VkWin32SurfaceCreateInfoKHR surface_info{VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR};
     surface_info.hinstance = GetModuleHandleW(nullptr);
     surface_info.hwnd = window;
@@ -141,7 +156,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     VkResult vk = fn.vkCreateWin32SurfaceKHR(instance.handle(), &surface_info, nullptr, &surface);
     if (vk != VK_SUCCESS) {
         result.error = VkError("vkCreateWin32SurfaceKHR", vk);
-        DestroyWindow(window);
         return result;
     }
 
@@ -151,7 +165,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     if (vk != VK_SUCCESS || present_supported == VK_FALSE) {
         result.error = "graphics queue family does not support presentation on this surface";
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
 
@@ -160,7 +173,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     if (vk != VK_SUCCESS) {
         result.error = VkError("vkGetPhysicalDeviceSurfaceCapabilitiesKHR", vk);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
 
@@ -169,7 +181,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     if (vk != VK_SUCCESS || format_count == 0) {
         result.error = "no surface formats reported";
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
     std::vector<VkSurfaceFormatKHR> formats(format_count);
@@ -178,22 +189,25 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     if (vk != VK_SUCCESS) {
         result.error = VkError("vkGetPhysicalDeviceSurfaceFormatsKHR", vk);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
     VkSurfaceFormatKHR chosen{VK_FORMAT_UNDEFINED, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
-    for (const auto& candidate : formats) {
-        if (candidate.colorSpace != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) continue;
-        if (candidate.format == VK_FORMAT_R8G8B8A8_UNORM ||
-            candidate.format == VK_FORMAT_B8G8R8A8_UNORM) {
-            chosen = candidate;
-            break;
+    if (formats.size() == 1 && formats[0].format == VK_FORMAT_UNDEFINED) {
+        chosen.format = VK_FORMAT_R8G8B8A8_UNORM;
+        chosen.colorSpace = formats[0].colorSpace;
+    } else {
+        for (const auto& candidate : formats) {
+            if (candidate.colorSpace != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) continue;
+            if (candidate.format == VK_FORMAT_R8G8B8A8_UNORM ||
+                candidate.format == VK_FORMAT_B8G8R8A8_UNORM) {
+                chosen = candidate;
+                break;
+            }
         }
     }
     if (chosen.format == VK_FORMAT_UNDEFINED) {
         result.error = "no R8G8B8A8_UNORM/B8G8R8A8_UNORM surface format";
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
     result.format = FormatName(chosen.format);
@@ -203,7 +217,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     if (vk != VK_SUCCESS || mode_count == 0) {
         result.error = "no present modes reported";
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
     std::vector<VkPresentModeKHR> modes(mode_count);
@@ -212,7 +225,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     if (vk != VK_SUCCESS) {
         result.error = VkError("vkGetPhysicalDeviceSurfacePresentModesKHR", vk);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
     VkPresentModeKHR present_mode = VK_PRESENT_MODE_FIFO_KHR;
@@ -221,6 +233,16 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     }
     result.present_mode = PresentModeName(present_mode);
 
+    if (caps.currentExtent.width == 0 || caps.currentExtent.height == 0) {
+        result.error = "surface has a zero extent (window minimized?)";
+        fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
+        return result;
+    }
+    if ((caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT) == 0) {
+        result.error = "swapchain images do not support TRANSFER_DST";
+        fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
+        return result;
+    }
     VkExtent2D extent = caps.currentExtent;
     if (extent.width == UINT32_MAX || extent.height == UINT32_MAX) {
         extent.width = std::clamp(options.width, caps.minImageExtent.width, caps.maxImageExtent.width);
@@ -237,6 +259,21 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
                               extent.width == options.width && extent.height == options.height;
     if (can_readback) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 
+    VkCompositeAlphaFlagBitsKHR composite_alpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    if ((caps.supportedCompositeAlpha & composite_alpha) == 0) {
+        if ((caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR) != 0) {
+            composite_alpha = VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR;
+        } else if ((caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR) != 0) {
+            composite_alpha = VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR;
+        } else if ((caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR) != 0) {
+            composite_alpha = VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
+        } else {
+            result.error = "no supported composite alpha mode";
+            fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
+            return result;
+        }
+    }
+
     const uint32_t image_count = std::max(2u, caps.minImageCount);
     VkSwapchainCreateInfoKHR swapchain_info{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
     swapchain_info.surface = surface;
@@ -248,7 +285,7 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     swapchain_info.imageUsage = usage;
     swapchain_info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     swapchain_info.preTransform = caps.currentTransform;
-    swapchain_info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    swapchain_info.compositeAlpha = composite_alpha;
     swapchain_info.presentMode = present_mode;
     swapchain_info.clipped = VK_TRUE;
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
@@ -257,14 +294,12 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     if (!device) {
         if (result.error.empty()) result.error = "failed to create presentation device";
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
     vk = device->fn().vkCreateSwapchainKHR(device->handle(), &swapchain_info, nullptr, &swapchain);
     if (vk != VK_SUCCESS) {
         result.error = VkError("vkCreateSwapchainKHR", vk);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
 
@@ -279,7 +314,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         result.error = "failed to get swapchain images";
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
     std::vector<uint8_t> upload_bytes(static_cast<size_t>(options.width) * options.height * 4);
@@ -294,19 +328,18 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
             upload_bytes[i + 3] = source[i + 3];
         }
     }
-    result.source_checksum = vultra::checksum::Fnv1a64(upload_bytes.data(), upload_bytes.size());
+    result.composed_checksum =
+        vultra::checksum::Fnv1a64(source, static_cast<size_t>(options.width) * options.height * 4);
+    result.upload_checksum = vultra::checksum::Fnv1a64(upload_bytes.data(), upload_bytes.size());
 
-    // SAMPLED is included so CreateImage2D can create a valid view; the view is
-    // not used, but the usage keeps the image view spec-compliant.
+    // The upload image is transfer-only; no view is needed.
     vk::ImageAllocation upload_image = device->CreateImage2D(
         options.width, options.height, chosen.format,
-        VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-            VK_IMAGE_USAGE_SAMPLED_BIT,
-        VK_IMAGE_ASPECT_COLOR_BIT, &result.error);
+        VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        VK_IMAGE_ASPECT_COLOR_BIT, &result.error, false);
     if (!upload_image.image) {
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
     vk::BufferAllocation staging = device->CreateBuffer(
@@ -317,7 +350,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         device->DestroyImage(upload_image);
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
     std::memcpy(staging.mapped, upload_bytes.data(), upload_bytes.size());
@@ -333,7 +365,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
             device->DestroyImage(upload_image);
                 device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
             fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-            DestroyWindow(window);
             return result;
         }
     }
@@ -345,7 +376,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         device->DestroyImage(upload_image);
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
 
@@ -361,7 +391,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         device->DestroyImage(upload_image);
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
     vk = device->fn().vkWaitForFences(device->handle(), 1, &fence, VK_TRUE, UINT64_MAX);
@@ -374,7 +403,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         device->DestroyImage(upload_image);
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
 
@@ -386,7 +414,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         device->DestroyImage(upload_image);
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -401,7 +428,6 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
         device->DestroyImage(upload_image);
         device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
         fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-        DestroyWindow(window);
         return result;
     }
 
@@ -470,11 +496,28 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
                 result.error = VkError("vkWaitForFences (submit)", vk);
             } else if (can_readback) {
                 result.readback_supported = true;
+                result.validation_attempted = true;
                 const auto* readback_bytes = static_cast<const uint8_t*>(readback.mapped);
                 result.readback_checksum = vultra::checksum::Fnv1a64(
                     readback_bytes, static_cast<size_t>(extent.width) * extent.height * 4);
-                result.readback_match =
-                    std::memcmp(readback_bytes, upload_bytes.data(), upload_bytes.size()) == 0;
+                bool match = true;
+                if (chosen.format == VK_FORMAT_R8G8B8A8_UNORM) {
+                    match = std::memcmp(readback_bytes, source, upload_bytes.size()) == 0;
+                } else {
+                    // The swapchain is BGRA; compare it back to the composed RGBA
+                    // source so a wrong swizzle cannot pass validation.
+                    for (size_t i = 0; i < upload_bytes.size(); i += 4) {
+                        if (readback_bytes[i + 0] != source[i + 2] ||
+                            readback_bytes[i + 1] != source[i + 1] ||
+                            readback_bytes[i + 2] != source[i + 0] ||
+                            readback_bytes[i + 3] != source[i + 3]) {
+                            match = false;
+                            break;
+                        }
+                    }
+                }
+                result.readback_match = match;
+                result.validated = match;
             }
         }
     }
@@ -500,13 +543,17 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     device->DestroyImage(upload_image);
     device->fn().vkDestroySwapchainKHR(device->handle(), swapchain, nullptr);
     fn.vkDestroySurfaceKHR(instance.handle(), surface, nullptr);
-    DestroyWindow(window);
-    UnregisterClassW(WindowClass().c_str(), GetModuleHandleW(nullptr));
 
-    result.success = result.presented && (!result.readback_supported || result.readback_match);
-    result.outcome = result.success
-                         ? "presented-validated"
-                         : (result.presented ? "presented-readback-mismatch" : "failed");
+    result.success = result.presented && result.validated;
+    if (result.presented && result.validated) {
+        result.outcome = "presented-validated";
+    } else if (result.presented && result.validation_attempted) {
+        result.outcome = "presented-readback-mismatch";
+    } else if (result.presented) {
+        result.outcome = "presented-unvalidated";
+    } else {
+        result.outcome = "failed";
+    }
     return result;
 }
 
@@ -519,11 +566,14 @@ json::Value PresentResultToJson(const PresentResult& result, const std::string& 
     root.Set("timestamp", timestamp);
     root.Set("success", result.success);
     root.Set("presented", result.presented);
+    root.Set("validation_attempted", result.validation_attempted);
+    root.Set("validated", result.validated);
     root.Set("readback_supported", result.readback_supported);
     root.Set("readback_match", result.readback_match);
     root.Set("outcome", result.outcome);
     root.Set("error", result.error);
-    root.Set("source_checksum", json::HexU64(result.source_checksum));
+    root.Set("composed_checksum", json::HexU64(result.composed_checksum));
+    root.Set("upload_checksum", json::HexU64(result.upload_checksum));
     root.Set("readback_checksum", json::HexU64(result.readback_checksum));
     root.Set("acquire_result", result.acquire_result);
     root.Set("present_result", result.present_result);

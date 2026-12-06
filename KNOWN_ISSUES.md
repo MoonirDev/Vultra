@@ -203,10 +203,12 @@
   game presentation loop. It presents one composed frame through a fixed-size
   Win32 Vulkan swapchain, with no frame pacing, resize/out-of-date recreation or
   continuous acquire/present cycle. It requires the graphics queue family to
-  support presentation; otherwise it fails and the CLI falls back to a
-  single-GPU frame (or reports failure if no GPU can present). Readback is
+  support presentation; otherwise presentation fails (the CLI may retry another
+  GPU with the same frame). The single-GPU fallback is triggered by a failed
+  distributed render validation, not by a presentation failure. Readback is
   skipped when the surface extent differs from the composed size or when
-  `VK_IMAGE_USAGE_TRANSFER_SRC_BIT` is unsupported. The host round-trip is not a
+  `VK_IMAGE_USAGE_TRANSFER_SRC_BIT` is unsupported; the outcome is then
+  `presented-unvalidated` and success is false. The host round-trip is not a
   production zero-copy path.
 
 ## Open technical questions

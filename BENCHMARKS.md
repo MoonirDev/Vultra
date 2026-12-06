@@ -94,8 +94,8 @@ current PCIe link limitation, not a validation failure. The CPU-staged path is
 the deliberately transparent MVP (ADR-004); a same-device external-memory
 transfer probe and a host-staged cross-device baseline are implemented, but
 `OPAQUE_WIN32` is not a valid cross-device path (see the Bridge transfer
-sections), and presentation is not implemented. No game-performance claim is
-made.
+sections), and continuous game presentation is not implemented. No
+game-performance claim is made.
 
 ### 1080p full suite — 1920x1080, full defaults, 5 measured iterations
 
@@ -705,8 +705,9 @@ swapchain upload/blit -> readback comparison -> present.
 
 The readback checksum differs from the composed checksum because the composed
 RGBA bytes are swizzled to BGRA for the chosen swapchain format; the uploaded
-and readback bytes match exactly. A validation-layer run at 320x180 completed
-with no validation errors. Report:
+and readback bytes match exactly, and the readback is compared back to the
+composed RGBA source. The archived 1280x720 run had validation enabled and
+completed with no validation errors. Report:
 `docs/benchmarks/2026-12-06-present-distributed.json`, build
 `2026-12-06T22:46:29Z b9e0e4ba084e` (validation enabled).
 

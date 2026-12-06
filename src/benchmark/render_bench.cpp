@@ -457,6 +457,7 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
                                    const BenchmarkOptions& options, const ProgressCallback& progress) {
     BenchmarkResult result;
     result.kind = "render";
+    if (options.composed_output != nullptr) options.composed_output->clear();
     result.width = options.width;
     result.height = options.height;
 

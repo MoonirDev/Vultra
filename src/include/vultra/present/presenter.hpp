@@ -22,9 +22,12 @@ struct PresentOptions {
 struct PresentResult {
     bool success = false;
     bool presented = false;
+    bool validation_attempted = false;
+    bool validated = false;
     bool readback_supported = false;
     bool readback_match = false;
-    uint64_t source_checksum = 0;
+    uint64_t composed_checksum = 0;
+    uint64_t upload_checksum = 0;
     uint64_t readback_checksum = 0;
     int32_t acquire_result = 0;
     int32_t present_result = 0;

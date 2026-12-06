@@ -56,7 +56,7 @@ void PrintUsage() {
         "Options:\n"
         "  --width <pixels>       Image width (default 3840)\n"
         "  --height <pixels>      Image height (default 2160)\n"
-        "  --iterations <n>       Measured iterations (default 5)\n"
+        "  --iterations <n>       Measured iterations (default 5; ignored by --present-distributed)\n"
         "  --passes <n>           Shader passes for both workloads (compatibility alias)\n"
         "  --compute-passes <n>   Compute shader passes (default 128)\n"
         "  --render-passes <n>    Render shader passes (default 32)\n"
@@ -74,13 +74,14 @@ void PrintUsage() {
         "  --translation-present  Windowed D3D11 swapchain clear/readback/present probe\n"
         "  --translation-adapters Read-only DXGI adapter enumeration\n"
         "  --translation-features Opt-in D3D11/D3D12/OpenGL feature-level probe\n"
-        "  --present-distributed  Compose a distributed render and present it in a Vulkan window\n"
+        "  --present-distributed  Compose one distributed frame and present it in a Vulkan window\n"
         "  --gpus <a,b>           GPU indices for bridge modes (default: first two usable)\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Vulkan validation / D3D12 debug layer when available\n"
         "  --json <path>          Write the JSON report to this path\n"
         "  --quick                Preset: 1920x1080, 3 iterations, 32/16 passes, 16 layers\n"
-        "                         (overrides explicit workload size/pass/layer options)\n"
+        "                         (overrides explicit workload size/pass/layer options;\n"
+        "                         --present-distributed uses 1920x1080 and one frame)\n"
         "  --verbose              Debug logging\n"
         "  --help                 Show this help\n"
         "\n"
@@ -532,8 +533,16 @@ int wmain(int argc, wchar_t** argv) {
         return 2;
     }
     if (present_distributed) {
-        const uint32_t present_width = width_set ? options.width : 1280;
-        const uint32_t present_height = height_set ? options.height : 720;
+        for (const uint32_t index : options.gpu_indices) {
+            if (index >= gpu_list.size()) {
+                std::cerr << "requested GPU index " << index << " is not usable\n";
+                return 2;
+            }
+        }
+        const bool explicit_width = width_set || quick;
+        const bool explicit_height = height_set || quick;
+        const uint32_t present_width = explicit_width ? options.width : 1280;
+        const uint32_t present_height = explicit_height ? options.height : 720;
         if (present_width == 0 || present_height == 0) {
             std::cerr << "invalid presentation dimensions\n";
             return 2;
@@ -551,11 +560,19 @@ int wmain(int argc, wchar_t** argv) {
         vultra::bench::BenchmarkHarness harness(loader, *instance);
         std::string run_error;
         vultra::bench::SuiteResult suite = harness.Run(render_options, &run_error);
-        const vultra::bench::BenchmarkResult* render = suite.Find("render");
+        const vultra::bench::BenchmarkResult* distributed_render = suite.Find("render");
         const bool distributed_validated =
-            render != nullptr && render->success && render->distributed_validated;
+            distributed_render != nullptr && distributed_render->success &&
+            distributed_render->distributed_validated;
+        const std::string distributed_status =
+            distributed_render != nullptr ? distributed_render->status : "not-run";
+        const std::string distributed_message =
+            distributed_render != nullptr ? distributed_render->message : run_error;
+        const uint64_t distributed_mismatched_pixels =
+            distributed_render != nullptr ? distributed_render->mismatched_pixels : 0;
         bool fallback_used = false;
         vultra::bench::SuiteResult fallback_suite;
+        const vultra::bench::BenchmarkResult* presented_render = distributed_render;
         if (!distributed_validated) {
             fallback_used = true;
             vultra::bench::BenchmarkOptions fallback_options = render_options;
@@ -564,12 +581,13 @@ int wmain(int argc, wchar_t** argv) {
             composed.clear();
             fallback_options.composed_output = &composed;
             fallback_suite = harness.Run(fallback_options, &run_error);
-            render = fallback_suite.Find("render");
+            presented_render = fallback_suite.Find("render");
         }
-        if (render == nullptr || !render->success ||
+        if (presented_render == nullptr || !presented_render->success ||
             composed.size() != static_cast<size_t>(present_width) * present_height) {
             std::cerr << "Distributed presentation failed: "
-                      << (render != nullptr ? render->message : run_error) << "\n";
+                      << (presented_render != nullptr ? presented_render->message : run_error)
+                      << "\n";
             return 3;
         }
 
@@ -577,7 +595,7 @@ int wmain(int argc, wchar_t** argv) {
         vultra::present::PresentResult present;
         for (const auto& gpu : gpu_list) {
             if (!gpu.usable_for_benchmark()) continue;
-            if (render->reference_gpu != gpu.name) continue;
+            if (presented_render->reference_gpu != gpu.name) continue;
             vultra::present::PresentOptions present_options;
             present_options.width = present_width;
             present_options.height = present_height;
@@ -606,19 +624,37 @@ int wmain(int argc, wchar_t** argv) {
             return 3;
         }
 
+        const bool composed_checksum_match =
+            present.composed_checksum == presented_render->BestSide().checksum;
+        const bool overall_success = present.success && composed_checksum_match;
         vultra::json::Value report = vultra::present::PresentResultToJson(
             present, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp());
+        report.Set("success", overall_success);
+        if (!composed_checksum_match && present.success) {
+            report.Set("outcome", "composed-checksum-mismatch");
+        }
         report.Set("distributed_validated", distributed_validated);
+        report.Set("distributed_status", distributed_status);
+        report.Set("distributed_message", distributed_message);
+        report.Set("distributed_mismatched_pixels", distributed_mismatched_pixels);
         report.Set("fallback_used", fallback_used);
-        report.Set("reference_gpu", render->reference_gpu);
+        report.Set("fallback_status", fallback_used ? presented_render->status : "");
+        report.Set("fallback_message", fallback_used ? presented_render->message : "");
+        report.Set("fallback_mismatched_pixels",
+                   fallback_used ? presented_render->mismatched_pixels : 0);
+        report.Set("reference_gpu",
+                   distributed_render != nullptr ? distributed_render->reference_gpu : "");
+        report.Set("presented_reference_gpu", presented_render->reference_gpu);
         report.Set("present_gpu", present_gpu->name);
-        report.Set("render_status", render->status);
-        report.Set("render_message", render->message);
-        report.Set("render_mismatched_pixels", render->mismatched_pixels);
+        report.Set("presented_render_status", presented_render->status);
+        report.Set("presented_render_message", presented_render->message);
+        report.Set("presented_render_mismatched_pixels", presented_render->mismatched_pixels);
         report.Set("render_iterations", render_options.iterations);
         report.Set("render_passes", render_options.render_passes);
         report.Set("render_layers", render_options.render_layers);
-        report.Set("composed_checksum", vultra::json::HexU64(render->BestSide().checksum));
+        report.Set("render_composed_checksum",
+                   vultra::json::HexU64(presented_render->BestSide().checksum));
+        report.Set("composed_checksum_match", composed_checksum_match);
         report.Set("validation_requested", validation);
         report.Set("validation_enabled", instance->validation_enabled());
         const std::string serialized = vultra::json::Serialize(report, true);
@@ -635,7 +671,7 @@ int wmain(int argc, wchar_t** argv) {
             return 2;
         }
         std::cout << "Distributed presentation report: " << path.string() << "\n";
-        return present.success ? 0 : 3;
+        return overall_success ? 0 : 3;
     }
 
     if (bridge_host && (bridge_transfer || bridge_capabilities || bridge_same_device || list_gpus ||

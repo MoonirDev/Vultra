@@ -285,7 +285,7 @@ performance validation. On this machine it reports D3D11 11_1, D3D12 12_2 and
 OpenGL 4.6.0 on the RTX 5060.
 
 ## ADR-026 - Distributed presentation uses a host-composed Vulkan swapchain frame
-Status: experimental (T-011)
+Status: experimental; conditional acceptance after T-058, fixes applied, follow-up T-059 pending
 
 The first distributed presentation path runs one distributed render, composes
 the frame on the host, uploads it to a device-local image, blits it into a Win32

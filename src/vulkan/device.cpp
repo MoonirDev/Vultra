@@ -216,7 +216,8 @@ void Device::DestroyBuffer(BufferAllocation& buffer) {
 }
 
 ImageAllocation Device::CreateImage2D(uint32_t width, uint32_t height, VkFormat format, VkImageUsageFlags usage,
-                                      VkImageAspectFlags aspect, std::string* error) {
+                                      VkImageAspectFlags aspect, std::string* error,
+                                      bool create_view) {
     ImageAllocation result;
     if (width == 0 || height == 0) {
         if (error) *error = "image dimensions must be non-zero";
@@ -267,20 +268,22 @@ ImageAllocation Device::CreateImage2D(uint32_t width, uint32_t height, VkFormat 
         return result;
     }
 
-    VkImageViewCreateInfo view_info{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-    view_info.image = result.image;
-    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    view_info.format = format;
-    view_info.subresourceRange.aspectMask = aspect;
-    view_info.subresourceRange.baseMipLevel = 0;
-    view_info.subresourceRange.levelCount = 1;
-    view_info.subresourceRange.baseArrayLayer = 0;
-    view_info.subresourceRange.layerCount = 1;
-    vk = functions_.vkCreateImageView(device_, &view_info, nullptr, &result.view);
-    if (vk != VK_SUCCESS) {
-        if (error) *error = VkError("vkCreateImageView", vk);
-        DestroyImage(result);
-        return result;
+    if (create_view) {
+        VkImageViewCreateInfo view_info{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        view_info.image = result.image;
+        view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        view_info.format = format;
+        view_info.subresourceRange.aspectMask = aspect;
+        view_info.subresourceRange.baseMipLevel = 0;
+        view_info.subresourceRange.levelCount = 1;
+        view_info.subresourceRange.baseArrayLayer = 0;
+        view_info.subresourceRange.layerCount = 1;
+        vk = functions_.vkCreateImageView(device_, &view_info, nullptr, &result.view);
+        if (vk != VK_SUCCESS) {
+            if (error) *error = VkError("vkCreateImageView", vk);
+            DestroyImage(result);
+            return result;
+        }
     }
     result.format = format;
     result.width = width;

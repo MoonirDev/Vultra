@@ -6,7 +6,7 @@ multiple GPUs, distribute a deterministic Vulkan workload across them, validate
 the result against single-GPU output, and show the measurements in a native
 launcher.
 
-**Status: EXPERIMENTAL.** Translation layers, game injection, distributed
+**Status: EXPERIMENTAL.** Translation layers, game injection, continuous game
 presentation and the production Vultra Bridge are **not implemented**. A
 read-only Bridge capability probe, a read-only translation capability probe, a
 same-device Win32 export/import probe, a host-staged benchmark, a
@@ -82,7 +82,7 @@ run through Vultra.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 41 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 42 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed

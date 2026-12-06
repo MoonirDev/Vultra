@@ -34,7 +34,7 @@
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
-  JSON, DXGI adapter JSON, feature-level JSON, presentation JSON and staging JSON (41 cases).
+  JSON, DXGI adapter JSON, feature-level JSON, presentation JSON and staging JSON (42 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -373,6 +373,21 @@
 - Validation-layer run passes with no errors after removing unused swapchain
   image views and giving the upload image a view-compatible usage bit.
 - Report: `docs/benchmarks/2026-12-06-present-distributed.json`.
+
+### Distributed presentation review fixes (T-058/T-059)
+- Readback is validated against the composed RGBA frame, not just the swizzled
+  upload buffer; the report records `composed_checksum`, `upload_checksum`,
+  `readback_checksum` and `composed_checksum_match`.
+- Added `validation_attempted`/`validated`; skipped readback now yields
+  `presented-unvalidated` with `success=false` instead of a false validation.
+- Fallback reports preserve the distributed status/message/mismatch count and
+  add explicit fallback/presented-render fields.
+- Added swapchain capability guards (composite alpha, zero extent, undefined
+  format, TRANSFER_DST), a window cleanup guard, optional image views and
+  surface/device function-pointer checks.
+- `--quick` dimensions are honored; GPU indices are validated with exit 2;
+  `composed_output` is cleared on entry; help text documents the one-frame mode.
+- Added an unvalidated JSON test (42 tests).
 
 ### Test hardening
 - Added a unit test that loads `vultra_d3d11_proxy.dll` and checks all four

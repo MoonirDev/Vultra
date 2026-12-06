@@ -1246,10 +1246,13 @@ VULTRA_TEST(present_distributed_json_shape) {
     vultra::present::PresentResult result;
     result.success = true;
     result.presented = true;
+    result.validation_attempted = true;
+    result.validated = true;
     result.readback_supported = true;
     result.readback_match = true;
-    result.source_checksum = 0x1234;
-    result.readback_checksum = 0x1234;
+    result.composed_checksum = 0x1111;
+    result.upload_checksum = 0x2222;
+    result.readback_checksum = 0x2222;
     result.acquire_result = 0;
     result.present_result = 0;
     result.format = "B8G8R8A8_UNORM";
@@ -1264,10 +1267,13 @@ VULTRA_TEST(present_distributed_json_shape) {
     CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
     CHECK(report.Find("success")->AsBool());
     CHECK(report.Find("presented")->AsBool());
+    CHECK(report.Find("validation_attempted")->AsBool());
+    CHECK(report.Find("validated")->AsBool());
     CHECK(report.Find("readback_supported")->AsBool());
     CHECK(report.Find("readback_match")->AsBool());
-    CHECK_EQ(report.Find("source_checksum")->AsString(), vultra::json::HexU64(0x1234));
-    CHECK_EQ(report.Find("readback_checksum")->AsString(), vultra::json::HexU64(0x1234));
+    CHECK_EQ(report.Find("composed_checksum")->AsString(), vultra::json::HexU64(0x1111));
+    CHECK_EQ(report.Find("upload_checksum")->AsString(), vultra::json::HexU64(0x2222));
+    CHECK_EQ(report.Find("readback_checksum")->AsString(), vultra::json::HexU64(0x2222));
     CHECK_EQ(report.Find("acquire_result")->AsInt(), 0);
     CHECK_EQ(report.Find("present_result")->AsInt(), 0);
     CHECK_EQ(report.Find("format")->AsString(), "B8G8R8A8_UNORM");
@@ -1275,6 +1281,30 @@ VULTRA_TEST(present_distributed_json_shape) {
     CHECK_EQ(report.Find("width")->AsUInt32(), 320u);
     CHECK_EQ(report.Find("height")->AsUInt32(), 180u);
     CHECK_EQ(report.Find("outcome")->AsString(), "presented-validated");
+}
+
+VULTRA_TEST(present_distributed_unvalidated_json) {
+    vultra::present::PresentResult result;
+    result.presented = true;
+    result.validation_attempted = false;
+    result.validated = false;
+    result.readback_supported = false;
+    result.readback_match = false;
+    result.outcome = "presented-unvalidated";
+    result.format = "R8G8B8A8_UNORM";
+    result.present_mode = "fifo";
+    result.width = 1280;
+    result.height = 720;
+
+    const auto report = vultra::present::PresentResultToJson(result, "test build",
+                                                            "2026-01-01T00:00:00Z");
+    CHECK(!report.Find("success")->AsBool());
+    CHECK(report.Find("presented")->AsBool());
+    CHECK(!report.Find("validation_attempted")->AsBool());
+    CHECK(!report.Find("validated")->AsBool());
+    CHECK(!report.Find("readback_supported")->AsBool());
+    CHECK(!report.Find("readback_match")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "presented-unvalidated");
 }
 
 VULTRA_TEST(report_selection_ignores_host_bridge) {

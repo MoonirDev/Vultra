@@ -5,7 +5,7 @@ Updated: 2026-12-06, after distributed presentation (T-011).
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-058 | Independent review of distributed presentation | Agent 10 | T-011 | Verify surface/swapchain lifecycle, composed-buffer upload, readback validation, fallback, cleanup, report honesty and tests |
+| T-059 | Follow-up verification of T-058 fixes | Agent 10 | T-058 | Verify composed-frame validation, unvalidated outcome, fallback reporting, swapchain guards, docs and regenerated reports |
 
 ## Completed
 | ID | Task | Evidence |
@@ -16,7 +16,7 @@ Updated: 2026-12-06, after distributed presentation (T-011).
 | T-003 | Deterministic compute benchmark (single/multi) | 4K + 1080p reports; byte-exact validation |
 | T-004 | Distributed render benchmark (SFR tiles) | 4K + 1080p reports; 0 mismatched pixels |
 | T-005 | Launcher MVP (Win32/D2D) | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; child-process benchmark runs from the Dashboard button |
-| T-006 | Unit tests (JSON, scheduler, checksum, config) | 41/41 pass, CTest 1/1 |
+| T-006 | Unit tests (JSON, scheduler, checksum, config) | 42/42 pass, CTest 1/1 |
 | T-007 | Research report: multi-GPU fundamentals | `docs/research/MULTIGPU_RESEARCH.md` |
 | T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
@@ -47,7 +47,8 @@ Updated: 2026-12-06, after distributed presentation (T-011).
 | T-052 | Opt-in D3D11/D3D12/OpenGL feature-level probe | `--translation-features`; D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; all contexts released; report in `docs/benchmarks/2026-12-06-translation-features.json`; review in `docs/reviews/2026-12-06-agent-10-feature-probe.md` |
 | T-056 | Independent review of the feature-level probe | `docs/reviews/2026-12-06-agent-10-feature-probe.md`; conditional acceptance; M1/M2 and Low fixes applied |
 | T-057 | Follow-up verification of T-056 fixes | `docs/reviews/2026-12-06-agent-10-feature-probe.md`; verified success gating, OpenGL cleanup, failure fields and docs; two Low residuals fixed |
-| T-011 | Present distributed frames to a Vulkan window | `--present-distributed`; distributed render composed on the host, uploaded and blitted into a Win32 Vulkan swapchain on the reference GPU, readback matches exactly, present succeeds; single-GPU fallback validated; report in `docs/benchmarks/2026-12-06-present-distributed.json`; review pending T-058 |
+| T-011 | Present distributed frames to a Vulkan window | `--present-distributed`; distributed render composed on the host, uploaded and blitted into a Win32 Vulkan swapchain on the reference GPU, readback matches the composed frame exactly, present succeeds; single-GPU fallback validated; validation-clean; report in `docs/benchmarks/2026-12-06-present-distributed.json`; review in `docs/reviews/2026-12-06-agent-10-distributed-presentation.md` |
+| T-058 | Independent review of distributed presentation | `docs/reviews/2026-12-06-agent-10-distributed-presentation.md`; conditional acceptance; M1-M3 and Low fixes applied |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
