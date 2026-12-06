@@ -34,7 +34,7 @@
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON and windowed
-  present JSON (29 cases).
+  present JSON (30 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -279,6 +279,12 @@
   command interception, DXGI proxy or game. The probe requires an interactive
   desktop and briefly shows a small window.
 - Report: `docs/benchmarks/2026-12-06-translation-present.json`.
+
+### Test hardening
+- Added a unit test that loads `vultra_d3d11_proxy.dll` and checks all four
+  exports (`D3D11CreateDevice`, `D3D11CreateDeviceAndSwapChain`,
+  `D3D11On12CreateDevice`, `VultraProxyGetRealDllPath`) and the System32
+  forwarding path. 30 tests.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

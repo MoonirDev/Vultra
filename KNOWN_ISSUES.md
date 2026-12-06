@@ -157,8 +157,8 @@
   proxy, shader extraction, command interception or launcher activation. The
   probe stages the proxy in a temporary directory and deletes it, so a process
   crash can leave a stale temp directory. It creates a D3D11 device in the probe
-  process and releases it. The proxy has no automated test beyond the JSON
-  shape; the end-to-end probe is a manual CLI run. It must not be installed over
+  process and releases it. The proxy export set is unit-tested; the end-to-end
+  device/swapchain probes are manual CLI runs. It must not be installed over
   System32 or injected into a game.
 - **K-033** The windowed pass-through probe is not a rendering sample. It uses
   a 256x256 window and swapchain, a fixed clear color, one present, and a

@@ -21,6 +21,8 @@
 #include "vultra/core/version.hpp"
 #include "vultra/scheduler/partition.hpp"
 
+#include <windows.h>
+
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -890,6 +892,35 @@ VULTRA_TEST(translation_passthrough_json_shape) {
     CHECK(proxy && proxy->IsObject());
     CHECK_EQ(proxy->Find("real_dll_path")->AsString(), "C:\\Windows\\System32\\d3d11.dll");
     CHECK(proxy->Find("context_created")->AsBool());
+}
+
+VULTRA_TEST(d3d11_proxy_exports) {
+    wchar_t module_path[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, module_path, MAX_PATH);
+    CHECK(length > 0 && length < MAX_PATH);
+    const std::filesystem::path proxy =
+        std::filesystem::path(module_path).parent_path() / L"vultra_d3d11_proxy.dll";
+    HMODULE module = LoadLibraryW(proxy.c_str());
+    CHECK(module != nullptr);
+    if (module == nullptr) return;
+
+    CHECK(GetProcAddress(module, "D3D11CreateDevice") != nullptr);
+    CHECK(GetProcAddress(module, "D3D11CreateDeviceAndSwapChain") != nullptr);
+    CHECK(GetProcAddress(module, "D3D11On12CreateDevice") != nullptr);
+    CHECK(GetProcAddress(module, "VultraProxyGetRealDllPath") != nullptr);
+
+    using RealPathFn = const wchar_t*(WINAPI*)();
+    const auto real_path =
+        reinterpret_cast<RealPathFn>(GetProcAddress(module, "VultraProxyGetRealDllPath"));
+    CHECK(real_path != nullptr);
+    if (real_path != nullptr) {
+        const wchar_t* path = real_path();
+        CHECK(path != nullptr);
+        if (path != nullptr) {
+            CHECK(std::wstring(path).find(L"d3d11.dll") != std::wstring::npos);
+        }
+    }
+    FreeLibrary(module);
 }
 
 VULTRA_TEST(translation_present_json_shape) {
