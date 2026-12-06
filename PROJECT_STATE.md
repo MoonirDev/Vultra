@@ -1,7 +1,7 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-06, first functional milestone after five independent
-reviews and their fix passes.
+Last updated: 2026-12-06, after the host-staged cross-device baseline (T-037)
+and the Bridge probe review fixes.
 
 ## Summary
 
@@ -22,17 +22,20 @@ execution all run on real hardware. The benchmark/launcher milestone completed
 five review passes and is accepted as experimental. The Bridge transfer probe
 had a separate initial rejection (T-036) for invalid cross-device
 `OPAQUE_WIN32` usage; the corrected same-device probe received conditional
-experimental acceptance (T-038) after validation-clean runs. Neither is
-production-approved. The distributed path is currently **transfer-bound** on
-this machine because of the RTX 3050's observed PCIe link state; measured
-results are recorded without adjustment in `BENCHMARKS.md`.
+experimental acceptance (T-038) after validation-clean runs. T-037 now provides
+a measured host-staged cross-device baseline: source GPU readback, host copy,
+destination GPU upload, exact content verification and per-component timing.
+It is the validated fallback, not a peer-to-peer path. Neither the probe nor the
+baseline is production-approved. The distributed path is currently
+**transfer-bound** on this machine because of the RTX 3050's observed PCIe link
+state; measured results are recorded without adjustment in `BENCHMARKS.md`.
 
 ## Verified evidence
 
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 17/17 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 19/19 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -54,6 +57,7 @@ results are recorded without adjustment in `BENCHMARKS.md`.
 | Bridge capability probe | All three GPUs expose exportable/importable OPAQUE_WIN32 buffers and semaphores; no transfer attempted | `docs/benchmarks/2026-12-06-bridge-capabilities.json` |
 | Three-GPU cross-vendor quick | Compute and render match exactly across 2 NVIDIA + AMD integrated | `docs/benchmarks/2026-12-06-three-gpu-quick.json` |
 | Bridge transfer probe | Same-device import validates on all three GPUs; CPU baseline measured; cross-device is not a valid OPAQUE_WIN32 path | `docs/benchmarks/2026-12-06-bridge-transfer-*-same-device.json` |
+| Host-staged cross-device baseline | Four directions content-exact with validation enabled; 1.7-3.0 GiB/s effective; RTX 3050 directions unstable | `docs/benchmarks/2026-12-06-host-bridge-*.json`; `BENCHMARKS.md` |
 
 ## What exists now
 
@@ -71,9 +75,9 @@ results are recorded without adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 17 cases; CTest integration; still thin around CLI/launcher parsing |
+| Unit tests | Working | 19 cases; CTest integration; still thin around CLI/launcher parsing |
 | Translation layers | Research only | No `src/translate`, no DLL replacement, no game tested |
-| Vultra Bridge | Same-device transfer probe implemented | `--bridge-transfer --bridge-same-device` exports/imports a Win32 handle on one physical GPU and compares with CPU staging; cross-device needs another mechanism |
+| Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host-staged cross-device transfer. No direct P2P path or production Bridge. |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
 
 ## Development environment
@@ -113,11 +117,13 @@ results are recorded without adjustment in `BENCHMARKS.md`.
   the final schema-2 rerun; the GPU phase was only modestly faster in that run.
   The launcher quick run recorded 0.46x/0.88x, again showing small-workload
   variance. The owner reports an external link/hardware fix is pending.
-- The transfer path is CPU-staged (ADR-004), not the production Vultra Bridge.
-  `OPAQUE_WIN32` handles are same-physical-device only; the probe validates
-  same-device export/import on all three GPUs and records CPU-staged timings.
-  Cross-device transfer is not a valid `OPAQUE_WIN32` path and needs another
-  mechanism (T-037); CPU staging remains the cross-device fallback.
+- The transfer path is host-staged (ADR-004/ADR-020), not the production Vultra
+  Bridge. `OPAQUE_WIN32` handles are same-physical-device only; the probe
+  validates same-device export/import on all three GPUs. The `--bridge-host`
+  baseline measures a real cross-device transfer through host memory and
+  verifies exact content, but it is not peer-to-peer. Direct mechanisms
+  (D3D12 cross-adapter heaps, vendor APIs, shared system-memory heaps) remain
+  unimplemented (T-040).
 - No distributed frame has been presented to a window or swapchain.
 - No game has been run through Vultra. The launcher adds profiles and launches
   executables unmodified; there is no injection, hooking or translation.

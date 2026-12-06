@@ -111,13 +111,20 @@
   `VUID-VkMemoryAllocateInfo-None-00644`). The probe therefore uses two logical
   devices on one physical GPU and reuses the source allocation size/type. All
   three GPUs validate same-device import; cross-device transfer is not a valid
-  `OPAQUE_WIN32` path and needs another mechanism (T-037). The CPU-staged path
-  remains the cross-device fallback.
+  `OPAQUE_WIN32` path. Host staging is the measured cross-device baseline
+  (T-037); a direct mechanism remains T-040.
+- **K-028** The host-staged cross-device baseline is exact but not
+  peer-to-peer. It uses 4 MiB synchronous copies, a host `memcpy`, and no
+  capability/dedicated-only precheck. The RTX 3050 directions vary widely
+  (333-2,565 MiB/s across runs), consistent with the known link issue. The
+  hardware path is manual; only JSON shape is unit-tested. Do not treat these
+  numbers as stable throughput or as a production Bridge implementation.
 
 ## Open technical questions
-- Which alternative mechanism (D3D12 interop, shared system-memory heaps, vendor
-  APIs, or a host-staged bridge) can provide a valid cross-device path, since
-  `OPAQUE_WIN32` is same-physical-device only (T-037).
+- Which direct mechanism (D3D12 cross-adapter heaps, shared system-memory heaps,
+  or vendor APIs) can provide a peer-to-peer cross-device path, since
+  `OPAQUE_WIN32` is same-physical-device only (T-040). Host staging is measured
+  and remains the fallback.
 - How much of the current transfer cost disappears after the owner's PCIe link
   fix; the recorded numbers must be re-measured, not extrapolated.
 - Render-pass distribution requires real dependency analysis (VGIR) before it can

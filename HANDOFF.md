@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 17 unit tests passing; child-process benchmark isolation.
+6. 19 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -23,8 +23,12 @@ but it is still an experimental milestone pending a fresh independent review:
 8. The Bridge transfer probe was reviewed separately and merged to main:
    T-036 rejected the initial invalid cross-device `OPAQUE_WIN32` usage, and
    T-038 conditionally accepted the corrected same-device probe. All three GPUs
-   validate same-device import with no VUID errors. Cross-device transfer
-   remains T-037.
+   validate same-device import with no VUID errors.
+9. T-037 implements and measures the valid cross-device fallback:
+   `--bridge-host` performs source GPU readback -> host copy -> destination GPU
+   upload with exact content verification. Four directions validate; effective
+   rates are 1.7-3.0 GiB/s, with unstable RTX 3050 directions. This is not a
+   peer-to-peer path. Direct mechanisms remain T-040.
 
 ## How to resume
 
@@ -44,6 +48,7 @@ but it is still an experimental milestone pending a fresh independent review:
 4. Verify GPUs and run benchmarks:
    ```powershell
    .\build\bin\vultra_bench.exe --list-gpus
+   .\build\bin\vultra_bench.exe --bridge-host --gpus 1,2 --iterations 5 --validation
    .\build\bin\vultra_bench.exe --benchmark all --quick
    .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
    ```
@@ -76,10 +81,11 @@ launcher auto-loads the newest `benchmark-*.json`. Logs are in
 
 ## Priorities for next session
 
-1. The same-device Bridge transfer probe validates on all three GPUs.
-   `OPAQUE_WIN32` is same-physical-device only, so cross-device transfer needs a
-   different mechanism (T-037: D3D12 interop, shared system memory, vendor APIs,
-   or host staging). Do not attempt cross-device `OPAQUE_WIN32` imports.
+1. The same-device Bridge transfer probe validates on all three GPUs, and the
+   host-staged cross-device baseline (T-037) is measured. `OPAQUE_WIN32` is
+   same-physical-device only; do not attempt cross-device `OPAQUE_WIN32`
+   imports. Evaluate a direct mechanism (D3D12 cross-adapter heaps, vendor APIs,
+   shared system-memory heaps) under T-040 before claiming peer-to-peer support.
 2. Keep T-028/T-024 automated coverage on the backlog.
 3. Add transfer cost to scheduler weights (T-016) so a slow link receives less
    work instead of only being reported.

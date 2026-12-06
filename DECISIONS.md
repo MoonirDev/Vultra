@@ -175,3 +175,17 @@ source allocation size and memory type
 cross-physical-device import. Same-device import validated on all three GPUs;
 cross-device transfer needs a different mechanism (T-037), not another
 `OPAQUE_WIN32` attempt. The CPU-staged path remains the cross-device fallback.
+
+## ADR-020 - Host-staged transfer is the cross-device baseline
+Status: accepted (experimental)
+
+`vultra_bench --bridge-host` uses source readback -> host copy -> destination
+upload for cross-device transfer. Rationale: `OPAQUE_WIN32` is same-device only,
+and D3D12 cross-adapter heaps, vendor peer APIs and shared system-memory heaps
+are not implemented or validated. Host staging is vendor-independent, uses only
+core Vulkan transfer commands, and already underpins the validated distributed
+benchmarks. Consequence: the probe measures a real cross-device transfer and
+verifies exact content, but it is a fallback baseline, not a peer-to-peer path.
+Reports must say so. The measured total includes synchronous submit/wait latency
+and a host memcpy; it is not a claim about direct Bridge throughput. Direct
+cross-device mechanisms remain T-040.

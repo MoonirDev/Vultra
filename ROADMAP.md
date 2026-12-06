@@ -27,8 +27,9 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] Weighted row-tile workload distribution across two GPUs.
 - [x] Cross-GPU validation against single-GPU reference (byte-exact compute; zero-mismatch render).
 - [x] End-to-end comparison recorded with GPU/transfer/compose/wall breakdown.
-- [~] Cross-GPU transfers (CPU-staged readback/compose implemented; external memory pending).
-- [ ] Transfer benchmark (external memory / P2P probe).
+- [~] Cross-GPU transfers (host-staged baseline measured; direct external memory/P2P pending).
+- [x] Transfer benchmark (same-device external-memory probe + host-staged cross-device baseline).
+- [ ] Direct cross-device transfer mechanism (T-040).
 - [ ] Present a distributed frame to a window through a composite path.
 
 ## Phase 3 — Graphics translation
@@ -98,8 +99,9 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 
 ## Immediate next milestones
 1. Merge the read-only Bridge capability probe and implement the Win32
-   handle export/import transfer experiment (T-010/T-034).
-2. Implement the Vultra Bridge transfer benchmark (external memory probe + CPU-staged baseline, T-010).
+   handle export/import transfer experiment (T-010/T-034). **Done.**
+2. Implement the Vultra Bridge transfer benchmark (external memory probe +
+   host-staged cross-device baseline, T-010/T-037). **Done; direct P2P is T-040.**
 3. Add transfer-aware weighting to the scheduler (T-016) so slow links receive less work.
 4. Present a distributed frame to a window (T-011).
 5. Decide translation-DLL distribution policy (ADR) before writing the Phase 3 path.

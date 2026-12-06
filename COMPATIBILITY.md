@@ -23,7 +23,8 @@
 | Integrated + discrete | Validated in 3-GPU quick run | AMD integrated received ~5% of rows; measured weights |
 | 3+ GPUs | Validated for 3 GPUs in quick run | 4+ GPUs untested; scheduler supports N devices |
 | eGPU / different PCIe generations | Untested | PCIe/UUID info captured; current NVIDIA link issue documented |
-| Win32 external-memory import | Same-device validated on all three GPUs | `OPAQUE_WIN32` is same-physical-device only; cross-device import is not a valid path. CPU-staged remains the cross-device fallback |
+| Win32 external-memory import | Same-device validated on all three GPUs | `OPAQUE_WIN32` is same-physical-device only; cross-device import is not a valid path |
+| Host-staged cross-device transfer | Validated on four directions | 4 MiB readback -> host copy -> upload, exact content; 1.7-3.0 GiB/s effective. Not peer-to-peer; RTX 3050 directions unstable |
 
 The 2-GPU 4K/full-suite and 3-GPU quick configurations validate correctness but
 are **not performance endorsements**: the RTX 3050's current PCIe link and the

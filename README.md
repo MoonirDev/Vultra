@@ -8,9 +8,10 @@ launcher.
 
 **Status: EXPERIMENTAL.** Translation layers, game injection, distributed
 presentation and the production Vultra Bridge are **not implemented**. A
-read-only capability probe and a same-device Win32 export/import probe exist.
-`OPAQUE_WIN32` cannot be imported across physical devices, so the CPU-staged
-path remains the cross-device fallback. No game has been run through Vultra.
+read-only capability probe, a same-device Win32 export/import probe and a
+host-staged cross-device benchmark exist. `OPAQUE_WIN32` cannot be imported
+across physical devices, so host staging remains the validated cross-device
+fallback. No game has been run through Vultra.
 
 ![Vultra launcher dashboard](docs/evidence/launcher-dashboard-2026-12-06.png)
 
@@ -39,12 +40,15 @@ path remains the cross-device fallback. No game has been run through Vultra.
   compares it with CPU staging. Same-device import validates on all three GPUs.
   `OPAQUE_WIN32` is not a valid cross-device path; a different mechanism is
   required for cross-GPU transfer.
+- Host-staged cross-device benchmark: `--bridge-host` reads a source GPU buffer
+  back to host memory, copies it, uploads it to a destination GPU and verifies
+  the bytes. It measures the validated fallback path; it is not peer-to-peer.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 17 unit tests covering JSON, checksums, scheduling, config/profiles, platform
-  helpers, report shape, PCI-order determinism, bridge capability JSON and
-  bridge transfer JSON.
+- 19 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+  helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
+  transfer JSON and host-staged bridge JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial
@@ -78,6 +82,7 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_tests.exe
 .\build\bin\vultra_bench.exe --list-gpus
 .\build\bin\vultra_bench.exe --bridge-capabilities
+.\build\bin\vultra_bench.exe --bridge-host --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --benchmark all --quick
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
 .\build\bin\Vultra.exe
@@ -96,8 +101,11 @@ On the development machine (RTX 5060 + RTX 3050, 4K, full defaults), distributed
 compute and render outputs match the single-GPU reference exactly (0
 mismatches). The distributed GPU phase is ~1.43x/1.40x faster, but end-to-end
 wall time is slower (0.24x/0.61x) because the RTX 3050's current PCIe link makes
-readback dominant. The full breakdown and raw reports are in `BENCHMARKS.md` and
-`docs/benchmarks/`. This is a hardware/link limitation, not a performance win.
+readback dominant. The host-staged cross-device benchmark is content-exact in
+all four tested directions, with effective rates of about 1.7-3.0 GiB/s; the
+RTX 3050 directions are unstable because of the same link. This is a
+hardware/link limitation, not a performance win. The full breakdown and raw
+reports are in `BENCHMARKS.md` and `docs/benchmarks/`.
 
 ## Documentation
 

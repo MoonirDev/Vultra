@@ -31,8 +31,8 @@
   unmodified, with no injection, hooking or translation.
 - Per-user JSON configuration and profile storage under `%LOCALAPPDATA%\Vultra`.
 - Unit tests for JSON, checksum, scheduler, config/profiles, platform helpers,
-  report shape, version metadata, bridge capability JSON and bridge transfer
-  JSON (17 cases).
+  report shape, version metadata, bridge capability JSON, bridge transfer JSON
+  and host-staged bridge JSON (19 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -174,9 +174,21 @@
   evidence refresh, so only the final sample is archived here. None is
   extrapolated into a performance claim.
 
+### Host-staged cross-device transfer (T-037)
+- Added `vultra_bench --bridge-host`: source GPU readback -> host copy ->
+  destination GPU upload, with exact content verification, one uncounted
+  warm-up and per-component medians.
+- Added a launcher "Run host bridge" action and report parser.
+- Four directions validate with validation enabled: RTX 5060 <-> RTX 3050 and
+  RTX 5060 <-> AMD integrated. Effective rates were 1,701-2,994 MiB/s; the
+  RTX 3050 directions varied from 333 to 2,565 MiB/s across three runs.
+- This is the validated cross-device fallback, not a peer-to-peer transfer.
+  `OPAQUE_WIN32` remains same-physical-device only; direct mechanisms are T-040.
+- Reports are archived in `docs/benchmarks/2026-12-06-host-bridge-*.json`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
-Translation layers, VGIR, cross-device Bridge transfers, distributed
-presentation and the overlay are not implemented. A same-device Win32
-external-memory probe exists; `OPAQUE_WIN32` is not a cross-device path. No game
-has been run through Vultra.
+Translation layers, VGIR, direct cross-device Bridge transfers, distributed
+presentation and the overlay are not implemented. Same-device Win32
+external-memory import and a host-staged cross-device baseline exist;
+`OPAQUE_WIN32` is not a cross-device path. No game has been run through Vultra.

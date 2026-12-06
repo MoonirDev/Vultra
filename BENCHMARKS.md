@@ -92,9 +92,10 @@ host memory: the slowest per-GPU readback is 12.39 ms (compute) and 22.10 ms
 (render), versus 1.42 ms / 1.23 ms for the single-GPU reference. This is the
 current PCIe link limitation, not a validation failure. The CPU-staged path is
 the deliberately transparent MVP (ADR-004); a same-device external-memory
-transfer probe is implemented, but `OPAQUE_WIN32` is not a valid cross-device
-path (see the Bridge transfer section), and presentation is not implemented.
-No game-performance claim is made.
+transfer probe and a host-staged cross-device baseline are implemented, but
+`OPAQUE_WIN32` is not a valid cross-device path (see the Bridge transfer
+sections), and presentation is not implemented. No game-performance claim is
+made.
 
 ### 1080p full suite — 1920x1080, full defaults, 5 measured iterations
 
@@ -325,6 +326,72 @@ Archived reports:
 - `docs/benchmarks/2026-12-06-bridge-transfer-nvidia-same-device.json`
 - `docs/benchmarks/2026-12-06-bridge-transfer-rtx3050-same-device.json`
 
+## Host-staged cross-device transfer (T-037)
+
+`OPAQUE_WIN32` cannot be imported across physical devices, so T-037 implements
+the vendor-independent fallback instead: source GPU -> host -> destination GPU.
+This is a real cross-device transfer with exact content verification, but it is
+**not** a peer-to-peer or external-memory transfer. Direct cross-device paths
+(D3D12 cross-adapter heaps, vendor APIs, shared system-memory heaps) remain
+unimplemented and need a separate design.
+
+Commands:
+
+```text
+vultra_bench.exe --bridge-host --gpus 1,0 --iterations 5 --validation --json docs/benchmarks/2026-12-06-host-bridge-5060-to-3050.json
+vultra_bench.exe --bridge-host --gpus 0,1 --iterations 5 --validation --json docs/benchmarks/2026-12-06-host-bridge-3050-to-5060.json
+vultra_bench.exe --bridge-host --gpus 1,2 --iterations 5 --validation --json docs/benchmarks/2026-12-06-host-bridge-5060-to-amd.json
+vultra_bench.exe --bridge-host --gpus 2,1 --iterations 5 --validation --json docs/benchmarks/2026-12-06-host-bridge-amd-to-5060.json
+```
+
+Each run allocates a 4 MiB device-local source buffer, uploads a deterministic
+pattern once, performs one uncounted warm-up transfer, then measures five
+iterations of:
+
+1. source GPU copy device-local -> host-visible staging;
+2. host `memcpy` staging -> host buffer -> destination staging;
+3. destination GPU copy host-visible staging -> device-local buffer.
+
+Every GPU copy is submitted and waited synchronously, so the reported total
+includes two queue-submit/wait latencies. The final destination buffer is read
+back and compared byte-for-byte with the source pattern. `mib_per_s` is
+`4 MiB / total median`; the component rates are `4 MiB / component median`.
+The setup upload and final verification readback are excluded.
+
+| Direction | Total median | Effective rate | Readback | Host copy | Upload | Content | Validation |
+|---|---:|---:|---:|---:|---:|---|---|
+| RTX 5060 -> RTX 3050 | 1.886 ms | 2,121 MiB/s | 0.388 ms | 0.565 ms | 0.895 ms | match | enabled, no VUID errors |
+| RTX 3050 -> RTX 5060 | 2.352 ms | 1,701 MiB/s | 1.548 ms | 0.502 ms | 0.322 ms | match | enabled, no VUID errors |
+| RTX 5060 -> AMD integrated | 1.336 ms | 2,994 MiB/s | 0.247 ms | 0.490 ms | 0.603 ms | match | enabled, no VUID errors |
+| AMD integrated -> RTX 5060 | 1.382 ms | 2,894 MiB/s | 0.630 ms | 0.493 ms | 0.273 ms | match | enabled, no VUID errors |
+
+The archived reports are the median of three independent runs per direction.
+The full three-run ranges were:
+
+| Direction | Observed effective rate range |
+|---|---:|
+| RTX 5060 -> RTX 3050 | 1,518 - 2,565 MiB/s |
+| RTX 3050 -> RTX 5060 | 333 - 2,142 MiB/s |
+| RTX 5060 -> AMD integrated | 2,930 - 3,047 MiB/s |
+| AMD integrated -> RTX 5060 | 2,809 - 2,929 MiB/s |
+
+The RTX 3050 directions are visibly unstable, consistent with the previously
+observed degraded PCIe link on that card. The host copy alone is about 0.5 ms
+for 4 MiB (about 8,000 MiB/s), and the synchronous submit/wait pair adds
+latency. These numbers are a conservative baseline, not a production transfer
+throughput. Host staging is the validated cross-device fallback; this probe
+measures it rather than claiming a peer-to-peer path.
+
+All four reports are validation-clean and content-exact. They were produced by
+build `2026-12-06T18:16:57Z d70a3f16844b`.
+
+Archived reports:
+
+- `docs/benchmarks/2026-12-06-host-bridge-5060-to-3050.json`
+- `docs/benchmarks/2026-12-06-host-bridge-3050-to-5060.json`
+- `docs/benchmarks/2026-12-06-host-bridge-5060-to-amd.json`
+- `docs/benchmarks/2026-12-06-host-bridge-amd-to-5060.json`
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`
@@ -370,6 +437,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Configuration Rele
 .\build\bin\vultra_bench.exe --list-gpus
 .\build\bin\vultra_bench.exe --benchmark all --width 1920 --height 1080 --iterations 5
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
+.\build\bin\vultra_bench.exe --bridge-host --gpus 1,2 --iterations 5 --validation
 .\build\bin\Vultra.exe
 ```
 
@@ -383,9 +451,10 @@ identity, GPU usability/participation and per-iteration samples.
 
 ## Not measured yet
 
-- A valid cross-device external-memory or peer-to-peer transfer mechanism.
-  `OPAQUE_WIN32` is same-physical-device only; T-037 evaluates D3D12 interop,
-  shared system memory, vendor APIs or host staging.
+- A direct peer-to-peer or external-memory cross-device transfer. Host staging
+  is measured (T-037); `OPAQUE_WIN32` is same-physical-device only. D3D12
+  cross-adapter heaps, vendor APIs and shared system-memory heaps remain
+  unimplemented (T-040).
 - Presenting a distributed frame to a window (T-011).
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Any game or translation layer.
