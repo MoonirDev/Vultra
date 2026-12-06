@@ -1,4 +1,5 @@
 {
+  "all_available": true,
   "apis": [
     {
       "available": true,
@@ -8,9 +9,10 @@
           "name": "D3D11CreateDevice"
         }
       ],
+      "fixed_version": "6.2.26100.9818",
       "name": "d3d11",
       "path": "C:\\WINDOWS\\system32\\d3d11.dll",
-      "version": "6.2.26100.9818"
+      "version": "10.0.26100.9818 (WinBuild.160101.0800)"
     },
     {
       "available": true,
@@ -20,9 +22,10 @@
           "name": "CreateDXGIFactory1"
         }
       ],
+      "fixed_version": "6.2.26100.9818",
       "name": "dxgi",
       "path": "C:\\WINDOWS\\system32\\dxgi.dll",
-      "version": "6.2.26100.9818"
+      "version": "10.0.26100.9818 (WinBuild.160101.0800)"
     },
     {
       "available": true,
@@ -32,9 +35,10 @@
           "name": "D3D12CreateDevice"
         }
       ],
+      "fixed_version": "6.2.26100.9818",
       "name": "d3d12",
       "path": "C:\\WINDOWS\\system32\\d3d12.dll",
-      "version": "6.2.26100.9818"
+      "version": "10.0.26100.9818 (WinBuild.160101.0800)"
     },
     {
       "available": true,
@@ -48,17 +52,19 @@
           "name": "wglGetProcAddress"
         }
       ],
+      "fixed_version": "6.2.26100.9818",
       "name": "opengl32",
       "path": "C:\\WINDOWS\\system32\\opengl32.dll",
-      "version": "6.2.26100.9818"
+      "version": "10.0.26100.9818 (WinBuild.160101.0800)"
     }
   ],
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T21:18:21Z 9d2c675ab11d)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T21:34:35Z e7067c440f01)",
   "error": "",
-  "note": "Read-only capability probe. No hooking, injection, DLL replacement or device creation is performed.",
+  "note": "Read-only capability probe. No hooking, injection, DLL replacement, device creation, adapter enumeration or feature-level query is performed.",
   "outcome": "translation-capability-probe",
-  "schema": 1,
+  "schema": 2,
   "success": true,
-  "timestamp": "2026-12-06T21:18:29Z",
+  "success_note": "success means the probe completed; inspect apis[].available for runtime capability. An unavailable API does not make the probe itself fail.",
+  "timestamp": "2026-12-06T21:34:43Z",
   "tool": "vultra_translation_probe"
 }
