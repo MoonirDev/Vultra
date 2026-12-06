@@ -141,7 +141,7 @@
 - Added `vultra_bench --bridge-transfer` and a `--bridge-same-device` control.
   The probe exports a 4 MiB buffer as a Win32 NT handle, imports it, verifies
   contents, and compares the external path with a CPU-staged baseline.
-- AMD same-device export/import succeeded at 6,629 MB/s versus 3,986 MB/s for
+- AMD same-device export/import succeeded at 5,809 MB/s versus 5,023 MB/s for
   the CPU fallback, with exact content.
 - NVIDIA same-device and NVIDIA↔NVIDIA imports failed at
   `vkGetMemoryWin32HandlePropertiesKHR` with `VK_ERROR_INITIALIZATION_FAILED`;

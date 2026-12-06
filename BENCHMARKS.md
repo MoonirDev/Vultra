@@ -298,11 +298,11 @@ transfer path.
 
 | Pair | External import | External | CPU fallback | Content |
 |---|---|---:|---:|---|
-| AMD integrated → AMD integrated (same device) | success | 6,629 MB/s (0.60 ms) | 3,986 MB/s (1.00 ms) | match |
-| RTX 5060 → RTX 5060 (same device) | `vkGetMemoryWin32HandlePropertiesKHR` failed, VkResult -3 | — | 5,667 MB/s (0.71 ms) | fallback match |
-| RTX 5060 → RTX 3050 | handle properties failed, VkResult -3 | — | 5,813 MB/s (0.69 ms) | fallback match |
-| RTX 5060 → AMD integrated | properties succeeded; imported `vkAllocateMemory` failed, VkResult -13 | — | 4,474 MB/s (0.89 ms) | fallback match |
-| AMD integrated → RTX 5060 | handle properties failed, VkResult -3 | — | 3,680 MB/s (1.09 ms) | fallback match |
+| AMD integrated → AMD integrated (same device) | success | 5,809 MB/s (0.72 ms) | 5,023 MB/s (0.83 ms) | match |
+| RTX 5060 → RTX 5060 (same device) | `vkGetMemoryWin32HandlePropertiesKHR` failed, VkResult -3 | — | 5,757 MB/s (0.73 ms) | fallback match |
+| RTX 5060 → RTX 3050 | handle properties failed, VkResult -3 | — | 5,645 MB/s (0.74 ms) | fallback match |
+| RTX 5060 → AMD integrated | properties succeeded; imported `vkAllocateMemory` failed, VkResult -13 | — | 3,634 MB/s (1.15 ms) | fallback match |
+| AMD integrated → RTX 5060 | handle properties failed, VkResult -3 | — | 3,833 MB/s (1.09 ms) | fallback match |
 
 **Result: cross-device Win32 external-memory import did not work on this
 machine.** The AMD same-device control validates that the export/import code
@@ -311,6 +311,9 @@ path works; NVIDIA returns `VK_ERROR_INITIALIZATION_FAILED` from
 physical GPU, and NVIDIA→AMD fails at imported-memory allocation. The CPU-staged
 fallback validated every time. This is an empirical negative result, not a
 claim that external memory is generally unsupported.
+
+The archived reports were produced by build
+`2026-12-06T17:23:00Z 9ad26eb8383a`.
 
 Archived reports:
 
