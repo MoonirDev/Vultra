@@ -699,17 +699,25 @@ swapchain upload/blit -> readback comparison -> present.
 | Presentation GPU | NVIDIA GeForce RTX 5060 |
 | Swapchain | 1280x720, `B8G8R8A8_UNORM`, mailbox |
 | Composed checksum | `0xae542574869c8605` |
+| Render checksum match | true |
 | Uploaded/readback checksum | `0xba9f241f6eb0d159` (BGRA upload; exact match) |
 | Acquire / present | `VK_SUCCESS` / `VK_SUCCESS` |
-| Fallback | not used for the distributed run; a separate single-GPU run presented successfully |
+| Validation | enabled, no VUID/validation errors |
+| Fallback | not used for the distributed run; `--gpus 1` fallback report archived separately |
 
 The readback checksum differs from the composed checksum because the composed
-RGBA bytes are swizzled to BGRA for the chosen swapchain format; the uploaded
-and readback bytes match exactly, and the readback is compared back to the
-composed RGBA source. The archived 1280x720 run had validation enabled and
-completed with no validation errors. Report:
+RGBA bytes are swizzled to BGRA for the chosen swapchain format; the readback is
+converted back to RGBA and compared to the composed source, and
+`composed_checksum_match=true`. The archived 1280x720 run had validation enabled
+and completed with no validation errors. Report:
 `docs/benchmarks/2026-12-06-present-distributed.json`, build
-`2026-12-06T22:46:29Z b9e0e4ba084e` (validation enabled).
+`2026-12-06T22:58:35Z 683e4417b37f` (validation enabled).
+
+Forced fallback: `--present-distributed --gpus 1 --width 320 --height 180
+--validation` records `distributed_status=distributed-skipped`,
+`fallback_used=true`, `fallback_status=single-gpu-only`, presents the
+single-GPU frame, and validates the readback. Report:
+`docs/benchmarks/2026-12-06-present-distributed-fallback.json`, same build.
 
 ## Validation-layer smoke run
 
