@@ -744,7 +744,7 @@ the paced period includes the target-FPS sleep. Report:
 
 60 fps sample at 640x360: 60/60 frames, 60 validated, 0 mismatches, 52.5 fps,
 paced avg/p95 19.0/29.3 ms, work avg/p95 6.3/29.3 ms. This is a single sample;
-run-to-run variance is about 52-58 fps, driven by scheduling and occasional
+run-to-run variance is about 52-60 fps, driven by scheduling and occasional
 readback spikes rather than average work. Report:
 `docs/benchmarks/2026-12-06-present-loop-60fps.json`, same build.
 
