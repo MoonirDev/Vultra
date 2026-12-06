@@ -34,7 +34,7 @@
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
-  JSON, DXGI adapter JSON, feature-level JSON, presentation JSON and staging JSON (43 cases).
+  JSON, DXGI adapter JSON, feature-level JSON, presentation JSON, presentation loop JSON and staging JSON (44 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
