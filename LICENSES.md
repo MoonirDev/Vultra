@@ -47,6 +47,11 @@ that would apply if one is added. ADR-009 currently forbids bundled third-party
 binaries; shipping DXVK/VKD3D-Proton requires a new ADR and an update to this
 file in the same change.
 
+`vultra_d3d11_proxy.dll` is an original Vultra implementation. It uses only the
+Windows SDK `d3d11.h` declarations and forwards to the system DLL at runtime; it
+contains no third-party translation code. The proxy is built from this
+repository and is not a redistribution of DXVK, VKD3D-Proton or a vendor DLL.
+
 The Vultra source, GLSL shaders and benchmark reports in this repository are
 original work produced for this project unless a file states otherwise.
 

@@ -60,13 +60,17 @@ run through Vultra.
 - Read-only translation capability probe: `--translation-probe` resolves the
   system D3D11, DXGI, D3D12 and OpenGL DLLs, their versions and creation entry
   points. It does not hook, inject, replace DLLs or create a device.
+- Opt-in D3D11 pass-through proxy probe: `--translation-passthrough` stages
+  `vultra_d3d11_proxy.dll` as `d3d11.dll` in a temporary directory, loads it
+  explicitly and forwards device creation to `System32\d3d11.dll`. Direct and
+  proxied creation match; this validates forwarding, not translation.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 27 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 28 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
-  JSON, peer-VRAM JSON and translation-probe JSON.
+  JSON, peer-VRAM JSON, translation-probe JSON and pass-through JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial
@@ -77,8 +81,9 @@ experimental after report-discovery/provenance fixes. The shared-host-memory
 baseline was accepted as experimental after the T-043 follow-up. The D3D12
 cross-adapter probe was accepted as experimental after the T-044 follow-up. The
 CUDA peer-VRAM probe was accepted as a negative capability result. The
-translation capability probe is read-only; it is not a translation layer. None
-is production-approved. See `docs/reviews/` for the records.
+translation capability probe is read-only and the pass-through proxy only
+forwards D3D11 device creation; neither is a translation layer. None is
+production-approved. See `docs/reviews/` for the records.
 
 ## Requirements
 
@@ -110,6 +115,7 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --bridge-peer-d3d12 --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --bridge-peer-vram --gpus 1,0 --iterations 5
 .\build\bin\vultra_bench.exe --translation-probe
+.\build\bin\vultra_bench.exe --translation-passthrough
 .\build\bin\vultra_bench.exe --benchmark all --quick
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
 .\build\bin\Vultra.exe

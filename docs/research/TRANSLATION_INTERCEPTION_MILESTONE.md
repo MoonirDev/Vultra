@@ -40,6 +40,13 @@ Acceptance: report generated on this machine, no hooking, tests for JSON shape.
 - Add activation/rollback through the launcher profile.
 - Licensing ADR required before any third-party binary is added.
 
+Progress (T-048): `vultra_d3d11_proxy.dll` forwards `D3D11CreateDevice`,
+`D3D11CreateDeviceAndSwapChain` and `D3D11On12CreateDevice` to System32. The
+`--translation-passthrough` probe stages it as `d3d11.dll` in a temp directory,
+loads it explicitly and validates device creation against the direct path. This
+does not yet cover DXGI, swapchain creation or rendering, and there is no
+launcher activation.
+
 Acceptance: pass-through sample renders identically; disabling the profile
 restores the system DLL; no protected process is touched.
 
@@ -84,6 +91,8 @@ validation failure.
 
 ## Immediate next step
 
-T-047: implement the non-invasive translation capability probe. This is a
-read-only API/version discovery step and does not intercept or modify any
-process.
+T-049: independent review of the pass-through proxy. After that, add a DXGI
+proxy and a windowed D3D11 pass-through sample that creates a swapchain and
+presents a clear frame, still opt-in and still without touching another
+process. Shader extraction and any third-party translation DLL require the
+licensing ADR and independent review before integration.

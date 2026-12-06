@@ -162,6 +162,25 @@ PHB topology without NVLink, so the probe returns an evidence-rich unsupported
 result. T-045 evaluated CUDA peer VRAM and found no peer access on this
 hardware; true peer VRAM requires a different configuration.
 
+### Translation capability and pass-through
+
+`vultra_bench --translation-probe` is a read-only capability check. It loads the
+system D3D11, DXGI, D3D12 and OpenGL DLLs by absolute System32 path, reads their
+file versions, and resolves creation entry points. It does not hook, inject,
+replace a DLL, create a device or require Vulkan. The report is evidence of
+runtime availability, not of translation support.
+
+`vultra_bench --translation-passthrough` exercises the opt-in proxy mechanism.
+It builds `vultra_d3d11_proxy.dll`, copies it to a unique temporary directory
+under the name `d3d11.dll`, loads it explicitly with
+`LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR`, and calls its `D3D11CreateDevice` export.
+The proxy loads `System32\d3d11.dll` by absolute path and forwards the call; it
+contains no graphics implementation. The probe compares direct and proxy device
+creation (HRESULT, driver type, feature level, device/context creation), checks
+that the two export addresses differ, and checks that the proxy reports the
+System32 DLL path. The temporary copy is deleted after the run. System32 is
+never modified, no process is injected, and no game is involved.
+
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and
 pipe capture. When job creation/configuration succeeds, the child is created
@@ -179,6 +198,7 @@ src/core      JSON, logging, config, paths, process helpers
 src/vulkan    dynamic loader, instance, device, resources, shaders
 src/benchmark compute/render workloads, validation, report writer
 src/scheduler throughput estimation, weighted partition planning
+src/translate opt-in D3D11 pass-through proxy and probe
 src/launcher  Win32 + Direct2D launcher UI
 src/cli       vultra_bench command-line harness
 shaders       GLSL compute/render shaders (compiled to embedded SPIR-V)
@@ -199,6 +219,11 @@ docs/research research database (citations)
   settings and game profiles.
 - `vultra::launcher::BenchmarkClient` — child-process jobs, JSON parsing,
   detached polling; `Ui` renders a `ViewModel` snapshot.
+- `vultra::translate::RunPassthroughProbe()` — stages the proxy DLL in a
+  temporary directory, compares direct and forwarded D3D11 device creation, and
+  returns a JSON-serializable result.
+- `vultra_d3d11_proxy.dll` — original proxy that forwards D3D11 device-creation
+  exports to `System32\d3d11.dll`; never installed over the system DLL.
 
 ## Threading and synchronization
 

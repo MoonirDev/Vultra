@@ -151,6 +151,15 @@
   The AMD integrated GPU has no CUDA device. The `--bridge-peer-vram` probe
   therefore returns `unsupported` and performs no transfer. Its `cuMemcpyPeer`
   exact-readback path is implemented but untested on this hardware.
+- **K-032** The D3D11 pass-through proxy is a forwarding skeleton, not a
+  translation layer. It exports only `D3D11CreateDevice`,
+  `D3D11CreateDeviceAndSwapChain` and `D3D11On12CreateDevice`; there is no DXGI
+  proxy, swapchain creation, rendering, shader extraction, command interception
+  or launcher activation. The probe stages the proxy in a temporary directory
+  and deletes it, so a process crash can leave a stale temp directory. It
+  creates a D3D11 device in the probe process and releases it. The proxy has no
+  automated test beyond the JSON shape; the end-to-end probe is a manual CLI
+  run. It must not be installed over System32 or injected into a game.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

@@ -117,6 +117,7 @@ set(VULTRA_CORE_SOURCES
   src/benchmark/d3d12_peer.cpp
   src/benchmark/peer_vram.cpp
   src/benchmark/translation_probe.cpp
+  src/translate/passthrough.cpp
 )
 
 find_package(Git QUIET)
@@ -164,6 +165,22 @@ target_compile_definitions(vultra_core
 target_compile_options(vultra_core PRIVATE /W4 /permissive- /utf-8 /EHsc)
 if(VULTRA_WARNINGS_AS_ERRORS)
   target_compile_options(vultra_core PRIVATE /WX)
+endif()
+
+# ---------------------------------------------------------------------------
+# Opt-in D3D11 pass-through proxy (never installed over the system DLL)
+# ---------------------------------------------------------------------------
+add_library(vultra_d3d11_proxy SHARED
+  src/translate/d3d11_proxy.cpp
+  src/translate/d3d11_proxy.def)
+target_compile_definitions(vultra_d3d11_proxy PRIVATE
+  UNICODE
+  _UNICODE
+  NOMINMAX
+  WIN32_LEAN_AND_MEAN)
+target_compile_options(vultra_d3d11_proxy PRIVATE /W4 /permissive- /utf-8 /EHsc)
+if(VULTRA_WARNINGS_AS_ERRORS)
+  target_compile_options(vultra_d3d11_proxy PRIVATE /WX)
 endif()
 
 # ---------------------------------------------------------------------------

@@ -241,3 +241,21 @@ evidence rather than fabricating a measurement. The `cuMemcpyPeer` transfer
 path is implemented for hardware with peer access but is untested on this
 machine. D3D12 cross-adapter sharing is system-memory-backed and does not
 substitute for peer VRAM.
+
+## ADR-024 - Pass-through proxy is opt-in and forwards to System32
+Status: accepted as an experimental feasibility probe (T-048)
+
+The D3D11 proxy is a separate DLL that exports the device-creation entry points
+and forwards each call to `System32\d3d11.dll`, loaded by absolute path. It is
+never installed over the system DLL and is never loaded into a game by Vultra.
+The probe copies it to a unique temporary directory under the name `d3d11.dll`,
+loads it explicitly with `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR`, and compares direct
+and proxied device creation. The proxy guards against the loader returning
+itself instead of the System32 module, which would recurse. This establishes the
+substitution mechanism without hooking, injection or system modification.
+
+Consequences: the probe validates forwarding, not translation. Only the
+device-creation exports are covered; DXGI, swapchain, resource, shader and
+command interception are future work. The temporary copy is deleted after the
+run, and the proxy is not part of the launcher's normal launch path. Shipping
+any third-party translation DLL still requires a licensing ADR (ADR-009).

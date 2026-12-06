@@ -622,6 +622,20 @@ Report: `docs/benchmarks/2026-12-06-translation-probe.json`, build
 exports in its own process; it does not hook, inject, replace a DLL or create a
 graphics device. No translation or game performance is measured.
 
+## D3D11 pass-through proxy probe (T-048)
+
+This is a correctness/feasibility check, not a performance benchmark.
+
+| Path | Module | HRESULT | Driver | Feature level | Device/context |
+|---|---|---|---|---|---|
+| Direct System32 | `C:\Windows\System32\d3d11.dll` | `0x00000000` | hardware | 11_1 | created/created |
+| Temporary proxy as `d3d11.dll` | `%TEMP%\vultra-passthrough-*\d3d11.dll` | `0x00000000` | hardware | 11_1 | created/created |
+
+The proxy reported `C:\Windows\System32\d3d11.dll` as its forwarding target, the
+direct and proxy export addresses differ, and the temporary copy was removed.
+No swapchain, rendering or shader translation is exercised. Report:
+`docs/benchmarks/2026-12-06-translation-passthrough.json`.
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`

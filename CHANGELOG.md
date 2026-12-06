@@ -33,7 +33,7 @@
 - Unit tests for JSON, checksum, scheduler, config/profiles, platform helpers,
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
-  peer-VRAM JSON and translation-probe JSON (27 cases).
+  peer-VRAM JSON, translation-probe JSON and pass-through JSON (28 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -248,6 +248,24 @@
 - This is a read-only capability probe, not a translation layer; no game has
   been run through Vultra.
 - Report: `docs/benchmarks/2026-12-06-translation-probe.json`.
+
+### D3D11 pass-through proxy skeleton (T-048)
+- Added `vultra_d3d11_proxy.dll`, an original proxy that exports
+  `D3D11CreateDevice`, `D3D11CreateDeviceAndSwapChain` and
+  `D3D11On12CreateDevice` and forwards each call to `System32\d3d11.dll` loaded
+  by absolute path. It is exported through a `.def` file and performs no
+  hooking.
+- Added `vultra_bench --translation-passthrough`: copies the proxy to a unique
+  temporary directory as `d3d11.dll`, loads it explicitly, and compares direct
+  and proxied D3D11 device creation. The probe checks HRESULT, driver type,
+  feature level, device/context creation, distinct export addresses and the
+  System32 forwarding path. The temporary copy is deleted afterwards.
+- Result on this machine: both paths create a hardware device at feature level
+  11_1; the proxy forwards to `C:\Windows\System32\d3d11.dll`; no mismatch.
+- This validates the opt-in substitution mechanism only. There is no DXGI
+  proxy, swapchain, rendering, shader translation or game integration, and
+  System32 is never modified.
+- Report: `docs/benchmarks/2026-12-06-translation-passthrough.json`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
