@@ -11,6 +11,7 @@
 #include "vultra/benchmark/report.hpp"
 #include "vultra/benchmark/translation_probe.hpp"
 #include "vultra/translate/passthrough.hpp"
+#include "vultra/translate/present_probe.hpp"
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/config.hpp"
 #include "vultra/core/json.hpp"
@@ -891,6 +892,50 @@ VULTRA_TEST(translation_passthrough_json_shape) {
     CHECK(proxy->Find("context_created")->AsBool());
 }
 
+VULTRA_TEST(translation_present_json_shape) {
+    vultra::translate::PresentProbeResult result;
+    result.success = true;
+    result.outcome = "present-passthrough-validated";
+    result.direct.loaded = true;
+    result.direct.entry_resolved = true;
+    result.direct.success = true;
+    result.direct.device_created = true;
+    result.direct.swapchain_created = true;
+    result.direct.clear_ok = true;
+    result.direct.readback_ok = true;
+    result.direct.present_ok = true;
+    result.direct.driver_type = "hardware";
+    result.direct.feature_level = 45312;
+    result.direct.width = 256;
+    result.direct.height = 256;
+    result.direct.checksum = 0x1234;
+    result.proxy = result.direct;
+    result.proxy.real_dll_path = "C:\\Windows\\System32\\d3d11.dll";
+    result.entry_points_differ = true;
+    result.proxy_forwarded_to_system32 = true;
+    result.checksum_match = true;
+    result.match = true;
+
+    const auto report = vultra::translate::PresentProbeToJson(result, "test build",
+                                                              "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_present");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK(report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "present-passthrough-validated");
+    CHECK(report.Find("checksum_match")->AsBool());
+    CHECK(report.Find("match")->AsBool());
+    const auto* direct = report.Find("direct");
+    CHECK(direct && direct->IsObject());
+    CHECK(direct->Find("swapchain_created")->AsBool());
+    CHECK(direct->Find("clear_ok")->AsBool());
+    CHECK(direct->Find("present_ok")->AsBool());
+    CHECK_EQ(direct->Find("width")->AsUInt32(), 256u);
+    CHECK_EQ(direct->Find("checksum")->AsString(), vultra::json::HexU64(0x1234));
+    CHECK_EQ(direct->Find("feature_level_name")->AsString(), "11_1");
+    CHECK_EQ(report.Find("proxy")->Find("real_dll_path")->AsString(),
+             "C:\\Windows\\System32\\d3d11.dll");
+}
+
 VULTRA_TEST(report_selection_ignores_host_bridge) {
     namespace fs = std::filesystem;
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
@@ -908,6 +953,8 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("translation-probe-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationPassthrough)),
              std::string("translation-passthrough-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationPresent)),
+             std::string("translation-present-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::Benchmark),
              std::string("benchmark-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::HostBridge),

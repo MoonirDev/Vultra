@@ -8,6 +8,7 @@
 #include "vultra/benchmark/translation_probe.hpp"
 #include "vultra/core/config.hpp"
 #include "vultra/translate/passthrough.hpp"
+#include "vultra/translate/present_probe.hpp"
 #include "vultra/core/logging.hpp"
 #include "vultra/core/paths.hpp"
 #include "vultra/core/platform.hpp"
@@ -42,6 +43,7 @@ void PrintUsage() {
         "  vultra_bench --bridge-peer-vram [--gpus a,b] [--iterations n] [--json <path>]\n"
         "  vultra_bench --translation-probe [--json <path>]\n"
         "  vultra_bench --translation-passthrough [--json <path>]\n"
+        "  vultra_bench --translation-present [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
         "\n"
         "Options:\n"
@@ -62,6 +64,7 @@ void PrintUsage() {
         "  --bridge-peer-vram     CUDA peer-VRAM capability/transfer probe\n"
         "  --translation-probe    Read-only D3D11/DXGI/D3D12/OpenGL capability probe\n"
         "  --translation-passthrough  Opt-in D3D11 proxy pass-through device-creation probe\n"
+        "  --translation-present  Windowed D3D11 swapchain clear/readback/present probe\n"
         "  --gpus <a,b>           GPU indices for bridge modes (default: first two usable)\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Vulkan validation / D3D12 debug layer when available\n"
@@ -203,6 +206,7 @@ int wmain(int argc, wchar_t** argv) {
     bool bridge_peer_vram = false;
     bool translation_probe = false;
     bool translation_passthrough = false;
+    bool translation_present = false;
     bool bridge_same_device = false;
     bool validation = false;
     bool verbose = false;
@@ -240,6 +244,8 @@ int wmain(int argc, wchar_t** argv) {
             translation_probe = true;
         } else if (arg == "--translation-passthrough") {
             translation_passthrough = true;
+        } else if (arg == "--translation-present") {
+            translation_present = true;
         } else if (arg == "--bridge-same-device") {
             bridge_same_device = true;
         } else if (arg == "--validation") {
@@ -339,7 +345,8 @@ int wmain(int argc, wchar_t** argv) {
 
     // Translation modes do not need Vulkan and must run even when the Vulkan
     // loader is unavailable. They only inspect or load system D3D/OpenGL DLLs.
-    const bool translation_mode = translation_probe || translation_passthrough;
+    const bool translation_mode =
+        translation_probe || translation_passthrough || translation_present;
     if (translation_mode &&
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
          bridge_host_memory || bridge_peer_d3d12 || bridge_peer_vram || list_gpus ||
@@ -347,8 +354,11 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "translation modes cannot be combined with other modes\n";
         return 2;
     }
-    if (translation_probe && translation_passthrough) {
-        std::cerr << "--translation-probe cannot be combined with --translation-passthrough\n";
+    const int translation_mode_count = static_cast<int>(translation_probe) +
+                                       static_cast<int>(translation_passthrough) +
+                                       static_cast<int>(translation_present);
+    if (translation_mode_count > 1) {
+        std::cerr << "translation modes cannot be combined with each other\n";
         return 2;
     }
     if (translation_probe) {
@@ -388,6 +398,26 @@ int wmain(int argc, wchar_t** argv) {
             return 2;
         }
         std::cout << "Translation pass-through report: " << path.string() << "\n";
+        if (result.outcome == "setup-failed") return 2;
+        return result.success ? 0 : 3;
+    }
+    if (translation_present) {
+        const auto result = vultra::translate::RunPresentProbe();
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::PresentProbeToJson(result, vultra::BuildInfoSummary(),
+                                                  vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra D3D11 windowed pass-through probe\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("translation-present-")
+                              : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write translation present report: " << path.string() << "\n";
+            return 2;
+        }
+        std::cout << "Translation present report: " << path.string() << "\n";
         if (result.outcome == "setup-failed") return 2;
         return result.success ? 0 : 3;
     }

@@ -637,6 +637,21 @@ No swapchain, rendering or shader translation is exercised. Report:
 `docs/benchmarks/2026-12-06-translation-passthrough.json`, build
 `2026-12-06T21:23:15Z 4622c66ae31d`.
 
+## Windowed D3D11 pass-through probe (T-050)
+
+This is a correctness/feasibility check, not a performance benchmark.
+
+| Path | Swapchain | Clear/readback | Present | Checksum |
+|---|---|---|---|---|
+| Direct System32 | 256x256 BGRA8, discard | ok | `0x00000000` | `0x3e909f32e8ba2325` |
+| Temporary proxy as `d3d11.dll` | 256x256 BGRA8, discard | ok | `0x00000000` | `0x3e909f32e8ba2325` |
+
+Both paths used a hardware device at feature level 11_1. The probe shows a
+small window, clears the backbuffer to a fixed color, copies it to a staging
+texture, verifies the pixels within one UNORM step, and presents once. It is
+pass-through only; no shader or scene is rendered. Report:
+`docs/benchmarks/2026-12-06-translation-present.json`.
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`

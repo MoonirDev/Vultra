@@ -33,7 +33,8 @@
 - Unit tests for JSON, checksum, scheduler, config/profiles, platform helpers,
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
-  peer-VRAM JSON, translation-probe JSON and pass-through JSON (28 cases).
+  peer-VRAM JSON, translation-probe JSON, pass-through JSON and windowed
+  present JSON (29 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -266,6 +267,18 @@
   proxy, swapchain, rendering, shader translation or game integration, and
   System32 is never modified.
 - Report: `docs/benchmarks/2026-12-06-translation-passthrough.json`.
+
+### Windowed D3D11 pass-through probe (T-050)
+- Added `vultra_bench --translation-present`: creates a 256x256 window and a
+  D3D11 swapchain, clears the backbuffer to a known color, reads it back and
+  presents once, first through System32 and then through the staged proxy.
+- Both paths create a hardware device and swapchain at feature level 11_1, the
+  clear/readback succeeds, `Present` succeeds, and the readback checksums match
+  exactly.
+- This is still pass-through, not translation: there is no shader, scene,
+  command interception, DXGI proxy or game. The probe requires an interactive
+  desktop and briefly shows a small window.
+- Report: `docs/benchmarks/2026-12-06-translation-present.json`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

@@ -255,7 +255,12 @@ itself instead of the System32 module, which would recurse. This establishes the
 substitution mechanism without hooking, injection or system modification.
 
 Consequences: the probe validates forwarding, not translation. Only the
-device-creation exports are covered; DXGI, swapchain, resource, shader and
-command interception are future work. The temporary copy is deleted after the
-run, and the proxy is not part of the launcher's normal launch path. Shipping
-any third-party translation DLL still requires a licensing ADR (ADR-009).
+device-creation exports are covered; DXGI, resource, shader and command
+interception are future work. The temporary copy is deleted after the run, and
+the proxy is not part of the launcher's normal launch path. Shipping any
+third-party translation DLL still requires a licensing ADR (ADR-009).
+
+T-050 adds a windowed variant that creates a swapchain, clears the backbuffer,
+reads it back and presents once through the direct and proxied paths. It checks
+the readback checksum, not a scene or shader. The window is a probe window, not
+a game window, and the probe requires an interactive desktop.

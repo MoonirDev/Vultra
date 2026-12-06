@@ -181,6 +181,15 @@ that the two export addresses differ, and checks that the proxy reports the
 System32 DLL path. The temporary copy is deleted after the run. System32 is
 never modified, no process is injected, and no game is involved.
 
+`vultra_bench --translation-present` extends the probe to a windowed path. It
+creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain
+(`DXGI_FORMAT_B8G8R8A8_UNORM`, discard model), clears the backbuffer to a known
+color, copies it to a staging texture, reads it back, verifies the pixels within
+one UNORM step, and presents once. It runs the same sequence through System32
+and the staged proxy and compares the readback checksums. The probe briefly
+shows a small window and requires an interactive desktop; it is still
+pass-through, not translation.
+
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and
 pipe capture. When job creation/configuration succeeds, the child is created
