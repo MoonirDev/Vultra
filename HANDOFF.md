@@ -141,6 +141,23 @@ launcher auto-loads the newest `benchmark-*.json`, `bridge-host-*.json` and
   owner has identified an external fix. Multi-GPU readback is dominated by this
   link; see `BENCHMARKS.md` before judging distributed performance.
 
+## Next milestone: distributed presentation (T-011)
+
+No distributed frame has been presented to a window yet. A concrete plan:
+
+1. Extend `vk::Instance::Options` with `VK_KHR_surface` and
+   `VK_KHR_win32_surface`; keep the default path unchanged.
+2. Extend `vk::Device::Create` to enable `VK_KHR_swapchain` when requested.
+3. Create a Win32 window, `VkSurfaceKHR`, swapchain, image views, render pass
+   and a fullscreen-triangle pipeline on the reference GPU.
+4. Run one distributed render iteration and expose the composed host buffer
+   (an optional output on `BenchmarkOptions`/`RenderBenchmarkResult`).
+5. Upload the composed pixels through a staging buffer and present; read back
+   the swapchain image if the implementation allows it and compare against the
+   single-GPU reference.
+6. Fall back to single-GPU/native presentation on any validation failure and
+   record the fallback explicitly.
+
 ## Priorities for next session
 
 1. The same-device Bridge probe, host-staged baseline (T-037),
