@@ -578,6 +578,7 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
         result.distributed = false;
         result.speedup = 1.0;
         result.message = "multi-GPU disabled by configuration; distributed validation not requested";
+        if (options.composed_output != nullptr) *options.composed_output = reference_pixels;
         return result;
     }
     if (workers.size() < 2) {
@@ -777,6 +778,7 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
     result.status = "validated";
     result.message = "distributed frame matches the single-GPU reference pixel-for-pixel across " +
                      std::to_string(options.iterations) + " measured iterations";
+    if (options.composed_output != nullptr) *options.composed_output = composed;
     return result;
 }
 

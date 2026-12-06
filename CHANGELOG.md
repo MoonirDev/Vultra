@@ -34,7 +34,7 @@
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
-  JSON, DXGI adapter JSON, feature-level JSON and staging JSON (40 cases).
+  JSON, DXGI adapter JSON, feature-level JSON, presentation JSON and staging JSON (41 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -354,6 +354,23 @@
 - T-057 verified the fixes. Early OpenGL window/DC failure paths now unregister
   the class and include it in `cleanup_ok`; K-035 now states that D3D12 has no
   WARP fallback. Accepted as an opt-in capability probe.
+
+### Distributed presentation (T-011)
+- Added `vultra_bench --present-distributed`: runs a distributed render,
+  composes the frame on the host, uploads it, blits it into a Win32 Vulkan
+  swapchain on the reference GPU, reads the swapchain image back for an exact
+  comparison, and presents once.
+- `vk::Instance` can enable `VK_KHR_surface`/`VK_KHR_win32_surface`;
+  `vk::Device` can enable `VK_KHR_swapchain`.
+- The render benchmark can expose its composed frame through an optional output
+  buffer.
+- On this machine the distributed frame presented through a
+  B8G8R8A8_UNORM mailbox swapchain on the RTX 5060; the readback matched the
+  uploaded frame exactly and `vkQueuePresentKHR` returned success. A
+  single-GPU fallback run also presented successfully.
+- This is one synchronous probe frame, not a continuous game presentation loop;
+  it has no frame pacing and uses a probe window.
+- Report: `docs/benchmarks/2026-12-06-present-distributed.json`.
 
 ### Test hardening
 - Added a unit test that loads `vultra_d3d11_proxy.dll` and checks all four

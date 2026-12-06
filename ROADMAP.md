@@ -32,7 +32,7 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] D3D12 cross-adapter feasibility probe (system-memory-backed, T-042).
 - [x] CUDA peer-VRAM capability probe (negative: no peer access, PHB/no NVLink, T-045).
 - [ ] True peer-VRAM/vendor P2P transfer mechanism (requires different hardware).
-- [ ] Present a distributed frame to a window through a composite path.
+- [x] Present a distributed frame to a window through a Vulkan swapchain (T-011).
 
 ## Phase 3 - Graphics translation
 - [x] Translation strategy research (staged DXVK/VKD3D-Proton plan, licensing, activation model).

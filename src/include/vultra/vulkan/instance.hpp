@@ -14,6 +14,7 @@ public:
     struct Options {
         bool enable_validation = false;
         bool enable_debug_messages = false;
+        bool enable_surface = false;
     };
 
     static std::unique_ptr<Instance> Create(Loader& loader, const Options& options, std::string* error);
@@ -25,6 +26,7 @@ public:
     Loader& loader() { return *loader_; }
     const Loader& loader() const { return *loader_; }
     bool validation_enabled() const { return validation_enabled_; }
+    bool surface_enabled() const { return surface_enabled_; }
     std::string_view validation_note() const { return validation_note_; }
     std::vector<gpu::GpuInfo> EnumerateGpus(std::string* error);
 
@@ -32,7 +34,8 @@ public:
     // the physical device exposes them. Used by benchmark workers.
     static std::vector<const char*> DeviceExtensionsFor(const gpu::GpuInfo& info,
                                                         bool enable_external_memory = false,
-                                                        bool enable_host_memory = false);
+                                                        bool enable_host_memory = false,
+                                                        bool enable_swapchain = false);
 
 private:
     Instance() = default;
@@ -40,6 +43,7 @@ private:
     VkInstance instance_ = VK_NULL_HANDLE;
     VkDebugUtilsMessengerEXT messenger_ = VK_NULL_HANDLE;
     bool validation_enabled_ = false;
+    bool surface_enabled_ = false;
     std::string validation_note_;
 };
 

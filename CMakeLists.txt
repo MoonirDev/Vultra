@@ -122,6 +122,7 @@ set(VULTRA_CORE_SOURCES
   src/translate/dxgi_probe.cpp
   src/translate/proxy_staging.cpp
   src/translate/feature_probe.cpp
+  src/present/presenter.cpp
 )
 
 find_package(Git QUIET)
@@ -150,7 +151,7 @@ string(TIMESTAMP VULTRA_BUILD_TIMESTAMP "%Y-%m-%dT%H:%M:%SZ" UTC)
 
 add_library(vultra_core STATIC ${VULTRA_CORE_SOURCES} "${SHADERS_HEADER}" src/core/version.cpp)
 add_dependencies(vultra_core vultra_shaders)
-target_link_libraries(vultra_core PUBLIC d3d12 dxgi version)
+target_link_libraries(vultra_core PUBLIC d3d12 dxgi version user32)
 target_include_directories(vultra_core
   PUBLIC
     "${CMAKE_SOURCE_DIR}/src/include"

@@ -16,13 +16,17 @@ std::string VkError(const char* operation, VkResult result) {
 
 std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info, bool enable_validation,
                                        std::string* error, bool enable_external_memory,
-                                       bool enable_host_memory) {
+                                       bool enable_host_memory, bool enable_swapchain) {
     if (!info.physical_device) {
         if (error) *error = "invalid physical device";
         return nullptr;
     }
     if (info.graphics_family == UINT32_MAX) {
         if (error) *error = "GPU has no graphics queue family";
+        return nullptr;
+    }
+    if (enable_swapchain && !info.SupportsExtension(VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+        if (error) *error = "GPU does not support VK_KHR_swapchain";
         return nullptr;
     }
 
@@ -37,7 +41,8 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
     queue_info.queueCount = 1;
     queue_info.pQueuePriorities = &priority;
 
-    const auto extensions = Instance::DeviceExtensionsFor(info, enable_external_memory, enable_host_memory);
+    const auto extensions = Instance::DeviceExtensionsFor(info, enable_external_memory, enable_host_memory,
+                                                          enable_swapchain);
     if (enable_external_memory || enable_host_memory) {
         std::string extension_list;
         for (const char* extension : extensions) {

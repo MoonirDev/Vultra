@@ -34,7 +34,7 @@ class Device {
 public:
     static std::unique_ptr<Device> Create(Loader& loader, const gpu::GpuInfo& info, bool enable_validation,
                                           std::string* error, bool enable_external_memory = false,
-                                          bool enable_host_memory = false);
+                                          bool enable_host_memory = false, bool enable_swapchain = false);
     ~Device();
     Device(const Device&) = delete;
     Device& operator=(const Device&) = delete;

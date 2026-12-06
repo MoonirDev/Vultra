@@ -28,6 +28,12 @@ namespace vultra::vk {
     X(vkGetPhysicalDeviceExternalFenceProperties)  \
     X(vkGetPhysicalDeviceFormatProperties2)        \
     X(vkGetPhysicalDeviceImageFormatProperties2)   \
+    X(vkGetPhysicalDeviceSurfaceSupportKHR)        \
+    X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)   \
+    X(vkGetPhysicalDeviceSurfaceFormatsKHR)        \
+    X(vkGetPhysicalDeviceSurfacePresentModesKHR)   \
+    X(vkDestroySurfaceKHR)                         \
+    X(vkCreateWin32SurfaceKHR)                     \
     X(vkCreateDevice)                              \
     X(vkGetDeviceProcAddr)                         \
     X(vkCreateDebugUtilsMessengerEXT)              \
@@ -51,6 +57,8 @@ namespace vultra::vk {
     X(vkCmdCopyBuffer)                             \
     X(vkCmdCopyBufferToImage)                      \
     X(vkCmdCopyImageToBuffer)                      \
+    X(vkCmdCopyImage)                              \
+    X(vkCmdBlitImage)                              \
     X(vkCmdFillBuffer)                             \
     X(vkCmdWriteTimestamp)                         \
     X(vkCmdBindPipeline)                           \
@@ -101,7 +109,12 @@ namespace vultra::vk {
     X(vkCreateQueryPool)                           \
     X(vkDestroyQueryPool)                          \
     X(vkCmdResetQueryPool)                         \
-    X(vkGetQueryPoolResults)
+    X(vkGetQueryPoolResults)                       \
+    X(vkCreateSwapchainKHR)                        \
+    X(vkDestroySwapchainKHR)                       \
+    X(vkGetSwapchainImagesKHR)                     \
+    X(vkAcquireNextImageKHR)                       \
+    X(vkQueuePresentKHR)
 
 struct Functions {
 #define VULTRA_DECLARE_FN(name) PFN_##name name = nullptr;

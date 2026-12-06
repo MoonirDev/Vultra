@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 40 unit tests passing; child-process benchmark isolation.
+6. 41 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -83,6 +83,10 @@ but it is still an experimental milestone pending a fresh independent review:
     machine: D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47.
     It does not render or touch a game. T-056/T-057 review accepted the probe
     as opt-in with no Critical/High/Medium findings; Low residuals fixed.
+19. T-011 adds `--present-distributed`: one distributed render is composed,
+    uploaded and presented through a Win32 Vulkan swapchain; readback matched
+    exactly and the single-GPU fallback presented successfully. This is a
+    one-shot probe, not a game presentation loop. Review is T-058.
 
 ## How to resume
 
@@ -141,22 +145,20 @@ launcher auto-loads the newest `benchmark-*.json`, `bridge-host-*.json` and
   owner has identified an external fix. Multi-GPU readback is dominated by this
   link; see `BENCHMARKS.md` before judging distributed performance.
 
-## Next milestone: distributed presentation (T-011)
+## Distributed presentation (T-011) — implemented
 
-No distributed frame has been presented to a window yet. A concrete plan:
+`vultra_bench --present-distributed` now runs one distributed render, exposes
+the composed host buffer, uploads it, blits it into a Win32 Vulkan swapchain on
+the reference GPU, reads the swapchain image back for an exact comparison and
+presents once. A single-GPU fallback is validated.
 
-1. Extend `vk::Instance::Options` with `VK_KHR_surface` and
-   `VK_KHR_win32_surface`; keep the default path unchanged.
-2. Extend `vk::Device::Create` to enable `VK_KHR_swapchain` when requested.
-3. Create a Win32 window, `VkSurfaceKHR`, swapchain, image views, render pass
-   and a fullscreen-triangle pipeline on the reference GPU.
-4. Run one distributed render iteration and expose the composed host buffer
-   (an optional output on `BenchmarkOptions`/`RenderBenchmarkResult`).
-5. Upload the composed pixels through a staging buffer and present; read back
-   the swapchain image if the implementation allows it and compare against the
-   single-GPU reference.
-6. Fall back to single-GPU/native presentation on any validation failure and
-   record the fallback explicitly.
+Next steps for presentation:
+1. Turn the one-shot probe into a continuous presentation loop with frame
+   pacing and swapchain recreation on resize/out-of-date.
+2. Present directly from GPU-composed tiles where possible instead of a host
+   round-trip.
+3. Add temporal/presentation-order handling before any AFR work.
+4. Keep the single-GPU/native fallback and record it explicitly.
 
 ## Priorities for next session
 
@@ -168,14 +170,16 @@ No distributed frame has been presented to a window yet. A concrete plan:
    T-045 CUDA peer-VRAM probe reports no peer access and no NVLink on this
    machine; true peer VRAM requires different hardware.
 2. Continue the translation/interception milestone (T-046/T-047/T-048/T-050/
-   T-051/T-052 done): review the feature-level probe (T-056), then add a DXGI
-   proxy and a small shader-driven D3D11 sample rendered through the proxy.
-   Shader extraction and the third-party DLL licensing ADR come before any
-   translated rendering. No anti-cheat bypass.
+   T-051/T-052/T-056/T-057 done): add a DXGI proxy and a small shader-driven
+   D3D11 sample rendered through the proxy. Shader extraction and the
+   third-party DLL licensing ADR come before any translated rendering. No
+   anti-cheat bypass.
 3. Keep T-028/T-024 automated coverage on the backlog.
 4. Add transfer cost to scheduler weights (T-016) so a slow link receives less
    work instead of only being reported.
-5. Present a distributed frame to a window/swapchain (T-011).
+5. T-011 presents one distributed frame through a Vulkan swapchain; review it
+   (T-058), then extend it to a continuous presentation loop with frame pacing
+   and swapchain recreation.
 6. Make the translation-distribution decision (new ADR) before Phase 3 code.
 7. Add automated launcher smoke tests, CLI/report regression tests and report
    history (T-024/T-025/T-028).

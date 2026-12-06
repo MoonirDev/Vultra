@@ -211,6 +211,20 @@ readback checksums, and records create/readback/present HRESULTs plus cleanup
 status. The probe briefly shows a fixed-size window and requires an interactive
 desktop; it is still pass-through, not translation.
 
+### Distributed presentation
+
+`vultra_bench --present-distributed` runs one distributed render and exposes the
+composed host buffer through `BenchmarkOptions::composed_output`. It creates a
+Win32 window, a `VkSurfaceKHR`, and a `VK_KHR_swapchain` device on the reference
+GPU. The composed RGBA8 pixels are swizzled to the chosen swapchain format
+(`B8G8R8A8_UNORM` or `R8G8B8A8_UNORM`), uploaded to a device-local image through
+a staging buffer, blitted into an acquired swapchain image, optionally copied
+back to a host buffer for an exact comparison, and presented once. The swapchain
+uses FIFO or mailbox presentation and a fixed-size probe window. If the
+distributed render does not validate, the CLI runs a single-GPU render, presents
+that frame, and records `fallback_used=true`. The path is synchronous and
+one-shot; it is not a continuous game presentation loop and has no frame pacing.
+
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and
 pipe capture. When job creation/configuration succeeds, the child is created

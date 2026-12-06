@@ -22,6 +22,10 @@ struct BenchmarkOptions {
     bool multi_gpu = true;
     bool validation = false;
     std::vector<uint32_t> gpu_indices; // empty = all usable
+    // Optional synchronous output. Render benchmarks fill this with the
+    // composed distributed frame, or the single-GPU reference when the
+    // distributed path did not run.
+    std::vector<uint32_t>* composed_output = nullptr;
 };
 
 using ProgressCallback = std::function<void(const std::string&)>;

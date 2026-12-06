@@ -283,3 +283,16 @@ Consequences: the mode is visibly opt-in, reports per-API failures, and does not
 render or touch a game process. It is a capability probe, not a translation or
 performance validation. On this machine it reports D3D11 11_1, D3D12 12_2 and
 OpenGL 4.6.0 on the RTX 5060.
+
+## ADR-026 - Distributed presentation uses a host-composed Vulkan swapchain frame
+Status: experimental (T-011)
+
+The first distributed presentation path runs one distributed render, composes
+the frame on the host, uploads it to a device-local image, blits it into a Win32
+Vulkan swapchain image, optionally reads it back for exact comparison, and
+presents once. This proves the compose/upload/present chain without claiming a
+continuous game loop. Consequences: the host round-trip is not a production
+zero-copy path; frame pacing, resize/out-of-date recreation and continuous
+presentation are future work. If the distributed render fails validation, the
+CLI presents a single-GPU reference frame and records the fallback. The
+presentation window is a fixed-size probe window, not a game window.

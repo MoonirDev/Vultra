@@ -68,6 +68,20 @@ std::unique_ptr<Instance> Instance::Create(Loader& loader, const Options& option
         debug_utils = true;
         extensions.push_back("VK_EXT_debug_utils");
     }
+    bool surface_enabled = false;
+    if (options.enable_surface) {
+        if (available_extensions.count(VK_KHR_SURFACE_EXTENSION_NAME) == 0 ||
+            available_extensions.count(VK_KHR_WIN32_SURFACE_EXTENSION_NAME) == 0) {
+            if (error) {
+                *error = "Vulkan surface extensions are not available "
+                         "(VK_KHR_surface / VK_KHR_win32_surface)";
+            }
+            return nullptr;
+        }
+        extensions.push_back(VK_KHR_SURFACE_EXTENSION_NAME);
+        extensions.push_back(VK_KHR_WIN32_SURFACE_EXTENSION_NAME);
+        surface_enabled = true;
+    }
 
     std::vector<const char*> layers;
     std::string validation_note;
@@ -100,6 +114,7 @@ std::unique_ptr<Instance> Instance::Create(Loader& loader, const Options& option
     auto result = std::unique_ptr<Instance>(new Instance());
     result->loader_ = &loader;
     result->validation_enabled_ = validation;
+    result->surface_enabled_ = surface_enabled;
     result->validation_note_ = std::move(validation_note);
 
     const VkResult vk = fn.vkCreateInstance(&create_info, nullptr, &result->instance_);
@@ -154,9 +169,12 @@ std::vector<gpu::GpuInfo> Instance::EnumerateGpus(std::string* error) {
 }
 
 std::vector<const char*> Instance::DeviceExtensionsFor(const gpu::GpuInfo& info, bool enable_external_memory,
-                                                       bool enable_host_memory) {
+                                                       bool enable_host_memory, bool enable_swapchain) {
     std::vector<const char*> extensions;
     if (info.supports_pci_bus_info) extensions.push_back(VK_EXT_PCI_BUS_INFO_EXTENSION_NAME);
+    if (enable_swapchain && info.SupportsExtension(VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+        extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+    }
     if (enable_external_memory && info.supports_external_memory_win32) {
         if (info.SupportsExtension(VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME)) {
             extensions.push_back(VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME);

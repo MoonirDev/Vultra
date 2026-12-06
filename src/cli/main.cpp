@@ -16,6 +16,7 @@
 #include "vultra/core/report_names.hpp"
 #include "vultra/core/platform.hpp"
 #include "vultra/core/version.hpp"
+#include "vultra/present/presenter.hpp"
 #include "vultra/vulkan/instance.hpp"
 #include "vultra/vulkan/loader.hpp"
 
@@ -49,6 +50,7 @@ void PrintUsage() {
         "  vultra_bench --translation-present [--json <path>]\n"
         "  vultra_bench --translation-adapters [--json <path>]\n"
         "  vultra_bench --translation-features [--json <path>]\n"
+        "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
         "\n"
         "Options:\n"
@@ -72,6 +74,7 @@ void PrintUsage() {
         "  --translation-present  Windowed D3D11 swapchain clear/readback/present probe\n"
         "  --translation-adapters Read-only DXGI adapter enumeration\n"
         "  --translation-features Opt-in D3D11/D3D12/OpenGL feature-level probe\n"
+        "  --present-distributed  Compose a distributed render and present it in a Vulkan window\n"
         "  --gpus <a,b>           GPU indices for bridge modes (default: first two usable)\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Vulkan validation / D3D12 debug layer when available\n"
@@ -217,6 +220,9 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_present = false;
     bool translation_adapters = false;
     bool translation_features = false;
+    bool present_distributed = false;
+    bool width_set = false;
+    bool height_set = false;
     bool bridge_same_device = false;
     bool validation = false;
     bool verbose = false;
@@ -260,6 +266,8 @@ int wmain(int argc, wchar_t** argv) {
             translation_adapters = true;
         } else if (arg == "--translation-features") {
             translation_features = true;
+        } else if (arg == "--present-distributed") {
+            present_distributed = true;
         } else if (arg == "--bridge-same-device") {
             bridge_same_device = true;
         } else if (arg == "--validation") {
@@ -283,11 +291,13 @@ int wmain(int argc, wchar_t** argv) {
             const auto parsed = v ? ParseU32(*v, 8192) : std::nullopt;
             if (!parsed || *parsed == 0) { std::cerr << "invalid --width\n"; return 2; }
             options.width = *parsed;
+            width_set = true;
         } else if (arg == "--height") {
             const auto v = value("height");
             const auto parsed = v ? ParseU32(*v, 8192) : std::nullopt;
             if (!parsed || *parsed == 0) { std::cerr << "invalid --height\n"; return 2; }
             options.height = *parsed;
+            height_set = true;
         } else if (arg == "--iterations") {
             const auto v = value("iterations");
             const auto parsed = v ? ParseU32(*v, 100) : std::nullopt;
@@ -366,7 +376,7 @@ int wmain(int argc, wchar_t** argv) {
     if (translation_mode &&
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
          bridge_host_memory || bridge_peer_d3d12 || bridge_peer_vram || list_gpus ||
-         benchmark_requested)) {
+         benchmark_requested || present_distributed)) {
         std::cerr << "translation modes cannot be combined with other modes\n";
         return 2;
     }
@@ -491,6 +501,7 @@ int wmain(int argc, wchar_t** argv) {
     vultra::vk::Instance::Options instance_options;
     instance_options.enable_validation = validation;
     instance_options.enable_debug_messages = validation;
+    instance_options.enable_surface = present_distributed;
     auto instance = vultra::vk::Instance::Create(loader, instance_options, &error);
     if (!instance) {
         std::cerr << "Vulkan instance creation failed: " << error << "\n";
@@ -507,6 +518,122 @@ int wmain(int argc, wchar_t** argv) {
     if (gpu_list.empty()) {
         std::cerr << "No Vulkan GPUs found: " << enumerate_error << "\n";
         return 2;
+    }
+
+    if (present_distributed &&
+        (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
+         bridge_host_memory || bridge_peer_d3d12 || bridge_peer_vram || list_gpus ||
+         benchmark_requested)) {
+        std::cerr << "--present-distributed cannot be combined with other modes\n";
+        return 2;
+    }
+    if (present_distributed && !options.multi_gpu) {
+        std::cerr << "--present-distributed requires multi-GPU execution\n";
+        return 2;
+    }
+    if (present_distributed) {
+        const uint32_t present_width = width_set ? options.width : 1280;
+        const uint32_t present_height = height_set ? options.height : 720;
+        if (present_width == 0 || present_height == 0) {
+            std::cerr << "invalid presentation dimensions\n";
+            return 2;
+        }
+
+        vultra::bench::BenchmarkOptions render_options = options;
+        render_options.benchmark = "render";
+        render_options.multi_gpu = true;
+        render_options.iterations = 1;
+        render_options.width = present_width;
+        render_options.height = present_height;
+        std::vector<uint32_t> composed;
+        render_options.composed_output = &composed;
+
+        vultra::bench::BenchmarkHarness harness(loader, *instance);
+        std::string run_error;
+        vultra::bench::SuiteResult suite = harness.Run(render_options, &run_error);
+        const vultra::bench::BenchmarkResult* render = suite.Find("render");
+        const bool distributed_validated =
+            render != nullptr && render->success && render->distributed_validated;
+        bool fallback_used = false;
+        vultra::bench::SuiteResult fallback_suite;
+        if (!distributed_validated) {
+            fallback_used = true;
+            vultra::bench::BenchmarkOptions fallback_options = render_options;
+            fallback_options.multi_gpu = false;
+            fallback_options.iterations = 1;
+            composed.clear();
+            fallback_options.composed_output = &composed;
+            fallback_suite = harness.Run(fallback_options, &run_error);
+            render = fallback_suite.Find("render");
+        }
+        if (render == nullptr || !render->success ||
+            composed.size() != static_cast<size_t>(present_width) * present_height) {
+            std::cerr << "Distributed presentation failed: "
+                      << (render != nullptr ? render->message : run_error) << "\n";
+            return 3;
+        }
+
+        const vultra::gpu::GpuInfo* present_gpu = nullptr;
+        vultra::present::PresentResult present;
+        for (const auto& gpu : gpu_list) {
+            if (!gpu.usable_for_benchmark()) continue;
+            if (render->reference_gpu != gpu.name) continue;
+            vultra::present::PresentOptions present_options;
+            present_options.width = present_width;
+            present_options.height = present_height;
+            present_options.pixels = &composed;
+            present_options.enable_validation = validation;
+            present = vultra::present::PresentFrame(loader, *instance, gpu, present_options);
+            present_gpu = &gpu;
+            break;
+        }
+        if (present_gpu == nullptr || !present.presented) {
+            for (const auto& gpu : gpu_list) {
+                if (!gpu.usable_for_benchmark()) continue;
+                if (present_gpu != nullptr && gpu.name == present_gpu->name) continue;
+                vultra::present::PresentOptions present_options;
+                present_options.width = present_width;
+                present_options.height = present_height;
+                present_options.pixels = &composed;
+                present_options.enable_validation = validation;
+                present = vultra::present::PresentFrame(loader, *instance, gpu, present_options);
+                present_gpu = &gpu;
+                if (present.success) break;
+            }
+        }
+        if (present_gpu == nullptr) {
+            std::cerr << "No usable GPU for presentation\n";
+            return 3;
+        }
+
+        vultra::json::Value report = vultra::present::PresentResultToJson(
+            present, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp());
+        report.Set("distributed_validated", distributed_validated);
+        report.Set("fallback_used", fallback_used);
+        report.Set("reference_gpu", render->reference_gpu);
+        report.Set("present_gpu", present_gpu->name);
+        report.Set("render_status", render->status);
+        report.Set("render_message", render->message);
+        report.Set("render_mismatched_pixels", render->mismatched_pixels);
+        report.Set("render_iterations", render_options.iterations);
+        report.Set("render_passes", render_options.render_passes);
+        report.Set("render_layers", render_options.render_layers);
+        report.Set("composed_checksum", vultra::json::HexU64(render->BestSide().checksum));
+        const std::string serialized = vultra::json::Serialize(report, true);
+        std::cout << "\nVultra distributed presentation\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath(std::string(vultra::reports::Prefix(
+                                    vultra::reports::Kind::PresentDistributed)))
+                              : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write distributed presentation report: " << path.string()
+                      << "\n";
+            return 2;
+        }
+        std::cout << "Distributed presentation report: " << path.string() << "\n";
+        return present.success ? 0 : 3;
     }
 
     if (bridge_host && (bridge_transfer || bridge_capabilities || bridge_same_device || list_gpus ||

@@ -70,6 +70,11 @@ run through Vultra.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
   with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
   D3D device or swapchain.
+- Distributed presentation: `--present-distributed` runs a distributed render,
+  composes the frame on the host, uploads and blits it into a Win32 Vulkan
+  swapchain on the reference GPU, reads it back for exact validation and
+  presents once. If distributed validation fails, it presents the single-GPU
+  reference frame and records the fallback.
 - Opt-in feature-level probe: `--translation-features` deliberately creates a
   D3D11 device, a D3D12 device and an OpenGL context, reports the actual
   feature levels/version, and releases them. It does not render or touch a
@@ -77,11 +82,11 @@ run through Vultra.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 40 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 41 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed
-  present JSON, DXGI adapter JSON, feature-level JSON and staging JSON.
+  present JSON, DXGI adapter JSON, feature-level JSON, presentation JSON and staging JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial
@@ -131,6 +136,7 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --translation-present
 .\build\bin\vultra_bench.exe --translation-adapters
 .\build\bin\vultra_bench.exe --translation-features
+.\build\bin\vultra_bench.exe --present-distributed --width 1280 --height 720
 .\build\bin\vultra_bench.exe --benchmark all --quick
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
 .\build\bin\Vultra.exe

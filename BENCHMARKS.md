@@ -688,6 +688,26 @@ All devices/contexts were released and cleanup was checked. Report:
 `docs/benchmarks/2026-12-06-translation-features.json`, build
 `2026-12-06T22:35:31Z 052082eac31a`.
 
+## Distributed presentation (T-011)
+
+One synchronous frame: distributed render -> host composition -> Vulkan
+swapchain upload/blit -> readback comparison -> present.
+
+| Field | Result |
+|---|---|
+| Render status | `validated`, 0 mismatched pixels |
+| Presentation GPU | NVIDIA GeForce RTX 5060 |
+| Swapchain | 1280x720, `B8G8R8A8_UNORM`, mailbox |
+| Composed checksum | `0xae542574869c8605` |
+| Uploaded/readback checksum | `0xba9f241f6eb0d159` (BGRA upload; exact match) |
+| Acquire / present | `VK_SUCCESS` / `VK_SUCCESS` |
+| Fallback | not used for the distributed run; a separate single-GPU run presented successfully |
+
+The readback checksum differs from the composed checksum because the composed
+RGBA bytes are swizzled to BGRA for the chosen swapchain format; the uploaded
+and readback bytes match exactly. Report:
+`docs/benchmarks/2026-12-06-present-distributed.json`.
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`
