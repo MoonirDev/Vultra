@@ -49,8 +49,9 @@ struct LoopResult {
     uint32_t explicit_recreations = 0;
     uint32_t out_of_date_recreations = 0;
     uint32_t suboptimal_recreations = 0;
+    uint32_t resize_events = 0;
     uint32_t resize_recreations = 0;
-    uint32_t resized_frames = 0;
+    uint32_t resized_frames = 0; // compatibility alias for resize_events
     double target_fps = 0.0;
     double average_fps = 0.0;
     double average_paced_ms = 0.0;

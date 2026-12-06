@@ -1361,6 +1361,7 @@ VULTRA_TEST(present_loop_json_shape) {
     CHECK_EQ(report.Find("explicit_recreations")->AsUInt32(), 2u);
     CHECK_EQ(report.Find("out_of_date_recreations")->AsUInt32(), 0u);
     CHECK_EQ(report.Find("suboptimal_recreations")->AsUInt32(), 0u);
+    CHECK_EQ(report.Find("resize_events")->AsUInt32(), 0u);
     CHECK_EQ(report.Find("resize_recreations")->AsUInt32(), 0u);
     CHECK_EQ(report.Find("resized_frames")->AsUInt32(), 0u);
     CHECK_EQ(report.Find("resize_at_frame")->AsUInt32(), 0u);
@@ -1374,6 +1375,37 @@ VULTRA_TEST(present_loop_json_shape) {
     CHECK(report.Find("average_work_ms")->AsDouble() > 10.0);
     CHECK(report.Find("p95_work_ms")->AsDouble() > 10.0);
     CHECK_EQ(report.Find("base_checksum")->AsString(), vultra::json::HexU64(0x1234));
+}
+
+VULTRA_TEST(present_loop_resize_json) {
+    vultra::present::LoopResult result;
+    result.frames_requested = 60;
+    result.frames_presented = 60;
+    result.frames_validated = 40;
+    result.unvalidated_frames = 20;
+    result.recreations = 2;
+    result.resize_events = 2;
+    result.resize_recreations = 2;
+    result.resized_frames = 2;
+    result.resize_at_frame = 20;
+    result.resize_back_at_frame = 40;
+    result.resize_width = 800;
+    result.resize_height = 500;
+    result.outcome = "loop-incomplete";
+    result.error = "";
+    const auto report = vultra::present::LoopResultToJson(result, "test build",
+                                                          "2026-01-01T00:00:00Z");
+    CHECK(!report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "loop-incomplete");
+    CHECK_EQ(report.Find("frames_validated")->AsUInt32(), 40u);
+    CHECK_EQ(report.Find("unvalidated_frames")->AsUInt32(), 20u);
+    CHECK_EQ(report.Find("resize_events")->AsUInt32(), 2u);
+    CHECK_EQ(report.Find("resize_recreations")->AsUInt32(), 2u);
+    CHECK_EQ(report.Find("resized_frames")->AsUInt32(), 2u);
+    CHECK_EQ(report.Find("resize_at_frame")->AsUInt32(), 20u);
+    CHECK_EQ(report.Find("resize_back_at_frame")->AsUInt32(), 40u);
+    CHECK_EQ(report.Find("resize_width")->AsUInt32(), 800u);
+    CHECK_EQ(report.Find("resize_height")->AsUInt32(), 500u);
 }
 
 VULTRA_TEST(report_selection_ignores_host_bridge) {

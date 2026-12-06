@@ -214,8 +214,9 @@
 - **K-037** The continuous presentation loop is a synthetic probe, not a game
   loop. It animates a validated base frame with a moving bar rather than
   rendering new game content. Work time and paced period are reported
-  separately; per-frame readback synchronizes the CPU and limits throughput (a
-  60 fps target at 640x360 measured about 52 fps). The swapchain is recreated on
+  separately; average work is small (~3.2 ms at 60 fps) while the paced period
+  and occasional scheduling/readback spikes dominate, so a 60 fps target at
+  640x360 measured 57.5 fps. The swapchain is recreated on
   explicit intervals, out-of-date/suboptimal results and window resize;
   resize/recreation reasons are counted separately. Resized frames are not
   readback-validated because the extent differs from the base frame, so a

@@ -83,8 +83,8 @@ void PrintUsage() {
         "  --recreate-every <n>   Recreate the loop swapchain every n frames (default 0)\n"
         "  --resize-at <n>        Diagnostic: resize the loop window at frame n\n"
         "  --resize-back-at <n>   Diagnostic: restore the loop window size at frame n\n"
-        "  --resize-width <n>     Diagnostic resize width (default: unchanged)\n"
-        "  --resize-height <n>    Diagnostic resize height (default: unchanged)\n"
+        "  --resize-width <n>     Diagnostic resize width (default: base width)\n"
+        "  --resize-height <n>    Diagnostic resize height (default: base height)\n"
         "  --gpus <a,b>           GPU indices for bridge modes (default: first two usable)\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Vulkan validation / D3D12 debug layer when available\n"
@@ -817,8 +817,10 @@ int wmain(int argc, wchar_t** argv) {
         loop_options.recreate_every = loop_recreate_every;
         loop_options.resize_at_frame = loop_resize_at;
         loop_options.resize_back_at_frame = loop_resize_back_at;
-        loop_options.resize_width = loop_resize_width;
-        loop_options.resize_height = loop_resize_height;
+        if (loop_resize_at > 0) {
+            loop_options.resize_width = loop_resize_width > 0 ? loop_resize_width : loop_width;
+            loop_options.resize_height = loop_resize_height > 0 ? loop_resize_height : loop_height;
+        }
         const vultra::present::LoopResult loop =
             vultra::present::PresentLoop(loader, *instance, *present_gpu, loop_options);
 

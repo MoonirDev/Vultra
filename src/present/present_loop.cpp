@@ -146,7 +146,7 @@ void ImageBarrier(const vk::Functions& fn, VkCommandBuffer command_buffer, VkIma
                             &barrier);
 }
 
-enum class FrameStatus { Presented, RecreateAndRetry, Failed };
+enum class FrameStatus { Presented, RecreateAndRetry, Paused, Failed };
 
 class LoopPresenter {
 public:
@@ -292,6 +292,7 @@ public:
         VkResult acquire = device_->fn().vkAcquireNextImageKHR(
             device_->handle(), swapchain_, UINT64_MAX, VK_NULL_HANDLE, fence_, &image_index);
         if (acquire == VK_ERROR_OUT_OF_DATE_KHR) {
+            if (minimized()) return FrameStatus::Paused;
             *out_of_date = true;
             if (error) *error = "swapchain out of date (acquire)";
             return FrameStatus::RecreateAndRetry;
@@ -404,6 +405,7 @@ public:
         present.pImageIndices = &image_index;
         const VkResult present_result = device_->fn().vkQueuePresentKHR(device_->queue(), &present);
         if (present_result == VK_ERROR_OUT_OF_DATE_KHR) {
+            if (minimized()) return FrameStatus::Paused;
             *out_of_date = true;
             if (error) *error = "swapchain out of date (present)";
             return FrameStatus::RecreateAndRetry;
@@ -450,7 +452,7 @@ public:
         }
         return true;
     }
-    bool minimized() const { return state_.minimized; }
+    bool minimized() const { return state_.minimized || IsIconic(window_) != FALSE; }
     bool close_requested() const { return state_.close_requested; }
     uint32_t swapchain_width() const { return extent_.width; }
     uint32_t swapchain_height() const { return extent_.height; }
@@ -745,19 +747,40 @@ LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::Gp
             }
         }
         if (presenter.ConsumeResize()) {
-            ++result.resize_recreations;
+            ++result.resize_events;
             ++result.resized_frames;
+            if (presenter.minimized()) {
+                ++result.paused_frames;
+                std::this_thread::sleep_for(std::chrono::milliseconds(16));
+                continue;
+            }
             if (presenter.ClientSizeDiffers()) {
                 if (!presenter.RecreateSwapchain(&error)) {
+                    if (presenter.minimized()) {
+                        ++result.paused_frames;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+                        continue;
+                    }
                     result.error = error;
                     break;
                 }
                 ++result.recreations;
+                ++result.resize_recreations;
             }
         }
         if (options.recreate_every > 0 && frame_index > 0 &&
             frame_index % options.recreate_every == 0) {
+            if (presenter.minimized()) {
+                ++result.paused_frames;
+                std::this_thread::sleep_for(std::chrono::milliseconds(16));
+                continue;
+            }
             if (!presenter.RecreateSwapchain(&error)) {
+                if (presenter.minimized()) {
+                    ++result.paused_frames;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(16));
+                    continue;
+                }
                 result.error = error;
                 break;
             }
@@ -784,25 +807,35 @@ LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::Gp
         const FrameStatus status = presenter.PresentFrame(frame, &validated, &mismatch,
                                                           &out_of_date, &suboptimal, &error);
         const auto work_end = std::chrono::steady_clock::now();
+        if (status == FrameStatus::Paused) {
+            ++result.paused_frames;
+            std::this_thread::sleep_for(std::chrono::milliseconds(16));
+            continue;
+        }
         if (status == FrameStatus::Failed) {
             result.error = error;
             break;
         }
         if (status == FrameStatus::RecreateAndRetry) {
-            if (out_of_date) {
-                ++result.out_of_date_recreations;
-            } else {
-                ++result.suboptimal_recreations;
-            }
             if (retry_count++ >= 2) {
                 result.error = error.empty() ? "swapchain recreation retry limit" : error;
                 break;
             }
             if (!presenter.RecreateSwapchain(&error)) {
+                if (presenter.minimized()) {
+                    ++result.paused_frames;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(16));
+                    continue;
+                }
                 result.error = error;
                 break;
             }
             ++result.recreations;
+            if (out_of_date) {
+                ++result.out_of_date_recreations;
+            } else {
+                ++result.suboptimal_recreations;
+            }
             continue;
         }
         retry_count = 0;
@@ -813,12 +846,17 @@ LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::Gp
             std::chrono::duration<double, std::milli>(work_end - frame_start).count());
 
         if (suboptimal) {
-            ++result.suboptimal_recreations;
             if (!presenter.RecreateSwapchain(&error)) {
+                if (presenter.minimized()) {
+                    ++result.paused_frames;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(16));
+                    continue;
+                }
                 result.error = error;
                 break;
             }
             ++result.recreations;
+            ++result.suboptimal_recreations;
         }
 
         next_deadline += frame_interval;
@@ -838,10 +876,10 @@ LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::Gp
     const double wall_seconds = std::chrono::duration<double>(loop_end - loop_start).count();
     result.average_fps =
         wall_seconds > 0.0 ? static_cast<double>(result.frames_presented) / wall_seconds : 0.0;
+    double total_paced = 0.0;
+    for (const double ms : paced_times) total_paced += ms;
     result.average_paced_ms =
-        result.frames_presented > 0
-            ? wall_seconds * 1000.0 / static_cast<double>(result.frames_presented)
-            : 0.0;
+        paced_times.empty() ? 0.0 : total_paced / static_cast<double>(paced_times.size());
     result.p95_paced_ms = Percentile95(paced_times);
     double total_work = 0.0;
     for (const double ms : work_times) total_work += ms;
@@ -898,6 +936,7 @@ json::Value LoopResultToJson(const LoopResult& result, const std::string& build,
     root.Set("explicit_recreations", result.explicit_recreations);
     root.Set("out_of_date_recreations", result.out_of_date_recreations);
     root.Set("suboptimal_recreations", result.suboptimal_recreations);
+    root.Set("resize_events", result.resize_events);
     root.Set("resize_recreations", result.resize_recreations);
     root.Set("resized_frames", result.resized_frames);
     root.Set("target_fps", result.target_fps);

@@ -43,8 +43,9 @@
 ## Remaining gaps
 
 - Synthetic moving-bar animation only; not game content.
-- Per-frame readback synchronization limits throughput (60 fps target at
-  640x360 measured ~52 fps; work p95 includes readback spikes).
+- Average work is small (~3.2 ms at 60 fps); the paced period, scheduling and
+  occasional readback spikes dominate, so a 60 fps target at 640x360 measured
+  57.5 fps. Reports are single samples; stable fields reproduce, timings vary.
 - Resized frames are not readback-validated when the extent differs from the
   base; the loop reports them as unvalidated and exits 3.
 - No game process, translation, VGIR, production multi-GPU modes, overlay, SDK
@@ -52,5 +53,21 @@
 
 ## Follow-up
 
-T-062 verifies the M1-M4 and Low fixes, the regenerated reports and the resize/
-fallback evidence. This record will be updated with the follow-up verdict.
+T-062 verified M1, M2, M4, the resize/fallback evidence and most Low fixes, then
+raised additional residuals:
+
+- M3 documentation still said “about 52 fps”; corrected to the archived 57.5 fps
+  and reworded throughput as pacing/scheduling/spike-limited, with average work
+  ~3.2 ms. `average_paced_ms` now uses the same per-frame sample set as p95;
+  `average_fps` remains wall-clock and includes recreation stalls.
+- Minimize pause was unreliable; `minimized()` now also checks `IsIconic`, and
+  out-of-date acquire/present returns a paused status instead of recreating.
+- Recreation counters now increment only after a successful recreate; resize
+  events are reported separately as `resize_events`; `resized_frames` is kept
+  as a compatibility alias.
+- `--resize-width`/`--resize-height` default to the base dimension, so a
+  width-only diagnostic works.
+- Reports are explicitly single samples; stable fields reproduce, timings vary.
+- Added a nonzero resize JSON test (44 tests).
+
+A final verification is pending; this record will be updated with the verdict.

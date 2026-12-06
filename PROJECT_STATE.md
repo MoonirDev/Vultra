@@ -187,8 +187,9 @@ recorded without adjustment in `BENCHMARKS.md`.
   continuous loop (T-060) presents a deterministically animated base frame at a
   target FPS with swapchain recreation and per-frame readback, but it is still a
   synthetic probe, not a game presentation loop. Work time and paced time are
-  reported separately; readback synchronization limits throughput (a 60 fps
-  target at 640x360 measured about 52 fps). Resized frames are reported as
+  reported separately; average work is small (~3.2 ms at 60 fps), while pacing,
+  scheduling and occasional readback spikes dominate, so a 60 fps target at
+  640x360 measured 57.5 fps. Resized frames are reported as
   unvalidated because the swapchain extent differs from the base frame.
   `--validation` controls Vulkan API layers; readback validation is always
   attempted when supported. The window is a probe window, not a game window.

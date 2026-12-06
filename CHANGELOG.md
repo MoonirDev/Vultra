@@ -405,7 +405,8 @@
   frames presents and validates every frame with no mismatches and no
   validation errors.
 - This is a synthetic presentation probe, not a game presentation loop; the
-  readback synchronization limits throughput.
+  average work is small while pacing/scheduling and occasional readback spikes
+  dominate throughput; reports are single samples.
 - Report: `docs/benchmarks/2026-12-06-present-loop.json`.
 
 ### Presentation loop review fixes (T-061/T-062)
