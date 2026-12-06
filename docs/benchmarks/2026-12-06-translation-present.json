@@ -1,5 +1,5 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T21:48:01Z 6b5ea0045202)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T22:14:50Z 580e40c4e966)",
   "checksum_match": true,
   "cleanup_error": "",
   "cleanup_ok": true,
@@ -16,6 +16,7 @@
     "error": "",
     "feature_level": 45312,
     "feature_level_name": "11_1",
+    "fixed_size": true,
     "format": "BGRA8_UNORM",
     "height": 256,
     "loaded": true,
@@ -32,7 +33,8 @@
     "success": true,
     "swap_effect": "discard",
     "swapchain_created": true,
-    "width": 256
+    "width": 256,
+    "window_class": "VultraPassthroughPresentProbe-16576-27402984"
   },
   "entry_points_differ": true,
   "error": "",
@@ -52,10 +54,11 @@
     "error": "",
     "feature_level": 45312,
     "feature_level_name": "11_1",
+    "fixed_size": true,
     "format": "BGRA8_UNORM",
     "height": 256,
     "loaded": true,
-    "module_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vul97D3.tmp\\d3d11.dll",
+    "module_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vul2375.tmp\\d3d11.dll",
     "present_hresult": 0,
     "present_hresult_hex": "0x00000000",
     "present_ok": true,
@@ -68,11 +71,12 @@
     "success": true,
     "swap_effect": "discard",
     "swapchain_created": true,
-    "width": 256
+    "width": 256,
+    "window_class": "VultraPassthroughPresentProbe-16576-27402984"
   },
   "proxy_forwarded_to_system32": true,
   "schema": 2,
   "success": true,
-  "timestamp": "2026-12-06T21:48:11Z",
+  "timestamp": "2026-12-06T22:15:00Z",
   "tool": "vultra_translation_present"
 }

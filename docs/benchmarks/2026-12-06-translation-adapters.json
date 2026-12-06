@@ -58,12 +58,12 @@
       "vendor_id": 5140
     }
   ],
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T21:48:01Z 6b5ea0045202)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T22:14:50Z 580e40c4e966)",
   "error": "",
   "note": "Read-only DXGI adapter enumeration. No D3D device, swapchain, rendering context, hooking or injection is used.",
   "outcome": "dxgi-adapters-enumerated",
   "schema": 1,
   "success": true,
-  "timestamp": "2026-12-06T21:48:11Z",
+  "timestamp": "2026-12-06T22:15:08Z",
   "tool": "vultra_dxgi_adapters"
 }

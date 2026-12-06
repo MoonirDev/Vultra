@@ -640,7 +640,7 @@ The proxy reported the actual `C:\Windows\System32\d3d11.dll` path, the direct
 and proxy export addresses differ, and cleanup was checked (`cleanup_ok=true`).
 No swapchain, rendering or shader translation is exercised. Report:
 `docs/benchmarks/2026-12-06-translation-passthrough.json` (schema 2), build
-`2026-12-06T21:48:01Z 6b5ea0045202`.
+`2026-12-06T22:14:50Z 580e40c4e966`.
 
 ## Windowed D3D11 pass-through probe (T-050)
 
@@ -657,7 +657,7 @@ staging texture, verifies the pixels within one UNORM step, and presents once.
 `Present` must return `S_OK`; cleanup is checked (`cleanup_ok=true`). It is
 pass-through only; no shader or scene is rendered. Report:
 `docs/benchmarks/2026-12-06-translation-present.json` (schema 2), build
-`2026-12-06T21:48:01Z 6b5ea0045202`.
+`2026-12-06T22:14:50Z 580e40c4e966`.
 
 ## DXGI adapter enumeration (T-051)
 
@@ -671,7 +671,7 @@ Read-only DXGI enumeration; no D3D device or swapchain is created.
 | 3 | Microsoft Basic Render Driver | 0x1414 | 0x008C | 0000000000014572 | 0 | software |
 
 Report: `docs/benchmarks/2026-12-06-translation-adapters.json`, build
-`2026-12-06T21:48:01Z 6b5ea0045202`.
+`2026-12-06T22:14:50Z 580e40c4e966`.
 
 ## Validation-layer smoke run
 

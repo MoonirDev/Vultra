@@ -1,5 +1,5 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-06T21:48:01Z 6b5ea0045202)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-06T22:14:50Z 580e40c4e966)",
   "cleanup_error": "",
   "cleanup_ok": true,
   "direct": {
@@ -32,7 +32,7 @@
     "hresult": 0,
     "hresult_hex": "0x00000000",
     "loaded": true,
-    "module_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vul965C.tmp\\d3d11.dll",
+    "module_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vul224C.tmp\\d3d11.dll",
     "real_dll_path": "C:\\WINDOWS\\system32\\d3d11.dll",
     "source_path": "C:\\Users\\LocalAcnt\\Documents\\Claude Projects\\Vultra\\build\\bin\\vultra_d3d11_proxy.dll",
     "success": true
@@ -40,6 +40,6 @@
   "proxy_forwarded_to_system32": true,
   "schema": 2,
   "success": true,
-  "timestamp": "2026-12-06T21:48:11Z",
+  "timestamp": "2026-12-06T22:15:00Z",
   "tool": "vultra_translation_passthrough"
 }
