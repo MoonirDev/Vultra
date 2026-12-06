@@ -262,18 +262,6 @@ interception are future work. The temporary copy is deleted after the run, and
 the proxy is not part of the launcher's normal launch path. Shipping any
 third-party translation DLL still requires a licensing ADR (ADR-009).
 
-## ADR-025 - Feature-level probing is opt-in and separate from the read-only probe
-Status: experimental (T-052)
-
-The read-only capability probe must not create devices. Feature levels require
-device/context creation, so they live in a separate `--translation-features`
-mode. It creates a D3D11 device (hardware, WARP fallback), a D3D12 device and an
-OpenGL context, reports the actual levels/version, and releases everything.
-Consequences: the mode is visibly opt-in, reports per-API failures, and does not
-render or touch a game process. It is a capability probe, not a translation or
-performance validation. On this machine it reports D3D11 11_1, D3D12 12_2 and
-OpenGL 4.6.0 on the RTX 5060.
-
 T-050 adds a windowed variant that creates a swapchain, clears the backbuffer,
 reads it back and presents once through the direct and proxied paths. It checks
 the readback checksum, not a scene or shader. `Present` must return `S_OK`;
@@ -283,3 +271,15 @@ proxy is statically linked and is not a drop-in `d3d11.dll`; it exports three of
 the creation entry points and `D3D11CreateDeviceForD3D12` is omitted. The real
 System32 module handle is cached for the proxy's process lifetime and is not
 released; this is benign for the one-shot probe process.
+
+## ADR-025 - Feature-level probing is opt-in and separate from the read-only probe
+Status: experimental; conditional acceptance after T-056, fixes applied, follow-up T-057 pending
+
+The read-only capability probe must not create devices. Feature levels require
+device/context creation, so they live in a separate `--translation-features`
+mode. It creates a D3D11 device (hardware, WARP fallback), a D3D12 device and an
+OpenGL context, reports the actual levels/version, and releases everything.
+Consequences: the mode is visibly opt-in, reports per-API failures, and does not
+render or touch a game process. It is a capability probe, not a translation or
+performance validation. On this machine it reports D3D11 11_1, D3D12 12_2 and
+OpenGL 4.6.0 on the RTX 5060.

@@ -60,7 +60,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 39/39 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 40/40 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -95,7 +95,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Translation probe review | Fixes verified after T-047/T-053; two Low notes documented; no Critical/High/Medium findings | `docs/reviews/2026-12-06-agent-10-translation-probe.md` |
 | DXGI adapter probe review | Accepted as read-only; Low LUID/coverage/CLI fixes applied | `docs/reviews/2026-12-06-agent-10-dxgi-adapters.md` |
 | Pass-through probe review | Accepted as experimental after T-049/T-055; no Critical/High/Medium findings; Low residuals documented | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
-| Feature-level probe review | Pending independent review (T-056) | Review record to be added |
+| Feature-level probe review | Conditional acceptance after T-056; M1/M2 and Low fixes applied; T-057 follow-up pending | `docs/reviews/2026-12-06-agent-10-feature-probe.md` |
 | D3D11 pass-through proxy | Direct and proxied device creation both succeed at feature level 11_1; export addresses differ; proxy reports System32 path; temporary copy removed | `docs/benchmarks/2026-12-06-translation-passthrough.json`; `--translation-passthrough` |
 | Windowed D3D11 pass-through | 256x256 swapchain created, cleared, read back and presented through direct and proxy paths; identical checksum; present succeeds | `docs/benchmarks/2026-12-06-translation-present.json`; `--translation-present` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
@@ -118,7 +118,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 39 cases; CTest integration; still thin around CLI/launcher parsing |
+| Unit tests | Working | 40 cases; CTest integration; still thin around CLI/launcher parsing |
 | Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path. The proxy uses `InitOnce` init, exclusive staging and static CRT. No shader translation, command interception, DLL installation or game tested |
 | Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host staging; `--bridge-host-memory` measures shared host memory; `--bridge-peer-d3d12` measures D3D12 cross-adapter sharing; `--bridge-peer-vram` reports CUDA peer access. No true peer-VRAM path or production Bridge. |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
@@ -177,10 +177,10 @@ recorded without adjustment in `BENCHMARKS.md`.
   T-047 probe only loads system DLLs and resolves exports in the probe process.
 - The read-only translation probe reports DLL availability/versions/entry
   points; `--translation-adapters` separately enumerates DXGI adapters without
-  device creation. D3D11/D3D12/OpenGL feature levels require deliberate
-  device/context creation and remain deferred to T-052. The probe's `success`
-  field means it completed, not that every API is present; inspect
-  `all_available` and each `apis[].available` field.
+  device creation; `--translation-features` is the separate opt-in mode that
+  deliberately creates D3D11/D3D12/OpenGL devices and reports feature levels.
+  The read-only probe's `success` field means it completed, not that every API
+  is present; inspect `all_available` and each `apis[].available` field.
 - The T-048 probe creates a D3D11 device through a temporary proxy copy; T-050
   adds a 256x256 windowed swapchain, clears it, reads it back and presents once.
   Neither probe touches another process, and only D3D11 device-creation exports

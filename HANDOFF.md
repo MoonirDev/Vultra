@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 39 unit tests passing; child-process benchmark isolation.
+6. 40 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -68,7 +68,8 @@ but it is still an experimental milestone pending a fresh independent review:
 16. T-051 adds `--translation-adapters`: read-only DXGI adapter enumeration.
     It reports four adapters on this machine (RTX 3050, RTX 5060, AMD Radeon
     integrated, Microsoft Basic Render Driver) with LUIDs and VRAM. It creates
-    no D3D device or swapchain. Feature-level probing remains T-052.
+    no D3D device or swapchain. Feature-level probing is the separate opt-in
+    `--translation-features` mode (T-052).
 17. T-049 review fixes: the proxy uses `InitOnceExecuteOnce` for thread-safe
     System32 loading and is statically linked; both probes use a shared
     `StagedProxy` helper with an exclusive unique temp directory, reparse-point
@@ -80,7 +81,8 @@ but it is still an experimental milestone pending a fresh independent review:
 18. T-052 adds `--translation-features`: opt-in D3D11 device, D3D12 device and
     OpenGL context creation with feature-level/version reporting. On this
     machine: D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47.
-    It does not render or touch a game. Review is T-056.
+    It does not render or touch a game. T-056 review is conditional; M1/M2 and
+    Low fixes are applied and T-057 follow-up is pending.
 
 ## How to resume
 

@@ -11,6 +11,8 @@ struct D3d11FeatureInfo {
     bool attempted = false;
     bool device_created = false;
     int32_t hresult = 0;
+    int32_t hardware_hresult = 0;
+    bool warp_fallback = false;
     int32_t feature_level = 0;
     std::string driver_type_requested;
     bool cleanup_ok = true;
@@ -20,6 +22,7 @@ struct D3d11FeatureInfo {
 struct D3d12FeatureInfo {
     bool attempted = false;
     bool device_created = false;
+    bool feature_levels_reported = false;
     int32_t hresult = 0;
     int32_t max_feature_level = 0;
     bool cleanup_ok = true;
@@ -37,7 +40,8 @@ struct OpenGlFeatureInfo {
 };
 
 struct FeatureProbeResult {
-    // success requires all three devices/contexts and checked cleanup.
+    // success requires all three devices/contexts, a successful D3D12
+    // feature-level query, and checked cleanup.
     bool success = false;
     bool all_created = false;
     std::string outcome;

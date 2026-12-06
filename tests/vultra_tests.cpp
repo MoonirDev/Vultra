@@ -1160,7 +1160,8 @@ VULTRA_TEST(translation_features_json_shape) {
     result.d3d11.cleanup_ok = true;
     result.d3d12.attempted = true;
     result.d3d12.device_created = true;
-    result.d3d12.max_feature_level = 49408;
+    result.d3d12.feature_levels_reported = true;
+    result.d3d12.max_feature_level = 0xC200;
     result.d3d12.cleanup_ok = true;
     result.opengl.attempted = true;
     result.opengl.context_created = true;
@@ -1186,13 +1187,52 @@ VULTRA_TEST(translation_features_json_shape) {
     const auto* d3d12 = report.Find("d3d12");
     CHECK(d3d12 && d3d12->IsObject());
     CHECK(d3d12->Find("device_created")->AsBool());
-    CHECK_EQ(d3d12->Find("max_feature_level_name")->AsString(), "12_1");
+    CHECK_EQ(d3d12->Find("max_feature_level_name")->AsString(), "12_2");
+    CHECK(d3d12->Find("feature_levels_reported")->AsBool());
     const auto* opengl = report.Find("opengl");
     CHECK(opengl && opengl->IsObject());
     CHECK(opengl->Find("context_created")->AsBool());
     CHECK_EQ(opengl->Find("version")->AsString(), "4.6.0");
     CHECK_EQ(opengl->Find("renderer")->AsString(), "Test Renderer");
     CHECK_EQ(opengl->Find("vendor")->AsString(), "Test Vendor");
+}
+
+VULTRA_TEST(translation_features_failure_json) {
+    vultra::translate::FeatureProbeResult result;
+    result.outcome = "failed";
+    result.error = "D3D11: device creation failed; OpenGL: context creation failed; cleanup: OpenGL cleanup failed";
+    result.d3d11.attempted = true;
+    result.d3d11.hresult = static_cast<int32_t>(0x80004005);
+    result.d3d11.feature_level = 0;
+    result.d3d11.cleanup_ok = true;
+    result.d3d12.attempted = true;
+    result.d3d12.hresult = static_cast<int32_t>(0x80004005);
+    result.d3d12.feature_levels_reported = false;
+    result.d3d12.max_feature_level = 0;
+    result.d3d12.cleanup_ok = true;
+    result.opengl.attempted = true;
+    result.opengl.cleanup_ok = false;
+    result.cleanup_ok = false;
+    result.cleanup_error = "OpenGL cleanup failed";
+
+    const auto report = vultra::translate::FeatureProbeToJson(result, "test build",
+                                                              "2026-01-01T00:00:00Z");
+    CHECK(!report.Find("success")->AsBool());
+    CHECK(!report.Find("all_created")->AsBool());
+    CHECK(!report.Find("cleanup_ok")->AsBool());
+    CHECK_EQ(report.Find("cleanup_error")->AsString(), "OpenGL cleanup failed");
+    CHECK_EQ(report.Find("outcome")->AsString(), "failed");
+    const auto* d3d11 = report.Find("d3d11");
+    CHECK(!d3d11->Find("device_created")->AsBool());
+    CHECK_EQ(d3d11->Find("feature_level_name")->AsString(), "unknown");
+    CHECK_EQ(d3d11->Find("hresult_hex")->AsString(), "0x80004005");
+    const auto* d3d12 = report.Find("d3d12");
+    CHECK(!d3d12->Find("device_created")->AsBool());
+    CHECK(!d3d12->Find("feature_levels_reported")->AsBool());
+    CHECK_EQ(d3d12->Find("max_feature_level_name")->AsString(), "unknown");
+    const auto* opengl = report.Find("opengl");
+    CHECK(!opengl->Find("context_created")->AsBool());
+    CHECK(!opengl->Find("cleanup_ok")->AsBool());
 }
 
 VULTRA_TEST(report_selection_ignores_host_bridge) {

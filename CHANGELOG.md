@@ -34,7 +34,7 @@
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
-  JSON, DXGI adapter JSON, feature-level JSON and staging JSON (39 cases).
+  JSON, DXGI adapter JSON, feature-level JSON and staging JSON (40 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -338,6 +338,19 @@
 - This is an opt-in capability probe, not rendering or translation. It does not
   create a swapchain, render a frame or touch a game process.
 - Report: `docs/benchmarks/2026-12-06-translation-features.json`.
+
+### Feature-level review fixes (T-056/T-057)
+- `success` now requires the D3D12 feature-level query to succeed
+  (`feature_levels_reported`), not just device creation. Nested API errors and
+  `cleanup_error` aggregate into the top-level error.
+- OpenGL unbind, context delete, DC release, window destroy, class unregister
+  and module free all feed `cleanup_ok`; `cleanup_error` is populated.
+- Failure paths set meaningful HRESULTs and leave feature levels at 0/unknown;
+  D3D11 records `hardware_hresult` and `warp_fallback` separately.
+- Shared `FeatureLevelName` includes 12_2/12_1/12_0; the OpenGL window class is
+  unregistered.
+- Added a failure/cleanup/unknown serialization test and a 12_2 mapping check
+  (40 tests).
 
 ### Test hardening
 - Added a unit test that loads `vultra_d3d11_proxy.dll` and checks all four

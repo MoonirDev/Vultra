@@ -45,6 +45,12 @@ inline std::string HexHResult(int32_t value) {
 
 inline const char* FeatureLevelName(int32_t level) {
     switch (level) {
+    case static_cast<int32_t>(D3D_FEATURE_LEVEL_12_2):
+        return "12_2";
+    case static_cast<int32_t>(D3D_FEATURE_LEVEL_12_1):
+        return "12_1";
+    case static_cast<int32_t>(D3D_FEATURE_LEVEL_12_0):
+        return "12_0";
     case static_cast<int32_t>(D3D_FEATURE_LEVEL_11_1):
         return "11_1";
     case static_cast<int32_t>(D3D_FEATURE_LEVEL_11_0):

@@ -83,8 +83,8 @@ void PrintUsage() {
         "\n"
         "Exit codes: 0 success (or verified CPU fallback for bridge-transfer), 2 initialization, "
         "setup or report-write error, 3 validation failure, incomplete distributed run, failed "
-        "bridge-transfer probe, a translation pass-through/present mismatch, or DXGI adapter "
-        "enumeration failure.\n";
+        "bridge-transfer probe, a translation pass-through/present mismatch, a feature-level "
+        "probe failure, or DXGI adapter enumeration failure.\n";
 }
 
 std::optional<uint32_t> ParseU32(const std::string& text, uint32_t maximum) {
@@ -358,7 +358,8 @@ int wmain(int argc, wchar_t** argv) {
     std::cout << "Log: " << log_path.string() << "\n";
 
     // Translation modes do not need Vulkan and must run even when the Vulkan
-    // loader is unavailable. They only inspect or load system D3D/OpenGL DLLs.
+    // loader is unavailable. They inspect/load system D3D/OpenGL DLLs or
+    // deliberately create D3D/OpenGL devices for feature-level reporting.
     const bool translation_mode = translation_probe || translation_passthrough ||
                                   translation_present || translation_adapters ||
                                   translation_features;

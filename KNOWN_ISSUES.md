@@ -179,8 +179,9 @@
   reports DLL availability, string/fixed file versions and entry-point
   resolution; `--translation-adapters` separately enumerates DXGI adapters
   without device creation. Neither creates a D3D/OpenGL device. Feature-level
-  probing requires device/context creation and is T-052. `success=true` on the
-  capability probe means the probe completed, not that all APIs are available;
+  probing is the separate opt-in `--translation-features` mode (T-052), which
+  creates devices/contexts and reports levels. `success=true` on the capability
+  probe means the probe completed, not that all APIs are available;
   inspect `all_available` and each `apis[].available`. `all_available` covers
   DLL load availability only; inspect each `entry_points[].available` for export
   resolution. The string `FileVersion` can include a Windows build suffix; the
