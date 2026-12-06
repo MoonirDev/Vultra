@@ -8,9 +8,10 @@ launcher.
 
 **Status: EXPERIMENTAL.** Translation layers, game injection, distributed
 presentation and the production Vultra Bridge are **not implemented**. A
-read-only capability probe, a same-device Win32 export/import probe, a
-host-staged benchmark, a shared-host-memory benchmark, a D3D12 cross-adapter
-probe and a CUDA peer-VRAM capability probe exist. `OPAQUE_WIN32` cannot be
+read-only Bridge capability probe, a read-only translation capability probe, a
+same-device Win32 export/import probe, a host-staged benchmark, a
+shared-host-memory benchmark, a D3D12 cross-adapter probe and a CUDA peer-VRAM
+capability probe exist. `OPAQUE_WIN32` cannot be
 imported across physical devices; host staging is the validated fallback and
 shared host memory is an alternative direct shared-host path. No game has been
 run through Vultra.
@@ -56,13 +57,16 @@ run through Vultra.
 - CUDA peer-VRAM capability probe: `--bridge-peer-vram` matches CUDA devices to
   Vulkan UUIDs and queries `cuDeviceCanAccessPeer`. On this machine CUDA reports
   no peer access, so no peer-VRAM transfer is possible.
+- Read-only translation capability probe: `--translation-probe` resolves the
+  system D3D11, DXGI, D3D12 and OpenGL DLLs, their versions and creation entry
+  points. It does not hook, inject, replace DLLs or create a device.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 26 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 27 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
-  JSON and peer-VRAM JSON.
+  JSON, peer-VRAM JSON and translation-probe JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial
@@ -72,8 +76,9 @@ corrected same-device probe received conditional experimental acceptance
 experimental after report-discovery/provenance fixes. The shared-host-memory
 baseline was accepted as experimental after the T-043 follow-up. The D3D12
 cross-adapter probe was accepted as experimental after the T-044 follow-up. The
-CUDA peer-VRAM probe was accepted as a negative capability result. None is
-production-approved. See `docs/reviews/` for the records.
+CUDA peer-VRAM probe was accepted as a negative capability result. The
+translation capability probe is read-only; it is not a translation layer. None
+is production-approved. See `docs/reviews/` for the records.
 
 ## Requirements
 
@@ -104,6 +109,7 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --bridge-host-memory --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --bridge-peer-d3d12 --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --bridge-peer-vram --gpus 1,0 --iterations 5
+.\build\bin\vultra_bench.exe --translation-probe
 .\build\bin\vultra_bench.exe --benchmark all --quick
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
 .\build\bin\Vultra.exe

@@ -36,8 +36,9 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 
 ## Phase 3 - Graphics translation
 - [x] Translation strategy research (staged DXVK/VKD3D-Proton plan, licensing, activation model).
-- [ ] Translation/interception milestone plan (T-046).
-- [ ] Pass-through translation capability probe (T-047).
+- [x] Translation/interception milestone plan (T-046).
+- [x] Pass-through translation capability probe (T-047, read-only).
+- [ ] Pass-through D3D11 proxy skeleton with opt-in activation (T-048).
 - [ ] Licensing decision for shipping translation DLLs (ADR required before any binary is added).
 - [ ] Integrate DirectX 11 translation path for non-protected samples.
 - [ ] Per-game runtime activation with rollback.
@@ -118,4 +119,5 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
    unavailable on this hardware.**
 3. Add transfer-aware weighting to the scheduler (T-016) so slow links receive less work.
 4. Present a distributed frame to a window (T-011).
-5. Decide translation-DLL distribution policy (ADR) before writing the Phase 3 path.
+5. Build the opt-in pass-through D3D11 proxy skeleton (T-048), then decide the
+   translation-DLL distribution policy (ADR) before writing the Phase 3 path.

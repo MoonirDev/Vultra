@@ -5,10 +5,11 @@
 | API | Status | Notes |
 |---|---|---|
 | Native Vulkan | Supported (1.3+ recommended; validated on 1.4.357) | GPU management + compute/render benchmarks |
-| Direct3D 11 | Research / not integrated | DXVK-based design only; no DLLs shipped or loaded |
-| Direct3D 12 | Research / not integrated | VKD3D-Proton feasibility only |
+| Direct3D 11 | Runtime detected / translation not integrated | `d3d11.dll` 6.2.26100.9818 and `D3D11CreateDevice` available; no translation DLL shipped or loaded |
+| Direct3D 12 | Runtime detected / translation not integrated | `d3d12.dll` 6.2.26100.9818 and `D3D12CreateDevice` available; VKD3D-Proton is feasibility only |
 | Direct3D 9/10 | Research / not integrated | D8VK/DXVK considerations |
-| OpenGL | Research / not integrated | Zink evaluation pending |
+| OpenGL | Runtime detected / translation not integrated | `opengl32.dll` 6.2.26100.9818, `wglCreateContext`/`wglGetProcAddress` available; Zink evaluation pending |
+| DXGI | Runtime detected | `dxgi.dll` 6.2.26100.9818 and `CreateDXGIFactory1` available; no proxy or interception |
 
 ## Hardware validation status
 
@@ -28,6 +29,7 @@
 | Shared-host-memory transfer | Validated on four directions | `VK_EXT_external_memory_host`; one host allocation imported into two GPUs; median 4,012-4,164 MiB/s, with observed 2,680-6,391 MiB/s range. Not peer-to-peer |
 | D3D12 cross-adapter shared texture | Validated on six directions | D3D12-only feasibility probe; exact readback, poison-verified and debug-clean; median 1,544-4,068 MiB/s. System-memory-backed, not peer VRAM |
 | CUDA peer VRAM | Unsupported on this machine | `cuDeviceCanAccessPeer=0` both directions; PHB topology, no NVLink; AMD has no CUDA device. No transfer possible |
+| Translation runtimes | Available, probe only | D3D11, DXGI, D3D12 and OpenGL system DLLs and creation entry points resolved; no interception or translation |
 
 The 2-GPU 4K/full-suite and 3-GPU quick configurations validate correctness but
 are **not performance endorsements**: the RTX 3050's current PCIe link and the

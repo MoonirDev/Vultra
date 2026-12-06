@@ -1,12 +1,11 @@
 # Vultra - Task Board
 
-Updated: 2026-12-06, after the peer-VRAM capability probe (T-045) and start of the translation/interception milestone.
+Updated: 2026-12-06, after the translation capability probe (T-047).
 
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-046 | Translation/interception milestone | Agent 3 | T-008 | Plan in `docs/research/TRANSLATION_INTERCEPTION_MILESTONE.md`; pass-through, D3D11/DXGI boundary, shader extraction; no anti-cheat bypass |
-| T-047 | Translation capability probe | Agent 3 | T-046 | Detect D3D11/DXGI/D3D12/OpenGL runtime availability and versions without hooking or injection |
+| T-048 | Pass-through D3D11 proxy skeleton | Agent 3 | T-047 | Opt-in proxy DLL that forwards to System32 `d3d11.dll`; device-creation pass-through test; no system replacement, no injection |
 
 ## Completed
 | ID | Task | Evidence |
@@ -17,7 +16,7 @@ Updated: 2026-12-06, after the peer-VRAM capability probe (T-045) and start of t
 | T-003 | Deterministic compute benchmark (single/multi) | 4K + 1080p reports; byte-exact validation |
 | T-004 | Distributed render benchmark (SFR tiles) | 4K + 1080p reports; 0 mismatched pixels |
 | T-005 | Launcher MVP (Win32/D2D) | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; child-process benchmark runs from the Dashboard button |
-| T-006 | Unit tests (JSON, scheduler, checksum, config) | 26/26 pass, CTest 1/1 |
+| T-006 | Unit tests (JSON, scheduler, checksum, config) | 27/27 pass, CTest 1/1 |
 | T-007 | Research report: multi-GPU fundamentals | `docs/research/MULTIGPU_RESEARCH.md` |
 | T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
@@ -38,6 +37,8 @@ Updated: 2026-12-06, after the peer-VRAM capability probe (T-045) and start of t
 | T-042 | D3D12 cross-adapter shared-texture feasibility probe | `--bridge-peer-d3d12`; six directions content-exact, poison-verified, per-iteration verified, D3D12 debug errors zero; median 1,544-4,068 MiB/s; system-memory-backed, not peer VRAM; reports in `docs/benchmarks/2026-12-06-d3d12-peer-*.json`; accepted as experimental after T-044 |
 | T-044 | Independent review of D3D12 cross-adapter probe | `docs/reviews/2026-12-06-agent-10-d3d12-peer.md`; accepted as experimental, no Critical/High/Medium findings; Low residuals documented |
 | T-045 | Evaluate true peer-VRAM/vendor P2P transfer | `--bridge-peer-vram`; CUDA reports no peer access in both directions, PHB topology/no NVLink, AMD has no CUDA device; accepted as a negative capability result; report in `docs/benchmarks/2026-12-06-peer-vram.json`; review in `docs/reviews/2026-12-06-agent-10-peer-vram.md` |
+| T-046 | Translation/interception milestone plan | `docs/research/TRANSLATION_INTERCEPTION_MILESTONE.md`; six phases, safety constraints, acceptance criteria; planning only |
+| T-047 | Translation capability probe | `--translation-probe`; D3D11/DXGI/D3D12/OpenGL DLLs available with versions 6.2.26100.9818 and creation entry points resolved; no hooking, injection, DLL replacement or device creation; report in `docs/benchmarks/2026-12-06-translation-probe.json` |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |

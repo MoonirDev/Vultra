@@ -606,6 +606,22 @@ supported peer path.
 Archived report: `docs/benchmarks/2026-12-06-peer-vram.json` (build
 `2026-12-06T21:10:21Z 9a72af0fc4a2`).
 
+## Translation capability probe (T-047)
+
+This is a read-only availability check, not a translation benchmark.
+
+| API | DLL version | Entry point | Result |
+|---|---|---|---|
+| D3D11 | 6.2.26100.9818 | `D3D11CreateDevice` | available |
+| DXGI | 6.2.26100.9818 | `CreateDXGIFactory1` | available |
+| D3D12 | 6.2.26100.9818 | `D3D12CreateDevice` | available |
+| OpenGL | 6.2.26100.9818 | `wglCreateContext`, `wglGetProcAddress` | available |
+
+Report: `docs/benchmarks/2026-12-06-translation-probe.json`, build
+`2026-12-06T21:18:21Z 9d2c675ab11d`. The probe loads the DLLs and resolves
+exports in its own process; it does not hook, inject, replace a DLL or create a
+graphics device. No translation or game performance is measured.
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`

@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-06, after the peer-VRAM capability probe (T-045).
+Last updated: 2026-12-06, after the translation capability probe (T-047).
 
 ## Summary
 
@@ -35,7 +35,10 @@ cross-adapter shared-texture feasibility probe; Microsoft documents those
 resources as system-memory-backed, so it is not peer VRAM. It was accepted as
 experimental after T-044. T-045 adds a CUDA peer-VRAM capability probe; CUDA
 reports no peer access between the installed NVIDIA GPUs (PHB topology, no
-NVLink), so no true peer-VRAM transfer is possible here. The distributed path is currently **transfer-bound** on this machine
+NVLink), so no true peer-VRAM transfer is possible here. T-047 starts the
+translation milestone with a read-only capability probe: it resolves D3D11,
+DXGI, D3D12 and OpenGL system DLLs and their creation entry points without
+hooking, injection, DLL replacement or device creation. The distributed path is currently **transfer-bound** on this machine
 because of the RTX 3050's observed PCIe link state; measured results are
 recorded without adjustment in `BENCHMARKS.md`.
 
@@ -44,7 +47,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 26/26 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 27/27 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -75,6 +78,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | D3D12 cross-adapter probe | Six directions content-exact, poison-verified, per-iteration verified, debug-clean; median 1,544-4,068 MiB/s; system-memory-backed, not peer VRAM | `docs/benchmarks/2026-12-06-d3d12-peer-*.json`; `BENCHMARKS.md` |
 | Peer-VRAM capability probe | CUDA reports no peer access in both directions; PHB topology, no NVLink; AMD has no CUDA device; no transfer possible | `docs/benchmarks/2026-12-06-peer-vram.json`; `BENCHMARKS.md` |
 | Translation/interception plan | Planning only; no interception or game execution implemented | `docs/research/TRANSLATION_INTERCEPTION_MILESTONE.md`; T-046/T-047 |
+| Translation capability probe | D3D11, DXGI, D3D12 and OpenGL DLLs available; all creation entry points resolved; no hooking or device creation | `docs/benchmarks/2026-12-06-translation-probe.json`; `--translation-probe` |
 
 ## What exists now
 
@@ -92,8 +96,8 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 26 cases; CTest integration; still thin around CLI/launcher parsing |
-| Translation layers | Research only | No `src/translate`, no DLL replacement, no game tested |
+| Unit tests | Working | 27 cases; CTest integration; still thin around CLI/launcher parsing |
+| Translation layers | Research + read-only probe | No `src/translate`, no DLL replacement, no interception, no game tested; `--translation-probe` reports runtime availability and entry points only |
 | Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host staging; `--bridge-host-memory` measures shared host memory; `--bridge-peer-d3d12` measures D3D12 cross-adapter sharing; `--bridge-peer-vram` reports CUDA peer access. No true peer-VRAM path or production Bridge. |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
 
@@ -143,7 +147,8 @@ recorded without adjustment in `BENCHMARKS.md`.
   this machine (T-045), so a true peer-VRAM path remains unavailable.
 - No distributed frame has been presented to a window or swapchain.
 - No game has been run through Vultra. The launcher adds profiles and launches
-  executables unmodified; there is no injection, hooking or translation.
+  executables unmodified; there is no injection, hooking or translation. The
+  T-047 probe only loads system DLLs and resolves exports in the probe process.
 - Cross-vendor is validated only in the quick 3-GPU run; discrete AMD/Intel,
   4K cross-vendor, eGPU, hybrid and identical-SLI configurations are untested.
 - Windows GPU enumeration order can change between runs; benchmarks sort selected

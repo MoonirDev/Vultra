@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 26 unit tests passing; child-process benchmark isolation.
+6. 27 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -48,8 +48,12 @@ but it is still an experimental milestone pending a fresh independent review:
     PHB topology with no NVLink; the AMD integrated GPU has no CUDA device.
     No true peer-VRAM transfer is possible on this machine. The `cuMemcpyPeer`
     exact-readback path is implemented but untested here. Accepted as a
-    negative capability result. The next milestone is translation/interception
-    (T-046/T-047).
+    negative capability result.
+13. T-047 adds `--translation-probe`: read-only detection of the system D3D11,
+    DXGI, D3D12 and OpenGL DLLs, versions and creation entry points. All are
+    available on this machine. It performs no hooking, injection, DLL
+    replacement or device creation. The next step is T-048, an opt-in
+    pass-through D3D11 proxy skeleton.
 
 ## How to resume
 
@@ -73,6 +77,7 @@ but it is still an experimental milestone pending a fresh independent review:
    .\build\bin\vultra_bench.exe --bridge-host-memory --gpus 1,2 --iterations 5 --validation
    .\build\bin\vultra_bench.exe --bridge-peer-d3d12 --gpus 1,2 --iterations 5 --validation
    .\build\bin\vultra_bench.exe --bridge-peer-vram --gpus 1,0 --iterations 5
+   .\build\bin\vultra_bench.exe --translation-probe
    .\build\bin\vultra_bench.exe --benchmark all --quick
    .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
    ```
@@ -112,9 +117,10 @@ launcher auto-loads the newest `benchmark-*.json`, `bridge-host-*.json` and
    system-memory-backed, not peer VRAM. Accepted as experimental after T-044.
    T-045 CUDA peer-VRAM probe reports no peer access and no NVLink on this
    machine; true peer VRAM requires different hardware.
-2. Start the translation/interception milestone (T-046/T-047): pass-through
-   capability probe, D3D11/DXGI boundary, shader extraction plan, and the
-   third-party DLL licensing ADR. No anti-cheat bypass.
+2. Continue the translation/interception milestone (T-046/T-047 done): build
+   the opt-in pass-through D3D11 proxy skeleton (T-048), then the DXGI
+   boundary, shader extraction plan, and the third-party DLL licensing ADR.
+   No anti-cheat bypass.
 3. Keep T-028/T-024 automated coverage on the backlog.
 4. Add transfer cost to scheduler weights (T-016) so a slow link receives less
    work instead of only being reported.

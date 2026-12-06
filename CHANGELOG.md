@@ -32,8 +32,8 @@
 - Per-user JSON configuration and profile storage under `%LOCALAPPDATA%\Vultra`.
 - Unit tests for JSON, checksum, scheduler, config/profiles, platform helpers,
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
-  host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON and
-  peer-VRAM JSON (26 cases).
+  host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
+  peer-VRAM JSON and translation-probe JSON (27 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -237,6 +237,17 @@
 - Independent review accepted the negative capability result; true peer VRAM
   requires different hardware.
 - Report: `docs/benchmarks/2026-12-06-peer-vram.json`.
+
+### Translation capability probe (T-047)
+- Added `vultra_bench --translation-probe`: resolves the system D3D11, DXGI,
+  D3D12 and OpenGL DLLs, their file versions and creation entry points, and
+  writes a JSON report. It performs no hooking, injection, DLL replacement or
+  device creation.
+- On this machine all four DLLs are available (version 6.2.26100.9818) and all
+  probed entry points resolve.
+- This is a read-only capability probe, not a translation layer; no game has
+  been run through Vultra.
+- Report: `docs/benchmarks/2026-12-06-translation-probe.json`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
