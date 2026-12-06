@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 20 unit tests passing; child-process benchmark isolation.
+6. 22 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -29,7 +29,13 @@ but it is still an experimental milestone pending a fresh independent review:
    upload with exact content verification. Four directions validate; median
    rates are about 2,400-2,720 MiB/s, with one 315 MiB/s RTX 3050 outlier. This
    is not a peer-to-peer path. Accepted as experimental after the T-041
-   follow-up; Low residuals are documented. Direct mechanisms remain T-040.
+   follow-up; Low residuals are documented.
+10. T-040 implements the first direct cross-device path: `--bridge-host-memory`
+    imports one aligned host allocation into two physical devices with
+    `VK_EXT_external_memory_host`, writes it from the source GPU and reads it
+    from the destination GPU with no CPU copy. Four directions validate at a
+    median 3,951-4,108 MiB/s, with one 333 MiB/s RTX 3050 outlier. It is still
+    not peer-to-peer. True P2P remains T-042.
 
 ## How to resume
 
@@ -50,6 +56,7 @@ but it is still an experimental milestone pending a fresh independent review:
    ```powershell
    .\build\bin\vultra_bench.exe --list-gpus
    .\build\bin\vultra_bench.exe --bridge-host --gpus 1,2 --iterations 5 --validation
+   .\build\bin\vultra_bench.exe --bridge-host-memory --gpus 1,2 --iterations 5 --validation
    .\build\bin\vultra_bench.exe --benchmark all --quick
    .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
    ```
@@ -63,8 +70,8 @@ but it is still an experimental milestone pending a fresh independent review:
    ```
 
 Reports without `--json` land in `%LOCALAPPDATA%\Vultra\benchmarks\`; the
-launcher auto-loads the newest `benchmark-*.json` and `bridge-host-*.json`.
-Logs are in `%LOCALAPPDATA%\Vultra\logs\`.
+launcher auto-loads the newest `benchmark-*.json`, `bridge-host-*.json` and
+`bridge-host-memory-*.json`. Logs are in `%LOCALAPPDATA%\Vultra\logs\`.
 
 ## Environment caveats
 
@@ -82,11 +89,12 @@ Logs are in `%LOCALAPPDATA%\Vultra\logs\`.
 
 ## Priorities for next session
 
-1. The same-device Bridge transfer probe validates on all three GPUs, and the
-   host-staged cross-device baseline (T-037) is measured. `OPAQUE_WIN32` is
+1. The same-device Bridge probe, host-staged baseline (T-037) and
+   shared-host-memory baseline (T-040) are implemented. `OPAQUE_WIN32` is
    same-physical-device only; do not attempt cross-device `OPAQUE_WIN32`
-   imports. Evaluate a direct mechanism (D3D12 cross-adapter heaps, vendor APIs,
-   shared system-memory heaps) under T-040 before claiming peer-to-peer support.
+   imports. Shared host memory still traverses host memory. Evaluate D3D12
+   cross-adapter heaps or vendor peer APIs under T-042 before claiming true
+   peer-to-peer support.
 2. Keep T-028/T-024 automated coverage on the backlog.
 3. Add transfer cost to scheduler weights (T-016) so a slow link receives less
    work instead of only being reported.

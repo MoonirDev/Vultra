@@ -39,7 +39,7 @@ improved or replaced independently.
 | Vultra Fusion | Implemented (MVP) | Independent logical devices, weighted row-tile distribution |
 | Vultra Scheduler | Implemented (MVP) | Measurement-based weights, partition planning, deterministic selection |
 | Vultra Launcher | Implemented (MVP) | Native UI: dashboard/GPU view, benchmark runner, manual game library, settings, about |
-| Vultra Bridge | Experimental probe | Same-device external-memory import, host-staged cross-device baseline, capability query; no production P2P path |
+| Vultra Bridge | Experimental probe | Same-device external-memory import, host-staged and shared-host-memory cross-device baselines, capability query; no production P2P path |
 | Vultra Compiler | Planned | SPIR-V ingestion/optimization, pipeline cache |
 | Vultra Inspector | Planned | VGIR, dependency graph, render analysis |
 | Vultra Translate | Research | DXVK/VKD3D-Proton integration strategy |
@@ -131,15 +131,22 @@ same-physical-device only; cross-device import is not attempted. If export or
 import fails, the report records the failure and the CPU baseline result; the
 CLI exits successfully only when the external path or the fallback validates.
 
-`vultra_bench --bridge-host` implements the valid cross-device fallback: a 4 MiB
+`vultra_bench --bridge-host` implements the host-staged fallback: a 4 MiB
 source buffer is copied to host-visible staging, copied through host memory,
 uploaded to a destination GPU buffer, and verified byte-for-byte. It creates two
 independent logical devices (one per physical GPU) and records readback, host
 copy, upload and total medians plus effective MiB/s. One warm-up transfer is
 excluded; measured GPU copies are synchronous (submit + device idle), so the
-result includes submit/wait latency. This is a measured baseline, not a
-peer-to-peer or external-memory path. Direct cross-device mechanisms remain
-unimplemented (T-040).
+result includes submit/wait latency.
+
+`vultra_bench --bridge-host-memory` implements the shared-host-memory path using
+`VK_EXT_external_memory_host`. It allocates one aligned host block, creates
+`HOST_ALLOCATION` external buffers on both physical devices, imports the same
+allocation into both, and measures source GPU -> shared host memory ->
+destination GPU. The shared host bytes and destination buffer are verified
+byte-for-byte. This removes the CPU copy from the measured path but still
+traverses host memory over PCIe; it is not peer-to-peer. D3D12 cross-adapter
+heaps and vendor peer APIs remain unimplemented (T-042).
 
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and

@@ -277,9 +277,9 @@ The archived report was produced by build
 does not export a Win32 handle, import it on another device, or measure transfer
 bandwidth/latency. The report's `note` field states this explicitly. For
 `OPAQUE_WIN32`, cross-device import is not permitted by Vulkan. T-037 measures
-the host-staged fallback; direct cross-device mechanisms remain unimplemented
-(T-040). Capability bits alone do not prove a working import, even on the same
-physical device.
+host staging and T-040 measures shared host memory; true peer-to-peer transfer
+remains unimplemented (T-042). Capability bits alone do not prove a working
+import, even on the same physical device.
 
 ## Vultra Bridge transfer probe (T-010)
 
@@ -299,8 +299,9 @@ not be called with an opaque handle type (`VUID-...-handleType-00666`). The prob
 therefore creates two logical devices on the **same physical GPU**, reuses the
 source allocation size/memory type for import
 (`VUID-VkMemoryAllocateInfo-allocationSize-01743`), and never attempts a
-cross-physical-device import. Direct cross-device transfer needs a different
-mechanism (T-040); T-037 measures the host-staged fallback.
+cross-physical-device import. True peer-to-peer transfer needs a different
+mechanism (T-042); T-037 measures host staging and T-040 measures shared host
+memory.
 
 The probe exports a 4 MiB buffer as a Win32 NT handle, imports it on the second
 logical device, reads it back, and compares it with the source pattern. The
@@ -401,6 +402,74 @@ Archived reports:
 Each direction also has `-run1.json`, `-run2.json` and `-run3.json` files
 alongside its median report.
 
+## Shared-host-memory cross-device transfer (T-040)
+
+`VK_EXT_external_memory_host` lets both physical devices import the same host
+allocation. This removes the CPU `memcpy` and the two separate staging buffers
+used by the host-staged path: the source GPU writes directly into shared host
+memory and the destination GPU reads directly from it. It is still not
+peer-to-peer; both GPUs access host memory over PCIe.
+
+Commands:
+
+```text
+vultra_bench.exe --bridge-host-memory --gpus 1,0 --iterations 5 --validation --json docs/benchmarks/2026-12-06-shared-host-memory-5060-to-3050.json
+vultra_bench.exe --bridge-host-memory --gpus 0,1 --iterations 5 --validation --json docs/benchmarks/2026-12-06-shared-host-memory-3050-to-5060.json
+vultra_bench.exe --bridge-host-memory --gpus 1,2 --iterations 5 --validation --json docs/benchmarks/2026-12-06-shared-host-memory-5060-to-amd.json
+vultra_bench.exe --bridge-host-memory --gpus 2,1 --iterations 5 --validation --json docs/benchmarks/2026-12-06-shared-host-memory-amd-to-5060.json
+```
+
+The probe requires `VK_EXT_external_memory_host` on both GPUs, importable
+host-allocation buffers for transfer usage, and a host-visible coherent memory
+type. It allocates a 4 MiB `VirtualAlloc` block aligned to the larger of the two
+`minImportedHostPointerAlignment` values (4,096 bytes on this machine), creates
+`HOST_ALLOCATION` external buffers on both devices, and imports the same
+allocation into both. One uncounted warm-up is followed by five measured
+iterations of:
+
+1. source GPU copy device-local -> shared host memory;
+2. destination GPU copy shared host memory -> device-local.
+
+Each copy is submitted and waited synchronously. The shared host bytes and the
+final destination buffer are both compared byte-for-byte with the source
+pattern. `mib_per_s` is `4 MiB / total median`; component rates use the write
+and read medians.
+
+| Direction | Total median | Effective rate | Write | Read | Memory types | Content | Validation |
+|---|---:|---:|---:|---:|---|---|---|
+| RTX 5060 -> RTX 3050 | 1.004 ms | 3,984 MiB/s | 0.237 ms | 0.752 ms | 3 / 4 | match | enabled, no VUID errors |
+| RTX 3050 -> RTX 5060 | 1.012 ms | 3,951 MiB/s | 0.753 ms | 0.250 ms | 4 / 3 | match | enabled, no VUID errors |
+| RTX 5060 -> AMD integrated | 0.974 ms | 4,108 MiB/s | 0.263 ms | 0.732 ms | 3 / 3 | match | enabled, no VUID errors |
+| AMD integrated -> RTX 5060 | 0.998 ms | 4,008 MiB/s | 0.747 ms | 0.256 ms | 3 / 3 | match | enabled, no VUID errors |
+
+All three runs per direction are archived. The run-by-run rates were:
+
+| Direction | Run 1 | Run 2 | Run 3 | Median run |
+|---|---:|---:|---:|---:|
+| RTX 5060 -> RTX 3050 | 3,791 MiB/s | 4,037 MiB/s | 3,984 MiB/s | run 3 |
+| RTX 3050 -> RTX 5060 | 4,115 MiB/s | 333 MiB/s | 3,951 MiB/s | run 3 |
+| RTX 5060 -> AMD integrated | 4,056 MiB/s | 4,170 MiB/s | 4,108 MiB/s | run 3 |
+| AMD integrated -> RTX 5060 | 4,001 MiB/s | 4,061 MiB/s | 4,008 MiB/s | run 3 |
+
+The 333 MiB/s RTX 3050 run is the same intermittent link problem seen in the
+other transfer probes. The shared-host-memory path is faster than the
+host-staged path on this machine (about 4,000 vs 2,400-2,720 MiB/s median),
+because it removes the CPU copy; it is still limited by PCIe and host-memory
+access. Do not present it as a peer-to-peer result.
+
+All 16 reports are content-exact with validation enabled. They were produced by
+build `2026-12-06T18:55:00Z 6a2057e25320`.
+
+Archived reports:
+
+- `docs/benchmarks/2026-12-06-shared-host-memory-5060-to-3050.json` (median run)
+- `docs/benchmarks/2026-12-06-shared-host-memory-3050-to-5060.json` (median run)
+- `docs/benchmarks/2026-12-06-shared-host-memory-5060-to-amd.json` (median run)
+- `docs/benchmarks/2026-12-06-shared-host-memory-amd-to-5060.json` (median run)
+
+Each direction also has `-run1.json`, `-run2.json` and `-run3.json` files
+alongside its median report.
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`
@@ -447,6 +516,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Configuration Rele
 .\build\bin\vultra_bench.exe --benchmark all --width 1920 --height 1080 --iterations 5
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
 .\build\bin\vultra_bench.exe --bridge-host --gpus 1,2 --iterations 5 --validation
+.\build\bin\vultra_bench.exe --bridge-host-memory --gpus 1,2 --iterations 5 --validation
 .\build\bin\Vultra.exe
 ```
 
@@ -460,10 +530,9 @@ identity, GPU usability/participation and per-iteration samples.
 
 ## Not measured yet
 
-- A direct peer-to-peer or external-memory cross-device transfer. Host staging
-  is measured (T-037); `OPAQUE_WIN32` is same-physical-device only. D3D12
-  cross-adapter heaps, vendor APIs and shared system-memory heaps remain
-  unimplemented (T-040).
+- True peer-to-peer or external-memory cross-device transfer. Shared host
+  memory is measured (T-040), but it still traverses host memory. D3D12
+  cross-adapter heaps and vendor peer APIs remain unimplemented (T-042).
 - Presenting a distributed frame to a window (T-011).
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Any game or translation layer.

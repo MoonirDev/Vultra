@@ -111,22 +111,27 @@
   `VUID-VkMemoryAllocateInfo-None-00644`). The probe therefore uses two logical
   devices on one physical GPU and reuses the source allocation size/type. All
   three GPUs validate same-device import; cross-device transfer is not a valid
-  `OPAQUE_WIN32` path. Host staging is the measured cross-device baseline
-  (T-037); a direct mechanism remains T-040.
+  `OPAQUE_WIN32` path. Host staging (T-037) and shared host memory (T-040) are
+  the measured cross-device baselines; true P2P remains T-042.
 - **K-028** The host-staged cross-device baseline is exact but not
   peer-to-peer. It uses 4 MiB synchronous copies and a host `memcpy`; it does
-  not exercise external-memory capabilities or dedicated-only allocations,
-  which matter for direct mechanisms (T-040). The RTX 3050 directions vary
-  widely (315-2,678 MiB/s across runs), consistent with the known link issue.
-  The hardware path is manual; report selection and JSON shape are unit-tested.
-  Do not treat these numbers as stable throughput or as a production Bridge
-  implementation.
+  not exercise external-memory capabilities or dedicated-only allocations.
+  The RTX 3050 directions vary widely (315-2,678 MiB/s across runs), consistent
+  with the known link issue. The hardware path is manual; report selection and
+  JSON shape are unit-tested. Do not treat these numbers as stable throughput
+  or as a production Bridge implementation.
+- **K-029** The shared-host-memory baseline is exact but not peer-to-peer. It
+  requires `VK_EXT_external_memory_host`, importable host-allocation buffers,
+  and a host-visible coherent memory type; it imports the same allocation into
+  two distinct physical devices. It does not test multiple imports into one
+  physical device, dedicated-allocation requirements, non-coherent memory, or
+  4+ GPUs. The RTX 3050 outlier (333 MiB/s) is the known link issue. The
+  hardware path is manual; JSON shape is unit-tested.
 
 ## Open technical questions
-- Which direct mechanism (D3D12 cross-adapter heaps, shared system-memory heaps,
-  or vendor APIs) can provide a peer-to-peer cross-device path, since
-  `OPAQUE_WIN32` is same-physical-device only (T-040). Host staging is measured
-  and remains the fallback.
+- Which true peer-to-peer mechanism (D3D12 cross-adapter heaps or vendor APIs)
+  can avoid host memory, since `OPAQUE_WIN32` is same-physical-device only
+  (T-042). Host staging and shared host memory are measured fallbacks.
 - How much of the current transfer cost disappears after the owner's PCIe link
   fix; the recorded numbers must be re-measured, not extrapolated.
 - Render-pass distribution requires real dependency analysis (VGIR) before it can

@@ -1,11 +1,11 @@
 # Vultra - Task Board
 
-Updated: 2026-12-06, after the host-staged cross-device baseline was accepted as experimental.
+Updated: 2026-12-06, after the shared-host-memory cross-device baseline (T-040).
 
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-040 | Evaluate direct cross-device transfer mechanisms | Agent 7 | T-037 | D3D12 cross-adapter heaps, vendor peer APIs, shared system-memory heaps; host staging is the measured baseline |
+| T-042 | Evaluate true peer-to-peer transfer mechanisms | Agent 7 | T-040 | D3D12 cross-adapter heaps and vendor peer APIs; shared host memory is measured but still traverses host memory |
 
 ## Completed
 | ID | Task | Evidence |
@@ -16,7 +16,7 @@ Updated: 2026-12-06, after the host-staged cross-device baseline was accepted as
 | T-003 | Deterministic compute benchmark (single/multi) | 4K + 1080p reports; byte-exact validation |
 | T-004 | Distributed render benchmark (SFR tiles) | 4K + 1080p reports; 0 mismatched pixels |
 | T-005 | Launcher MVP (Win32/D2D) | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; child-process benchmark runs from the Dashboard button |
-| T-006 | Unit tests (JSON, scheduler, checksum, config) | 20/20 pass, CTest 1/1 |
+| T-006 | Unit tests (JSON, scheduler, checksum, config) | 22/22 pass, CTest 1/1 |
 | T-007 | Research report: multi-GPU fundamentals | `docs/research/MULTIGPU_RESEARCH.md` |
 | T-008 | Translation integration research | `docs/research/TRANSLATION_INTEGRATION.md` |
 | T-009 | Independent review of milestone 1 | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`; conditional approval, fixes applied |
@@ -30,8 +30,9 @@ Updated: 2026-12-06, after the host-staged cross-device baseline was accepted as
 | T-036 | Independent review of initial Bridge transfer probe | `docs/reviews/2026-12-06-agent-10-bridge-transfer.md`; rejected invalid opaque-handle usage and cross-device attempts; fixes applied |
 | T-038 | Follow-up review of corrected same-device probe | Same review record; conditional experimental acceptance after VUID-clean same-device runs |
 | T-039 | Merge corrected same-device Bridge probe into main | `2aeb8a0`; main build and 17/17 tests verified; reports in `docs/benchmarks/2026-12-06-bridge-transfer-*-same-device.json` |
-| T-037 | Host-staged cross-device transfer baseline | `--bridge-host`; 4 MiB source readback -> host copy -> destination upload; four directions content-exact with validation enabled; three runs per direction archived in `docs/benchmarks/2026-12-06-host-bridge-*.json`; 20/20 tests; accepted as experimental after T-041. |
+| T-037 | Host-staged cross-device transfer baseline | `--bridge-host`; 4 MiB source readback -> host copy -> destination upload; four directions content-exact with validation enabled; three runs per direction archived in `docs/benchmarks/2026-12-06-host-bridge-*.json`; 22/22 tests; accepted as experimental after T-041. |
 | T-041 | Follow-up review of host bridge fixes | `docs/reviews/2026-12-06-agent-10-host-bridge.md`; accepted as experimental, no Critical/High/Medium findings; Low residuals documented |
+| T-040 | Shared-host-memory cross-device transfer baseline | `--bridge-host-memory`; `VK_EXT_external_memory_host` imports one aligned host allocation into two physical devices; four directions content-exact; median 3,951-4,108 MiB/s; reports in `docs/benchmarks/2026-12-06-shared-host-memory-*.json` |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |
@@ -39,7 +40,7 @@ Updated: 2026-12-06, after the host-staged cross-device baseline was accepted as
 ## Backlog (prioritized)
 | ID | Task | Owner | Notes |
 |----|------|-------|-------|
-| T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Same-device probe and host-staged cross-device baseline implemented; direct cross-device mechanism remains T-040 |
+| T-010 | External memory transfer benchmark (Vultra Bridge) | Agent 7 | Same-device probe, host staging and shared host memory implemented; true peer-to-peer remains T-042 |
 | T-011 | Present distributed frames to a Vulkan window | Agent 5 | Compose + swapchain |
 | T-012 | SPIR-V optimization pipeline and pipeline cache | Agent 4 | SPIRV-Tools from SDK |
 | T-013 | VGIR schema + render graph MVP | Agent 5/4 | Conservative dependency tracking |

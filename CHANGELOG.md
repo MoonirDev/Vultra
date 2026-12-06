@@ -32,7 +32,7 @@
 - Per-user JSON configuration and profile storage under `%LOCALAPPDATA%\Vultra`.
 - Unit tests for JSON, checksum, scheduler, config/profiles, platform helpers,
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
-  and host-staged bridge JSON (20 cases).
+  host-staged bridge JSON and shared-host-memory JSON (22 cases).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
@@ -147,8 +147,8 @@
   VUID errors: AMD integrated 3,565 MiB/s vs 3,552 CPU; RTX 5060 6,232 vs 5,228;
   RTX 3050 2,280 vs 2,886.
 - Cross-physical-device `OPAQUE_WIN32` import is invalid per Vulkan and is not
-  attempted. Direct cross-GPU transfer is T-040; T-037 later adds a measured
-  host-staged fallback.
+  attempted. True peer-to-peer transfer is T-042; T-037 later adds host staging
+  and T-040 adds shared host memory.
 - Independent review: T-036 rejected the initial invalid opaque-handle usage and
   cross-device attempts; T-038 conditionally accepted the corrected same-device
   probe after VUID-clean runs.
@@ -183,12 +183,27 @@
   RTX 5060 <-> AMD integrated. Median effective rates were 2,435-2,718 MiB/s;
   one RTX 3050 run fell to 315 MiB/s across three runs.
 - This is the validated cross-device fallback, not a peer-to-peer transfer.
-  `OPAQUE_WIN32` remains same-physical-device only; direct mechanisms are T-040.
+  `OPAQUE_WIN32` remains same-physical-device only; shared host memory is T-040
+  and true P2P is T-042.
 - Reports are archived in `docs/benchmarks/2026-12-06-host-bridge-*.json`.
+
+### Shared-host-memory cross-device transfer (T-040)
+- Added `vultra_bench --bridge-host-memory`: one aligned host allocation is
+  imported into two distinct physical devices with
+  `VK_EXT_external_memory_host`; the source GPU writes it and the destination
+  GPU reads it, with no CPU copy in the measured path.
+- Added a launcher "Run shared mem" action, report parser and result card.
+- Four directions validate with validation enabled and exact shared-host and
+  destination content. Median effective rates were 3,951-4,108 MiB/s; one
+  RTX 3050 run fell to 333 MiB/s.
+- This is a direct shared-host-memory path, not peer-to-peer. Both GPUs still
+  traverse PCIe to host memory; D3D12 cross-adapter and vendor peer APIs are
+  T-042.
+- Reports are archived in `docs/benchmarks/2026-12-06-shared-host-memory-*.json`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
-Translation layers, VGIR, direct cross-device Bridge transfers, distributed
+Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed
 presentation and the overlay are not implemented. Same-device Win32
-external-memory import and a host-staged cross-device baseline exist;
-`OPAQUE_WIN32` is not a cross-device path. No game has been run through Vultra.
+external-memory import, host staging and shared host memory exist; `OPAQUE_WIN32`
+is not a cross-device path. No game has been run through Vultra.

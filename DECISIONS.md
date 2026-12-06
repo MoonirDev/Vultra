@@ -173,8 +173,9 @@ probe therefore creates two logical devices on one physical GPU, reuses the
 source allocation size and memory type
 (`VUID-VkMemoryAllocateInfo-allocationSize-01743`), and never attempts a
 cross-physical-device import. Same-device import validated on all three GPUs;
-direct cross-device transfer needs a different mechanism (T-040), not another
-`OPAQUE_WIN32` attempt. T-037 measures the host-staged fallback.
+T-037 measures host staging and T-040 measures shared host memory. True
+peer-to-peer transfer remains T-042; another `OPAQUE_WIN32` attempt is not a
+valid path.
 
 ## ADR-020 - Host-staged transfer is the cross-device baseline
 Status: accepted (experimental)
@@ -187,5 +188,21 @@ core Vulkan transfer commands, and already underpins the validated distributed
 benchmarks. Consequence: the probe measures a real cross-device transfer and
 verifies exact content, but it is a fallback baseline, not a peer-to-peer path.
 Reports must say so. The measured total includes synchronous submit/wait latency
-and a host memcpy; it is not a claim about direct Bridge throughput. Direct
-cross-device mechanisms remain T-040.
+and a host memcpy; it is not a claim about direct Bridge throughput. Shared
+host memory is ADR-021; true peer-to-peer transfer remains T-042.
+
+## ADR-021 - Shared host memory is the first direct cross-device path
+Status: accepted (experimental)
+
+`vultra_bench --bridge-host-memory` imports one aligned host allocation into two
+distinct physical devices with `VK_EXT_external_memory_host`. The source GPU
+writes directly into shared host memory and the destination GPU reads directly
+from it, removing the CPU copy from the measured path. Rationale: the extension
+is supported by all three GPUs here, requires no vendor API or D3D12
+interoperability, and can be validated by comparing both the shared host bytes
+and the destination buffer. Consequence: this is a direct shared-memory path,
+but not peer-to-peer; both GPUs still traverse PCIe to host memory. The probe
+requires a host-visible coherent imported memory type and imports the same
+allocation into two different physical devices (the spec does not guarantee
+multiple imports into one physical device). D3D12 cross-adapter heaps and vendor
+peer APIs remain T-042.
