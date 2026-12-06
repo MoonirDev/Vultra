@@ -20,6 +20,8 @@ struct TranslationApiInfo {
 struct TranslationProbeResult {
     // success means the probe completed. Capability is reported per API in
     // `apis`; an unavailable API does not make the probe itself fail.
+    // all_available covers DLL load availability only; entry-point resolution
+    // is reported separately in each api.entry_point_available.
     bool success = false;
     bool all_available = false;
     std::string outcome;

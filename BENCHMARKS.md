@@ -617,13 +617,15 @@ This is a read-only availability check, not a translation benchmark.
 | D3D12 | 10.0.26100.9818 | `D3D12CreateDevice` | available |
 | OpenGL | 10.0.26100.9818 | `wglCreateContext`, `wglGetProcAddress` | available |
 
-Report: `docs/benchmarks/2026-12-06-translation-probe.json` (schema 2), build
-`2026-12-06T21:34:35Z e7067c440f01`. The report records both the human-readable
-string `FileVersion` and the fixed `VS_FIXEDFILEINFO` version; the table shows
-the string version without the Windows build suffix. The probe loads the DLLs and resolves exports in its own
-process; it does not hook, inject, replace a DLL, create a graphics device,
-enumerate DXGI adapters or query feature levels. No translation or game
-performance is measured.
+Report: `docs/benchmarks/2026-12-06-translation-probe.json` (schema 2), pinned
+to build `2026-12-06T21:34:35Z e7067c440f01`; later commits do not change the
+probe. The report records both the human-readable string `FileVersion` and the
+fixed `VS_FIXEDFILEINFO` version; the table shows the string version without
+the Windows build suffix. `all_available` covers DLL load availability only;
+inspect each `entry_points[].available` for export resolution. The probe loads
+the DLLs and resolves exports in its own process; it does not hook, inject,
+replace a DLL, create a graphics device, enumerate DXGI adapters or query
+feature levels. No translation or game performance is measured.
 
 ## D3D11 pass-through proxy probe (T-048)
 

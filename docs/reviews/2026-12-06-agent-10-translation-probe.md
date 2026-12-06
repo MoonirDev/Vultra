@@ -48,6 +48,27 @@
 
 ## Follow-up
 
-T-053 verifies the M1/M2/L3-L8 fixes on the current tree, including the
-regenerated schema-2 report and the Vulkan-independent dispatch. This record
-will be updated with the follow-up verdict.
+T-053 verified the fixes at `e7067c4`/`fcd32f5`:
+
+- M1 confirmed: translation modes dispatch before Vulkan initialization; with a
+  nonexistent ICD, `--translation-probe` exits 0 while `--benchmark` fails at
+  `vkCreateInstance` with exit 2.
+- M2 confirmed: Phase A scope, T-051/T-052 deferrals and the K-034 notes are
+  consistent.
+- L3-L8 confirmed: schema-2 version fields, `LOAD_LIBRARY_SEARCH_SYSTEM32`,
+  fixed-info/signature and conversion checks, multi-API/failure/direct tests,
+  `success_note`/`all_available`, and the linked review record.
+- Build/report: archived report is pinned to `2026-12-06T21:34:35Z
+  e7067c440f01`; later commits (T-051) do not change the probe. A fresh run
+  matches the report except `build`/`timestamp`.
+
+New Low notes (non-blocking):
+
+1. The archived report is explicitly pinned to `e7067c4`; the live binary later
+   advanced with T-051. This is documented rather than silently regenerated.
+2. `all_available` covers DLL availability only, not entry-point availability.
+   This is now documented in the header, K-034 and `PROJECT_STATE.md`; inspect
+   each `entry_points[].available` for export resolution.
+
+**Verdict: T-047 fixes verified; T-053 closed.** No Critical, High or Medium
+findings remain.

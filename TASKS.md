@@ -7,7 +7,6 @@ Updated: 2026-12-06, after the read-only DXGI adapter probe (T-051).
 |----|------|-------|--------------|-------|
 | T-049 | Independent review of the D3D11 pass-through probes | Agent 10 | T-048, T-050 | Verify forwarding, staging/cleanup, windowed clear/readback/present, no system modification, report honesty, and tests |
 | T-052 | Opt-in D3D11/D3D12/OpenGL feature-level probe | Agent 3 | T-047 | Create a device/context deliberately and report feature levels; must be clearly opt-in, not part of the read-only probe |
-| T-053 | Follow-up verification of T-047 fixes | Agent 10 | T-047 | Verify Vulkan-independent dispatch, schema-2 version fields, loader hardening, failure tests and scope docs |
 | T-054 | Independent review of the DXGI adapter probe | Agent 10 | T-051 | Verify read-only enumeration, LUID/description accuracy, no device creation, report honesty and tests |
 
 ## Completed
@@ -45,6 +44,7 @@ Updated: 2026-12-06, after the read-only DXGI adapter probe (T-051).
 | T-048 | Pass-through D3D11 proxy skeleton | `--translation-passthrough`; proxy staged as `d3d11.dll` in a temp directory and loaded explicitly; direct/proxy device creation both succeed at 11_1 hardware; export addresses differ; proxy forwards to System32; temp copy removed; report in `docs/benchmarks/2026-12-06-translation-passthrough.json` |
 | T-050 | Windowed D3D11 pass-through probe | `--translation-present`; 256x256 swapchain created, cleared, read back and presented once through direct and proxy paths; both succeed at 11_1 hardware; identical readback checksum; report in `docs/benchmarks/2026-12-06-translation-present.json` |
 | T-051 | Read-only DXGI adapter enumeration probe | `--translation-adapters`; enumerates 4 DXGI adapters (RTX 3050, RTX 5060, AMD Radeon integrated, Microsoft Basic Render Driver) with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation; report in `docs/benchmarks/2026-12-06-translation-adapters.json` |
+| T-053 | Follow-up verification of T-047 fixes | Verified at `e7067c4`/`fcd32f5`; M1/M2/L3-L8 confirmed; two Low notes documented; no Critical/High/Medium findings |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |

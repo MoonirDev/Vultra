@@ -89,7 +89,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Peer-VRAM capability probe | CUDA reports no peer access in both directions; PHB topology, no NVLink; AMD has no CUDA device; no transfer possible | `docs/benchmarks/2026-12-06-peer-vram.json`; `BENCHMARKS.md` |
 | Translation/interception plan | Planning only; no interception or game execution implemented | `docs/research/TRANSLATION_INTERCEPTION_MILESTONE.md`; T-046/T-047 |
 | Translation capability probe | D3D11, DXGI, D3D12 and OpenGL DLLs available (FileVersion 10.0.26100.9818, fixed 6.2.26100.9818); all creation entry points resolved; no hooking, device creation, adapter enumeration or feature-level query | `docs/benchmarks/2026-12-06-translation-probe.json`; `--translation-probe` |
-| Translation probe review | Conditional acceptance after T-047 review; version/loader/scope/test fixes applied | `docs/reviews/2026-12-06-agent-10-translation-probe.md` |
+| Translation probe review | Fixes verified after T-047/T-053; two Low notes documented; no Critical/High/Medium findings | `docs/reviews/2026-12-06-agent-10-translation-probe.md` |
 | DXGI adapter probe review | Pending independent review (T-054) | Review record to be added |
 | D3D11 pass-through proxy | Direct and proxied device creation both succeed at feature level 11_1; export addresses differ; proxy reports System32 path; temporary copy removed | `docs/benchmarks/2026-12-06-translation-passthrough.json`; `--translation-passthrough` |
 | Windowed D3D11 pass-through | 256x256 swapchain created, cleared, read back and presented through direct and proxy paths; identical checksum; present succeeds | `docs/benchmarks/2026-12-06-translation-present.json`; `--translation-present` |

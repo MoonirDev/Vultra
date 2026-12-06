@@ -173,10 +173,13 @@
   without device creation. Neither creates a D3D/OpenGL device. Feature-level
   probing requires device/context creation and is T-052. `success=true` on the
   capability probe means the probe completed, not that all APIs are available;
-  inspect `all_available` and each `apis[].available`. The string `FileVersion`
-  can include a Windows build suffix; the report also stores the fixed numeric
-  version. DXGI adapter VRAM is the adapter's dedicated/shared report, not a
-  Vulkan heap total.
+  inspect `all_available` and each `apis[].available`. `all_available` covers
+  DLL load availability only; inspect each `entry_points[].available` for export
+  resolution. The string `FileVersion` can include a Windows build suffix; the
+  report also stores the fixed numeric version. DXGI adapter VRAM is the
+  adapter's dedicated/shared report, not a Vulkan heap total. The archived
+  T-047 report is pinned to build `e7067c440f01`; later commits do not change
+  the probe.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
