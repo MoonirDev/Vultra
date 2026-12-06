@@ -188,8 +188,8 @@ bool FromJson(const std::string& text, AppConfig* config, std::string* error) {
         if (const auto* v = r->Find("target_fps")) c.rendering.target_fps = v->AsInt(0);
     }
     if (const auto* b = parsed->Find("benchmark"); b && b->IsObject()) {
-        if (const auto* v = b->Find("width")) c.benchmark.width = std::clamp(v->AsUInt32(3840), 256u, 8192u);
-        if (const auto* v = b->Find("height")) c.benchmark.height = std::clamp(v->AsUInt32(2160), 256u, 8192u);
+        if (const auto* v = b->Find("width")) c.benchmark.width = std::clamp(v->AsUInt32(3840), 1u, 8192u);
+        if (const auto* v = b->Find("height")) c.benchmark.height = std::clamp(v->AsUInt32(2160), 1u, 8192u);
         if (const auto* v = b->Find("iterations")) c.benchmark.iterations = std::clamp(v->AsUInt32(5), 1u, 100u);
         if (const auto* v = b->Find("compute_passes")) c.benchmark.compute_passes = std::clamp(v->AsUInt32(128), 1u, 100000u);
         if (const auto* v = b->Find("render_passes")) c.benchmark.render_passes = std::clamp(v->AsUInt32(32), 1u, 100000u);

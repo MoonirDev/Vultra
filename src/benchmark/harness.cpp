@@ -1,4 +1,5 @@
 #include "vultra/benchmark/harness.hpp"
+#include "benchmark/common.hpp"
 #include "benchmark/internal.hpp"
 #include "vultra/core/logging.hpp"
 #include "vultra/core/version.hpp"
@@ -74,9 +75,17 @@ SuiteResult BenchmarkHarness::Run(const BenchmarkOptions& options, std::string* 
         return std::find(options.gpu_indices.begin(), options.gpu_indices.end(), gpu.index) !=
                options.gpu_indices.end();
     };
+    std::vector<gpu::GpuInfo> selected_gpus;
+    for (const auto& gpu : gpus) {
+        if (is_selected(gpu)) selected_gpus.push_back(gpu);
+    }
+    SortGpusForBenchmark(selected_gpus);
+    const uint32_t reference_index =
+        selected_gpus.empty() ? UINT32_MAX : selected_gpus.front().index;
+
     uint32_t selected_count = 0;
     for (const auto& gpu : gpus) {
-        const bool selected = is_selected(gpu);
+        const bool selected = is_selected(gpu) && (options.multi_gpu || gpu.index == reference_index);
         if (selected) ++selected_count;
         suite.gpus.push_back(MakeGpuRunInfo(gpu, gpu.usable_for_benchmark(), selected));
     }

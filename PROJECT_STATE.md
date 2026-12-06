@@ -1,7 +1,7 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-06, first functional milestone after the initial
-independent review and its fix pass.
+Last updated: 2026-12-06, first functional milestone after four independent
+reviews and their fix passes.
 
 ## Summary
 

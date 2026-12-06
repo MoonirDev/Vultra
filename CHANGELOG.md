@@ -100,8 +100,7 @@
   live GPU scans receive only participation flags from loaded reports.
 - Job-creation failure is logged; the kill-on-close warning is recorded even
   when no report is produced.
-- Added tests for PCI ordering, case-colliding profiles, config clamping and
-  `--list-gpus --validation` semantics.
+- Added tests for PCI ordering, case-colliding profiles and config clamping.
 
 ### Measured result (RTX 5060 + RTX 3050, 4K, 5 iterations)
 - Compute and render distributed outputs validate exactly (0 mismatches).

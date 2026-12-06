@@ -319,6 +319,11 @@ int wmain(int argc, wchar_t** argv) {
         // Also emit a JSON snapshot for the launcher/automation.
         std::string list_error;
         const auto suite = harness.List(&list_error, validation);
+        if (!list_error.empty() || suite.gpus.empty()) {
+            std::cerr << "GPU snapshot failed: "
+                      << (list_error.empty() ? "no devices in snapshot" : list_error) << "\n";
+            return 2;
+        }
         const auto path = json_path.empty()
                               ? UniqueReportPath("gpus-")
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
@@ -361,7 +366,7 @@ int wmain(int argc, wchar_t** argv) {
     if (options.multi_gpu && !suite.distributed_validated()) {
         std::cerr << "Distributed validation was requested but did not complete successfully.\n";
     }
-    if (!suite.all_valid()) return 3;
     if (!report_written) return 2;
+    if (!suite.all_valid()) return 3;
     return 0;
 }

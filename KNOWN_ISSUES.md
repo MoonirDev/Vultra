@@ -24,7 +24,7 @@
 - **K-006** The compute workload is intentionally synthetic. Its scaling is not a
   prediction of game performance.
 - **K-013** On this machine, multi-GPU end-to-end time is slower than single-GPU
-  despite exact validation and a ~1.38x-1.43x faster GPU phase (4K). Recorded
+  despite exact validation and a ~1.34x-1.42x faster GPU phase (4K). Recorded
   wall-clock speedups include 0.24x/0.61x (original 4K run), 0.08x/0.45x
   (final schema-2 4K rerun), 0.04x/0.80x (pre-review launcher quick run) and
   0.05x/0.05x (post-review launcher quick run). The RTX 3050 was
@@ -65,8 +65,13 @@
   failure. Those paths were exercised manually; T-028 tracks the gap.
 - **K-024** Windows GPU enumeration order can change between runs. Benchmarks
   sort selected GPUs by PCI bus/device/function before choosing the reference
-  and assigning weights, but legacy reports may show a different index order.
-  Compare reports by GPU name/UUID, not index alone.
+  and assigning weights. The launcher matches report participation by UUID/PCI
+  with index only as a legacy fallback. Compare reports by GPU name/UUID, not
+  index alone.
+- **K-025** CLI default report filenames use a timestamp plus a numeric suffix
+  when the path exists. Sequential same-second collisions are avoided, but two
+  processes racing between the existence check and write can still select the
+  same name. Use explicit `--json` paths for concurrent automation.
 
 ## Launcher
 - **K-007** Game library discovery is manual only: the user picks an `.exe` with

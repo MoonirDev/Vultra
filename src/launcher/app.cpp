@@ -91,6 +91,32 @@ std::string FormatDouble(const char* format, double value) {
     return buffer;
 }
 
+const GpuView* FindReportGpu(const BenchmarkSummaryView& report, const GpuView& live) {
+    if (!live.uuid.empty()) {
+        for (const auto& gpu : report.gpus) {
+            if (!gpu.uuid.empty() && gpu.uuid == live.uuid) return &gpu;
+        }
+    }
+    if (!live.pci.empty()) {
+        for (const auto& gpu : report.gpus) {
+            if (!gpu.pci.empty() && gpu.pci == live.pci) return &gpu;
+        }
+    }
+    // Index is only a fallback for old reports without UUID/PCI.
+    for (const auto& gpu : report.gpus) {
+        if (gpu.index == live.index) return &gpu;
+    }
+    return nullptr;
+}
+
+void MergeReportParticipation(ViewModel& vm) {
+    if (!vm.last_benchmark.available) return;
+    for (auto& gpu : vm.gpus) {
+        const GpuView* reported = FindReportGpu(vm.last_benchmark, gpu);
+        gpu.participated = reported ? reported->participated : false;
+    }
+}
+
 } // namespace
 
 App& App::Instance() {
@@ -456,6 +482,7 @@ void App::PollClient() {
         std::string parse_error;
         if (ParseGpuList(*outcome.json_text, &gpus, &parse_error)) {
             vm_.gpus = std::move(gpus);
+            MergeReportParticipation(vm_);
             size_t usable = 0;
             for (const auto& gpu : vm_.gpus) {
                 if (gpu.usable) ++usable;
@@ -476,16 +503,10 @@ void App::PollClient() {
             vm_.last_benchmark = std::move(summary);
             // Never overwrite a live GPU scan with selection state from a
             // benchmark report. Report GPU entries are a fallback only; merge
-            // participation flags into the live cards by index.
-            if (vm_.gpus.empty()) {
-                vm_.gpus = vm_.last_benchmark.gpus;
-            } else {
-                for (auto& gpu : vm_.gpus) {
-                    for (const auto& reported : vm_.last_benchmark.gpus) {
-                        if (gpu.index == reported.index) gpu.participated = reported.participated;
-                    }
-                }
-            }
+            // participation flags by UUID/PCI, with index only as a legacy
+            // fallback.
+            if (vm_.gpus.empty()) vm_.gpus = vm_.last_benchmark.gpus;
+            MergeReportParticipation(vm_);
             const auto& loaded = vm_.last_benchmark;
             bool any_failure = false;
             bool any_distributed_skipped = false;
@@ -577,15 +598,8 @@ void App::LoadLatestReport() {
     }
     summary.json_path = newest.string();
     vm_.last_benchmark = std::move(summary);
-    if (vm_.gpus.empty()) {
-        vm_.gpus = vm_.last_benchmark.gpus;
-    } else {
-        for (auto& gpu : vm_.gpus) {
-            for (const auto& reported : vm_.last_benchmark.gpus) {
-                if (gpu.index == reported.index) gpu.participated = reported.participated;
-            }
-        }
-    }
+    if (vm_.gpus.empty()) vm_.gpus = vm_.last_benchmark.gpus;
+    MergeReportParticipation(vm_);
     vm_.AddActivity(LocalTimeString() + "  loaded report " + newest.filename().string() +
                     (vm_.last_benchmark.legacy_report ? " (legacy; unverified)" : ""));
 }

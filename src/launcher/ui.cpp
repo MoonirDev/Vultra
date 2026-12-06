@@ -603,8 +603,8 @@ float Ui::DrawGpuCard(const GpuView& gpu, float x, float y, float width, float h
         capability = "Usability not recorded in this legacy report";
         capability_color = kAmber;
     } else if (gpu.usable) {
-        capability = "Graphics + compute queues, timestamps available";
-        if (gpu.participated) capability += " / participated in last run";
+        capability = "Graphics + compute, timestamps";
+        if (gpu.participated) capability += " / last run";
     } else {
         capability = "Missing graphics/compute queue or timestamp support";
         capability_color = kRed;

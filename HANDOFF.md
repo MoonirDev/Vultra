@@ -12,7 +12,7 @@ but it is still an experimental milestone pending a fresh independent review:
    validation, recorded in `BENCHMARKS.md` and `docs/benchmarks/`.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 14 unit tests passing; child-process benchmark isolation.
+6. 15 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed three review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; the third found no
    Critical/High issues but a Medium participation-reporting defect and several

@@ -23,7 +23,7 @@ struct GpuRunInfo {
     uint64_t memory_bytes = 0;
     bool selected = false;     // matched the CLI --gpus filter (or all usable by default)
     bool usable = false;       // graphics+compute queue and timestamp requirements
-    bool participated = false; // a logical device was created and work was submitted
+    bool participated = false; // a logical device was created and work was submitted (not necessarily validated)
     bool discrete = false;
     std::string queue_summary;
     std::vector<std::string> features;

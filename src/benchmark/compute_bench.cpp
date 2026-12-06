@@ -511,7 +511,6 @@ BenchmarkResult RunComputeBenchmark(vk::Loader& loader, const std::vector<gpu::G
         result.message = "invalid calibration weights; distributed validation could not start";
         return result;
     }
-    result.weights = weights;
     const sched::PartitionPlan plan = sched::PlanWeightedRows(weights, options.height, 16);
     if (!plan.valid) {
         result.success = false;
@@ -531,6 +530,7 @@ BenchmarkResult RunComputeBenchmark(vk::Loader& loader, const std::vector<gpu::G
                          " calibrated GPUs; distributed validation requires at least two participating GPUs";
         return result;
     }
+    result.weights = weights;
 
     report_progress("distributing " + std::to_string(options.height) + " rows across " +
                     std::to_string(calibrated.size()) + " GPUs");
@@ -542,6 +542,7 @@ BenchmarkResult RunComputeBenchmark(vk::Loader& loader, const std::vector<gpu::G
             result.success = false;
             result.status = "failed";
             result.distributed = false;
+            result.tiles.clear();
             result.message = "distributed allocation failed: " + error;
             return result;
         }
@@ -553,7 +554,6 @@ BenchmarkResult RunComputeBenchmark(vk::Loader& loader, const std::vector<gpu::G
     }
 
     result.multi.label = "distributed (" + std::to_string(active.size()) + " GPUs, weighted row tiles)";
-    result.participating_gpus.clear();
     for (const auto* worker : active) {
         const uint32_t index = worker->info().index;
         if (std::find(result.participating_gpus.begin(), result.participating_gpus.end(), index) ==
