@@ -5,6 +5,7 @@
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
 #include "vultra/benchmark/host_bridge.hpp"
+#include "vultra/benchmark/d3d12_peer.hpp"
 #include "vultra/benchmark/host_memory_bridge.hpp"
 #include "vultra/benchmark/report.hpp"
 #include "vultra/core/checksum.hpp"
@@ -659,6 +660,71 @@ VULTRA_TEST(host_memory_bridge_failure_json) {
     CHECK(report.Find("note")->AsString().find("not peer-to-peer") != std::string::npos);
 }
 
+VULTRA_TEST(d3d12_peer_json_shape) {
+    vultra::bench::D3d12PeerResult result;
+    result.attempted = true;
+    result.setup_complete = true;
+    result.success = true;
+    result.content_match = true;
+    result.feature_cross_adapter = false;
+    result.cross_adapter_supported = true;
+    result.debug_layer = true;
+    result.debug_messages = 2;
+    result.debug_errors = 0;
+    result.source_index = 1;
+    result.destination_index = 0;
+    result.source_name = "Source";
+    result.destination_name = "Destination";
+    result.source_luid = "0000000000010E44";
+    result.destination_luid = "00000000000145B2";
+    result.bytes = 4194304;
+    result.iterations = 3;
+    result.completed_iterations = 3;
+    result.warmup_iterations = 1;
+    result.write_median_ms = 0.25;
+    result.read_median_ms = 0.75;
+    result.total_median_ms = 1.0;
+    result.write_mib_per_s = 16.0;
+    result.read_mib_per_s = 5.33;
+    result.mib_per_s = 4.0;
+    result.outcome = "d3d12-cross-adapter-validated";
+
+    const auto report = vultra::bench::D3d12PeerToJson(result, "test build", "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_bridge_peer_d3d12");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK_EQ(report.Find("mechanism")->AsString(), "d3d12-cross-adapter");
+    CHECK_EQ(report.Find("pair_kind")->AsString(), "cross-physical-device");
+    CHECK_EQ(report.Find("handle_type")->AsString(), "D3D12_SHARED_TEXTURE");
+    CHECK(report.Find("feature_cross_adapter")->AsBool() == false);
+    CHECK(report.Find("cross_adapter_supported")->AsBool());
+    CHECK(report.Find("d3d12_debug_layer")->AsBool());
+    CHECK_EQ(report.Find("debug_errors")->AsUInt64(), 0ull);
+    CHECK(report.Find("success")->AsBool());
+    CHECK(report.Find("content_match")->AsBool());
+    CHECK_EQ(report.Find("source_luid")->AsString(), "0000000000010E44");
+    CHECK_EQ(report.Find("destination_luid")->AsString(), "00000000000145B2");
+    CHECK_EQ(report.Find("bytes")->AsUInt64(), 4194304ull);
+    CHECK_EQ(report.Find("iterations")->AsUInt32(), 3u);
+    CHECK_EQ(report.Find("completed_iterations")->AsUInt32(), 3u);
+    CHECK_EQ(report.Find("mib_per_s")->AsDouble(), 4.0);
+}
+
+VULTRA_TEST(d3d12_peer_failure_json) {
+    vultra::bench::D3d12PeerResult result;
+    result.attempted = false;
+    result.outcome = "unsupported";
+    result.error = "D3D12 cross-adapter probe requires two distinct usable GPUs";
+
+    const auto report = vultra::bench::D3d12PeerToJson(result, "test build", "2026-01-01T00:00:00Z");
+    CHECK(!report.Find("attempted")->AsBool());
+    CHECK(!report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("mechanism")->AsString(), "none");
+    CHECK_EQ(report.Find("pair_kind")->AsString(), "none");
+    CHECK_EQ(report.Find("handle_type")->AsString(), "none");
+    CHECK_EQ(report.Find("completed_iterations")->AsUInt32(), 0u);
+    CHECK_EQ(report.Find("error")->AsString(), "D3D12 cross-adapter probe requires two distinct usable GPUs");
+}
+
 VULTRA_TEST(report_selection_ignores_host_bridge) {
     namespace fs = std::filesystem;
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
@@ -668,6 +734,8 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("bridge-host-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::HostMemoryBridge)),
              std::string("bridge-host-memory-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::D3d12Peer)),
+             std::string("peer-d3d12-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::Benchmark),
              std::string("benchmark-"));
     CHECK_EQ(vultra::launcher::ReportPrefixForJob(vultra::launcher::JobKind::HostBridge),

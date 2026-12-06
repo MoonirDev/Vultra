@@ -1,5 +1,6 @@
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
+#include "vultra/benchmark/d3d12_peer.hpp"
 #include "vultra/benchmark/harness.hpp"
 #include "vultra/benchmark/host_bridge.hpp"
 #include "vultra/benchmark/host_memory_bridge.hpp"
@@ -34,6 +35,7 @@ void PrintUsage() {
         "  vultra_bench --bridge-transfer --bridge-same-device [--gpus n] [--iterations n] [--json <path>]\n"
         "  vultra_bench --bridge-host [--gpus a,b] [--iterations n] [--json <path>]\n"
         "  vultra_bench --bridge-host-memory [--gpus a,b] [--iterations n] [--json <path>]\n"
+        "  vultra_bench --bridge-peer-d3d12 [--gpus a,b] [--iterations n] [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
         "\n"
         "Options:\n"
@@ -50,6 +52,7 @@ void PrintUsage() {
         "  --bridge-same-device   Required: OPAQUE_WIN32 is same-physical-device only\n"
         "  --bridge-host          Host-staged cross-device buffer transfer (valid fallback)\n"
         "  --bridge-host-memory   Shared host memory via VK_EXT_external_memory_host\n"
+        "  --bridge-peer-d3d12    D3D12 cross-adapter shared-texture probe\n"
         "  --gpus <a,b>           GPU indices for bridge modes (default: first two usable)\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Khronos validation layer when installed\n"
@@ -187,6 +190,7 @@ int wmain(int argc, wchar_t** argv) {
     bool bridge_transfer = false;
     bool bridge_host = false;
     bool bridge_host_memory = false;
+    bool bridge_peer_d3d12 = false;
     bool bridge_same_device = false;
     bool validation = false;
     bool verbose = false;
@@ -216,6 +220,8 @@ int wmain(int argc, wchar_t** argv) {
             bridge_host = true;
         } else if (arg == "--bridge-host-memory") {
             bridge_host_memory = true;
+        } else if (arg == "--bridge-peer-d3d12") {
+            bridge_peer_d3d12 = true;
         } else if (arg == "--bridge-same-device") {
             bridge_same_device = true;
         } else if (arg == "--validation") {
@@ -343,14 +349,44 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     if (bridge_host && (bridge_transfer || bridge_capabilities || bridge_same_device || list_gpus ||
-                        benchmark_requested || bridge_host_memory)) {
+                        benchmark_requested || bridge_host_memory || bridge_peer_d3d12)) {
         std::cerr << "--bridge-host cannot be combined with other modes\n";
         return 2;
     }
     if (bridge_host_memory && (bridge_transfer || bridge_capabilities || bridge_same_device || list_gpus ||
-                               benchmark_requested || bridge_host)) {
+                               benchmark_requested || bridge_host || bridge_peer_d3d12)) {
         std::cerr << "--bridge-host-memory cannot be combined with other modes\n";
         return 2;
+    }
+    if (bridge_peer_d3d12 && (bridge_transfer || bridge_capabilities || bridge_same_device || list_gpus ||
+                              benchmark_requested || bridge_host || bridge_host_memory)) {
+        std::cerr << "--bridge-peer-d3d12 cannot be combined with other modes\n";
+        return 2;
+    }
+    if (bridge_peer_d3d12) {
+        if (options.gpu_indices.size() > 2) {
+            std::cerr << "--bridge-peer-d3d12 accepts at most two GPU indices\n";
+            return 2;
+        }
+        const auto result = vultra::bench::RunD3d12PeerProbe(
+            gpu_list, options.gpu_indices, options.iterations, validation);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::bench::D3d12PeerToJson(result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra D3D12 cross-adapter peer probe\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("peer-d3d12-")
+                              : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write D3D12 peer report: " << path.string() << "\n";
+            return 2;
+        }
+        std::cout << "D3D12 peer report: " << path.string() << "\n";
+        if (result.success) return 0;
+        if (result.outcome == "setup-failed" || result.outcome == "unsupported") return 2;
+        return 3;
     }
     if (bridge_host_memory) {
         if (options.gpu_indices.size() > 2) {
