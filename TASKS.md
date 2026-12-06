@@ -5,7 +5,7 @@ Updated: 2026-12-06, after the benchmark/launcher reviews and the Bridge probe r
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-039 | Merge corrected same-device Bridge probe into main | Agent 1 | T-038 | Land code, reports and docs after conditional acceptance |
+| T-037 | Design a valid cross-device transfer mechanism | Agent 7 | T-010 | `OPAQUE_WIN32` is same-device only. Evaluate D3D12 interop, shared system-memory heaps, vendor APIs or host staging with measured bandwidth/latency |
 
 ## Completed
 | ID | Task | Evidence |
@@ -29,7 +29,8 @@ Updated: 2026-12-06, after the benchmark/launcher reviews and the Bridge probe r
 | T-034 | Bridge same-device export/import probe | All three GPUs validate same-device import with validation enabled; CPU baseline measured; reports in `docs/benchmarks/2026-12-06-bridge-transfer-*-same-device.json` |
 | T-036 | Independent review of initial Bridge transfer probe | `docs/reviews/2026-12-06-agent-10-bridge-transfer.md`; rejected invalid opaque-handle usage and cross-device attempts; fixes applied |
 | T-038 | Follow-up review of corrected same-device probe | Same review record; conditional experimental acceptance after VUID-clean same-device runs |
-| T-021 | Manual launcher verification | Start → GPU scan → quick and full-suite runs → report load → clean exit; legacy report probe; screenshots captured |
+| T-039 | Merge corrected same-device Bridge probe into main | `2aeb8a0`; main build and 17/17 tests verified; reports in `docs/benchmarks/2026-12-06-bridge-transfer-*-same-device.json` |
+| T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |
 
@@ -52,7 +53,6 @@ Updated: 2026-12-06, after the benchmark/launcher reviews and the Bridge probe r
 | T-027 | Split graphics/compute queue-family support | Agent 5/7 | Current usability check conservatively requires compute on the graphics family |
 | T-028 | Automated CLI and report-compatibility tests | Agent 9 | Covers malformed `--gpus`, pass options, skipped-distributed exit codes, legacy reports, launcher parsing and job-attach failure |
 | T-035 | 4K/full-suite cross-vendor validation | Agent 5/7 | Three-GPU quick run is exact; 4K and discrete AMD/Intel untested |
-| T-037 | Design a valid cross-device transfer mechanism | Agent 7 | `OPAQUE_WIN32` is same-device only. Evaluate D3D12 interop, shared system-memory heaps, vendor APIs or host staging with measured bandwidth/latency |
 
 ## Blocked / external
 - The RTX 3050's current PCIe link limits cross-GPU readback. The machine owner
