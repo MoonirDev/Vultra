@@ -227,6 +227,15 @@
   frames; `average_fps` includes pause and recreation time. The window is a
   probe window, not a game window. It does not process a game's swapchain or
   present game frames.
+- **K-038** The shader-driven D3D11 sample is still pass-through, not
+  translation. HLSL is compiled at runtime by the system `D3DCompile`; the
+  sample draws one fullscreen triangle with a constant color, verifies the
+  backbuffer and presents once. It exercises a real vertex/pixel pipeline
+  through the proxy but does not translate game shaders, intercept DXGI or
+  swapchain calls, process a game's command stream or measure presentation
+  latency. It requires an interactive desktop and briefly shows a window. The
+  checksum match proves the two paths execute the same sample, not that
+  arbitrary D3D11 content renders correctly.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

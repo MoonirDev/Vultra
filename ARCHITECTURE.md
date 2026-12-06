@@ -200,6 +200,13 @@ module/window cleanup. It does not create a swapchain, render a frame, hook or
 touch a game process. On this machine it reports D3D11 11_1, D3D12 12_2 and
 OpenGL 4.6.0 on the RTX 5060.
 
+`vultra_bench --translation-sample` extends the pass-through probe to a real
+draw: HLSL is compiled at runtime with `D3DCompile`, a vertex/pixel pipeline is
+created, a fullscreen triangle is drawn, the backbuffer is read back and
+verified, and one frame is presented. It runs through System32 and the staged
+proxy and requires matching checksums. It is still pass-through, not
+translation; no game shader or DXGI/swapchain call is intercepted.
+
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain
 (`DXGI_FORMAT_B8G8R8A8_UNORM`, discard model), clears the backbuffer to a known
