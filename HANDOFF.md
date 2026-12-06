@@ -85,8 +85,9 @@ but it is still an experimental milestone pending a fresh independent review:
     as opt-in with no Critical/High/Medium findings; Low residuals fixed.
 19. T-011 adds `--present-distributed`: one distributed render is composed,
     uploaded and presented through a Win32 Vulkan swapchain; readback matched
-    exactly and the single-GPU fallback presented successfully. This is a
-    one-shot probe, not a game presentation loop. Review is T-058.
+    exactly, a validation-layer run is clean, and the single-GPU fallback
+    presented successfully. This is a one-shot probe, not a game presentation
+    loop. Review is T-058.
 
 ## How to resume
 
