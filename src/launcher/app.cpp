@@ -102,9 +102,11 @@ const GpuView* FindReportGpu(const BenchmarkSummaryView& report, const GpuView& 
             if (!gpu.pci.empty() && gpu.pci == live.pci) return &gpu;
         }
     }
-    // Index is only a fallback for old reports without UUID/PCI.
+    // Index is only a fallback for report entries that have neither UUID nor
+    // PCI. A stale report with a matching index but different identity must not
+    // mark the wrong GPU.
     for (const auto& gpu : report.gpus) {
-        if (gpu.index == live.index) return &gpu;
+        if (gpu.uuid.empty() && gpu.pci.empty() && gpu.index == live.index) return &gpu;
     }
     return nullptr;
 }

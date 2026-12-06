@@ -457,11 +457,14 @@ void Ui::DrawHeader(const ViewModel& vm, float width) {
         const D2D1_RECT_F badge = D2D1::RectF(pill_right - 150.0f, 26.0f, pill_right, 52.0f);
         Pill(badge, "EXPERIMENTAL", kAmber);
         size_t usable = 0;
+        size_t unknown = 0;
         for (const auto& gpu : vm.gpus) {
-            if (gpu.usable_known && gpu.usable) ++usable;
+            if (!gpu.usable_known) ++unknown;
+            else if (gpu.usable) ++usable;
         }
-        Text(std::to_string(usable) + " usable GPU(s)", D2D1::RectF(badge.left - 150.0f, badge.top,
-                                                                   badge.left - 10.0f, badge.bottom),
+        std::string gpu_count = std::to_string(usable) + " usable GPU(s)";
+        if (unknown > 0) gpu_count += " / " + std::to_string(unknown) + " unknown";
+        Text(gpu_count, D2D1::RectF(badge.left - 190.0f, badge.top, badge.left - 10.0f, badge.bottom),
              small_format_.Get(), kMuted, DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
     Fill(D2D1::RectF(kSidebarWidth, kHeaderHeight - 1.0f, width, kHeaderHeight), kBorder);

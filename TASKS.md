@@ -1,11 +1,11 @@
 # Vultra — Task Board
 
-Updated: 2026-12-06, after four independent reviews and the residual fix pass.
+Updated: 2026-12-06, after five independent reviews and the residual fix pass.
 
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-033 | Fifth independent review of launcher participation fix | Agent 10 | T-032 | Verify UUID/PCI participation merge, legacy UNKNOWN evidence and documentation; no self-approval |
+| T-034 | Merge bridge capability probe and implement export/import transfer | Agent 7/1 | T-010 | Capability probe exists on `bridge-capability-probe`; next is a Win32 handle export/import experiment with fallback |
 
 ## Completed
 | ID | Task | Evidence |
@@ -24,6 +24,7 @@ Updated: 2026-12-06, after four independent reviews and the residual fix pass.
 | T-029 | Third independent review | `docs/reviews/2026-12-06-agent-10-third.md`; no Critical/High, one Medium residual, fixes applied |
 | T-031 | Address third-review residual findings | Participation/tile accuracy, list-snapshot exit code, PCI ordering, profile case collisions, legacy unknown state, config limits, docs; 15/15 tests |
 | T-032 | Fourth independent review | `docs/reviews/2026-12-06-agent-10-fourth.md`; no Critical/High, T3-5 launcher participation residual, fixes applied |
+| T-033 | Fifth independent review | `docs/reviews/2026-12-06-agent-10-fifth.md`; no Critical/High/Medium, Low residuals fixed, conditional experimental acceptance |
 | T-021 | Manual launcher verification | Start → GPU scan → quick and full-suite runs → report load → clean exit; legacy report probe; screenshots captured |
 | T-022 | Archive raw benchmark evidence | `docs/benchmarks/*.json` |
 | T-023 | Report Windows 11 build label accurately | `report.cpp` build-number mapping |

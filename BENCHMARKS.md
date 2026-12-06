@@ -112,6 +112,9 @@ The review fixes changed validation semantics, render tolerance and the
 launcher's pass plumbing. These runs verify the corrected build. They are not a
 replacement for the original measurements; the PCIe link variance is visible
 across runs and must not be interpreted as a code regression or improvement.
+The archived schema-2 reports were produced by build
+`2026-12-06T15:40:57Z 8efea45a117f`. The post-review Low-risk fixes after the
+fifth review do not change successful-run benchmark outputs.
 
 ### 4K full suite after review — 3840x2160, 5 iterations
 

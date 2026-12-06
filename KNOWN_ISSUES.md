@@ -66,13 +66,15 @@
   failure. Those paths were exercised manually; T-028 tracks the gap.
 - **K-024** Windows GPU enumeration order can change between runs. Benchmarks
   sort selected GPUs by PCI bus/device/function before choosing the reference
-  and assigning weights. The launcher matches report participation by UUID/PCI
-  with index only as a legacy fallback. Compare reports by GPU name/UUID, not
-  index alone.
+  and assigning weights. The launcher matches report participation by UUID/PCI;
+  index is used only for report entries that have neither. Compare reports by
+  GPU name/UUID, not index alone.
 - **K-025** CLI default report filenames use a timestamp plus a numeric suffix
-  when the path exists. Sequential same-second collisions are avoided, but two
-  processes racing between the existence check and write can still select the
-  same name. Use explicit `--json` paths for concurrent automation.
+  when the path exists. The launcher uses the same check-then-launch approach.
+  Sequential same-second collisions are avoided, but two processes racing
+  between the existence check and file creation can still select the same name.
+  Use explicit `--json` paths for concurrent CLI automation; avoid starting two
+  launcher benchmarks in the same second.
 
 ## Launcher
 - **K-007** Game library discovery is manual only: the user picks an `.exe` with

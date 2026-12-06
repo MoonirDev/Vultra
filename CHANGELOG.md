@@ -83,7 +83,7 @@
   device names; tests use an injected temporary profiles directory.
 - Degenerate zero-pass/zero-layer workloads and oversized dimensions are
   rejected; `--quick` override behavior is documented.
-- Verified the launcher full-suite argument path with a temporary 320x256,
+- Verified the launcher full-suite argument path with a temporary 320x64,
   3-compute/5-render-pass, 2-layer run; the archived report matches the sent
   values and both workloads validated.
 
@@ -101,6 +101,28 @@
 - Job-creation failure is logged; the kill-on-close warning is recorded even
   when no report is produced.
 - Added tests for PCI ordering, case-colliding profiles and config clamping.
+
+### Fourth review follow-up (same experimental milestone)
+- Launcher participation is merged after every scan/Detect-again and matched by
+  UUID, then PCI, with index only for report entries lacking both.
+- `--single-only` selects only the PCI-first reference GPU.
+- Participation means work submitted, not validated; reference and active
+  distributed GPUs are unioned. Allocation failure clears tiles and weights;
+  weights are recorded only after coverage succeeds.
+- Participation text fits the GPU card; legacy no-scan cards show UNKNOWN.
+- Second enumeration errors exit 2; report-write failure takes exit-code
+  priority; config/CLI minimum dimensions agree at 1.
+- Added H-1 participation and legacy-UNKNOWN screenshots.
+
+### Fifth review follow-up (same experimental milestone)
+- Restricted the index fallback so a stale report with a different UUID/PCI
+  cannot mark the wrong GPU.
+- Allocation failure clears `weights` as well as `tiles`.
+- The header reports unknown GPUs separately from usable GPUs.
+- Corrected stale review counts, full-suite dimensions, process-isolation
+  wording and launcher TOCTOU documentation.
+- Fifth review: no Critical/High/Medium findings; conditional experimental
+  acceptance.
 
 ### Measured result (RTX 5060 + RTX 3050, 4K, 5 iterations)
 - Compute and render distributed outputs validate exactly (0 mismatches).

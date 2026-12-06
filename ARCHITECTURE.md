@@ -119,12 +119,13 @@ distributed path validated. Schema-1 reports are treated as legacy and shown as
 
 ### Process isolation
 The launcher starts the benchmark harness as a child process with a timeout and
-pipe capture. When job setup succeeds, the child is created suspended, attached
-to a kill-on-close job, then resumed; otherwise it is created unsuspended
-without the job and the launcher records a warning. A hung or crashed benchmark
-cannot take down the UI. Reports are parsed after exit; exit codes other than 0 (success) or
-3 (reported validation failure) are displayed with an explicit "not trusted"
-warning.
+pipe capture. When job creation/configuration succeeds, the child is created
+suspended; if attachment succeeds it is resumed under the kill-on-close job,
+otherwise it is resumed without the job. If job creation/configuration fails,
+the child is created unsuspended. The launcher records a warning in either
+fallback case. A hung or crashed benchmark cannot take down the UI. Reports are
+parsed after exit; exit codes other than 0 (success) or 3 (reported validation
+failure) are displayed with an explicit "not trusted" warning.
 
 ## Directory layout
 

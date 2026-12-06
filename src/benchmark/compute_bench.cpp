@@ -543,6 +543,7 @@ BenchmarkResult RunComputeBenchmark(vk::Loader& loader, const std::vector<gpu::G
             result.status = "failed";
             result.distributed = false;
             result.tiles.clear();
+            result.weights.clear();
             result.message = "distributed allocation failed: " + error;
             return result;
         }

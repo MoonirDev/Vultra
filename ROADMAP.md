@@ -83,9 +83,8 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [ ] MoonSR interoperability protocol.
 
 ## Phase 11 — Release engineering
-- [~] Independent review of the first milestone (four passes complete, all
-  conditional; launcher participation fixed, focused fifth review pending
-  T-033).
+- [x] Independent review of the first milestone (five passes; conditional
+  experimental acceptance, no Critical/High/Medium findings).
 - [ ] Regression suite and extended stability tests.
 - [ ] Installer/portable build.
 - [ ] User documentation and compatibility report.
@@ -95,8 +94,8 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [ ] Iterate on largest verified bottleneck with measurements and reviews.
 
 ## Immediate next milestones
-1. Complete the focused fifth review of the launcher participation fix (T-033)
-   before calling the milestone reviewed.
+1. Merge the read-only Bridge capability probe and implement the Win32
+   handle export/import transfer experiment (T-010/T-034).
 2. Implement the Vultra Bridge transfer benchmark (external memory probe + CPU-staged baseline, T-010).
 3. Add transfer-aware weighting to the scheduler (T-016) so slow links receive less work.
 4. Present a distributed frame to a window (T-011).

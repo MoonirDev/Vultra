@@ -33,12 +33,11 @@ implemented**. No game has been run through Vultra.
 - 15 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape and PCI-order determinism.
 
-Agent 10 completed three independent review passes. The latest returned
-conditional experimental acceptance with no Critical/High findings; its
-remaining Medium/Low findings have been addressed. A fourth review returned
-conditional experimental acceptance with one launcher-participation residual;
-that is fixed and a focused fifth review is pending. The milestone is not
-claimed as fully reviewed. See `docs/reviews/` for the records.
+Agent 10 completed five independent review passes. The latest returned
+conditional experimental acceptance with no Critical/High/Medium findings; the
+remaining Low/documentation items have been addressed. The milestone is
+independently reviewed as experimental, not approved for production. See
+`docs/reviews/` for the records.
 
 ## Requirements
 
