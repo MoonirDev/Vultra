@@ -1,7 +1,9 @@
 # Vultra
 
 Vultra is an experimental, Windows-first Vulkan graphics runtime and launcher
-for multi-GPU systems. This repository is an early milestone: it can detect
+for multi-GPU systems. It is not a finished product or a general game
+compatibility layer. See `docs/GOAL_STATUS.md` for a section-by-section
+Goal.md status. This repository is an early milestone: it can detect
 multiple GPUs, distribute a deterministic Vulkan workload across them, validate
 the result against single-GPU output, and show the measurements in a native
 launcher.

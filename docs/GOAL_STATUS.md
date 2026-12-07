@@ -1,0 +1,68 @@
+# Vultra — Goal.md status
+
+Updated: 2026-12-07
+Authoritative detail: `PROJECT_STATE.md`, `ROADMAP.md`, `TASKS.md`,
+`KNOWN_ISSUES.md`, `BENCHMARKS.md`, `COMPATIBILITY.md`.
+
+This file maps the major Goal.md sections to their actual state. It is a
+status index, not a claim of completeness.
+
+| Goal.md area | State | Evidence / boundary |
+|---|---|---|
+| Primary directive: functional Windows graphics runtime | Partial | Buildable Vulkan runtime, launcher, benchmarks, Bridge probes and experimental D3D11 draw capture/replay exist. No general game translation or general multi-GPU game rendering. |
+| Multi-agent workflow | Implemented as workflow | Independent Agent 10 reviews exist for the benchmark milestone, draw interception, capture/replay, precomputed replacement and live replacement. Subagent limitations are recorded in `PROJECT_STATE.md`. |
+| Persistent project memory | Implemented | `PROJECT_STATE.md`, `ARCHITECTURE.md`, `ROADMAP.md`, `TASKS.md`, `DECISIONS.md`, `KNOWN_ISSUES.md`, `BENCHMARKS.md`, `COMPATIBILITY.md`, `CHANGELOG.md`, `HANDOFF.md`, `RESEARCH.md`. |
+| Vultra Core / Translate / Compiler / Fusion / Scheduler / Bridge / Memory / Sync / Adaptive / Cache / Inspector / Benchmark / Compatibility / Launcher / Overlay / SDK | Partial | Core, scheduler prototype, Bridge probes, benchmark, launcher and experimental Translate exist. Compiler pipeline, VGIR, Fusion render modes, Sync/Adaptive/Cache/Inspector, overlay, SDK and general compatibility are not implemented. |
+| API translation: D3D8/9/10/11/12, OpenGL, native Vulkan | Very partial | D3D11 app-local proxy pass-through, DXBC capture and one-draw replay/substitution; DXGI swapchain/Present interception. No D3D8/9/10/12, OpenGL or native Vulkan translation; no general DXVK/VKD3D integration. |
+| Automatic pipeline recompilation and VGIR | Absent | No VGIR schema, command graph, dependency analysis or automatic pipeline recompilation. Only captured state for one immediate D3D11 draw is replayed. |
+| Shader compiler/optimizer | Experimental prototype only | One captured Unity VS/PS pair (`shader_4_vs`/`shader_5_ps`) manually translated to GLSL/SPIR-V and replayed exactly; earlier 20MTD pair also translated. No automatic DXBC decompiler, SPIR-V optimizer, pipeline cache or general shader compiler. |
+| Multi-GPU rendering: AFR/SFR/RPD/AMGR/HDR | Benchmarks only | Deterministic compute/render distribution and weighted render-tile benchmarks validate exactly on this machine; these are synthetic benchmarks. No production game AFR/SFR/RPD/AMGR/HDR implementation. |
+| Adaptive scheduler / cost model | Prototype | Weighted row-tile scheduler and synthetic benchmark weights; no game render-graph cost model, transfer-aware scheduling or adaptive in-game tuning. |
+| Inter-GPU communication/compression | Probes and baselines | Same-device external memory, host-staged, shared-host-memory and D3D12 cross-adapter probes measured; true peer VRAM unavailable on this hardware (no CUDA peer access/NVLink); no adaptive compression. |
+| Distributed VRAM management | Not implemented | No general per-GPU residency, migration, eviction or unified pool claims. |
+| Advanced rendering compatibility | Not implemented | No TAA/temporal history, motion vectors, depth distribution, ray tracing, mesh shaders, bindless, GPU-driven rendering, VRS, HDR or VRR handling. |
+| Launcher and game library | MVP | Native Win32/D2D launcher, manual profiles, benchmark runner and report loading. No automatic Steam/Epic/GOG/console library discovery, runtime version management or safe rollback. |
+| UI tabs and per-game profiles | Partial | Dashboard/benchmark/settings/profile surfaces exist; compiler, overlay, addon and compatibility-management surfaces are not implemented. |
+| Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
+| Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
+| Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
+| Benchmarks, correctness, regression tests | Partial | 65 unit tests, CTest, deterministic compute/render benchmarks, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
+
+## Current experimental milestones
+
+- **T-091:** one immediate-context 20MTD `DrawIndexed` captured with VB/IB,
+  input layout, VS CB0-2, texture/sampler, blend/raster state and RTV
+  before/after; offline Vulkan replay matches the captured D3D11 RTV exactly
+  (`max_delta=0`, `0xd3bee66eb0f86325`), with magenta-PS, texture-perturbation
+  and UBO-perturbation controls. Review: accepted experimental.
+- **T-092/T-097:** precomputed Vulkan output uploaded in-process and the draw
+  skipped; normal Present comparison is non-diagnostic (identical fade plus
+  spinner), while a magenta control and distinct-image probe prove the upload.
+  Review: accepted experimental, one draw.
+- **T-098/T-100:** `vultra_live_render.dll` loaded inside the game process
+  renders the captured draw live on Vulkan and returns pixels; the proxy uploads
+  them through D3D11 staging and skips. Normal live checksum matches the offline
+  replay; a magenta-texture live control changes the Present samples. This is
+  live Vulkan + CPU readback, not shared texture/zero-copy.
+
+## Remaining high-level milestones
+
+1. Shared D3D11/Vulkan texture or external-memory zero-readback replacement
+   (T-101).
+2. Broader captured state/geometry: depth, MSAA, BC/mips, MRT, instancing,
+   indirect draws, scissor and multiple games (T-094).
+3. Deferred-context capture with per-vtable original functions (T-095).
+4. VGIR and command/dependency analysis.
+5. Automatic DXBC/DXIL ingestion and shader translation/optimization, pipeline
+   cache and fallback validation.
+6. Game-scale multi-GPU modes (AFR/SFR/RPD/AMGR/HDR) with temporal/dependency
+   safety and measured frame pacing.
+7. Transfer-aware adaptive scheduler, distributed VRAM management and
+   compression.
+8. Game library discovery, runtime management, rollback and compatibility
+   profiles.
+9. Performance overlay and SDK/addon ecosystem.
+10. Packaging, CI, licensing and broad compatibility validation.
+
+No item above is claimed complete because of the experimental one-draw work.

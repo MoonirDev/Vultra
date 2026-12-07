@@ -1,6 +1,7 @@
 # Vultra — Current Implementation Status
 
 Last updated: 2026-12-07, after live in-process Vulkan draw replacement (T-098).
+Goal.md status matrix: `docs/GOAL_STATUS.md`.
 
 ## Summary
 
