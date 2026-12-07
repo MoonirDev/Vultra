@@ -816,9 +816,9 @@ same sequence through System32 and the proxy:
 Entry points differ, the proxy reports System32 as its real DLL, and the
 counters match exactly. Report:
 `docs/benchmarks/2026-12-07-translation-swapchain.json`, build
-`2026-12-07T00:41:08Z 3e55dc6f3e06`. Only the D3D11 creation entry point is
-wrapped; newer interfaces (`IDXGISwapChain2`/3/4) and `dxgi.dll` factory
-swapchains bypass the wrapper entirely (K-039).
+`2026-12-07T00:59:44Z b67898746563` (stats v2). Only the D3D11 creation entry
+point is wrapped; newer interfaces (`IDXGISwapChain2`/3/4) and `dxgi.dll`
+factory swapchains bypass the wrapper entirely (K-039).
 
 ## D3D11 Present1 interception (T-067)
 
@@ -842,9 +842,9 @@ match the five presents.
 | Interception counters | n/a | `present_calls=0`, `present1_calls=5`, `present1_s_ok=5`, 1 resize |
 
 Report: `docs/benchmarks/2026-12-07-translation-present1.json`, build
-`2026-12-07T00:45:38Z ea578fc33121`. Only the D3D11-created swapchain and its
-`IDXGISwapChain1` interface are wrapped; `IDXGISwapChain2`/3/4 and `dxgi.dll`
-factory swapchains bypass the counters (K-039).
+`2026-12-07T00:59:44Z b67898746563` (stats v2). Only the D3D11-created swapchain
+and its `IDXGISwapChain1` interface are wrapped; `IDXGISwapChain2`/3/4 and
+`dxgi.dll` factory swapchains bypass the counters (K-039).
 
 ## Validation-layer smoke run
 
