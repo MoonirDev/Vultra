@@ -275,7 +275,16 @@ but it is still an experimental milestone pending a fresh independent review:
     `docs/reviews/2026-12-07-agent-10-shared-texture.md` accepted it, no
     Critical/High; L1/L2/L4/L5/L8/L9 and the keyed-mutex retry/used reporting
     fixed, remaining Low items T-104. Evidence:
-    `docs/benchmarks/2026-12-07-d3d11-vulkan-shared-texture.*`; K-051.
+40. T-103 adds the shared-texture live upload. With `VULTRA_LIVE_RENDER_SHARED=1`
+    and helper ABI 2, the proxy creates a keyed-mutex D3D11 shared texture, the
+    helper imports it as `D3D11_TEXTURE` on the matching LUID and renders the
+    captured draw into it, and the proxy GPU-copies it to the game RTV. Normal
+    checksum `0xd3bee66eb0f86325`; magenta control `0x7da76a5755f46b25` reaches
+    Present (`(35,31,32)`→`(35,0,32)`); magenta without control falls back
+    without uploading. The helper still reads the frame back for the checksum,
+    so this is not zero-readback (T-105). One same-adapter 1920x1080 RGBA8 draw.
+    Evidence: `docs/benchmarks/2026-12-07-translation-game-live-shared.*`;
+    K-052.
 
 ## How to resume
 

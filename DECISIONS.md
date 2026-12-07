@@ -314,6 +314,27 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-044 - Live shared-texture upload keeps the CPU checksum gate
+Status: experimental (T-103); one draw, same adapter
+
+The live helper ABI 2 accepts a caller-owned D3D11 NT shared handle and the
+game's adapter LUID. The proxy creates a keyed-mutex shared texture matching the
+game RTV, passes the handle, and the helper imports it as `D3D11_TEXTURE`,
+selects the Vulkan GPU by LUID, renders the captured draw, copies its internal
+color image into the imported image, and returns the FNV-1a checksum of the
+rendered pixels. On a checksum pass the proxy acquires the keyed mutex, copies
+the shared texture to the game RTV with `CopyResource`, waits for the copy with a
+D3D11 event query, and skips the draw. On a mismatch or any failure it falls
+back to the CPU live path and then the real draw. This removes the full-frame
+CPU **upload** and the staging texture from the live path while preserving the
+byte-exact gate. Consequences: the helper still performs a full-frame readback
+to compute the checksum, so this is not yet zero-readback; replacing that with a
+GPU-side reduction is T-105. The path is same-adapter/same-driver, one
+1920x1080 RGBA8 draw, and requires `VK_KHR_external_memory_win32` and
+`VK_KHR_win32_keyed_mutex`. Normal and magenta-control runs reached Present; the
+control changed samples from (35,31,32) to (35,0,32) with 2,091,926 channel
+bytes differing (max 32).
+
 ## ADR-043 - First shared D3D11/Vulkan texture path is same-adapter only
 Status: experimental probe (T-101); not yet used by the live renderer
 

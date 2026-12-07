@@ -357,7 +357,11 @@ live control changes the next Present. This is live Vulkan, but CPU readback +
 staging upload, not shared-texture/GPU interop. It creates a Vulkan device and
 blocks the render thread, so it is a one-draw diagnostic path, not a frame-loop
 design. A same-adapter shared D3D11/Vulkan texture path is validated (T-101),
-but its integration into the live helper is T-103.
+and `VULTRA_LIVE_RENDER_SHARED=1` now uses it for the live upload: the proxy
+creates a keyed-mutex shared texture, helper ABI 2 imports it and renders into
+it, and the proxy GPU-copies it to the game RTV. The helper still reads the
+frame back for the checksum, so the upload is GPU-side but the path is not yet
+zero-readback (T-105).
 
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain

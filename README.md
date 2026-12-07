@@ -185,6 +185,16 @@ draw is replaced. Game compatibility remains unimplemented.
   magenta-texture live control changes the Present from `(35,31,32)` to
   `(35,0,32)`. This is live Vulkan but CPU-readback + D3D11 upload, not shared
   texture/GPU interop or state translation; one draw only.
+- Shared-texture live upload: add `VULTRA_LIVE_RENDER_SHARED=1`. The proxy
+  creates a keyed-mutex D3D11 shared texture matching the game RTV; helper ABI 2
+  (`VultraLiveRenderShared`) imports it as `D3D11_TEXTURE` on the matching
+  adapter LUID, renders the captured draw into it, and returns the checksum. On
+  a gate pass the proxy copies the shared texture to the game RTV on the GPU and
+  skips the draw (`replace-shared-upload`, `replace-skip`). The helper still
+  reads the frame back to compute the checksum, so this removes the CPU upload
+  but is not yet zero-readback (T-105). The normal shared checksum matches
+  offline; a magenta-texture control reaches Present. Same one-draw,
+  same-adapter limits.
 - Real-game shader translation: `--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>`
   loads captured game DXBC shaders into the D3D11 reference app and renders the
   same fullscreen triangle on Vulkan with hand-written GLSL/SPIR-V translations.

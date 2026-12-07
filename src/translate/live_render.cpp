@@ -15,7 +15,7 @@ void WriteError(char* error, size_t error_size, const std::string& message) {
 } // namespace
 
 extern "C" __declspec(dllexport) unsigned VultraLiveRenderAbiVersion() {
-    return 1;
+    return 2;
 }
 
 extern "C" __declspec(dllexport) int VultraLiveRender(const char* capture_dir,
@@ -49,6 +49,35 @@ extern "C" __declspec(dllexport) int VultraLiveRender(const char* capture_dir,
         return 0;
     } catch (...) {
         WriteError(error, error_size, "live-render unknown exception");
+        return 0;
+    }
+}
+
+extern "C" __declspec(dllexport) int VultraLiveRenderShared(
+    const char* capture_dir, void* shared_handle, unsigned width, unsigned height,
+    unsigned dxgi_format, unsigned long long adapter_luid, int has_adapter_luid,
+    int keyed_mutex, unsigned long long* checksum, char* error, size_t error_size) {
+    if (capture_dir == nullptr || shared_handle == nullptr || checksum == nullptr) {
+        WriteError(error, error_size, "invalid live shared-render arguments");
+        return 0;
+    }
+    try {
+        std::string render_error;
+        uint64_t hash = 0;
+        if (!vultra::translate::RenderCapturedDrawToShared(
+                capture_dir, shared_handle, width, height, dxgi_format, adapter_luid,
+                has_adapter_luid != 0, keyed_mutex != 0, &hash, &render_error)) {
+            WriteError(error, error_size, render_error);
+            return 0;
+        }
+        *checksum = hash;
+        return 1;
+    } catch (const std::exception& exception) {
+        WriteError(error, error_size,
+                   std::string("shared live-render exception: ") + exception.what());
+        return 0;
+    } catch (...) {
+        WriteError(error, error_size, "shared live-render unknown exception");
         return 0;
     }
 }

@@ -55,8 +55,9 @@ status index, not a claim of completeness.
 
 ## Remaining high-level milestones
 
-1. Integrate the validated shared texture into the live renderer so the game RTV
-   receives Vulkan output without CPU readback (T-103).
+1. Replace the shared live path's CPU checksum-gate readback with a GPU-side
+   reduction for true zero-readback (T-105). The shared-texture upload itself is
+   implemented (T-103).
 2. Broader captured state/geometry: depth, MSAA, BC/mips, MRT, instancing,
    indirect draws, scissor and multiple games (T-094).
 3. Deferred-context capture with per-vtable original functions (T-095).

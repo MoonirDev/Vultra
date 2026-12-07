@@ -2578,13 +2578,29 @@ VULTRA_TEST(live_renderer_abi_errors) {
     if (module != nullptr) {
         using VersionFn = unsigned (*)();
         using RenderFn = int (*)(const char*, unsigned char*, size_t, size_t*, char*, size_t);
+        using SharedFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
+                                 unsigned long long, int, int, unsigned long long*,
+                                 char*, size_t);
         const auto version =
             reinterpret_cast<VersionFn>(GetProcAddress(module, "VultraLiveRenderAbiVersion"));
         const auto render =
             reinterpret_cast<RenderFn>(GetProcAddress(module, "VultraLiveRender"));
+        const auto shared =
+            reinterpret_cast<SharedFn>(GetProcAddress(module, "VultraLiveRenderShared"));
         CHECK(version != nullptr);
         CHECK(render != nullptr);
-        if (version != nullptr) CHECK_EQ(version(), 1u);
+        CHECK(shared != nullptr);
+        if (version != nullptr) CHECK_EQ(version(), 2u);
+        if (shared != nullptr) {
+            unsigned long long checksum = 0;
+            char error[256] = {};
+            CHECK_EQ(shared(nullptr, nullptr, 0, 0, 0, 0, 0, 0, &checksum, error,
+                            sizeof(error)),
+                     0);
+            CHECK_EQ(shared("Z:\\vultra-missing-capture", reinterpret_cast<void*>(1), 1920,
+                            1080, 28, 0, 0, 1, &checksum, error, sizeof(error)),
+                     0);
+        }
         if (render != nullptr) {
             unsigned char buffer[16] = {};
             size_t written = 0;

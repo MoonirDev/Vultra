@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <d3d11.h>
+#include <dxgi1_2.h>
 
 #include <atomic>
 #include <cstdio>
@@ -1806,14 +1807,25 @@ inline bool LiveRenderControlEnabled() {
     return length > 0 && length < 8 && text[0] == L'1';
 }
 
+inline bool LiveRenderSharedEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_SHARED", text, 8);
+    return length > 0 && length < 8 && text[0] == L'1';
+}
+
 struct LiveRendererState {
     std::mutex mutex;
     bool attempted = false;
     HMODULE module = nullptr;
     using RenderFn = int (*)(const char*, unsigned char*, size_t, size_t*, char*, size_t);
+    using SharedFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
+                             unsigned long long, int, int, unsigned long long*, char*,
+                             size_t);
     using VersionFn = unsigned (*)();
     RenderFn render = nullptr;
+    SharedFn shared = nullptr;
     VersionFn version = nullptr;
+    unsigned abi_version = 0;
 };
 
 inline LiveRendererState& LiveRenderer() {
@@ -1830,68 +1842,82 @@ inline uint64_t Fnv1a(const uint8_t* data, size_t size) {
     return hash;
 }
 
+inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error) {
+    if (live.attempted) return live.render != nullptr;
+    live.attempted = true;
+    wchar_t path[MAX_PATH] = {};
+    DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDERER", path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
+        HMODULE self = nullptr;
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                   GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               reinterpret_cast<LPCWSTR>(&EnsureLiveRendererLoaded), &self)) {
+            if (GetModuleFileNameW(self, path, MAX_PATH) > 0) {
+                std::wstring module_path(path);
+                const auto slash = module_path.find_last_of(L"\\/");
+                module_path =
+                    slash == std::wstring::npos ? std::wstring() : module_path.substr(0, slash + 1);
+                module_path += L"vultra_live_render.dll";
+                length = static_cast<DWORD>(module_path.size());
+                if (length < MAX_PATH) {
+                    wcsncpy_s(path, module_path.c_str(), _TRUNCATE);
+                }
+            }
+        }
+    }
+    if (length == 0 || length >= MAX_PATH) {
+        WriteDrawLine("live-render-path-missing\n");
+        if (error) *error = "VULTRA_LIVE_RENDERER is not set";
+        return false;
+    }
+    const bool absolute_path =
+        (length >= 3 && path[1] == L':' && (path[2] == L'\\' || path[2] == L'/')) ||
+        (length >= 2 && path[0] == L'\\' && path[1] == L'\\');
+    if (!absolute_path) {
+        WriteDrawLine("live-render-path-not-absolute\n");
+        if (error) *error = "VULTRA_LIVE_RENDERER must be an absolute path";
+        return false;
+    }
+    live.module = LoadLibraryW(path);
+    if (live.module == nullptr) {
+        WriteDrawLine("live-render-load-failed\n");
+        if (error) *error = "LoadLibraryW(vultra_live_render.dll) failed";
+        return false;
+    }
+    live.render = reinterpret_cast<LiveRendererState::RenderFn>(
+        GetProcAddress(live.module, "VultraLiveRender"));
+    if (live.render == nullptr) {
+        WriteDrawLine("live-render-export-missing\n");
+        if (error) *error = "VultraLiveRender export is missing";
+        return false;
+    }
+    live.version = reinterpret_cast<LiveRendererState::VersionFn>(
+        GetProcAddress(live.module, "VultraLiveRenderAbiVersion"));
+    if (live.version == nullptr) {
+        WriteDrawLine("live-render-abi-mismatch\n");
+        if (error) *error = "VultraLiveRender ABI version is missing";
+        return false;
+    }
+    live.abi_version = live.version();
+    if (live.abi_version == 0 || live.abi_version > 2) {
+        WriteDrawLine("live-render-abi-mismatch\n");
+        if (error) *error = "VultraLiveRender ABI version is unsupported";
+        return false;
+    }
+    live.shared = reinterpret_cast<LiveRendererState::SharedFn>(
+        GetProcAddress(live.module, "VultraLiveRenderShared"));
+    char abi_line[64] = {};
+    std::snprintf(abi_line, sizeof(abi_line), "live-render-abi=%u\n", live.abi_version);
+    WriteDrawLine(abi_line);
+    return true;
+}
+
 inline bool RenderLiveDraw(ReplacementCapture* state, std::vector<uint8_t>* pixels,
                            std::string* error) {
     if (state == nullptr || pixels == nullptr) return false;
     LiveRendererState& live = LiveRenderer();
     std::lock_guard<std::mutex> lock(live.mutex);
-    if (!live.attempted) {
-        live.attempted = true;
-        wchar_t path[MAX_PATH] = {};
-        DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDERER", path, MAX_PATH);
-        if (length == 0 || length >= MAX_PATH) {
-            HMODULE self = nullptr;
-            if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                                       GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                   reinterpret_cast<LPCWSTR>(&RenderLiveDraw), &self)) {
-                if (GetModuleFileNameW(self, path, MAX_PATH) > 0) {
-                    std::wstring module_path(path);
-                    const auto slash = module_path.find_last_of(L"\\/");
-                    module_path =
-                        slash == std::wstring::npos ? std::wstring() : module_path.substr(0, slash + 1);
-                    module_path += L"vultra_live_render.dll";
-                    length = static_cast<DWORD>(module_path.size());
-                    if (length < MAX_PATH) {
-                        wcsncpy_s(path, module_path.c_str(), _TRUNCATE);
-                    }
-                }
-            }
-        }
-        if (length == 0 || length >= MAX_PATH) {
-            WriteDrawLine("live-render-path-missing\n");
-            if (error) *error = "VULTRA_LIVE_RENDERER is not set";
-            return false;
-        }
-        const bool absolute_path =
-            (length >= 3 && path[1] == L':' && (path[2] == L'\\' || path[2] == L'/')) ||
-            (length >= 2 && path[0] == L'\\' && path[1] == L'\\');
-        if (!absolute_path) {
-            WriteDrawLine("live-render-path-not-absolute\n");
-            if (error) *error = "VULTRA_LIVE_RENDERER must be an absolute path";
-            return false;
-        }
-        live.module = LoadLibraryW(path);
-        if (live.module == nullptr) {
-            WriteDrawLine("live-render-load-failed\n");
-            if (error) *error = "LoadLibraryW(vultra_live_render.dll) failed";
-            return false;
-        }
-        live.render = reinterpret_cast<LiveRendererState::RenderFn>(
-            GetProcAddress(live.module, "VultraLiveRender"));
-        if (live.render == nullptr) {
-            WriteDrawLine("live-render-export-missing\n");
-            if (error) *error = "VultraLiveRender export is missing";
-            return false;
-        }
-        live.version = reinterpret_cast<LiveRendererState::VersionFn>(
-            GetProcAddress(live.module, "VultraLiveRenderAbiVersion"));
-        if (live.version == nullptr || live.version() != 1) {
-            WriteDrawLine("live-render-abi-mismatch\n");
-            if (error) *error = "VultraLiveRender ABI version is unsupported";
-            return false;
-        }
-        WriteDrawLine("live-render-abi=1\n");
-    }
+    if (!EnsureLiveRendererLoaded(live, error)) return false;
     if (live.render == nullptr) return false;
     const size_t expected = static_cast<size_t>(state->width) * state->height * 4;
     pixels->resize(expected);
@@ -1919,6 +1945,152 @@ inline bool RenderLiveDraw(ReplacementCapture* state, std::vector<uint8_t>* pixe
     }
     WriteDrawLine(control ? "live-render-status=control\n" : "live-render-status=ok\n");
     return true;
+}
+
+inline bool RenderLiveDrawShared(ReplacementCapture* state, ID3D11Device* device,
+                                 ID3D11Texture2D* target,
+                                 ID3D11DeviceContext* context, std::string* error) {
+    if (state == nullptr || device == nullptr || target == nullptr || context == nullptr) {
+        return false;
+    }
+    LiveRendererState& live = LiveRenderer();
+    std::lock_guard<std::mutex> lock(live.mutex);
+    if (!EnsureLiveRendererLoaded(live, error)) return false;
+    if (live.shared == nullptr || live.abi_version < 2) {
+        WriteDrawLine("live-render-shared-export-missing\n");
+        if (error) *error = "shared live-render export is unavailable";
+        return false;
+    }
+    D3D11_TEXTURE2D_DESC desc{};
+    target->GetDesc(&desc);
+    const auto target_format = desc.Format;
+    const bool format_ok =
+        target_format == DXGI_FORMAT_R8G8B8A8_TYPELESS ||
+        target_format == DXGI_FORMAT_R8G8B8A8_UNORM ||
+        target_format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    if (!format_ok || desc.Width != state->width || desc.Height != state->height ||
+        desc.SampleDesc.Count != 1) {
+        char line[160] = {};
+        std::snprintf(line, sizeof(line),
+                      "live-render-shared-target format=%u size=%ux%u samples=%u state=%u/%ux%u\n",
+                      static_cast<unsigned>(desc.Format), desc.Width, desc.Height,
+                      desc.SampleDesc.Count, state->format, state->width, state->height);
+        WriteDrawLine(line);
+        WriteDrawLine("live-render-shared-target-unsupported\n");
+        if (error) *error = "the game target is not a compatible shared-texture target";
+        return false;
+    }
+    D3D11_TEXTURE2D_DESC shared_desc = desc;
+    shared_desc.Format = target_format;
+    shared_desc.MipLevels = 1;
+    shared_desc.ArraySize = 1;
+    shared_desc.Usage = D3D11_USAGE_DEFAULT;
+    shared_desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    shared_desc.CPUAccessFlags = 0;
+    shared_desc.MiscFlags =
+        D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+    ID3D11Texture2D* shared_texture = nullptr;
+    if (FAILED(device->CreateTexture2D(&shared_desc, nullptr, &shared_texture)) ||
+        shared_texture == nullptr) {
+        WriteDrawLine("live-render-shared-create-failed\n");
+        if (error) *error = "CreateTexture2D (shared live target) failed";
+        return false;
+    }
+    IDXGIResource1* resource = nullptr;
+    HANDLE shared_handle = nullptr;
+    IDXGIDevice* dxgi_device = nullptr;
+    IDXGIAdapter* adapter = nullptr;
+    IDXGIKeyedMutex* mutex = nullptr;
+    bool ok = SUCCEEDED(shared_texture->QueryInterface(IID_PPV_ARGS(&resource))) &&
+              resource != nullptr;
+    if (ok) {
+        ok = SUCCEEDED(resource->CreateSharedHandle(
+                  nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+                  nullptr, &shared_handle)) &&
+              shared_handle != nullptr;
+    }
+    uint64_t luid = 0;
+    if (ok) {
+        ok = SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgi_device))) &&
+             dxgi_device != nullptr &&
+             SUCCEEDED(dxgi_device->GetAdapter(&adapter)) && adapter != nullptr;
+        if (ok) {
+            DXGI_ADAPTER_DESC adapter_desc{};
+            ok = SUCCEEDED(adapter->GetDesc(&adapter_desc));
+            if (ok) {
+                std::memcpy(&luid, &adapter_desc.AdapterLuid, sizeof(luid));
+            }
+        }
+    }
+    uint64_t hash = 0;
+    if (ok) {
+        char message[512] = {};
+        if (live.shared(state->directory.c_str(), shared_handle, state->width,
+                        state->height, state->format, luid, 1, 1, &hash, message,
+                        sizeof(message)) == 0) {
+            WriteDrawLine("live-render-shared-failed\n");
+            if (error) *error = message[0] != '\0' ? message : "shared live render failed";
+            ok = false;
+        }
+    }
+    if (ok) {
+        char line[128] = {};
+        std::snprintf(line, sizeof(line),
+                      "live-render-shared-checksum=0x%016llx size=%llu\n",
+                      static_cast<unsigned long long>(hash),
+                      static_cast<unsigned long long>(
+                          static_cast<size_t>(state->width) * state->height * 4));
+        WriteDrawLine(line);
+        const bool control = LiveRenderControlEnabled();
+        if (!control && hash != state->expected_checksum) {
+            WriteDrawLine("live-render-shared-mismatch\n");
+            if (error) *error = "shared Vulkan output does not match the captured RTV";
+            ok = false;
+        } else {
+            WriteDrawLine(control ? "live-render-shared-status=control\n"
+                                  : "live-render-shared-status=ok\n");
+        }
+    }
+    if (ok) {
+        ok = SUCCEEDED(shared_texture->QueryInterface(IID_PPV_ARGS(&mutex))) &&
+             mutex != nullptr && mutex->AcquireSync(1, 5000) == S_OK;
+        if (!ok) {
+            WriteDrawLine("live-render-shared-mutex-failed\n");
+            if (error) *error = "IDXGIKeyedMutex acquire failed";
+        }
+    }
+    bool copy_ok = false;
+    if (ok) {
+        context->CopyResource(target, shared_texture);
+        context->Flush();
+        D3D11_QUERY_DESC query_desc{};
+        query_desc.Query = D3D11_QUERY_EVENT;
+        ID3D11Query* query = nullptr;
+        if (SUCCEEDED(device->CreateQuery(&query_desc, &query)) && query != nullptr) {
+            context->End(query);
+            HRESULT query_result = S_FALSE;
+            for (int i = 0; i < 5000 && query_result == S_FALSE; ++i) {
+                query_result = context->GetData(query, nullptr, 0, 0);
+                if (query_result == S_FALSE) Sleep(1);
+            }
+            copy_ok = query_result == S_OK;
+            query->Release();
+        }
+        if (!copy_ok) {
+            WriteDrawLine("live-render-shared-copy-failed\n");
+            if (error) *error = "shared texture copy did not complete";
+        }
+    }
+    if (mutex != nullptr) {
+        if (FAILED(mutex->ReleaseSync(0))) copy_ok = false;
+        mutex->Release();
+    }
+    if (adapter != nullptr) adapter->Release();
+    if (dxgi_device != nullptr) dxgi_device->Release();
+    if (resource != nullptr) resource->Release();
+    if (shared_handle != nullptr) CloseHandle(shared_handle);
+    if (shared_texture != nullptr) shared_texture->Release();
+    return copy_ok && device->GetDeviceRemovedReason() == S_OK;
 }
 
 inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
@@ -1967,9 +2139,19 @@ inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
               desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
     }
     const bool control = ReplacementControlEnabled();
+    bool shared_uploaded = false;
+    if (ok && LiveRenderEnabled() && !control && LiveRenderSharedEnabled()) {
+        std::string shared_error;
+        if (RenderLiveDrawShared(&state, device, texture, context, &shared_error)) {
+            WriteDrawLine("replace-shared-upload\n");
+            shared_uploaded = true;
+        } else {
+            WriteDrawLine("live-render-shared-fallback\n");
+        }
+    }
     std::vector<uint8_t> live_pixels;
     const std::vector<uint8_t>* source = &state.pixels;
-    if (ok && LiveRenderEnabled() && !control) {
+    if (ok && !shared_uploaded && LiveRenderEnabled() && !control) {
         std::string live_error;
         if (RenderLiveDraw(&state, &live_pixels, &live_error)) {
             source = &live_pixels;
@@ -1984,7 +2166,7 @@ inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
         }
     }
     ID3D11Texture2D* staging = nullptr;
-    if (ok) {
+    if (ok && !shared_uploaded) {
         D3D11_TEXTURE2D_DESC staging_desc = desc;
         staging_desc.Usage = D3D11_USAGE_STAGING;
         staging_desc.BindFlags = 0;
@@ -1993,7 +2175,7 @@ inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
         ok = SUCCEEDED(device->CreateTexture2D(&staging_desc, nullptr, &staging)) &&
              staging != nullptr;
     }
-    if (ok) {
+    if (ok && !shared_uploaded) {
         D3D11_MAPPED_SUBRESOURCE mapped{};
         ok = SUCCEEDED(context->Map(staging, 0, D3D11_MAP_WRITE, 0, &mapped));
         if (ok) {

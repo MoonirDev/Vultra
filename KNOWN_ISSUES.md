@@ -460,18 +460,28 @@
   I/O, GPU work and readback (about 323 ms first call in the reviewer test), so
   it is a diagnostic one-draw path, not a frame-loop design.
   Depth/MSAA/BC/mips, MRT, instancing, indirect draws, other games and
-  zero-readback live interop remain unimplemented (T-103). The standalone
-  shared-texture probe is K-051.
+  zero-readback live interop remain unimplemented (T-105). The shared-texture
+  upload is K-052; the standalone probe is K-051.
 
 - **K-051** The `--bridge-d3d11-texture` probe validates same-adapter D3D11 and
-  Vulkan access to one `Texture2D` allocation, but it is not integrated into the
-  live replacement. It uses a D3D11 NT shared handle with a keyed mutex and a
-  Vulkan dedicated import; the game's own RTV is not shared, so the live path
-  would still need a GPU-side `CopyResource` from the shared texture to the game
-  target. Cross-GPU sharing, presentation, mip/array/depth/MSAA formats and
-  hardware without `VK_KHR_external_memory_win32`/`VK_KHR_win32_keyed_mutex` are
-  not covered. The probe is same-driver/same-adapter interop, not a Bridge
-  transfer or a zero-copy game frame.
+  Vulkan access to one `Texture2D` allocation. It uses a D3D11 NT shared handle
+  with a keyed mutex and a Vulkan dedicated import; the game's own RTV is not
+  shared, so the live path performs a GPU-side `CopyResource` from the shared
+  texture to the game target. Cross-GPU sharing, presentation, mip/array/depth/
+  MSAA formats and hardware without
+  `VK_KHR_external_memory_win32`/`VK_KHR_win32_keyed_mutex` are not covered. The
+  probe is same-driver/same-adapter interop, not a Bridge transfer or a
+  zero-copy game frame.
+
+- **K-052** `VULTRA_LIVE_RENDER_SHARED=1` uses helper ABI 2 to render into a
+  keyed-mutex D3D11 shared texture and GPU-copy it to the game RTV. The helper
+  still reads the full rendered frame back to compute the FNV-1a checksum gate,
+  so this removes the CPU upload/staging path but is **not** zero-readback
+  (T-105). It is same-adapter/same-driver, supports one 1920x1080 RGBA8 draw
+  with a typeless game target, and requires `VK_KHR_external_memory_win32` and
+  `VK_KHR_win32_keyed_mutex`. Mismatch or any failure falls back to the CPU live
+  path and then the real draw. Not a frame loop, multi-GPU path or general game
+  compatibility.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

@@ -200,6 +200,17 @@
   experimental same-adapter probe, no Critical/High; L1/L2/L4/L5/L8/L9 and the
   keyed-mutex retry/`keyed_mutex_used` part of L3 fixed, remaining Low items
   T-104.
+- T-103 adds the shared-texture live upload. Helper ABI 2
+  (`VultraLiveRenderShared`) imports a proxy-owned keyed-mutex D3D11 shared
+  texture on the matching adapter LUID and renders the captured draw into it;
+  the proxy gates the returned checksum, GPU-copies the texture to the game RTV
+  and skips (`replace-shared-upload`/`replace-skip`). Normal checksum matches
+  offline `0xd3bee66eb0f86325`; the magenta control `0x7da76a5755f46b25`
+  reaches Present (samples `(35,31,32)`→`(35,0,32)`, 2,091,926 channel
+  bytes/max 32); magenta without control falls back without uploading. The
+  helper still reads the frame back for the checksum, so this removes the CPU
+  upload but is not yet zero-readback (T-105). One same-adapter 1920x1080 RGBA8
+  draw.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

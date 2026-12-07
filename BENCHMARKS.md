@@ -1193,8 +1193,8 @@ uploading; a mismatch or live load/render failure logs
 `live-render-status=fallback` and runs the real draw instead of skipping.
 `live-render-checksum` plus `live-render-status=ok` are the mandatory live
 success markers; `replace-upload`/`replace-skip` alone do not prove a live run.
-The helper exports `VultraLiveRenderAbiVersion` (1) and the proxy rejects a
-missing/mismatched ABI. A magenta capture without `VULTRA_LIVE_RENDER_CONTROL`
+The helper exports `VultraLiveRenderAbiVersion` (2) and the proxy rejects a
+missing or unsupported ABI. A magenta capture without `VULTRA_LIVE_RENDER_CONTROL`
 logged `live-render-mismatch`/`live-render-status=fallback` and ran the real
 draw. The first live call measured about 323 ms in the reviewer ABI test
 (device creation, file I/O, render, readback, teardown); this is diagnostic
@@ -1216,6 +1216,49 @@ readback + D3D11 staging upload: not shared-texture/GPU interop, not zero-copy,
 not multi-frame and not a Vultra-presented frame. One immediate single-sample
 full-target RGBA8 draw is covered; depth/MSAA/BC/mips, MRT, instancing, indirect
 draws, non-full-target scissors and other games remain unimplemented.
+
+## Shared-texture live upload (T-103)
+
+Add `VULTRA_LIVE_RENDER_SHARED=1` to the live-render environment. The proxy
+creates a keyed-mutex D3D11 shared texture matching the game RTV, passes the NT
+handle and adapter LUID to helper ABI 2 (`VultraLiveRenderShared`), and skips its
+staging upload. The helper imports the handle as `D3D11_TEXTURE`, selects the
+matching Vulkan GPU, renders the captured draw into it, and returns the FNV-1a
+checksum. On a gate pass the proxy acquires key 1, copies the shared texture to
+the game RTV with `CopyResource`, waits for a D3D11 event query, releases key 0,
+and skips the draw.
+
+Normal run:
+
+```
+live-render-abi=2
+live-render-shared-checksum=0xd3bee66eb0f86325 size=8294400
+live-render-shared-status=ok
+replace-shared-upload
+replace-skip
+```
+
+Magenta-texture control (`VULTRA_LIVE_RENDER_CONTROL=1`):
+
+```
+live-render-shared-checksum=0x7da76a5755f46b25 size=8294400
+live-render-shared-status=control
+replace-shared-upload
+replace-skip
+```
+
+The control reached Present: sampled pixels changed from `(35,31,32)` to
+`(35,0,32)`; the two raw frames differ in 2,091,926 channel bytes, max delta 32.
+The magenta capture **without** the control logged
+`live-render-shared-mismatch`/`live-render-shared-fallback` and then the CPU
+live fallback, with no `replace-shared-upload`/`replace-skip`.
+
+The helper still reads the full frame back to compute the checksum, so this
+removes the CPU **upload** and staging texture but is **not zero-readback**
+(T-105). It is same-adapter/same-driver, one 1920x1080 RGBA8 draw with a typeless
+D3D11 target, and requires `VK_KHR_external_memory_win32` and
+`VK_KHR_win32_keyed_mutex`. Evidence:
+`docs/benchmarks/2026-12-07-translation-game-live-shared.{json,txt}`; K-052.
 
 ## In-process draw replacement (T-092)
 

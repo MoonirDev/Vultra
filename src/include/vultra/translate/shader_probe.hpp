@@ -185,6 +185,17 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
 bool RenderCapturedDrawPixels(const std::string& capture_dir,
                               std::vector<uint8_t>* pixels, std::string* error);
 
+// Renders the captured draw through Vulkan into a caller-owned D3D11 NT shared
+// texture and returns the FNV-1a checksum of the rendered pixels. The helper
+// imports the handle on a Vulkan device matching adapter_luid. The proxy owns
+// the handle and must keep it open until this call returns. This is a
+// same-adapter path; the checksum is still produced from a CPU readback so the
+// proxy can gate the replacement.
+bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_handle,
+                                uint32_t width, uint32_t height, uint32_t dxgi_format,
+                                uint64_t adapter_luid, bool has_adapter_luid,
+                                bool keyed_mutex, uint64_t* checksum, std::string* error);
+
 json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
                                      const std::string& build, const std::string& timestamp);
 

@@ -605,6 +605,7 @@ struct CapturedDrawData {
 struct CapturedDrawRenderResult {
     bool pipeline_created = false;
     bool render_ok = false;
+    bool shared_texture_ok = false;
     std::string gpu_name;
     bool validation_enabled = false;
     std::string validation_note;
@@ -995,7 +996,10 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
 
 CapturedDrawRenderResult RenderCapturedDrawVulkan(
     const CapturedDrawData& draw, const std::vector<uint8_t>& vs_spirv,
-    const std::vector<uint8_t>& ps_spirv, bool validation) {
+    const std::vector<uint8_t>& ps_spirv, bool validation,
+    HANDLE shared_texture = nullptr, uint32_t shared_width = 0,
+    uint32_t shared_height = 0, bool shared_keyed_mutex = false,
+    uint64_t required_luid = 0, bool has_required_luid = false) {
     CapturedDrawRenderResult result;
     vk::Loader loader;
     std::string error;
@@ -1016,6 +1020,9 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     const auto gpus = instance->EnumerateGpus(&error);
     const gpu::GpuInfo* selected = nullptr;
     for (const auto& gpu : gpus) {
+        if (has_required_luid && (!gpu.has_device_luid || gpu.device_luid != required_luid)) {
+            continue;
+        }
         if (gpu.usable_for_benchmark()) {
             selected = &gpu;
             result.gpu_name = gpu.name;
@@ -1023,10 +1030,12 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         }
     }
     if (selected == nullptr) {
-        result.error = "no usable Vulkan GPU found";
+        result.error = has_required_luid ? "no usable Vulkan GPU matches the D3D11 adapter LUID"
+                                         : "no usable Vulkan GPU found";
         return result;
     }
-    auto device = vk::Device::Create(loader, *selected, validation, &error);
+    auto device = vk::Device::Create(loader, *selected, validation, &error,
+                                     shared_texture != nullptr);
     if (!device) {
         result.error = error;
         return result;
@@ -1148,6 +1157,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     VkPipeline pipeline = VK_NULL_HANDLE;
     VkRenderPass render_pass = VK_NULL_HANDLE;
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
+    VkImage shared_image = VK_NULL_HANDLE;
+    VkDeviceMemory shared_memory = VK_NULL_HANDLE;
 
     const auto cleanup = [&]() {
         if (pipeline != VK_NULL_HANDLE) fn.vkDestroyPipeline(handle, pipeline, nullptr);
@@ -1164,6 +1175,12 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         if (framebuffer != VK_NULL_HANDLE) fn.vkDestroyFramebuffer(handle, framebuffer, nullptr);
         if (render_pass != VK_NULL_HANDLE) fn.vkDestroyRenderPass(handle, render_pass, nullptr);
         if (sampler != VK_NULL_HANDLE) fn.vkDestroySampler(handle, sampler, nullptr);
+        if (shared_image != VK_NULL_HANDLE) {
+            fn.vkDestroyImage(handle, shared_image, nullptr);
+        }
+        if (shared_memory != VK_NULL_HANDLE) {
+            fn.vkFreeMemory(handle, shared_memory, nullptr);
+        }
         device->DestroyImage(color_image);
         device->DestroyImage(texture_image);
         device->DestroyBuffer(color_upload);
@@ -1177,6 +1194,130 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         fn.vkDestroyShaderModule(handle, vs, nullptr);
         fn.vkDestroyShaderModule(handle, ps, nullptr);
     };
+
+    if (shared_texture != nullptr) {
+        if (!shared_keyed_mutex ||
+            !selected->SupportsExtension(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME)) {
+            result.error = "the shared-texture path requires VK_KHR_win32_keyed_mutex";
+            cleanup();
+            return result;
+        }
+        if (shared_width != draw.width || shared_height != draw.height) {
+            result.error = "the shared texture extent does not match the captured draw";
+            cleanup();
+            return result;
+        }
+        if (rt_format != VK_FORMAT_R8G8B8A8_UNORM) {
+            result.error = "the shared-texture path currently supports R8G8B8A8_UNORM only";
+            cleanup();
+            return result;
+        }
+
+        VkPhysicalDeviceExternalImageFormatInfo external_format{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
+        external_format.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT;
+        VkPhysicalDeviceImageFormatInfo2 format_info{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
+        format_info.format = rt_format;
+        format_info.type = VK_IMAGE_TYPE_2D;
+        format_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+        format_info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                            VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                            VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        format_info.pNext = &external_format;
+        VkExternalImageFormatProperties external_properties{
+            VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
+        VkImageFormatProperties2 image_properties{
+            VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+        image_properties.pNext = &external_properties;
+        const VkResult format_result =
+            instance->loader().functions().vkGetPhysicalDeviceImageFormatProperties2(
+                selected->physical_device, &format_info, &image_properties);
+        if (format_result != VK_SUCCESS ||
+            (external_properties.externalMemoryProperties.externalMemoryFeatures &
+             VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) == 0) {
+            result.error = "the D3D11 shared texture is not importable";
+            cleanup();
+            return result;
+        }
+
+        VkExternalMemoryImageCreateInfo external_image{
+            VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO};
+        external_image.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT;
+        VkImageCreateInfo image_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        image_info.pNext = &external_image;
+        image_info.imageType = VK_IMAGE_TYPE_2D;
+        image_info.format = rt_format;
+        image_info.extent = {draw.width, draw.height, 1};
+        image_info.mipLevels = 1;
+        image_info.arrayLayers = 1;
+        image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+        image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+        image_info.usage = format_info.usage;
+        image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        if (fn.vkCreateImage(handle, &image_info, nullptr, &shared_image) != VK_SUCCESS) {
+            result.error = "vkCreateImage failed for the D3D11 shared texture";
+            cleanup();
+            return result;
+        }
+        VkMemoryRequirements requirements{};
+        fn.vkGetImageMemoryRequirements(handle, shared_image, &requirements);
+        const auto get_handle_properties =
+            reinterpret_cast<PFN_vkGetMemoryWin32HandlePropertiesKHR>(
+                fn.vkGetDeviceProcAddr(handle, "vkGetMemoryWin32HandlePropertiesKHR"));
+        if (get_handle_properties == nullptr) {
+            result.error = "vkGetMemoryWin32HandlePropertiesKHR is not available";
+            cleanup();
+            return result;
+        }
+        VkMemoryWin32HandlePropertiesKHR handle_properties{
+            VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR};
+        const VkResult handle_result = get_handle_properties(
+            handle, VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT, shared_texture,
+            &handle_properties);
+        if (handle_result != VK_SUCCESS) {
+            result.error = "vkGetMemoryWin32HandlePropertiesKHR failed (VkResult " +
+                           std::to_string(static_cast<int>(handle_result)) + ")";
+            cleanup();
+            return result;
+        }
+        const uint32_t compatible_types =
+            requirements.memoryTypeBits & handle_properties.memoryTypeBits;
+        uint32_t memory_type =
+            device->FindMemoryType(compatible_types, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (memory_type == UINT32_MAX) {
+            memory_type = device->FindMemoryType(compatible_types, 0);
+        }
+        if (memory_type == UINT32_MAX) {
+            result.error = "no compatible Vulkan memory type for the shared texture";
+            cleanup();
+            return result;
+        }
+        VkMemoryDedicatedAllocateInfo dedicated{
+            VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
+        dedicated.image = shared_image;
+        VkImportMemoryWin32HandleInfoKHR import{
+            VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR};
+        import.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT;
+        import.handle = shared_texture;
+        import.pNext = &dedicated;
+        VkMemoryAllocateInfo allocate{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        allocate.allocationSize = requirements.size;
+        allocate.memoryTypeIndex = memory_type;
+        allocate.pNext = &import;
+        if (fn.vkAllocateMemory(handle, &allocate, nullptr, &shared_memory) != VK_SUCCESS) {
+            result.error = "vkAllocateMemory failed for the shared texture";
+            cleanup();
+            return result;
+        }
+        if (fn.vkBindImageMemory(handle, shared_image, shared_memory, 0) != VK_SUCCESS) {
+            result.error = "vkBindImageMemory failed for the shared texture";
+            cleanup();
+            return result;
+        }
+        result.shared_texture_ok = true;
+    }
 
     VkDescriptorSetLayoutBinding ubo_bindings[3] = {};
     for (uint32_t i = 0; i < 3; ++i) {
@@ -1502,10 +1643,58 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     fn.vkCmdCopyImageToBuffer(command_buffer, color_image.image,
                               VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1,
                               &readback_copy);
+    if (shared_texture != nullptr) {
+        VkImageMemoryBarrier shared_barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        shared_barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        shared_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        shared_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        shared_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        shared_barrier.image = shared_image;
+        shared_barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        shared_barrier.subresourceRange.levelCount = 1;
+        shared_barrier.subresourceRange.layerCount = 1;
+        shared_barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
+                                1, &shared_barrier);
+        VkImageCopy image_copy{};
+        image_copy.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        image_copy.srcSubresource.layerCount = 1;
+        image_copy.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        image_copy.dstSubresource.layerCount = 1;
+        image_copy.extent = {draw.width, draw.height, 1};
+        fn.vkCmdCopyImage(command_buffer, color_image.image,
+                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, shared_image,
+                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &image_copy);
+        shared_barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        shared_barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        shared_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        shared_barrier.dstAccessMask =
+            VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+        fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &shared_barrier);
+    }
     fn.vkEndCommandBuffer(command_buffer);
     VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &command_buffer;
+    const VkDeviceMemory keyed_memory = shared_memory;
+    const uint64_t acquire_key = 0;
+    const uint32_t acquire_timeout = 5000;
+    const uint64_t release_key = 1;
+    VkWin32KeyedMutexAcquireReleaseInfoKHR keyed{
+        VK_STRUCTURE_TYPE_WIN32_KEYED_MUTEX_ACQUIRE_RELEASE_INFO_KHR};
+    if (shared_texture != nullptr && shared_keyed_mutex) {
+        keyed.acquireCount = 1;
+        keyed.pAcquireSyncs = &keyed_memory;
+        keyed.pAcquireKeys = &acquire_key;
+        keyed.pAcquireTimeouts = &acquire_timeout;
+        keyed.releaseCount = 1;
+        keyed.pReleaseSyncs = &keyed_memory;
+        keyed.pReleaseKeys = &release_key;
+        submit.pNext = &keyed;
+    }
     const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
     if (submit_result != VK_SUCCESS ||
         fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
@@ -2362,6 +2551,52 @@ bool RenderCapturedDrawPixels(const std::string& capture_dir, std::vector<uint8_
         return false;
     }
     *pixels = render.pixels;
+    return true;
+}
+
+bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_handle,
+                                uint32_t width, uint32_t height, uint32_t dxgi_format,
+                                uint64_t adapter_luid, bool has_adapter_luid,
+                                bool keyed_mutex, uint64_t* checksum, std::string* error) {
+    if (shared_handle == nullptr || checksum == nullptr) {
+        if (error) *error = "null shared texture or checksum output";
+        return false;
+    }
+    if (dxgi_format != 28) {
+        if (error) *error = "the shared-texture path currently supports DXGI_FORMAT_R8G8B8A8_UNORM";
+        return false;
+    }
+    CapturedDrawData draw;
+    std::string load_error;
+    if (!LoadCapturedDraw(capture_dir, &draw, &load_error)) {
+        if (error) *error = load_error;
+        return false;
+    }
+    constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
+    constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
+    if (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash) {
+        if (error) *error = "no translated shader pair for the captured VS/PS hashes";
+        return false;
+    }
+    if (draw.width != width || draw.height != height) {
+        if (error) *error = "the shared texture extent does not match the captured draw";
+        return false;
+    }
+    const std::vector<uint8_t> vs_spirv(vultra::shaders::unity_sprite_vert.begin(),
+                                        vultra::shaders::unity_sprite_vert.end());
+    const std::vector<uint8_t> ps_spirv(vultra::shaders::unity_sprite_frag.begin(),
+                                        vultra::shaders::unity_sprite_frag.end());
+    const CapturedDrawRenderResult render = RenderCapturedDrawVulkan(
+        draw, vs_spirv, ps_spirv, false, static_cast<HANDLE>(shared_handle), width,
+        height, keyed_mutex, adapter_luid, has_adapter_luid);
+    if (!render.render_ok || !render.shared_texture_ok) {
+        if (error) {
+            *error = render.error.empty() ? "Vulkan shared-texture replay failed"
+                                          : render.error;
+        }
+        return false;
+    }
+    *checksum = vultra::checksum::Fnv1a64(render.pixels.data(), render.pixels.size());
     return true;
 }
 
