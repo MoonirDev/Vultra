@@ -123,6 +123,10 @@ bool WriteRawBackbuffer(ID3D11Device* device, ID3D11DeviceContext* context,
     }
     D3D11_TEXTURE2D_DESC desc{};
     backbuffer->GetDesc(&desc);
+    if (desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM) {
+        backbuffer->Release();
+        return false;
+    }
     D3D11_TEXTURE2D_DESC staging_desc = desc;
     staging_desc.Usage = D3D11_USAGE_STAGING;
     staging_desc.BindFlags = 0;
@@ -134,7 +138,12 @@ bool WriteRawBackbuffer(ID3D11Device* device, ID3D11DeviceContext* context,
     if (ok) {
         context->CopyResource(staging, backbuffer);
         D3D11_MAPPED_SUBRESOURCE mapped{};
-        ok = SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped));
+        const bool mapped_ok =
+            SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped));
+        ok = mapped_ok;
+        if (mapped_ok && mapped.RowPitch < static_cast<UINT>(desc.Width) * 4) {
+            ok = false;
+        }
         if (ok) {
             std::ofstream output(path, std::ios::binary);
             ok = output.good();
@@ -147,8 +156,8 @@ bool WriteRawBackbuffer(ID3D11Device* device, ID3D11DeviceContext* context,
                 }
                 ok = output.good();
             }
-            context->Unmap(staging, 0);
         }
+        if (mapped_ok) context->Unmap(staging, 0);
     }
     if (staging) staging->Release();
     backbuffer->Release();
@@ -220,6 +229,25 @@ int main(int argc, char** argv) {
         FreeLibrary(compiler_module);
         return 1;
     }
+    {
+        IDXGIDevice* dxgi_device = nullptr;
+        if (SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgi_device))) &&
+            dxgi_device != nullptr) {
+            IDXGIAdapter* adapter = nullptr;
+            if (SUCCEEDED(dxgi_device->GetAdapter(&adapter)) && adapter != nullptr) {
+                DXGI_ADAPTER_DESC adapter_desc{};
+                if (SUCCEEDED(adapter->GetDesc(&adapter_desc))) {
+                    char adapter_name[512] = {};
+                    WideCharToMultiByte(CP_UTF8, 0, adapter_desc.Description, -1, adapter_name,
+                                        sizeof(adapter_name), nullptr, nullptr);
+                    std::printf("adapter=%s\nfeature=0x%04X\n", adapter_name,
+                                static_cast<unsigned>(level));
+                }
+                adapter->Release();
+            }
+            dxgi_device->Release();
+        }
+    }
 
     IDXGIFactory2* factory = nullptr;
     hr = CreateDXGIFactory1(IID_PPV_ARGS(&factory));
@@ -278,6 +306,7 @@ int main(int argc, char** argv) {
             return 1;
         }
     } else if (!Compile(compile, "PSMain", "ps_5_0", &ps_blob)) {
+        if (ps_blob) ps_blob->Release();
         vs_blob->Release();
         swapchain->Release();
         factory->Release();

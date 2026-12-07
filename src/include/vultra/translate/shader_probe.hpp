@@ -85,6 +85,12 @@ struct GameShaderProbeResult {
     std::string ps_dxbc_path;
     uint32_t ps_dxbc_bytes = 0;
     std::string ps_dxbc_hash;
+    std::string vs_spirv_hash;
+    std::string ps_spirv_hash;
+    std::string format;
+    std::string vulkan_gpu;
+    std::string d3d11_adapter;
+    std::string d3d11_feature_level;
     bool reference_available = false;
     uint32_t width = 0;
     uint32_t height = 0;

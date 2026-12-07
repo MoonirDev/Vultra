@@ -833,6 +833,7 @@ int wmain(int argc, wchar_t** argv) {
         }
         std::cout << "Game shader report: " << vultra::platform::Utf8FromWide(path.wstring())
                   << "\n";
+        if (result.outcome == "setup-failed") return 2;
         return result.success ? 0 : 3;
     }
     if (translation_shader || translation_render_present) {

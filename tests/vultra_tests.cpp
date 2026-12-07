@@ -2238,6 +2238,12 @@ VULTRA_TEST(translation_game_shader_json) {
     result.ps_dxbc_path = "C:\\capture\\shader_3_ps.dxbc";
     result.ps_dxbc_bytes = 244;
     result.ps_dxbc_hash = "0x391092b7a0b9817f";
+    result.vs_spirv_hash = "0xaaaaaaaaaaaaaaaa";
+    result.ps_spirv_hash = "0xbbbbbbbbbbbbbbbb";
+    result.format = "R8G8B8A8_UNORM";
+    result.vulkan_gpu = "NVIDIA RTX 5060";
+    result.d3d11_adapter = "adapter=NVIDIA RTX 5060";
+    result.d3d11_feature_level = "feature=0xB100";
     result.reference_available = true;
     result.width = 256;
     result.height = 256;
@@ -2260,6 +2266,11 @@ VULTRA_TEST(translation_game_shader_json) {
     CHECK_EQ(report.Find("outcome")->AsString(), "game-shader-translated");
     CHECK_EQ(report.Find("ps_dxbc_bytes")->AsUInt32(), 244u);
     CHECK_EQ(report.Find("ps_dxbc_hash")->AsString(), "0x391092b7a0b9817f");
+    CHECK_EQ(report.Find("vs_spirv_hash")->AsString(), "0xaaaaaaaaaaaaaaaa");
+    CHECK_EQ(report.Find("ps_spirv_hash")->AsString(), "0xbbbbbbbbbbbbbbbb");
+    CHECK_EQ(report.Find("format")->AsString(), "R8G8B8A8_UNORM");
+    CHECK_EQ(report.Find("vulkan_gpu")->AsString(), "NVIDIA RTX 5060");
+    CHECK_EQ(report.Find("d3d11_adapter")->AsString(), "adapter=NVIDIA RTX 5060");
     CHECK(report.Find("reference_available")->AsBool());
     CHECK(report.Find("comparison_ran")->AsBool());
     CHECK(report.Find("pixels_match")->AsBool());

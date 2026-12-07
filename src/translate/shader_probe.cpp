@@ -39,6 +39,14 @@ std::string HexHash(uint64_t value) {
     return buffer;
 }
 
+struct TempFileGuard {
+    std::filesystem::path path;
+    ~TempFileGuard() {
+        std::error_code ec;
+        std::filesystem::remove(path, ec);
+    }
+};
+
 uint64_t HashBytes(const std::vector<uint8_t>& bytes) {
     return bytes.empty() ? 0 : checksum::Fnv1a64(bytes.data(), bytes.size());
 }
@@ -137,6 +145,7 @@ struct VulkanRenderResult {
     bool pipeline_created = false;
     bool render_ok = false;
     bool pixels_match = false;
+    std::string gpu_name;
     bool validation_enabled = false;
     uint64_t checksum = 0;
     uint32_t width = 0;
@@ -172,6 +181,7 @@ VulkanRenderResult RenderSpirv(
     for (const auto& gpu : gpus) {
         if (gpu.usable_for_benchmark()) {
             selected = &gpu;
+            result.gpu_name = gpu.name;
             break;
         }
     }
@@ -860,17 +870,29 @@ json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string
 GameShaderProbeResult RunGameShaderProbe(const std::string& ps_dxbc_path, bool validation) {
     GameShaderProbeResult result;
     result.outcome = "game-shader-probe";
-    result.ps_dxbc_path = ps_dxbc_path;
     result.validation_requested = validation;
 
-    std::ifstream shader_input(ps_dxbc_path, std::ios::binary);
+    std::error_code ec;
+    const auto input_path =
+        std::filesystem::absolute(platform::WideFromUtf8(ps_dxbc_path), ec);
+    if (ec || !std::filesystem::is_regular_file(input_path, ec)) {
+        result.outcome = "setup-failed";
+        result.error = "captured game pixel shader could not be opened";
+        result.ps_dxbc_path = ps_dxbc_path;
+        return result;
+    }
+    result.ps_dxbc_path = platform::Utf8FromWide(input_path.wstring());
+
+    std::ifstream shader_input(input_path, std::ios::binary);
     if (!shader_input) {
+        result.outcome = "setup-failed";
         result.error = "captured game pixel shader could not be opened";
         return result;
     }
     const std::vector<uint8_t> ps_bytes{std::istreambuf_iterator<char>(shader_input),
                                         std::istreambuf_iterator<char>()};
     if (ps_bytes.empty()) {
+        result.outcome = "setup-failed";
         result.error = "captured game pixel shader is empty";
         return result;
     }
@@ -880,17 +902,17 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& ps_dxbc_path, bool v
 
     const auto app = paths::ExecutableDir() / L"vultra_d3d11_app.exe";
     if (!platform::FileExists(app)) {
+        result.outcome = "setup-failed";
         result.error = "vultra_d3d11_app.exe was not found beside vultra_bench.exe";
         return result;
     }
 
     const auto raw_path = std::filesystem::temp_directory_path() /
                           ("vultra-game-shader-" + paths::TimestampForFilename() + ".bgra");
-    std::error_code ec;
+    TempFileGuard raw_guard{raw_path};
     std::filesystem::remove(raw_path, ec);
     std::vector<std::wstring> arguments = {
-        L"--dxbc-ps", platform::WideFromUtf8(ps_dxbc_path), L"--raw-output",
-        raw_path.wstring()};
+        L"--dxbc-ps", input_path.wstring(), L"--raw-output", raw_path.wstring()};
     platform::DisplayRect secondary_area;
     if (platform::SecondaryWorkArea(&secondary_area)) {
         const int x = secondary_area.x + static_cast<int>((secondary_area.width - kWidth) / 2);
@@ -904,27 +926,32 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& ps_dxbc_path, bool v
     const auto process =
         platform::RunProcess(app, arguments, 30000, paths::ExecutableDir());
     if (!process.launched) {
+        result.outcome = "setup-failed";
         result.error = "D3D11 reference app did not launch";
         result.error_detail = process.stderr_text;
         return result;
     }
     if (process.exit_code != 0) {
+        result.outcome = "setup-failed";
         result.error = "D3D11 reference app exited " + std::to_string(process.exit_code);
         result.error_detail = process.stderr_text;
-        std::filesystem::remove(raw_path, ec);
         return result;
     }
 
-    std::ifstream raw_input(raw_path, std::ios::binary);
-    if (!raw_input) {
-        result.error = "D3D11 reference pixels were not written";
-        return result;
+    std::vector<uint8_t> reference;
+    {
+        std::ifstream raw_input(raw_path, std::ios::binary);
+        if (!raw_input) {
+            result.outcome = "setup-failed";
+            result.error = "D3D11 reference pixels were not written";
+            return result;
+        }
+        reference.assign(std::istreambuf_iterator<char>(raw_input),
+                         std::istreambuf_iterator<char>());
     }
-    std::vector<uint8_t> reference{std::istreambuf_iterator<char>(raw_input),
-                                   std::istreambuf_iterator<char>()};
-    std::filesystem::remove(raw_path, ec);
     const size_t expected_size = static_cast<size_t>(kWidth) * kHeight * 4;
     if (reference.size() != expected_size) {
+        result.outcome = "setup-failed";
         result.error = "D3D11 reference pixel buffer has the wrong size";
         result.error_detail = std::to_string(reference.size()) + " bytes";
         return result;
@@ -932,14 +959,31 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& ps_dxbc_path, bool v
     result.reference_available = true;
     result.width = kWidth;
     result.height = kHeight;
+    result.format = "R8G8B8A8_UNORM";
     result.reference_checksum = checksum::Fnv1a64(reference.data(), reference.size());
+
+    const auto extract_line = [&](const char* prefix) {
+        const size_t begin = process.stdout_text.find(prefix);
+        if (begin == std::string::npos) return std::string{};
+        const size_t end = process.stdout_text.find('\n', begin);
+        std::string line =
+            process.stdout_text.substr(begin, end == std::string::npos ? end : end - begin);
+        if (line.rfind(prefix, 0) == 0) line.erase(0, std::strlen(prefix));
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        return line;
+    };
+    result.d3d11_adapter = extract_line("adapter=");
+    result.d3d11_feature_level = extract_line("feature=");
 
     const std::vector<uint8_t> vs_spirv(vultra::shaders::game_passthrough_vert.begin(),
                                         vultra::shaders::game_passthrough_vert.end());
     const std::vector<uint8_t> ps_spirv(vultra::shaders::game_passthrough_frag.begin(),
                                         vultra::shaders::game_passthrough_frag.end());
+    result.vs_spirv_hash = HexHash(checksum::Fnv1a64(vs_spirv.data(), vs_spirv.size()));
+    result.ps_spirv_hash = HexHash(checksum::Fnv1a64(ps_spirv.data(), ps_spirv.size()));
     const VulkanRenderResult render =
         RenderSpirv(vs_spirv, ps_spirv, "main", "main", validation, {0.1f, 0.2f, 0.3f, 1.0f});
+    result.vulkan_gpu = render.gpu_name;
     result.validation_enabled = render.validation_enabled;
     result.validation_note = render.validation_note;
     result.pipeline_created = render.pipeline_created;
@@ -970,7 +1014,9 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& ps_dxbc_path, bool v
 
     result.success = result.reference_available && result.pipeline_created && result.render_ok &&
                      result.comparison_ran && result.pixels_match;
-    result.outcome = result.success ? "game-shader-translated" : "failed";
+    if (result.outcome != "setup-failed") {
+        result.outcome = result.success ? "game-shader-translated" : "failed";
+    }
     if (!result.success && result.error.empty()) {
         if (!result.reference_available) {
             result.error = "captured D3D11 reference is unavailable";
@@ -1001,6 +1047,12 @@ json::Value GameShaderProbeToJson(const GameShaderProbeResult& result, const std
     root.Set("ps_dxbc_path", result.ps_dxbc_path);
     root.Set("ps_dxbc_bytes", result.ps_dxbc_bytes);
     root.Set("ps_dxbc_hash", result.ps_dxbc_hash);
+    root.Set("vs_spirv_hash", result.vs_spirv_hash);
+    root.Set("ps_spirv_hash", result.ps_spirv_hash);
+    root.Set("format", result.format);
+    root.Set("vulkan_gpu", result.vulkan_gpu);
+    root.Set("d3d11_adapter", result.d3d11_adapter);
+    root.Set("d3d11_feature_level", result.d3d11_feature_level);
     root.Set("reference_available", result.reference_available);
     root.Set("width", result.width);
     root.Set("height", result.height);
