@@ -1455,7 +1455,8 @@ json::Value DxgiFactoryProbeToJson(const DxgiFactoryProbeResult& result, const s
              "presents three frames with Present1, resizes to 320x240, presents two more, and "
              "reads back the first and resized frames within one UNORM step. The proxy must "
              "report one wrapped swapchain, five Present1 calls and one ResizeBuffers call. "
-             "No game process is involved.");
+             "A legacy CreateDXGIFactory is also checked through IDXGIFactory2 "
+             "(EnumAdapters1/IsCurrent). No game process is involved.");
     return root;
 }
 

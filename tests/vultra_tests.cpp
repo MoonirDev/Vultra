@@ -1737,6 +1737,8 @@ VULTRA_TEST(dxgi_proxy_exports) {
     CHECK(GetProcAddress(module, "CreateDXGIFactory") != nullptr);
     CHECK(GetProcAddress(module, "CreateDXGIFactory1") != nullptr);
     CHECK(GetProcAddress(module, "CreateDXGIFactory2") != nullptr);
+    CHECK(GetProcAddress(module, "DXGIDeclareAdapterRemovalSupport") != nullptr);
+    CHECK(GetProcAddress(module, "DXGIGetDebugInterface1") != nullptr);
     CHECK(GetProcAddress(module, "VultraProxyGetInterceptStats") != nullptr);
     CHECK(GetProcAddress(module, "VultraProxyResetInterceptStats") != nullptr);
     // Do not call VultraProxyGetRealDllPath here: it loads System32 dxgi.dll.

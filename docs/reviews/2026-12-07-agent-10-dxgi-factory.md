@@ -54,3 +54,9 @@ The staged DXGI proxy and probe satisfy the T-069 scope: factory-path
 interception works, the wrapped swapchain counts `Present1`/`ResizeBuffers`, and
 the remaining limits (`IDXGIFactory3+`, no system-wide replacement, no game) are
 documented. Accepted as an experimental probe after the fixes.
+
+Follow-up verification confirmed M1 and L1-L4, 53/53 tests, CTest 1/1, both
+probes, all existing translation probes, the quick validation benchmark and the
+archived report. Remaining bookkeeping nits were fixed: T-069/T-070 are closed,
+the report note mentions the legacy-factory check, and the export test covers
+`DXGIDeclareAdapterRemovalSupport` and `DXGIGetDebugInterface1`.
