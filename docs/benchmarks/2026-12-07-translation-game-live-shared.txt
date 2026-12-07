@@ -1,7 +1,7 @@
 # Shared-texture live upload (T-103)
 
 Date: 2026-12-07
-Build: `983ea0ed89d8` (Release, MSVC, warnings-as-errors)
+Build: `f02ce7b4bf02` (Release, MSVC, warnings-as-errors)
 Game: 20 Minutes Till Dawn, captured `DrawIndexed` ordinal 1 (1920x1080 RGBA8)
 
 ## Path
@@ -44,35 +44,39 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-with-proxies.ps1 `
 ```
 live-render-abi=2
 live-render-shared-checksum=0xd3bee66eb0f86325 size=8294400
-live-render-shared-status=ok
+live-render-shared-status=ok luid=00000000000104dc keyed_mutex=used
 replace-shared-upload
 replace-skip
 ```
 
 The checksum is identical to the validated offline render. Present samples at
 `(40,40)`, `(960,540)` and `(1880,1040)` were all `(35,31,32,255)`. Present
-SHA-256: `38AFB7371439CE967E5F4084572EA616F352EFB7E52DF2C986F78ECF42CEAE07`.
+SHA-256: `238235711AAC487ACEE24BE3BF71B0D249E46FB00E19606A5528CBC1888CD328`
+(run-specific spinner phase).
 
 ## Magenta-texture control
 
 The temporary capture `vultra-20mtd-live-magenta` replaces the 4x4 texture with
-magenta and runs with `VULTRA_LIVE_RENDER_CONTROL=1` (explicit gate bypass):
+magenta (`texture.bin` SHA-256
+`708FC95346ABFEB684225977F3F2BB0B6012FDEB47C80A884F7B46094C176768`) and runs
+with `VULTRA_LIVE_RENDER_CONTROL=1` (explicit gate bypass):
 
 ```
 live-render-shared-checksum=0x7da76a5755f46b25 size=8294400
-live-render-shared-status=control
+live-render-shared-status=control luid=00000000000104dc keyed_mutex=used
 replace-shared-upload
 replace-skip
 ```
 
 The checksum matches the offline modified render. Present samples changed to
 `(35,0,32,255)` at all three points. Present SHA-256:
-`DBEE9E631F4E0D0028863A9F3290D3F043BC022667544E3CC34113F696248B12`.
+`B05C79D8961BE977A30EFE417BB0BF74E48C244F45EBDCFD47AADBD7D51DC76A`
+(run-specific).
 
-The normal and control raw frames differ in 2,074,728 channel bytes, max channel
-delta 32. The count is run-specific (spinner phase), but the sampled color change
-is deterministic. The raw frames were hashed and deleted; they are not
-committed.
+The normal and control raw frames differ in 2,073,892 channel bytes, max channel
+delta 32. The count and hashes are run-specific (spinner phase), but the sampled
+color change is deterministic. The raw frames were hashed and deleted; they are
+not committed.
 
 ## Gate fallback
 
@@ -81,13 +85,18 @@ The same magenta capture **without** `VULTRA_LIVE_RENDER_CONTROL` logged:
 ```
 live-render-shared-checksum=0x7da76a5755f46b25 size=8294400
 live-render-shared-mismatch
+live-render-shared-status=mismatch
+live-render-shared-status=failed
 live-render-shared-fallback
 live-render-checksum=0x7da76a5755f46b25 size=8294400
 live-render-mismatch
 live-render-status=fallback
 ```
 
-No `replace-shared-upload` or `replace-skip` was emitted; the real draw ran.
+No `replace-shared-upload` or `replace-skip` was emitted; the real draw ran. A
+shared copy that is issued but cannot be confirmed is reported as
+`replace-shared-unverified` and skips the draw rather than running a fallback
+over a possibly modified target.
 
 ## Scope and limitations
 
@@ -97,7 +106,10 @@ No `replace-shared-upload` or `replace-skip` was emitted; the real draw ran.
   with a GPU-side reduction is T-105.
 - Same-adapter/same-driver only, one 1920x1080 RGBA8 draw with a typeless D3D11
   target. It requires `VK_KHR_external_memory_win32` and
-  `VK_KHR_win32_keyed_mutex`.
+  `VK_KHR_win32_keyed_mutex`. The in-game path is validated on the RTX 5060
+  only; the typeless-27 import probe is exact on RTX 5060, RTX 3050 and AMD iGPU.
+- The final `live-render-shared-status` is emitted after the GPU copy;
+  `replace-shared-upload` + `replace-skip` are the mandatory success markers.
 - One immediate `DrawIndexed`, one captured snapshot; not a frame loop, not
   CPU-side D3D11 state translation, not cross-GPU and not a Vultra-presented
   frame.

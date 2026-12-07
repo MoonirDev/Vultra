@@ -1248,7 +1248,7 @@ replace-skip
 ```
 
 The control reached Present: sampled pixels changed from `(35,31,32)` to
-`(35,0,32)`; the two raw frames differ in 2,074,728 channel bytes, max delta 32.
+`(35,0,32)`; the two raw frames differ in 2,073,892 channel bytes, max delta 32.
 The magenta capture **without** the control logged
 `live-render-shared-mismatch`/`live-render-shared-status=mismatch` and then the
 CPU live fallback, with no `replace-shared-upload`/`replace-skip`. A shared copy
@@ -1265,8 +1265,10 @@ D3D11 target, and requires `VK_KHR_external_memory_win32` and
 
 The `--bridge-d3d11-texture-typeless` probe covers the live path's
 `R8G8B8A8_TYPELESS` (27) D3D11 texture imported as Vulkan
-`R8G8B8A8_UNORM` (28): all three GPUs report `mismatched_pixels=0`. The
-in-game shared path is still validated on the RTX 5060 only.
+`R8G8B8A8_UNORM` (28): all three GPUs report `mismatched_pixels=0`
+(RTX 5060 139.68/1.94 ms, RTX 3050 119.64/2.63 ms, AMD iGPU 28.80/2.98 ms).
+The in-game shared path is still validated on the RTX 5060 only. Evidence:
+`docs/benchmarks/2026-12-07-d3d11-vulkan-typeless-shared-texture.{json,txt}`.
 
 ## In-process draw replacement (T-092)
 

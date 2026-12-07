@@ -2,9 +2,9 @@
   "tool": "vultra_translation_game_live_shared",
   "schema": 1,
   "date": "2026-12-07",
-  "build": "Vultra 0.1.0 (Release, build 2026-12-07T21:43:41Z 983ea0ed89d8)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-07T22:21:07Z f02ce7b4bf02)",
   "mechanism": "helper ABI 2 + D3D11 NT shared texture + keyed mutex + GPU CopyResource",
-  "scope": "One captured 20 Minutes Till Dawn DrawIndexed (1920x1080 R8G8B8A8, one immediate draw, same adapter). The proxy creates a keyed-mutex D3D11 shared texture matching the game RTV, helper ABI 2 imports it as D3D11_TEXTURE on the matching LUID, renders the captured snapshot into it, and returns the FNV-1a checksum. The proxy gates the checksum, copies the shared texture to the game RTV with CopyResource, waits for a D3D11 event query, and skips the draw. The helper still performs a full CPU readback to compute the checksum, so the CPU upload/staging path is removed but this is NOT zero-readback (T-105). Not cross-GPU, not a frame loop, not a Vultra-presented frame.",
+  "scope": "One captured 20 Minutes Till Dawn DrawIndexed (1920x1080 R8G8B8A8, one immediate draw, same adapter). The proxy creates a keyed-mutex D3D11 shared texture matching the game RTV, helper ABI 2 imports it as D3D11_TEXTURE on the matching LUID, renders the captured snapshot into it, and returns the FNV-1a checksum. The proxy gates the checksum, copies the shared texture to the game RTV with CopyResource, waits for a D3D11 event query, and skips the draw. The helper still performs a full CPU readback to compute the checksum, so the CPU upload/staging path is removed but this is NOT zero-readback (T-105). Not cross-GPU, not a frame loop, not a Vultra-presented frame. The in-game path is validated on the RTX 5060 only; the typeless import itself is exact on all three GPUs (T-101 typeless probe).",
   "normal": {
     "capture_dir": "vultra-20mtd-draw1-final",
     "live_shared_checksum": "0xd3bee66eb0f86325",
@@ -13,7 +13,7 @@
     "markers": [
       "live-render-abi=2",
       "live-render-shared-checksum=0xd3bee66eb0f86325 size=8294400",
-      "live-render-shared-status=ok",
+      "live-render-shared-status=ok luid=00000000000104dc keyed_mutex=used",
       "replace-shared-upload",
       "replace-skip"
     ],
@@ -22,17 +22,19 @@
       "(960,540)": [35, 31, 32, 255],
       "(1880,1040)": [35, 31, 32, 255]
     },
-    "present_sha256": "38AFB7371439CE967E5F4084572EA616F352EFB7E52DF2C986F78ECF42CEAE07"
+    "present_sha256": "238235711AAC487ACEE24BE3BF71B0D249E46FB00E19606A5528CBC1888CD328",
+    "present_sha256_note": "run-specific spinner phase"
   },
   "live_distinct_texture_control": {
     "capture_dir": "vultra-20mtd-live-magenta",
     "change": "texture.bin replaced with a 4x4 magenta texture in a temporary capture copy",
+    "magenta_texture_sha256": "708FC95346ABFEB684225977F3F2BB0B6012FDEB47C80A884F7B46094C176768",
     "env": "VULTRA_LIVE_RENDER_CONTROL=1",
     "live_shared_checksum": "0x7da76a5755f46b25",
     "checksum_match_offline_modified": true,
     "markers": [
       "live-render-shared-checksum=0x7da76a5755f46b25 size=8294400",
-      "live-render-shared-status=control",
+      "live-render-shared-status=control luid=00000000000104dc keyed_mutex=used",
       "replace-shared-upload",
       "replace-skip"
     ],
@@ -41,21 +43,24 @@
       "(960,540)": [35, 0, 32, 255],
       "(1880,1040)": [35, 0, 32, 255]
     },
-    "present_sha256": "DBEE9E631F4E0D0028863A9F3290D3F043BC022667544E3CC34113F696248B12"
+    "present_sha256": "B05C79D8961BE977A30EFE417BB0BF74E48C244F45EBDCFD47AADBD7D51DC76A",
+    "present_sha256_note": "run-specific spinner phase"
   },
   "present_comparison": {
     "width": 1920,
     "height": 1080,
     "frame_bytes": 8294400,
-    "channel_bytes_differ": 2074728,
+    "channel_bytes_differ": 2073892,
     "max_channel_delta": 32,
-    "note": "Normal Present is the game's uniform fade plus spinner; the magenta control is diagnostic. The count is run-specific (spinner phase), but the sampled color change is deterministic."
+    "note": "Normal Present is the game's uniform fade plus spinner; the magenta control is diagnostic. The count and hashes are run-specific (spinner phase), but the sampled color change is deterministic."
   },
   "gate_fallback_test": {
     "setup": "magenta capture without VULTRA_LIVE_RENDER_CONTROL",
     "live_shared_checksum": "0x7da76a5755f46b25",
     "markers": [
       "live-render-shared-mismatch",
+      "live-render-shared-status=mismatch",
+      "live-render-shared-status=failed",
       "live-render-shared-fallback",
       "live-render-checksum=0x7da76a5755f46b25",
       "live-render-mismatch",
@@ -76,5 +81,9 @@
     "game_processes": 3,
     "cleanup": "cleanup-check=ok; staged-proxies=0; game-processes=0; tracked-dxbc=0; temp-bgra=0"
   },
-  "note": "The normal Present remains a uniform fade, so the sampled Present comparison alone is non-diagnostic; the magenta control is the diagnostic test. The raw BGRA frames were hashed and deleted, not committed. T-105 is required before claiming zero-readback."
+  "related_evidence": {
+    "typeless_import_probe": "docs/benchmarks/2026-12-07-d3d11-vulkan-typeless-shared-texture.json",
+    "review": "docs/reviews/2026-12-07-agent-10-game-live-shared.md"
+  },
+  "note": "The normal Present is a uniform fade, so the sampled Present comparison alone is non-diagnostic; the magenta control is the diagnostic test. The raw BGRA frames were hashed and deleted, not committed. The helper still reads the frame back for the checksum; T-105 is required before claiming zero-readback. The in-game shared path is validated on the RTX 5060 only; the typeless-27 import probe is exact on the RTX 5060, RTX 3050 and AMD iGPU."
 }

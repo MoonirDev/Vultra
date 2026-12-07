@@ -1,0 +1,42 @@
+# D3D11/Vulkan typeless shared Texture2D probe (T-101 / T-103 M6)
+
+Date: 2026-12-07
+Build: `f02ce7b4bf02` (Release, MSVC, warnings-as-errors)
+
+## Command
+
+```powershell
+foreach ($gpu in 0, 1, 2) {
+  .\build\bin\vultra_bench.exe --bridge-d3d11-texture-typeless --gpus $gpu `
+    --json "$env:TEMP\vultra-share-typeless-final-$gpu.json"
+}
+```
+
+## Path
+
+The probe creates a 1024x1024 D3D11 `Texture2D` with
+`DXGI_FORMAT_R8G8B8A8_TYPELESS` (27), `SHARED_NTHANDLE` and a keyed mutex,
+imports the NT handle into Vulkan as `VK_FORMAT_R8G8B8A8_UNORM` (28), clears
+it, and reads the same allocation back through D3D11 staging. This is the
+typeless-27/UNORM-28 combination used by the live shared upload.
+
+## Result
+
+| GPU | Mismatched pixels | Setup ms | Round-trip ms |
+|---|---:|---:|---:|
+| NVIDIA RTX 5060 | 0 | 139.68 | 1.94 |
+| NVIDIA RTX 3050 | 0 | 119.64 | 2.63 |
+| AMD Radeon integrated | 0 | 28.80 | 2.98 |
+
+All runs reported `outcome=validated`, `dxgi_format=R8G8B8A8_TYPELESS`,
+`keyed_mutex=true`, `external_memory_importable=true`,
+`dedicated_only=true`, `content_match=true` and exit code 0.
+
+## Scope
+
+- Same-adapter/same-driver probe; not cross-GPU and not a presentation path.
+- Validates the typeless target combination on all three GPUs; the in-game
+  shared live path is still validated only on the RTX 5060.
+- The live helper still does a full CPU checksum readback, so this does not
+  make the live path zero-readback (T-105).
+- Raw images are not committed; the probe only records metadata and hashes.

@@ -159,7 +159,10 @@ This removes the CPU staging upload from the live path, but the helper still
 reads the full frame back to compute the checksum. It is therefore **shared
 upload, not zero-readback** (T-105), and it remains same-adapter/same-driver,
 one 1920x1080 RGBA8 draw. Normal checksum matched the offline replay; a magenta
-control reached Present and changed samples from (35,31,32) to (35,0,32).
+control reached Present and changed samples from (35,31,32) to (35,0,32). The
+typeless-27/UNORM-28 import used by the live target is exact on the RTX 5060,
+RTX 3050 and AMD iGPU in the standalone probe; the in-game path is currently
+RTX 5060 only.
 
 ### 4.6 CPU-staged fallback
 

@@ -335,7 +335,7 @@ to compute the checksum, so this is not yet zero-readback; replacing that with a
 GPU-side reduction is T-105. The path is same-adapter/same-driver, one
 1920x1080 RGBA8 draw, and requires `VK_KHR_external_memory_win32` and
 `VK_KHR_win32_keyed_mutex`. Normal and magenta-control runs reached Present; the
-control changed samples from (35,31,32) to (35,0,32) with 2,074,728 channel
+control changed samples from (35,31,32) to (35,0,32) with 2,073,892 channel
 bytes differing (max 32).
 
 ## ADR-043 - First shared D3D11/Vulkan texture path is same-adapter only
