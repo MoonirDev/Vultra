@@ -509,8 +509,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
             if (!released.exchange(true)) inject_mutex->ReleaseSync(0);
         });
         RunNegativeCase("keyed-mutex-timeout", helper, capture_dir.c_str(), handle,
-                        result.width, result.height, result.dxgi_format, luid, nullptr,
-                        &test_case);
+                        result.width, result.height, result.dxgi_format, luid,
+                        "Vulkan submit failed", &test_case);
         result.negative_cases.push_back(test_case);
         if (!released.exchange(true)) inject_mutex->ReleaseSync(0);
         releaser.join();
@@ -536,7 +536,7 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
     if (other_luid != 0) {
         RunNegativeCase("cross-adapter-luid", helper, capture_dir.c_str(), handle,
                         result.width, result.height, result.dxgi_format, other_luid,
-                        nullptr, &test_case);
+                        "vkGetMemoryWin32HandlePropertiesKHR failed", &test_case);
         result.negative_cases.push_back(test_case);
     }
 
@@ -544,11 +544,11 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         result.negative_cases.begin(), result.negative_cases.end(),
         [](const LiveSharedCase& item) { return item.passed; });
     const size_t expected_cases =
-        5 + (luid != 0 ? 1 : 0) + (timeout_case_ran ? 1 : 0) +
-        (other_luid != 0 ? 1 : 0);
+        5 + (luid != 0 ? 1 : 0) + 1 + (other_luid != 0 ? 1 : 0);
     const bool case_count_ok = result.negative_cases.size() == expected_cases;
     result.success = result.checksum_match && result.reference_match &&
-                     result.keyed_mutex_release_ok && negatives_ok && case_count_ok;
+                     result.keyed_mutex_release_ok && timeout_case_ran &&
+                     negatives_ok && case_count_ok;
     result.outcome = result.success ? "validated" : "failed";
     if (!result.success && result.error.empty()) {
         if (!result.checksum_match) {
@@ -557,6 +557,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
             result.error = "shared texture readback does not match rtv_after.bin";
         } else if (!result.keyed_mutex_release_ok) {
             result.error = "keyed-mutex release failed";
+        } else if (!timeout_case_ran) {
+            result.error = "keyed-mutex timeout injection did not run";
         } else if (!negatives_ok) {
             result.error = "one or more negative helper cases were not rejected";
         } else {
