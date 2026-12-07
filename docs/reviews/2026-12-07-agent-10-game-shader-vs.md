@@ -3,8 +3,8 @@
 Date: 2026-12-07
 Reviewer: Agent 10 (independent)
 Scope: `06018da` VS+PS translation, evidence `4ac4bfc`; fixes in `1fd2bad`.
-Verdict: **conditional acceptance (experimental)**; Medium evidence/documentation
-issues fixed, follow-up verification requested.
+Verdict: **accepted (experimental)** after follow-up; Medium evidence/documentation
+issues closed, remaining items are Low/notes.
 
 ## Verified
 
@@ -52,10 +52,28 @@ issues fixed, follow-up verification requested.
   not compile HLSL, but the compiler DLL is present on the test machine. This is
   a Low cleanup item, not a correctness issue.
 
+## Follow-up verification
+
+The same reviewer accepted the fixes:
+
+- M1: `translated_vs` is `supplied-vs`/`harness-vs`; the note branches and no
+  longer calls a supplied VS synthetic.
+- M2/M3: PROJECT_STATE and COMPATIBILITY describe the captured VS/PS pair with
+  identity matrices and a harness draw.
+- L1-L3/L5-L7: CLI/docs/README/TASKS updated; negative-control HLSL sources
+  reproduce the archived 568-byte/416-byte controls; the UBO layout test covers
+  indices 84/89/94/99; checksum convention documented.
+- Runtime reproduced: positive `max_delta=0`, negative `max_delta=76`, PS-only
+  and synthetic paths pass, 62/62 tests, CTest 1/1, app capture and quick
+  benchmark pass.
+- Remaining Low items: negative-control note wording was tightened to “same
+  harness scene” because a control VS may change geometry; the archived
+  build-string provenance is refreshed by a clean rebuild; the unconditional
+  D3DCompile load is deferred as a non-correctness cleanup.
+
 ## Assessment
 
 The captured VS is genuinely used, the matrix/UBO layout is correct, and the
 VS+PS pair matches exactly. Scope remains one pair with identity matrices and a
 harness draw; resources, pipeline state, game draw/frame and automatic DXBC
-translation are not implemented. Follow-up verification of the evidence/docs
-fixes is required before T-089 is accepted.
+translation are not implemented. Accepted as experimental.

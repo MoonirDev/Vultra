@@ -1,11 +1,11 @@
 # Vultra - Task Board
 
-Updated: 2026-12-07, after translating the captured game vertex shader (T-088).
+Updated: 2026-12-07, after acceptance of the real-game VS+PS translation (T-089).
 
 ## In progress
-| ID | Task | Owner | Dependencies | Notes |
-|----|------|-------|--------------|-------|
-| T-089 | Independent review of real-game VS+PS translation | Agent 10 | T-088 | `docs/reviews/2026-12-07-agent-10-game-shader-vs.md`; conditional acceptance; evidence note/label and current-state docs fixed, UBO test added, control sources checked in; follow-up pending |
+No active implementation task. Next candidates: replace a real D3D11 draw
+in-process, translate a resource-using shader, or integrate a translated shader
+into presentation/distribution.
 
 ## Completed
 | ID | Task | Evidence |
@@ -78,6 +78,7 @@ Updated: 2026-12-07, after translating the captured game vertex shader (T-088).
 | T-086 | Translate one captured real-game pixel shader | 20 Minutes Till Dawn `shader_3_ps.dxbc` (244 bytes, `0x391092b7a0b9817f`) used unchanged in D3D11; hand-written GLSL/SPIR-V on Vulkan; exact match `max_delta=0`, reference `0x7e74e026bf3a2325`, rendered `0xca838611e1922325`; one PS/harness VS |
 | T-087 | Independent review of real-game pixel-shader translation | `docs/reviews/2026-12-07-agent-10-game-shader-translation.md`; accepted as experimental after High proxy cleanup, relative-path, temp-file, setup-failure, identity and docs fixes; no Critical/High/Medium findings remain |
 | T-088 | Translate the captured real-game vertex shader | 20MTD `shader_2_vs.dxbc` (636 bytes, `0x9a2a922d7dd90590`) + PS used unchanged in D3D11; `game_matrix.vert` + PS on Vulkan; identity CB0/CB1; exact `max_delta=0`; halved-triangle VS control `max_delta=76`; harness draw, no resources/pipeline state, DXBC external (K-046) |
+| T-089 | Independent review of real-game VS+PS translation | `docs/reviews/2026-12-07-agent-10-game-shader-vs.md`; accepted as experimental after evidence note/label, current-state docs, UBO test and control-source fixes; no Critical/High/Medium findings |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |

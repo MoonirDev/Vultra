@@ -140,6 +140,9 @@
   matches exactly (`max_delta=0`, reference `0x7e74e026bf3a2325`, rendered
   `0xca838611e1922325`); a halved-triangle VS control yields
   `max_delta=76`. Still a harness draw with no resources/pipeline state. 62 tests.
+- T-089 accepted the real-game VS/PS translation as experimental after
+  evidence-label, current-state documentation, negative-control-source and
+  400-byte UBO layout test fixes.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

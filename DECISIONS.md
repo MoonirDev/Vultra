@@ -315,8 +315,8 @@ validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
 ## ADR-038 - Real-game shaders are manually translated and validated
-Status: experimental; T-087 accepted the PS prototype; T-089 conditional on
-the VS+PS pair, evidence/docs fixes applied, follow-up pending
+Status: experimental; T-087 accepted the PS prototype; T-089 accepted the
+VS+PS pair, no Critical/High/Medium findings
 
 `--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>` loads
 captured game DXBC shaders into the D3D11 reference app. With a VS supplied it
