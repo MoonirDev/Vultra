@@ -192,11 +192,12 @@ draw is replaced. Game compatibility remains unimplemented.
   a gate pass the proxy copies the shared texture to the game RTV on the GPU and
   skips the draw (`replace-shared-upload`, `replace-skip`); the final
   `live-render-shared-status` is emitted after the copy. A copy that was issued
-  but cannot be confirmed is a safe skip (`replace-shared-unverified`). The
-  helper still reads the frame back to compute the checksum, so this removes the
-  CPU upload but is not yet zero-readback (T-105). The normal shared checksum
-  matches offline; a magenta-texture control reaches Present. The typeless-27
-  import is exact on all three GPUs; the in-game path is RTX 5060 only.
+  but cannot be confirmed is a safe skip (`replace-shared-unverified`). ABI 3
+  computes the checksum with a GPU reduction (`image_checksum.comp`), so there is
+  no full-frame CPU readback; only 16 bytes are read back for the gate. A literal
+  zero-readback path would need T-107. The normal shared checksum matches the CPU
+  reference; a magenta-texture control reaches Present. The typeless-27 import is
+  exact on all three GPUs; the in-game path is RTX 5060 only.
   `VULTRA_LIVE_RENDER_VALIDATION=1` enables the Vulkan validation layer for the
   shared helper. Same one-draw, same-adapter limits.
 - Real-game shader translation: `--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>`
@@ -247,7 +248,7 @@ draw is replaced. Game compatibility remains unimplemented.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 68 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 69 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed

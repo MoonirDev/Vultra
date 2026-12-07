@@ -314,8 +314,26 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
-## ADR-044 - Live shared-texture upload keeps the CPU checksum gate
-Status: experimental (T-103); one draw, same adapter
+## ADR-045 - GPU-side checksum reduction replaces the full-frame readback
+Status: experimental (T-105); shared path, one draw
+
+The shared live helper ABI 3 renders the captured draw into its internal color
+image, copies the image into a device-local buffer, dispatches
+`image_checksum.comp` (four independent 32-bit sums over per-pixel hashes), and
+reads back only 16 bytes. The proxy computes the same reduction over
+`rtv_after.bin` with `ComputeGpuChecksum()` and compares it before the keyed
+`CopyResource`. This removes the full-frame `vkCmdCopyImageToBuffer` + host
+readback from the shared path. Consequences: the GPU checksum matched the CPU
+reference exactly (`253801eb...`) and the magenta control reached Present; a
+mismatch falls back to the CPU live path and then the real draw. A 16-byte host
+readback still exists, so this is "no full-frame readback", not literal
+zero-readback; T-107 tracks removing it. The helper still uploads captured
+VB/IB/UBOs/texture/RTV-before through host-visible buffers. The compute shader
+and CPU reference must remain bit-identical; the unit test covers CPU
+determinism and the live evidence covers GPU/CPU agreement on the RTX 5060.
+
+## ADR-044 - Live shared-texture upload uses a checksum gate
+Status: experimental (T-103); partially superseded by ADR-045 (GPU checksum)
 
 The live helper ABI 2 accepts a caller-owned D3D11 NT shared handle and the
 game's adapter LUID. The proxy creates a keyed-mutex shared texture matching the

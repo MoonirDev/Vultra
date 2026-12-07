@@ -220,6 +220,14 @@
   ABI-2 wording) and M6 (typeless-27 import exact on all three GPUs via
   `--bridge-d3d11-texture-typeless`). M4 (automated valid-handle harness)
   remains T-106.
+- T-105 adds helper ABI 3 `VultraLiveRenderSharedGpu` and
+  `shaders/image_checksum.comp`. The helper copies the rendered image to a
+  device-local buffer, runs a four-sum 32-bit GPU reduction, and reads back only
+  16 bytes; the proxy computes the same reduction over `rtv_after.bin`. Normal
+  GPU checksum `253801eb904e01153e44ac6396e10102` matches the CPU reference
+  exactly; the magenta control reaches Present; mismatch falls back. No
+  full-frame CPU readback remains, but the 16-byte gate readback and captured
+  resource host uploads remain, so literal zero-readback is T-107.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

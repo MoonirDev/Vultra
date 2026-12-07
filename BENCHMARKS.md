@@ -1271,6 +1271,37 @@ The `--bridge-d3d11-texture-typeless` probe covers the live path's
 The in-game shared path is still validated on the RTX 5060 only. Evidence:
 `docs/benchmarks/2026-12-07-d3d11-vulkan-typeless-shared-texture.{json,txt}`.
 
+## GPU-side checksum reduction (T-105)
+
+Helper ABI 3 adds `VultraLiveRenderSharedGpu`. After rendering the captured draw
+to its internal image, the helper copies the image to a device-local buffer, runs
+`shaders/image_checksum.comp` (four independent 32-bit sums over per-pixel
+hashes), and reads back only 16 bytes. The proxy computes the same reduction over
+`rtv_after.bin` with `ComputeGpuChecksum()` and compares it before the shared
+`CopyResource`.
+
+Normal run:
+
+```
+live-render-abi=3
+live-render-shared-mode=gpu-checksum
+live-render-shared-gpu-checksum=253801eb904e01153e44ac6396e10102
+live-render-shared-helper-ms=250
+live-render-shared-status=ok luid=00000000000104dc keyed_mutex=used
+replace-shared-upload
+replace-skip
+```
+
+The GPU checksum equals the CPU reduction of `rtv_after.bin` exactly
+(`253801eb904e01153e44ac6396e10102`). The magenta control returns
+`0a4179920aa445ddfc11de1171c3b61d` and reaches Present; the magenta capture
+without control logs GPU mismatch, falls back to the CPU live path, and does not
+upload/skip. There is **no full-frame CPU readback** in the GPU path; the 16-byte
+gate readback remains, so a literal zero-readback claim still needs T-107. The
+helper still uploads captured VB/IB/UBOs/texture/RTV-before through host-visible
+buffers. Evidence:
+`docs/benchmarks/2026-12-07-translation-game-live-gpu-checksum.{json,txt}`.
+
 ## In-process draw replacement (T-092)
 
 The staged proxy can substitute the validated offline Vulkan result for one

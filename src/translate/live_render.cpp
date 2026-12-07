@@ -15,7 +15,7 @@ void WriteError(char* error, size_t error_size, const std::string& message) {
 } // namespace
 
 extern "C" __declspec(dllexport) unsigned VultraLiveRenderAbiVersion() {
-    return 2;
+    return 3;
 }
 
 extern "C" __declspec(dllexport) int VultraLiveRender(const char* capture_dir,
@@ -78,6 +78,35 @@ extern "C" __declspec(dllexport) int VultraLiveRenderShared(
         return 0;
     } catch (...) {
         WriteError(error, error_size, "shared live-render unknown exception");
+        return 0;
+    }
+}
+
+extern "C" __declspec(dllexport) int VultraLiveRenderSharedGpu(
+    const char* capture_dir, void* shared_handle, unsigned width, unsigned height,
+    unsigned dxgi_format, unsigned long long adapter_luid, int has_adapter_luid,
+    int keyed_mutex, unsigned* checksum, char* error, size_t error_size) {
+    if (capture_dir == nullptr || shared_handle == nullptr || checksum == nullptr) {
+        WriteError(error, error_size, "invalid live GPU-checksum arguments");
+        return 0;
+    }
+    try {
+        std::string render_error;
+        vultra::translate::GpuChecksum gpu_checksum;
+        if (!vultra::translate::RenderCapturedDrawToSharedGpuChecksum(
+                capture_dir, shared_handle, width, height, dxgi_format, adapter_luid,
+                has_adapter_luid != 0, keyed_mutex != 0, &gpu_checksum, &render_error)) {
+            WriteError(error, error_size, render_error);
+            return 0;
+        }
+        std::memcpy(checksum, gpu_checksum.values, sizeof(gpu_checksum.values));
+        return 1;
+    } catch (const std::exception& exception) {
+        WriteError(error, error_size,
+                   std::string("GPU-checksum live-render exception: ") + exception.what());
+        return 0;
+    } catch (...) {
+        WriteError(error, error_size, "GPU-checksum live-render unknown exception");
         return 0;
     }
 }

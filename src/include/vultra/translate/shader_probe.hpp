@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vultra/core/json.hpp"
+#include "vultra/translate/gpu_checksum.hpp"
 
 #include <cstdint>
 #include <string>
@@ -198,6 +199,17 @@ bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_han
                                 uint32_t width, uint32_t height, uint32_t dxgi_format,
                                 uint64_t adapter_luid, bool has_adapter_luid,
                                 bool keyed_mutex, uint64_t* checksum, std::string* error);
+
+// GPU-checksum variant of the shared render. The helper renders into the
+// caller-owned D3D11 shared texture, copies the internal image to a device-local
+// buffer, runs the image_checksum compute shader and reads back only 16 bytes.
+// No full-frame CPU readback occurs. The checksum must match
+// ComputeGpuChecksum() over the captured rtv_after bytes.
+bool RenderCapturedDrawToSharedGpuChecksum(
+    const std::string& capture_dir, void* shared_handle, uint32_t width,
+    uint32_t height, uint32_t dxgi_format, uint64_t adapter_luid,
+    bool has_adapter_luid, bool keyed_mutex, GpuChecksum* checksum,
+    std::string* error);
 
 json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
                                      const std::string& build, const std::string& timestamp);

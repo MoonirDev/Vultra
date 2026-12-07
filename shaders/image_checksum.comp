@@ -1,0 +1,74 @@
+#version 450
+
+// GPU-side reduction for the live shared-texture replacement. The source is a
+// tightly packed RGBA8 image copied into a device-local storage buffer; the
+// output is four 32-bit sums computed from independent per-pixel hashes. The CPU
+// implementation in vultra/translate/gpu_checksum.hpp must match exactly.
+
+layout(local_size_x = 256) in;
+
+layout(binding = 0) readonly buffer SourcePixels {
+    uint pixels[];
+} source_pixels;
+
+layout(binding = 1) buffer ResultSums {
+    uint sums[4];
+} result_sums;
+
+shared uint shared0[256];
+shared uint shared1[256];
+shared uint shared2[256];
+shared uint shared3[256];
+
+uint Hash(uint index, uint word) {
+    uint h = word ^ (index * 0x9E3779B1u);
+    h ^= h >> 16;
+    h *= 0x7FEB352Du;
+    h ^= h >> 15;
+    h *= 0x846CA68Bu;
+    h ^= h >> 16;
+    return h;
+}
+
+void AddLocal(uint local_index, uint h0, uint h1, uint h2, uint h3) {
+    shared0[local_index] = h0;
+    shared1[local_index] = h1;
+    shared2[local_index] = h2;
+    shared3[local_index] = h3;
+}
+
+void MainReduction(uint local_index) {
+    for (uint stride = 128u; stride > 0u; stride >>= 1u) {
+        if (local_index < stride) {
+            shared0[local_index] += shared0[local_index + stride];
+            shared1[local_index] += shared1[local_index + stride];
+            shared2[local_index] += shared2[local_index + stride];
+            shared3[local_index] += shared3[local_index + stride];
+        }
+        barrier();
+    }
+}
+
+void main() {
+    const uint index = gl_GlobalInvocationID.x;
+    uint h0 = 0u;
+    uint h1 = 0u;
+    uint h2 = 0u;
+    uint h3 = 0u;
+    if (index < uint(source_pixels.pixels.length())) {
+        const uint word = source_pixels.pixels[index];
+        h0 = Hash(index, word);
+        h1 = Hash(index ^ 0x9E3779B9u, word ^ 0xA5A5A5A5u);
+        h2 = Hash(index + 0x85EBCA6Bu, word + 0x27D4EB2Fu);
+        h3 = Hash(index ^ 0x165667B1u, word ^ 0xFD7046C5u);
+    }
+    AddLocal(gl_LocalInvocationIndex, h0, h1, h2, h3);
+    barrier();
+    MainReduction(gl_LocalInvocationIndex);
+    if (gl_LocalInvocationIndex == 0u) {
+        atomicAdd(result_sums.sums[0], shared0[0]);
+        atomicAdd(result_sums.sums[1], shared1[0]);
+        atomicAdd(result_sums.sums[2], shared2[0]);
+        atomicAdd(result_sums.sums[3], shared3[0]);
+    }
+}

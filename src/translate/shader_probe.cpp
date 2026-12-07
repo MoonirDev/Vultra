@@ -606,6 +606,8 @@ struct CapturedDrawRenderResult {
     bool pipeline_created = false;
     bool render_ok = false;
     bool shared_texture_ok = false;
+    bool gpu_checksum_ok = false;
+    GpuChecksum gpu_checksum;
     std::string gpu_name;
     bool validation_enabled = false;
     std::string validation_note;
@@ -999,7 +1001,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     const std::vector<uint8_t>& ps_spirv, bool validation,
     HANDLE shared_texture = nullptr, uint32_t shared_width = 0,
     uint32_t shared_height = 0, bool shared_keyed_mutex = false,
-    uint64_t required_luid = 0, bool has_required_luid = false) {
+    uint64_t required_luid = 0, bool has_required_luid = false,
+    GpuChecksum* gpu_checksum_output = nullptr) {
     CapturedDrawRenderResult result;
     vk::Loader loader;
     std::string error;
@@ -1085,9 +1088,14 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     auto texture_upload = device->CreateBuffer(
         draw.texture_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    auto readback = device->CreateBuffer(
-        draw.before.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    const bool use_gpu_checksum = gpu_checksum_output != nullptr;
+    auto readback = use_gpu_checksum
+                        ? vk::BufferAllocation{}
+                        : device->CreateBuffer(
+                              draw.before.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                                  VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                              &error, true);
     auto vertex_buffer = device->CreateBuffer(
         draw.vertex_data.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
@@ -1104,8 +1112,9 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         draw.constant_buffers[2].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
     if (!color_image.image || !texture_image.image || !color_upload.buffer ||
-        !texture_upload.buffer || !readback.buffer || !vertex_buffer.buffer ||
-        !index_buffer.buffer || !uniform0.buffer || !uniform1.buffer || !uniform2.buffer) {
+        !texture_upload.buffer || (!use_gpu_checksum && !readback.buffer) ||
+        !vertex_buffer.buffer || !index_buffer.buffer || !uniform0.buffer ||
+        !uniform1.buffer || !uniform2.buffer) {
         result.error = error.empty() ? "Vulkan buffer/image creation failed" : error;
         return result;
     }
@@ -1159,8 +1168,35 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
     VkImage shared_image = VK_NULL_HANDLE;
     VkDeviceMemory shared_memory = VK_NULL_HANDLE;
+    VkShaderModule checksum_shader = VK_NULL_HANDLE;
+    VkDescriptorSetLayout checksum_layout = VK_NULL_HANDLE;
+    VkPipelineLayout checksum_pipeline_layout = VK_NULL_HANDLE;
+    VkPipeline checksum_pipeline = VK_NULL_HANDLE;
+    VkDescriptorPool checksum_pool = VK_NULL_HANDLE;
+    VkDescriptorSet checksum_set = VK_NULL_HANDLE;
+    vk::BufferAllocation checksum_source;
+    vk::BufferAllocation checksum_result;
+    vk::BufferAllocation checksum_readback;
 
     const auto cleanup = [&]() {
+        if (checksum_pipeline != VK_NULL_HANDLE) {
+            fn.vkDestroyPipeline(handle, checksum_pipeline, nullptr);
+        }
+        if (checksum_pipeline_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyPipelineLayout(handle, checksum_pipeline_layout, nullptr);
+        }
+        if (checksum_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyDescriptorSetLayout(handle, checksum_layout, nullptr);
+        }
+        if (checksum_pool != VK_NULL_HANDLE) {
+            fn.vkDestroyDescriptorPool(handle, checksum_pool, nullptr);
+        }
+        if (checksum_shader != VK_NULL_HANDLE) {
+            fn.vkDestroyShaderModule(handle, checksum_shader, nullptr);
+        }
+        device->DestroyBuffer(checksum_source);
+        device->DestroyBuffer(checksum_result);
+        device->DestroyBuffer(checksum_readback);
         if (pipeline != VK_NULL_HANDLE) fn.vkDestroyPipeline(handle, pipeline, nullptr);
         if (pipeline_layout != VK_NULL_HANDLE) {
             fn.vkDestroyPipelineLayout(handle, pipeline_layout, nullptr);
@@ -1194,6 +1230,114 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         fn.vkDestroyShaderModule(handle, vs, nullptr);
         fn.vkDestroyShaderModule(handle, ps, nullptr);
     };
+
+    if (use_gpu_checksum) {
+        const std::vector<uint8_t> checksum_spirv(
+            vultra::shaders::image_checksum.begin(),
+            vultra::shaders::image_checksum.end());
+        checksum_shader =
+            device->CreateShaderModule(checksum_spirv.data(), checksum_spirv.size(), &error);
+        checksum_source = device->CreateBuffer(
+            draw.before.size(),
+            VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &error);
+        checksum_result = device->CreateBuffer(
+            4 * sizeof(uint32_t),
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &error);
+        checksum_readback = device->CreateBuffer(
+            4 * sizeof(uint32_t), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+        if (checksum_shader == VK_NULL_HANDLE || checksum_source.buffer == VK_NULL_HANDLE ||
+            checksum_result.buffer == VK_NULL_HANDLE ||
+            checksum_readback.buffer == VK_NULL_HANDLE || checksum_readback.mapped == nullptr) {
+            result.error = error.empty() ? "GPU checksum resource creation failed" : error;
+            cleanup();
+            return result;
+        }
+        VkDescriptorSetLayoutBinding checksum_bindings[2] = {};
+        for (uint32_t i = 0; i < 2; ++i) {
+            checksum_bindings[i].binding = i;
+            checksum_bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            checksum_bindings[i].descriptorCount = 1;
+            checksum_bindings[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+        }
+        VkDescriptorSetLayoutCreateInfo checksum_layout_info{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        checksum_layout_info.bindingCount = 2;
+        checksum_layout_info.pBindings = checksum_bindings;
+        if (fn.vkCreateDescriptorSetLayout(handle, &checksum_layout_info, nullptr,
+                                           &checksum_layout) != VK_SUCCESS) {
+            result.error = "vkCreateDescriptorSetLayout (checksum) failed";
+            cleanup();
+            return result;
+        }
+        VkPipelineLayoutCreateInfo checksum_pipeline_info{
+            VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        checksum_pipeline_info.setLayoutCount = 1;
+        checksum_pipeline_info.pSetLayouts = &checksum_layout;
+        if (fn.vkCreatePipelineLayout(handle, &checksum_pipeline_info, nullptr,
+                                      &checksum_pipeline_layout) != VK_SUCCESS) {
+            result.error = "vkCreatePipelineLayout (checksum) failed";
+            cleanup();
+            return result;
+        }
+        VkComputePipelineCreateInfo compute_info{
+            VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+        compute_info.stage.sType =
+            VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        compute_info.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        compute_info.stage.module = checksum_shader;
+        compute_info.stage.pName = "main";
+        compute_info.layout = checksum_pipeline_layout;
+        if (fn.vkCreateComputePipelines(handle, VK_NULL_HANDLE, 1, &compute_info, nullptr,
+                                        &checksum_pipeline) != VK_SUCCESS) {
+            result.error = "vkCreateComputePipelines (checksum) failed";
+            cleanup();
+            return result;
+        }
+        VkDescriptorPoolSize checksum_pool_size{};
+        checksum_pool_size.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        checksum_pool_size.descriptorCount = 2;
+        VkDescriptorPoolCreateInfo checksum_pool_info{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        checksum_pool_info.maxSets = 1;
+        checksum_pool_info.poolSizeCount = 1;
+        checksum_pool_info.pPoolSizes = &checksum_pool_size;
+        if (fn.vkCreateDescriptorPool(handle, &checksum_pool_info, nullptr,
+                                      &checksum_pool) != VK_SUCCESS) {
+            result.error = "vkCreateDescriptorPool (checksum) failed";
+            cleanup();
+            return result;
+        }
+        VkDescriptorSetAllocateInfo checksum_alloc{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        checksum_alloc.descriptorPool = checksum_pool;
+        checksum_alloc.descriptorSetCount = 1;
+        checksum_alloc.pSetLayouts = &checksum_layout;
+        if (fn.vkAllocateDescriptorSets(handle, &checksum_alloc, &checksum_set) !=
+            VK_SUCCESS) {
+            result.error = "vkAllocateDescriptorSets (checksum) failed";
+            cleanup();
+            return result;
+        }
+        VkDescriptorBufferInfo checksum_source_info{checksum_source.buffer, 0,
+                                                    VK_WHOLE_SIZE};
+        VkDescriptorBufferInfo checksum_result_info{checksum_result.buffer, 0,
+                                                    4 * sizeof(uint32_t)};
+        VkWriteDescriptorSet checksum_writes[2] = {};
+        for (uint32_t i = 0; i < 2; ++i) {
+            checksum_writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            checksum_writes[i].dstSet = checksum_set;
+            checksum_writes[i].dstBinding = i;
+            checksum_writes[i].descriptorCount = 1;
+            checksum_writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        }
+        checksum_writes[0].pBufferInfo = &checksum_source_info;
+        checksum_writes[1].pBufferInfo = &checksum_result_info;
+        fn.vkUpdateDescriptorSets(handle, 2, checksum_writes, 0, nullptr);
+    }
 
     if (shared_texture != nullptr) {
         if (!shared_keyed_mutex ||
@@ -1640,9 +1784,65 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     readback_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     readback_copy.imageSubresource.layerCount = 1;
     readback_copy.imageExtent = {draw.width, draw.height, 1};
-    fn.vkCmdCopyImageToBuffer(command_buffer, color_image.image,
-                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1,
-                              &readback_copy);
+    if (use_gpu_checksum) {
+        fn.vkCmdFillBuffer(command_buffer, checksum_result.buffer, 0,
+                           4 * sizeof(uint32_t), 0);
+        VkBufferMemoryBarrier result_fill_barrier{
+            VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        result_fill_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        result_fill_barrier.dstAccessMask =
+            VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+        result_fill_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        result_fill_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        result_fill_barrier.buffer = checksum_result.buffer;
+        result_fill_barrier.offset = 0;
+        result_fill_barrier.size = 4 * sizeof(uint32_t);
+        fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1,
+                                &result_fill_barrier, 0, nullptr);
+        fn.vkCmdCopyImageToBuffer(command_buffer, color_image.image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                  checksum_source.buffer, 1, &readback_copy);
+        VkBufferMemoryBarrier source_barrier{
+            VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        source_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        source_barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        source_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        source_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        source_barrier.buffer = checksum_source.buffer;
+        source_barrier.offset = 0;
+        source_barrier.size = VK_WHOLE_SIZE;
+        fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1,
+                                &source_barrier, 0, nullptr);
+        fn.vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+                             checksum_pipeline);
+        fn.vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+                                   checksum_pipeline_layout, 0, 1, &checksum_set, 0,
+                                   nullptr);
+        const uint32_t pixel_count = draw.width * draw.height;
+        fn.vkCmdDispatch(command_buffer, (pixel_count + 255) / 256, 1, 1);
+        VkBufferMemoryBarrier result_read_barrier{
+            VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        result_read_barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        result_read_barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        result_read_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        result_read_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        result_read_barrier.buffer = checksum_result.buffer;
+        result_read_barrier.offset = 0;
+        result_read_barrier.size = 4 * sizeof(uint32_t);
+        fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1,
+                                &result_read_barrier, 0, nullptr);
+        VkBufferCopy checksum_copy{};
+        checksum_copy.size = 4 * sizeof(uint32_t);
+        fn.vkCmdCopyBuffer(command_buffer, checksum_result.buffer,
+                           checksum_readback.buffer, 1, &checksum_copy);
+    } else {
+        fn.vkCmdCopyImageToBuffer(command_buffer, color_image.image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer,
+                                  1, &readback_copy);
+    }
     if (shared_texture != nullptr) {
         VkImageMemoryBarrier shared_barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
         shared_barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -1705,8 +1905,23 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         return result;
     }
     result.render_ok = true;
-    result.pixels.assign(static_cast<const uint8_t*>(readback.mapped),
-                         static_cast<const uint8_t*>(readback.mapped) + draw.before.size());
+    if (use_gpu_checksum) {
+        if (checksum_readback.mapped != nullptr) {
+            GpuChecksum checksum;
+            std::memcpy(checksum.values, checksum_readback.mapped,
+                        sizeof(checksum.values));
+            result.gpu_checksum = checksum;
+            result.gpu_checksum_ok = true;
+            if (gpu_checksum_output != nullptr) *gpu_checksum_output = checksum;
+        } else {
+            result.render_ok = false;
+            result.error = "GPU checksum readback buffer was not mapped";
+        }
+    } else {
+        result.pixels.assign(static_cast<const uint8_t*>(readback.mapped),
+                             static_cast<const uint8_t*>(readback.mapped) +
+                                 draw.before.size());
+    }
     device->FreeCommandBuffer(command_buffer);
     fn.vkDestroyFence(handle, fence, nullptr);
     cleanup();
@@ -2602,6 +2817,62 @@ bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_han
         return false;
     }
     *checksum = vultra::checksum::Fnv1a64(render.pixels.data(), render.pixels.size());
+    return true;
+}
+
+bool RenderCapturedDrawToSharedGpuChecksum(
+    const std::string& capture_dir, void* shared_handle, uint32_t width,
+    uint32_t height, uint32_t dxgi_format, uint64_t adapter_luid,
+    bool has_adapter_luid, bool keyed_mutex, GpuChecksum* checksum,
+    std::string* error) {
+    if (shared_handle == nullptr || checksum == nullptr) {
+        if (error) *error = "null shared texture or GPU checksum output";
+        return false;
+    }
+    if (dxgi_format != 28) {
+        if (error) {
+            *error =
+                "the GPU-checksum shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM";
+        }
+        return false;
+    }
+    CapturedDrawData draw;
+    std::string load_error;
+    if (!LoadCapturedDraw(capture_dir, &draw, &load_error)) {
+        if (error) *error = load_error;
+        return false;
+    }
+    constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
+    constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
+    if (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash) {
+        if (error) *error = "no translated shader pair for the captured VS/PS hashes";
+        return false;
+    }
+    if (draw.width != width || draw.height != height) {
+        if (error) *error = "the shared texture extent does not match the captured draw";
+        return false;
+    }
+    const std::vector<uint8_t> vs_spirv(vultra::shaders::unity_sprite_vert.begin(),
+                                        vultra::shaders::unity_sprite_vert.end());
+    const std::vector<uint8_t> ps_spirv(vultra::shaders::unity_sprite_frag.begin(),
+                                        vultra::shaders::unity_sprite_frag.end());
+    wchar_t validation_text[8] = {};
+    const DWORD validation_length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", validation_text, 8);
+    const bool validation =
+        validation_length == 1 && validation_text[0] == L'1';
+    GpuChecksum gpu_checksum;
+    const CapturedDrawRenderResult render = RenderCapturedDrawVulkan(
+        draw, vs_spirv, ps_spirv, validation, static_cast<HANDLE>(shared_handle), width,
+        height, keyed_mutex, adapter_luid, has_adapter_luid, &gpu_checksum);
+    if (!render.render_ok || !render.shared_texture_ok || !render.gpu_checksum_ok) {
+        if (error) {
+            *error = render.error.empty() ? "Vulkan GPU-checksum shared replay failed"
+                                          : render.error;
+        }
+        return false;
+    }
+    *checksum = gpu_checksum;
     return true;
 }
 

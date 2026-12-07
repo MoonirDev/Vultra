@@ -58,6 +58,7 @@ set(GAME_PASSTHROUGH_FRAG_SPV "${SHADER_GEN_DIR}/game_passthrough.frag.spv")
 set(UNITY_SPRITE_VERT_SPV "${SHADER_GEN_DIR}/unity_sprite.vert.spv")
 set(UNITY_SPRITE_FRAG_SPV "${SHADER_GEN_DIR}/unity_sprite.frag.spv")
 set(UNITY_SPRITE_CONTROL_FRAG_SPV "${SHADER_GEN_DIR}/unity_sprite_control.frag.spv")
+set(IMAGE_CHECKSUM_SPV "${SHADER_GEN_DIR}/image_checksum.comp.spv")
 set(SHADERS_HEADER "${SHADER_GEN_DIR}/vultra_shaders_embedded.hpp")
 
 add_custom_command(
@@ -133,6 +134,14 @@ add_custom_command(
   COMMENT "Compiling Unity sprite replay negative-control pixel stage")
 
 add_custom_command(
+  OUTPUT "${IMAGE_CHECKSUM_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=compute "${CMAKE_SOURCE_DIR}/shaders/image_checksum.comp"
+          -o "${IMAGE_CHECKSUM_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/image_checksum.comp"
+  COMMENT "Compiling GPU frame-checksum compute shader")
+
+add_custom_command(
   OUTPUT "${SHADERS_HEADER}"
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
           --output "${SHADERS_HEADER}"
@@ -145,10 +154,12 @@ add_custom_command(
           --shader unity_sprite_vert="${UNITY_SPRITE_VERT_SPV}"
           --shader unity_sprite_frag="${UNITY_SPRITE_FRAG_SPV}"
           --shader unity_sprite_control_frag="${UNITY_SPRITE_CONTROL_FRAG_SPV}"
+          --shader image_checksum="${IMAGE_CHECKSUM_SPV}"
   DEPENDS "${COMPUTE_SPV}" "${RENDER_VERT_SPV}" "${RENDER_FRAG_SPV}"
           "${GAME_PASSTHROUGH_VERT_SPV}" "${GAME_MATRIX_VERT_SPV}"
           "${GAME_PASSTHROUGH_FRAG_SPV}" "${UNITY_SPRITE_VERT_SPV}"
           "${UNITY_SPRITE_FRAG_SPV}" "${UNITY_SPRITE_CONTROL_FRAG_SPV}"
+          "${IMAGE_CHECKSUM_SPV}"
           "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
   COMMENT "Embedding SPIR-V shaders")
 

@@ -26,7 +26,7 @@ status index, not a claim of completeness.
 | Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 68 unit tests, CTest, deterministic compute/render benchmarks, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Benchmarks, correctness, regression tests | Partial | 69 unit tests, CTest, deterministic compute/render benchmarks, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
 | Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
 
 ## Current experimental milestones
@@ -52,20 +52,20 @@ status index, not a claim of completeness.
   imports the allocation as `D3D11_TEXTURE`, clears it, and D3D11 reads the same
   allocation back byte-exactly on all three GPUs. The same import path is used
   by the T-103 live upload.
-- **T-103:** `VULTRA_LIVE_RENDER_SHARED=1` + helper ABI 2 renders the captured
-  draw into a proxy-owned keyed-mutex shared texture and GPU-copies it to the
-  game RTV; normal checksum matches offline and the magenta control reaches
-  Present. The final `live-render-shared-status` is emitted after the copy; an
-  issued-but-unconfirmed copy is a safe skip (`replace-shared-unverified`). The
-  helper still reads the frame back for the checksum, so this is shared upload,
-  not zero-readback (T-105). The typeless-27 import is exact on all three GPUs;
-  the in-game path is RTX 5060 only.
+- **T-103/T-105:** `VULTRA_LIVE_RENDER_SHARED=1` + helper ABI 3 renders the
+  captured draw into a proxy-owned keyed-mutex shared texture and GPU-copies it
+  to the game RTV. ABI 3 computes the checksum with a GPU reduction and reads
+  back only 16 bytes instead of the full frame; normal checksum matches the CPU
+  reference and the magenta control reaches Present. A copy that was issued but
+  not confirmed is a safe skip (`replace-shared-unverified`). A literal
+  zero-readback gate still needs T-107. The typeless-27 import is exact on all
+  three GPUs; the in-game path is RTX 5060 only.
 
 ## Remaining high-level milestones
 
-1. Replace the shared live path's CPU checksum-gate readback with a GPU-side
-   reduction for true zero-readback (T-105). The shared-texture upload itself is
-   implemented (T-103).
+1. Remove the 16-byte GPU checksum readback (and captured-resource host uploads)
+   if literal zero-readback is required (T-107). The full-frame readback is gone
+   (T-105).
 2. Broader captured state/geometry: depth, MSAA, BC/mips, MRT, instancing,
    indirect draws, scissor and multiple games (T-094).
 3. Deferred-context capture with per-vtable original functions (T-095).

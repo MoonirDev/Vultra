@@ -482,22 +482,23 @@
   probe is same-driver/same-adapter interop, not a Bridge transfer or a
   zero-copy game frame.
 
-- **K-052** `VULTRA_LIVE_RENDER_SHARED=1` uses helper ABI 2 to render into a
-  keyed-mutex D3D11 shared texture and GPU-copy it to the game RTV. The helper
-  still reads the full rendered frame back to compute the FNV-1a checksum gate,
-  so this removes the CPU upload/staging path but is **not** zero-readback
-  (T-105). It is same-adapter/same-driver, supports one 1920x1080 RGBA8 draw
-  with a typeless game target, and requires `VK_KHR_external_memory_win32` and
-  `VK_KHR_win32_keyed_mutex`. The typeless-27 -> Vulkan-28 import is validated
-  by the probe on all three GPUs; the in-game live path is validated on the RTX
-  5060 only. Mismatch or a pre-copy failure may fall back to a successful CPU
-  live upload; the real draw runs only if both paths fail. A copy that was
-  issued but cannot be confirmed is a safe skip
+- **K-052** `VULTRA_LIVE_RENDER_SHARED=1` uses helper ABI 2/3 to render into a
+  keyed-mutex D3D11 shared texture and GPU-copy it to the game RTV. ABI 3
+  (`VultraLiveRenderSharedGpu`) replaces the full-frame CPU checksum readback
+  with an `image_checksum.comp` GPU reduction and reads back only 16 bytes; ABI 2
+  is the CPU-readback fallback. There is still a 16-byte host readback, so this
+  is not literal zero-readback (T-107). It is same-adapter/same-driver, supports
+  one 1920x1080 RGBA8 draw with a typeless game target, and requires
+  `VK_KHR_external_memory_win32` and `VK_KHR_win32_keyed_mutex`. The typeless-27
+  -> Vulkan-28 import is validated by the probe on all three GPUs; the in-game
+  live path is validated on the RTX 5060 only. Mismatch or a pre-copy failure may
+  fall back to a successful CPU live upload; the real draw runs only if both
+  paths fail. A copy that was issued but cannot be confirmed is a safe skip
   (`replace-shared-unverified`), not a successful upload. A confirmed copy is
   not invalidated by a release failure; that case logs
-  `live-render-shared-release-failed`. Not a frame loop,
-  multi-GPU path or general game compatibility. `VULTRA_LIVE_RENDER_VALIDATION=1`
-  enables the Vulkan validation layer for the shared helper.
+  `live-render-shared-release-failed`. Not a frame loop, multi-GPU path or
+  general game compatibility. `VULTRA_LIVE_RENDER_VALIDATION=1` enables the
+  Vulkan validation layer for the shared helper.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

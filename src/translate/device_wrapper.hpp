@@ -5,6 +5,8 @@
 #include <d3d11.h>
 #include <dxgi1_2.h>
 
+#include "vultra/translate/gpu_checksum.hpp"
+
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -1647,6 +1649,7 @@ struct ReplacementCapture {
     uint64_t vs_hash = 0;
     uint64_t ps_hash = 0;
     uint64_t expected_checksum = 0;
+    GpuChecksum expected_gpu_checksum;
     float viewport_x = 0.0f;
     float viewport_y = 0.0f;
     float viewport_width = 0.0f;
@@ -1750,6 +1753,8 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
         return false;
     }
     state->expected_checksum = Fnv1a(state->pixels.data(), state->pixels.size());
+    state->expected_gpu_checksum =
+        ComputeGpuChecksum(state->pixels.data(), state->pixels.size());
     state->ok = true;
     return true;
 }
@@ -1821,9 +1826,12 @@ struct LiveRendererState {
     using SharedFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
                              unsigned long long, int, int, unsigned long long*, char*,
                              size_t);
+    using SharedGpuFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
+                                unsigned long long, int, int, unsigned*, char*, size_t);
     using VersionFn = unsigned (*)();
     RenderFn render = nullptr;
     SharedFn shared = nullptr;
+    SharedGpuFn shared_gpu = nullptr;
     VersionFn version = nullptr;
     unsigned abi_version = 0;
 };
@@ -1899,13 +1907,15 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         return false;
     }
     live.abi_version = live.version();
-    if (live.abi_version == 0 || live.abi_version > 2) {
+    if (live.abi_version == 0 || live.abi_version > 3) {
         WriteDrawLine("live-render-abi-mismatch\n");
         if (error) *error = "VultraLiveRender ABI version is unsupported";
         return false;
     }
     live.shared = reinterpret_cast<LiveRendererState::SharedFn>(
         GetProcAddress(live.module, "VultraLiveRenderShared"));
+    live.shared_gpu = reinterpret_cast<LiveRendererState::SharedGpuFn>(
+        GetProcAddress(live.module, "VultraLiveRenderSharedGpu"));
     char abi_line[64] = {};
     std::snprintf(abi_line, sizeof(abi_line), "live-render-abi=%u\n", live.abi_version);
     WriteDrawLine(abi_line);
@@ -2029,12 +2039,63 @@ inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
             }
         }
     }
+    const bool control = LiveRenderControlEnabled();
+    bool helper_ok = false;
+    bool checksum_mismatch = false;
     uint64_t hash = 0;
-    if (ok) {
-        char message[512] = {};
+    GpuChecksum gpu_checksum;
+    char message[512] = {};
+    const ULONGLONG helper_start_ms = GetTickCount64();
+    if (ok && live.shared_gpu != nullptr && live.abi_version >= 3) {
+        if (live.shared_gpu(state->directory.c_str(), shared_handle, state->width,
+                            state->height, state->format, luid, 1, 1,
+                            gpu_checksum.values, message, sizeof(message)) != 0) {
+            helper_ok = true;
+            WriteDrawLine("live-render-shared-mode=gpu-checksum\n");
+            char line[192] = {};
+            std::snprintf(line, sizeof(line),
+                          "live-render-shared-gpu-checksum=%08x%08x%08x%08x\n",
+                          gpu_checksum.values[0], gpu_checksum.values[1],
+                          gpu_checksum.values[2], gpu_checksum.values[3]);
+            WriteDrawLine(line);
+            if (!control && gpu_checksum != state->expected_gpu_checksum) {
+                WriteDrawLine("live-render-shared-mismatch\n");
+                WriteDrawLine("live-render-shared-status=mismatch\n");
+                checksum_mismatch = true;
+                if (error) *error = "shared GPU checksum does not match the captured RTV";
+                ok = false;
+            }
+        } else {
+            WriteDrawLine("live-render-shared-gpu-failed\n");
+            if (message[0] != '\0') {
+                std::string error_line = "live-render-shared-gpu-error=";
+                error_line += message;
+                error_line += "\n";
+                WriteDrawLine(error_line.c_str());
+            }
+        }
+    }
+    if (ok && !helper_ok && live.shared != nullptr) {
         if (live.shared(state->directory.c_str(), shared_handle, state->width,
                         state->height, state->format, luid, 1, 1, &hash, message,
-                        sizeof(message)) == 0) {
+                        sizeof(message)) != 0) {
+            helper_ok = true;
+            WriteDrawLine("live-render-shared-mode=cpu-checksum\n");
+            char line[128] = {};
+            std::snprintf(line, sizeof(line),
+                          "live-render-shared-checksum=0x%016llx size=%llu\n",
+                          static_cast<unsigned long long>(hash),
+                          static_cast<unsigned long long>(
+                              static_cast<size_t>(state->width) * state->height * 4));
+            WriteDrawLine(line);
+            if (!control && hash != state->expected_checksum) {
+                WriteDrawLine("live-render-shared-mismatch\n");
+                WriteDrawLine("live-render-shared-status=mismatch\n");
+                checksum_mismatch = true;
+                if (error) *error = "shared Vulkan output does not match the captured RTV";
+                ok = false;
+            }
+        } else {
             WriteDrawLine("live-render-shared-failed\n");
             if (message[0] != '\0') {
                 std::string error_line = "live-render-shared-error=";
@@ -2046,23 +2107,15 @@ inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
             ok = false;
         }
     }
-    const bool control = LiveRenderControlEnabled();
-    bool checksum_mismatch = false;
-    if (ok) {
-        char line[128] = {};
-        std::snprintf(line, sizeof(line),
-                      "live-render-shared-checksum=0x%016llx size=%llu\n",
-                      static_cast<unsigned long long>(hash),
-                      static_cast<unsigned long long>(
-                          static_cast<size_t>(state->width) * state->height * 4));
-        WriteDrawLine(line);
-        if (!control && hash != state->expected_checksum) {
-            WriteDrawLine("live-render-shared-mismatch\n");
-            WriteDrawLine("live-render-shared-status=mismatch\n");
-            checksum_mismatch = true;
-            if (error) *error = "shared Vulkan output does not match the captured RTV";
-            ok = false;
-        }
+    if (!helper_ok) ok = false;
+    if (checksum_mismatch) ok = false;
+    if (helper_ok) {
+        char timing_line[96] = {};
+        std::snprintf(timing_line, sizeof(timing_line),
+                      "live-render-shared-helper-ms=%llu\n",
+                      static_cast<unsigned long long>(GetTickCount64() -
+                                                      helper_start_ms));
+        WriteDrawLine(timing_line);
     }
     if (ok) {
         ok = SUCCEEDED(shared_texture->QueryInterface(IID_PPV_ARGS(&mutex))) &&

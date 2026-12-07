@@ -2428,6 +2428,22 @@ VULTRA_TEST(report_helpers) {
     CHECK(!vultra::bench::DistributedCoverageComplete(2, tiny.tiles.size()));
 }
 
+VULTRA_TEST(gpu_checksum_cpu_reference) {
+    uint8_t pixels[16] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+    const auto first = vultra::translate::ComputeGpuChecksum(pixels, sizeof(pixels));
+    const auto second = vultra::translate::ComputeGpuChecksum(pixels, sizeof(pixels));
+    CHECK(first == second);
+    uint8_t changed[16] = {};
+    std::memcpy(changed, pixels, sizeof(changed));
+    changed[5] ^= 0x01;
+    const auto modified = vultra::translate::ComputeGpuChecksum(changed, sizeof(changed));
+    CHECK(first != modified);
+    CHECK(vultra::translate::ComputeGpuChecksum(nullptr, 0) ==
+          vultra::translate::GpuChecksum{});
+    CHECK(vultra::translate::ComputeGpuChecksum(pixels, 3) ==
+          vultra::translate::GpuChecksum{});
+}
+
 VULTRA_TEST(d3d11_texture_share_report) {
     vultra::bench::D3d11TextureShareResult result;
     result.attempted = true;
@@ -2581,16 +2597,22 @@ VULTRA_TEST(live_renderer_abi_errors) {
         using SharedFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
                                  unsigned long long, int, int, unsigned long long*,
                                  char*, size_t);
+        using SharedGpuFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
+                                    unsigned long long, int, int, unsigned*, char*,
+                                    size_t);
         const auto version =
             reinterpret_cast<VersionFn>(GetProcAddress(module, "VultraLiveRenderAbiVersion"));
         const auto render =
             reinterpret_cast<RenderFn>(GetProcAddress(module, "VultraLiveRender"));
         const auto shared =
             reinterpret_cast<SharedFn>(GetProcAddress(module, "VultraLiveRenderShared"));
+        const auto shared_gpu =
+            reinterpret_cast<SharedGpuFn>(GetProcAddress(module, "VultraLiveRenderSharedGpu"));
         CHECK(version != nullptr);
         CHECK(render != nullptr);
         CHECK(shared != nullptr);
-        if (version != nullptr) CHECK_EQ(version(), 2u);
+        CHECK(shared_gpu != nullptr);
+        if (version != nullptr) CHECK_EQ(version(), 3u);
         if (shared != nullptr) {
             unsigned long long checksum = 0;
             char error[256] = {};
@@ -2599,6 +2621,16 @@ VULTRA_TEST(live_renderer_abi_errors) {
                      0);
             CHECK_EQ(shared("Z:\\vultra-missing-capture", reinterpret_cast<void*>(1), 1920,
                             1080, 28, 0, 0, 1, &checksum, error, sizeof(error)),
+                     0);
+        }
+        if (shared_gpu != nullptr) {
+            unsigned checksum[4] = {};
+            char error[256] = {};
+            CHECK_EQ(shared_gpu(nullptr, nullptr, 0, 0, 0, 0, 0, 0, checksum, error,
+                                sizeof(error)),
+                     0);
+            CHECK_EQ(shared_gpu("Z:\\vultra-missing-capture", reinterpret_cast<void*>(1),
+                                1920, 1080, 28, 0, 0, 1, checksum, error, sizeof(error)),
                      0);
         }
         if (render != nullptr) {

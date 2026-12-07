@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 68 unit tests passing; child-process benchmark isolation.
+6. 69 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -287,6 +287,15 @@ but it is still an experimental milestone pending a fresh independent review:
     K-052. Review `docs/reviews/2026-12-07-agent-10-game-live-shared.md`
     conditionally accepted the partial, no Critical/High; M1/M2/M3/M5 and the
     typeless-27/28 part of M6 fixed, M4 tracked as T-106.
+41. T-105 adds helper ABI 3 GPU checksum. `VultraLiveRenderSharedGpu` copies the
+    rendered image to a device-local buffer, runs `image_checksum.comp` (four
+    32-bit sums), and reads back only 16 bytes; the proxy computes the same
+    reduction over `rtv_after.bin`. Normal GPU checksum
+    `253801eb904e01153e44ac6396e10102` matches CPU exact; magenta control
+    reaches Present; mismatch falls back. No full-frame readback; the 16-byte
+    gate readback and captured-resource host uploads remain, so literal
+    zero-readback is T-107. Evidence:
+    `docs/benchmarks/2026-12-07-translation-game-live-gpu-checksum.*`.
 
 ## How to resume
 
