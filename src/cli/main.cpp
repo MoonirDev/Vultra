@@ -56,6 +56,7 @@ void PrintUsage() {
         "  vultra_bench --translation-sample [--json <path>]\n"
         "  vultra_bench --translation-swapchain [--json <path>]\n"
         "  vultra_bench --translation-present1 [--json <path>]\n"
+        "  vultra_bench --translation-dxgi-factory [--json <path>]\n"
         "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --present-loop [--frames n] [--fps n] [--recreate-every n] [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
@@ -84,6 +85,7 @@ void PrintUsage() {
         "  --translation-sample   Shader-driven D3D11 pass-through sample through the proxy\n"
         "  --translation-swapchain  Multi-present/resize swapchain interception probe\n"
         "  --translation-present1   Same probe using IDXGISwapChain1::Present1\n"
+        "  --translation-dxgi-factory  CreateSwapChainForHwnd through a DXGI factory proxy\n"
         "  --present-distributed  Compose one distributed frame and present it in a Vulkan window\n"
         "  --present-loop         Continuous paced presentation of a distributed frame\n"
         "  --frames <n>           Presentation loop frames (default 120)\n"
@@ -242,6 +244,7 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_sample = false;
     bool translation_swapchain = false;
     bool translation_present1 = false;
+    bool translation_dxgi_factory = false;
     bool present_distributed = false;
     bool present_loop = false;
     uint32_t loop_frames = 120;
@@ -302,6 +305,8 @@ int wmain(int argc, wchar_t** argv) {
             translation_swapchain = true;
         } else if (arg == "--translation-present1") {
             translation_present1 = true;
+        } else if (arg == "--translation-dxgi-factory") {
+            translation_dxgi_factory = true;
         } else if (arg == "--present-distributed") {
             present_distributed = true;
         } else if (arg == "--present-loop") {
@@ -446,7 +451,8 @@ int wmain(int argc, wchar_t** argv) {
     const bool translation_mode = translation_probe || translation_passthrough ||
                                   translation_present || translation_adapters ||
                                   translation_features || translation_sample ||
-                                  translation_swapchain || translation_present1;
+                                  translation_swapchain || translation_present1 ||
+                                  translation_dxgi_factory;
     if (translation_mode &&
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
          bridge_host_memory || bridge_peer_d3d12 || bridge_peer_vram || list_gpus ||
@@ -461,7 +467,8 @@ int wmain(int argc, wchar_t** argv) {
                                        static_cast<int>(translation_features) +
                                        static_cast<int>(translation_sample) +
                                        static_cast<int>(translation_swapchain) +
-                                       static_cast<int>(translation_present1);
+                                       static_cast<int>(translation_present1) +
+                                       static_cast<int>(translation_dxgi_factory);
     if (translation_mode_count > 1) {
         std::cerr << "translation modes cannot be combined with each other\n";
         return 2;
@@ -626,6 +633,27 @@ int wmain(int argc, wchar_t** argv) {
             return 2;
         }
         std::cout << "Present1 probe report: " << path.string() << "\n";
+        if (result.outcome == "setup-failed") return 2;
+        return result.success ? 0 : 3;
+    }
+    if (translation_dxgi_factory) {
+        const auto result = vultra::translate::RunDxgiFactoryProbe();
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::DxgiFactoryProbeToJson(result, vultra::BuildInfoSummary(),
+                                                      vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra DXGI factory interception probe\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath(std::string(vultra::reports::Prefix(
+                                    vultra::reports::Kind::TranslationDxgiFactory)))
+                              : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write DXGI factory probe report: " << path.string() << "\n";
+            return 2;
+        }
+        std::cout << "DXGI factory probe report: " << path.string() << "\n";
         if (result.outcome == "setup-failed") return 2;
         return result.success ? 0 : 3;
     }

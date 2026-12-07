@@ -1,6 +1,6 @@
 add_executable(vultra_tests vultra_tests.cpp)
 target_link_libraries(vultra_tests PRIVATE vultra_core)
-add_dependencies(vultra_tests vultra_d3d11_proxy)
+add_dependencies(vultra_tests vultra_d3d11_proxy vultra_dxgi_proxy)
 target_compile_options(vultra_tests PRIVATE /W4 /permissive- /utf-8 /EHsc)
 if(VULTRA_WARNINGS_AS_ERRORS)
   target_compile_options(vultra_tests PRIVATE /WX)

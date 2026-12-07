@@ -1,0 +1,10 @@
+LIBRARY vultra_dxgi_proxy
+EXPORTS
+    CreateDXGIFactory
+    CreateDXGIFactory1
+    CreateDXGIFactory2
+    DXGIDeclareAdapterRemovalSupport
+    DXGIGetDebugInterface1
+    VultraProxyGetRealDllPath
+    VultraProxyGetInterceptStats
+    VultraProxyResetInterceptStats

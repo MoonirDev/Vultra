@@ -86,6 +86,12 @@ run through Vultra.
   five-present, one-resize sequence through `IDXGISwapChain1::Present1`, with
   the same readback within one UNORM step and a separate `present1_*` counter
   set.
+- DXGI factory interception probe: `--translation-dxgi-factory` stages
+  `vultra_dxgi_proxy.dll` as `dxgi.dll`, obtains an `IDXGIFactory2` through it,
+  creates the swapchain with `CreateSwapChainForHwnd`, and runs the same
+  five-frame/one-resize readback sequence. The proxy counts one wrapped
+  swapchain, five `Present1` calls and one resize. `IDXGIFactory3`+ and
+  system-wide `dxgi.dll` replacement are not attempted.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
   with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
   D3D device or swapchain.
@@ -107,13 +113,13 @@ run through Vultra.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 50 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 53 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed
   present JSON, shader sample JSON, swapchain probe JSON, Present1 probe JSON,
-  DXGI adapter JSON, feature-level JSON, presentation JSON, presentation loop
-  JSON and staging JSON.
+  DXGI factory probe JSON, DXGI adapter JSON, feature-level JSON, presentation
+  JSON, presentation loop JSON and staging JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial

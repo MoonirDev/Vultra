@@ -541,6 +541,388 @@ void RunPath(HMODULE module, const D3DCompileFn compile, bool use_present1,
     ReleasePathObjects(context, swapchain, device);
 }
 
+using D3D11CreateDeviceFn = HRESULT(WINAPI*)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT,
+                                            const D3D_FEATURE_LEVEL*, UINT, UINT, ID3D11Device**,
+                                            D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
+
+using CreateDXGIFactory2Fn = HRESULT(WINAPI*)(UINT, REFIID, void**);
+
+void RunDxgiPath(HMODULE dxgi_module, HMODULE d3d11_module, const D3DCompileFn compile,
+                 DxgiFactoryPathResult* result) {
+    result->attempted = true;
+    result->loaded = dxgi_module != nullptr;
+    result->module_path = ModulePath(dxgi_module);
+    result->format = "BGRA8_UNORM";
+    result->width = kWidth;
+    result->height = kHeight;
+    result->resize_width = kResizeWidth;
+    result->resize_height = kResizeHeight;
+    result->driver_type_requested = "hardware";
+    if (dxgi_module == nullptr || d3d11_module == nullptr) {
+        result->error = "dxgi.dll or d3d11.dll module was not loaded";
+        return;
+    }
+
+    const auto create_factory = reinterpret_cast<CreateDXGIFactory2Fn>(
+        GetProcAddress(dxgi_module, "CreateDXGIFactory2"));
+    result->entry_resolved = create_factory != nullptr;
+    if (create_factory == nullptr) {
+        result->create_factory_hresult =
+            static_cast<int32_t>(HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND));
+        result->error = "CreateDXGIFactory2 not found";
+        return;
+    }
+    const auto create_device = reinterpret_cast<D3D11CreateDeviceFn>(
+        GetProcAddress(d3d11_module, "D3D11CreateDevice"));
+    if (create_device == nullptr) {
+        result->error = "D3D11CreateDevice not found";
+        return;
+    }
+
+    std::wstring class_name;
+    std::string window_error;
+    HWND window = CreateProbeWindow(kWidth, kHeight, &class_name, &window_error);
+    if (window == nullptr) {
+        result->error = window_error;
+        return;
+    }
+    WindowGuard window_guard{window, class_name};
+
+    const D3D_FEATURE_LEVEL levels[] = {
+        D3D_FEATURE_LEVEL_11_1,
+        D3D_FEATURE_LEVEL_11_0,
+    };
+    ID3D11Device* device = nullptr;
+    ID3D11DeviceContext* context = nullptr;
+    D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
+    HRESULT hr = create_device(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, levels,
+                               static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &device,
+                               &level, &context);
+    if (FAILED(hr)) {
+        if (context) {
+            context->Release();
+            context = nullptr;
+        }
+        if (device) {
+            device->Release();
+            device = nullptr;
+        }
+        hr = create_device(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, levels,
+                           static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &device, &level,
+                           &context);
+        result->driver_type_requested = "warp";
+    }
+    result->create_device_hresult = static_cast<int32_t>(hr);
+    result->device_created = device != nullptr && context != nullptr;
+    result->feature_level = static_cast<int32_t>(level);
+    if (FAILED(hr) || device == nullptr || context == nullptr) {
+        result->error =
+            "D3D11 device creation failed (" + HexHResult(result->create_device_hresult) + ")";
+        if (context) context->Release();
+        if (device) device->Release();
+        return;
+    }
+
+    IDXGIFactory2* factory = nullptr;
+    hr = create_factory(0, IID_PPV_ARGS(&factory));
+    result->create_factory_hresult = static_cast<int32_t>(hr);
+    result->factory_created = SUCCEEDED(hr) && factory != nullptr;
+    if (!result->factory_created) {
+        result->error = "CreateDXGIFactory2 failed (" +
+                        HexHResult(result->create_factory_hresult) + ")";
+        if (factory) factory->Release();
+        context->Release();
+        device->Release();
+        return;
+    }
+
+    DXGI_SWAP_CHAIN_DESC1 desc{};
+    desc.Width = kWidth;
+    desc.Height = kHeight;
+    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    desc.BufferCount = 2;
+    desc.Scaling = DXGI_SCALING_STRETCH;
+    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    desc.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED;
+
+    IDXGISwapChain1* swapchain = nullptr;
+    hr = factory->CreateSwapChainForHwnd(device, window, &desc, nullptr, nullptr, &swapchain);
+    result->create_swapchain_hresult = static_cast<int32_t>(hr);
+    result->swapchain_created = SUCCEEDED(hr) && swapchain != nullptr;
+    if (!result->swapchain_created) {
+        result->error = "CreateSwapChainForHwnd failed (" +
+                        HexHResult(result->create_swapchain_hresult) + ")";
+        if (swapchain) swapchain->Release();
+        factory->Release();
+        context->Release();
+        device->Release();
+        return;
+    }
+
+    ID3DBlob* vs_blob = nullptr;
+    ID3DBlob* ps_blob = nullptr;
+    const HRESULT vs_hr = CompileShader(compile, "VSMain", "vs_5_0", &vs_blob, nullptr);
+    const HRESULT ps_hr = CompileShader(compile, "PSMain", "ps_5_0", &ps_blob, nullptr);
+    if (FAILED(vs_hr) || FAILED(ps_hr) || vs_blob == nullptr || ps_blob == nullptr) {
+        result->error = "HLSL compilation failed";
+        if (vs_blob) vs_blob->Release();
+        if (ps_blob) ps_blob->Release();
+        swapchain->Release();
+        factory->Release();
+        context->Release();
+        device->Release();
+        return;
+    }
+
+    ID3D11VertexShader* vs = nullptr;
+    ID3D11PixelShader* ps = nullptr;
+    ID3D11InputLayout* input_layout = nullptr;
+    ID3D11Buffer* vertex_buffer = nullptr;
+    ID3D11Buffer* constant_buffer = nullptr;
+    ID3D11RasterizerState* rasterizer = nullptr;
+    ID3D11Texture2D* backbuffer = nullptr;
+    ID3D11RenderTargetView* rtv = nullptr;
+
+    hr = device->CreateVertexShader(vs_blob->GetBufferPointer(), vs_blob->GetBufferSize(), nullptr,
+                                    &vs);
+    if (SUCCEEDED(hr)) {
+        hr = device->CreatePixelShader(ps_blob->GetBufferPointer(), ps_blob->GetBufferSize(),
+                                       nullptr, &ps);
+    }
+    const D3D11_INPUT_ELEMENT_DESC layout[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+    };
+    if (SUCCEEDED(hr)) {
+        hr = device->CreateInputLayout(layout, 1, vs_blob->GetBufferPointer(),
+                                       vs_blob->GetBufferSize(), &input_layout);
+    }
+
+    const Vertex vertices[3] = {
+        {{-1.0f, -1.0f, 0.0f}},
+        {{3.0f, -1.0f, 0.0f}},
+        {{-1.0f, 3.0f, 0.0f}},
+    };
+    D3D11_BUFFER_DESC buffer_desc{};
+    buffer_desc.ByteWidth = sizeof(vertices);
+    buffer_desc.Usage = D3D11_USAGE_DEFAULT;
+    buffer_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+    D3D11_SUBRESOURCE_DATA vertex_data{};
+    vertex_data.pSysMem = vertices;
+    if (SUCCEEDED(hr)) {
+        hr = device->CreateBuffer(&buffer_desc, &vertex_data, &vertex_buffer);
+    }
+
+    const float color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+    buffer_desc.ByteWidth = sizeof(color);
+    buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    D3D11_SUBRESOURCE_DATA color_data{};
+    color_data.pSysMem = color;
+    if (SUCCEEDED(hr)) {
+        hr = device->CreateBuffer(&buffer_desc, &color_data, &constant_buffer);
+    }
+
+    D3D11_RASTERIZER_DESC rasterizer_desc{};
+    rasterizer_desc.FillMode = D3D11_FILL_SOLID;
+    rasterizer_desc.CullMode = D3D11_CULL_NONE;
+    rasterizer_desc.DepthClipEnable = TRUE;
+    if (SUCCEEDED(hr)) {
+        hr = device->CreateRasterizerState(&rasterizer_desc, &rasterizer);
+    }
+
+    const auto create_rtv = [&]() -> HRESULT {
+        if (rtv != nullptr) {
+            rtv->Release();
+            rtv = nullptr;
+        }
+        if (backbuffer != nullptr) {
+            backbuffer->Release();
+            backbuffer = nullptr;
+        }
+        HRESULT result_hr = swapchain->GetBuffer(0, IID_PPV_ARGS(&backbuffer));
+        if (SUCCEEDED(result_hr)) {
+            result_hr = device->CreateRenderTargetView(backbuffer, nullptr, &rtv);
+        }
+        return result_hr;
+    };
+
+    hr = SUCCEEDED(hr) ? create_rtv() : hr;
+    result->pipeline_created = SUCCEEDED(hr) && vs != nullptr && ps != nullptr &&
+                               input_layout != nullptr && vertex_buffer != nullptr &&
+                               constant_buffer != nullptr && rasterizer != nullptr &&
+                               rtv != nullptr;
+    if (!result->pipeline_created) {
+        result->error = "pipeline creation failed (" + HexHResult(static_cast<int32_t>(hr)) + ")";
+    }
+
+    uint32_t current_width = kWidth;
+    uint32_t current_height = kHeight;
+    bool ok = result->pipeline_created;
+
+    const auto present_frame = [&](bool readback, uint64_t* checksum, uint32_t* max_delta,
+                                   bool* pixels_match) -> bool {
+        DrawFrame(context, rtv, rasterizer, input_layout, vertex_buffer, constant_buffer, vs, ps,
+                  current_width, current_height);
+        result->draw_issued = true;
+        if (readback) {
+            if (!ReadbackVerify(device, context, backbuffer, current_width, current_height, checksum,
+                                max_delta, pixels_match)) {
+                result->error = "backbuffer readback failed";
+                return false;
+            }
+            result->readback_ok = true;
+        }
+        result->present_attempted = true;
+        DXGI_PRESENT_PARAMETERS parameters{};
+        const HRESULT present = swapchain->Present1(0, 0, &parameters);
+        result->present_hresult = static_cast<int32_t>(present);
+        if (present != S_OK) {
+            result->error = present == DXGI_STATUS_OCCLUDED
+                                ? "Present1 returned DXGI_STATUS_OCCLUDED (frame not displayed)"
+                                : "Present1 failed (" + HexHResult(result->present_hresult) + ")";
+            return false;
+        }
+        ++result->frames_presented;
+        return true;
+    };
+
+    for (uint32_t frame = 0; frame < kFramesBeforeResize && ok; ++frame) {
+        const bool first = frame == 0;
+        ok = present_frame(first, first ? &result->checksum : nullptr,
+                           first ? &result->max_delta : nullptr,
+                           first ? &result->pixels_match : nullptr);
+    }
+
+    if (ok) {
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        context->Flush();
+        if (rtv != nullptr) {
+            rtv->Release();
+            rtv = nullptr;
+        }
+        if (backbuffer != nullptr) {
+            backbuffer->Release();
+            backbuffer = nullptr;
+        }
+        result->window_resize_ok = ResizeWindowClient(window, kResizeWidth, kResizeHeight);
+        result->resize_attempted = true;
+        const HRESULT resize =
+            swapchain->ResizeBuffers(0, kResizeWidth, kResizeHeight, DXGI_FORMAT_UNKNOWN, 0);
+        result->resize_hresult = static_cast<int32_t>(resize);
+        if (resize == S_OK) {
+            DXGI_SWAP_CHAIN_DESC1 actual{};
+            if (SUCCEEDED(swapchain->GetDesc1(&actual))) {
+                result->resized_width = actual.Width;
+                result->resized_height = actual.Height;
+            }
+            result->resize_ok = result->window_resize_ok &&
+                                result->resized_width == kResizeWidth &&
+                                result->resized_height == kResizeHeight;
+            if (result->resize_ok) {
+                current_width = result->resized_width;
+                current_height = result->resized_height;
+                hr = create_rtv();
+                if (FAILED(hr) || rtv == nullptr) {
+                    result->error = "render target creation after resize failed (" +
+                                    HexHResult(static_cast<int32_t>(hr)) + ")";
+                    ok = false;
+                }
+            } else {
+                result->error = result->window_resize_ok
+                                    ? "swapchain extent after resize does not match the request"
+                                    : "window client resize failed";
+                ok = false;
+            }
+        } else {
+            result->error = "ResizeBuffers failed (" + HexHResult(result->resize_hresult) + ")";
+            ok = false;
+        }
+    }
+
+    for (uint32_t frame = 0; frame < kFramesAfterResize && ok; ++frame) {
+        const bool first = frame == 0;
+        ok = present_frame(first, first ? &result->resized_checksum : nullptr,
+                           first ? &result->resized_max_delta : nullptr,
+                           first ? &result->resized_pixels_match : nullptr);
+    }
+
+    if (ok) {
+        UINT last_present_count = 0;
+        const HRESULT count_hr = swapchain->GetLastPresentCount(&last_present_count);
+        result->last_present_count = last_present_count;
+        result->present_ok = SUCCEEDED(count_hr) &&
+                             result->frames_presented == kTotalFrames &&
+                             last_present_count >= kTotalFrames;
+    }
+
+    if (rtv) rtv->Release();
+    if (backbuffer) backbuffer->Release();
+    if (rasterizer) rasterizer->Release();
+    if (constant_buffer) constant_buffer->Release();
+    if (vertex_buffer) vertex_buffer->Release();
+    if (input_layout) input_layout->Release();
+    if (ps) ps->Release();
+    if (vs) vs->Release();
+    if (ps_blob) ps_blob->Release();
+    if (vs_blob) vs_blob->Release();
+    swapchain->Release();
+    factory->Release();
+    context->Release();
+    device->Release();
+}
+
+json::Value DxgiPathToJson(const DxgiFactoryPathResult& path) {
+    json::Value value = json::Value::Object{};
+    value.Set("attempted", path.attempted);
+    value.Set("loaded", path.loaded);
+    value.Set("source_path", path.source_path);
+    value.Set("module_path", path.module_path);
+    value.Set("real_dll_path", path.real_dll_path);
+    value.Set("entry_resolved", path.entry_resolved);
+    value.Set("create_device_hresult", path.create_device_hresult);
+    value.Set("create_device_hresult_hex", HexHResult(path.create_device_hresult));
+    value.Set("create_factory_hresult", path.create_factory_hresult);
+    value.Set("create_factory_hresult_hex", HexHResult(path.create_factory_hresult));
+    value.Set("create_swapchain_hresult", path.create_swapchain_hresult);
+    value.Set("create_swapchain_hresult_hex", HexHResult(path.create_swapchain_hresult));
+    value.Set("present_hresult", path.present_hresult);
+    value.Set("present_hresult_hex", HexHResult(path.present_hresult));
+    value.Set("resize_hresult", path.resize_hresult);
+    value.Set("resize_hresult_hex", HexHResult(path.resize_hresult));
+    value.Set("device_created", path.device_created);
+    value.Set("factory_created", path.factory_created);
+    value.Set("swapchain_created", path.swapchain_created);
+    value.Set("pipeline_created", path.pipeline_created);
+    value.Set("draw_issued", path.draw_issued);
+    value.Set("readback_ok", path.readback_ok);
+    value.Set("pixels_match", path.pixels_match);
+    value.Set("resized_pixels_match", path.resized_pixels_match);
+    value.Set("present_attempted", path.present_attempted);
+    value.Set("present_ok", path.present_ok);
+    value.Set("resize_attempted", path.resize_attempted);
+    value.Set("window_resize_ok", path.window_resize_ok);
+    value.Set("resize_ok", path.resize_ok);
+    value.Set("driver_type_requested", path.driver_type_requested);
+    value.Set("feature_level", path.feature_level);
+    value.Set("feature_level_name", FeatureLevelName(path.feature_level));
+    value.Set("width", path.width);
+    value.Set("height", path.height);
+    value.Set("resize_width", path.resize_width);
+    value.Set("resize_height", path.resize_height);
+    value.Set("resized_width", path.resized_width);
+    value.Set("resized_height", path.resized_height);
+    value.Set("frames_presented", path.frames_presented);
+    value.Set("last_present_count", path.last_present_count);
+    value.Set("max_delta", path.max_delta);
+    value.Set("resized_max_delta", path.resized_max_delta);
+    value.Set("format", path.format);
+    value.Set("checksum", json::HexU64(path.checksum));
+    value.Set("resized_checksum", json::HexU64(path.resized_checksum));
+    value.Set("error", path.error);
+    return value;
+}
+
 json::Value PathToJson(const SwapchainPathResult& path) {
     json::Value value = json::Value::Object{};
     value.Set("attempted", path.attempted);
@@ -815,6 +1197,231 @@ SwapchainProbeResult RunSwapchainProbe() {
 
 SwapchainProbeResult RunPresent1Probe() {
     return RunProbe(true);
+}
+
+DxgiFactoryProbeResult RunDxgiFactoryProbe() {
+    DxgiFactoryProbeResult result;
+    result.outcome = "dxgi-factory-probe";
+
+    const std::wstring system_directory = SystemDirectory();
+    if (system_directory.empty()) {
+        result.outcome = "setup-failed";
+        result.error = "GetSystemDirectoryW failed";
+        return result;
+    }
+    const std::wstring system_d3d11 = system_directory + L"\\d3d11.dll";
+    const std::wstring system_dxgi = system_directory + L"\\dxgi.dll";
+    HMODULE d3d11_module =
+        LoadLibraryExW(system_d3d11.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    HMODULE direct_dxgi =
+        LoadLibraryExW(system_dxgi.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    result.direct.loaded = direct_dxgi != nullptr;
+    result.direct.source_path = Narrow(system_dxgi);
+    result.direct.module_path = ModulePath(direct_dxgi);
+    if (d3d11_module == nullptr || direct_dxgi == nullptr) {
+        result.outcome = "setup-failed";
+        result.error = "failed to load System32 d3d11.dll or dxgi.dll";
+        if (d3d11_module) FreeLibrary(d3d11_module);
+        if (direct_dxgi) FreeLibrary(direct_dxgi);
+        return result;
+    }
+
+    HMODULE compiler_module = LoadLibraryExW(
+        (system_directory + L"\\d3dcompiler_47.dll").c_str(), nullptr,
+        LOAD_LIBRARY_SEARCH_SYSTEM32);
+    const auto compile = compiler_module != nullptr
+                             ? reinterpret_cast<D3DCompileFn>(
+                                   GetProcAddress(compiler_module, "D3DCompile"))
+                             : nullptr;
+    if (compile == nullptr) {
+        result.outcome = "setup-failed";
+        result.error = "failed to load D3DCompile from System32\\d3dcompiler_47.dll";
+        FreeLibrary(d3d11_module);
+        FreeLibrary(direct_dxgi);
+        if (compiler_module) FreeLibrary(compiler_module);
+        return result;
+    }
+
+    RunDxgiPath(direct_dxgi, d3d11_module, compile, &result.direct);
+
+    wchar_t executable[MAX_PATH] = {};
+    const DWORD executable_length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
+    if (executable_length == 0 || executable_length >= MAX_PATH) {
+        result.outcome = "setup-failed";
+        result.error = "GetModuleFileNameW failed";
+        FreeLibrary(d3d11_module);
+        FreeLibrary(direct_dxgi);
+        FreeLibrary(compiler_module);
+        return result;
+    }
+    const std::filesystem::path proxy_source =
+        std::filesystem::path(executable).parent_path() / L"vultra_dxgi_proxy.dll";
+    StagedProxy staging;
+    std::string staging_error;
+    if (!staging.Stage(proxy_source, L"dxgi.dll", &staging_error)) {
+        result.outcome = "setup-failed";
+        result.error = staging_error;
+        FreeLibrary(d3d11_module);
+        FreeLibrary(direct_dxgi);
+        FreeLibrary(compiler_module);
+        return result;
+    }
+    result.proxy.loaded = staging.loaded();
+    result.proxy.source_path = staging.source_path();
+    result.proxy.module_path = staging.module_path();
+
+    using GetStatsFn = void(WINAPI*)(ProxyInterceptStats*, uint32_t);
+    using ResetStatsFn = void(WINAPI*)();
+    const auto get_stats = reinterpret_cast<GetStatsFn>(
+        GetProcAddress(staging.module(), "VultraProxyGetInterceptStats"));
+    const auto reset_stats = reinterpret_cast<ResetStatsFn>(
+        GetProcAddress(staging.module(), "VultraProxyResetInterceptStats"));
+    result.stats_available = get_stats != nullptr && reset_stats != nullptr;
+    if (reset_stats != nullptr) {
+        reset_stats();
+        result.stats_reset_ok = true;
+    }
+
+    RunDxgiPath(staging.module(), d3d11_module, compile, &result.proxy);
+    if (get_stats != nullptr) {
+        get_stats(&result.intercept, static_cast<uint32_t>(sizeof(ProxyInterceptStats)));
+    }
+
+    using RealPathFn = const wchar_t*(WINAPI*)();
+    const auto real_path = reinterpret_cast<RealPathFn>(
+        GetProcAddress(staging.module(), "VultraProxyGetRealDllPath"));
+    if (real_path != nullptr) {
+        const wchar_t* path = real_path();
+        if (path != nullptr) result.proxy.real_dll_path = Narrow(path);
+    }
+
+    const FARPROC direct_entry = GetProcAddress(direct_dxgi, "CreateDXGIFactory2");
+    const FARPROC proxy_entry = GetProcAddress(staging.module(), "CreateDXGIFactory2");
+    result.entry_points_differ =
+        direct_entry != nullptr && proxy_entry != nullptr && direct_entry != proxy_entry;
+    result.proxy_forwarded_to_system32 =
+        SamePath(result.proxy.real_dll_path, Narrow(system_dxgi));
+    result.checksum_match = result.direct.checksum != 0 &&
+                            result.direct.checksum == result.proxy.checksum;
+    result.resized_checksum_match = result.direct.resized_checksum != 0 &&
+                                    result.direct.resized_checksum == result.proxy.resized_checksum;
+
+    const auto path_ok = [](const DxgiFactoryPathResult& path) {
+        return path.device_created && path.factory_created && path.swapchain_created &&
+               path.pipeline_created && path.draw_issued && path.readback_ok &&
+               path.pixels_match && path.resized_pixels_match && path.present_ok &&
+               path.resize_ok && path.frames_presented == kTotalFrames &&
+               path.last_present_count >= kTotalFrames;
+    };
+    result.match = path_ok(result.direct) && path_ok(result.proxy) &&
+                   result.direct.feature_level == result.proxy.feature_level &&
+                   result.direct.driver_type_requested == result.proxy.driver_type_requested &&
+                   result.direct.create_factory_hresult == result.proxy.create_factory_hresult &&
+                   result.direct.create_swapchain_hresult == result.proxy.create_swapchain_hresult;
+
+    const auto& stats = result.intercept;
+    result.stats_ok =
+        result.stats_available && stats.version == kProxyInterceptStatsVersion &&
+        stats.struct_size == static_cast<uint32_t>(sizeof(ProxyInterceptStats)) &&
+        stats.swapchains_created == 1 && stats.present_calls == 0 &&
+        stats.present1_calls == kTotalFrames && stats.present1_ok == kTotalFrames &&
+        stats.present1_failed == 0 && stats.present1_s_ok == kTotalFrames &&
+        stats.present1_occluded == 0 && stats.resize_calls == 1 &&
+        stats.last_present1_hresult == S_OK && stats.last_resize_hresult == S_OK &&
+        stats.last_sync_interval == 0 && stats.last_present1_flags == 0 &&
+        stats.last_present1_dirty_rects == 0 && stats.last_present1_scroll_rect == 0;
+
+    std::string cleanup_error;
+    const bool staging_cleanup = staging.Cleanup(&cleanup_error);
+    const bool d3d11_cleanup = FreeLibrary(d3d11_module) != FALSE;
+    const bool direct_cleanup = FreeLibrary(direct_dxgi) != FALSE;
+    const bool compiler_cleanup = FreeLibrary(compiler_module) != FALSE;
+    result.cleanup_ok = staging_cleanup && d3d11_cleanup && direct_cleanup && compiler_cleanup;
+    if (!result.cleanup_ok) {
+        result.cleanup_error = cleanup_error;
+        if (!d3d11_cleanup) {
+            if (!result.cleanup_error.empty()) result.cleanup_error += "; ";
+            result.cleanup_error += "FreeLibrary(d3d11) failed";
+        }
+        if (!direct_cleanup) {
+            if (!result.cleanup_error.empty()) result.cleanup_error += "; ";
+            result.cleanup_error += "FreeLibrary(dxgi) failed";
+        }
+        if (!compiler_cleanup) {
+            if (!result.cleanup_error.empty()) result.cleanup_error += "; ";
+            result.cleanup_error += "FreeLibrary(compiler) failed";
+        }
+    }
+
+    result.success = result.match && result.checksum_match && result.resized_checksum_match &&
+                     result.stats_ok && result.entry_points_differ &&
+                     result.proxy_forwarded_to_system32 && result.cleanup_ok;
+    result.outcome = result.success ? "dxgi-factory-intercepted" : "failed";
+    if (!result.success) {
+        if (!path_ok(result.direct)) {
+            result.error = "direct path: " +
+                           (result.direct.error.empty() ? "incomplete factory sequence"
+                                                        : result.direct.error);
+        } else if (!path_ok(result.proxy)) {
+            result.error = "proxy path: " +
+                           (result.proxy.error.empty() ? "incomplete factory sequence"
+                                                       : result.proxy.error);
+        } else if (!result.checksum_match || !result.resized_checksum_match) {
+            result.error = "direct and proxy frame checksums differ";
+        } else if (!result.match) {
+            result.error = "direct and proxy factory results differ";
+        } else if (!result.stats_ok) {
+            result.error = result.stats_available
+                               ? "proxy interception counters do not match the expected calls"
+                               : "proxy does not export interception counters";
+        } else if (!result.entry_points_differ) {
+            result.error = "proxy export resolved to the same address as System32";
+        } else if (!result.proxy_forwarded_to_system32) {
+            result.error = "proxy did not forward to System32\\dxgi.dll";
+        } else {
+            result.error = "cleanup failed: " + result.cleanup_error;
+        }
+    }
+    return result;
+}
+
+json::Value DxgiFactoryProbeToJson(const DxgiFactoryProbeResult& result, const std::string& build,
+                                   const std::string& timestamp) {
+    json::Value root = json::Value::Object{};
+    root.Set("tool", "vultra_translation_dxgi_factory");
+    root.Set("schema", 1);
+    root.Set("build", build);
+    root.Set("timestamp", timestamp);
+    root.Set("success", result.success);
+    root.Set("outcome", result.outcome);
+    root.Set("error", result.error);
+    root.Set("swapchain_source", "CreateSwapChainForHwnd");
+    root.Set("frames_before_resize", kFramesBeforeResize);
+    root.Set("frames_after_resize", kFramesAfterResize);
+    root.Set("resize_width", kResizeWidth);
+    root.Set("resize_height", kResizeHeight);
+    root.Set("direct", DxgiPathToJson(result.direct));
+    root.Set("proxy", DxgiPathToJson(result.proxy));
+    root.Set("intercept", InterceptToJson(result.intercept));
+    root.Set("stats_available", result.stats_available);
+    root.Set("stats_reset_ok", result.stats_reset_ok);
+    root.Set("stats_ok", result.stats_ok);
+    root.Set("entry_points_differ", result.entry_points_differ);
+    root.Set("proxy_forwarded_to_system32", result.proxy_forwarded_to_system32);
+    root.Set("checksum_match", result.checksum_match);
+    root.Set("resized_checksum_match", result.resized_checksum_match);
+    root.Set("match", result.match);
+    root.Set("cleanup_ok", result.cleanup_ok);
+    root.Set("cleanup_error", result.cleanup_error);
+    root.Set("note",
+             "Opt-in automated DXGI factory probe. A D3D11 device is created without a "
+             "swapchain; an IDXGIFactory2 is obtained through System32 or the staged DXGI "
+             "proxy; CreateSwapChainForHwnd creates the swapchain; the sample draws and "
+             "presents three frames with Present1, resizes to 320x240, presents two more, and "
+             "reads back the first and resized frames within one UNORM step. The proxy must "
+             "report one wrapped swapchain, five Present1 calls and one ResizeBuffers call. "
+             "No game process is involved.");
+    return root;
 }
 
 json::Value SwapchainProbeToJson(const SwapchainProbeResult& result, const std::string& build,

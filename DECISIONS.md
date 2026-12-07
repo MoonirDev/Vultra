@@ -314,6 +314,22 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-031 - Staged DXGI proxy wraps factory-created swapchains
+Status: experimental (T-069); review pending (T-070)
+
+A second staged proxy is loaded as `dxgi.dll` from a temporary directory. It
+forwards `CreateDXGIFactory`, `CreateDXGIFactory1` and `CreateDXGIFactory2` to
+System32 and wraps the returned `IDXGIFactory`/1/2. `CreateSwapChain`,
+`CreateSwapChainForHwnd`, `CreateSwapChainForCoreWindow` and
+`CreateSwapChainForComposition` return wrapped swapchains, so `Present`,
+`Present1` and `ResizeBuffers` are counted by the DXGI proxy's own counters.
+Consequences: this proves factory-path interception without replacing the
+system DLL. `IDXGIFactory3`+ are forwarded to the real object and bypass the
+wrapper; the proxy exports only the factory/debug entry points and is not a
+drop-in `dxgi.dll`. The probe creates the D3D11 device before loading the proxy,
+uses `CreateSwapChainForHwnd`, presents five frames across one resize and
+validates first/resized frames by readback; no game is involved.
+
 ## ADR-030 - IDXGISwapChain1 wrapper counts Present1 separately
 Status: experimental; accepted after T-068, no Critical/High/Medium findings
 

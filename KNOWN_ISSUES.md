@@ -253,6 +253,16 @@
   `ResizeBuffers`; they do not measure frame pacing, latency or present
   statistics.
 
+- **K-040** The staged DXGI proxy is probe-only and partial. It exports
+  `CreateDXGIFactory`/1/2, `DXGIDeclareAdapterRemovalSupport` and
+  `DXGIGetDebugInterface1`, forwards them to System32, and wraps the returned
+  `IDXGIFactory`/1/2. `IDXGIFactory3`+ are forwarded to the real object and
+  bypass the wrapper. It is not a drop-in `dxgi.dll`, is never installed
+  system-wide, and only affects a process that explicitly loads the staged
+  copy. The probe creates the D3D11 device before loading the proxy and uses
+  `CreateSwapChainForHwnd`; other swapchain creation paths are wrapped but not
+  separately validated. No game process has been tested.
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

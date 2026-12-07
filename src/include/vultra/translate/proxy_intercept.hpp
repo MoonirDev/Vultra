@@ -4,14 +4,15 @@
 
 namespace vultra::translate {
 
-// Fixed-layout statistics shared between the staged D3D11 proxy and the probes.
-// The proxy wraps the IDXGISwapChain returned by D3D11CreateDeviceAndSwapChain
-// and counts the calls that reach it. Only the D3D11 creation entry point is
-// wrapped; a swapchain obtained through dxgi.dll directly is not intercepted.
-// The wrapper implements IDXGISwapChain and IDXGISwapChain1. QueryInterface
-// forwards newer interfaces (IDXGISwapChain2/3/4) to the real object, so every
-// method called through those interfaces bypasses the counters and has a
-// different COM identity.
+// Fixed-layout statistics shared between the staged proxies and the probes.
+// The D3D11 proxy wraps the IDXGISwapChain returned by
+// D3D11CreateDeviceAndSwapChain; the DXGI proxy wraps the
+// IDXGIFactory/1/2 returned by CreateDXGIFactory* and the swapchains created
+// through CreateSwapChain*. Both count the calls that reach their wrapper. The
+// swapchain wrapper implements IDXGISwapChain and IDXGISwapChain1.
+// QueryInterface forwards newer interfaces (IDXGISwapChain2/3/4) to the real
+// object, so every method called through those interfaces bypasses the counters
+// and has a different COM identity.
 // Counters are independent relaxed atomics; a snapshot is not a coherent
 // multi-field epoch. The automated probes are single-threaded.
 struct ProxyInterceptStats {

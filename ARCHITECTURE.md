@@ -224,6 +224,15 @@ them — `ResizeBuffers`, `GetLastPresentCount`, etc. — bypass the counters an
 have a different COM identity. Swapchains created through `dxgi.dll` factories
 are not intercepted.
 
+`vultra_bench --translation-dxgi-factory` validates DXGI factory interception.
+A staged `dxgi.dll` proxy forwards `CreateDXGIFactory`/1/2 to System32 and
+wraps the returned `IDXGIFactory`/1/2. `CreateSwapChainForHwnd` returns a
+wrapped swapchain, so `Present1` and `ResizeBuffers` are counted by the DXGI
+proxy's own counters. The probe creates a D3D11 device without a swapchain,
+obtains the factory through the proxy, presents five frames across one resize
+and validates first/resized frames by readback. `IDXGIFactory3`+ bypass the
+wrapper and the proxy is never installed system-wide.
+
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain
 (`DXGI_FORMAT_B8G8R8A8_UNORM`, discard model), clears the backbuffer to a known

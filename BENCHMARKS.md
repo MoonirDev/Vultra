@@ -846,6 +846,33 @@ Report: `docs/benchmarks/2026-12-07-translation-present1.json`, build
 and its `IDXGISwapChain1` interface are wrapped; `IDXGISwapChain2`/3/4 and
 `dxgi.dll` factory swapchains bypass the counters (K-039).
 
+## DXGI factory interception (T-069)
+
+Command: `vultra_bench.exe --translation-dxgi-factory`
+
+The probe creates a D3D11 device without a swapchain, loads either System32
+`dxgi.dll` or the staged `vultra_dxgi_proxy.dll` as `dxgi.dll`, obtains an
+`IDXGIFactory2` with `CreateDXGIFactory2`, and creates a 256x256
+`B8G8R8A8_UNORM` flip-discard swapchain with `CreateSwapChainForHwnd`. It then
+runs the same three-frame/one-resize/two-frame sequence with `Present1` and
+reads back the first and resized frames within one UNORM step.
+
+| Field | Direct | Proxy |
+|---|---|---|
+| D3D11 device | 11_1 hardware | 11_1 hardware |
+| Factory / swapchain | created | created and wrapped |
+| Frames presented via `Present1` | 5 | 5 |
+| `GetLastPresentCount` | 5 | 5 |
+| Window/swapchain resize to 320x240 | ok | ok |
+| First-frame checksum | `0x3e909f32e8ba2325` | `0x3e909f32e8ba2325` |
+| Resized-frame checksum | `0x428a84fa4e044325` | `0x428a84fa4e044325` |
+| Max channel delta | 1 / 1 | 1 / 1 |
+| Interception counters | n/a | 1 swapchain, `present1_calls=5`, `present1_s_ok=5`, 1 resize |
+
+Report: `docs/benchmarks/2026-12-07-translation-dxgi-factory.json`. The staged
+proxy exports only the factory/debug entry points, is never installed
+system-wide, and `IDXGIFactory3`+ bypass the wrapper (K-040).
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`
