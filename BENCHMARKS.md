@@ -869,9 +869,10 @@ reads back the first and resized frames within one UNORM step.
 | Max channel delta | 1 / 1 | 1 / 1 |
 | Interception counters | n/a | 1 swapchain, `present1_calls=5`, `present1_s_ok=5`, 1 resize |
 
-Report: `docs/benchmarks/2026-12-07-translation-dxgi-factory.json`. The staged
-proxy exports only the factory/debug entry points, is never installed
-system-wide, and `IDXGIFactory3`+ bypass the wrapper (K-040).
+Report: `docs/benchmarks/2026-12-07-translation-dxgi-factory.json`, build
+`2026-12-07T01:12:52Z c0d32c932a36`. The staged proxy exports only the
+factory/debug entry points, is never installed system-wide, and
+`IDXGIFactory3`+ bypass the wrapper (K-040).
 
 ## Validation-layer smoke run
 
