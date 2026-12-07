@@ -962,7 +962,7 @@ compares the readback.
 | Rendered checksum | `0x0cdfd7858b7a2325` |
 
 Report: `docs/benchmarks/2026-12-07-translation-shader.json`, build
-`2026-12-07T13:16:43Z 6565323aafed` (validation enabled). This is a prototype
+`2026-12-07T13:24:41Z a0ce19aa177a` (validation enabled). This is a prototype
 for one VS/PS pair, not game shader translation or a translated render path
 (K-043).
 

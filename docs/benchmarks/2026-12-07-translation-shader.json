@@ -1,6 +1,6 @@
 {
   "app_capture_ok": true,
-  "build": "Vultra 0.1.0 (Release, build 2026-12-07T13:16:43Z 6565323aafed)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-07T13:24:41Z a0ce19aa177a)",
   "dxc_found": true,
   "dxc_path": "C:\\VulkanSDK\\1.4.363.0\\Bin\\dxc.exe",
   "error": "",
@@ -24,7 +24,7 @@
   "spirv_val_ok": true,
   "spirv_val_path": "C:\\VulkanSDK\\1.4.363.0\\Bin\\spirv-val.exe",
   "success": true,
-  "timestamp": "2026-12-07T13:16:55Z",
+  "timestamp": "2026-12-07T13:24:53Z",
   "tool": "vultra_translation_shader",
   "validation_enabled": true,
   "validation_note": "validation layer enabled",
