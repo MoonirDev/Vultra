@@ -841,10 +841,10 @@ match the five presents.
 | Max channel delta | 1 / 1 | 1 / 1 |
 | Interception counters | n/a | `present_calls=0`, `present1_calls=5`, `present1_s_ok=5`, 1 resize |
 
-Report: `docs/benchmarks/2026-12-07-translation-present1.json`. Only the
-D3D11-created swapchain and its `IDXGISwapChain1` interface are wrapped;
-`IDXGISwapChain2`/3/4 and `dxgi.dll` factory swapchains bypass the counters
-(K-039).
+Report: `docs/benchmarks/2026-12-07-translation-present1.json`, build
+`2026-12-07T00:45:38Z ea578fc33121`. Only the D3D11-created swapchain and its
+`IDXGISwapChain1` interface are wrapped; `IDXGISwapChain2`/3/4 and `dxgi.dll`
+factory swapchains bypass the counters (K-039).
 
 ## Validation-layer smoke run
 
