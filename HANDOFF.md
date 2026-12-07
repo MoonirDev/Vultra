@@ -148,10 +148,10 @@ but it is still an experimental milestone pending a fresh independent review:
     compiles the captured HLSL to SPIR-V with dxc, validates it with required
     spirv-val (Vulkan 1.0 target), and renders it offscreen on Vulkan with
     optional `--validation`; the translated render is compared pixel-by-pixel
-    against the raw D3D11 reference frame and matches exactly. T-076 review
-    accepted the shader prototype; the translated-render comparison is pending
-    independent review (T-078). Still a one-scene prototype, not a game
-    translation path.
+    against the raw D3D11 reference frame and matches exactly. T-076 accepted
+    the shader prototype; T-078 accepted the translated-render comparison after
+    exact-match and capture-hardening fixes. Still a one-scene offscreen
+    prototype, not an in-process replacement or a game translation path.
 
 ## How to resume
 

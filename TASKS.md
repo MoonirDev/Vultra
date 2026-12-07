@@ -1,12 +1,10 @@
 # Vultra - Task Board
 
-Updated: 2026-12-07, after the translated-render comparison (T-077).
+Updated: 2026-12-07, after the translated-render review (T-078).
 
 ## In progress
-| ID | Task | Owner | Dependencies | Notes |
-|----|------|-------|--------------|-------|
-| T-077 | Translated SPIR-V render comparison | Agent 4 | T-075 | Implemented: raw D3D11 reference vs Vulkan/SPIR-V render, exact match. Review pending (T-078) |
-| T-078 | Independent review of translated render | Agent 10 | T-077 | Verify reference capture, pixel comparison, cleanup, scope and docs |
+No active implementation task. Next candidates: replace a real draw in-process,
+translate a game shader, or integrate the translated render into presentation.
 
 ## Completed
 | ID | Task | Evidence |
@@ -69,6 +67,7 @@ Updated: 2026-12-07, after the translated-render comparison (T-077).
 | T-075 | D3D11 shader extraction + HLSL→SPIR-V prototype | `--translation-shader`; captured 2 HLSL/DXBC shaders, dxc SPIR-V, required spirv-val, validation-enabled Vulkan render matched; 59 tests |
 | T-076 | Independent review of shader extraction/SPIR-V | `docs/reviews/2026-12-07-agent-10-shader-extraction.md`; accepted as experimental after M1-M4/Low fixes; no Critical/High/Medium findings |
 | T-077 | Translated SPIR-V render comparison | `--translation-shader`; raw D3D11 reference checksum `0x3e909f32e8ba2325`, Vulkan/SPIR-V checksum `0x0cdfd7858b7a2325`, `max_delta=0`; 59 tests |
+| T-078 | Independent review of translated render | `docs/reviews/2026-12-07-agent-10-translated-render.md`; accepted as experimental after Low capture/comparison fixes; no Critical/High/Medium findings |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |

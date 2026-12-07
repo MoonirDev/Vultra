@@ -399,7 +399,12 @@ AppCaptureResult RunAppCapture() {
             result.reference_height = frames.front().height;
             result.reference_format = frames.front().format;
             result.reference_checksum = HexHashOf(reference);
-            result.reference_pixels = std::move(reference);
+            if (result.reference_checksum != frames.front().checksum) {
+                result.reference_available = false;
+                result.reference_checksum = "checksum-mismatch";
+            } else {
+                result.reference_pixels = std::move(reference);
+            }
         }
     }
 

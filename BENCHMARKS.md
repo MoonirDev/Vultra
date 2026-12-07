@@ -938,7 +938,7 @@ they byte-match the current proxy binaries. This is a structural capture
 probe, not a reference-image comparison or a game compatibility result
 (K-042). No DRM or anti-cheat bypass was attempted.
 
-## Shader extraction / SPIR-V prototype (T-075)
+## Shader extraction / translated SPIR-V render (T-075/T-077)
 
 Command: `vultra_bench.exe --translation-shader`
 
@@ -947,7 +947,10 @@ The standalone app runs through staged `d3d11.dll`/`dxgi.dll`/
 DXBC blob for each `D3DCompile` call. The probe compiles the captured HLSL to
 SPIR-V with dxc, validates both modules with spirv-val, creates a Vulkan
 graphics pipeline, renders a 256x256 constant-color triangle offscreen and
-compares the readback.
+compares the Vulkan RGBA readback channel-wise against the raw D3D11 BGRA
+reference frame captured by the proxy. The two checksums below cover different
+channel orders and are not directly comparable; `max_delta` is the comparison
+result.
 
 | Field | Value |
 |---|---|

@@ -1884,6 +1884,11 @@ VULTRA_TEST(translation_app_capture_json) {
     result.first_checksum = result.expected_checksum;
     result.last_checksum = result.expected_checksum;
     result.checksums_match = true;
+    result.reference_available = true;
+    result.reference_width = 256;
+    result.reference_height = 256;
+    result.reference_format = 87;
+    result.reference_checksum = "0x3e909f32e8ba2325";
     result.cleanup_ok = true;
 
     const auto report = vultra::translate::AppCaptureToJson(result, "test build",
@@ -1898,6 +1903,11 @@ VULTRA_TEST(translation_app_capture_json) {
     CHECK_EQ(report.Find("height")->AsUInt32(), 256u);
     CHECK_EQ(report.Find("format")->AsUInt32(), 87u);
     CHECK(report.Find("checksums_match")->AsBool());
+    CHECK(report.Find("reference_available")->AsBool());
+    CHECK_EQ(report.Find("reference_width")->AsUInt32(), 256u);
+    CHECK_EQ(report.Find("reference_height")->AsUInt32(), 256u);
+    CHECK_EQ(report.Find("reference_format")->AsUInt32(), 87u);
+    CHECK_EQ(report.Find("reference_checksum")->AsString(), "0x3e909f32e8ba2325");
     CHECK_EQ(report.Find("first_checksum")->AsString(), "0x3e909f32e8ba2325");
     CHECK(report.Find("cleanup_ok")->AsBool());
 }
@@ -2015,6 +2025,7 @@ VULTRA_TEST(translation_shader_json) {
     result.render_ok = true;
     result.pixels_match = true;
     result.reference_available = true;
+    result.comparison_ran = true;
     result.max_delta = 0;
     result.d3d11_reference_checksum = "0x3e909f32e8ba2325";
     result.reference_width = 256;
@@ -2042,6 +2053,7 @@ VULTRA_TEST(translation_shader_json) {
     CHECK(report.Find("pipeline_created")->AsBool());
     CHECK(report.Find("pixels_match")->AsBool());
     CHECK(report.Find("reference_available")->AsBool());
+    CHECK(report.Find("comparison_ran")->AsBool());
     CHECK_EQ(report.Find("max_delta")->AsUInt32(), 0u);
     CHECK_EQ(report.Find("d3d11_reference_checksum")->AsString(), "0x3e909f32e8ba2325");
     CHECK_EQ(report.Find("rendered_checksum")->AsString(), "0x0cdfd7858b7a2325");

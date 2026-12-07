@@ -643,7 +643,6 @@ ShaderProbeResult RunShaderProbe(bool validation) {
     result.reference_height = app.reference_height;
     if (result.reference_available && render.pixels.size() == app.reference_pixels.size() &&
         render.width == app.reference_width && render.height == app.reference_height) {
-        bool match = true;
         uint32_t max_delta = 0;
         for (size_t i = 0; i + 3 < render.pixels.size(); i += 4) {
             // D3D11 reference is BGRA; Vulkan output is RGBA.
@@ -656,13 +655,14 @@ ShaderProbeResult RunShaderProbe(bool validation) {
                 const uint32_t magnitude =
                     static_cast<uint32_t>(difference < 0 ? -difference : difference);
                 if (magnitude > max_delta) max_delta = magnitude;
-                if (magnitude > 1) match = false;
             }
         }
-        result.pixels_match = match;
+        result.comparison_ran = true;
+        result.pixels_match = max_delta == 0;
         result.max_delta = max_delta;
     } else {
         result.pixels_match = false;
+        result.comparison_ran = false;
         if (result.reference_available) {
             result.error_detail = "reference/render extent mismatch";
         }
@@ -723,6 +723,7 @@ json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string
     root.Set("render_ok", result.render_ok);
     root.Set("pixels_match", result.pixels_match);
     root.Set("max_delta", result.max_delta);
+    root.Set("comparison_ran", result.comparison_ran);
     root.Set("reference_available", result.reference_available);
     root.Set("d3d11_reference_checksum", result.d3d11_reference_checksum);
     root.Set("reference_width", result.reference_width);
@@ -737,8 +738,8 @@ json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string
              "HLSL source and DXBC blob. The captured HLSL is compiled to SPIR-V with dxc, "
              "validated with spirv-val, and rendered offscreen on Vulkan; the translated "
              "render is compared pixel-by-pixel against the raw D3D11 reference frame captured "
-             "by the proxy. This is a prototype for one VS/PS pair, not a game translation "
-             "path.");
+             "by the proxy. This is a prototype for one VS/PS pair and one offscreen scene, "
+             "not a game translation path.");
     return root;
 }
 

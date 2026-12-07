@@ -297,8 +297,11 @@ private:
             wchar_t raw_path[MAX_PATH] = {};
             const DWORD raw_length =
                 GetEnvironmentVariableW(L"VULTRA_PROXY_CAPTURE_RAW", raw_path, MAX_PATH);
+            uint32_t raw_expected = 0;
             if (raw_length > 0 && raw_length < MAX_PATH &&
-                counters_->raw_capture_written.exchange(1, std::memory_order_relaxed) == 0) {
+                desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM &&
+                counters_->raw_capture_written.compare_exchange_strong(
+                    raw_expected, 1, std::memory_order_relaxed)) {
                 std::vector<uint8_t> pixels(static_cast<size_t>(desc.Width) * desc.Height * 4);
                 for (UINT y = 0; y < desc.Height; ++y) {
                     const auto* row = static_cast<const uint8_t*>(mapped.pData) +
@@ -306,13 +309,20 @@ private:
                     std::memcpy(pixels.data() + static_cast<size_t>(y) * desc.Width * 4, row,
                                 static_cast<size_t>(desc.Width) * 4);
                 }
+                bool written_ok = false;
                 HANDLE raw_file = CreateFileW(raw_path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                                               FILE_ATTRIBUTE_NORMAL, nullptr);
                 if (raw_file != INVALID_HANDLE_VALUE) {
                     DWORD raw_written = 0;
-                    ::WriteFile(raw_file, pixels.data(),
-                                static_cast<DWORD>(pixels.size()), &raw_written, nullptr);
+                    written_ok =
+                        ::WriteFile(raw_file, pixels.data(),
+                                    static_cast<DWORD>(pixels.size()), &raw_written, nullptr) !=
+                            FALSE &&
+                        raw_written == static_cast<DWORD>(pixels.size());
                     CloseHandle(raw_file);
+                }
+                if (!written_ok) {
+                    counters_->raw_capture_written.store(0, std::memory_order_relaxed);
                 }
             }
             counters_->captured_frames.fetch_add(1, std::memory_order_relaxed);

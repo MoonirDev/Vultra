@@ -33,6 +33,7 @@ struct ShaderProbeResult {
     bool render_ok = false;
     bool pixels_match = false;
     bool reference_available = false;
+    bool comparison_ran = false;
     uint32_t max_delta = 0;
     uint64_t rendered_checksum = 0;
     std::string d3d11_reference_checksum;
