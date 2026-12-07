@@ -2,9 +2,10 @@
 
 Date: 2026-12-07
 Reviewer: Agent 10 (independent)
-Scope: `d5fc713` real-game capture and `3782a65` archived R.E.P.O. evidence.
-Verdict: **conditional acceptance (experimental)** — one Medium safety issue
-and several Low reporting/documentation items; no Critical/High defects.
+Scope: `1bcc7cf` real-game capture and the archived R.E.P.O. evidence.
+Verdict: **accepted (experimental)** — initially conditional with one Medium
+safety issue and several Low reporting/documentation items; all were fixed and
+re-verified, with no Critical/High defects.
 
 ## What was verified
 
@@ -14,7 +15,7 @@ and several Low reporting/documentation items; no Critical/High defects.
 - Fresh R.E.P.O. runs reproduce success with 1280x720 format 28, no capture
   errors, proxies removed, no remaining game process; the first checksum
   matches the archive exactly.
-- The archived report matches the documented 37-frame run; build/tests pass
+- The archived report matches the documented 39-frame run; build/tests pass
   (57/57, CTest 1/1), and all existing probes plus the quick validation
   benchmark pass.
 - The game binary is unmodified; no DRM/anti-cheat bypass; validation is

@@ -102,7 +102,7 @@ compatibility remain unimplemented.
 - Real-game capture: `--translation-game-capture --game-exe <path> [--game-args <args>]`
   stages the proxies beside an unmodified game executable, launches it, captures Present
   frames, terminates it and removes the proxies. R.E.P.O. was captured at
-  1280x720 with 37 distinct frames; validation is structural (count, extent,
+  1280x720 with 39 distinct frames; validation is structural (count, extent,
   format, distinct checksums, no capture errors), not a reference-image
   comparison. No DRM or anti-cheat bypass is involved.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters

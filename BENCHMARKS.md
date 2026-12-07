@@ -922,16 +922,16 @@ errors.
 |---|---|
 | Game | R.E.P.O. (`REPO.exe`, Steam app 3241660) |
 | Launch arguments | `-force-d3d11 -screen-fullscreen 0 -screen-width 1280 -screen-height 720` |
-| Captured frames | 37 |
-| Distinct checksums | 37 |
+| Captured frames | 39 |
+| Distinct checksums | 39 |
 | Extent / format | 1280x720, `DXGI_FORMAT_R8G8B8A8_UNORM` (28) |
-| First / last checksum | `0x26553d972f7c1775` / `0xe149f28d45ad57c7` |
+| First / last checksum | `0x26553d972f7c1775` / `0xe8c0994273a2322c` |
 | Capture errors | 0 |
 | Proxies staged / removed | yes / yes |
 | Game termination | terminated by harness after capture |
 
 Report: `docs/benchmarks/2026-12-07-translation-game-capture-repo.json`, build
-`2026-12-07T02:47:48Z d5fc7138c9eb`. The child runs in a kill-on-close Job
+`2026-12-07T02:58:05Z 1bcc7cf45725`. The child runs in a kill-on-close Job
 Object and is force-terminated after capture (unsaved progress can be lost);
 stale proxies from an interrupted run are removed on the next run only when
 they byte-match the current proxy binaries. This is a structural capture

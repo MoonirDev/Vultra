@@ -87,7 +87,7 @@
   an unmodified game executable, launches it with caller arguments, captures Present
   frames, terminates it, removes the proxies and validates count, consistent
   extent/format, distinct checksums and no capture errors. R.E.P.O. produced
-  37 distinct 1280x720 frames with `-force-d3d11`. Structural validation only;
+  39 distinct 1280x720 frames with `-force-d3d11`. Structural validation only;
   no DRM/anti-cheat bypass and no game compatibility claim.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
