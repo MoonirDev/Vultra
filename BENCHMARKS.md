@@ -897,7 +897,7 @@ D3DCompiler; it contains no Vultra code.
 | Cleanup | ok | ok |
 
 Report: `docs/benchmarks/2026-12-07-translation-app-capture.json`, build
-`2026-12-07T01:43:09Z a92affce7eb3`. Capture adds staging readback and file I/O
+`2026-12-07T02:05:57Z 78f82e69b11a`. Capture adds staging readback and file I/O
 per `Present1`, so this is a correctness probe, not a performance measurement
 (K-041).
 
