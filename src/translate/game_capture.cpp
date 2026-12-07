@@ -5,6 +5,8 @@
 
 #include <windows.h>
 
+#include <tlhelp32.h>
+
 #include <algorithm>
 #include <charconv>
 #include <chrono>
@@ -253,6 +255,69 @@ void AppendError(std::string* target, const std::string& message) {
     *target += message;
 }
 
+// A game may relaunch itself through Steam or a launcher, so the process we
+// started can exit while a same-executable child keeps running outside the
+// job's visible tree. Terminate remaining processes for the exact executable
+// path that were created after this run began.
+bool TerminateMatchingGameProcesses(const std::filesystem::path& game_path,
+                                    const FILETIME& not_before, std::string* error) {
+    wchar_t full_path[MAX_PATH * 4] = {};
+    const DWORD full_length =
+        GetFullPathNameW(game_path.c_str(), static_cast<DWORD>(std::size(full_path)), full_path,
+                         nullptr);
+    if (full_length == 0 || full_length >= std::size(full_path)) {
+        if (error) *error = "game path could not be normalized for cleanup";
+        return false;
+    }
+
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) {
+        if (error) *error = "process snapshot failed during game cleanup";
+        return false;
+    }
+
+    bool ok = true;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    if (Process32FirstW(snapshot, &entry)) {
+        do {
+            if (entry.th32ProcessID == GetCurrentProcessId()) continue;
+            HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE |
+                                             SYNCHRONIZE,
+                                         FALSE, entry.th32ProcessID);
+            if (process == nullptr) continue;
+            wchar_t image_path[MAX_PATH * 4] = {};
+            DWORD image_length = static_cast<DWORD>(std::size(image_path));
+            FILETIME creation{};
+            FILETIME exit{};
+            FILETIME kernel{};
+            FILETIME user{};
+            const bool matches =
+                QueryFullProcessImageNameW(process, 0, image_path, &image_length) != FALSE &&
+                CompareStringOrdinal(image_path, -1, full_path, -1, TRUE) == CSTR_EQUAL &&
+                GetProcessTimes(process, &creation, &exit, &kernel, &user) != FALSE &&
+                CompareFileTime(&creation, &not_before) >= 0;
+            if (matches) {
+                const bool terminated = TerminateProcess(process, 1) != FALSE;
+                const bool stopped = WaitForSingleObject(process, 5000) == WAIT_OBJECT_0;
+                if ((!terminated && !stopped) || !stopped) {
+                    if (error) {
+                        AppendError(error, "a game process created by this run did not stop");
+                    }
+                    ok = false;
+                }
+            }
+            CloseHandle(process);
+        } while (Process32NextW(snapshot, &entry));
+    }
+    if (GetLastError() != ERROR_NO_MORE_FILES) {
+        if (error) AppendError(error, "process enumeration failed during game cleanup");
+        ok = false;
+    }
+    CloseHandle(snapshot);
+    return ok;
+}
+
 } // namespace
 
 GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string& game_args,
@@ -411,6 +476,8 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process_info{};
     ProcessGuard process;
+    FILETIME launch_time{};
+    GetSystemTimeAsFileTime(&launch_time);
     if (!CreateProcessW(game_path.c_str(), command_line.data(), nullptr, nullptr, FALSE,
                         CREATE_SUSPENDED, nullptr, game_directory.c_str(), &startup,
                         &process_info)) {
@@ -494,6 +561,10 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
     }
     process.Close();
 
+    std::string residual_game_error;
+    const bool residual_game_cleanup_ok =
+        TerminateMatchingGameProcesses(game_path, launch_time, &residual_game_error);
+
     std::vector<CapturedFrame> frames;
     std::vector<std::string> capture_errors;
     result.capture_file_found = FileExists(capture_path);
@@ -556,6 +627,10 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
     }
 
     cleanup();
+    if (!residual_game_cleanup_ok) {
+        AppendError(&result.cleanup_error, residual_game_error);
+        result.cleanup_ok = false;
+    }
     if (shader_cleanup_failed) {
         AppendError(&result.cleanup_error, "failed to remove shader capture directory");
         result.cleanup_ok = false;
