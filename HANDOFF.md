@@ -149,8 +149,8 @@ but it is still an experimental milestone pending a fresh independent review:
     spirv-val (Vulkan 1.0 target), and renders it offscreen on Vulkan with
     optional `--validation`; the render matches the app's constant-color
     output. Prototype only; no game shader translation or translated render
-    path yet. T-076 review conditionally accepted it; M1-M4/Low fixes applied
-    and final verification pending.
+    path yet. T-076 review accepted it as an experimental prototype after the
+    required spirv-val, validation, disclosure and capture-hardening fixes.
 
 ## How to resume
 

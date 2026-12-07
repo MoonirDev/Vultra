@@ -104,15 +104,19 @@ bool WriteAll(const std::wstring& path, const void* data, size_t size) {
     return ok;
 }
 
-void AppendManifest(const std::wstring& path, const std::string& line) {
+bool AppendManifest(const std::wstring& path, const std::string& line) {
     std::lock_guard<std::mutex> lock(g_manifest_mutex);
     HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA,
                               FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
                               FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return;
+    if (file == INVALID_HANDLE_VALUE) return false;
     DWORD written = 0;
-    ::WriteFile(file, line.data(), static_cast<DWORD>(line.size()), &written, nullptr);
+    const bool ok =
+        ::WriteFile(file, line.data(), static_cast<DWORD>(line.size()), &written, nullptr) !=
+            FALSE &&
+        written == line.size();
     CloseHandle(file);
+    return ok;
 }
 
 const char* StageFromTarget(const char* target) {
@@ -154,7 +158,10 @@ void CaptureShader(LPCVOID source, SIZE_T source_size, LPCSTR entry, LPCSTR targ
     if (source_ok) line += " source=" + base + ".hlsl";
     if (blob_ok) line += " bytecode=" + base + ".dxbc";
     line += "\n";
-    AppendManifest(directory + L"\\manifest.txt", line);
+    if (!AppendManifest(directory + L"\\manifest.txt", line)) {
+        const std::string diagnostic = "manifest append failed: " + line;
+        WriteAll(directory + L"\\manifest_error.txt", diagnostic.data(), diagnostic.size());
+    }
 }
 
 } // namespace

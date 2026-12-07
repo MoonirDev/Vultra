@@ -3,9 +3,9 @@
 Date: 2026-12-07
 Reviewer: Agent 10 (independent)
 Scope: `6d3810f` shader extraction/probe and `1010205` archived evidence.
-Verdict: **conditional acceptance (experimental)** — two Medium
+Verdict: **accepted (experimental)** — initially conditional with two Medium
 reporting/validation defects, one scope claim and one capture-hardening issue;
-no Critical/High defects.
+all were fixed and re-verified, with no Critical/High defects.
 
 ## What was verified
 
@@ -64,3 +64,10 @@ After the fixes, the prototype honestly demonstrates shader capture and
 HLSL→SPIR-V compilation for one VS/PS pair with Vulkan validation. It is not
 game shader extraction, DXBC translation, semantic equivalence, VGIR or a
 translated render path.
+
+Follow-up verification confirmed M1-M4 and the Low fixes, including a
+dxc-only SDK failing setup for missing `spirv-val`, validation-enabled runs,
+sanitized filenames, per-stage sources/entries and clean layers. Remaining
+nits were fixed: `validation_requested` is set at probe start, manifest append
+failures write a diagnostic, manifest names reject `:`, and the test asserts
+the validation note. Accepted as experimental.

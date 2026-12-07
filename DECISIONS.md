@@ -315,7 +315,7 @@ validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
 ## ADR-034 - Shader extraction uses the D3DCompile boundary
-Status: experimental (T-075); review pending (T-076)
+Status: experimental; accepted after T-076, no Critical/High/Medium findings
 
 A staged `d3dcompiler_47.dll` proxy captures the HLSL source and DXBC blob at
 the `D3DCompile` call, then forwards to System32. The shader probe compiles the

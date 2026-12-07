@@ -2033,6 +2033,7 @@ VULTRA_TEST(translation_shader_json) {
              "C:\\VulkanSDK\\Bin\\spirv-val.exe");
     CHECK(report.Find("validation_requested")->AsBool());
     CHECK(report.Find("validation_enabled")->AsBool());
+    CHECK_EQ(report.Find("validation_note")->AsString(), "validation layer enabled");
     CHECK(report.Find("pipeline_created")->AsBool());
     CHECK(report.Find("pixels_match")->AsBool());
     CHECK_EQ(report.Find("rendered_checksum")->AsString(), "0x0cdfd7858b7a2325");

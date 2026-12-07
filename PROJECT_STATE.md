@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-07, after the shader extraction/SPIR-V prototype (T-075).
+Last updated: 2026-12-07, after the shader extraction/SPIR-V review (T-076).
 
 ## Summary
 
@@ -120,7 +120,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | DXGI factory review | Accepted as experimental after T-070; no Critical/High/Medium findings; M1/L1-L4 fixed | `docs/reviews/2026-12-07-agent-10-dxgi-factory.md` |
 | App capture review | Accepted as experimental after T-072; no Critical/High/Medium findings; M1/M2 and Low fixes applied | `docs/reviews/2026-12-07-agent-10-app-capture.md` |
 | Real-game capture review | Accepted as experimental after T-074; no Critical/High/Medium findings; M1/L1-L6 and final Low fixes applied | `docs/reviews/2026-12-07-agent-10-game-capture.md` |
-| Shader extraction/SPIR-V review | Conditional acceptance after T-076; M1-M4 and Low fixes applied; final verification pending | `docs/reviews/2026-12-07-agent-10-shader-extraction.md` |
+| Shader extraction/SPIR-V review | Accepted as experimental after T-076; no Critical/High/Medium findings; M1-M4 and Low fixes applied | `docs/reviews/2026-12-07-agent-10-shader-extraction.md` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |

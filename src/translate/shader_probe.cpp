@@ -502,6 +502,7 @@ VulkanRenderResult RenderSpirv(const std::vector<uint8_t>& vs_spirv,
 ShaderProbeResult RunShaderProbe(bool validation) {
     ShaderProbeResult result;
     result.outcome = "shader-probe";
+    result.validation_requested = validation;
     result.width = kWidth;
     result.height = kHeight;
     result.format = "R8G8B8A8_UNORM";
@@ -622,7 +623,6 @@ ShaderProbeResult RunShaderProbe(bool validation) {
         }
     }
     result.spirv_val_ok = true;
-    result.validation_requested = validation;
 
     const VulkanRenderResult render =
         RenderSpirv(vs_spirv, ps_spirv, vs->entry, ps->entry, validation);

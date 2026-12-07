@@ -190,7 +190,8 @@ void LoadShaders(const std::filesystem::path& directory,
         }
         const auto unsafe_name = [](const std::string& name) {
             return name.empty() || name.find("..") != std::string::npos ||
-                   name.find('/') != std::string::npos || name.find('\\') != std::string::npos;
+                   name.find('/') != std::string::npos || name.find('\\') != std::string::npos ||
+                   name.find(':') != std::string::npos;
         };
         if (shader.stage.empty() || shader.entry.empty() || shader.target.empty() ||
             shader.bytecode_name.empty() || unsafe_name(shader.source_name) ||
