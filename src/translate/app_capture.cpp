@@ -1,5 +1,7 @@
 #include "vultra/translate/app_capture.hpp"
 
+#include "vultra/core/platform.hpp"
+
 #include <windows.h>
 
 #include <algorithm>
@@ -41,8 +43,63 @@ std::filesystem::path MakeTempDir(std::string* error) {
         if (error) *error = "failed to create a temporary directory";
         return {};
     }
+    const DWORD attributes = GetFileAttributesW(unique_name);
+    if (attributes == INVALID_FILE_ATTRIBUTES ||
+        (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+        RemoveDirectoryW(unique_name);
+        if (error) *error = "temporary directory is a reparse point or is inaccessible";
+        return {};
+    }
     return std::filesystem::path(unique_name);
 }
+
+bool FileExists(const std::filesystem::path& path) {
+    std::error_code ec;
+    const bool exists = std::filesystem::exists(path, ec);
+    return !ec && exists;
+}
+
+struct CleanupGuard {
+    std::filesystem::path direct;
+    std::filesystem::path proxy;
+    ~CleanupGuard() {
+        std::error_code ec;
+        if (!direct.empty()) std::filesystem::remove_all(direct, ec);
+        ec.clear();
+        if (!proxy.empty()) std::filesystem::remove_all(proxy, ec);
+    }
+};
+
+struct EnvironmentGuard {
+    std::wstring name;
+    std::wstring previous;
+    bool had_value = false;
+
+    explicit EnvironmentGuard(const wchar_t* variable) : name(variable) {
+        const DWORD length = GetEnvironmentVariableW(name.c_str(), nullptr, 0);
+        if (length > 0) {
+            previous.resize(length);
+            const DWORD written =
+                GetEnvironmentVariableW(name.c_str(), previous.data(), length);
+            if (written > 0 && written < length) {
+                previous.resize(written);
+                had_value = true;
+            }
+        }
+    }
+
+    ~EnvironmentGuard() {
+        SetEnvironmentVariableW(name.c_str(), had_value ? previous.c_str() : nullptr);
+    }
+
+    void Set(const std::wstring& value) {
+        SetEnvironmentVariableW(name.c_str(), value.c_str());
+    }
+
+    void Clear() {
+        SetEnvironmentVariableW(name.c_str(), nullptr);
+    }
+};
 
 bool CopyFile(const std::filesystem::path& source, const std::filesystem::path& destination,
               std::string* error) {
@@ -50,7 +107,10 @@ bool CopyFile(const std::filesystem::path& source, const std::filesystem::path& 
     if (!std::filesystem::copy_file(source, destination,
                                     std::filesystem::copy_options::overwrite_existing, ec) ||
         ec) {
-        if (error) *error = "failed to copy " + source.string() + " to " + destination.string();
+        if (error) {
+            *error = "failed to copy " + platform::Utf8FromWide(source.wstring()) + " to " +
+                     platform::Utf8FromWide(destination.wstring());
+        }
         return false;
     }
     return true;
@@ -71,6 +131,7 @@ bool RunProcess(const std::filesystem::path& application,
     const DWORD wait = WaitForSingleObject(process.hProcess, 30000);
     if (wait != WAIT_OBJECT_0) {
         TerminateProcess(process.hProcess, 1);
+        WaitForSingleObject(process.hProcess, 5000);
         CloseHandle(process.hThread);
         CloseHandle(process.hProcess);
         if (error) *error = "child process did not exit within 30 seconds";
@@ -160,31 +221,32 @@ AppCaptureResult RunAppCapture() {
     const std::filesystem::path d3d11_proxy_source =
         binary_directory / L"vultra_d3d11_proxy.dll";
     const std::filesystem::path dxgi_proxy_source = binary_directory / L"vultra_dxgi_proxy.dll";
-    result.app_path = app_source.string();
-    if (!std::filesystem::exists(app_source) || !std::filesystem::exists(d3d11_proxy_source) ||
-        !std::filesystem::exists(dxgi_proxy_source)) {
+    result.app_path = platform::Utf8FromWide(app_source.wstring());
+    if (!FileExists(app_source) || !FileExists(d3d11_proxy_source) ||
+        !FileExists(dxgi_proxy_source)) {
         result.outcome = "setup-failed";
         result.error = "standalone app or proxy DLL was not found next to vultra_bench";
         return result;
     }
 
     std::string setup_error;
+    CleanupGuard cleanup_guard;
     const std::filesystem::path direct_directory = MakeTempDir(&setup_error);
     if (direct_directory.empty()) {
         result.outcome = "setup-failed";
         result.error = setup_error;
         return result;
     }
+    cleanup_guard.direct = direct_directory;
     const std::filesystem::path proxy_directory = MakeTempDir(&setup_error);
     if (proxy_directory.empty()) {
-        std::error_code ec;
-        std::filesystem::remove_all(direct_directory, ec);
         result.outcome = "setup-failed";
         result.error = setup_error;
         return result;
     }
-    result.direct_dir = direct_directory.string();
-    result.proxy_dir = proxy_directory.string();
+    cleanup_guard.proxy = proxy_directory;
+    result.direct_dir = platform::Utf8FromWide(direct_directory.wstring());
+    result.proxy_dir = platform::Utf8FromWide(proxy_directory.wstring());
 
     bool copied = CopyFile(app_source, direct_directory / L"vultra_d3d11_app.exe", &setup_error) &&
                   CopyFile(app_source, proxy_directory / L"vultra_d3d11_app.exe", &setup_error) &&
@@ -193,13 +255,11 @@ AppCaptureResult RunAppCapture() {
     if (!copied) {
         result.outcome = "setup-failed";
         result.error = setup_error;
-        std::error_code ec;
-        std::filesystem::remove_all(direct_directory, ec);
-        std::filesystem::remove_all(proxy_directory, ec);
         return result;
     }
 
-    SetEnvironmentVariableW(L"VULTRA_PROXY_CAPTURE", nullptr);
+    EnvironmentGuard capture_environment(L"VULTRA_PROXY_CAPTURE");
+    capture_environment.Clear();
     if (!RunProcess(direct_directory / L"vultra_d3d11_app.exe", direct_directory,
                     &result.direct_exit_code, &setup_error)) {
         result.outcome = "setup-failed";
@@ -207,23 +267,26 @@ AppCaptureResult RunAppCapture() {
     }
 
     const std::filesystem::path capture_path = proxy_directory / L"capture.txt";
-    result.capture_path = capture_path.string();
+    result.capture_path = platform::Utf8FromWide(capture_path.wstring());
     if (result.error.empty()) {
-        SetEnvironmentVariableW(L"VULTRA_PROXY_CAPTURE", capture_path.wstring().c_str());
+        capture_environment.Set(capture_path.wstring());
         if (!RunProcess(proxy_directory / L"vultra_d3d11_app.exe", proxy_directory,
                         &result.proxy_exit_code, &setup_error)) {
             result.error = "proxy run: " + setup_error;
         }
-        SetEnvironmentVariableW(L"VULTRA_PROXY_CAPTURE", nullptr);
+        capture_environment.Clear();
     }
 
     std::vector<CapturedFrame> frames;
     std::vector<std::string> capture_errors;
-    result.capture_file_found = std::filesystem::exists(capture_path);
+    result.capture_file_found = FileExists(capture_path);
     if (result.capture_file_found) {
-        ReadCapture(capture_path, &frames, &capture_errors);
+        if (!ReadCapture(capture_path, &frames, &capture_errors)) {
+            result.error = "capture file could not be read";
+        }
     }
     result.frames_captured = static_cast<uint32_t>(frames.size());
+    result.capture_errors = static_cast<uint32_t>(capture_errors.size());
     if (!frames.empty()) {
         result.width = frames.front().width;
         result.height = frames.front().height;
@@ -253,10 +316,12 @@ AppCaptureResult RunAppCapture() {
     }
     result.cleanup_ok = cleanup_error.empty();
     result.cleanup_error = cleanup_error;
+    cleanup_guard.direct.clear();
+    cleanup_guard.proxy.clear();
 
     result.success = result.error.empty() && result.direct_exit_code == 0 &&
                      result.proxy_exit_code == 0 && result.capture_file_found &&
-                     capture_errors.empty() && result.checksums_match && result.cleanup_ok;
+                     result.capture_errors == 0 && result.checksums_match && result.cleanup_ok;
     result.outcome = result.success ? "app-capture-validated" : "failed";
     if (!result.success && result.error.empty()) {
         if (result.direct_exit_code != 0) {
@@ -265,7 +330,7 @@ AppCaptureResult RunAppCapture() {
             result.error = "proxy run exited " + std::to_string(result.proxy_exit_code);
         } else if (!result.capture_file_found) {
             result.error = "proxy capture file was not created";
-        } else if (!capture_errors.empty()) {
+        } else if (result.capture_errors != 0) {
             result.error = "proxy capture reported an error";
         } else if (!result.checksums_match) {
             result.error = "captured frames do not match the expected count, extent or checksum";
@@ -294,6 +359,7 @@ json::Value AppCaptureToJson(const AppCaptureResult& result, const std::string& 
     root.Set("direct_exit_code", result.direct_exit_code);
     root.Set("proxy_exit_code", result.proxy_exit_code);
     root.Set("frames_captured", result.frames_captured);
+    root.Set("capture_errors", result.capture_errors);
     root.Set("width", result.width);
     root.Set("height", result.height);
     root.Set("format", result.format);

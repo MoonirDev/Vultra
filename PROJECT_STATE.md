@@ -116,7 +116,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | DXGI factory interception | Staged `dxgi.dll` proxy forwarded `CreateDXGIFactory2`; `CreateSwapChainForHwnd` returned a wrapped swapchain; 5 `Present1`/5 `S_OK`, 1 resize, matching checksums | `docs/benchmarks/2026-12-07-translation-dxgi-factory.json`; `--translation-dxgi-factory` |
 | Standalone app capture | Unmodified D3D11 test app run with staged proxies; 5/5 256x256 BGRA frames captured, checksum `0x3e909f32e8ba2325`, both runs exit 0 | `docs/benchmarks/2026-12-07-translation-app-capture.json`; `--translation-app-capture` |
 | DXGI factory review | Accepted as experimental after T-070; no Critical/High/Medium findings; M1/L1-L4 fixed | `docs/reviews/2026-12-07-agent-10-dxgi-factory.md` |
-| App capture review | Implemented; independent review pending (T-072) | `docs/reviews/2026-12-07-agent-10-app-capture.md` |
+| App capture review | Conditional acceptance after T-072; M1/M2 and Low fixes applied; final verification pending | `docs/reviews/2026-12-07-agent-10-app-capture.md` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |

@@ -271,6 +271,7 @@ int main() {
     const float clear[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     D3D11_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(kWidth), static_cast<float>(kHeight),
                             0.0f, 1.0f};
+    int exit_code = 0;
     for (UINT frame = 0; frame < kFrames; ++frame) {
         context->ClearRenderTargetView(rtv, clear);
         context->RSSetViewports(1, &viewport);
@@ -289,6 +290,7 @@ int main() {
         const HRESULT present = swapchain->Present1(0, 0, &parameters);
         if (present != S_OK) {
             std::fprintf(stderr, "Present1 failed (0x%08X)\n", static_cast<unsigned>(present));
+            exit_code = 1;
             break;
         }
         PumpMessages();
@@ -310,5 +312,5 @@ int main() {
     context->Release();
     device->Release();
     FreeLibrary(compiler_module);
-    return 0;
+    return exit_code;
 }

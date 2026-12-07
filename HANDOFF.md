@@ -131,7 +131,9 @@ but it is still an experimental milestone pending a fresh independent review:
     with the staged proxies named `d3d11.dll`/`dxgi.dll`; the proxy writes one
     line per Present with the backbuffer checksum. Five 256x256 BGRA frames
     with checksum `0x3e909f32e8ba2325` and clean exit codes are required. This
-    is a synthetic test app, not a game. Independent review is pending (T-072).
+    is a synthetic test app, not a game. T-072 review conditionally accepted it;
+    the Present1-failure exit code and non-ASCII path fixes are applied and
+    final verification is pending.
 
 ## How to resume
 

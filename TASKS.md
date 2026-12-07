@@ -5,8 +5,8 @@ Updated: 2026-12-07, after the standalone app capture probe (T-071).
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-071 | Standalone D3D11 app capture through staged proxies | Agent 3 | T-069 | Implemented: separate app, 5/5 captured frames, checksum match, clean exits. Review pending (T-072) |
-| T-072 | Independent review of standalone app capture | Agent 10 | T-071 | Verify app independence, staging/launch, capture correctness, validation and docs |
+| T-071 | Standalone D3D11 app capture through staged proxies | Agent 3 | T-069 | Implemented: separate app, 5/5 captured frames, checksum match, clean exits. T-072 findings fixed; final verification pending |
+| T-072 | Independent review of standalone app capture | Agent 10 | T-071 | Conditional acceptance; M1/M2 and Low fixes applied; final verification pending |
 
 ## Completed
 | ID | Task | Evidence |

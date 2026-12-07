@@ -321,7 +321,7 @@ A separate executable, `vultra_d3d11_app.exe`, uses only standard
 D3D11/DXGI APIs and contains no Vultra code. The harness copies it into two
 temporary directories: one containing only the app and one containing the app
 plus the staged proxies named `d3d11.dll`/`dxgi.dll`. Both copies run; the proxy
-copy writes one line per Present with the current backbuffer checksum to the
+copy writes one line per `Present1` with the current backbuffer checksum to the
 path in `VULTRA_PROXY_CAPTURE`. The harness requires five 256x256 BGRA frames
 with checksum `0x3e909f32e8ba2325`, matching dimensions/format and clean exit
 codes. Consequences: this validates the staged proxies against a separate

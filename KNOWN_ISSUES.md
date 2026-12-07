@@ -269,11 +269,12 @@
 - **K-041** The standalone app capture is a synthetic probe. The app is a
   Vultra test executable with no Vultra code, not a game. Capture is enabled
   only when `VULTRA_PROXY_CAPTURE` is set; the proxy then copies the current
-  backbuffer to a staging texture and appends a checksum line per Present.
+  backbuffer to a staging texture and appends a checksum line per `Present1`.
   This adds GPU synchronization and file I/O, so the capture run is not a
   performance measurement. Only one swapchain is exercised, at 256x256 with
-  `DXGI_FORMAT_B8G8R8A8_UNORM`; other formats, multiple swapchains and
-  `IDXGISwapChain2`+ interfaces are not covered. The app is launched from a
+  `DXGI_FORMAT_B8G8R8A8_UNORM`; other formats and multiple swapchains are not
+  covered. `IDXGISwapChain3` is used only to query the current backbuffer
+  index; other newer-interface methods are not covered. The app is launched from a
   temporary directory with the proxies named `d3d11.dll`/`dxgi.dll`; nothing is
   installed system-wide. No game process has been tested.
 

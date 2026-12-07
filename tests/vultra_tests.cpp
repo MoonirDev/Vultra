@@ -1874,6 +1874,7 @@ VULTRA_TEST(translation_app_capture_json) {
     result.direct_exit_code = 0;
     result.proxy_exit_code = 0;
     result.frames_captured = 5;
+    result.capture_errors = 0;
     result.width = 256;
     result.height = 256;
     result.format = 87;
@@ -1890,6 +1891,7 @@ VULTRA_TEST(translation_app_capture_json) {
     CHECK(report.Find("success")->AsBool());
     CHECK_EQ(report.Find("outcome")->AsString(), "app-capture-validated");
     CHECK_EQ(report.Find("frames_captured")->AsUInt32(), 5u);
+    CHECK_EQ(report.Find("capture_errors")->AsUInt32(), 0u);
     CHECK_EQ(report.Find("width")->AsUInt32(), 256u);
     CHECK_EQ(report.Find("height")->AsUInt32(), 256u);
     CHECK_EQ(report.Find("format")->AsUInt32(), 87u);
@@ -1905,6 +1907,7 @@ VULTRA_TEST(translation_app_capture_failure_json) {
     result.direct_exit_code = 0;
     result.proxy_exit_code = 1;
     result.frames_captured = 0;
+    result.capture_errors = 1;
     result.capture_file_found = false;
     result.expected_checksum = "0x3e909f32e8ba2325";
     result.checksums_match = false;

@@ -219,6 +219,8 @@ endif()
 # Standalone D3D11 test application (no Vultra code; used for proxy capture)
 add_executable(vultra_d3d11_app src/apps/d3d11_test_app.cpp)
 target_link_libraries(vultra_d3d11_app PRIVATE d3d11 dxgi user32)
+set_target_properties(vultra_d3d11_app PROPERTIES
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 target_compile_definitions(vultra_d3d11_app PRIVATE
   UNICODE
   _UNICODE

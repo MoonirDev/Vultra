@@ -449,7 +449,7 @@ int wmain(int argc, wchar_t** argv) {
     vultra::log::Write(vultra::log::Level::Info, "bench", vultra::BuildInfoSummary());
 
     std::cout << vultra::BuildInfoSummary() << "\n";
-    std::cout << "Log: " << log_path.string() << "\n";
+    std::cout << "Log: " << vultra::platform::Utf8FromWide(log_path.wstring()) << "\n";
 
     // Translation modes do not need Vulkan and must run even when the Vulkan
     // loader is unavailable. They inspect/load system D3D/OpenGL DLLs or
@@ -493,10 +493,10 @@ int wmain(int argc, wchar_t** argv) {
                               ? UniqueReportPath("translation-probe-")
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write translation probe report: " << path.string() << "\n";
+            std::cerr << "Failed to write translation probe report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "Translation probe report: " << path.string() << "\n";
+        std::cout << "Translation probe report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         return result.success ? 0 : 2;
     }
     if (translation_passthrough) {
@@ -512,11 +512,11 @@ int wmain(int argc, wchar_t** argv) {
                               ? UniqueReportPath("translation-passthrough-")
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write translation pass-through report: " << path.string()
+            std::cerr << "Failed to write translation pass-through report: " << vultra::platform::Utf8FromWide(path.wstring())
                       << "\n";
             return 2;
         }
-        std::cout << "Translation pass-through report: " << path.string() << "\n";
+        std::cout << "Translation pass-through report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         if (result.outcome == "setup-failed") return 2;
         return result.success ? 0 : 3;
     }
@@ -533,10 +533,10 @@ int wmain(int argc, wchar_t** argv) {
                               ? UniqueReportPath("translation-present-")
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write translation present report: " << path.string() << "\n";
+            std::cerr << "Failed to write translation present report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "Translation present report: " << path.string() << "\n";
+        std::cout << "Translation present report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         if (result.outcome == "setup-failed") return 2;
         return result.success ? 0 : 3;
     }
@@ -554,10 +554,10 @@ int wmain(int argc, wchar_t** argv) {
                                     vultra::reports::Kind::TranslationAdapters)))
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write DXGI adapter report: " << path.string() << "\n";
+            std::cerr << "Failed to write DXGI adapter report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "DXGI adapter report: " << path.string() << "\n";
+        std::cout << "DXGI adapter report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         return result.success ? 0 : 3;
     }
     if (translation_features) {
@@ -574,10 +574,10 @@ int wmain(int argc, wchar_t** argv) {
                                     vultra::reports::Kind::TranslationFeatures)))
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write feature-level report: " << path.string() << "\n";
+            std::cerr << "Failed to write feature-level report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "Feature-level report: " << path.string() << "\n";
+        std::cout << "Feature-level report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         return result.success ? 0 : 3;
     }
     if (translation_sample) {
@@ -594,10 +594,10 @@ int wmain(int argc, wchar_t** argv) {
                                     vultra::reports::Kind::TranslationSample)))
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write translation sample report: " << path.string() << "\n";
+            std::cerr << "Failed to write translation sample report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "Translation sample report: " << path.string() << "\n";
+        std::cout << "Translation sample report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         if (result.outcome == "setup-failed") return 2;
         return result.success ? 0 : 3;
     }
@@ -615,10 +615,10 @@ int wmain(int argc, wchar_t** argv) {
                                     vultra::reports::Kind::TranslationSwapchain)))
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write swapchain probe report: " << path.string() << "\n";
+            std::cerr << "Failed to write swapchain probe report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "Swapchain probe report: " << path.string() << "\n";
+        std::cout << "Swapchain probe report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         if (result.outcome == "setup-failed") return 2;
         return result.success ? 0 : 3;
     }
@@ -636,10 +636,10 @@ int wmain(int argc, wchar_t** argv) {
                                     vultra::reports::Kind::TranslationPresent1)))
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write Present1 probe report: " << path.string() << "\n";
+            std::cerr << "Failed to write Present1 probe report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "Present1 probe report: " << path.string() << "\n";
+        std::cout << "Present1 probe report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         if (result.outcome == "setup-failed") return 2;
         return result.success ? 0 : 3;
     }
@@ -657,10 +657,10 @@ int wmain(int argc, wchar_t** argv) {
                                     vultra::reports::Kind::TranslationDxgiFactory)))
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write DXGI factory probe report: " << path.string() << "\n";
+            std::cerr << "Failed to write DXGI factory probe report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "DXGI factory probe report: " << path.string() << "\n";
+        std::cout << "DXGI factory probe report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         if (result.outcome == "setup-failed") return 2;
         return result.success ? 0 : 3;
     }
@@ -678,10 +678,10 @@ int wmain(int argc, wchar_t** argv) {
                                     vultra::reports::Kind::TranslationAppCapture)))
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write app capture report: " << path.string() << "\n";
+            std::cerr << "Failed to write app capture report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "App capture report: " << path.string() << "\n";
+        std::cout << "App capture report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         if (result.outcome == "setup-failed") return 2;
         return result.success ? 0 : 3;
     }
@@ -867,11 +867,11 @@ int wmain(int argc, wchar_t** argv) {
                                     vultra::reports::Kind::PresentDistributed)))
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write distributed presentation report: " << path.string()
+            std::cerr << "Failed to write distributed presentation report: " << vultra::platform::Utf8FromWide(path.wstring())
                       << "\n";
             return 2;
         }
-        std::cout << "Distributed presentation report: " << path.string() << "\n";
+        std::cout << "Distributed presentation report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         return overall_success ? 0 : 3;
     }
 
@@ -1000,10 +1000,10 @@ int wmain(int argc, wchar_t** argv) {
                                     vultra::reports::Kind::PresentLoop)))
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write presentation loop report: " << path.string() << "\n";
+            std::cerr << "Failed to write presentation loop report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "Presentation loop report: " << path.string() << "\n";
+        std::cout << "Presentation loop report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         return overall_success ? 0 : 3;
     }
 
@@ -1048,10 +1048,10 @@ int wmain(int argc, wchar_t** argv) {
                               ? UniqueReportPath("peer-vram-")
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write peer-VRAM report: " << path.string() << "\n";
+            std::cerr << "Failed to write peer-VRAM report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "Peer-VRAM report: " << path.string() << "\n";
+        std::cout << "Peer-VRAM report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         if (result.success) return 0;
         if (result.outcome == "setup-failed" || result.outcome == "unsupported") return 2;
         return 3;
@@ -1076,10 +1076,10 @@ int wmain(int argc, wchar_t** argv) {
                               ? UniqueReportPath("peer-d3d12-")
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write D3D12 peer report: " << path.string() << "\n";
+            std::cerr << "Failed to write D3D12 peer report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "D3D12 peer report: " << path.string() << "\n";
+        std::cout << "D3D12 peer report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         if (result.success) return 0;
         if (result.outcome == "setup-failed" || result.outcome == "unsupported") return 2;
         return 3;
@@ -1102,10 +1102,10 @@ int wmain(int argc, wchar_t** argv) {
                               ? UniqueReportPath("bridge-host-memory-")
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write shared-host-memory report: " << path.string() << "\n";
+            std::cerr << "Failed to write shared-host-memory report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "Shared-host-memory report: " << path.string() << "\n";
+        std::cout << "Shared-host-memory report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         if (result.success) return 0;
         if (result.outcome == "setup-failed" || result.outcome == "unsupported") return 2;
         return 3;
@@ -1127,10 +1127,10 @@ int wmain(int argc, wchar_t** argv) {
                               ? UniqueReportPath("bridge-host-")
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write host bridge report: " << path.string() << "\n";
+            std::cerr << "Failed to write host bridge report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "Host bridge report: " << path.string() << "\n";
+        std::cout << "Host bridge report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         if (result.success) return 0;
         if (result.outcome == "setup-failed" || result.outcome == "unsupported") return 2;
         return 3;
@@ -1175,10 +1175,10 @@ int wmain(int argc, wchar_t** argv) {
                               ? UniqueReportPath("bridge-transfer-")
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write bridge transfer report: " << path.string() << "\n";
+            std::cerr << "Failed to write bridge transfer report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "Bridge transfer report: " << path.string() << "\n";
+        std::cout << "Bridge transfer report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         if (!result.attempted || result.outcome == "setup-failed" || result.outcome == "unsupported") {
             std::cerr << "Bridge transfer setup failed: " << result.error << "\n";
             return 2;
@@ -1205,10 +1205,10 @@ int wmain(int argc, wchar_t** argv) {
                                  ("bridge-" + vultra::paths::TimestampForFilename() + ".json"))
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
-            std::cerr << "Failed to write bridge capability report: " << path.string() << "\n";
+            std::cerr << "Failed to write bridge capability report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "Bridge capability report: " << path.string() << "\n";
+        std::cout << "Bridge capability report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         return 0;
     }
 
@@ -1230,10 +1230,10 @@ int wmain(int argc, wchar_t** argv) {
                               ? UniqueReportPath("gpus-")
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, vultra::json::Serialize(suite.ToJson(), true))) {
-            std::cerr << "Failed to write GPU snapshot: " << path.string() << "\n";
+            std::cerr << "Failed to write GPU snapshot: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
             return 2;
         }
-        std::cout << "GPU snapshot: " << path.string() << "\n";
+        std::cout << "GPU snapshot: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         return 0;
     }
 
@@ -1260,9 +1260,9 @@ int wmain(int argc, wchar_t** argv) {
     const std::string serialized = vultra::json::Serialize(suite.ToJson(), true);
     const bool report_written = vultra::platform::WriteTextFile(path, serialized);
     if (!report_written) {
-        std::cerr << "Failed to write JSON report: " << path.string() << "\n";
+        std::cerr << "Failed to write JSON report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
     } else {
-        std::cout << "JSON report: " << path.string() << "\n";
+        std::cout << "JSON report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
     }
 
     if (options.multi_gpu && !suite.distributed_validated()) {

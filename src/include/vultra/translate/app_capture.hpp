@@ -19,6 +19,7 @@ struct AppCaptureResult {
     int32_t direct_exit_code = -1;
     int32_t proxy_exit_code = -1;
     uint32_t frames_captured = 0;
+    uint32_t capture_errors = 0;
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t format = 0;
