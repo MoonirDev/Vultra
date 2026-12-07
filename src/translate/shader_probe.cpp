@@ -14,6 +14,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -145,9 +146,10 @@ struct VulkanRenderResult {
     std::string error;
 };
 
-VulkanRenderResult RenderSpirv(const std::vector<uint8_t>& vs_spirv,
-                               const std::vector<uint8_t>& ps_spirv, const std::string& vs_entry,
-                               const std::string& ps_entry, bool validation) {
+VulkanRenderResult RenderSpirv(
+    const std::vector<uint8_t>& vs_spirv, const std::vector<uint8_t>& ps_spirv,
+    const std::string& vs_entry, const std::string& ps_entry, bool validation,
+    const std::array<float, 4>& color = {0.25f, 0.5f, 0.75f, 1.0f}) {
     VulkanRenderResult result;
     vk::Loader loader;
     std::string error;
@@ -210,9 +212,8 @@ VulkanRenderResult RenderSpirv(const std::vector<uint8_t>& vs_spirv,
     auto vertex_buffer = device->CreateBuffer(
         sizeof(vertices), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    const float color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
     auto uniform_buffer = device->CreateBuffer(
-        sizeof(color), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+        sizeof(float) * color.size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
     if (!image.image || !staging.buffer || !vertex_buffer.buffer || !uniform_buffer.buffer) {
         result.error = error.empty() ? "Vulkan buffer/image creation failed" : error;
@@ -225,7 +226,7 @@ VulkanRenderResult RenderSpirv(const std::vector<uint8_t>& vs_spirv,
         return result;
     }
     std::memcpy(vertex_buffer.mapped, vertices, sizeof(vertices));
-    std::memcpy(uniform_buffer.mapped, color, sizeof(color));
+    std::memcpy(uniform_buffer.mapped, color.data(), sizeof(float) * color.size());
 
     const auto destroy = [&]() {
         if (pipeline != VK_NULL_HANDLE) fn.vkDestroyPipeline(handle, pipeline, nullptr);
@@ -405,7 +406,8 @@ VulkanRenderResult RenderSpirv(const std::vector<uint8_t>& vs_spirv,
             result.error = "vkAllocateDescriptorSets failed";
             destroy(); return result;
         }
-        VkDescriptorBufferInfo buffer_info{uniform_buffer.buffer, 0, sizeof(color)};
+        VkDescriptorBufferInfo buffer_info{uniform_buffer.buffer, 0,
+                                           sizeof(float) * color.size()};
         VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         write.dstSet = descriptor_set;
         write.dstBinding = 0;
@@ -936,7 +938,8 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& ps_dxbc_path, bool v
                                         vultra::shaders::game_passthrough_vert.end());
     const std::vector<uint8_t> ps_spirv(vultra::shaders::game_passthrough_frag.begin(),
                                         vultra::shaders::game_passthrough_frag.end());
-    const VulkanRenderResult render = RenderSpirv(vs_spirv, ps_spirv, "main", "main", validation);
+    const VulkanRenderResult render =
+        RenderSpirv(vs_spirv, ps_spirv, "main", "main", validation, {0.1f, 0.2f, 0.3f, 1.0f});
     result.validation_enabled = render.validation_enabled;
     result.validation_note = render.validation_note;
     result.pipeline_created = render.pipeline_created;

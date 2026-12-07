@@ -325,8 +325,10 @@ int main(int argc, char** argv) {
         hr = device->CreateBuffer(&buffer_desc, &vertex_data, &vertex_buffer);
     }
 
-    const float color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
-    buffer_desc.ByteWidth = sizeof(color);
+    const float synthetic_color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+    const float game_shader_color[4] = {0.1f, 0.2f, 0.3f, 1.0f};
+    const float* color = dxbc_ps_path.empty() ? synthetic_color : game_shader_color;
+    buffer_desc.ByteWidth = sizeof(game_shader_color);
     buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     D3D11_SUBRESOURCE_DATA color_data{};
     color_data.pSysMem = color;
