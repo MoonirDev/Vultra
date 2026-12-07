@@ -3,8 +3,8 @@
 Date: 2026-12-07
 Reviewer: Agent 10 (independent)
 Scope: `ea578fc` Present1 wrapper/probe and `174bf85` archived evidence.
-Verdict: **accepted (experimental)** — no Critical/High/Medium defects; eight
-Low/nit residuals were fixed.
+Verdict: **accepted (experimental)** — no Critical/High/Medium defects; nine
+Low/nit residuals were fixed or documented.
 
 ## What was verified
 
@@ -57,3 +57,11 @@ The wrapper and probes satisfy the T-067 scope: Present1 is intercepted
 separately, both paths reproduce exactly, and the remaining bypasses
 (`IDXGISwapChain2`/3/4, `dxgi.dll` factories) are documented. Accepted as an
 experimental probe; no game compatibility is claimed.
+
+Follow-up verification confirmed L1-L9, 50/50 tests, CTest 1/1, both probes,
+all existing translation probes, the quick validation benchmark and both
+archived reports on build `b67898746563`. Two non-blocking nits remained: the
+verdict line said “eight” instead of nine residuals (corrected), and the
+sync-interval assertion is weak because both probes use interval 0 (the
+recording is verified by inspection; a nonzero-interval probe is future
+coverage).
