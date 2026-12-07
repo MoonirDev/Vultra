@@ -2435,6 +2435,7 @@ VULTRA_TEST(d3d11_texture_share_report) {
     result.success = true;
     result.content_match = true;
     result.keyed_mutex = true;
+    result.keyed_mutex_used = true;
     result.external_memory_importable = true;
     result.dedicated_only = true;
     result.gpu_index = 2;
@@ -2453,12 +2454,35 @@ VULTRA_TEST(d3d11_texture_share_report) {
     CHECK(text.find("vultra_shared_texture_probe") != std::string::npos);
     CHECK(text.find("\"handle_type\": \"D3D11_TEXTURE\"") != std::string::npos);
     CHECK(text.find("\"keyed_mutex\": true") != std::string::npos);
+    CHECK(text.find("\"keyed_mutex_used\": true") != std::string::npos);
     CHECK(text.find("\"external_memory_importable\": true") != std::string::npos);
     CHECK(text.find("\"dedicated_only\": true") != std::string::npos);
     CHECK(text.find("\"content_match\": true") != std::string::npos);
     CHECK(text.find("\"roundtrip_ms\": 2.5") != std::string::npos);
     CHECK(text.find("\"outcome\": \"validated\"") != std::string::npos);
     CHECK(text.find("not cross-GPU") != std::string::npos);
+}
+
+VULTRA_TEST(d3d11_texture_share_failure_report) {
+    vultra::bench::D3d11TextureShareResult result;
+    result.attempted = true;
+    result.setup_complete = true;
+    result.outcome = "failed";
+    result.error = "D3D11 readback did not match the Vulkan clear color";
+    result.width = 1024;
+    result.height = 1024;
+    result.content_match = false;
+    result.mismatched_pixels = 3;
+    result.first_mismatch = "first mismatch at (4,5): 0,0,0,0";
+    const auto json =
+        vultra::bench::D3d11TextureShareToJson(result, "build", "timestamp");
+    const std::string text = vultra::json::Serialize(json, true);
+    CHECK(text.find("\"success\": false") != std::string::npos);
+    CHECK(text.find("\"content_match\": false") != std::string::npos);
+    CHECK(text.find("\"outcome\": \"failed\"") != std::string::npos);
+    CHECK(text.find("\"mismatched_pixels\": 3") != std::string::npos);
+    CHECK(text.find("first mismatch at (4,5)") != std::string::npos);
+    CHECK(text.find("D3D11 readback did not match") != std::string::npos);
 }
 
 VULTRA_TEST(captured_draw_pixel_comparison) {

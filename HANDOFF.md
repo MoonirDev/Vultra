@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 65 unit tests passing; child-process benchmark isolation.
+6. 68 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -271,7 +271,10 @@ but it is still an experimental milestone pending a fresh independent review:
     `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT`, clears it on Vulkan and
     reads the same allocation through D3D11 staging. Byte-exact on the RTX 5060,
     RTX 3050 and AMD iGPU (`mismatched_pixels=0`); same-adapter only, probe only.
-    The live renderer still uses CPU readback; integration is T-103. Evidence:
+    The live renderer still uses CPU readback; integration is T-103. Review
+    `docs/reviews/2026-12-07-agent-10-shared-texture.md` accepted it, no
+    Critical/High; L1/L2/L4/L5/L8/L9 and the keyed-mutex retry/used reporting
+    fixed, remaining Low items T-104. Evidence:
     `docs/benchmarks/2026-12-07-d3d11-vulkan-shared-texture.*`; K-051.
 
 ## How to resume

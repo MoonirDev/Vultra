@@ -70,9 +70,18 @@ bool FindAdapter(IDXGIFactory1* factory, const gpu::GpuInfo& gpu,
     if (factory == nullptr) return false;
     const std::wstring wanted_name = WideName(gpu);
     ComPtr<IDXGIAdapter1> fallback;
+    uint32_t fallback_count = 0;
     for (UINT i = 0;; ++i) {
         ComPtr<IDXGIAdapter1> candidate;
-        if (factory->EnumAdapters1(i, &candidate) == DXGI_ERROR_NOT_FOUND) break;
+        const HRESULT enum_result =
+            factory->EnumAdapters1(i, candidate.GetAddressOf());
+        if (enum_result == DXGI_ERROR_NOT_FOUND) break;
+        if (FAILED(enum_result) || candidate == nullptr) {
+            if (error) {
+                *error = "EnumAdapters1 failed (" + HrString(enum_result) + ")";
+            }
+            return false;
+        }
         DXGI_ADAPTER_DESC1 desc{};
         if (FAILED(candidate->GetDesc1(&desc))) continue;
         if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0) continue;
@@ -87,11 +96,16 @@ bool FindAdapter(IDXGIFactory1* factory, const gpu::GpuInfo& gpu,
         }
         if (!wanted_name.empty() && wanted_name == desc.Description) {
             fallback = candidate;
+            ++fallback_count;
         }
     }
-    if (fallback) {
+    if (fallback_count == 1) {
         adapter = fallback;
         return true;
+    }
+    if (fallback_count > 1) {
+        if (error) *error = "multiple DXGI adapters matched " + gpu.name;
+        return false;
     }
     if (error) *error = "no DXGI adapter matched " + gpu.name;
     return false;
@@ -120,9 +134,8 @@ struct D3d11Module {
 
     bool Load(std::string* error) {
         module = LoadLibraryExW(L"d3d11.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-        if (module == nullptr) module = LoadLibraryW(L"d3d11.dll");
         if (module == nullptr) {
-            if (error) *error = "could not load the system d3d11.dll";
+            if (error) *error = "could not load System32\\d3d11.dll";
             return false;
         }
         create = reinterpret_cast<CreateFn>(GetProcAddress(module, "D3D11CreateDevice"));
@@ -202,6 +215,17 @@ bool CompareRows(const D3D11_MAPPED_SUBRESOURCE& mapped, uint32_t width,
     return mismatches == 0;
 }
 
+struct SetupTimer {
+    double start_ms = 0.0;
+    D3d11TextureShareResult* result = nullptr;
+
+    ~SetupTimer() {
+        if (result != nullptr && result->attempted && result->setup_ms == 0.0) {
+            result->setup_ms = NowMs() - start_ms;
+        }
+    }
+};
+
 } // namespace
 
 D3d11TextureShareResult RunD3d11TextureShareProbe(
@@ -209,6 +233,7 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
     const std::vector<uint32_t>& gpu_indices) {
     D3d11TextureShareResult result;
     const double start_ms = NowMs();
+    SetupTimer setup_timer{start_ms, &result};
 
     uint32_t gpu_index = 0;
     if (!gpu_indices.empty()) {
@@ -225,6 +250,7 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
         return result;
     }
     const gpu::GpuInfo& gpu = gpus[gpu_index];
+    result.attempted = true;
     result.gpu_index = gpu.index;
     result.gpu_name = gpu.name;
     result.luid = gpu.has_device_luid ? LuidString(gpu.device_luid) : "Unavailable";
@@ -305,6 +331,15 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
     }
     ComPtr<ID3D11Texture2D> shared_texture;
     hr = d3d11_device->CreateTexture2D(&desc, nullptr, shared_texture.GetAddressOf());
+    if (FAILED(hr) && result.keyed_mutex) {
+        // Some drivers reject the keyed-mutex flag even though Vulkan exposes
+        // the extension. Retry with the supported NT-handle-only path and use
+        // queue idle plus the blocking staging map for synchronization.
+        desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
+        hr = d3d11_device->CreateTexture2D(&desc, nullptr,
+                                           shared_texture.GetAddressOf());
+        if (SUCCEEDED(hr)) result.keyed_mutex = false;
+    }
     if (!Check(hr, "CreateTexture2D (shared)", &error)) {
         result.outcome = "setup-failed";
         result.error = error;
@@ -463,7 +498,7 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
     if (allocate_result != VK_SUCCESS) {
         vk_device->fn().vkDestroyImage(vk_device->handle(), image, nullptr);
         CloseHandle(shared_handle);
-        result.outcome = "unsupported";
+        result.outcome = "failed";
         result.error = "vkAllocateMemory failed for the D3D11 texture (VkResult " +
                        std::to_string(static_cast<int>(allocate_result)) + ")";
         return result;
@@ -473,7 +508,7 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
         vk_device->fn().vkDestroyImage(vk_device->handle(), image, nullptr);
         vk_device->fn().vkFreeMemory(vk_device->handle(), memory, nullptr);
         CloseHandle(shared_handle);
-        result.outcome = "unsupported";
+        result.outcome = "failed";
         result.error = "vkBindImageMemory failed for the D3D11 texture";
         return result;
     }
@@ -561,8 +596,17 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
                        std::to_string(static_cast<int>(submit_result)) + ")";
         return result;
     }
-    vk_device->WaitIdle();
+    const VkResult idle_result =
+        vk_device->fn().vkDeviceWaitIdle(vk_device->handle());
     vk_device->FreeCommandBuffer(command);
+    if (idle_result != VK_SUCCESS) {
+        // Device loss: leave image/memory ownership to device destruction;
+        // explicit frees after a failed idle wait would race the lost device.
+        result.outcome = "failed";
+        result.error = "vkDeviceWaitIdle failed (VkResult " +
+                       std::to_string(static_cast<int>(idle_result)) + ")";
+        return result;
+    }
 
     ComPtr<IDXGIKeyedMutex> mutex;
     bool mutex_acquired = false;
@@ -572,6 +616,7 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
             hr = mutex->AcquireSync(1, 5000);
             if (hr == S_OK) {
                 mutex_acquired = true;
+                result.keyed_mutex_used = true;
             } else {
                 error = "IDXGIKeyedMutex::AcquireSync failed (" + HrString(hr) + ")";
             }
@@ -605,7 +650,17 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
         }
     }
 
-    if (mutex_acquired) mutex->ReleaseSync(0);
+    bool release_ok = true;
+    if (mutex_acquired) {
+        const HRESULT release_result = mutex->ReleaseSync(0);
+        if (FAILED(release_result)) {
+            release_ok = false;
+            if (result.error.empty()) {
+                result.error = "IDXGIKeyedMutex::ReleaseSync failed (" +
+                               HrString(release_result) + ")";
+            }
+        }
+    }
 
     vk_device->fn().vkDestroyImage(vk_device->handle(), image, nullptr);
     vk_device->fn().vkFreeMemory(vk_device->handle(), memory, nullptr);
@@ -616,8 +671,8 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
         if (result.error.empty()) result.error = error;
         return result;
     }
-    result.success = result.content_match;
-    result.outcome = result.content_match ? "validated" : "failed";
+    result.success = result.content_match && release_ok;
+    result.outcome = result.success ? "validated" : "failed";
     if (!result.content_match) {
         result.error = "D3D11 readback did not match the Vulkan clear color";
     }
@@ -647,6 +702,7 @@ json::Value D3d11TextureShareToJson(const D3d11TextureShareResult& result,
     root.Set("height", result.height);
     root.Set("bytes", static_cast<double>(result.bytes));
     root.Set("keyed_mutex", result.keyed_mutex);
+    root.Set("keyed_mutex_used", result.keyed_mutex_used);
     root.Set("external_memory_importable", result.external_memory_importable);
     root.Set("dedicated_only", result.dedicated_only);
     root.Set("content_match", result.content_match);

@@ -22,6 +22,7 @@ struct D3d11TextureShareResult {
     bool success = false;
     bool content_match = false;
     bool keyed_mutex = false;
+    bool keyed_mutex_used = false;
     bool external_memory_importable = false;
     bool dedicated_only = false;
     uint32_t gpu_index = UINT32_MAX;

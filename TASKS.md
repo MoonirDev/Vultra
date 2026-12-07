@@ -1,12 +1,12 @@
 # Vultra - Task Board
 
-Updated: 2026-12-07, after the D3D11/Vulkan shared-texture probe (T-101).
+Updated: 2026-12-07, after the D3D11/Vulkan shared-texture probe review (T-101).
 
 ## In progress
 No active implementation task. Next candidates: integrate the validated shared
 texture into the live renderer to remove CPU readback (T-103), remaining
-live-helper Low items (T-102), deferred capture (T-095) and broader replay
-coverage (T-094).
+live-helper Low items (T-102), remaining shared-texture Low items (T-104),
+deferred capture (T-095) and broader replay coverage (T-094).
 
 ## Completed
 | ID | Task | Evidence |
@@ -88,7 +88,7 @@ coverage (T-094).
 | T-097 | Independent review of in-process draw replacement | `docs/reviews/2026-12-07-agent-10-game-draw-replacement.md`; accepted as experimental one-draw precomputed substitution, no Critical. High H1 (normal Present comparison non-diagnostic) addressed by explicit docs and a distinct-image normal-branch probe; M1 RTV mip/array/view validation, M2 MRT rejection, M3 full-target viewport requirement, M4 cleanup recursion/marker/explicit raw skip fixed. Remaining Low items tracked as T-099. Follow-up: `...-replacement-followup.md`. |
 | T-098 | Live in-process Vulkan draw replacement | Added `vultra_live_render.dll` exporting `VultraLiveRender`; proxy loads it with `VULTRA_LIVE_RENDER=1`/`VULTRA_LIVE_RENDERER`, renders the captured snapshot in the game process, gates the live checksum against the captured RTV, logs `live-render-checksum`/`live-render-status`, uploads via D3D11 staging + CopyResource and skips; live failure/mismatch runs the real draw. Normal live checksum `0xd3bee66eb0f86325` matches offline; magenta-texture live control (with `VULTRA_LIVE_RENDER_CONTROL=1`) checksum `0x7da76a5755f46b25` matches offline and changes Present samples from `(35,31,32)` to `(35,0,32)`. CPU readback + D3D11 upload, not shared texture or live state translation; one draw. Evidence `docs/benchmarks/2026-12-07-translation-game-live-render.*`; review T-100. |
 | T-100 | Independent review of live in-process Vulkan replacement | `docs/reviews/2026-12-07-agent-10-game-live-render.md`; accepted as experimental one-draw live Vulkan snapshot replay, no Critical/High. Medium M1 correctness gate, M2 live/fallback marker semantics and M3 cleanup false-negative/helper DLL check addressed; ABI version, absolute path, capture size caps, export catch-all, latency/evidence provenance and snapshot wording also addressed. 66 tests. Remaining Low helper lifetime/Vulkan error-cleanup items tracked as T-102. |
-| T-101 | D3D11/Vulkan shared Texture2D probe | Added `vultra_bench --bridge-d3d11-texture`; creates a D3D11 `Texture2D` with `SHARED_NTHANDLE` (+ keyed mutex when supported), imports the NT handle into Vulkan as `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT`, clears it on Vulkan, and reads the same allocation back through D3D11 staging. Validated byte-exact on the RTX 5060, RTX 3050 and AMD Radeon iGPU (`mismatched_pixels=0`, keyed mutex, dedicated importable). Probe only; the live renderer still uses CPU readback until integration (T-103). Evidence `docs/benchmarks/2026-12-07-d3d11-vulkan-shared-texture.*`. |
+| T-101 | D3D11/Vulkan shared Texture2D probe | Added `vultra_bench --bridge-d3d11-texture`; creates a D3D11 `Texture2D` with `SHARED_NTHANDLE` (+ keyed mutex when supported), imports the NT handle into Vulkan as `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT`, clears it on Vulkan, and reads the same allocation back through D3D11 staging. Validated byte-exact on the RTX 5060, RTX 3050 and AMD Radeon iGPU (`mismatched_pixels=0`, keyed mutex, dedicated importable). Probe only; the live renderer still uses CPU readback until integration (T-103). Evidence `docs/benchmarks/2026-12-07-d3d11-vulkan-shared-texture.*`; review `docs/reviews/2026-12-07-agent-10-shared-texture.md` accepted experimental, no Critical/High. L1/L2/L4/L5/L8/L9 and the keyed-mutex retry/`keyed_mutex_used` part of L3 fixed; remaining Low items T-104. 68 tests. |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
@@ -120,6 +120,7 @@ coverage (T-094).
 | T-101 | Shared D3D11/Vulkan texture / zero-readback interop | Agent 3/4/7 | T-098 | Shared-texture import/round-trip probe is validated (T-101 completed); the remaining work is integrating it into the live renderer without CPU readback (T-103) |
 | T-102 | Harden live-helper lifetime and Vulkan error cleanup | Agent 3/4 | T-100 | Decide module unload/allowlist policy; make all Vulkan early-return paths release objects; add malformed-capture and valid-ABI integration tests; record live latency in an automated report |
 | T-103 | Integrate shared texture into live replacement | Agent 3/4/7 | T-101 | Change the live helper ABI to import a caller-owned shared texture, render into it with Vulkan, and let the proxy copy it to the game RTV without CPU readback/staging; preserve the checksum gate and add fallback to the current readback path |
+| T-104 | Remaining shared-texture probe Low items | Agent 3/9 | T-101 | Explicit `Device::Create` keyed-mutex opt-in instead of enabling it for all external-memory devices; poison/negative control and raw per-run evidence; minimal final layout; opt-in D3D11 debug layer under `--validation`; move `CompareRows`/LUID formatting into testable helpers |
 
 ## Blocked / external
 - The RTX 3050's current PCIe link limits cross-GPU readback. The machine owner

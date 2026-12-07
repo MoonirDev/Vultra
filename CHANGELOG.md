@@ -195,7 +195,11 @@
   `D3D11_TEXTURE`, cleared on Vulkan and read back through D3D11 staging. All
   three GPUs match byte-exactly (`mismatched_pixels=0`) with
   `VK_KHR_win32_keyed_mutex` and dedicated allocation. Probe only; the live
-  renderer still uses CPU readback until T-103.
+  renderer still uses CPU readback until T-103. Review
+  `docs/reviews/2026-12-07-agent-10-shared-texture.md` accepted it as an
+  experimental same-adapter probe, no Critical/High; L1/L2/L4/L5/L8/L9 and the
+  keyed-mutex retry/`keyed_mutex_used` part of L3 fixed, remaining Low items
+  T-104.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

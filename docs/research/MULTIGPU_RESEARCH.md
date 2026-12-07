@@ -113,7 +113,38 @@ This is the closest Windows analogue to "share a surface between two different G
 - Resizable BAR lets the CPU address the full framebuffer, so assets can be uploaded without small BAR windows. NVIDIA's own article reports gains from a few percent to 12% and says some titles see a decrease; it is not a GPU-to-GPU copy mechanism. [38]
 - **[Assessment]** For a portable Vulkan runtime, plan the general case as staged copies through host-visible memory. Use peer copies only when `vkGetDeviceGroupPeerMemoryFeatures` says so, and use vendor P2P APIs only behind explicit capability checks.
 
-### 4.4 CPU-staged fallback
+### 4.4 D3D11/Vulkan Texture2D interop (measured)
+
+D3D11 textures can be shared with Vulkan on Windows through an NT handle:
+
+- Create the D3D11 texture with `D3D11_RESOURCE_MISC_SHARED_NTHANDLE`; add
+  `D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX` when coordinating access with another
+  API. Export the handle with `IDXGIResource1::CreateSharedHandle`. [50][51]
+- Import it into Vulkan as `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT`.
+  The image must be created with `VkExternalMemoryImageCreateInfo`; the imported
+  allocation normally uses `VkMemoryDedicatedAllocateInfo` and
+  `vkGetMemoryWin32HandlePropertiesKHR` to intersect compatible memory types.
+  [10][14][15]
+- `VK_KHR_win32_keyed_mutex` lets a Vulkan queue acquire and release the D3D11
+  keyed mutex as part of `vkQueueSubmit`, so a D3D11 `AcquireSync`/`ReleaseSync`
+  pair can serialize access to the same allocation. [52][53]
+- The handle type is same-device/same-driver interop. It is not a cross-GPU
+  fabric, and the D3D11 texture must remain alive while the import is used.
+
+**[Measured, T-101]** A 1024x1024 R8G8B8A8 UNORM D3D11 texture with
+`SHARED_NTHANDLE` + keyed mutex was imported into Vulkan as `D3D11_TEXTURE`,
+cleared to `(17,34,51,255)` on a Vulkan queue, and read back through D3D11
+staging. The result was byte-exact on the RTX 5060, RTX 3050 and AMD Radeon
+integrated GPU (`mismatched_pixels=0`); all three reported importable,
+dedicated-only external memory and the keyed-mutex extension. Setup cost was
+28-134 ms and the clear/readback round trip was 2.3-3.1 ms for 4 MiB.
+
+This is the appropriate same-adapter zero-readback direction for a Vulkan
+replacement path; it does not replace the Bridge probes, which target different
+GPUs. Integration into the live renderer still requires an ABI change and a
+GPU-side copy to the game's own RTV (T-103).
+
+### 4.5 CPU-staged fallback
 
 The portable path is:
 
@@ -423,3 +454,7 @@ All URLs accessed 2026-12-06 unless noted. Vulkan references are the Khronos reg
 47. D8VK repository (merged into DXVK), https://github.com/AlpyneDreams/d8vk
 48. D8VK LICENSE (zlib/libpng), https://raw.githubusercontent.com/AlpyneDreams/d8vk/main/LICENSE
 49. S. Molnar, M. Cox, D. Ellsworth, H. Fuchs, "A Sorting Classification of Parallel Rendering", IEEE Computer Graphics and Applications 14(4), 1994, DOI https://doi.org/10.1109/38.291528 — publisher page returned HTTP 403; bibliographic data verified via search index.
+50. Microsoft, `D3D11_RESOURCE_MISC_FLAG`, https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_resource_misc_flag
+51. Microsoft, `IDXGIResource1::CreateSharedHandle`, https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/nf-dxgi1_2-idxgiresource1-createsharedhandle
+52. Khronos, `VK_KHR_win32_keyed_mutex`, https://registry.khronos.org/vulkan/specs/latest/man/html/VK_KHR_win32_keyed_mutex.html
+53. Microsoft, `IDXGIKeyedMutex`, https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nn-dxgi-idxgikeyedmutex

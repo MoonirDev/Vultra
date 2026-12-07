@@ -128,7 +128,8 @@ void PrintUsage() {
         "  --resize-back-at <n>   Diagnostic: restore the loop window size at frame n\n"
         "  --resize-width <n>     Diagnostic resize width (default: base width)\n"
         "  --resize-height <n>    Diagnostic resize height (default: base height)\n"
-        "  --gpus <a,b>           GPU indices for bridge modes (default: first two usable)\n"
+        "  --gpus <a,b>           GPU indices for bridge modes (default: first two usable;\n"
+        "                         --bridge-d3d11-texture accepts one index, default 0)\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Vulkan validation / D3D12 debug layer when available\n"
         "  --json <path>          Write the JSON report to this path\n"
@@ -140,8 +141,8 @@ void PrintUsage() {
         "\n"
         "Exit codes: 0 success (or verified CPU fallback for bridge-transfer), 2 initialization, "
         "setup or report-write error, 3 validation failure, incomplete distributed run, failed "
-        "bridge-transfer probe, a translation pass-through/present mismatch, a feature-level "
-        "probe failure, or DXGI adapter enumeration failure.\n";
+        "bridge-transfer probe, failed shared-texture probe, a translation pass-through/present "
+        "mismatch, a feature-level probe failure, or DXGI adapter enumeration failure.\n";
 }
 
 std::optional<uint32_t> ParseU32(const std::string& text, uint32_t maximum) {
