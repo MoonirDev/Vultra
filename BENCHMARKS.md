@@ -815,9 +815,10 @@ same sequence through System32 and the proxy:
 
 Entry points differ, the proxy reports System32 as its real DLL, and the
 counters match exactly. Report:
-`docs/benchmarks/2026-12-07-translation-swapchain.json`. Only the D3D11
-creation entry point is wrapped; `Present1` and `dxgi.dll` factory swapchains
-are not intercepted (K-039).
+`docs/benchmarks/2026-12-07-translation-swapchain.json`, build
+`2026-12-07T00:19:45Z 16b23d2c59b5`. Only the D3D11 creation entry point is
+wrapped; `Present1` and `dxgi.dll` factory swapchains are not intercepted
+(K-039).
 
 ## Validation-layer smoke run
 
