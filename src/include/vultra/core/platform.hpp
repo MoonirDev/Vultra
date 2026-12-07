@@ -17,6 +17,41 @@ void SetEnv(std::string_view name, std::string_view value);
 std::string FormatWindowsError(uint32_t error_code);
 std::wstring QuoteArg(const std::wstring& arg);
 
+struct DisplayRect {
+    int32_t x = 0;
+    int32_t y = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+};
+
+struct DisplayInfo {
+    std::wstring device;
+    DisplayRect bounds;
+    DisplayRect work;
+    bool primary = false;
+};
+
+std::vector<DisplayInfo> EnumerateDisplays();
+// Returns the work area of the largest non-primary display. False when the
+// machine has only a primary display.
+bool SecondaryWorkArea(DisplayRect* area);
+
+struct WindowPlacement {
+    bool found = false;
+    bool moved = false;
+    int32_t x = 0;
+    int32_t y = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+};
+
+// Moves visible top-level windows owned by `process_id` or by a process whose
+// image lives under `directory_prefix` into `area`. Windows already fully
+// inside the area are left alone. Returns the last placement that changed.
+WindowPlacement MoveProcessWindowsToSecondary(uint32_t process_id,
+                                              const std::wstring& directory_prefix,
+                                              const DisplayRect& area);
+
 struct ProcessResult {
     int exit_code = -1;
     bool launched = false;

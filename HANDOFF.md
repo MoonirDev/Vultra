@@ -154,15 +154,16 @@ but it is still an experimental milestone pending a fresh independent review:
     prototype, not an in-process replacement or a game translation path.
 28. T-079/T-083 add `--translation-game-shaders`: the staged `d3d11.dll` proxy
     wraps the game's base `ID3D11Device` and records successful `Create*Shader`
-    DXBC when `VULTRA_DXBC_CAPTURE_DIR` is set. Eight titles produced complete
-    hash-validated inventories (Unity, GameMaker, Source 2); R.E.P.O. yielded
+    DXBC when `VULTRA_DXBC_CAPTURE_DIR` is set. Eight titles produced validated,
+    hash-checked inventories scoped to the capture window (Unity, GameMaker,
+    Source 2); R.E.P.O. yielded
     110 creation calls, 77 distinct blobs, 164108 call-summed / 135496 unique
     bytes, inventory `0x8ac3bf566e8afe07`. Shader mode succeeds on the
     validated inventory even when `frame_capture_ok=false`. Inventory only: no
     game shader was translated or rendered. `ID3D11Device1`+,
     `IDXGISwapChain::GetDevice` and the real context's `GetDevice` bypass the
-    wrapper. T-081 conditional review fixed inventory completeness/parser
-    coverage and Low honesty items.
+    wrapper. T-081 review accepted after inventory completeness/parser coverage
+    and Low honesty fixes.
 29. T-080 adds `--translation-render-present`: the T-077 synthetic scene is
     presented through Vultra's Vulkan presenter after the exact D3D11
     comparison. The swapchain readback is validated; with a BGRA swapchain its
@@ -171,14 +172,22 @@ but it is still an experimental milestone pending a fresh independent review:
     translated frame". Presentation is opt-in, so `--translation-shader` opens
     no presenter window (the captured app still shows its own); this is still
     one synthetic scene, not a game or distributed presentation path. T-082
-    conditional review fixed the format-dependent checksum wording and
-    diagnostics.
-30. T-083's multi-game run: 8/12 direct-launch attempts yielded complete
-    inventories; Fallout 4 and Dying Light exited 53, Generation Zero exited
-    without capture, and Turbo Overkill crashed with the staged proxies. The
+    review accepted after the format-dependent checksum wording and diagnostics
+    fixes.
+30. T-083's multi-game run: 8/12 direct-launch attempts yielded validated
+    inventories; Fallout 4 and Dying Light exited 53, Generation Zero ran
+    without capture and was force-terminated, and Turbo Overkill crashed with
+    the staged proxies. The
     harness now terminates same-directory processes created by the run (with a
     five-second sweep when no output appears) so Steam/launcher relaunches do
     not outlive it. No compatibility claim is made.
+31. Probe launches target the largest non-primary display: game windows are
+    moved into its work area, the standalone app starts with secondary-display
+    coordinates, and `--translation-render-present` centers its window there.
+    Reports record `secondary_display_found`, `game_window_on_secondary` /
+    `window_on_secondary` and the window rectangle. The current secondary is
+    1280x800 at (0,1080); if its mode changes, the same non-primary selection
+    follows it.
 
 ## How to resume
 

@@ -315,7 +315,7 @@ validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
 ## ADR-037 - Translated frame presentation is opt-in and readback-validated
-Status: experimental; T-082 conditional, fixes applied, follow-up verification pending
+Status: experimental; accepted after T-082, no Critical/High/Medium findings
 
 `--translation-render-present` extends the T-077 chain: after the translated
 Vulkan frame matches the D3D11 reference exactly, it is packed into the
@@ -334,7 +334,7 @@ window; it is not fully headless. This is not a game presentation loop, not
 distributed and not an in-process replacement of the D3D11 draw.
 
 ## ADR-036 - Real-game DXBC is captured at Create*Shader
-Status: experimental; T-081 conditional, fixes applied, follow-up verification pending
+Status: experimental; accepted after T-081, no Critical/High/Medium findings
 
 The staged `d3d11.dll` proxy wraps the base `ID3D11Device` returned by
 `D3D11CreateDevice`, `D3D11CreateDeviceAndSwapChain` and
@@ -348,8 +348,10 @@ games across Unity, GameMaker and Source 2 produced complete inventories. The
 harness validates every manifest entry against the file size and recomputed
 hash, reports `shader_inventory_complete`, and treats shader extraction as
 successful even when `frame_capture_ok=false` (static loading screen or no
-wrapped presentation). Capture write failures and the 4096-call cap are
-reported as incomplete. The wrapper implements only the base interface: a game
+wrapped presentation). `shader_inventory_complete` means every captured entry
+was validated; `capture_end_reason` records the frame threshold/timeout/process
+exit, so the inventory is not claimed to be every shader the game can create.
+Capture write failures and the 4096-call cap are reported as incomplete. The wrapper implements only the base interface: a game
 that queries `ID3D11Device1`+ and uses that pointer bypasses capture, as do
 `IDXGISwapChain::GetDevice` and the real immediate context's `GetDevice`.
 D3D12/OpenGL games produce no DXBC. The proxy remains app-local, opt-in and

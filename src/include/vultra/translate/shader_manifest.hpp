@@ -131,7 +131,8 @@ inline ShaderInventory ReadShaderInventory(const std::filesystem::path& director
                                  stage == "gs" || stage == "hs" || stage == "ds";
         const bool safe_file = !file.empty() && file != "." && file != ".." &&
                                file.find('\\') == std::string::npos &&
-                               file.find('/') == std::string::npos;
+                               file.find('/') == std::string::npos &&
+                               file.find(':') == std::string::npos;
         bool valid = known_stage && safe_file && have_size && have_hash && size > 0 &&
                      size <= 64ull * 1024 * 1024 && hash != 0;
         uint64_t actual_hash = 0;

@@ -102,6 +102,12 @@ unimplemented.
   `0x3e909f32e8ba2325` and clean exit codes. The app contains no Vultra code
   and loads `d3dcompiler_47.dll` by name for capture; it is still a synthetic
   test app, not a game.
+- Probe window placement: game-capture windows, the standalone app and the
+  translated presenter prefer the largest non-primary display (falling back to
+  the primary when there is only one monitor). On this machine the secondary is
+  1280x800 at (0,1080); game windows are moved into its work area and the
+  presenter/app start there. Reports record `secondary_display_found`,
+  `game_window_on_secondary` / `window_on_secondary` and the window rectangle.
 - Real-game capture: `--translation-game-capture --game-exe <path> [--game-args <args>]`
   stages the proxies beside an unmodified game executable, launches it, captures Present
   frames, terminates it and removes the proxies. R.E.P.O. was captured at
@@ -110,18 +116,20 @@ unimplemented.
   comparison. No DRM or anti-cheat bypass is involved.
 - Real-game shader extraction: `--translation-game-shaders --game-exe <path>`
   stages the `d3d11.dll` proxy, wraps the game's `ID3D11Device` and captures
-  successful `Create*Shader` DXBC blobs. Eight titles produced complete,
-  hash-validated inventories: R.E.P.O. (Unity; 110 calls, 77 distinct blobs,
+  successful `Create*Shader` DXBC blobs. Eight titles produced validated,
+  hash-checked inventories: R.E.P.O. (Unity; 110 calls, 77 distinct blobs,
   164108 call-summed / 135496 unique bytes), 20 Minutes Till Dawn, ENA: Dream
   BBQ, Schedule I, Subnautica, Subnautica: Below Zero (Unity), DELTARUNE
   (GameMaker) and Aperture Desk Job (Source 2). Shader mode succeeds on a
   validated inventory even when frame capture is static or unsupported;
   `frame_capture_ok` records that separately. The proxies and temporary
   directory are removed afterwards; a post-run sweep stops same-directory
-  launcher processes created by the run. Fallout 4, Dying Light, Generation
-  Zero and Turbo Overkill refused or crashed under direct launch, so they
-  produced no inventory. The captured game DXBC is inventoried only; it is not
-  translated or compiled to SPIR-V.
+  launcher processes created by the run. Fallout 4 and Dying Light exited 53,
+  Generation Zero ran without capture and was force-terminated, and Turbo
+  Overkill crashed under direct launch; none produced an inventory. The captured
+  game DXBC is inventoried only; it is not translated or compiled to SPIR-V.
+  Inventories are scoped to the capture window, not every shader the game can
+  create.
 - Shader extraction / SPIR-V prototype: `--translation-shader` stages a
   `d3dcompiler_47.dll` proxy that captures the standalone app's HLSL source and
   DXBC blobs, compiles the captured HLSL to SPIR-V with `dxc`, validates it

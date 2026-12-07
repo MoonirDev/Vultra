@@ -992,7 +992,7 @@ reported separately; shader mode succeeds on a validated inventory even when
 the game renders a static loading screen or does not present through the
 wrapped swapchain.
 
-Eight games produced complete inventories:
+Eight games produced validated inventories:
 
 | Game | Engine | Calls | Distinct | Call bytes | Unique bytes | Inventory checksum | Frame capture |
 |---|---|---|---|---|---|---|---|
@@ -1007,9 +1007,11 @@ Eight games produced complete inventories:
 
 All eight: `success=true`, `outcome=game-shaders-extracted`,
 `shader_inventory_complete=true`, `invalid_shader_entries=0`, `cleanup_ok=true`.
-Reports use the prefix
-`docs/benchmarks/2026-12-07-translation-game-shaders-<slug>.json`, build
-`2026-12-07T14:59:53Z db36ead58038`.
+“Complete” means every captured manifest entry was validated; the capture loop
+normally stops at the 10-frame threshold (`capture_end_reason=frame-threshold`),
+so the inventory is scoped to that capture window and is not claimed to be every
+shader the game can create. Reports use the prefix
+`docs/benchmarks/2026-12-07-translation-game-shaders-<slug>.json`.
 
 Direct launch failed for four additional titles (archived as
 `*-blocked.json`; no shader inventory, no compatibility claim):
@@ -1018,7 +1020,7 @@ Direct launch failed for four additional titles (archived as
 |---|---|---|
 | Fallout 4 | 53 | no frames/shaders; direct launch refused, likely Steam DRM |
 | Dying Light | 53 | no frames/shaders; direct launch refused, likely Steam DRM |
-| Generation Zero | 1 | no frames/shaders; launcher exited without capture |
+| Generation Zero | 1 | no frames/shaders; ran without capture and was force-terminated after timeout |
 | Turbo Overkill | `0xC0000005` | crashed with the staged proxies; no inventory |
 
 This is extraction evidence only: no game DXBC was decompiled, translated to

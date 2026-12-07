@@ -117,14 +117,14 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Standalone app capture | Standalone D3D11 test app (loads `d3dcompiler_47.dll` by name) run with staged proxies; 5/5 256x256 BGRA frames captured, checksum `0x3e909f32e8ba2325`, both runs exit 0 | `docs/benchmarks/2026-12-07-translation-app-capture.json`; `--translation-app-capture` |
 | Real-game capture | R.E.P.O. launched unmodified with staged proxies; 39 distinct 1280x720 frames captured, no capture errors, proxies removed; structural validation only | `docs/benchmarks/2026-12-07-translation-game-capture-repo.json`; `--translation-game-capture` |
 | Shader extraction / SPIR-V | D3DCompiler proxy captured the app's HLSL/DXBC; dxc produced SPIR-V, spirv-val passed, and the Vulkan translated render matched the raw D3D11 reference frame exactly (`max_delta=0`) | `docs/benchmarks/2026-12-07-translation-shader.json`; `--translation-shader` |
-| Real-game shader extraction | Eight games produced complete hash-validated DXBC inventories: R.E.P.O., 20 Minutes Till Dawn, ENA: Dream BBQ, Schedule I, Subnautica, Subnautica: Below Zero, DELTARUNE, Aperture Desk Job. R.E.P.O.: 110 calls, 77 distinct, 164108 call-summed / 135496 unique bytes, inventory `0x8ac3bf566e8afe07`. `frame_capture_ok` separate; no game shader translated | `docs/benchmarks/2026-12-07-translation-game-shaders-*.json`; `--translation-game-shaders` |
+| Real-game shader extraction | Eight games produced validated hash-checked DXBC inventories scoped to the capture window: R.E.P.O., 20 Minutes Till Dawn, ENA: Dream BBQ, Schedule I, Subnautica, Subnautica: Below Zero, DELTARUNE, Aperture Desk Job. R.E.P.O.: 110 calls, 77 distinct, 164108 call-summed / 135496 unique bytes, inventory `0x8ac3bf566e8afe07`. `frame_capture_ok` separate; no game shader translated | `docs/benchmarks/2026-12-07-translation-game-shaders-*.json`; `--translation-game-shaders` |
 | Translated render presentation | Translated SPIR-V frame presented through Vultra's Vulkan presenter; swapchain readback validated; BGRA readback checksum equals the D3D11 reference `0x3e909f32e8ba2325` (`present_reference_checksum_match=true`); one synthetic scene only | `docs/benchmarks/2026-12-07-translation-render-present.json`; `--translation-render-present` |
 | DXGI factory review | Accepted as experimental after T-070; no Critical/High/Medium findings; M1/L1-L4 fixed | `docs/reviews/2026-12-07-agent-10-dxgi-factory.md` |
 | App capture review | Accepted as experimental after T-072; no Critical/High/Medium findings; M1/M2 and Low fixes applied | `docs/reviews/2026-12-07-agent-10-app-capture.md` |
 | Real-game capture review | Accepted as experimental after T-074; no Critical/High/Medium findings; M1/L1-L6 and final Low fixes applied | `docs/reviews/2026-12-07-agent-10-game-capture.md` |
 | Shader extraction/SPIR-V review | Accepted as experimental after T-076; no Critical/High/Medium findings; M1-M4 and Low fixes applied | `docs/reviews/2026-12-07-agent-10-shader-extraction.md` |
 | Translated render comparison | Accepted as experimental after T-078; SPIR-V Vulkan render compared against the raw D3D11 reference frame; exact match, `max_delta=0` | `docs/benchmarks/2026-12-07-translation-shader.json`; `--translation-shader` |
-| Game shader/presentation review | Conditionally accepted after T-081/T-082; M1 (inventory completeness) and M2 (parser coverage) and Low honesty/diagnostic items fixed; follow-up verification requested | `docs/reviews/2026-12-07-agent-10-game-shaders-presentation.md` |
+| Game shader/presentation review | Accepted as experimental after T-081/T-082 follow-up; M1 (inventory completeness), M2 (parser coverage) and Low honesty/diagnostic items fixed; remaining Low items are capture-scope/cleanup heuristics documented in the review | `docs/reviews/2026-12-07-agent-10-game-shaders-presentation.md` |
 | Multi-game shader inventory | Eight titles across Unity, GameMaker and Source 2; all inventories complete/invalid=0; four direct-launch refusals/crashes documented; no translation or compatibility claim | `docs/benchmarks/2026-12-07-translation-game-shaders-*.json`; `BENCHMARKS.md` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
@@ -225,8 +225,8 @@ recorded without adjustment in `BENCHMARKS.md`.
 - T-079 adds a game-only `ID3D11Device` wrapper in the staged `d3d11.dll`
   proxy. It records successful `CreateVertexShader`/`CreatePixelShader`/...
   bytecode when `VULTRA_DXBC_CAPTURE_DIR` is set, then forwards the original
-  call. Eight games produced complete hash-validated inventories; R.E.P.O.
-  alone produced 110 creations / 77 distinct DXBC blobs (164108 call-summed /
+  call. Eight games produced validated hash-checked inventories scoped to the
+  capture window; R.E.P.O. alone produced 110 creations / 77 distinct DXBC blobs (164108 call-summed /
   135496 unique bytes). This is an inventory, not translation: no game DXBC was
   decompiled, recompiled or rendered through Vulkan. A game that queries
   `ID3D11Device1`+ after creation and uses that interface bypasses the wrapper;

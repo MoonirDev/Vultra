@@ -711,17 +711,24 @@ ShaderProbeResult RunShaderProbe(bool validation, bool present) {
                     present_options_data.height = kHeight;
                     present_options_data.pixels = &packed;
                     present_options_data.enable_validation = validation;
+                    present_options_data.prefer_secondary_display = true;
                     present_options_data.window_title = L"Vultra translated frame";
                     const auto present_result = present::PresentFrame(
                         present_loader, *present_instance, *gpu, present_options_data);
                     result.presented = present_result.presented;
                     result.present_readback_match = present_result.readback_match;
                     result.present_readback_supported = present_result.readback_supported;
+                    result.present_api_validation_requested =
+                        present_result.api_validation_requested;
                     result.present_validation_attempted = present_result.validation_attempted;
                     result.present_validated = present_result.validated;
                     result.present_checksum = present_result.readback_checksum;
                     result.present_format = present_result.format;
                     result.present_mode = present_result.present_mode;
+                    result.present_window_x = present_result.window_x;
+                    result.present_window_y = present_result.window_y;
+                    result.present_window_width = present_result.window_width;
+                    result.present_window_height = present_result.window_height;
                     result.present_error = present_result.error;
                     uint64_t reference_checksum = 0;
                     result.present_reference_checksum_match =
@@ -802,12 +809,17 @@ json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string
     root.Set("presented", result.presented);
     root.Set("present_readback_match", result.present_readback_match);
     root.Set("present_readback_supported", result.present_readback_supported);
+    root.Set("present_api_validation_requested", result.present_api_validation_requested);
     root.Set("present_validation_attempted", result.present_validation_attempted);
     root.Set("present_validated", result.present_validated);
     root.Set("present_reference_checksum_match", result.present_reference_checksum_match);
     root.Set("present_checksum", json::HexU64(result.present_checksum));
     root.Set("present_format", result.present_format);
     root.Set("present_mode", result.present_mode);
+    root.Set("present_window_x", result.present_window_x);
+    root.Set("present_window_y", result.present_window_y);
+    root.Set("present_window_width", result.present_window_width);
+    root.Set("present_window_height", result.present_window_height);
     root.Set("present_error", result.present_error);
     root.Set("pixels_match", result.pixels_match);
     root.Set("max_delta", result.max_delta);

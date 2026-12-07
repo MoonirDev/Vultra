@@ -100,8 +100,8 @@
 - Real-game shader extraction (`--translation-game-shaders`): the staged
   `d3d11.dll` proxy now wraps the game's base `ID3D11Device` and records
   successful `Create*Shader` DXBC when `VULTRA_DXBC_CAPTURE_DIR` is set. Eight
-  games across Unity, GameMaker and Source 2 produced complete hash-validated
-  inventories; R.E.P.O. produced 110 creation calls (55 VS, 55 PS), 77 distinct
+  games across Unity, GameMaker and Source 2 produced validated hash-checked
+  inventories scoped to the capture window; R.E.P.O. produced 110 creation calls (55 VS, 55 PS), 77 distinct
   blobs, 164108 call-summed / 135496 unique bytes and inventory
   `0x8ac3bf566e8afe07`. Every manifest entry is checked against the file size
   and recomputed hash; shader mode reports `frame_capture_ok` separately so a

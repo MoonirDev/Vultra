@@ -498,8 +498,19 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
         command_line += L" ";
         command_line += platform::WideFromUtf8(game_args);
     }
+    platform::DisplayRect secondary_area;
+    result.secondary_display_found = platform::SecondaryWorkArea(&secondary_area);
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
+    if (result.secondary_display_found) {
+        startup.dwFlags |= STARTF_USEPOSITION | STARTF_USESIZE;
+        startup.dwX = secondary_area.x;
+        startup.dwY = secondary_area.y;
+        startup.dwXSize = static_cast<DWORD>(
+            secondary_area.width < 1280 ? secondary_area.width : 1280);
+        startup.dwYSize = static_cast<DWORD>(
+            secondary_area.height < 720 ? secondary_area.height : 720);
+    }
     PROCESS_INFORMATION process_info{};
     ProcessGuard process;
     FILETIME launch_time{};
@@ -535,22 +546,45 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
     }
     result.process_started = true;
 
+    const std::wstring game_directory_prefix = game_directory.wstring();
+
     const auto deadline =
         std::chrono::steady_clock::now() + std::chrono::seconds(result.timeout_seconds);
     bool process_exited = false;
     while (std::chrono::steady_clock::now() < deadline) {
+        if (result.secondary_display_found) {
+            const platform::WindowPlacement placement = platform::MoveProcessWindowsToSecondary(
+                process_info.dwProcessId, game_directory_prefix, secondary_area);
+            if (placement.found) {
+                result.game_window_on_secondary = true;
+                result.game_window_moved = placement.moved;
+                result.game_window_x = placement.x;
+                result.game_window_y = placement.y;
+                result.game_window_width = placement.width;
+                result.game_window_height = placement.height;
+            }
+        }
         std::vector<CapturedFrame> frames;
         std::vector<std::string> errors;
         if (FileExists(capture_path)) {
             ReadCapture(capture_path, &frames, &errors);
         }
-        if (frames.size() >= result.min_frames || !errors.empty()) break;
-        if (WaitForSingleObject(process.process, 0) == WAIT_OBJECT_0) {
-            process_exited = true;
+        if (frames.size() >= result.min_frames) {
+            result.capture_end_reason = "frame-threshold";
             break;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        if (!errors.empty()) {
+            result.capture_end_reason = "capture-error";
+            break;
+        }
+        if (WaitForSingleObject(process.process, 0) == WAIT_OBJECT_0) {
+            process_exited = true;
+            result.capture_end_reason = "process-exit";
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
+    if (result.capture_end_reason.empty()) result.capture_end_reason = "timeout";
 
     bool termination_error = false;
     if (!process_exited && WaitForSingleObject(process.process, 0) == WAIT_OBJECT_0) {
@@ -666,6 +700,7 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
     }
 
     cleanup();
+    result.relaunched_processes_terminated = residual_game_terminated;
     if (!residual_game_cleanup_ok) {
         AppendError(&result.cleanup_error, residual_game_error);
         result.cleanup_ok = false;
@@ -744,6 +779,15 @@ json::Value GameCaptureToJson(const GameCaptureResult& result, const std::string
     root.Set("frames_captured", result.frames_captured);
     root.Set("distinct_checksums", result.distinct_checksums);
     root.Set("capture_errors", result.capture_errors);
+    root.Set("capture_end_reason", result.capture_end_reason);
+    root.Set("secondary_display_found", result.secondary_display_found);
+    root.Set("game_window_on_secondary", result.game_window_on_secondary);
+    root.Set("game_window_moved", result.game_window_moved);
+    root.Set("game_window_x", result.game_window_x);
+    root.Set("game_window_y", result.game_window_y);
+    root.Set("game_window_width", result.game_window_width);
+    root.Set("game_window_height", result.game_window_height);
+    root.Set("relaunched_processes_terminated", result.relaunched_processes_terminated);
     root.Set("frame_capture_ok", result.frame_capture_ok);
     root.Set("shader_capture_ok", result.shader_capture_ok);
     root.Set("shaders_captured", result.shaders_captured);

@@ -319,25 +319,33 @@
   164108 call-summed / 135496 unique bytes), and records only DXBC passed
   directly to the device; it does not decompile, reflect, translate, recompile
   or execute the bytecode. Eight titles across Unity, GameMaker and Source 2
-  produced complete inventories; every manifest entry is checked against the
+  produced validated inventories scoped to the capture window; every manifest entry is checked against the
   file size and recomputed hash. Shader mode can succeed with
   `frame_capture_ok=false` when the game shows a static loading screen or does
   not present through the wrapped swapchain. A game that queries
   `ID3D11Device1`+ and uses that interface bypasses the wrapper, as do
   `IDXGISwapChain::GetDevice` and the real immediate context's `GetDevice`;
   `D3D11On12CreateDevice` is wrapped but untested; D3D12/OpenGL games produce
-  no DXBC. Fallout 4, Dying Light, Generation Zero and Turbo Overkill produced
-  no inventory under direct launch (exit 53 / no capture / access violation),
-  which is a launch-path limitation, not a compatibility result. The proxy is
-  app-local and removed after the capture; a post-run sweep terminates
-  same-directory processes created by the run. It could stop a user-launched
-  process in the same game directory if one starts during the short capture
-  window. No game compatibility, translation or performance claim is made.
+  no DXBC. Fallout 4 and Dying Light exited 53, Generation Zero ran without
+  capture and was force-terminated after timeout, and Turbo Overkill crashed
+  with the staged proxies; none produced an inventory. This is a launch-path
+  limitation, not a compatibility result. `shader_inventory_complete` means
+  every captured entry was validated; `capture_end_reason` records whether the
+  capture ended at the frame threshold, timeout, process exit or a capture
+  error, so the inventory is scoped to that window and not exhaustive. The proxy
+  is app-local and removed after the capture; a post-run sweep terminates
+  same-directory processes created by the run, and
+  `relaunched_processes_terminated` records how many were stopped. The sweep
+  cannot inspect every protected process and could stop a user-launched process
+  in the same game directory if one starts during the short capture window. No
+  game compatibility, translation or performance claim is made.
 
 - **K-045** Translated-frame presentation is a one-scene synthetic probe.
   `--translation-render-present` presents the standalone app's translated
   256x256 frame through a visible Win32 Vulkan window titled "Vultra translated
-  frame" and validates the swapchain readback. The BGRA readback checksum equals
+  frame" and validates the swapchain readback. The window prefers the largest
+  non-primary display and falls back to the primary only when there is no
+  secondary; the report records its rectangle. The BGRA readback checksum equals
   the D3D11 reference checksum only when the chosen swapchain format is
   `B8G8R8A8_UNORM`; `present_reference_checksum_match` records this and it is
   not a success gate for RGBA swapchains. It is not a continuous loop, not

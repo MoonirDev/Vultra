@@ -17,12 +17,14 @@ struct PresentOptions {
     // Packed RGBA8 pixels, one uint32 per pixel (R in the low byte).
     const std::vector<uint32_t>* pixels = nullptr;
     bool enable_validation = false;
+    bool prefer_secondary_display = false;
     std::wstring window_title = L"Vultra presented frame";
 };
 
 struct PresentResult {
     bool success = false;
     bool presented = false;
+    bool api_validation_requested = false;
     bool validation_attempted = false;
     bool validated = false;
     bool readback_supported = false;
@@ -36,6 +38,10 @@ struct PresentResult {
     std::string present_mode;
     uint32_t width = 0;
     uint32_t height = 0;
+    int32_t window_x = 0;
+    int32_t window_y = 0;
+    uint32_t window_width = 0;
+    uint32_t window_height = 0;
     std::string outcome;
     std::string error;
 };

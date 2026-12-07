@@ -59,6 +59,143 @@ void SetEnv(std::string_view name, std::string_view value) {
 #endif
 }
 
+#ifdef _WIN32
+namespace {
+BOOL CALLBACK CollectMonitorProc(HMONITOR monitor, HDC, LPRECT, LPARAM context) {
+    auto* displays = reinterpret_cast<std::vector<DisplayInfo>*>(context);
+    MONITORINFOEXW info{};
+    info.cbSize = sizeof(info);
+    if (!GetMonitorInfoW(monitor, &info)) return TRUE;
+    DisplayInfo display;
+    display.device = info.szDevice;
+    display.primary = (info.dwFlags & MONITORINFOF_PRIMARY) != 0;
+    display.bounds = {info.rcMonitor.left, info.rcMonitor.top,
+                      static_cast<uint32_t>(info.rcMonitor.right - info.rcMonitor.left),
+                      static_cast<uint32_t>(info.rcMonitor.bottom - info.rcMonitor.top)};
+    display.work = {info.rcWork.left, info.rcWork.top,
+                    static_cast<uint32_t>(info.rcWork.right - info.rcWork.left),
+                    static_cast<uint32_t>(info.rcWork.bottom - info.rcWork.top)};
+    displays->push_back(std::move(display));
+    return TRUE;
+}
+} // namespace
+#endif
+
+std::vector<DisplayInfo> EnumerateDisplays() {
+    std::vector<DisplayInfo> displays;
+#ifdef _WIN32
+    EnumDisplayMonitors(nullptr, nullptr, CollectMonitorProc,
+                        reinterpret_cast<LPARAM>(&displays));
+#endif
+    return displays;
+}
+
+bool SecondaryWorkArea(DisplayRect* area) {
+    const auto displays = EnumerateDisplays();
+    const DisplayInfo* best = nullptr;
+    for (const auto& display : displays) {
+        if (display.primary) continue;
+        const uint64_t candidate_area =
+            static_cast<uint64_t>(display.work.width) * display.work.height;
+        const uint64_t best_area =
+            best == nullptr ? 0 : static_cast<uint64_t>(best->work.width) * best->work.height;
+        if (best == nullptr || candidate_area > best_area) best = &display;
+    }
+    if (best == nullptr) return false;
+    if (area != nullptr) *area = best->work;
+    return true;
+}
+
+#ifdef _WIN32
+namespace {
+struct WindowMoveContext {
+    uint32_t process_id = 0;
+    std::wstring directory_prefix;
+    DisplayRect area;
+    WindowPlacement placement;
+};
+
+bool ImageLivesInDirectory(uint32_t process_id, const std::wstring& prefix) {
+    if (prefix.empty()) return false;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process_id);
+    if (process == nullptr) return false;
+    wchar_t image[MAX_PATH * 4] = {};
+    DWORD length = static_cast<DWORD>(sizeof(image) / sizeof(image[0]));
+    const bool ok = QueryFullProcessImageNameW(process, 0, image, &length) != FALSE;
+    CloseHandle(process);
+    if (!ok) return false;
+    const std::wstring image_path(image, length);
+    return image_path.size() >= prefix.size() &&
+           CompareStringOrdinal(image_path.c_str(), static_cast<int>(prefix.size()), prefix.c_str(),
+                                static_cast<int>(prefix.size()), TRUE) == CSTR_EQUAL;
+}
+
+BOOL CALLBACK MoveProcessWindowProc(HWND window, LPARAM context_pointer) {
+    auto* context = reinterpret_cast<WindowMoveContext*>(context_pointer);
+    if (!IsWindowVisible(window)) return TRUE;
+    if ((GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) != 0) return TRUE;
+
+    DWORD process_id = 0;
+    GetWindowThreadProcessId(window, &process_id);
+    if (process_id != context->process_id &&
+        !ImageLivesInDirectory(process_id, context->directory_prefix)) {
+        return TRUE;
+    }
+
+    RECT rect{};
+    if (!GetWindowRect(window, &rect)) return TRUE;
+    const uint32_t width = static_cast<uint32_t>(rect.right - rect.left);
+    const uint32_t height = static_cast<uint32_t>(rect.bottom - rect.top);
+    if (width < 200 || height < 150) return TRUE;
+
+    const int32_t area_right = context->area.x + static_cast<int32_t>(context->area.width);
+    const int32_t area_bottom = context->area.y + static_cast<int32_t>(context->area.height);
+    context->placement.found = true;
+    context->placement.x = rect.left;
+    context->placement.y = rect.top;
+    context->placement.width = width;
+    context->placement.height = height;
+    if (rect.left >= context->area.x && rect.top >= context->area.y &&
+        rect.right <= area_right && rect.bottom <= area_bottom) {
+        return TRUE;
+    }
+
+    const uint32_t target_width = width < context->area.width ? width : context->area.width;
+    const uint32_t target_height = height < context->area.height ? height : context->area.height;
+    const int32_t x = context->area.x +
+                      static_cast<int32_t>((context->area.width - target_width) / 2);
+    const int32_t y = context->area.y +
+                      static_cast<int32_t>((context->area.height - target_height) / 2);
+    if (SetWindowPos(window, HWND_TOP, x, y, static_cast<int>(target_width),
+                     static_cast<int>(target_height), SWP_NOACTIVATE | SWP_SHOWWINDOW)) {
+        context->placement.moved = true;
+        context->placement.x = x;
+        context->placement.y = y;
+        context->placement.width = target_width;
+        context->placement.height = target_height;
+    }
+    return TRUE;
+}
+} // namespace
+#endif
+
+WindowPlacement MoveProcessWindowsToSecondary(uint32_t process_id,
+                                              const std::wstring& directory_prefix,
+                                              const DisplayRect& area) {
+#ifdef _WIN32
+    std::wstring prefix = directory_prefix;
+    if (!prefix.empty() && prefix.back() != L'\\') prefix += L'\\';
+    WindowMoveContext context{process_id, prefix, area, {}};
+    EnumWindows(MoveProcessWindowProc, reinterpret_cast<LPARAM>(&context));
+    return context.placement;
+#else
+    (void)process_id;
+    (void)directory_prefix;
+    (void)area;
+    return {};
+#endif
+}
+
 std::string FormatWindowsError(uint32_t error_code) {
 #ifdef _WIN32
     wchar_t* buffer = nullptr;

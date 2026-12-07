@@ -14,6 +14,7 @@
 #include <dxgi1_2.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <string>
@@ -61,7 +62,7 @@ bool PumpMessages() {
     return true;
 }
 
-HWND CreateWindowForApp(WindowClass* guard) {
+HWND CreateWindowForApp(WindowClass* guard, int window_x, int window_y) {
     guard->name = L"VultraStandaloneD3D11App";
     WNDCLASSW window_class{};
     window_class.lpfnWndProc = DefWindowProcW;
@@ -72,7 +73,7 @@ HWND CreateWindowForApp(WindowClass* guard) {
     RECT rect{0, 0, static_cast<LONG>(kWidth), static_cast<LONG>(kHeight)};
     AdjustWindowRect(&rect, kWindowStyle, FALSE);
     guard->window = CreateWindowExW(0, guard->name.c_str(), L"Vultra standalone D3D11 app",
-                                    kWindowStyle, CW_USEDEFAULT, CW_USEDEFAULT,
+                                    kWindowStyle, window_x, window_y,
                                     rect.right - rect.left, rect.bottom - rect.top, nullptr,
                                     nullptr, window_class.hInstance, nullptr);
     if (guard->window == nullptr) {
@@ -103,9 +104,19 @@ bool Compile(const D3DCompileFn compile, const char* entry, const char* target, 
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    int window_x = CW_USEDEFAULT;
+    int window_y = CW_USEDEFAULT;
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (std::strcmp(argv[i], "--window-x") == 0) {
+            window_x = std::atoi(argv[++i]);
+        } else if (std::strcmp(argv[i], "--window-y") == 0) {
+            window_y = std::atoi(argv[++i]);
+        }
+    }
+
     WindowClass window_guard;
-    HWND window = CreateWindowForApp(&window_guard);
+    HWND window = CreateWindowForApp(&window_guard, window_x, window_y);
     if (window == nullptr) {
         std::fprintf(stderr, "window creation failed\n");
         return 1;

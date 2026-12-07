@@ -27,6 +27,12 @@ struct AppCaptureResult {
     std::string proxy_dir;
     std::string capture_path;
     bool capture_file_found = false;
+    bool window_on_secondary = false;
+    bool window_moved = false;
+    int32_t window_x = 0;
+    int32_t window_y = 0;
+    uint32_t window_width = 0;
+    uint32_t window_height = 0;
     int32_t direct_exit_code = -1;
     int32_t proxy_exit_code = -1;
     uint32_t frames_captured = 0;

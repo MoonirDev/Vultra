@@ -35,12 +35,17 @@ struct ShaderProbeResult {
     bool presented = false;
     bool present_readback_match = false;
     bool present_readback_supported = false;
+    bool present_api_validation_requested = false;
     bool present_validation_attempted = false;
     bool present_validated = false;
     bool present_reference_checksum_match = false;
     uint64_t present_checksum = 0;
     std::string present_format;
     std::string present_mode;
+    int32_t present_window_x = 0;
+    int32_t present_window_y = 0;
+    uint32_t present_window_width = 0;
+    uint32_t present_window_height = 0;
     std::string present_error;
     bool pixels_match = false;
     bool reference_available = false;

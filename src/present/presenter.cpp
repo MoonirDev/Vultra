@@ -2,6 +2,7 @@
 
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/logging.hpp"
+#include "vultra/core/platform.hpp"
 #include "vultra/vulkan/device.hpp"
 
 #include <windows.h>
@@ -34,7 +35,7 @@ struct WindowCleanup {
 };
 
 HWND CreateWindowForPresent(uint32_t width, uint32_t height, const std::wstring& title,
-                            std::string* error) {
+                            int x, int y, std::string* error) {
     constexpr DWORD kStyle = WS_OVERLAPPEDWINDOW & ~WS_THICKFRAME & ~WS_MAXIMIZEBOX;
     WNDCLASSW window_class{};
     window_class.lpfnWndProc = DefWindowProcW;
@@ -48,9 +49,8 @@ HWND CreateWindowForPresent(uint32_t width, uint32_t height, const std::wstring&
 
     RECT rect{0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
     AdjustWindowRect(&rect, kStyle, FALSE);
-    HWND window = CreateWindowExW(0, WindowClass().c_str(), title.c_str(), kStyle,
-                                  CW_USEDEFAULT, CW_USEDEFAULT, rect.right - rect.left,
-                                  rect.bottom - rect.top, nullptr, nullptr,
+    HWND window = CreateWindowExW(0, WindowClass().c_str(), title.c_str(), kStyle, x, y,
+                                  rect.right - rect.left, rect.bottom - rect.top, nullptr, nullptr,
                                   window_class.hInstance, nullptr);
     if (window == nullptr) {
         if (error) *error = "CreateWindowExW failed";
@@ -118,6 +118,7 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
                            const PresentOptions& options) {
     PresentResult result;
     result.outcome = "present-probe";
+    result.api_validation_requested = options.enable_validation;
 
     if (!instance.surface_enabled()) {
         result.error = "Vulkan instance was not created with surface extensions";
@@ -137,13 +138,30 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     }
 
     std::string window_error;
-    HWND window =
-        CreateWindowForPresent(options.width, options.height, options.window_title, &window_error);
+    int window_x = CW_USEDEFAULT;
+    int window_y = CW_USEDEFAULT;
+    platform::DisplayRect secondary_area;
+    if (options.prefer_secondary_display &&
+        platform::SecondaryWorkArea(&secondary_area)) {
+        window_x = secondary_area.x +
+                   static_cast<int>((secondary_area.width - options.width) / 2);
+        window_y = secondary_area.y +
+                   static_cast<int>((secondary_area.height - options.height) / 2);
+    }
+    HWND window = CreateWindowForPresent(options.width, options.height, options.window_title,
+                                         window_x, window_y, &window_error);
     if (window == nullptr) {
         result.error = window_error;
         return result;
     }
     WindowCleanup window_cleanup{window};
+    RECT window_rect{};
+    if (GetWindowRect(window, &window_rect)) {
+        result.window_x = window_rect.left;
+        result.window_y = window_rect.top;
+        result.window_width = static_cast<uint32_t>(window_rect.right - window_rect.left);
+        result.window_height = static_cast<uint32_t>(window_rect.bottom - window_rect.top);
+    }
 
     const auto& fn = loader.functions();
     if (!fn.vkCreateWin32SurfaceKHR || !fn.vkGetPhysicalDeviceSurfaceSupportKHR ||

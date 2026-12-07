@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -119,9 +120,19 @@ bool CopyFile(const std::filesystem::path& source, const std::filesystem::path& 
 }
 
 bool RunProcess(const std::filesystem::path& application,
-                const std::filesystem::path& working_directory, int32_t* exit_code,
-                std::string* error) {
+                const std::filesystem::path& working_directory, AppCaptureResult* result,
+                int32_t* exit_code, std::string* error) {
+    platform::DisplayRect secondary_area;
+    const bool has_secondary = platform::SecondaryWorkArea(&secondary_area);
     std::wstring command_line = L"\"" + application.wstring() + L"\"";
+    if (has_secondary) {
+        const int window_x = secondary_area.x +
+                             static_cast<int>((secondary_area.width - kExpectedWidth) / 2);
+        const int window_y = secondary_area.y +
+                             static_cast<int>((secondary_area.height - kExpectedHeight) / 2);
+        command_line += L" --window-x " + std::to_wstring(window_x) + L" --window-y " +
+                        std::to_wstring(window_y);
+    }
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
@@ -130,14 +141,30 @@ bool RunProcess(const std::filesystem::path& application,
         if (error) *error = "CreateProcessW failed (" + std::to_string(GetLastError()) + ")";
         return false;
     }
-    const DWORD wait = WaitForSingleObject(process.hProcess, 30000);
-    if (wait != WAIT_OBJECT_0) {
-        TerminateProcess(process.hProcess, 1);
-        WaitForSingleObject(process.hProcess, 5000);
-        CloseHandle(process.hThread);
-        CloseHandle(process.hProcess);
-        if (error) *error = "child process did not exit within 30 seconds";
-        return false;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    for (;;) {
+        if (has_secondary) {
+            const platform::WindowPlacement placement = platform::MoveProcessWindowsToSecondary(
+                process.dwProcessId, working_directory.wstring(), secondary_area);
+            if (placement.found && result != nullptr) {
+                result->window_on_secondary = true;
+                result->window_moved = placement.moved;
+                result->window_x = placement.x;
+                result->window_y = placement.y;
+                result->window_width = placement.width;
+                result->window_height = placement.height;
+            }
+        }
+        const DWORD wait = WaitForSingleObject(process.hProcess, 100);
+        if (wait == WAIT_OBJECT_0) break;
+        if (std::chrono::steady_clock::now() >= deadline) {
+            TerminateProcess(process.hProcess, 1);
+            WaitForSingleObject(process.hProcess, 5000);
+            CloseHandle(process.hThread);
+            CloseHandle(process.hProcess);
+            if (error) *error = "child process did not exit within 30 seconds";
+            return false;
+        }
     }
     DWORD code = 1;
     if (!GetExitCodeProcess(process.hProcess, &code)) {
@@ -339,7 +366,7 @@ AppCaptureResult RunAppCapture() {
     EnvironmentGuard shader_environment(L"VULTRA_SHADER_CAPTURE_DIR");
     capture_environment.Clear();
     shader_environment.Clear();
-    if (!RunProcess(direct_directory / L"vultra_d3d11_app.exe", direct_directory,
+    if (!RunProcess(direct_directory / L"vultra_d3d11_app.exe", direct_directory, &result,
                     &result.direct_exit_code, &setup_error)) {
         setup_failed = true;
         result.error = "direct run: " + setup_error;
@@ -354,7 +381,7 @@ AppCaptureResult RunAppCapture() {
         capture_environment.Set(capture_path.wstring());
         shader_environment.Set(shader_directory.wstring());
         reference_environment.Set(reference_path.wstring());
-        if (!RunProcess(proxy_directory / L"vultra_d3d11_app.exe", proxy_directory,
+        if (!RunProcess(proxy_directory / L"vultra_d3d11_app.exe", proxy_directory, &result,
                         &result.proxy_exit_code, &setup_error)) {
             setup_failed = true;
             result.error = "proxy run: " + setup_error;
@@ -463,6 +490,12 @@ json::Value AppCaptureToJson(const AppCaptureResult& result, const std::string& 
     root.Set("proxy_dir", result.proxy_dir);
     root.Set("capture_path", result.capture_path);
     root.Set("capture_file_found", result.capture_file_found);
+    root.Set("window_on_secondary", result.window_on_secondary);
+    root.Set("window_moved", result.window_moved);
+    root.Set("window_x", result.window_x);
+    root.Set("window_y", result.window_y);
+    root.Set("window_width", result.window_width);
+    root.Set("window_height", result.window_height);
     root.Set("direct_exit_code", result.direct_exit_code);
     root.Set("proxy_exit_code", result.proxy_exit_code);
     root.Set("frames_captured", result.frames_captured);

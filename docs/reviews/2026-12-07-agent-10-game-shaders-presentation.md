@@ -4,8 +4,9 @@ Date: 2026-12-07
 Reviewer: Agent 10 (independent)
 Scope: `4b306e9` (T-079/T-080), `22186aa` (report clarity), `4bd68b3`
 (evidence), `5118f64`/`3f7ff9a`/`db36ead` (review fixes and multi-game run).
-Verdict: **conditional acceptance (experimental)** on the first pass; M1/M2 and
-Low findings were fixed and a follow-up verification was requested.
+Verdict: **conditional acceptance (experimental)** on the first pass, then
+**accepted (experimental)** after the follow-up verified M1/M2 and L1–L12.
+Remaining items are Low capture-scope/cleanup-heuristic notes.
 
 ## First-pass verification
 
@@ -78,9 +79,31 @@ tracked process. The harness now sweeps same-directory executables created
 after launch, for up to five seconds when no capture/shader output appears.
 Verified with the blocked titles: no game process remained.
 
+## Follow-up verification
+
+The same reviewer re-ran the current build and accepted the fixes:
+
+- M1 closed: file/manifest write checks and `capture_error.txt` /
+  `capture_truncated.txt` markers; every manifest entry is checked against its
+  file size and recomputed hash; marker/wrong-size/missing-file/unsafe-name
+  cases were exercised.
+- M2 closed: 60/60 tests, CTest 1/1; the manifest test covers duplicates,
+  call-summed versus unique bytes, checksum arithmetic, missing files and wrong
+  sizes.
+- Multi-game reports reproduced (R.E.P.O., Subnautica, DELTARUNE, Fallout 4
+  blocked) with clean cleanup and no leftover processes.
+- Presentation reproduced twice with `vultra_translation_render_present`,
+  readback/validation flags, BGRA checksum match and `max_delta=0`.
+- L1–L12 closed; remaining Low items are capture-window scope (the inventory is
+  every validated entry captured before the frame threshold, not necessarily
+  every shader the game creates), the best-effort nature of post-run process
+  sweeping for inaccessible processes, and presenter instance API-validation
+  reporting being separate from readback validation. These are documented in
+  `KNOWN_ISSUES.md` K-044/K-045 and `BENCHMARKS.md`.
+
 ## Assessment
 
 The original evidence was genuine and reproducible; the fixes close the two
 Medium gaps and the user-visible honesty issues. No game DXBC is translated or
 rendered, no game compatibility is claimed, and the presented frame is still the
-standalone synthetic scene. Final acceptance awaits the follow-up verification.
+standalone synthetic scene. Accepted as experimental.
