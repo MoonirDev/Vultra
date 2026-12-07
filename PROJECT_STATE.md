@@ -118,7 +118,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Real-game capture | R.E.P.O. launched unmodified with staged proxies; 11 distinct 1280x720 frames captured, no capture errors, proxies removed; structural validation only | `docs/benchmarks/2026-12-07-translation-game-capture-repo.json`; `--translation-game-capture` |
 | DXGI factory review | Accepted as experimental after T-070; no Critical/High/Medium findings; M1/L1-L4 fixed | `docs/reviews/2026-12-07-agent-10-dxgi-factory.md` |
 | App capture review | Accepted as experimental after T-072; no Critical/High/Medium findings; M1/M2 and Low fixes applied | `docs/reviews/2026-12-07-agent-10-app-capture.md` |
-| Real-game capture review | Implemented; independent review pending (T-074) | `docs/reviews/2026-12-07-agent-10-game-capture.md` |
+| Real-game capture review | Conditional acceptance after T-074; M1/L1-L6 fixes applied; final verification pending | `docs/reviews/2026-12-07-agent-10-game-capture.md` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |
@@ -142,7 +142,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
 | Unit tests | Working | 57 cases; CTest integration; still thin around CLI/launcher parsing |
-| Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path; `--translation-sample` validates runtime HLSL compile, a vertex/pixel pipeline, a fullscreen draw, readback within one UNORM step and present through direct and proxied paths; `--translation-swapchain` validates that the proxy wraps the D3D11 swapchain and counts presents and resizes; `--translation-present1` validates the same sequence through `IDXGISwapChain1::Present1`; `--translation-dxgi-factory` validates `CreateSwapChainForHwnd` through the staged DXGI factory proxy; `--translation-app-capture` runs a separate standalone D3D11 app with the staged proxies and validates its captured Present frames; `--translation-game-capture` does the same for an unmodified real game supplied with `--game-exe`. The proxy uses `InitOnce` init, exclusive staging and static CRT. No shader translation, command interception, DLL installation or game tested |
+| Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path; `--translation-sample` validates runtime HLSL compile, a vertex/pixel pipeline, a fullscreen draw, readback within one UNORM step and present through direct and proxied paths; `--translation-swapchain` validates that the proxy wraps the D3D11 swapchain and counts presents and resizes; `--translation-present1` validates the same sequence through `IDXGISwapChain1::Present1`; `--translation-dxgi-factory` validates `CreateSwapChainForHwnd` through the staged DXGI factory proxy; `--translation-app-capture` runs a separate standalone D3D11 app with the staged proxies and validates its captured Present frames; `--translation-game-capture` does the same for an unmodified game executable supplied with `--game-exe`; R.E.P.O. was captured. The proxy uses `InitOnce` init, exclusive staging and static CRT. No shader translation, command interception or DLL installation; one real game has been captured, but no translation or compatibility claim |
 | Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host staging; `--bridge-host-memory` measures shared host memory; `--bridge-peer-d3d12` measures D3D12 cross-adapter sharing; `--bridge-peer-vram` reports CUDA peer access. No true peer-VRAM path or production Bridge. |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
 
@@ -224,9 +224,11 @@ recorded without adjustment in `BENCHMARKS.md`.
   different COM identity. Swapchains created directly through `dxgi.dll`
   factories are not intercepted, and the proxy must stay loaded while a wrapper
   exists. The probes validate the D3D11 path only.
-- No game has been run through Vultra. The launcher adds profiles and launches
-  executables unmodified; there is no injection, hooking or translation. The
-  T-047 probe only loads system DLLs and resolves exports in the probe process.
+- One real game (R.E.P.O.) has been run through the opt-in capture probe with
+  app-local proxies; the launcher itself still adds profiles and launches
+  executables unmodified, with no injection, hooking or translation. The
+  capture is structural, not a translation or compatibility result, and no
+  DRM/anti-cheat bypass is involved.
 - The read-only translation probe reports DLL availability/versions/entry
   points; `--translation-adapters` separately enumerates DXGI adapters without
   device creation; `--translation-features` is the separate opt-in mode that

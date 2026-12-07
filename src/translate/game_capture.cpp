@@ -41,8 +41,10 @@ std::filesystem::path MakeCapturePath(std::string* error) {
 bool CopyFile(const std::filesystem::path& source, const std::filesystem::path& destination,
               std::string* error) {
     std::error_code ec;
-    if (!std::filesystem::copy_file(source, destination,
-                                    std::filesystem::copy_options::overwrite_existing, ec) ||
+    // Do not overwrite: a file that appeared after the existence check must not
+    // be replaced.
+    if (!std::filesystem::copy_file(source, destination, std::filesystem::copy_options::none,
+                                    ec) ||
         ec) {
         if (error) {
             *error = "failed to copy " + platform::Utf8FromWide(source.wstring()) + " to " +
@@ -59,16 +61,103 @@ bool FileExists(const std::filesystem::path& path) {
     return !ec && exists;
 }
 
+bool HashFile(const std::filesystem::path& path, uint64_t* hash) {
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) return false;
+    uint64_t value = 14695981039346656037ull;
+    char buffer[4096];
+    while (stream) {
+        stream.read(buffer, sizeof(buffer));
+        const std::streamsize count = stream.gcount();
+        for (std::streamsize i = 0; i < count; ++i) {
+            value ^= static_cast<uint8_t>(buffer[i]);
+            value *= 1099511628211ull;
+        }
+    }
+    *hash = value;
+    return true;
+}
+
+bool FilesEqual(const std::filesystem::path& left, const std::filesystem::path& right) {
+    std::error_code ec;
+    const auto left_size = std::filesystem::file_size(left, ec);
+    if (ec) return false;
+    ec.clear();
+    const auto right_size = std::filesystem::file_size(right, ec);
+    if (ec || left_size != right_size) return false;
+    uint64_t left_hash = 0;
+    uint64_t right_hash = 0;
+    return HashFile(left, &left_hash) && HashFile(right, &right_hash) &&
+           left_hash == right_hash;
+}
+
 struct ProxyGuard {
     std::filesystem::path d3d11;
     std::filesystem::path dxgi;
-    bool d3d11_copied = false;
-    bool dxgi_copied = false;
-    ~ProxyGuard() {
+    std::filesystem::path d3d11_source;
+    std::filesystem::path dxgi_source;
+
+    void RemoveIfOurs(const std::filesystem::path& staged,
+                      const std::filesystem::path& source, const char* name,
+                      std::string* error) {
+        if (!FileExists(staged)) return;
+        if (!FilesEqual(staged, source)) {
+            if (error) {
+                if (!error->empty()) *error += "; ";
+                *error += std::string("refusing to remove modified ") + name;
+            }
+            return;
+        }
         std::error_code ec;
-        if (d3d11_copied) std::filesystem::remove(d3d11, ec);
-        ec.clear();
-        if (dxgi_copied) std::filesystem::remove(dxgi, ec);
+        std::filesystem::remove(staged, ec);
+        if (ec) {
+            if (error) {
+                if (!error->empty()) *error += "; ";
+                *error += std::string("failed to remove staged ") + name;
+            }
+        }
+    }
+
+    void RemoveAll(std::string* error) {
+        RemoveIfOurs(d3d11, d3d11_source, "d3d11.dll", error);
+        RemoveIfOurs(dxgi, dxgi_source, "dxgi.dll", error);
+    }
+
+    ~ProxyGuard() {
+        std::string ignored;
+        RemoveAll(&ignored);
+    }
+};
+
+struct JobGuard {
+    HANDLE job = nullptr;
+    ~JobGuard() {
+        if (job != nullptr) CloseHandle(job);
+    }
+    void Close() {
+        if (job != nullptr) {
+            CloseHandle(job);
+            job = nullptr;
+        }
+    }
+};
+
+struct ProcessGuard {
+    HANDLE process = nullptr;
+    HANDLE thread = nullptr;
+    ~ProcessGuard() {
+        if (thread != nullptr) CloseHandle(thread);
+        if (process != nullptr) CloseHandle(process);
+    }
+    void Close() {
+        if (thread != nullptr) {
+            CloseHandle(thread);
+            thread = nullptr;
+        }
+        if (process != nullptr) {
+            CloseHandle(process);
+            process = nullptr;
+        }
     }
 };
 
@@ -100,6 +189,7 @@ struct EnvironmentGuard {
 };
 
 struct CapturedFrame {
+    uint32_t index = 0;
     std::string checksum;
     uint32_t width = 0;
     uint32_t height = 0;
@@ -115,13 +205,15 @@ bool ParseU32(const std::string& token, const char* prefix, uint32_t* value) {
     return result.ec == std::errc{} && result.ptr == end;
 }
 
-void ReadCapture(const std::filesystem::path& path, std::vector<CapturedFrame>* frames,
+bool ReadCapture(const std::filesystem::path& path, std::vector<CapturedFrame>* frames,
                  std::vector<std::string>* errors) {
     frames->clear();
     errors->clear();
     std::ifstream stream(path);
-    if (!stream) return;
+    if (!stream) return false;
     std::string line;
+    bool first_index = true;
+    uint32_t last_index = 0;
     while (std::getline(stream, line)) {
         if (line.rfind("capture_error=", 0) == 0) {
             errors->push_back(line);
@@ -134,8 +226,7 @@ void ReadCapture(const std::filesystem::path& path, std::vector<CapturedFrame>* 
         bool has_checksum = false;
         while (tokens >> token) {
             if (token.rfind("frame=", 0) == 0) {
-                uint32_t index = 0;
-                has_frame = ParseU32(token, "frame=", &index);
+                has_frame = ParseU32(token, "frame=", &frame.index);
             } else if (!ParseU32(token, "width=", &frame.width)) {
                 if (!ParseU32(token, "height=", &frame.height)) {
                     if (!ParseU32(token, "format=", &frame.format)) {
@@ -147,8 +238,21 @@ void ReadCapture(const std::filesystem::path& path, std::vector<CapturedFrame>* 
                 }
             }
         }
-        if (has_frame && has_checksum) frames->push_back(frame);
+        if (has_frame && has_checksum) {
+            if (!first_index && frame.index <= last_index) {
+                errors->push_back("capture_error=non-increasing frame index");
+            }
+            first_index = false;
+            last_index = frame.index;
+            frames->push_back(frame);
+        }
     }
+    return true;
+}
+
+void AppendError(std::string* target, const std::string& message) {
+    if (!target->empty()) *target += "; ";
+    *target += message;
 }
 
 } // namespace
@@ -159,6 +263,7 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
     result.game_args = game_args;
     result.min_frames = kDefaultMinFrames;
     result.timeout_seconds = kDefaultTimeoutSeconds;
+    result.cleanup_ok = true;
 
     const std::filesystem::path game_path = platform::WideFromUtf8(game_exe);
     result.game_path = game_exe;
@@ -189,10 +294,41 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
     const std::filesystem::path game_directory = game_path.parent_path();
     const std::filesystem::path staged_d3d11 = game_directory / L"d3d11.dll";
     const std::filesystem::path staged_dxgi = game_directory / L"dxgi.dll";
-    if (FileExists(staged_d3d11) || FileExists(staged_dxgi)) {
-        result.outcome = "setup-failed";
-        result.error = "game directory already contains d3d11.dll or dxgi.dll; refusing to overwrite";
-        return result;
+    const bool d3d11_exists = FileExists(staged_d3d11);
+    const bool dxgi_exists = FileExists(staged_dxgi);
+    if (d3d11_exists || dxgi_exists) {
+        const bool d3d11_ours = d3d11_exists && FilesEqual(staged_d3d11, d3d11_source);
+        const bool dxgi_ours = dxgi_exists && FilesEqual(staged_dxgi, dxgi_source);
+        if ((d3d11_exists && !d3d11_ours) || (dxgi_exists && !dxgi_ours)) {
+            result.outcome = "setup-failed";
+            result.error =
+                "game directory already contains d3d11.dll or dxgi.dll that was not staged by "
+                "Vultra; refusing to overwrite";
+            return result;
+        }
+        std::error_code ec;
+        if (d3d11_ours) {
+            std::filesystem::remove(staged_d3d11, ec);
+            if (ec) {
+                result.outcome = "setup-failed";
+                result.error = "failed to remove a stale staged d3d11.dll";
+                result.cleanup_ok = false;
+                result.cleanup_error = result.error;
+                return result;
+            }
+        }
+        ec.clear();
+        if (dxgi_ours) {
+            std::filesystem::remove(staged_dxgi, ec);
+            if (ec) {
+                result.outcome = "setup-failed";
+                result.error = "failed to remove a stale staged dxgi.dll";
+                result.cleanup_ok = false;
+                result.cleanup_error = result.error;
+                return result;
+            }
+        }
+        result.stale_proxies_removed = true;
     }
 
     std::string setup_error;
@@ -206,23 +342,47 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
     std::error_code remove_ec;
     std::filesystem::remove(capture_path, remove_ec);
 
-    ProxyGuard proxies{staged_d3d11, staged_dxgi};
+    ProxyGuard proxies{staged_d3d11, staged_dxgi, d3d11_source, dxgi_source};
+    const auto cleanup = [&]() {
+        std::string cleanup_error;
+        std::error_code ec;
+        if (FileExists(capture_path)) {
+            std::filesystem::remove(capture_path, ec);
+            if (ec) AppendError(&cleanup_error, "failed to remove capture file");
+        }
+        proxies.RemoveAll(&cleanup_error);
+        result.cleanup_ok = cleanup_error.empty();
+        result.cleanup_error = cleanup_error;
+    };
+    const auto fail = [&](const std::string& message) {
+        result.outcome = "setup-failed";
+        result.error = message;
+        cleanup();
+        return result;
+    };
+
     if (!CopyFile(d3d11_source, staged_d3d11, &setup_error)) {
-        result.outcome = "setup-failed";
-        result.error = setup_error;
-        return result;
+        return fail(setup_error);
     }
-    proxies.d3d11_copied = true;
     if (!CopyFile(dxgi_source, staged_dxgi, &setup_error)) {
-        result.outcome = "setup-failed";
-        result.error = setup_error;
-        return result;
+        return fail(setup_error);
     }
-    proxies.dxgi_copied = true;
     result.proxies_staged = true;
 
     EnvironmentGuard capture_environment(L"VULTRA_PROXY_CAPTURE");
     capture_environment.Set(capture_path.wstring());
+
+    JobGuard job;
+    job.job = CreateJobObjectW(nullptr, nullptr);
+    if (job.job == nullptr) {
+        return fail("CreateJobObjectW failed");
+    }
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION job_limits{};
+    job_limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (!SetInformationJobObject(job.job, JobObjectExtendedLimitInformation, &job_limits,
+                                 sizeof(job_limits))) {
+        return fail("SetInformationJobObject failed");
+    }
 
     std::wstring command_line = L"\"" + game_path.wstring() + L"\"";
     if (!game_args.empty()) {
@@ -231,12 +391,24 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
     }
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
-    PROCESS_INFORMATION process{};
-    if (!CreateProcessW(game_path.c_str(), command_line.data(), nullptr, nullptr, FALSE, 0,
-                        nullptr, game_directory.c_str(), &startup, &process)) {
-        result.outcome = "setup-failed";
-        result.error = "CreateProcessW failed (" + std::to_string(GetLastError()) + ")";
-        return result;
+    PROCESS_INFORMATION process_info{};
+    ProcessGuard process;
+    if (!CreateProcessW(game_path.c_str(), command_line.data(), nullptr, nullptr, FALSE,
+                        CREATE_SUSPENDED, nullptr, game_directory.c_str(), &startup,
+                        &process_info)) {
+        return fail("CreateProcessW failed (" + std::to_string(GetLastError()) + ")");
+    }
+    process.process = process_info.hProcess;
+    process.thread = process_info.hThread;
+    if (!AssignProcessToJobObject(job.job, process.process)) {
+        TerminateProcess(process.process, 1);
+        WaitForSingleObject(process.process, 5000);
+        return fail("AssignProcessToJobObject failed (" + std::to_string(GetLastError()) + ")");
+    }
+    if (ResumeThread(process.thread) == static_cast<DWORD>(-1)) {
+        TerminateProcess(process.process, 1);
+        WaitForSingleObject(process.process, 5000);
+        return fail("ResumeThread failed (" + std::to_string(GetLastError()) + ")");
     }
     result.process_started = true;
 
@@ -246,34 +418,58 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
     while (std::chrono::steady_clock::now() < deadline) {
         std::vector<CapturedFrame> frames;
         std::vector<std::string> errors;
-        if (FileExists(capture_path)) ReadCapture(capture_path, &frames, &errors);
-        if (frames.size() >= result.min_frames) break;
-        if (WaitForSingleObject(process.hProcess, 0) == WAIT_OBJECT_0) {
+        if (FileExists(capture_path)) {
+            ReadCapture(capture_path, &frames, &errors);
+        }
+        if (frames.size() >= result.min_frames || !errors.empty()) break;
+        if (WaitForSingleObject(process.process, 0) == WAIT_OBJECT_0) {
             process_exited = true;
             break;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
 
-    if (!process_exited && WaitForSingleObject(process.hProcess, 0) == WAIT_OBJECT_0) {
+    bool termination_error = false;
+    if (!process_exited && WaitForSingleObject(process.process, 0) == WAIT_OBJECT_0) {
         process_exited = true;
     }
     if (!process_exited) {
-        TerminateProcess(process.hProcess, 1);
-        WaitForSingleObject(process.hProcess, 5000);
-        result.terminated = true;
+        if (TerminateProcess(process.process, 1)) {
+            result.terminated = true;
+        } else {
+            termination_error = true;
+        }
+        if (WaitForSingleObject(process.process, 5000) != WAIT_OBJECT_0) {
+            // Kill-on-close is the final backstop.
+            job.Close();
+            if (WaitForSingleObject(process.process, 5000) == WAIT_OBJECT_0) {
+                process_exited = true;
+                result.terminated = true;
+                termination_error = false;
+            } else {
+                termination_error = true;
+            }
+        } else {
+            process_exited = true;
+        }
     }
-    DWORD exit_code = 1;
-    GetExitCodeProcess(process.hProcess, &exit_code);
-    result.exit_code = static_cast<int32_t>(exit_code);
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
+    result.process_exited = process_exited;
+    if (process_exited) {
+        DWORD exit_code = 1;
+        if (GetExitCodeProcess(process.process, &exit_code)) {
+            result.exit_code = static_cast<int32_t>(exit_code);
+        }
+    }
+    process.Close();
 
     std::vector<CapturedFrame> frames;
     std::vector<std::string> capture_errors;
-    if (FileExists(capture_path)) {
-        ReadCapture(capture_path, &frames, &capture_errors);
+    result.capture_file_found = FileExists(capture_path);
+    bool capture_read_ok = true;
+    if (result.capture_file_found) {
+        capture_read_ok = ReadCapture(capture_path, &frames, &capture_errors);
     }
+    if (!capture_read_ok) AppendError(&result.error, "capture file could not be read");
     result.frames_captured = static_cast<uint32_t>(frames.size());
     result.capture_errors = static_cast<uint32_t>(capture_errors.size());
     if (!frames.empty()) {
@@ -296,58 +492,36 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
                    frame.format == result.format;
         });
 
-    std::string cleanup_error;
-    std::error_code ec;
-    if (FileExists(capture_path)) {
-        std::filesystem::remove(capture_path, ec);
-        if (ec) cleanup_error = "failed to remove capture file";
-    }
-    ec.clear();
-    if (FileExists(staged_d3d11)) {
-        std::filesystem::remove(staged_d3d11, ec);
-        if (ec) {
-            cleanup_error = "failed to remove staged d3d11.dll";
-        } else {
-            proxies.d3d11_copied = false;
-        }
-    } else {
-        proxies.d3d11_copied = false;
-    }
-    ec.clear();
-    if (FileExists(staged_dxgi)) {
-        std::filesystem::remove(staged_dxgi, ec);
-        if (ec) {
-            if (!cleanup_error.empty()) cleanup_error += "; ";
-            cleanup_error += "failed to remove staged dxgi.dll";
-        } else {
-            proxies.dxgi_copied = false;
-        }
-    } else {
-        proxies.dxgi_copied = false;
-    }
-    result.cleanup_ok = cleanup_error.empty();
-    result.cleanup_error = cleanup_error;
-
-    result.success = result.process_started && result.proxies_staged &&
+    cleanup();
+    const bool valid_extent = result.width > 0 && result.height > 0 && result.format != 0;
+    result.success = result.process_started && result.process_exited && result.proxies_staged &&
                      result.frames_captured >= result.min_frames && result.capture_errors == 0 &&
-                     result.distinct_checksums >= 2 && consistent && result.width > 0 &&
-                     result.height > 0 && result.format != 0 && result.cleanup_ok;
+                     result.distinct_checksums >= 2 && consistent && valid_extent &&
+                     !termination_error && result.cleanup_ok;
     result.outcome = result.success ? "game-capture-validated" : "failed";
-    if (!result.success) {
+    if (!result.success && result.error.empty()) {
         if (!result.process_started) {
             result.error = "game process did not start";
+        } else if (!result.process_exited) {
+            result.error = "game process could not be confirmed exited";
+        } else if (termination_error) {
+            result.error = "game termination failed";
         } else if (!result.proxies_staged) {
             result.error = "proxies were not staged";
+        } else if (!result.capture_file_found) {
+            result.error = "proxy capture file was not created";
         } else if (result.capture_errors != 0) {
             result.error = "proxy capture reported an error";
         } else if (result.frames_captured < result.min_frames) {
             result.error = "not enough frames were captured";
         } else if (result.distinct_checksums < 2) {
             result.error = "captured frames did not change";
-        } else if (!consistent) {
-            result.error = "captured frames did not have a consistent extent/format";
-        } else {
+        } else if (!consistent || !valid_extent) {
+            result.error = "captured frames did not have a consistent non-zero extent/format";
+        } else if (!result.cleanup_ok) {
             result.error = "cleanup failed: " + result.cleanup_error;
+        } else {
+            result.error = "real-game capture failed";
         }
     }
     return result;
@@ -368,9 +542,12 @@ json::Value GameCaptureToJson(const GameCaptureResult& result, const std::string
     root.Set("game_args", result.game_args);
     root.Set("capture_path", result.capture_path);
     root.Set("proxies_staged", result.proxies_staged);
+    root.Set("stale_proxies_removed", result.stale_proxies_removed);
     root.Set("process_started", result.process_started);
+    root.Set("process_exited", result.process_exited);
     root.Set("terminated", result.terminated);
     root.Set("exit_code", result.exit_code);
+    root.Set("capture_file_found", result.capture_file_found);
     root.Set("frames_captured", result.frames_captured);
     root.Set("distinct_checksums", result.distinct_checksums);
     root.Set("capture_errors", result.capture_errors);
@@ -386,11 +563,12 @@ json::Value GameCaptureToJson(const GameCaptureResult& result, const std::string
     root.Set("note",
              "Opt-in real-game capture probe. The harness stages vultra_d3d11_proxy.dll as "
              "d3d11.dll and vultra_dxgi_proxy.dll as dxgi.dll in the game directory, launches the "
-             "unmodified game with the supplied arguments, waits for the proxy capture file to "
-             "accumulate frames, terminates the game, removes the proxies and validates frame "
-             "count, consistent extent/format, at least two distinct checksums and no capture "
-             "errors. It does not bypass DRM or anti-cheat and does not compare against a "
-             "reference frame.");
+             "unmodified game executable with the supplied arguments under a kill-on-close job "
+             "object, waits for the proxy capture file to accumulate frames, terminates the "
+             "game, removes the proxies and validates frame count, consistent extent/format, at "
+             "least two distinct checksums and no capture errors. Stale proxies from a previous "
+             "interrupted run are removed only when they match the current proxy binaries. It "
+             "does not bypass DRM or anti-cheat and does not compare against a reference frame.");
     return root;
 }
 

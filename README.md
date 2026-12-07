@@ -13,8 +13,9 @@ same-device Win32 export/import probe, a host-staged benchmark, a
 shared-host-memory benchmark, a D3D12 cross-adapter probe and a CUDA peer-VRAM
 capability probe exist. `OPAQUE_WIN32` cannot be
 imported across physical devices; host staging is the validated fallback and
-shared host memory is an alternative direct shared-host path. No game has been
-run through Vultra.
+shared host memory is an alternative direct shared-host path. One real game
+(R.E.P.O.) has been run through the opt-in capture probe; translation and game
+compatibility remain unimplemented.
 
 ![Vultra launcher dashboard](docs/evidence/launcher-dashboard-2026-12-06.png)
 
@@ -99,7 +100,7 @@ run through Vultra.
   `0x3e909f32e8ba2325` and clean exit codes. The app contains no Vultra code;
   it is still a synthetic test app, not a game.
 - Real-game capture: `--translation-game-capture --game-exe <path> [--game-args <args>]`
-  stages the proxies beside an unmodified game, launches it, captures Present
+  stages the proxies beside an unmodified game executable, launches it, captures Present
   frames, terminates it and removes the proxies. R.E.P.O. was captured at
   1280x720 with 11 distinct frames; validation is structural (count, extent,
   format, distinct checksums, no capture errors), not a reference-image

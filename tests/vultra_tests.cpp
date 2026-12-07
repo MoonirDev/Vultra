@@ -1932,11 +1932,14 @@ VULTRA_TEST(translation_game_capture_json) {
     result.game_args = "-force-d3d11 -screen-fullscreen 0";
     result.capture_path = "C:\\temp\\capture.txt";
     result.proxies_staged = true;
+    result.stale_proxies_removed = false;
     result.process_started = true;
+    result.process_exited = true;
     result.terminated = true;
     result.exit_code = 1;
-    result.frames_captured = 24;
-    result.distinct_checksums = 24;
+    result.capture_file_found = true;
+    result.frames_captured = 11;
+    result.distinct_checksums = 11;
     result.capture_errors = 0;
     result.width = 1280;
     result.height = 720;
@@ -1953,12 +1956,15 @@ VULTRA_TEST(translation_game_capture_json) {
     CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
     CHECK(report.Find("success")->AsBool());
     CHECK_EQ(report.Find("outcome")->AsString(), "game-capture-validated");
-    CHECK_EQ(report.Find("frames_captured")->AsUInt32(), 24u);
-    CHECK_EQ(report.Find("distinct_checksums")->AsUInt32(), 24u);
+    CHECK_EQ(report.Find("frames_captured")->AsUInt32(), 11u);
+    CHECK_EQ(report.Find("distinct_checksums")->AsUInt32(), 11u);
     CHECK_EQ(report.Find("width")->AsUInt32(), 1280u);
     CHECK_EQ(report.Find("height")->AsUInt32(), 720u);
     CHECK_EQ(report.Find("format")->AsUInt32(), 28u);
     CHECK_EQ(report.Find("first_checksum")->AsString(), "0x26553d972f7c1775");
+    CHECK(report.Find("process_exited")->AsBool());
+    CHECK(report.Find("capture_file_found")->AsBool());
+    CHECK(!report.Find("stale_proxies_removed")->AsBool());
     CHECK(report.Find("cleanup_ok")->AsBool());
 }
 

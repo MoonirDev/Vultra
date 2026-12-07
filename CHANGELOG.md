@@ -84,7 +84,7 @@
   fixing Present1-failure exit propagation, non-ASCII paths, temp-dir
   hardening and documentation.
 - Real-game capture (`--translation-game-capture`): stages the proxies beside
-  an unmodified game, launches it with caller arguments, captures Present
+  an unmodified game executable, launches it with caller arguments, captures Present
   frames, terminates it, removes the proxies and validates count, consistent
   extent/format, distinct checksums and no capture errors. R.E.P.O. produced
   11 distinct 1280x720 frames with `-force-d3d11`. Structural validation only;

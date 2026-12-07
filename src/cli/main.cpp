@@ -94,6 +94,10 @@ void PrintUsage() {
         "  --translation-game-capture  Run a real game through the staged proxies and capture frames\n"
         "  --game-exe <path>           Game executable for --translation-game-capture\n"
         "  --game-args <args>          Optional game command-line arguments\n"
+        "      The game capture stages proxies into the game directory and force-terminates\n"
+        "      the game after capture (unsaved progress is lost). If the harness crashes or\n"
+        "      is interrupted, proxies may remain; the next run removes stale copies that\n"
+        "      match the Vultra proxy binaries.\n"
         "  --present-distributed  Compose one distributed frame and present it in a Vulkan window\n"
         "  --present-loop         Continuous paced presentation of a distributed frame\n"
         "  --frames <n>           Presentation loop frames (default 120)\n"
@@ -448,6 +452,11 @@ int wmain(int argc, wchar_t** argv) {
             PrintUsage();
             return 2;
         }
+    }
+
+    if (!translation_game_capture && (!game_exe.empty() || !game_args.empty())) {
+        std::cerr << "--game-exe/--game-args require --translation-game-capture\n";
+        return 2;
     }
 
     options.benchmark = benchmark;

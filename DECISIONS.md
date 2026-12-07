@@ -328,7 +328,10 @@ compatibility. The game binary is unmodified; the only added files are the
 proxies, which are removed after the run. No DRM or anti-cheat bypass is
 attempted; games that refuse to launch under these conditions are out of
 scope. R.E.P.O. was captured at 1280x720 with 11 distinct frames using
-`-force-d3d11`.
+`-force-d3d11`. The child runs in a kill-on-close Job Object, is
+force-terminated after capture (unsaved progress can be lost), and stale
+proxies from an interrupted run are removed on the next run only when they
+byte-match the current proxy binaries.
 
 ## ADR-032 - Standalone app capture validates proxy interception
 Status: experimental; accepted after T-072, no Critical/High/Medium findings

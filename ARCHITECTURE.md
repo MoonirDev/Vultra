@@ -249,7 +249,10 @@ proxies. It validates frame count, consistent extent/format, distinct
 checksums and capture errors; it does not compare against a reference image or
 claim compatibility. R.E.P.O. was captured at 1280x720 with 11 distinct frames
 using `-force-d3d11`. The game binary is unmodified; no DRM/anti-cheat bypass
-is attempted.
+is attempted. The child runs in a kill-on-close Job Object, is force-terminated
+after capture (unsaved progress can be lost), and stale proxies from an
+interrupted run are removed on the next run only when they byte-match the
+current proxy binaries.
 
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain

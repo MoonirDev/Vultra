@@ -16,9 +16,12 @@ struct GameCaptureResult {
     std::string game_args;
     std::string capture_path;
     bool proxies_staged = false;
+    bool stale_proxies_removed = false;
     bool process_started = false;
+    bool process_exited = false;
     bool terminated = false;
     int32_t exit_code = -1;
+    bool capture_file_found = false;
     uint32_t frames_captured = 0;
     uint32_t distinct_checksums = 0;
     uint32_t capture_errors = 0;

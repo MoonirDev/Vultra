@@ -287,7 +287,10 @@
   correctness. Only R.E.P.O. has been captured, with `-force-d3d11` at
   1280x720. Games that use D3D12, `IDXGISwapChain2`+ presentation paths, or
   refuse to launch with app-local proxies are not covered. The game is
-  terminated by the harness after capture.
+  force-terminated by the harness after capture (unsaved progress can be lost).
+  The child is assigned to a kill-on-close Job Object so a harness crash also
+  terminates it; stale proxies from an interrupted run are removed on the next
+  run only when they byte-match the current proxy binaries.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

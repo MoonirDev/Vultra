@@ -931,9 +931,12 @@ errors.
 | Game termination | terminated by harness after capture |
 
 Report: `docs/benchmarks/2026-12-07-translation-game-capture-repo.json`, build
-`2026-12-07T02:24:04Z 43e9d5fde945`. This is a structural capture probe, not a
-reference-image comparison or a game compatibility result (K-042). No DRM or
-anti-cheat bypass was attempted.
+`2026-12-07T02:24:04Z 43e9d5fde945`. The child runs in a kill-on-close Job
+Object and is force-terminated after capture (unsaved progress can be lost);
+stale proxies from an interrupted run are removed on the next run only when
+they byte-match the current proxy binaries. This is a structural capture
+probe, not a reference-image comparison or a game compatibility result
+(K-042). No DRM or anti-cheat bypass was attempted.
 
 ## Validation-layer smoke run
 
