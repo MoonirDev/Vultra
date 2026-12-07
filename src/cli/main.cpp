@@ -52,6 +52,7 @@ void PrintUsage() {
         "  vultra_bench --bridge-host-memory [--gpus a,b] [--iterations n] [--json <path>]\n"
         "  vultra_bench --bridge-peer-d3d12 [--gpus a,b] [--iterations n] [--json <path>]\n"
         "  vultra_bench --bridge-d3d11-texture [--gpus n] [--json <path>]\n"
+        "  vultra_bench --bridge-d3d11-texture-typeless [--gpus n] [--json <path>]\n"
         "  vultra_bench --bridge-peer-vram [--gpus a,b] [--iterations n] [--json <path>]\n"
         "  vultra_bench --translation-probe [--json <path>]\n"
         "  vultra_bench --translation-passthrough [--json <path>]\n"
@@ -89,6 +90,7 @@ void PrintUsage() {
         "  --bridge-host-memory   Shared host memory via VK_EXT_external_memory_host\n"
         "  --bridge-peer-d3d12    D3D12 cross-adapter shared-texture probe\n"
         "  --bridge-d3d11-texture D3D11 shared Texture2D imported into Vulkan (same adapter)\n"
+        "  --bridge-d3d11-texture-typeless  Same, with a typeless D3D11 target imported as UNORM\n"
         "  --bridge-peer-vram     CUDA peer-VRAM capability/transfer probe\n"
         "  --translation-probe    Read-only D3D11/DXGI/D3D12/OpenGL capability probe\n"
         "  --translation-passthrough  Opt-in D3D11 proxy pass-through device-creation probe\n"
@@ -270,6 +272,7 @@ int wmain(int argc, wchar_t** argv) {
     bool bridge_host_memory = false;
     bool bridge_peer_d3d12 = false;
     bool bridge_d3d11_texture = false;
+    bool bridge_d3d11_texture_typeless = false;
     bool bridge_peer_vram = false;
     bool translation_probe = false;
     bool translation_passthrough = false;
@@ -339,6 +342,9 @@ int wmain(int argc, wchar_t** argv) {
             bridge_peer_d3d12 = true;
         } else if (arg == "--bridge-d3d11-texture") {
             bridge_d3d11_texture = true;
+        } else if (arg == "--bridge-d3d11-texture-typeless") {
+            bridge_d3d11_texture = true;
+            bridge_d3d11_texture_typeless = true;
         } else if (arg == "--bridge-peer-vram") {
             bridge_peer_vram = true;
         } else if (arg == "--translation-probe") {
@@ -1341,7 +1347,7 @@ int wmain(int argc, wchar_t** argv) {
             return 2;
         }
         const auto result = vultra::bench::RunD3d11TextureShareProbe(
-            *instance, gpu_list, options.gpu_indices);
+            *instance, gpu_list, options.gpu_indices, bridge_d3d11_texture_typeless);
         const std::string serialized = vultra::json::Serialize(
             vultra::bench::D3d11TextureShareToJson(result, vultra::BuildInfoSummary(),
                                                    vultra::bench::UtcTimestamp()),

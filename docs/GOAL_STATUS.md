@@ -55,8 +55,11 @@ status index, not a claim of completeness.
 - **T-103:** `VULTRA_LIVE_RENDER_SHARED=1` + helper ABI 2 renders the captured
   draw into a proxy-owned keyed-mutex shared texture and GPU-copies it to the
   game RTV; normal checksum matches offline and the magenta control reaches
-  Present. The helper still reads the frame back for the checksum, so this is
-  shared upload, not zero-readback (T-105).
+  Present. The final `live-render-shared-status` is emitted after the copy; an
+  issued-but-unconfirmed copy is a safe skip (`replace-shared-unverified`). The
+  helper still reads the frame back for the checksum, so this is shared upload,
+  not zero-readback (T-105). The typeless-27 import is exact on all three GPUs;
+  the in-game path is RTX 5060 only.
 
 ## Remaining high-level milestones
 

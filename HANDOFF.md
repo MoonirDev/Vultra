@@ -284,7 +284,9 @@ but it is still an experimental milestone pending a fresh independent review:
     without uploading. The helper still reads the frame back for the checksum,
     so this is not zero-readback (T-105). One same-adapter 1920x1080 RGBA8 draw.
     Evidence: `docs/benchmarks/2026-12-07-translation-game-live-shared.*`;
-    K-052.
+    K-052. Review `docs/reviews/2026-12-07-agent-10-game-live-shared.md`
+    conditionally accepted the partial, no Critical/High; M1/M2/M3/M5 and the
+    typeless-27/28 part of M6 fixed, M4 tracked as T-106.
 
 ## How to resume
 

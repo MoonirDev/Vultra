@@ -1798,19 +1798,19 @@ inline bool ReplacementMatchesDraw(ID3D11DeviceContext* context, UINT index_coun
 inline bool LiveRenderEnabled() {
     wchar_t text[8] = {};
     const DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER", text, 8);
-    return length > 0 && length < 8 && text[0] == L'1';
+    return length == 1 && text[0] == L'1';
 }
 
 inline bool LiveRenderControlEnabled() {
     wchar_t text[8] = {};
     const DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_CONTROL", text, 8);
-    return length > 0 && length < 8 && text[0] == L'1';
+    return length == 1 && text[0] == L'1';
 }
 
 inline bool LiveRenderSharedEnabled() {
     wchar_t text[8] = {};
     const DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_SHARED", text, 8);
-    return length > 0 && length < 8 && text[0] == L'1';
+    return length == 1 && text[0] == L'1';
 }
 
 struct LiveRendererState {
@@ -1947,19 +1947,23 @@ inline bool RenderLiveDraw(ReplacementCapture* state, std::vector<uint8_t>* pixe
     return true;
 }
 
-inline bool RenderLiveDrawShared(ReplacementCapture* state, ID3D11Device* device,
-                                 ID3D11Texture2D* target,
-                                 ID3D11DeviceContext* context, std::string* error) {
+enum class SharedLiveResult { Failed, Uploaded, Unverified };
+
+inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
+                                             ID3D11Device* device,
+                                             ID3D11Texture2D* target,
+                                             ID3D11DeviceContext* context,
+                                             std::string* error) {
     if (state == nullptr || device == nullptr || target == nullptr || context == nullptr) {
-        return false;
+        return SharedLiveResult::Failed;
     }
     LiveRendererState& live = LiveRenderer();
     std::lock_guard<std::mutex> lock(live.mutex);
-    if (!EnsureLiveRendererLoaded(live, error)) return false;
+    if (!EnsureLiveRendererLoaded(live, error)) return SharedLiveResult::Failed;
     if (live.shared == nullptr || live.abi_version < 2) {
         WriteDrawLine("live-render-shared-export-missing\n");
         if (error) *error = "shared live-render export is unavailable";
-        return false;
+        return SharedLiveResult::Failed;
     }
     D3D11_TEXTURE2D_DESC desc{};
     target->GetDesc(&desc);
@@ -1977,8 +1981,9 @@ inline bool RenderLiveDrawShared(ReplacementCapture* state, ID3D11Device* device
                       desc.SampleDesc.Count, state->format, state->width, state->height);
         WriteDrawLine(line);
         WriteDrawLine("live-render-shared-target-unsupported\n");
+        WriteDrawLine("live-render-shared-status=failed\n");
         if (error) *error = "the game target is not a compatible shared-texture target";
-        return false;
+        return SharedLiveResult::Failed;
     }
     D3D11_TEXTURE2D_DESC shared_desc = desc;
     shared_desc.Format = target_format;
@@ -1993,14 +1998,16 @@ inline bool RenderLiveDrawShared(ReplacementCapture* state, ID3D11Device* device
     if (FAILED(device->CreateTexture2D(&shared_desc, nullptr, &shared_texture)) ||
         shared_texture == nullptr) {
         WriteDrawLine("live-render-shared-create-failed\n");
+        WriteDrawLine("live-render-shared-status=failed\n");
         if (error) *error = "CreateTexture2D (shared live target) failed";
-        return false;
+        return SharedLiveResult::Failed;
     }
     IDXGIResource1* resource = nullptr;
     HANDLE shared_handle = nullptr;
     IDXGIDevice* dxgi_device = nullptr;
     IDXGIAdapter* adapter = nullptr;
     IDXGIKeyedMutex* mutex = nullptr;
+    bool mutex_acquired = false;
     bool ok = SUCCEEDED(shared_texture->QueryInterface(IID_PPV_ARGS(&resource))) &&
               resource != nullptr;
     if (ok) {
@@ -2029,10 +2036,17 @@ inline bool RenderLiveDrawShared(ReplacementCapture* state, ID3D11Device* device
                         state->height, state->format, luid, 1, 1, &hash, message,
                         sizeof(message)) == 0) {
             WriteDrawLine("live-render-shared-failed\n");
+            if (message[0] != '\0') {
+                std::string error_line = "live-render-shared-error=";
+                error_line += message;
+                error_line += "\n";
+                WriteDrawLine(error_line.c_str());
+            }
             if (error) *error = message[0] != '\0' ? message : "shared live render failed";
             ok = false;
         }
     }
+    const bool control = LiveRenderControlEnabled();
     if (ok) {
         char line[128] = {};
         std::snprintf(line, sizeof(line),
@@ -2041,56 +2055,92 @@ inline bool RenderLiveDrawShared(ReplacementCapture* state, ID3D11Device* device
                       static_cast<unsigned long long>(
                           static_cast<size_t>(state->width) * state->height * 4));
         WriteDrawLine(line);
-        const bool control = LiveRenderControlEnabled();
         if (!control && hash != state->expected_checksum) {
             WriteDrawLine("live-render-shared-mismatch\n");
+            WriteDrawLine("live-render-shared-status=mismatch\n");
             if (error) *error = "shared Vulkan output does not match the captured RTV";
             ok = false;
-        } else {
-            WriteDrawLine(control ? "live-render-shared-status=control\n"
-                                  : "live-render-shared-status=ok\n");
         }
     }
     if (ok) {
         ok = SUCCEEDED(shared_texture->QueryInterface(IID_PPV_ARGS(&mutex))) &&
-             mutex != nullptr && mutex->AcquireSync(1, 5000) == S_OK;
-        if (!ok) {
-            WriteDrawLine("live-render-shared-mutex-failed\n");
-            if (error) *error = "IDXGIKeyedMutex acquire failed";
+             mutex != nullptr;
+        if (ok) {
+            const HRESULT acquire = mutex->AcquireSync(1, 5000);
+            if (acquire == S_OK) {
+                mutex_acquired = true;
+            } else {
+                ok = false;
+                char line[96] = {};
+                std::snprintf(line, sizeof(line),
+                              "live-render-shared-mutex-failed=0x%08X\n",
+                              static_cast<unsigned>(acquire));
+                WriteDrawLine(line);
+                if (error) *error = "IDXGIKeyedMutex acquire failed";
+            }
+        } else {
+            WriteDrawLine("live-render-shared-mutex-query-failed\n");
+            if (error) *error = "IDXGIKeyedMutex query failed";
         }
     }
-    bool copy_ok = false;
+    // Create the completion query before the copy. If query creation fails, the
+    // target has not been modified and the normal fallback path is safe.
+    D3D11_QUERY_DESC query_desc{};
+    query_desc.Query = D3D11_QUERY_EVENT;
+    ID3D11Query* query = nullptr;
+    if (ok) {
+        ok = SUCCEEDED(device->CreateQuery(&query_desc, &query)) && query != nullptr;
+        if (!ok) {
+            WriteDrawLine("live-render-shared-query-failed\n");
+            if (error) *error = "D3D11 event query creation failed";
+        }
+    }
+    bool copy_issued = false;
+    bool copy_confirmed = false;
     if (ok) {
         context->CopyResource(target, shared_texture);
+        copy_issued = true;
         context->Flush();
-        D3D11_QUERY_DESC query_desc{};
-        query_desc.Query = D3D11_QUERY_EVENT;
-        ID3D11Query* query = nullptr;
-        if (SUCCEEDED(device->CreateQuery(&query_desc, &query)) && query != nullptr) {
-            context->End(query);
-            HRESULT query_result = S_FALSE;
-            for (int i = 0; i < 5000 && query_result == S_FALSE; ++i) {
-                query_result = context->GetData(query, nullptr, 0, 0);
-                if (query_result == S_FALSE) Sleep(1);
-            }
-            copy_ok = query_result == S_OK;
-            query->Release();
+        context->End(query);
+        HRESULT query_result = S_FALSE;
+        for (int i = 0; i < 5000 && query_result == S_FALSE; ++i) {
+            query_result = context->GetData(query, nullptr, 0, 0);
+            if (query_result == S_FALSE) Sleep(1);
         }
-        if (!copy_ok) {
-            WriteDrawLine("live-render-shared-copy-failed\n");
-            if (error) *error = "shared texture copy did not complete";
+        copy_confirmed = query_result == S_OK;
+    }
+    if (query != nullptr) query->Release();
+    if (mutex_acquired) {
+        // A release failure does not invalidate the already-confirmed copy, but
+        // it leaves the key state uncertain; record it and keep the success
+        // status tied to the copy.
+        if (FAILED(mutex->ReleaseSync(0))) {
+            WriteDrawLine("live-render-shared-release-failed\n");
         }
     }
-    if (mutex != nullptr) {
-        if (FAILED(mutex->ReleaseSync(0))) copy_ok = false;
-        mutex->Release();
-    }
+    if (mutex != nullptr) mutex->Release();
     if (adapter != nullptr) adapter->Release();
     if (dxgi_device != nullptr) dxgi_device->Release();
     if (resource != nullptr) resource->Release();
     if (shared_handle != nullptr) CloseHandle(shared_handle);
     if (shared_texture != nullptr) shared_texture->Release();
-    return copy_ok && device->GetDeviceRemovedReason() == S_OK;
+    const bool device_ok = device->GetDeviceRemovedReason() == S_OK;
+    if (copy_confirmed && device_ok) {
+        char line[128] = {};
+        std::snprintf(line, sizeof(line),
+                      "live-render-shared-status=%s luid=%016llx keyed_mutex=used\n",
+                      control ? "control" : "ok",
+                      static_cast<unsigned long long>(luid));
+        WriteDrawLine(line);
+        return SharedLiveResult::Uploaded;
+    }
+    if (copy_issued) {
+        WriteDrawLine("live-render-shared-status=unverified\n");
+        if (error) *error = "shared texture copy was issued but not confirmed";
+        return SharedLiveResult::Unverified;
+    }
+    WriteDrawLine("live-render-shared-status=failed\n");
+    return SharedLiveResult::Failed;
 }
 
 inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
@@ -2142,8 +2192,16 @@ inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
     bool shared_uploaded = false;
     if (ok && LiveRenderEnabled() && !control && LiveRenderSharedEnabled()) {
         std::string shared_error;
-        if (RenderLiveDrawShared(&state, device, texture, context, &shared_error)) {
+        const SharedLiveResult shared_result =
+            RenderLiveDrawShared(&state, device, texture, context, &shared_error);
+        if (shared_result == SharedLiveResult::Uploaded) {
             WriteDrawLine("replace-shared-upload\n");
+            shared_uploaded = true;
+        } else if (shared_result == SharedLiveResult::Unverified) {
+            // The copy was issued but could not be confirmed. Skip the draw to
+            // avoid running a fallback over a possibly modified target; this is
+            // an explicit safe-skip, not a successful upload marker.
+            WriteDrawLine("replace-shared-unverified\n");
             shared_uploaded = true;
         } else {
             WriteDrawLine("live-render-shared-fallback\n");

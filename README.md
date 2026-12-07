@@ -190,11 +190,14 @@ draw is replaced. Game compatibility remains unimplemented.
   (`VultraLiveRenderShared`) imports it as `D3D11_TEXTURE` on the matching
   adapter LUID, renders the captured draw into it, and returns the checksum. On
   a gate pass the proxy copies the shared texture to the game RTV on the GPU and
-  skips the draw (`replace-shared-upload`, `replace-skip`). The helper still
-  reads the frame back to compute the checksum, so this removes the CPU upload
-  but is not yet zero-readback (T-105). The normal shared checksum matches
-  offline; a magenta-texture control reaches Present. Same one-draw,
-  same-adapter limits.
+  skips the draw (`replace-shared-upload`, `replace-skip`); the final
+  `live-render-shared-status` is emitted after the copy. A copy that was issued
+  but cannot be confirmed is a safe skip (`replace-shared-unverified`). The
+  helper still reads the frame back to compute the checksum, so this removes the
+  CPU upload but is not yet zero-readback (T-105). The normal shared checksum
+  matches offline; a magenta-texture control reaches Present. The typeless-27
+  import is exact on all three GPUs; the in-game path is RTX 5060 only. Same
+  one-draw, same-adapter limits.
 - Real-game shader translation: `--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>`
   loads captured game DXBC shaders into the D3D11 reference app and renders the
   same fullscreen triangle on Vulkan with hand-written GLSL/SPIR-V translations.

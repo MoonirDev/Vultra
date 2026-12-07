@@ -324,8 +324,11 @@ selects the Vulkan GPU by LUID, renders the captured draw, copies its internal
 color image into the imported image, and returns the FNV-1a checksum of the
 rendered pixels. On a checksum pass the proxy acquires the keyed mutex, copies
 the shared texture to the game RTV with `CopyResource`, waits for the copy with a
-D3D11 event query, and skips the draw. On a mismatch or any failure it falls
-back to the CPU live path and then the real draw. This removes the full-frame
+D3D11 event query, and skips the draw. On a mismatch or any failure it may fall
+back to a successful CPU live upload; the real draw runs only if the shared and
+CPU paths both fail. A copy that is issued but cannot be confirmed is an
+explicit safe skip (`replace-shared-unverified`) rather than a fallback over a
+possibly modified target. This removes the full-frame
 CPU **upload** and the staging texture from the live path while preserving the
 byte-exact gate. Consequences: the helper still performs a full-frame readback
 to compute the checksum, so this is not yet zero-readback; replacing that with a
@@ -336,7 +339,7 @@ control changed samples from (35,31,32) to (35,0,32) with 2,074,728 channel
 bytes differing (max 32).
 
 ## ADR-043 - First shared D3D11/Vulkan texture path is same-adapter only
-Status: experimental probe (T-101); not yet used by the live renderer
+Status: experimental probe (T-101); used by the T-103 shared live upload
 
 A D3D11 Texture2D is created with an NT shared handle
 (`D3D11_RESOURCE_MISC_SHARED_NTHANDLE`) and, when the driver exposes it, a keyed

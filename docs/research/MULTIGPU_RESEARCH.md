@@ -144,7 +144,24 @@ replacement path; it does not replace the Bridge probes, which target different
 GPUs. Integration into the live renderer still requires an ABI change and a
 GPU-side copy to the game's own RTV (T-103).
 
-### 4.5 CPU-staged fallback
+### 4.5 Shared-texture upload in the live replacement (measured)
+
+**[Measured, T-103]** The live helper ABI 2 accepts a proxy-owned D3D11 NT
+shared texture. The proxy creates it with `SHARED_NTHANDLE | SHARED_KEYEDMUTEX`
+matching the game RTV (the game's texture is `R8G8B8A8_TYPELESS`), passes the
+handle and adapter LUID, and the helper imports it as `D3D11_TEXTURE` on the
+matching Vulkan GPU, renders the captured draw, and copies its internal color
+image into the shared image under `VK_KHR_win32_keyed_mutex`. The proxy gates
+the returned checksum, then `CopyResource`s the shared texture to the game RTV
+and waits for a D3D11 event query before releasing the key.
+
+This removes the CPU staging upload from the live path, but the helper still
+reads the full frame back to compute the checksum. It is therefore **shared
+upload, not zero-readback** (T-105), and it remains same-adapter/same-driver,
+one 1920x1080 RGBA8 draw. Normal checksum matched the offline replay; a magenta
+control reached Present and changed samples from (35,31,32) to (35,0,32).
+
+### 4.6 CPU-staged fallback
 
 The portable path is:
 

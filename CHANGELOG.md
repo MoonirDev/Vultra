@@ -211,6 +211,15 @@
   helper still reads the frame back for the checksum, so this removes the CPU
   upload but is not yet zero-readback (T-105). One same-adapter 1920x1080 RGBA8
   draw.
+- T-103 review (`docs/reviews/2026-12-07-agent-10-game-live-shared.md`)
+  conditionally accepted the partial, no Critical/High. Fixed M1 (release the
+  keyed mutex only after a successful acquire), M2 (create the completion query
+  before `CopyResource`; an issued-but-unconfirmed copy is a safe skip), M3
+  (emit the final shared status after the copy; `replace-shared-upload` +
+  `replace-skip` are the mandatory success markers), M5 (K-050/PROJECT_STATE
+  ABI-2 wording) and M6 (typeless-27 import exact on all three GPUs via
+  `--bridge-d3d11-texture-typeless`). M4 (automated valid-handle harness)
+  remains T-106.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

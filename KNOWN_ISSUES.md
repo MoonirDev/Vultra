@@ -438,27 +438,36 @@
   renders the captured **snapshot** (the captured VB/IB/UBOs/texture/sampler and
   RTV-before from the capture directory) on a Vulkan device created inside that
   process, and returns pixels for a CPU-write staging upload to the D3D11 RTV.
+  With `VULTRA_LIVE_RENDER_SHARED=1` the helper instead renders into a
+  proxy-owned keyed-mutex D3D11 shared texture (ABI 2) and the proxy
+  GPU-copies it to the game RTV; the helper still reads the frame back for the
+  checksum (K-052).
   It does not read the game's current bound buffers/state at draw time; it is
   live Vulkan rendering of a captured snapshot, not live D3D11 state
   translation. The normal live checksum exactly matches the offline Vulkan
   replay; a magenta-texture live control matches the offline modified render and
-  changes the next Present. `live-render-checksum` plus
-  `live-render-status=ok` are the mandatory live-success markers; a missing
-  checksum or `live-render-status=fallback` means the run is not a live
-  replacement. On gate mismatch or failure the real draw runs; a magenta
-  capture without `VULTRA_LIVE_RENDER_CONTROL` logs
-  `live-render-mismatch`/`live-render-status=fallback` and does not skip. The
-  helper exports ABI version 1 and the proxy rejects missing/mismatched ABI. It
-  is live Vulkan, but not shared-texture/GPU interop, not zero-copy, not
-  multi-frame and not a Vultra-presented frame. The live path still requires the
+  changes the next Present. For the CPU path, `live-render-checksum` plus
+  `live-render-status=ok` are the mandatory live-success markers; for the shared
+  path, `replace-shared-upload` plus `replace-skip` are mandatory and
+  `live-render-shared-status` is emitted after the GPU copy. A missing
+  checksum or a fallback status means the run is not a confirmed replacement. On
+  gate mismatch or failure the proxy may fall back to a successful CPU live
+  upload; the real draw runs only if the shared and CPU paths both fail. A
+  magenta capture without `VULTRA_LIVE_RENDER_CONTROL` logs
+  mismatch/fallback and does not skip. The helper exports ABI version 2 and the
+  proxy accepts version 1 or 2 (version 1 only provides the CPU path) and
+  rejects missing/unsupported ABI.
+  It is live Vulkan, not zero-copy, not multi-frame and not a Vultra-presented
+  frame. The CPU path is not shared-texture interop; the shared path is
+  same-adapter GPU upload but not zero-readback. The live path still requires the
   full capture directory including `rtv_after.bin` for the correctness gate. The
   helper DLL is built with the dynamic CRT while the proxy is static CRT; they
-  only exchange a caller-owned byte buffer. The helper path must be absolute;
-  there is no signature or allowlist check, the module is loaded once and not
-  freed, and a machine without the VC++ runtime falls back to the real draw. A
-  replacement creates a Vulkan device and blocks the render thread with file
-  I/O, GPU work and readback (about 323 ms first call in the reviewer test), so
-  it is a diagnostic one-draw path, not a frame-loop design.
+  exchange a caller-owned byte buffer and/or a shared NT handle. The helper path
+  must be absolute; there is no signature or allowlist check, the module is
+  loaded once and not freed, and a machine without the VC++ runtime falls back to
+  the real draw. A replacement creates a Vulkan device and blocks the render
+  thread with file I/O, GPU work and readback (about 323 ms first call in the
+  reviewer test), so it is a diagnostic one-draw path, not a frame-loop design.
   Depth/MSAA/BC/mips, MRT, instancing, indirect draws, other games and
   zero-readback live interop remain unimplemented (T-105). The shared-texture
   upload is K-052; the standalone probe is K-051.
@@ -479,9 +488,13 @@
   so this removes the CPU upload/staging path but is **not** zero-readback
   (T-105). It is same-adapter/same-driver, supports one 1920x1080 RGBA8 draw
   with a typeless game target, and requires `VK_KHR_external_memory_win32` and
-  `VK_KHR_win32_keyed_mutex`. Mismatch or any failure falls back to the CPU live
-  path and then the real draw. Not a frame loop, multi-GPU path or general game
-  compatibility.
+  `VK_KHR_win32_keyed_mutex`. The typeless-27 -> Vulkan-28 import is validated
+  by the probe on all three GPUs; the in-game live path is validated on the RTX
+  5060 only. Mismatch or a pre-copy failure may fall back to a successful CPU
+  live upload; the real draw runs only if both paths fail. A copy that was
+  issued but cannot be confirmed is a safe skip
+  (`replace-shared-unverified`), not a successful upload. Not a frame loop,
+  multi-GPU path or general game compatibility.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

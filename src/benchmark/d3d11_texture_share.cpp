@@ -230,7 +230,7 @@ struct SetupTimer {
 
 D3d11TextureShareResult RunD3d11TextureShareProbe(
     vk::Instance& instance, const std::vector<gpu::GpuInfo>& gpus,
-    const std::vector<uint32_t>& gpu_indices) {
+    const std::vector<uint32_t>& gpu_indices, bool typeless) {
     D3d11TextureShareResult result;
     const double start_ms = NowMs();
     SetupTimer setup_timer{start_ms, &result};
@@ -257,6 +257,8 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
     result.width = kTextureWidth;
     result.height = kTextureHeight;
     result.bytes = kTextureBytes;
+    result.dxgi_format =
+        typeless ? "R8G8B8A8_TYPELESS" : "R8G8B8A8_UNORM";
 
     if (!gpu.supports_external_memory_win32 ||
         !gpu.SupportsExtension(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME)) {
@@ -319,7 +321,8 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
     desc.Height = kTextureHeight;
     desc.MipLevels = 1;
     desc.ArraySize = 1;
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.Format = typeless ? DXGI_FORMAT_R8G8B8A8_TYPELESS
+                           : DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.SampleDesc.Count = 1;
     desc.SampleDesc.Quality = 0;
     desc.Usage = D3D11_USAGE_DEFAULT;
@@ -698,6 +701,7 @@ json::Value D3d11TextureShareToJson(const D3d11TextureShareResult& result,
     root.Set("mechanism", "d3d11-texture-nt-handle");
     root.Set("handle_type", "D3D11_TEXTURE");
     root.Set("format", result.format);
+    root.Set("dxgi_format", result.dxgi_format);
     root.Set("width", result.width);
     root.Set("height", result.height);
     root.Set("bytes", static_cast<double>(result.bytes));

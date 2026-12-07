@@ -1233,7 +1233,7 @@ Normal run:
 ```
 live-render-abi=2
 live-render-shared-checksum=0xd3bee66eb0f86325 size=8294400
-live-render-shared-status=ok
+live-render-shared-status=ok luid=00000000000104dc keyed_mutex=used
 replace-shared-upload
 replace-skip
 ```
@@ -1242,7 +1242,7 @@ Magenta-texture control (`VULTRA_LIVE_RENDER_CONTROL=1`):
 
 ```
 live-render-shared-checksum=0x7da76a5755f46b25 size=8294400
-live-render-shared-status=control
+live-render-shared-status=control luid=00000000000104dc keyed_mutex=used
 replace-shared-upload
 replace-skip
 ```
@@ -1250,8 +1250,11 @@ replace-skip
 The control reached Present: sampled pixels changed from `(35,31,32)` to
 `(35,0,32)`; the two raw frames differ in 2,074,728 channel bytes, max delta 32.
 The magenta capture **without** the control logged
-`live-render-shared-mismatch`/`live-render-shared-fallback` and then the CPU
-live fallback, with no `replace-shared-upload`/`replace-skip`.
+`live-render-shared-mismatch`/`live-render-shared-status=mismatch` and then the
+CPU live fallback, with no `replace-shared-upload`/`replace-skip`. A shared copy
+that is issued but cannot be confirmed is reported as
+`replace-shared-unverified` and skips the draw instead of running a fallback
+over a possibly modified target.
 
 The helper still reads the full frame back to compute the checksum, so this
 removes the CPU **upload** and staging texture but is **not zero-readback**
@@ -1259,6 +1262,11 @@ removes the CPU **upload** and staging texture but is **not zero-readback**
 D3D11 target, and requires `VK_KHR_external_memory_win32` and
 `VK_KHR_win32_keyed_mutex`. Evidence:
 `docs/benchmarks/2026-12-07-translation-game-live-shared.{json,txt}`; K-052.
+
+The `--bridge-d3d11-texture-typeless` probe covers the live path's
+`R8G8B8A8_TYPELESS` (27) D3D11 texture imported as Vulkan
+`R8G8B8A8_UNORM` (28): all three GPUs report `mismatched_pixels=0`. The
+in-game shared path is still validated on the RTX 5060 only.
 
 ## In-process draw replacement (T-092)
 

@@ -188,9 +188,12 @@ bool RenderCapturedDrawPixels(const std::string& capture_dir,
 // Renders the captured draw through Vulkan into a caller-owned D3D11 NT shared
 // texture and returns the FNV-1a checksum of the rendered pixels. The helper
 // imports the handle on a Vulkan device matching adapter_luid. The proxy owns
-// the handle and must keep it open until this call returns. This is a
-// same-adapter path; the checksum is still produced from a CPU readback so the
-// proxy can gate the replacement.
+// the handle and must keep it open until this call returns. dxgi_format is the
+// RTV view format (currently 28, R8G8B8A8_UNORM); the shared D3D11 texture may
+// itself be typeless 27. This is a same-adapter path; the checksum is still
+// produced from a CPU readback so the proxy can gate the replacement. A copy
+// that has been issued but not confirmed must be treated as a safe skip, not a
+// fallback over the modified target.
 bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_handle,
                                 uint32_t width, uint32_t height, uint32_t dxgi_format,
                                 uint64_t adapter_luid, bool has_adapter_luid,

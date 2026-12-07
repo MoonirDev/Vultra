@@ -30,6 +30,7 @@ struct D3d11TextureShareResult {
     std::string luid;
     std::string dxgi_luid;
     std::string format = "R8G8B8A8_UNORM";
+    std::string dxgi_format = "R8G8B8A8_UNORM";
     uint32_t width = 0;
     uint32_t height = 0;
     uint64_t bytes = 0;
@@ -43,7 +44,7 @@ struct D3d11TextureShareResult {
 
 D3d11TextureShareResult RunD3d11TextureShareProbe(
     vk::Instance& instance, const std::vector<gpu::GpuInfo>& gpus,
-    const std::vector<uint32_t>& gpu_indices);
+    const std::vector<uint32_t>& gpu_indices, bool typeless = false);
 
 json::Value D3d11TextureShareToJson(const D3d11TextureShareResult& result,
                                     const std::string& build, const std::string& timestamp);
