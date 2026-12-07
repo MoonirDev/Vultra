@@ -2138,6 +2138,8 @@ inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
                 WriteDrawLine("live-render-shared-validation=disabled\n");
             }
         }
+    } else if (live.validation != nullptr) {
+        WriteDrawLine("live-render-shared-validation=unavailable\n");
     }
     if (ok) {
         ok = SUCCEEDED(shared_texture->QueryInterface(IID_PPV_ARGS(&mutex))) &&

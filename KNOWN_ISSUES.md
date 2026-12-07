@@ -440,9 +440,8 @@
   process, and returns pixels for a CPU-write staging upload to the D3D11 RTV.
   With `VULTRA_LIVE_RENDER_SHARED=1` the helper instead renders into a
   proxy-owned keyed-mutex D3D11 shared texture (ABI 3; ABI 2 is the CPU-readback
-  fallback) and the proxy
-  GPU-copies it to the game RTV; the helper still reads the frame back for the
-  checksum (K-052).
+  fallback) and the proxy GPU-copies it to the game RTV. ABI 2 still reads the
+  frame back for the checksum; ABI 3 uses the GPU reduction (K-052).
   It does not read the game's current bound buffers/state at draw time; it is
   live Vulkan rendering of a captured snapshot, not live D3D11 state
   translation. The normal live checksum exactly matches the offline Vulkan

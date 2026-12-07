@@ -2604,6 +2604,7 @@ VULTRA_TEST(live_renderer_abi_errors) {
         using SharedGpuFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
                                     unsigned long long, int, int, unsigned*, char*,
                                     size_t);
+        using ValidationFn = int (*)();
         const auto version =
             reinterpret_cast<VersionFn>(GetProcAddress(module, "VultraLiveRenderAbiVersion"));
         const auto render =
@@ -2612,11 +2613,18 @@ VULTRA_TEST(live_renderer_abi_errors) {
             reinterpret_cast<SharedFn>(GetProcAddress(module, "VultraLiveRenderShared"));
         const auto shared_gpu =
             reinterpret_cast<SharedGpuFn>(GetProcAddress(module, "VultraLiveRenderSharedGpu"));
+        const auto validation = reinterpret_cast<ValidationFn>(
+            GetProcAddress(module, "VultraLiveRenderLastValidationEnabled"));
         CHECK(version != nullptr);
         CHECK(render != nullptr);
         CHECK(shared != nullptr);
         CHECK(shared_gpu != nullptr);
+        CHECK(validation != nullptr);
         if (version != nullptr) CHECK_EQ(version(), 3u);
+        if (validation != nullptr) {
+            const int state = validation();
+            CHECK(state == 0 || state == 1);
+        }
         if (shared != nullptr) {
             unsigned long long checksum = 0;
             char error[256] = {};

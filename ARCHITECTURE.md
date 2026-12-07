@@ -360,11 +360,13 @@ design. A same-adapter shared D3D11/Vulkan texture path is validated (T-101),
 and `VULTRA_LIVE_RENDER_SHARED=1` now uses it for the live upload: the proxy
 creates a keyed-mutex shared texture, helper ABI 3 (GPU checksum; ABI 2 CPU
 readback fallback) imports it and renders into it, and the proxy GPU-copies it
-to the game RTV. The final
-`live-render-shared-status` is emitted after the copy; a copy that was issued
-but not confirmed is a safe skip (`replace-shared-unverified`). The helper still
-reads the frame back for the checksum, so the upload is GPU-side but the path is
-not yet zero-readback (T-105).
+to the game RTV. ABI 3 copies the internal image to a device-local buffer, runs
+`shaders/image_checksum.comp` over four 32-bit sums, and reads back only 16
+bytes; the proxy computes the same reduction over `rtv_after.bin`. A copy that
+was issued but not confirmed is a safe skip (`replace-shared-unverified`). The
+ABI-2 fallback still reads the full frame back; the 16-byte ABI-3 gate readback
+and captured-resource host uploads mean the path is not literal zero-readback
+(T-107).
 
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain

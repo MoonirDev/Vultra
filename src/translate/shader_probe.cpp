@@ -22,6 +22,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <system_error>
@@ -34,11 +35,16 @@ namespace {
 std::atomic<int> g_last_validation_enabled{-1};
 
 void InitializeLiveRenderLog() {
-    wchar_t path[MAX_PATH] = {};
-    const DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_LOG", path, MAX_PATH);
-    if (length > 0 && length < MAX_PATH) {
-        vultra::log::Initialize(std::filesystem::path(path), vultra::log::Level::Info);
-    }
+    static std::once_flag once;
+    std::call_once(once, [] {
+        wchar_t path[MAX_PATH] = {};
+        const DWORD length =
+            GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_LOG", path, MAX_PATH);
+        if (length > 0 && length < MAX_PATH) {
+            vultra::log::Initialize(std::filesystem::path(path),
+                                    vultra::log::Level::Info);
+        }
+    });
 }
 
 } // namespace

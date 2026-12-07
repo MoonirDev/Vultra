@@ -99,12 +99,13 @@
     "shared_texture": true,
     "game_target_format": "DXGI_FORMAT_R8G8B8A8_TYPELESS (27); RTV view R8G8B8A8_UNORM (28)",
     "keyed_mutex": true,
-    "cpu_full_frame_readback": false,
+    "cpu_full_frame_readback_abi3": false,
+    "cpu_full_frame_readback_abi2_fallback": true,
     "gpu_checksum_readback_bytes": 16,
     "captured_resource_host_uploads": true,
     "zero_readback": false,
-    "game_processes": 4,
+    "captured_runs": 4,
     "cleanup": "cleanup-check=ok; staged-proxies=0; game-processes=0; tracked-dxbc=0; temp-bgra=0"
   },
-  "note": "The full-frame CPU checksum readback is gone; only 16 bytes are read back for the gate. Literal zero-readback requires T-107, and captured inputs are still host-uploaded. The in-game path remains one same-adapter 1920x1080 RGBA8 draw on the RTX 5060. Raw BGRA frames were hashed and deleted, not committed."
+  "note": "The ABI-3 full-frame CPU checksum readback is gone; only 16 bytes are read back for the gate. The ABI-2 fallback still performs a full-frame readback. Literal zero-readback requires T-107, and captured inputs are still host-uploaded. The in-game path remains one same-adapter 1920x1080 RGBA8 draw on the RTX 5060. Raw BGRA frames were hashed and deleted, not committed."
 }
