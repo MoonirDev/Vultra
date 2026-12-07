@@ -99,8 +99,9 @@ but it is still an experimental milestone pending a fresh independent review:
     vertex/pixel pipeline draws a fullscreen triangle, the backbuffer is read
     back and verified, and one frame is presented through both System32 and the
     staged proxy. Checksums match (`0x3e909f32e8ba2325`) at 11_1. It proves the
-    proxy forwards real rendering calls but remains pass-through, not
-    translation; no game is involved. Independent review (T-064) is pending.
+    proxy forwards creation to a real device on which a render pipeline works,
+    but remains pass-through, not translation; no game is involved. Independent
+    review (T-064) is pending.
 
 ## How to resume
 

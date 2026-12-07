@@ -1418,6 +1418,7 @@ VULTRA_TEST(translation_sample_json) {
     result.checksum_match = true;
     result.match = true;
     result.cleanup_ok = true;
+    result.direct.attempted = true;
     result.direct.loaded = true;
     result.direct.entry_resolved = true;
     result.direct.device_created = true;
@@ -1433,6 +1434,8 @@ VULTRA_TEST(translation_sample_json) {
     result.direct.checksum = 0x3e909f32e8ba2325ull;
     result.direct.width = 256;
     result.direct.height = 256;
+    result.direct.max_delta = 1;
+    result.direct.map_hresult = 0;
     result.direct.format = "BGRA8_UNORM";
     result.proxy = result.direct;
     result.proxy.real_dll_path = "C:\\WINDOWS\\system32\\d3d11.dll";
@@ -1446,11 +1449,17 @@ VULTRA_TEST(translation_sample_json) {
     CHECK(report.Find("checksum_match")->AsBool());
     CHECK(report.Find("entry_points_differ")->AsBool());
     CHECK(report.Find("proxy_forwarded_to_system32")->AsBool());
+    CHECK_EQ(report.Find("expected_bgra")->AsString(), "191,128,64,255");
+    CHECK_EQ(report.Find("tolerance")->AsUInt32(), 1u);
     const auto* direct = report.Find("direct");
     CHECK(direct && direct->IsObject());
+    CHECK(direct->Find("attempted")->AsBool());
     CHECK(direct->Find("pipeline_created")->AsBool());
     CHECK(direct->Find("draw_issued")->AsBool());
     CHECK(direct->Find("pixels_match")->AsBool());
+    CHECK(!direct->Find("present_occluded")->AsBool());
+    CHECK_EQ(direct->Find("max_delta")->AsUInt32(), 1u);
+    CHECK_EQ(direct->Find("map_hresult_hex")->AsString(), "0x00000000");
     CHECK_EQ(direct->Find("feature_level_name")->AsString(), "11_1");
     CHECK_EQ(direct->Find("checksum")->AsString(), "0x3e909f32e8ba2325");
     CHECK_EQ(direct->Find("create_hresult_hex")->AsString(), "0x00000000");
@@ -1473,6 +1482,7 @@ VULTRA_TEST(translation_sample_failure_json) {
     CHECK(!report.Find("success")->AsBool());
     CHECK_EQ(report.Find("outcome")->AsString(), "failed");
     CHECK_EQ(report.Find("error")->AsString(), "proxy path: HLSL compilation failed");
+    CHECK(!report.Find("proxy")->Find("attempted")->AsBool());
     CHECK(!report.Find("proxy")->Find("vs_compiled")->AsBool());
     CHECK_EQ(report.Find("proxy")->Find("vs_error")->AsString(), "error X3000: syntax error");
 }

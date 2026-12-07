@@ -70,8 +70,8 @@ run through Vultra.
 - Shader-driven D3D11 pass-through sample: `--translation-sample` compiles HLSL
   at runtime with `D3DCompile`, builds a vertex/pixel pipeline, draws a
   fullscreen triangle through the direct and proxied paths, verifies the
-  backbuffer exactly and presents one frame. The direct and proxy checksums
-  match. Still pass-through, not translation, and no game is involved.
+  backbuffer within one UNORM step and presents one frame. The direct and proxy
+  checksums match. Still pass-through, not translation, and no game is involved.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
   with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
   D3D device or swapchain.

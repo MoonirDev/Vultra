@@ -129,6 +129,7 @@ void ReleasePathObjects(ID3D11DeviceContext* context, IDXGISwapChain* swapchain,
 }
 
 void ProbePath(HMODULE module, const D3DCompileFn compile, SamplePathResult* result) {
+    result->attempted = true;
     result->loaded = module != nullptr;
     result->module_path = ModulePath(module);
     result->format = "BGRA8_UNORM";
@@ -171,9 +172,11 @@ void ProbePath(HMODULE module, const D3DCompileFn compile, SamplePathResult* res
     desc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
     desc.Flags = 0;
 
+    // The sample compiles Shader Model 5.0, so require feature level 11_0+.
+    // Older hardware falls back to WARP, which reports the mismatch.
     const D3D_FEATURE_LEVEL levels[] = {
-        D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1,
-        D3D_FEATURE_LEVEL_10_0,
+        D3D_FEATURE_LEVEL_11_1,
+        D3D_FEATURE_LEVEL_11_0,
     };
     IDXGISwapChain* swapchain = nullptr;
     ID3D11Device* device = nullptr;
@@ -319,25 +322,34 @@ void ProbePath(HMODULE module, const D3DCompileFn compile, SamplePathResult* res
             context->Flush();
             D3D11_MAPPED_SUBRESOURCE mapped{};
             hr = context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped);
-            if (SUCCEEDED(hr) && mapped.pData != nullptr) {
-                result->readback_ok = true;
-                bool match = true;
-                uint64_t hash = 14695981039346656037ull;
-                for (uint32_t y = 0; y < kHeight; ++y) {
-                    const auto* row = static_cast<const uint8_t*>(mapped.pData) +
-                                      static_cast<size_t>(y) * mapped.RowPitch;
-                    hash = vultra::checksum::Fnv1a64(row, static_cast<size_t>(kWidth) * 4, hash);
-                    for (uint32_t x = 0; x < kWidth; ++x) {
-                        const uint8_t* pixel = row + static_cast<size_t>(x) * 4;
-                        for (size_t channel = 0; channel < 4; ++channel) {
-                            const int difference =
-                                static_cast<int>(pixel[channel]) - kExpectedBgra[channel];
-                            if (difference < -1 || difference > 1) match = false;
+            result->map_hresult = static_cast<int32_t>(hr);
+            if (SUCCEEDED(hr)) {
+                if (mapped.pData != nullptr) {
+                    result->readback_ok = true;
+                    bool match = true;
+                    uint64_t hash = 14695981039346656037ull;
+                    for (uint32_t y = 0; y < kHeight; ++y) {
+                        const auto* row = static_cast<const uint8_t*>(mapped.pData) +
+                                          static_cast<size_t>(y) * mapped.RowPitch;
+                        hash = vultra::checksum::Fnv1a64(row, static_cast<size_t>(kWidth) * 4,
+                                                         hash);
+                        for (uint32_t x = 0; x < kWidth; ++x) {
+                            const uint8_t* pixel = row + static_cast<size_t>(x) * 4;
+                            for (size_t channel = 0; channel < 4; ++channel) {
+                                const int difference =
+                                    static_cast<int>(pixel[channel]) - kExpectedBgra[channel];
+                                const uint32_t magnitude = static_cast<uint32_t>(
+                                    difference < 0 ? -difference : difference);
+                                if (magnitude > result->max_delta) {
+                                    result->max_delta = magnitude;
+                                }
+                                if (magnitude > 1) match = false;
+                            }
                         }
                     }
+                    result->checksum = hash;
+                    result->pixels_match = match;
                 }
-                result->checksum = hash;
-                result->pixels_match = match;
                 context->Unmap(staging, 0);
             }
         }
@@ -349,9 +361,14 @@ void ProbePath(HMODULE module, const D3DCompileFn compile, SamplePathResult* res
 
         const HRESULT present = swapchain->Present(0, 0);
         result->present_hresult = static_cast<int32_t>(present);
-        result->present_ok = SUCCEEDED(present);
+        result->present_occluded = present == DXGI_STATUS_OCCLUDED;
+        // DXGI_STATUS_OCCLUDED is a success code but does not mean the frame
+        // was displayed, so the "presented once" claim requires S_OK.
+        result->present_ok = present == S_OK;
         if (!result->present_ok) {
-            result->error = "Present failed (" + HexHResult(result->present_hresult) + ")";
+            result->error = result->present_occluded
+                                ? "Present returned DXGI_STATUS_OCCLUDED (frame not displayed)"
+                                : "Present failed (" + HexHResult(result->present_hresult) + ")";
         }
     }
 
@@ -371,6 +388,7 @@ void ProbePath(HMODULE module, const D3DCompileFn compile, SamplePathResult* res
 
 json::Value PathToJson(const SamplePathResult& path) {
     json::Value value = json::Value::Object{};
+    value.Set("attempted", path.attempted);
     value.Set("loaded", path.loaded);
     value.Set("source_path", path.source_path);
     value.Set("module_path", path.module_path);
@@ -382,6 +400,8 @@ json::Value PathToJson(const SamplePathResult& path) {
     value.Set("vs_hresult_hex", HexHResult(path.vs_hresult));
     value.Set("ps_hresult", path.ps_hresult);
     value.Set("ps_hresult_hex", HexHResult(path.ps_hresult));
+    value.Set("map_hresult", path.map_hresult);
+    value.Set("map_hresult_hex", HexHResult(path.map_hresult));
     value.Set("present_hresult", path.present_hresult);
     value.Set("present_hresult_hex", HexHResult(path.present_hresult));
     value.Set("device_created", path.device_created);
@@ -393,11 +413,13 @@ json::Value PathToJson(const SamplePathResult& path) {
     value.Set("readback_ok", path.readback_ok);
     value.Set("pixels_match", path.pixels_match);
     value.Set("present_ok", path.present_ok);
+    value.Set("present_occluded", path.present_occluded);
     value.Set("driver_type_requested", path.driver_type_requested);
     value.Set("feature_level", path.feature_level);
     value.Set("feature_level_name", FeatureLevelName(path.feature_level));
     value.Set("width", path.width);
     value.Set("height", path.height);
+    value.Set("max_delta", path.max_delta);
     value.Set("format", path.format);
     value.Set("checksum", json::HexU64(path.checksum));
     value.Set("vs_error", path.vs_error);
@@ -496,7 +518,8 @@ SampleProbeResult RunSampleProbe() {
     };
     result.match = path_ok(result.direct) && path_ok(result.proxy) &&
                    result.direct.feature_level == result.proxy.feature_level &&
-                   result.direct.create_hresult == result.proxy.create_hresult;
+                   result.direct.create_hresult == result.proxy.create_hresult &&
+                   result.direct.driver_type_requested == result.proxy.driver_type_requested;
     result.success = result.match && result.checksum_match && result.entry_points_differ &&
                      result.proxy_forwarded_to_system32;
 
@@ -527,6 +550,10 @@ SampleProbeResult RunSampleProbe() {
                            (result.proxy.error.empty() ? "incomplete sample" : result.proxy.error);
         } else if (!result.checksum_match) {
             result.error = "direct and proxy sample checksums differ";
+        } else if (result.direct.driver_type_requested != result.proxy.driver_type_requested) {
+            result.error = "direct and proxy driver types differ (" +
+                           result.direct.driver_type_requested + " vs " +
+                           result.proxy.driver_type_requested + ")";
         } else if (!result.match) {
             result.error = "direct and proxy sample results differ";
         } else if (!result.entry_points_differ) {
@@ -563,6 +590,8 @@ json::Value SampleProbeToJson(const SampleProbeResult& result, const std::string
     root.Set("match", result.match);
     root.Set("cleanup_ok", result.cleanup_ok);
     root.Set("cleanup_error", result.cleanup_error);
+    root.Set("expected_bgra", "191,128,64,255");
+    root.Set("tolerance", 1u);
     return root;
 }
 

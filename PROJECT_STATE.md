@@ -107,7 +107,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Presentation loop review | Accepted as experimental after T-061/T-062; no Critical/High/Medium findings; Low docs cleaned up | `docs/reviews/2026-12-06-agent-10-present-loop.md` |
 | D3D11 pass-through proxy | Direct and proxied device creation both succeed at feature level 11_1; export addresses differ; proxy reports System32 path; temporary copy removed | `docs/benchmarks/2026-12-06-translation-passthrough.json`; `--translation-passthrough` |
 | Windowed D3D11 pass-through | 256x256 swapchain created, cleared, read back and presented through direct and proxy paths; identical checksum; present succeeds | `docs/benchmarks/2026-12-06-translation-present.json`; `--translation-present` |
-| Shader-driven D3D11 pass-through | Runtime HLSL compile, vertex/pixel pipeline, fullscreen draw, exact readback and present through direct and proxied paths; checksums match at 11_1 | `docs/benchmarks/2026-12-06-translation-sample.json`; `--translation-sample` |
+| Shader-driven D3D11 pass-through | Runtime HLSL compile, vertex/pixel pipeline, fullscreen draw, readback within one UNORM step and present through direct and proxied paths; checksums match at 11_1 | `docs/benchmarks/2026-12-06-translation-sample.json`; `--translation-sample` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |
@@ -131,7 +131,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
 | Unit tests | Working | 46 cases; CTest integration; still thin around CLI/launcher parsing |
-| Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path; `--translation-sample` validates runtime HLSL compile, a vertex/pixel pipeline, a fullscreen draw, exact readback and present through direct and proxied paths. The proxy uses `InitOnce` init, exclusive staging and static CRT. No shader translation, command interception, DLL installation or game tested |
+| Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path; `--translation-sample` validates runtime HLSL compile, a vertex/pixel pipeline, a fullscreen draw, readback within one UNORM step and present through direct and proxied paths. The proxy uses `InitOnce` init, exclusive staging and static CRT. No shader translation, command interception, DLL installation or game tested |
 | Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host staging; `--bridge-host-memory` measures shared host memory; `--bridge-peer-d3d12` measures D3D12 cross-adapter sharing; `--bridge-peer-vram` reports CUDA peer access. No true peer-VRAM path or production Bridge. |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
 
@@ -198,9 +198,10 @@ recorded without adjustment in `BENCHMARKS.md`.
   The loop falls back to a single-GPU base frame if distributed validation
   fails.
 - The shader-driven sample (T-063) compiles HLSL at runtime with `D3DCompile`,
-  draws a fullscreen triangle and verifies the backbuffer through direct and
-  proxied D3D11 paths. It proves the proxy forwards real rendering calls, but it
-  is still pass-through: no game shader is translated, no DXGI/swapchain call is
+  draws a fullscreen triangle and verifies the backbuffer within one UNORM step
+  through direct and proxied D3D11 paths. It proves the proxy forwards creation
+  to a real device on which a render pipeline works, but it is still
+  pass-through: no game shader is translated, no DXGI/swapchain call is
   intercepted, and no game process is involved.
 - No game has been run through Vultra. The launcher adds profiles and launches
   executables unmodified; there is no injection, hooking or translation. The

@@ -765,8 +765,12 @@ This is a correctness probe, not a performance benchmark. HLSL is compiled at
 runtime with `D3DCompile`; a fullscreen triangle is drawn with a vertex/pixel
 pipeline into a 256x256 `B8G8R8A8_UNORM` swapchain; the backbuffer is copied to
 a staging texture, mapped and compared channel-wise against the expected color
-(tolerance 1); one frame is presented. The same sample runs through System32
-`d3d11.dll` and through the staged `vultra_d3d11_proxy.dll`.
+(within one UNORM step, tolerance 1); one frame is presented and must return
+`S_OK` (`DXGI_STATUS_OCCLUDED` is reported but not accepted). Shader Model 5.0
+requires feature level 11_0+, so the probe requests 11_1/11_0 and falls back to
+WARP if hardware creation fails. The same sample runs through System32
+`d3d11.dll` and through the staged `vultra_d3d11_proxy.dll`; the comparison
+requires equal driver types.
 
 | Field | Direct | Proxy |
 |---|---|---|
@@ -774,7 +778,8 @@ a staging texture, mapped and compared channel-wise against the expected color
 | VS / PS compile | `0x00000000` / `0x00000000` | `0x00000000` / `0x00000000` |
 | Pipeline / draw | created / issued | created / issued |
 | Readback / pixels | ok / match | ok / match |
-| Present | `S_OK` | `S_OK` |
+| Present | `S_OK`, not occluded | `S_OK`, not occluded |
+| Max channel delta | 1 | 1 |
 | Checksum | `0x3e909f32e8ba2325` | `0x3e909f32e8ba2325` |
 
 Entry points differ and the proxy reports System32 as its real DLL. Report:

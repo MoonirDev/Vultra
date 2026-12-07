@@ -38,7 +38,7 @@
   JSON, presentation loop JSON and staging JSON (46 cases).
 - Shader-driven D3D11 pass-through sample (`--translation-sample`): runtime HLSL
   compilation via `D3DCompile`, vertex/pixel pipeline, fullscreen triangle draw,
-  exact backbuffer readback and one present, executed through System32
+  backbuffer readback within one UNORM step and one present, executed through System32
   `d3d11.dll` and the staged proxy with matching checksums. Opt-in, interactive
   and still pass-through; no game or translation layer is involved.
 - Manual validation-layer smoke run (layer enabled, no validation errors,

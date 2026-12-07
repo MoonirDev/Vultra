@@ -8,6 +8,7 @@
 namespace vultra::translate {
 
 struct SamplePathResult {
+    bool attempted = false;
     bool loaded = false;
     std::string source_path;
     std::string module_path;
@@ -16,6 +17,7 @@ struct SamplePathResult {
     int32_t create_hresult = 0;
     int32_t vs_hresult = 0;
     int32_t ps_hresult = 0;
+    int32_t map_hresult = 0;
     int32_t present_hresult = 0;
     bool device_created = false;
     bool swapchain_created = false;
@@ -26,10 +28,12 @@ struct SamplePathResult {
     bool readback_ok = false;
     bool pixels_match = false;
     bool present_ok = false;
+    bool present_occluded = false;
     std::string driver_type_requested;
     int32_t feature_level = 0;
     uint32_t width = 0;
     uint32_t height = 0;
+    uint32_t max_delta = 0;
     std::string format;
     uint64_t checksum = 0;
     std::string vs_error;
@@ -53,8 +57,8 @@ struct SampleProbeResult {
 
 // Opt-in shader-driven pass-through sample. Compiles HLSL at runtime, creates
 // a vertex/pixel pipeline, draws a fullscreen triangle through either
-// System32\d3d11.dll or the staged Vultra proxy, reads the backbuffer back for
-// exact validation and presents once.
+// System32\d3d11.dll or the staged Vultra proxy, reads the backbuffer back and
+// compares it within one UNORM step, then presents once.
 SampleProbeResult RunSampleProbe();
 
 json::Value SampleProbeToJson(const SampleProbeResult& result, const std::string& build,

@@ -323,9 +323,11 @@ triangle into a 256x256 swapchain, reads the backbuffer back through a staging
 texture and presents one frame. The identical sample runs through System32
 `d3d11.dll` and through the staged `vultra_d3d11_proxy.dll`, and both paths must
 produce the same checksum and pass the same channel-wise comparison.
-Consequences: this validates that the proxy forwards real rendering calls, not
-only creation, and provides the pipeline scaffolding for later command
-interception. It is still pass-through: HLSL is compiled by D3DCompile, no game
-shader is translated, no DXGI/swapchain call is intercepted, and no game process
-is involved. The probe is opt-in, requires an interactive desktop and briefly
-shows a window.
+Consequences: this validates that the proxy forwards creation to a real device
+on which shader compilation, a render pipeline, draw, readback and present all
+work, and provides the pipeline scaffolding for later command interception. The
+proxy itself still exports only creation entry points; draw and present run on
+the real COM objects. It is still pass-through: HLSL is compiled by D3DCompile,
+no game shader is translated, no DXGI/swapchain call is intercepted, and no game
+process is involved. The probe is opt-in, requires an interactive desktop and
+briefly shows a window.
