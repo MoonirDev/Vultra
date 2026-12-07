@@ -236,6 +236,14 @@
   latency. It requires an interactive desktop and briefly shows a window. The
   checksum match proves the two paths execute the same sample, not that
   arbitrary D3D11 content renders correctly.
+- **K-039** Swapchain interception is partial. The staged proxy wraps only the
+  `IDXGISwapChain` returned by `D3D11CreateDeviceAndSwapChain`; `Present` and
+  `ResizeBuffers` are counted and forwarded. `QueryInterface` forwards newer
+  interfaces such as `IDXGISwapChain1` to the real object, so `Present1` is not
+  counted. Swapchains created through `dxgi.dll` factory methods are not
+  intercepted, and no game swapchain has been tested. The probe uses
+  `IDXGISwapChain::Present` and one `ResizeBuffers`; it does not measure frame
+  pacing, latency or present statistics.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

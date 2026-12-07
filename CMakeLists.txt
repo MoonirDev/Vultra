@@ -123,6 +123,7 @@ set(VULTRA_CORE_SOURCES
   src/translate/proxy_staging.cpp
   src/translate/feature_probe.cpp
   src/translate/sample_probe.cpp
+  src/translate/swapchain_probe.cpp
   src/present/presenter.cpp
   src/present/present_loop.cpp
 )
@@ -189,6 +190,8 @@ target_compile_definitions(vultra_d3d11_proxy PRIVATE
   _UNICODE
   NOMINMAX
   WIN32_LEAN_AND_MEAN)
+target_include_directories(vultra_d3d11_proxy PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/include)
 target_compile_options(vultra_d3d11_proxy PRIVATE /W4 /permissive- /utf-8 /EHsc)
 if(VULTRA_WARNINGS_AS_ERRORS)
   target_compile_options(vultra_d3d11_proxy PRIVATE /WX)

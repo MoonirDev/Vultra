@@ -207,6 +207,17 @@ verified, and one frame is presented. It runs through System32 and the staged
 proxy and requires matching checksums. It is still pass-through, not
 translation; no game shader or DXGI/swapchain call is intercepted.
 
+`vultra_bench --translation-swapchain` validates swapchain interception. The
+staged proxy wraps the `IDXGISwapChain` returned by
+`D3D11CreateDeviceAndSwapChain`; the wrapper forwards every method and counts
+`Present`/`ResizeBuffers` calls in atomic counters exposed through a
+fixed-layout struct. The probe creates the same window/device/swapchain through
+System32 and the proxy, presents three frames, resizes to 320x240, presents two
+more, reads back the first and resized frames within one UNORM step, and
+requires five presents, one resize, matching checksums and exact counters. It
+is partial: `Present1` and swapchains created through `dxgi.dll` factories are
+not intercepted.
+
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain
 (`DXGI_FORMAT_B8G8R8A8_UNORM`, discard model), clears the backbuffer to a known

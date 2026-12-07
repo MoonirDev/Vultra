@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 46 unit tests passing; child-process benchmark isolation.
+6. 48 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -103,6 +103,14 @@ but it is still an experimental milestone pending a fresh independent review:
     but remains pass-through, not translation; no game is involved. T-064 review
     accepted the sample as an experimental probe after M1-M3/L1-L4 fixes, with
     no Critical/High/Medium findings.
+22. T-065 adds `--translation-swapchain`: the proxy now wraps the
+    `IDXGISwapChain` returned by `D3D11CreateDeviceAndSwapChain` and counts
+    `Present`/`ResizeBuffers` calls. The probe draws and presents three frames,
+    resizes to 320x240, presents two more, reads back the first and resized
+    frames within one UNORM step, and requires five presents, one resize and
+    matching direct/proxy checksums. It does not intercept `Present1` or
+    swapchains created through `dxgi.dll` factories. Independent review is
+    pending (T-066).
 
 ## How to resume
 

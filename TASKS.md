@@ -1,9 +1,12 @@
 # Vultra - Task Board
 
-Updated: 2026-12-07, after the shader sample review (T-064).
+Updated: 2026-12-07, after the swapchain interception probe (T-065).
 
 ## In progress
-No active implementation task. Next candidates: DXGI/swapchain interception for the pass-through proxy, or a shader-translation prototype.
+| ID | Task | Owner | Dependencies | Notes |
+|----|------|-------|--------------|-------|
+| T-065 | D3D11 swapchain interception probe | Agent 3 | T-063 | Implemented: proxy wraps the D3D11-created swapchain and counts presents/resizes; 5 presents, 1 resize, matching checksums. Review pending (T-066) |
+| T-066 | Independent review of swapchain interception | Agent 10 | T-065 | Verify COM wrapper lifetime/refcounts, forwarding, counter ABI, resize path, probe strictness and docs |
 
 ## Completed
 | ID | Task | Evidence |
@@ -53,6 +56,7 @@ No active implementation task. Next candidates: DXGI/swapchain interception for 
 | T-062 | Follow-up verification of T-061 fixes | Same review record; accepted as an experimental continuous-presentation probe; no Critical/High/Medium findings; Low docs cleaned up |
 | T-063 | Shader-driven D3D11 pass-through sample | `--translation-sample`; runtime HLSL compile, VS/PS pipeline, fullscreen draw, readback within one UNORM step and present through direct and proxied paths; matching checksums `0x3e909f32e8ba2325`; report `docs/benchmarks/2026-12-06-translation-sample.json`; 46 tests |
 | T-064 | Independent review of the shader-driven sample | `docs/reviews/2026-12-06-agent-10-shader-sample.md`; conditional then accepted after M1-M3/L1-L4 fixes; no Critical/High/Medium findings; K-032 cross-reference corrected |
+| T-065 | D3D11 swapchain interception probe | `--translation-swapchain`; proxy wraps the `IDXGISwapChain` from `D3D11CreateDeviceAndSwapChain`; 5 presents and 1 resize counted; first/resized checksums `0x3e909f32e8ba2325`/`0x428a84fa4e044325`; 48 tests |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |

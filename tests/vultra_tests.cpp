@@ -15,6 +15,7 @@
 #include "vultra/translate/dxgi_probe.hpp"
 #include "vultra/translate/feature_probe.hpp"
 #include "vultra/translate/sample_probe.hpp"
+#include "vultra/translate/swapchain_probe.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/present/present_loop.hpp"
 #include "translate/proxy_staging.hpp"
@@ -1487,6 +1488,111 @@ VULTRA_TEST(translation_sample_failure_json) {
     CHECK_EQ(report.Find("proxy")->Find("vs_error")->AsString(), "error X3000: syntax error");
 }
 
+VULTRA_TEST(translation_swapchain_json) {
+    vultra::translate::SwapchainProbeResult result;
+    result.success = true;
+    result.outcome = "swapchain-intercepted";
+    result.stats_available = true;
+    result.stats_reset_ok = true;
+    result.stats_ok = true;
+    result.entry_points_differ = true;
+    result.proxy_forwarded_to_system32 = true;
+    result.checksum_match = true;
+    result.resized_checksum_match = true;
+    result.match = true;
+    result.cleanup_ok = true;
+    result.direct.attempted = true;
+    result.direct.loaded = true;
+    result.direct.device_created = true;
+    result.direct.swapchain_created = true;
+    result.direct.vs_compiled = true;
+    result.direct.ps_compiled = true;
+    result.direct.pipeline_created = true;
+    result.direct.draw_issued = true;
+    result.direct.readback_ok = true;
+    result.direct.pixels_match = true;
+    result.direct.resized_pixels_match = true;
+    result.direct.present_ok = true;
+    result.direct.resize_ok = true;
+    result.direct.driver_type_requested = "hardware";
+    result.direct.feature_level = 45312;
+    result.direct.frames_presented = 5;
+    result.direct.last_present_count = 5;
+    result.direct.checksum = 0x3e909f32e8ba2325ull;
+    result.direct.resized_checksum = 0x428a84fa4e044325ull;
+    result.direct.width = 256;
+    result.direct.height = 256;
+    result.direct.resized_width = 320;
+    result.direct.resized_height = 240;
+    result.direct.max_delta = 1;
+    result.direct.resized_max_delta = 1;
+    result.proxy = result.direct;
+    result.intercept.version = vultra::translate::kProxyInterceptStatsVersion;
+    result.intercept.struct_size =
+        static_cast<uint32_t>(sizeof(vultra::translate::ProxyInterceptStats));
+    result.intercept.swapchains_created = 1;
+    result.intercept.present_calls = 5;
+    result.intercept.present_ok = 5;
+    result.intercept.present_s_ok = 5;
+    result.intercept.resize_calls = 1;
+    result.intercept.last_present_hresult = 0;
+    result.intercept.last_resize_hresult = 0;
+
+    const auto report = vultra::translate::SwapchainProbeToJson(result, "test build",
+                                                                "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_swapchain");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK(report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "swapchain-intercepted");
+    CHECK_EQ(report.Find("frames_before_resize")->AsUInt32(), 3u);
+    CHECK_EQ(report.Find("frames_after_resize")->AsUInt32(), 2u);
+    CHECK(report.Find("stats_ok")->AsBool());
+    CHECK(report.Find("checksum_match")->AsBool());
+    CHECK(report.Find("resized_checksum_match")->AsBool());
+    const auto* direct = report.Find("direct");
+    CHECK(direct && direct->IsObject());
+    CHECK(direct->Find("pipeline_created")->AsBool());
+    CHECK(direct->Find("resize_ok")->AsBool());
+    CHECK_EQ(direct->Find("frames_presented")->AsUInt32(), 5u);
+    CHECK_EQ(direct->Find("resized_width")->AsUInt32(), 320u);
+    CHECK_EQ(direct->Find("resized_height")->AsUInt32(), 240u);
+    CHECK_EQ(direct->Find("resized_checksum")->AsString(), "0x428a84fa4e044325");
+    const auto* intercept = report.Find("intercept");
+    CHECK(intercept && intercept->IsObject());
+    CHECK_EQ(intercept->Find("swapchains_created")->AsUInt64(), 1ull);
+    CHECK_EQ(intercept->Find("present_calls")->AsUInt64(), 5ull);
+    CHECK_EQ(intercept->Find("present_s_ok")->AsUInt64(), 5ull);
+    CHECK_EQ(intercept->Find("resize_calls")->AsUInt64(), 1ull);
+    CHECK_EQ(intercept->Find("last_present_hresult_hex")->AsString(), "0x00000000");
+}
+
+VULTRA_TEST(translation_swapchain_failure_json) {
+    vultra::translate::SwapchainProbeResult result;
+    result.outcome = "failed";
+    result.error = "proxy interception counters do not match the expected calls";
+    result.stats_available = true;
+    result.stats_ok = false;
+    result.proxy.attempted = true;
+    result.proxy.error = "ResizeBuffers failed (0x887A0001)";
+    result.proxy.resize_hresult = static_cast<int32_t>(0x887A0001);
+    result.intercept.version = vultra::translate::kProxyInterceptStatsVersion;
+    result.intercept.struct_size =
+        static_cast<uint32_t>(sizeof(vultra::translate::ProxyInterceptStats));
+    result.intercept.swapchains_created = 1;
+    result.intercept.present_calls = 5;
+    result.intercept.present_failed = 1;
+
+    const auto report = vultra::translate::SwapchainProbeToJson(result, "test build",
+                                                                "2026-01-01T00:00:00Z");
+    CHECK(!report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "failed");
+    CHECK_EQ(report.Find("error")->AsString(),
+             "proxy interception counters do not match the expected calls");
+    CHECK(!report.Find("stats_ok")->AsBool());
+    CHECK_EQ(report.Find("proxy")->Find("resize_hresult_hex")->AsString(), "0x887A0001");
+    CHECK_EQ(report.Find("intercept")->Find("present_failed")->AsUInt64(), 1ull);
+}
+
 VULTRA_TEST(report_selection_ignores_host_bridge) {
     namespace fs = std::filesystem;
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
@@ -1500,6 +1606,8 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("peer-d3d12-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationSample)),
              std::string("translation-sample-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationSwapchain)),
+             std::string("translation-swapchain-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::PeerVram)),
              std::string("peer-vram-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationProbe)),

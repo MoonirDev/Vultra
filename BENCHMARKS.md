@@ -786,6 +786,39 @@ Entry points differ and the proxy reports System32 as its real DLL. Report:
 `docs/benchmarks/2026-12-06-translation-sample.json`, build
 `2026-12-07T00:08:21Z 1affa641c651`.
 
+## D3D11 swapchain interception (T-065)
+
+Command: `vultra_bench.exe --translation-swapchain`
+
+This is a correctness probe, not a performance benchmark. The proxy wraps the
+`IDXGISwapChain` returned by `D3D11CreateDeviceAndSwapChain`; the probe runs the
+same sequence through System32 and the proxy:
+
+1. create a 256x256 window, D3D11 device and swapchain;
+2. compile HLSL, create the pipeline, draw and present three frames, reading
+   back the first frame within one UNORM step;
+3. release the backbuffer references, resize the window and swapchain to
+   320x240, reacquire the backbuffer and create a new RTV;
+4. draw and present two more frames, reading back the first resized frame;
+5. query the proxy counters and `GetLastPresentCount`.
+
+| Field | Direct | Proxy |
+|---|---|---|
+| Feature level / driver | 11_1 hardware | 11_1 hardware |
+| Frames presented | 5 | 5 |
+| `GetLastPresentCount` | 5 | 5 |
+| Resize to 320x240 | ok | ok |
+| First-frame checksum | `0x3e909f32e8ba2325` | `0x3e909f32e8ba2325` |
+| Resized-frame checksum | `0x428a84fa4e044325` | `0x428a84fa4e044325` |
+| Max channel delta | 1 / 1 | 1 / 1 |
+| Interception counters | n/a | 1 swapchain, 5 presents (`S_OK`), 1 resize |
+
+Entry points differ, the proxy reports System32 as its real DLL, and the
+counters match exactly. Report:
+`docs/benchmarks/2026-12-07-translation-swapchain.json`. Only the D3D11
+creation entry point is wrapped; `Present1` and `dxgi.dll` factory swapchains
+are not intercepted (K-039).
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`

@@ -35,7 +35,7 @@
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
   JSON, shader sample JSON, DXGI adapter JSON, feature-level JSON, presentation
-  JSON, presentation loop JSON and staging JSON (46 cases).
+  JSON, presentation loop JSON and staging JSON (48 cases).
 - Shader-driven D3D11 pass-through sample (`--translation-sample`): runtime HLSL
   compilation via `D3DCompile`, vertex/pixel pipeline, fullscreen triangle draw,
   backbuffer readback within one UNORM step and one present, executed through System32
@@ -45,6 +45,12 @@
   `S_OK` present handling, driver-type equality, map/attempted reporting and the
   “exact readback” wording. The report adds `expected_bgra`, `tolerance`,
   `max_delta`, `map_hresult` and `present_occluded`.
+- D3D11 swapchain interception (`--translation-swapchain`): the staged proxy
+  wraps the `IDXGISwapChain` from `D3D11CreateDeviceAndSwapChain` and exposes
+  atomic present/resize counters. The probe presents five frames across a
+  320x240 resize, reads back the first and resized frames within one UNORM step,
+  and requires matching direct/proxy checksums. Only the D3D11 creation path is
+  wrapped; `Present1` and `dxgi.dll` factory swapchains are not intercepted.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,

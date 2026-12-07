@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-07, after the shader sample review (T-064).
+Last updated: 2026-12-07, after the swapchain interception probe (T-065).
 
 ## Summary
 
@@ -67,7 +67,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 46/46 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 48/48 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -106,9 +106,11 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Distributed presentation review | Accepted as experimental after T-058/T-059; no Critical/High/Medium findings; Low residuals fixed | `docs/reviews/2026-12-06-agent-10-distributed-presentation.md` |
 | Presentation loop review | Accepted as experimental after T-061/T-062; no Critical/High/Medium findings; Low docs cleaned up | `docs/reviews/2026-12-06-agent-10-present-loop.md` |
 | Shader sample review | Accepted as experimental after T-064; no Critical/High/Medium findings; M1-M3/L1-L4 fixed, K-032 cross-reference corrected | `docs/reviews/2026-12-06-agent-10-shader-sample.md` |
+| Swapchain interception | Implemented; proxy wraps the D3D11 swapchain and counts 5 presents/1 resize; automated probe passes; independent review pending | `docs/benchmarks/2026-12-07-translation-swapchain.json`; `--translation-swapchain` |
 | D3D11 pass-through proxy | Direct and proxied device creation both succeed at feature level 11_1; export addresses differ; proxy reports System32 path; temporary copy removed | `docs/benchmarks/2026-12-06-translation-passthrough.json`; `--translation-passthrough` |
 | Windowed D3D11 pass-through | 256x256 swapchain created, cleared, read back and presented through direct and proxy paths; identical checksum; present succeeds | `docs/benchmarks/2026-12-06-translation-present.json`; `--translation-present` |
 | Shader-driven D3D11 pass-through | Runtime HLSL compile, vertex/pixel pipeline, fullscreen draw, readback within one UNORM step and present through direct and proxied paths; checksums match at 11_1 | `docs/benchmarks/2026-12-06-translation-sample.json`; `--translation-sample` |
+| D3D11 swapchain interception | Proxy-wrapped swapchain counted 5 presents and 1 resize; first/resized frames read back within one UNORM step; direct/proxy checksums match; `GetLastPresentCount=5` | `docs/benchmarks/2026-12-07-translation-swapchain.json`; `--translation-swapchain` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |
@@ -131,8 +133,8 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 46 cases; CTest integration; still thin around CLI/launcher parsing |
-| Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path; `--translation-sample` validates runtime HLSL compile, a vertex/pixel pipeline, a fullscreen draw, readback within one UNORM step and present through direct and proxied paths. The proxy uses `InitOnce` init, exclusive staging and static CRT. No shader translation, command interception, DLL installation or game tested |
+| Unit tests | Working | 48 cases; CTest integration; still thin around CLI/launcher parsing |
+| Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path; `--translation-sample` validates runtime HLSL compile, a vertex/pixel pipeline, a fullscreen draw, readback within one UNORM step and present through direct and proxied paths; `--translation-swapchain` validates that the proxy wraps the D3D11 swapchain and counts presents and resizes. The proxy uses `InitOnce` init, exclusive staging and static CRT. No shader translation, command interception, DLL installation or game tested |
 | Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host staging; `--bridge-host-memory` measures shared host memory; `--bridge-peer-d3d12` measures D3D12 cross-adapter sharing; `--bridge-peer-vram` reports CUDA peer access. No true peer-VRAM path or production Bridge. |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
 
@@ -204,6 +206,11 @@ recorded without adjustment in `BENCHMARKS.md`.
   to a real device on which a render pipeline works, but it is still
   pass-through: no game shader is translated, no DXGI/swapchain call is
   intercepted, and no game process is involved.
+- Swapchain interception is limited to the `IDXGISwapChain` returned by
+  `D3D11CreateDeviceAndSwapChain` through the staged proxy. `QueryInterface` for
+  newer interfaces such as `IDXGISwapChain1` forwards to the real object, so
+  `Present1` is not counted; swapchains created directly through `dxgi.dll`
+  factories are not intercepted. The probe validates the D3D11 path only.
 - No game has been run through Vultra. The launcher adds profiles and launches
   executables unmodified; there is no injection, hooking or translation. The
   T-047 probe only loads system DLLs and resolves exports in the probe process.

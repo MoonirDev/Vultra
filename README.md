@@ -72,6 +72,13 @@ run through Vultra.
   fullscreen triangle through the direct and proxied paths, verifies the
   backbuffer within one UNORM step and presents one frame. The direct and proxy
   checksums match. Still pass-through, not translation, and no game is involved.
+- Automated swapchain interception probe: `--translation-swapchain` creates a
+  window/device/swapchain through System32 and the staged proxy, draws and
+  presents three frames, resizes to 320x240, presents two more, reads back the
+  first and resized frames within one UNORM step, and verifies that the proxy
+  wrapped the swapchain and counted five `Present` and one `ResizeBuffers`
+  calls. No game process is involved; only the D3D11 creation entry point is
+  wrapped, and `Present1`/`dxgi.dll` factory paths are not intercepted.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
   with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
   D3D device or swapchain.
@@ -93,11 +100,12 @@ run through Vultra.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 46 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 48 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed
-  present JSON, DXGI adapter JSON, feature-level JSON, presentation JSON, presentation loop JSON and staging JSON.
+  present JSON, shader sample JSON, swapchain probe JSON, DXGI adapter JSON,
+  feature-level JSON, presentation JSON, presentation loop JSON and staging JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial

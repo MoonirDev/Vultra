@@ -1,0 +1,83 @@
+#pragma once
+
+#include "vultra/core/json.hpp"
+#include "vultra/translate/proxy_intercept.hpp"
+
+#include <cstdint>
+#include <string>
+
+namespace vultra::translate {
+
+struct SwapchainPathResult {
+    bool attempted = false;
+    bool loaded = false;
+    std::string source_path;
+    std::string module_path;
+    std::string real_dll_path;
+    bool entry_resolved = false;
+    int32_t create_hresult = 0;
+    int32_t vs_hresult = 0;
+    int32_t ps_hresult = 0;
+    int32_t resize_hresult = 0;
+    int32_t present_hresult = 0;
+    bool device_created = false;
+    bool swapchain_created = false;
+    bool vs_compiled = false;
+    bool ps_compiled = false;
+    bool pipeline_created = false;
+    bool draw_issued = false;
+    bool readback_ok = false;
+    bool pixels_match = false;
+    bool resized_pixels_match = false;
+    bool present_ok = false;
+    bool resize_ok = false;
+    std::string driver_type_requested;
+    int32_t feature_level = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t resize_width = 0;
+    uint32_t resize_height = 0;
+    uint32_t resized_width = 0;
+    uint32_t resized_height = 0;
+    uint32_t frames_presented = 0;
+    uint32_t last_present_count = 0;
+    uint32_t max_delta = 0;
+    uint32_t resized_max_delta = 0;
+    std::string format;
+    uint64_t checksum = 0;
+    uint64_t resized_checksum = 0;
+    std::string vs_error;
+    std::string ps_error;
+    std::string error;
+};
+
+struct SwapchainProbeResult {
+    bool success = false;
+    std::string outcome;
+    std::string error;
+    SwapchainPathResult direct;
+    SwapchainPathResult proxy;
+    ProxyInterceptStats intercept;
+    bool stats_available = false;
+    bool stats_reset_ok = false;
+    bool stats_ok = false;
+    bool entry_points_differ = false;
+    bool proxy_forwarded_to_system32 = false;
+    bool checksum_match = false;
+    bool resized_checksum_match = false;
+    bool match = false;
+    bool cleanup_ok = false;
+    std::string cleanup_error;
+};
+
+// Opt-in automated swapchain probe. Creates a window, device and swapchain
+// through System32\d3d11.dll and through the staged Vultra proxy, draws and
+// presents several frames, resizes the swapchain once, reads back the first and
+// resized frames within one UNORM step, and verifies the proxy's interception
+// counters. No game process is involved.
+SwapchainProbeResult RunSwapchainProbe();
+
+json::Value SwapchainProbeToJson(const SwapchainProbeResult& result, const std::string& build,
+                                 const std::string& timestamp);
+
+} // namespace vultra::translate

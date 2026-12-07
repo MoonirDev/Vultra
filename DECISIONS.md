@@ -314,6 +314,20 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-029 - Swapchain interception wraps the D3D11-created IDXGISwapChain
+Status: experimental (T-065); review pending (T-066)
+
+The staged proxy wraps the `IDXGISwapChain` returned by
+`D3D11CreateDeviceAndSwapChain` in a thin COM object. Every method is forwarded
+unchanged; `Present` and `ResizeBuffers` additionally update atomic counters,
+and a fixed-layout struct exposes them to the probe. Consequences: this proves
+swapchain interception at the D3D11 entry point without hooking `dxgi.dll` or
+installing anything. It is partial: `QueryInterface` forwards newer interfaces
+such as `IDXGISwapChain1` to the real object, so `Present1` is not counted, and
+swapchains created through `dxgi.dll` factories bypass the wrapper. The probe
+presents five frames across one resize and validates first/resized frames by
+readback; no game is involved.
+
 ## ADR-028 - Shader-driven D3D11 sample is a pass-through correctness probe
 Status: experimental; accepted after T-064, no Critical/High/Medium findings
 
