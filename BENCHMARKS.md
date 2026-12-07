@@ -1040,7 +1040,12 @@ pixel shader is `shader_3_ps.dxbc` (`ps_4_0`, 244 bytes,
 `0x391092b7a0b9817f`); its assembly is a single pass-through
 (`mov o0.xyzw, v1.xyzw`). The captured DXBC is kept outside the repository and
 is not embedded or redistributed. Reprocessing requires recapturing it with the
-opt-in proxy.
+opt-in proxy: copy `vultra_d3d11_proxy.dll` as `d3d11.dll` and
+`vultra_dxgi_proxy.dll` as `dxgi.dll` beside `MinutesTillDawn.exe`, set
+`VULTRA_DXBC_CAPTURE_DIR` to an empty directory, run the game with
+`-screen-fullscreen 0 -screen-width 1280 -screen-height 720` for about ten
+seconds, stop it, remove both proxy DLLs and pick the `shader_3_ps.dxbc` entry
+with hash `0x391092b7a0b9817f`.
 
 The D3D11 reference app loads the captured DXBC pixel shader and draws a
 256x256 fullscreen triangle with a harness vertex shader that emits a constant
