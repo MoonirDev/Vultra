@@ -236,14 +236,24 @@ but it is still an experimental milestone pending a fresh independent review:
 36. T-092 adds precomputed-output in-process replacement:
     `VULTRA_DRAW_REPLACE_DIR/INDEX` uploads the validated `rtv_after.bin` into
     the bound D3D11 RTV and skips one immediate `DrawIndexed`
-    (`replace-upload`, `replace-skip`), after verifying draw args and VS/PS
-    hashes (`VULTRA_DXBC_CAPTURE_DIR` required). First-Present raw comparison:
-    two references differ 25,713 bytes/max 1; replacement vs nearest reference
-    780 bytes/max 1; wrong magenta replacement differs 6,220,800 bytes/max 223.
-    This is not live in-game Vulkan and covers one single-sample full-target
-    draw. Evidence:
-    `docs/benchmarks/2026-12-07-translation-game-draw-replacement.*`; review
-    T-097 pending (K-049).
+    (`replace-upload`, `replace-skip`), after verifying draw args, VS/PS hashes
+    and a single full-target mip-0/slice-0 RTV (`VULTRA_DXBC_CAPTURE_DIR`
+    required). The normal Present comparison is non-diagnostic because the
+    game's own fade is identical; the magenta control (6,220,800 bytes/max 223)
+    and a distinct-image normal-file probe (cyan top/magenta bottom, 99.55%
+    Present match, 9,373 spinner pixels) are the proof. This is not live
+    in-game Vulkan and covers one single-sample full-target draw. T-097 accepted
+    as experimental; remaining Low items T-099. Evidence:
+    `docs/benchmarks/2026-12-07-translation-game-draw-replacement.*` (K-049).
+37. T-097 independently reviewed T-092 and accepted the one-draw precomputed
+    substitution as experimental, no Critical. H1 (normal Present comparison
+    non-diagnostic) was addressed by explicit docs plus a distinct-image
+    normal-file probe (cyan top/magenta bottom, 99.55% Present match, 9,373
+    spinner pixels). M1 RTV mip/array/view checks, M2 MRT rejection, M3
+    full-target viewport requirement and M4 cleanup recursion/marker/raw-skip
+    were fixed. Remaining Low items are T-099; live Vulkan/shared texture is
+    T-098. Review: `docs/reviews/2026-12-07-agent-10-game-draw-replacement.md`;
+    follow-up: `...-replacement-followup.md`.
 
 ## How to resume
 

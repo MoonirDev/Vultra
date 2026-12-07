@@ -417,16 +417,20 @@
 - **K-049** In-process draw replacement is precomputed-output substitution, not
   live in-game Vulkan. `VULTRA_DRAW_REPLACE_DIR/INDEX` loads the validated
   `rtv_after.bin`, verifies the draw signature (args and VS/PS hashes; requires
-  `VULTRA_DXBC_CAPTURE_DIR`), uploads it to the bound single-sample D3D11 RTV
+  `VULTRA_DXBC_CAPTURE_DIR`), requires one Texture2D mip-0/slice-0 RTV with one
+  mip/one array slice, a single bound RTV and a full-target viewport, uploads it
   through a staging texture and skips that immediate-context draw. If the
-  load/signature/upload fails, the real draw runs. The first Present samples a
-  startup fade/animation and is not byte-identical across runs: two unmodified
-  references differed by 25,713 bytes (max channel delta 1), while the normal
-  replacement was 780 bytes (max delta 1) from the nearest reference; a
-  deliberately wrong magenta replacement differed by 6,220,800 bytes (max delta
-  223). Only one game/draw is covered. Depth/MSAA/BC/mips, multiple render
-  targets, instancing, indirect draws, multi-frame replacement, live Vulkan
-  submission, D3D11 state translation and a Vultra-presented game frame remain
+  load/signature/target/upload fails, the real draw runs. The normal
+  next-Present comparison is **non-diagnostic**: the game's own draw produces
+  the same uniform `(35,31,32)` fade, and run-to-run differences are confined to
+  a centered post-draw spinner. Diagnostic evidence is the magenta
+  wrong-output control (6,220,800 channel bytes differ, max delta 223) and a
+  distinct-image probe that changed the capture file to cyan top/magenta bottom:
+  the Present sampled those colors at all four corners and matched 99.55% of
+  pixels, with 9,373 spinner pixels. Only one game/draw is covered.
+  Depth/MSAA/BC/mips, multiple render targets, instancing, indirect draws,
+  non-full-target scissors, multi-frame replacement, live Vulkan submission,
+  D3D11 state translation and a Vultra-presented game frame remain
   unimplemented. The game's own draw still runs in the non-replacement path.
 
 ## Open technical questions

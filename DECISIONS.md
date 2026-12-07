@@ -315,22 +315,28 @@ validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
 ## ADR-041 - First in-process draw replacement uses precomputed Vulkan RTV output
-Status: experimental (T-092); one draw, review T-097 pending
+Status: experimental (T-092); accepted one-draw scoped result after T-097 review; Low items T-099
 
 The proxy reads the offline replay's `rtv_after.bin`, uploads it to the
 currently bound D3D11 render target through a CPU-write staging texture and
 `CopyResource`, and skips the matching immediate-context `DrawIndexed`. A
 reference run without replacement and replacement runs both captured the first
-Present. Two unmodified references differed by 25,713 bytes (max delta 1); the
-normal replacement was 780 bytes (max delta 1) from the nearest reference; a
-deliberately wrong magenta upload differed by 6,220,800 bytes (max delta 223).
-The proxy verifies index count/start/base vertex and captured VS/PS hashes
-before uploading and falls back to the real draw on failure. This is in-process
-substitution of Vulkan-produced pixels, not live Vulkan rendering inside the
-game, not D3D11 state translation and not a general replacement path. It is
-limited to the single-sample RGBA8 full-target draw already captured.
-Depth/MSAA/multi-target draws, shared-texture interop, live in-process Vulkan
-submission and a presented Vultra frame remain future work.
+Present-call backbuffer. The normal comparison is **non-diagnostic**: the game's
+own draw produces the same uniform `(35,31,32)` fade, and differences are
+confined to a post-draw spinner. Diagnostic evidence is the magenta
+wrong-output control (6,220,800 channel bytes differ, max delta 223) and a
+distinct-image probe that changed `rtv_after.bin` to a cyan top/magenta bottom
+pattern; a normal replacement logged `replace-upload`/`replace-skip` and the
+Present sampled those colors at all four corners, with 99.55% of pixels matching
+and 9,373 spinner pixels. The proxy verifies index count/start/base vertex,
+captured VS/PS hashes, a full-target viewport and a single Texture2D
+mip-0/slice-0 1-mip/1-array RTV before uploading, and falls back to the real
+draw on failure. This is in-process substitution of Vulkan-produced pixels, not
+live Vulkan rendering inside the game, not D3D11 state translation and not a
+general replacement path. It is limited to the single-sample RGBA8 full-target
+draw already captured. Depth/MSAA/multi-target draws, shared-texture interop,
+live in-process Vulkan submission and a presented Vultra frame remain future
+work.
 
 ## ADR-040 - Real-game draw replay is offline first
 Status: experimental (T-091); one accepted draw

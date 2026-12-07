@@ -1,11 +1,11 @@
 # Vultra - Task Board
 
-Updated: 2026-12-07, after in-process draw replacement (T-092).
+Updated: 2026-12-07, after the independent T-092 replacement review (T-097).
 
 ## In progress
-| ID | Task | Owner | Dependencies | Notes |
-|----|------|-------|--------------|-------|
-| T-097 | Independent review of in-process draw replacement | Agent 10 | T-092 | Review upload/skip path, Present comparison and controls, cleanup, scope honesty. |
+No active implementation task. Next candidates: live in-process Vulkan/shared-texture
+replacement (T-098), remaining T-097 Low items (T-099), deferred capture (T-095),
+or broader draw replay coverage (T-094).
 
 ## Completed
 | ID | Task | Evidence |
@@ -83,7 +83,8 @@ Updated: 2026-12-07, after in-process draw replacement (T-092).
 | T-091 | Capture a real draw and replay it through Vulkan | 20MTD menu `DrawIndexed` (6 indices, stride 88, 1920x1080, full-screen fade) captured with VB/IB, input layout, VS CB0-2, 4x4 RGBA texture, sampler, blend state and RTV before/after; `unity_sprite.vert/frag` replay matches byte-for-byte (`max_delta=0`, 0 mismatched pixels, checksum `0xd3bee66eb0f86325`); captured RTV-after is uniform (35,31,32,255); magenta PS control mismatches all 2,073,600 pixels (`max_delta=223`); texture-perturbation control (main PS, magenta texture) mismatches all pixels (`max_delta=31`); UBO-perturbation control (main shaders, halved CB2[17].x) mismatches exactly half the frame (`max_delta=255`); validation layer enabled. Evidence in `docs/benchmarks/2026-12-07-translation-game-draw-replay*.json` and `.txt`. Offline replay only; no in-process replacement or writeback. |
 | T-093 | Independent review of real-game draw replay | `docs/reviews/2026-12-07-agent-10-game-draw-replay.md`; accepted as experimental for the immediate-context 20MTD replay, no Critical; deferred capture not accepted. High H1 (shared originals across context vtables), Medium M1 (cleanup verification) and M2 (deferred capture incomplete), plus Low L1-L6. Follow-up T-096. |
 | T-096 | Resolve T-091 review findings | Immediate-only hooks remove H1; deferred staging demoted to uninstalled prototype (M2); `scripts/verify-cleanup.ps1` plus fresh capture reports `staged-proxies=0/game-processes=0/tracked-dxbc=0/temp-bgra=0` (M1); evidence wording, control semantics, parser rejections, readback barrier, parser test and Device1 hash note fixed (L1-L6). 65 tests. Follow-up in `docs/reviews/2026-12-07-agent-10-game-draw-replay-followup.md`. |
-| T-092 | Replace one real draw in-process with the Vulkan output | `VULTRA_DRAW_REPLACE_DIR/INDEX` verifies the draw signature (args + VS/PS hashes, requires `VULTRA_DXBC_CAPTURE_DIR`) and uploads the validated `rtv_after.bin` into the bound D3D11 RTV, then skips draw ordinal 1 (`replace-upload`, `replace-skip`); next-Present raw comparison: two references differ 25,713 bytes/max 1, replacement vs nearest reference 780 bytes/max 1, magenta control differs 6,220,800 bytes/max 223. Precomputed output substitution only; not live in-game Vulkan. Evidence in `docs/benchmarks/2026-12-07-translation-game-draw-replacement.*`; review T-097. |
+| T-092 | Replace one real draw in-process with the Vulkan output | `VULTRA_DRAW_REPLACE_DIR/INDEX` verifies the draw signature (args + VS/PS hashes, requires `VULTRA_DXBC_CAPTURE_DIR`), validates single-RTV Texture2D mip-0/slice-0 1-mip/1-array full-target format/dimensions, uploads the validated `rtv_after.bin` and skips draw ordinal 1 (`replace-upload`, `replace-skip`). Normal Present comparison is non-diagnostic (the game's own fade is identical; spinner phase only). Diagnostic evidence: magenta control 6,220,800 bytes/max 223; distinct-image normal-file probe top cyan/bottom magenta, 99.55% pixels match, 9,373 spinner pixels. Precomputed output only; not live in-game Vulkan | `docs/benchmarks/2026-12-07-translation-game-draw-replacement.*`; T-097 |
+| T-097 | Independent review of in-process draw replacement | `docs/reviews/2026-12-07-agent-10-game-draw-replacement.md`; accepted as experimental one-draw precomputed substitution, no Critical. High H1 (normal Present comparison non-diagnostic) addressed by explicit docs and a distinct-image normal-branch probe; M1 RTV mip/array/view validation, M2 MRT rejection, M3 full-target viewport requirement, M4 cleanup recursion/marker/explicit raw skip fixed. Remaining Low items tracked as T-099. Follow-up: `...-replacement-followup.md`. |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
@@ -112,6 +113,7 @@ Updated: 2026-12-07, after in-process draw replacement (T-092).
 | T-094 | Expand draw replay coverage | Agent 3/4 | Depth-stencil attachments, MSAA resolve, BC textures with mip chains, multiple SRVs/CBs, instanced and indirect draws; validate each against a captured RTV |
 | T-095 | Re-enable deferred-context draw capture safely | Agent 3/4 | T-091 review H1 | Add per-vtable/per-context original function tables for draw/state/command-list entries; capture constant buffers and full blend state; validate FinishCommandList/ExecuteCommandList association end-to-end. The current deferred staging code is uninstalled and not accepted |
 | T-098 | Live in-process Vulkan replacement / shared-texture interop | Agent 3/4/7 | T-092 | Replace precomputed-output substitution with in-game Vulkan rendering or a shared D3D11/Vulkan texture; needs live device lifetime, synchronization and format/queue-family validation |
+| T-099 | Address remaining T-097 Low items | Agent 3/4 | T-097 | Automated replacement-loader/fallback tests; fuller draw signature; raw format metadata; shader-hash lifetime; preload/off-thread I/O; scissor capture |
 
 ## Blocked / external
 - The RTX 3050's current PCIe link limits cross-GPU readback. The machine owner

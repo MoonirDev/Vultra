@@ -167,11 +167,19 @@
 - T-092 adds precomputed-output in-process replacement:
   `VULTRA_DRAW_REPLACE_DIR/INDEX` uploads the validated `rtv_after.bin` to the
   bound D3D11 RTV and skips one immediate `DrawIndexed` after verifying draw
-  args and VS/PS hashes (`VULTRA_DXBC_CAPTURE_DIR` required). Next-Present raw
-  comparison: two references differ 25,713 bytes/max 1; replacement vs nearest
-  reference 780 bytes/max 1; wrong magenta replacement differs 6,220,800
-  bytes/max 223. This is not live in-game Vulkan and covers one single-sample
-  full-target draw. Review T-097 pending.
+  args, VS/PS hashes and a single full-target mip-0/slice-0 RTV. The normal
+  Present comparison is non-diagnostic (identical fade + spinner phase);
+  diagnostic evidence is the magenta control (6,220,800 bytes/max 223) and a
+  distinct-image normal-file probe (cyan top/magenta bottom, 99.55% Present
+  match, 9,373 spinner pixels). This is not live in-game Vulkan and covers one
+  single-sample full-target draw. T-097 accepted as experimental; Low items
+  T-099.
+- T-097 reviewed T-092: accepted the one-draw precomputed substitution as
+  experimental, no Critical. Normal Present comparison declared
+  non-diagnostic; distinct-image normal-file probe added as proof. RTV
+  mip/array/view, MRT and full-target viewport checks added; cleanup scans
+  Vultra-owned BGRA paths and stale Vultra proxies; `run-with-proxies` requires
+  explicit `-KeepRawCapture`. Low items T-099.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

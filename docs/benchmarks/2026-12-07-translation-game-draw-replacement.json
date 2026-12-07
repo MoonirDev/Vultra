@@ -1,8 +1,8 @@
 {
   "tool": "vultra_translation_game_draw_replacement",
   "schema": 1,
-  "build": "Vultra 0.1.0 (Release, build 2026-12-07T19:42:07Z 0151a029e721)",
-  "timestamp": "2026-12-07T19:42:07Z",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-07T20:05:56Z c36c7853d99d)",
+  "timestamp": "2026-12-07T20:05:56Z",
   "success": true,
   "outcome": "precomputed-draw-substituted",
   "game": "20 Minutes Till Dawn",
@@ -14,15 +14,15 @@
     "height": 1080,
     "format": "DXGI_FORMAT_R8G8B8A8_UNORM",
     "bytes": 8294400,
-    "capture": "first Presented backbuffer, raw"
+    "capture": "first Present-call backbuffer, raw, captured before Present returns"
   },
   "replacement": {
     "source": "validated offline Vulkan rtv_after.bin from T-091",
     "upload": "CPU-write staging texture + CopyResource into the bound D3D11 RTV",
     "skip_marker": "replace-skip",
     "upload_marker": "replace-upload",
-    "failure_fallback": "real draw still runs if load/signature/upload fails",
-    "signature_check": "index count, start index, base vertex, VS/PS DXBC hashes",
+    "failure_fallback": "real draw still runs if load/signature/target/upload fails",
+    "signature_check": "index count, start index, base vertex, VS/PS DXBC hashes; full-target viewport; single Texture2D mip-0/slice-0 RTV; exactly one RTV; 1 mip/1 array",
     "requires": [
       "VULTRA_DRAW_REPLACE_DIR",
       "VULTRA_DRAW_REPLACE_INDEX",
@@ -30,6 +30,8 @@
     ],
     "live_vulkan_in_game": false
   },
+  "normal_comparison_diagnostic": false,
+  "normal_comparison_note": "rtv_after.bin is the byte-exact replay of the same draw and the game's own draw produces the same uniform (35,31,32) fade. All normal-run Present differences are confined to a centered post-draw spinner (~290x158). Normal reference/replacement byte counts measure spinner phase, not substitution. The control and distinct-image probe are the diagnostic evidence.",
   "reference_runs": [
     {
       "name": "reference 1",
@@ -50,40 +52,71 @@
     {
       "name": "wrong magenta replacement",
       "sha256": "92975651A511C324D6CE830CA3FD0E30F256E80D9B8AD4E2461C151CE852B62A",
-      "marker": "replace-control"
+      "marker": "replace-control",
+      "byte_differences_vs_reference2": 6220800,
+      "max_channel_delta": 223,
+      "meaning": "proves the uploaded pixels reach the Presented frame"
     }
   ],
+  "distinct_image_probe": {
+    "purpose": "exercise the normal file branch with a non-uniform image, not the hard-coded magenta control",
+    "modified_file": "rtv_after.bin in a temporary copy of the capture directory",
+    "pattern": "top half RGBA (0,255,255,255), bottom half RGBA (255,0,255,255)",
+    "markers": ["replace-upload", "replace-skip"],
+    "present_samples": {
+      "top_left_10_10": [0, 255, 255, 255],
+      "top_right_1910_10": [0, 255, 255, 255],
+      "bottom_left_10_1070": [255, 0, 255, 255],
+      "bottom_right_1910_1070": [255, 0, 255, 255]
+    },
+    "cyan_pixels": 1034864,
+    "magenta_pixels": 1029363,
+    "other_pixels": 9373,
+    "total_pixels": 2073600,
+    "match_percent": 99.55,
+    "meaning": "the normal file branch reads the file bytes, preserves row order and R/B order, copies into the bound RTV and reaches the Presented frame; the 9,373 other pixels are the post-draw spinner"
+  },
   "comparisons": [
     {
       "reference": "reference 1",
       "candidate": "reference 2",
       "byte_differences": 25713,
       "max_channel_delta": 1,
-      "note": "unmodified run-to-run startup variation"
+      "diagnostic": false,
+      "note": "spinner phase only"
     },
     {
       "reference": "reference 1",
       "candidate": "replacement 1",
       "byte_differences": 24933,
-      "max_channel_delta": 1
+      "max_channel_delta": 1,
+      "diagnostic": false,
+      "note": "spinner phase only"
     },
     {
       "reference": "reference 2",
       "candidate": "replacement 1",
       "byte_differences": 780,
-      "max_channel_delta": 1
-    },
-    {
-      "reference": "reference 2",
-      "candidate": "wrong magenta replacement",
-      "byte_differences": 6220800,
-      "max_channel_delta": 223
+      "max_channel_delta": 1,
+      "diagnostic": false,
+      "note": "spinner phase only; not proof of substitution"
     }
   ],
-  "interpretation": "Two unmodified references differ by 25,713 bytes/max delta 1 because the first Present samples a startup fade/animation. The normal replacement is 780 bytes/max delta 1 from the nearest reference and 24,933 bytes from the other phase, i.e. within the observed reference phase variation. The wrong magenta upload changes 6,220,800 bytes/max delta 223, proving the uploaded pixels reach the Presented frame rather than the real draw being silently used.",
-  "scope": "In-process substitution of a precomputed Vulkan replay result for one immediate-context, single-sample, full-target RGBA8 draw. Not live in-game Vulkan, not D3D11 state translation, not GPU interop, not general game compatibility. Depth/MSAA/BC/mips, multiple render targets, instancing, indirect draws, multi-frame replacement and a Vultra-presented game frame are unimplemented. The first Present is not byte-identical across runs due to startup animation; no exact Present checksum is claimed.",
+  "raw_capture": {
+    "paths": [
+      "%TEMP%\\vultra-final-ref1.bgra",
+      "%TEMP%\\vultra-final-ref2.bgra",
+      "%TEMP%\\vultra-final-repl.bgra",
+      "%TEMP%\\vultra-final-ctrl.bgra"
+    ],
+    "format": "RGBA8",
+    "bytes": 8294400,
+    "retention": "deleted after hashes/diffs were recorded; external, not tracked"
+  },
+  "scope": "In-process substitution of a precomputed Vulkan replay result for one immediate-context, single-sample, full-target RGBA8 draw. Not live in-game Vulkan, not D3D11 state translation, not GPU interop, not general game compatibility. Depth/MSAA/BC/mips, multiple render targets, instancing, indirect draws, multi-frame replacement and a Vultra-presented game frame are unimplemented. The first Present is not byte-identical across runs due to the post-draw spinner; the normal comparison is non-diagnostic. No exact Present checksum is claimed.",
   "evidence": [
     "docs/benchmarks/2026-12-07-translation-game-draw-replacement.txt",
-    "docs/benchmarks/2026-12-07-translation-game-draw-replay.json"
+    "docs/benchmarks/2026-12-07-translation-game-draw-replay.json",
+    "docs/reviews/2026-12-07-agent-10-game-draw-replacement.md"
   ]
 }

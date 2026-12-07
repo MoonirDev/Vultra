@@ -1144,30 +1144,46 @@ real `DrawIndexed` (`replace-upload`, `replace-skip`). If load, signature or
 upload fails, the real draw still runs. `VULTRA_DXBC_CAPTURE_DIR` is required so
 the shader hashes are available.
 
-The next Present is not byte-identical across runs because it samples a startup
-fade/animation. Raw first-Present differences (1920×1080 RGBA8, 8,294,400
-bytes):
+The first Present-call backbuffer is a uniform `(35,31,32,255)` fade plus a
+centered post-draw spinner. The game's own draw produces the same uniform
+background, so a normal replacement cannot be distinguished from the game
+drawing normally. Normal-run differences are confined to the spinner and are
+**not** proof of substitution. Raw first-Present differences (1920×1080 RGBA8,
+8,294,400 bytes):
 
-| Comparison | Bytes differing | Max channel delta |
-|---|---:|---:|
-| reference 1 vs reference 2 (no replacement) | 25,713 | 1 |
-| reference 1 vs replacement | 24,933 | 1 |
-| reference 2 vs replacement | 780 | 1 |
-| wrong replacement (magenta) vs reference 2 | 6,220,800 | 223 |
+| Comparison | Bytes differing | Max channel delta | Diagnostic? |
+|---|---:|---:|---|
+| reference 1 vs reference 2 | 25,713 | 1 | no (spinner phase) |
+| reference 1 vs replacement | 24,933 | 1 | no (spinner phase) |
+| reference 2 vs replacement | 780 | 1 | no (spinner phase) |
+| wrong replacement (magenta) vs reference 2 | 6,220,800 | 223 | yes |
 
-The normal replacement is 780 bytes/max delta 1 from the nearest reference and
-within the observed startup phase variation; the wrong replacement proves the
-uploaded pixels reach the Presented frame. Evidence:
-`docs/benchmarks/2026-12-07-translation-game-draw-replacement.txt`. Cleanup was
-verified immediately after each run with `scripts/verify-cleanup.ps1`;
-`scripts/compare-raw.ps1` reproduces the byte comparison.
+Diagnostic controls:
+
+- The magenta replacement logs `replace-control`/`replace-skip` and changes all
+  2,073,600 pixels, proving the upload reaches the Present.
+- A distinct-image probe replaced `rtv_after.bin` in a temporary capture copy
+  with a cyan top half and magenta bottom half, keeping the manifest. A normal
+  replacement logged `replace-upload`/`replace-skip`; the Present sampled cyan
+  at top-left/top-right and magenta at bottom-left/bottom-right, with 99.55% of
+  pixels matching those values. The remaining 9,373 pixels are the spinner.
+  This proves the normal file branch preserves row/color order and reaches the
+  Present.
+
+Evidence:
+`docs/benchmarks/2026-12-07-translation-game-draw-replacement.json` and `.txt`.
+Cleanup was verified with `scripts/verify-cleanup.ps1`; when intentionally
+capturing a raw Present, `scripts/run-with-proxies.ps1 -KeepRawCapture` is
+required to acknowledge that output. `scripts/compare-raw.ps1` reproduces byte
+comparisons.
 
 This is **precomputed-output substitution**, not live Vulkan rendering inside
 the game, not D3D11 state translation and not GPU interop. Only one
-single-sample, full-target RGBA8 immediate draw is replaced; depth/MSAA/BC/mips,
-multiple render targets, instancing, indirect draws, other games and a
-Vultra-presented frame remain unimplemented. The first-Present comparison is
-within startup run-to-run variance, not an exact checksum match.
+single-sample, full-target RGBA8 immediate draw is replaced; the target must be
+a single Texture2D mip-0/slice-0 view with one mip/one array slice, one RTV and
+a full-target viewport. Depth/MSAA/BC/mips, multiple render targets, instancing,
+indirect draws, non-full-target scissors, other games and a Vultra-presented
+frame remain unimplemented. No exact Present checksum is claimed.
 
 ## Real-game draw replay (T-091)
 

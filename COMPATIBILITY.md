@@ -42,7 +42,7 @@
 | Real-game shader extraction | Validated with eight games | Staged `d3d11.dll` proxy wrapped each game's `ID3D11Device` and captured successful `Create*Shader` DXBC. Validated hash-checked inventories: R.E.P.O., 20 Minutes Till Dawn, ENA: Dream BBQ, Schedule I, Subnautica and Subnautica: Below Zero (Unity), DELTARUNE (GameMaker), Aperture Desk Job (Source 2). R.E.P.O.: 110 calls/77 distinct/164108 call-summed/135496 unique bytes; inventory `0x8ac3bf566e8afe07`. Inventories are scoped to the capture window, not exhaustive. Shader mode records `frame_capture_ok` separately; four titles produced no inventory under direct launch. The inventory path does not translate bytecode; one separately selected PS is translated in the next row |
 | Real-game shader translation | Validated with one VS/PS pair | Captured 20 Minutes Till Dawn `shader_2_vs.dxbc` (636 bytes, `0x9a2a922d7dd90590`) and `shader_3_ps.dxbc` (244 bytes, `0x391092b7a0b9817f`) are used unchanged in the D3D11 reference; hand-written `game_matrix.vert` + `game_passthrough.frag` render the same triangle on Vulkan and match exactly (`max_delta=0`, reference `0x7e74e026bf3a2325`, rendered `0xca838611e1922325`). Identity matrices and a synthetic draw; no resources/pipeline state or game draw replaced |
 | Real-game draw replay | Validated with one 20MTD draw | Captured menu `DrawIndexed` at 1920x1080 with VB/IB, input layout, VS CB0-2, 4x4 RGBA8 texture, sampler, blend state and RTV before/after; Vulkan `unity_sprite` replay matches the captured D3D11 RTV byte-for-byte (`max_delta=0`, checksum `0xd3bee66eb0f86325`); magenta-PS control mismatches all 2,073,600 pixels (`max_delta=223`); texture-perturbation control with the main PS also mismatches all pixels (`max_delta=31`); UBO-perturbation control with the main shaders mismatches exactly half the frame (`max_delta=255`); validation clean. Offline replay only; no in-process replacement or D3D11 writeback |
-| In-process draw replacement | Validated with one 20MTD draw | Proxy verifies draw args/VS/PS hashes (requires DXBC capture), uploads the validated `rtv_after.bin` to the bound single-sample RGBA8 RTV and skips draw ordinal 1 (`replace-upload`, `replace-skip`). Next-Present raw comparison: two references differ 25,713 bytes/max 1; replacement vs nearest reference 780 bytes/max 1; wrong magenta replacement differs 6,220,800 bytes/max 223. Precomputed-output substitution, not live in-game Vulkan; one game/draw only |
+| In-process draw replacement | Validated with one 20MTD draw | Proxy verifies draw args/VS-PS hashes and a single full-target Texture2D mip-0/slice-0 RTV, uploads the validated `rtv_after.bin` and skips draw ordinal 1 (`replace-upload`, `replace-skip`). Normal Present comparison is non-diagnostic (identical uniform fade + spinner phase). Diagnostic evidence: magenta wrong-output control changes 6,220,800 channel bytes/max 223; distinct-image normal-file probe (cyan top/magenta bottom) appears in the Present with 99.55% pixels matching. Precomputed-output substitution, not live in-game Vulkan; one game/draw only; review T-097 accepted experimental |
 | DXGI adapter enumeration | Validated read-only | Four adapters (3 hardware + Basic Render Driver) with vendor/device IDs, LUIDs and VRAM; no D3D device or swapchain |
 | D3D11/D3D12/OpenGL feature levels | Validated opt-in | D3D11 hardware 11_1; D3D12 max 12_2; OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; devices/context released; no rendering |
 | Distributed presentation | Validated on this machine | One distributed frame composed on the host, uploaded to a Win32 Vulkan swapchain on the RTX 5060, read back exactly and presented; single-GPU fallback validated. One-shot probe, not a game loop |
@@ -68,14 +68,15 @@ its DXBC reference using identity matrices and a harness draw. A separate
 capture/replay path now records one real 20MTD menu `DrawIndexed` with its
 geometry, UBOs, texture, sampler and blend state, replays it through Vulkan and
 matches the captured D3D11 RTV exactly. A replacement mode uploads that
-precomputed Vulkan RTV to the game's D3D11 target and skips the one draw; the
-next Present is within startup run-to-run variance, while a deliberately wrong
-magenta upload differs by 6.2M channel bytes. This is not live in-game Vulkan,
-not D3D11 state translation and not GPU interop. The independent review accepted
-the replay as an experimental immediate-context result; deferred-context capture
-is not accepted (review H1/M2, T-095). The rest of the bytecode has not been
-translated or rendered by Vultra. The captured DXBC is
-supplied externally and is not embedded. Direct launch was
+precomputed Vulkan RTV to the game's D3D11 target and skips the one draw. The
+normal next-Present comparison is non-diagnostic because the game's own fade is
+identical; the wrong-output magenta control and a distinct-image (cyan
+top/magenta bottom) normal-file probe prove the upload reaches the Present. This
+is not live in-game Vulkan, not D3D11 state translation and not GPU interop. The
+independent reviews accepted the replay and the one-draw replacement as
+experimental; deferred-context capture is not accepted (review H1/M2, T-095).
+The rest of the bytecode has not been translated or rendered by Vultra. The
+captured DXBC is supplied externally and is not embedded. Direct launch was
 refused by Fallout 4 and Dying Light (exit 53), and Generation Zero/Turbo
 Overkill produced no inventory; this is a launch-path limitation, not a
 compatibility result. Automatic Steam/GOG/Epic library scanning is not

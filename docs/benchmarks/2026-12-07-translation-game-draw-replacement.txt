@@ -2,7 +2,7 @@ In-process D3D11 draw replacement -- 20 Minutes Till Dawn
 ========================================================
 
 Date: 2026-12-07
-Game: 20 Minutes Till Dawn (MinutesTillDawn.exe), 1920x1080 menu
+Game: 20 Minutes Till Dawn (MinutesTillDawn.exe), 1920x1080 first Present
 Draw: ordinal 1, DrawIndexed, 6 indices, 8,294,400-byte `rtv_after.bin`
 Capture: %TEMP%\vultra-20mtd-draw1-final (external, not tracked)
 Present format: DXGI_FORMAT_R8G8B8A8_UNORM (28), 1920x1080, raw 8,294,400 bytes
@@ -38,10 +38,14 @@ each run and `scripts/verify-cleanup.ps1` was used. The final check reports
 the raw evidence was deleted. `scripts/compare-raw.ps1` reproduces the byte
 comparison.
 
-Next-Present comparison
------------------------
-The proxy captured the first Presented backbuffer after each run. SHA-256 of the
-8,294,400 raw bytes:
+Next-Present comparison and controls
+------------------------------------
+The first Present-call backbuffer (captured before Present returns) is a uniform
+`(35,31,32,255)` fade plus a centered post-draw spinner. The game's own draw
+produces the same uniform background, so a **normal** replacement cannot be
+distinguished from the game drawing normally. All normal-run differences are
+confined to the spinner; the byte counts below measure spinner phase, not the
+substitution. They are not used as proof.
 
 | Run | SHA-256 |
 |---|---|
@@ -50,22 +54,34 @@ The proxy captured the first Presented backbuffer after each run. SHA-256 of the
 | replacement 1 | `9D7AA37D2D6C5FE2F4640BE1083BFFCAF45614C28BCDE2837519229002D5CF93` |
 | wrong replacement | `92975651A511C324D6CE830CA3FD0E30F256E80D9B8AD4E2461C151CE852B62A` |
 
-Byte/channel differences:
+| Comparison | Bytes differing | Max delta | Diagnostic? |
+|---|---:|---:|---|
+| reference 1 vs reference 2 | 25,713 | 1 | no (spinner phase) |
+| reference 1 vs replacement 1 | 24,933 | 1 | no (spinner phase) |
+| reference 2 vs replacement 1 | 780 | 1 | no (spinner phase) |
+| wrong replacement vs reference 2 | 6,220,800 | 223 | yes (upload proof) |
 
-| Comparison | Bytes differing | Max channel delta |
-|---|---:|---:|
-| reference 1 vs reference 2 (no replacement) | 25,713 | 1 |
-| reference 1 vs replacement 1 | 24,933 | 1 |
-| reference 2 vs replacement 1 | 780 | 1 |
-| wrong replacement vs reference 2 | 6,220,800 | 223 |
+Diagnostic controls:
 
-The first Present samples a startup fade/animation, so two unmodified reference
-runs differ by 25,713 bytes. The normal replacement is 780 bytes (max delta 1)
-from the nearest reference and within the observed phase variation; the wrong
-replacement changes 75% of the bytes with max delta 223, proving the uploaded
-pixels reach the Presented frame rather than the game falling back to its normal
-draw. Replacement requires `VULTRA_DXBC_CAPTURE_DIR` so the VS/PS hashes are
-captured and the draw signature can be verified.
+1. **Wrong replacement:** `VULTRA_DRAW_REPLACE_CONTROL=1` uploads magenta,
+   logs `replace-control`/`replace-skip`, and changes all 2,073,600 pixels
+   (6,220,800 channel bytes, max delta 223). This proves the uploaded pixels
+   reach the Present.
+2. **Distinct-image probe:** a temporary copy of the capture's `rtv_after.bin`
+   was replaced with top half `(0,255,255,255)` and bottom half
+   `(255,0,255,255)`, keeping the manifest. A normal replacement (no control
+   env) logged `replace-upload`/`replace-skip`. The Present sampled
+   `0,255,255,255` at top-left/top-right and `255,0,255,255` at
+   bottom-left/bottom-right; 1,034,864 cyan + 1,029,363 magenta = 99.55% of
+   pixels matched those two values. The remaining 9,373 pixels are the post-draw
+   spinner. This proves the **normal file branch** reads the file bytes,
+   preserves row and R/G/B order, copies into the bound RTV, and reaches the
+   Presented frame.
+
+Replacement requires `VULTRA_DXBC_CAPTURE_DIR` so the VS/PS hashes are captured
+and the draw signature can be verified. Target checks require exactly one RTV,
+a Texture2D mip-0/slice-0 view, one mip/one array slice, a full-target viewport,
+and a matching format/dimensions.
 
 Scope and honesty
 -----------------
@@ -76,10 +92,11 @@ Scope and honesty
 - Only one immediate-context, single-sample, full-target RGBA8 draw is replaced.
   The draw is skipped only when the upload succeeds; on any failure the real
   draw still runs.
-- The first Present is not byte-identical across runs because the game samples a
-  startup fade/animation. The normal replacement is within that run-to-run
-  variance; no exact Present checksum equality is claimed.
+- The first Present is not byte-identical across runs because of a post-draw
+  spinner. Normal replacement byte counts are non-diagnostic; the wrong-output
+  control and the distinct-image probe are the proof. No exact Present checksum
+  equality is claimed.
 - Depth/MSAA, multiple render targets, BC/mip textures, instancing, indirect
-  draws, other games, live Vulkan submission and a Vultra-presented game frame
-  remain unimplemented. The game's own draw is normally still executed in the
-  non-replacement runs.
+  draws, non-full-target viewports/scissors, other games, live Vulkan submission
+  and a Vultra-presented game frame remain unimplemented. The game's own draw is
+  normally still executed in the non-replacement runs.
