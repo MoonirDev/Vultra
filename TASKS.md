@@ -1,11 +1,11 @@
 # Vultra - Task Board
 
-Updated: 2026-12-07, after live in-process Vulkan draw replacement (T-098).
+Updated: 2026-12-07, after the independent T-098 live-render review (T-100).
 
 ## In progress
-| ID | Task | Owner | Dependencies | Notes |
-|----|------|-------|--------------|-------|
-| T-100 | Independent review of live in-process Vulkan replacement | Agent 10 | T-098 | Review helper DLL loading/lifetime, live render checksum, D3D11 upload/skip, Present control, cleanup, scope honesty |
+No active implementation task. Next candidates: shared D3D11/Vulkan texture /
+zero-readback interop (T-101), remaining live-helper Low items (T-102), deferred
+capture (T-095) and broader replay coverage (T-094).
 
 ## Completed
 | ID | Task | Evidence |
@@ -85,7 +85,8 @@ Updated: 2026-12-07, after live in-process Vulkan draw replacement (T-098).
 | T-096 | Resolve T-091 review findings | Immediate-only hooks remove H1; deferred staging demoted to uninstalled prototype (M2); `scripts/verify-cleanup.ps1` plus fresh capture reports `staged-proxies=0/game-processes=0/tracked-dxbc=0/temp-bgra=0` (M1); evidence wording, control semantics, parser rejections, readback barrier, parser test and Device1 hash note fixed (L1-L6). 65 tests. Follow-up in `docs/reviews/2026-12-07-agent-10-game-draw-replay-followup.md`. |
 | T-092 | Replace one real draw in-process with the Vulkan output | `VULTRA_DRAW_REPLACE_DIR/INDEX` verifies the draw signature (args + VS/PS hashes, requires `VULTRA_DXBC_CAPTURE_DIR`), validates single-RTV Texture2D mip-0/slice-0 1-mip/1-array full-target format/dimensions, uploads the validated `rtv_after.bin` and skips draw ordinal 1 (`replace-upload`, `replace-skip`). Normal Present comparison is non-diagnostic (the game's own fade is identical; spinner phase only). Diagnostic evidence: magenta control 6,220,800 bytes/max 223; distinct-image normal-file probe top cyan/bottom magenta, 99.55% pixels match, 9,373 spinner pixels. Precomputed output only; not live in-game Vulkan | `docs/benchmarks/2026-12-07-translation-game-draw-replacement.*`; T-097 |
 | T-097 | Independent review of in-process draw replacement | `docs/reviews/2026-12-07-agent-10-game-draw-replacement.md`; accepted as experimental one-draw precomputed substitution, no Critical. High H1 (normal Present comparison non-diagnostic) addressed by explicit docs and a distinct-image normal-branch probe; M1 RTV mip/array/view validation, M2 MRT rejection, M3 full-target viewport requirement, M4 cleanup recursion/marker/explicit raw skip fixed. Remaining Low items tracked as T-099. Follow-up: `...-replacement-followup.md`. |
-| T-098 | Live in-process Vulkan draw replacement | Added `vultra_live_render.dll` exporting `VultraLiveRender`; proxy loads it with `VULTRA_LIVE_RENDER=1`/`VULTRA_LIVE_RENDERER`, renders the capture in the game process, logs `live-render-checksum`, uploads via D3D11 staging + CopyResource and skips. Normal live checksum `0xd3bee66eb0f86325` matches offline; magenta-texture live control checksum `0x7da76a5755f46b25` matches offline and changes Present samples from `(35,31,32)` to `(35,0,32)` (2,074,176 channel bytes differ, max delta 31). CPU readback + D3D11 upload, not shared texture; one draw. Evidence `docs/benchmarks/2026-12-07-translation-game-live-render.*`; review T-100. |
+| T-098 | Live in-process Vulkan draw replacement | Added `vultra_live_render.dll` exporting `VultraLiveRender`; proxy loads it with `VULTRA_LIVE_RENDER=1`/`VULTRA_LIVE_RENDERER`, renders the captured snapshot in the game process, gates the live checksum against the captured RTV, logs `live-render-checksum`/`live-render-status`, uploads via D3D11 staging + CopyResource and skips; live failure/mismatch runs the real draw. Normal live checksum `0xd3bee66eb0f86325` matches offline; magenta-texture live control (with `VULTRA_LIVE_RENDER_CONTROL=1`) checksum `0x7da76a5755f46b25` matches offline and changes Present samples from `(35,31,32)` to `(35,0,32)`. CPU readback + D3D11 upload, not shared texture or live state translation; one draw. Evidence `docs/benchmarks/2026-12-07-translation-game-live-render.*`; review T-100. |
+| T-100 | Independent review of live in-process Vulkan replacement | `docs/reviews/2026-12-07-agent-10-game-live-render.md`; accepted as experimental one-draw live Vulkan snapshot replay, no Critical/High. Medium M1 correctness gate, M2 live/fallback marker semantics and M3 cleanup false-negative/helper DLL check addressed; ABI version, absolute path, capture size caps, export catch-all, latency/evidence provenance and snapshot wording also addressed. 66 tests. Remaining Low helper lifetime/Vulkan error-cleanup items tracked as T-102. |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
@@ -113,9 +114,9 @@ Updated: 2026-12-07, after live in-process Vulkan draw replacement (T-098).
 | T-084 | Steam-launched capture for DRM/relaunch titles | Agent 3/9 | Direct launch refused by Fallout 4/Dying Light; need process discovery and cleanup without bypassing DRM |
 | T-094 | Expand draw replay coverage | Agent 3/4 | Depth-stencil attachments, MSAA resolve, BC textures with mip chains, multiple SRVs/CBs, instanced and indirect draws; validate each against a captured RTV |
 | T-095 | Re-enable deferred-context draw capture safely | Agent 3/4 | T-091 review H1 | Add per-vtable/per-context original function tables for draw/state/command-list entries; capture constant buffers and full blend state; validate FinishCommandList/ExecuteCommandList association end-to-end. The current deferred staging code is uninstalled and not accepted |
-| T-098 | Live in-process Vulkan replacement / shared-texture interop | Agent 3/4/7 | T-092 | Replace precomputed-output substitution with in-game Vulkan rendering or a shared D3D11/Vulkan texture; needs live device lifetime, synchronization and format/queue-family validation |
 | T-099 | Address remaining T-097 Low items | Agent 3/4 | T-097 | Automated replacement-loader/fallback tests; fuller draw signature; raw format metadata; shader-hash lifetime; preload/off-thread I/O; scissor capture |
 | T-101 | Shared D3D11/Vulkan texture / zero-readback interop | Agent 3/4/7 | T-098 | Replace the live render's CPU readback + staging upload with an exported shared texture or Vulkan external memory path; validate format, queue/fence synchronization and cleanup |
+| T-102 | Harden live-helper lifetime and Vulkan error cleanup | Agent 3/4 | T-100 | Decide module unload/allowlist policy; make all Vulkan early-return paths release objects; add malformed-capture and valid-ABI integration tests; record live latency in an automated report |
 
 ## Blocked / external
 - The RTX 3050's current PCIe link limits cross-GPU readback. The machine owner

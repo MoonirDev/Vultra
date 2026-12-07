@@ -54,8 +54,9 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] Immediate-context `Draw`/`DrawIndexed`/instanced/indirect interception with shader/geometry metadata logging (T-090; metadata only).
 - [x] Capture real draw state/geometry and replay it through Vulkan (T-091; one 20MTD draw, exact RTV match, negative control; offline only).
 - [x] Replace the captured draw in-process and write back to D3D11 (T-092; precomputed Vulkan output, one immediate draw, next-Present within run-to-run variance, wrong-output control).
-- [ ] Independent review of in-process replacement (T-097).
+- [x] Independent review of in-process replacement (T-097).
 - [x] Live in-process Vulkan rendering of the captured draw, with CPU readback and D3D11 upload (T-098).
+- [x] Independent review of live in-process rendering (T-100).
 - [ ] Shared D3D11/Vulkan texture / GPU interop for zero-readback replacement (T-101).
 - [ ] Command instrumentation for VGIR.
 

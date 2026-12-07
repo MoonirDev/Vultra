@@ -75,6 +75,8 @@ $verifyArguments = @(
 )
 if ($KeepRawCapture) {
     $verifyArguments += "-SkipTempBgra"
+} elseif (-not [string]::IsNullOrWhiteSpace($env:VULTRA_PROXY_CAPTURE_RAW)) {
+    $verifyArguments += @("-ExpectedRawPaths", $env:VULTRA_PROXY_CAPTURE_RAW)
 }
 $check = & powershell @verifyArguments
 $check | Write-Output

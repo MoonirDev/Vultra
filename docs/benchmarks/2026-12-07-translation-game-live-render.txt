@@ -26,20 +26,38 @@ Vulkan instance/device, read the captured VB/IB/UBOs/texture/sampler and
 RTV-before, ran the hand-written Unity sprite shaders, and returned the rendered
 pixels. The proxy logged:
 
+  live-render-abi=1
   live-render-checksum=0xd3bee66eb0f86325 size=8294400
+  live-render-status=ok
   replace-upload
   replace-skip
 
+The proxy compares the live checksum with the captured `rtv_after.bin`
+checksum before uploading. A mismatch, helper load failure or render failure
+logs `live-render-status=fallback` and runs the real draw instead of skipping.
+`live-render-checksum` plus `live-render-status=ok` are the mandatory live
+success markers; `replace-upload`/`replace-skip` alone do **not** prove a live
+run.
+
+The gate was exercised with the magenta capture **without**
+`VULTRA_LIVE_RENDER_CONTROL`: the log contained `live-render-mismatch`,
+`live-render-status=fallback` and `live-render-fallback`, with **no**
+`replace-upload`/`replace-skip`; the real draw ran.
+
 The live checksum is identical to the validated offline Vulkan replay
-(`0xd3bee66eb0f86325`, 0 mismatched pixels). The real D3D11 DrawIndexed was
+(`0xd3bee66eb0f86325`, 0 mismatched pixels). The first call took about 323 ms in
+the reviewer's ABI test (Vulkan device creation, file I/O, render, readback,
+teardown); this is a diagnostic one-draw path, not frame-loop performance. The real D3D11 DrawIndexed was
 skipped after the live result was uploaded.
 
 Live distinct-texture control
 -----------------------------
 A temporary capture copy changed the 4x4 white texture to magenta. The same
-live path logged:
+live path, run with `VULTRA_LIVE_RENDER_CONTROL=1` to bypass the correctness
+gate for this explicit diagnostic, logged:
 
   live-render-checksum=0x7da76a5755f46b25 size=8294400
+  live-render-status=control
   replace-upload
   replace-skip
 
@@ -54,8 +72,10 @@ That checksum is identical to the offline Vulkan render of the modified capture
 
 The two raw Presents differ in 2,074,176 channel bytes, max channel delta 31.
 This proves the live Vulkan output, not a precomputed file, reached the Present.
-The normal Present comparison remains non-diagnostic because the game's own fade
-is the same uniform color; the distinct-texture control is the diagnostic test.
+The count is run-specific (spinner phase); the independent reviewer reproduced
+the same diagnostic with 2,086,010 bytes/max 32. The normal Present comparison
+remains non-diagnostic because the game's own fade is the same uniform color;
+the distinct-texture control is the diagnostic test.
 
 Cleanup
 -------

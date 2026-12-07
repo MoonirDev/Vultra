@@ -19,20 +19,32 @@
     "captured_snapshot": true,
     "reads_current_game_state": false,
     "precomputed_file_upload": false,
-    "markers": ["live-render-checksum", "replace-upload", "replace-skip"]
+    "correctness_gate": "live FNV-1a checksum must equal the captured rtv_after.bin checksum before upload/skip; mismatch or failure runs the real draw",
+    "control_bypass": "VULTRA_LIVE_RENDER_CONTROL=1 only for the magenta-texture diagnostic",
+    "abi_version": 1,
+    "markers": ["live-render-abi=1", "live-render-checksum", "live-render-status=ok", "replace-upload", "replace-skip"],
+    "fallback_markers": ["live-render-mismatch", "live-render-status=fallback", "live-render-fallback", "no replace-skip"],
+    "fallback_semantics": "live-render-status=fallback or a missing live-render-checksum means the run is not a successful live replacement; the real draw runs",
+    "reviewer_measured_first_call_latency_ms": 323
   },
   "normal": {
     "live_checksum": "0xd3bee66eb0f86325",
+    "expected_rtv_after_checksum": "0xd3bee66eb0f86325",
     "offline_vulkan_checksum": "0xd3bee66eb0f86325",
     "checksum_match": true,
+    "live_status": "ok",
     "present_sha256": "3B187EC13C111A7B9C8DE34F480634F0746851FCF1701A5E7094B5B6D5C83900",
-    "note": "live Vulkan output inside the game process is byte-identical to the validated offline replay"
+    "note": "live Vulkan output inside the game process is byte-identical to the validated offline replay and passed the in-process gate"
   },
   "live_distinct_texture_control": {
     "change": "texture.bin replaced with 4x4 magenta in a temporary capture copy",
+    "env": "VULTRA_LIVE_RENDER_CONTROL=1",
     "live_checksum": "0x7da76a5755f46b25",
+    "expected_rtv_after_checksum": "0xd3bee66eb0f86325",
     "offline_vulkan_checksum": "0x7da76a5755f46b25",
-    "checksum_match": true,
+    "checksum_match_offline_modified": true,
+    "gate": "bypassed only for this explicit diagnostic control",
+    "live_status": "control",
     "present_sha256": "82E06890D8F58330A31E49E455C45F5ED2A59B2DE775D147F87820B9018ACC2A",
     "present_samples": {
       "pixel_10_10": {"normal": [35, 31, 32], "magenta_texture": [35, 0, 32]},
@@ -43,6 +55,14 @@
     "present_max_channel_delta": 31,
     "meaning": "the live Vulkan renderer sampled the modified captured texture and its output reached the next Present; this is the diagnostic live-path control"
   },
+  "gate_fallback_test": {
+    "setup": "magenta-texture capture without VULTRA_LIVE_RENDER_CONTROL",
+    "live_checksum": "0x7da76a5755f46b25",
+    "expected_rtv_after_checksum": "0xd3bee66eb0f86325",
+    "markers": ["live-render-mismatch", "live-render-status=fallback", "live-render-fallback"],
+    "replace_upload_or_skip": false,
+    "meaning": "the correctness gate rejected the mismatched live output and let the real D3D11 draw run instead of skipping"
+  },
   "offline_replay": {
     "reference_checksum": "0xd3bee66eb0f86325",
     "rendered_checksum": "0xd3bee66eb0f86325",
@@ -50,6 +70,7 @@
     "mismatched_pixels": 0,
     "validation_enabled": true
   },
+  "data_quality": "The archived present hashes/counts are from one run and the spinner phase; the independent reviewer reproduced the same diagnostic facts with 2,086,010 bytes/max 32. Raw Presents/logs are external and were deleted after hashing; they are not in the repository.",
   "scope": "Live Vulkan rendering inside the game process of the captured snapshot (VB/IB/UBOs/texture/RTV-before from the capture directory), followed by CPU readback and D3D11 upload; it does not read the game's current bound draw state, so this is not live D3D11 state translation. Not shared-texture interop, not a multi-frame loop and not a Vultra-presented game frame. Depth/MSAA/BC/mips, multiple render targets, instancing, indirect draws, non-full-target scissors and other games remain unimplemented. The normal Present is a uniform fade plus spinner, so only the distinct-texture live control is diagnostic.",
   "evidence": [
     "docs/benchmarks/2026-12-07-translation-game-live-render.txt",

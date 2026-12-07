@@ -319,18 +319,22 @@ Status: experimental (T-098); one draw, review T-100 pending
 
 The proxy loads `vultra_live_render.dll` into the game process when
 `VULTRA_LIVE_RENDER=1`. The helper creates its own Vulkan instance/device, reads
-the captured draw directory, renders the draw live with the same hand-written
-SPIR-V as the offline replay, and returns the pixels through a caller-owned
-buffer. The proxy uploads them via a D3D11 staging texture and skips the draw.
-The normal live checksum exactly matches the offline Vulkan checksum; a
-magenta-texture live control matches the offline modified render and changes the
-Present samples, proving the live output reaches the frame. This avoids
+the captured **snapshot** (not the game's current bound state), renders the draw
+live with the same hand-written SPIR-V as the offline replay, and returns the
+pixels through a caller-owned buffer. The proxy compares the live checksum with
+the captured `rtv_after.bin` before uploading; a mismatch, load failure or
+render failure logs `live-render-status=fallback` and runs the real draw instead
+of skipping. `VULTRA_LIVE_RENDER_CONTROL=1` bypasses the gate only for the
+explicit magenta-texture diagnostic. On success the proxy uploads the pixels via
+a D3D11 staging texture and skips the draw. The normal live checksum exactly
+matches the offline Vulkan checksum; the magenta-texture control matches the
+offline modified render and changes the Present samples. This avoids
 cross-API texture sharing and CRT coupling (the proxy is static CRT, the helper
 dynamic CRT; only a byte buffer crosses). Consequences: it is CPU-readback,
-one-draw, blocking on the render thread and not a frame-loop architecture.
-Shared D3D11/Vulkan texture or external-memory zero-readback interop remains
-T-101; depth/MSAA/BC/mips, MRT, instancing, indirect draws and general game
-compatibility remain out of scope.
+snapshot-based, one-draw, blocking on the render thread and not a frame-loop
+architecture. Shared D3D11/Vulkan texture or external-memory zero-readback
+interop remains T-101; live D3D11 state capture, depth/MSAA/BC/mips, MRT,
+instancing, indirect draws and general game compatibility remain out of scope.
 
 ## ADR-041 - First in-process draw replacement uses precomputed Vulkan RTV output
 Status: experimental (T-092); accepted one-draw scoped result after T-097 review; Low items T-099

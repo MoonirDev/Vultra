@@ -1149,17 +1149,32 @@ then skips the draw. Log:
 
 ```
 live-render-checksum=0xd3bee66eb0f86325 size=8294400
+live-render-status=ok
 replace-upload
 replace-skip
 ```
 
+The proxy compares the live checksum with the captured `rtv_after.bin` before
+uploading; a mismatch or live load/render failure logs
+`live-render-status=fallback` and runs the real draw instead of skipping.
+`live-render-checksum` plus `live-render-status=ok` are the mandatory live
+success markers; `replace-upload`/`replace-skip` alone do not prove a live run.
+The helper exports `VultraLiveRenderAbiVersion` (1) and the proxy rejects a
+missing/mismatched ABI. A magenta capture without `VULTRA_LIVE_RENDER_CONTROL`
+logged `live-render-mismatch`/`live-render-status=fallback` and ran the real
+draw. The first live call measured about 323 ms in the reviewer ABI test
+(device creation, file I/O, render, readback, teardown); this is diagnostic
+one-draw latency, not frame-loop performance.
+
 The live checksum is identical to the validated offline Vulkan replay
 (`0xd3bee66eb0f86325`, 0 mismatched pixels). The normal Present is the same
 uniform fade, so this comparison alone is non-diagnostic. A **live
-distinct-texture control** changed the captured 4x4 texture to magenta; the live
-path logged `0x7da76a5755f46b25`, exactly the offline modified-capture render,
-and the next Present changed from `(35,31,32)` to `(35,0,32)` at sampled pixels.
-The two raw Presents differ in 2,074,176 channel bytes, max delta 31.
+distinct-texture control** changed the captured 4x4 texture to magenta and ran
+with `VULTRA_LIVE_RENDER_CONTROL=1` (explicit gate bypass); the live path logged
+`0x7da76a5755f46b25`, exactly the offline modified-capture render, and the next
+Present changed from `(35,31,32)` to `(35,0,32)` at sampled pixels. The two raw
+Presents differ in 2,074,176 channel bytes, max delta 31; this count is
+run-specific (spinner phase), and the reviewer reproduced 2,086,010 bytes/max 32.
 
 Evidence: `docs/benchmarks/2026-12-07-translation-game-live-render.json` and
 `.txt`. This is live Vulkan in the game process, but the output path is CPU

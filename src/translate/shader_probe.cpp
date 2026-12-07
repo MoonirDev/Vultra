@@ -56,8 +56,13 @@ uint64_t HashBytes(const std::vector<uint8_t>& bytes) {
 bool ReadFile(const std::filesystem::path& path, std::vector<uint8_t>* data) {
     std::ifstream stream(path, std::ios::binary);
     if (!stream) return false;
-    data->assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
-    return true;
+    stream.seekg(0, std::ios::end);
+    const std::streamoff size = stream.tellg();
+    if (size < 0 || size > 64ll * 1024 * 1024) return false;
+    stream.seekg(0, std::ios::beg);
+    data->resize(static_cast<size_t>(size));
+    stream.read(reinterpret_cast<char*>(data->data()), size);
+    return stream.good() || stream.eof();
 }
 
 bool WriteFile(const std::filesystem::path& path, const std::vector<uint8_t>& data) {
@@ -610,8 +615,13 @@ struct CapturedDrawRenderResult {
 bool ReadText(const std::filesystem::path& path, std::string* text) {
     std::ifstream stream(path);
     if (!stream) return false;
-    text->assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
-    return true;
+    stream.seekg(0, std::ios::end);
+    const std::streamoff size = stream.tellg();
+    if (size < 0 || size > 16ll * 1024 * 1024) return false;
+    stream.seekg(0, std::ios::beg);
+    text->resize(static_cast<size_t>(size));
+    stream.read(text->data(), size);
+    return stream.good() || stream.eof();
 }
 
 std::unordered_map<std::string, std::string> ParseTokens(const std::string& text) {

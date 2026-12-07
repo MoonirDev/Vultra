@@ -442,11 +442,22 @@
   live Vulkan rendering of a captured snapshot, not live D3D11 state
   translation. The normal live checksum exactly matches the offline Vulkan
   replay; a magenta-texture live control matches the offline modified render and
-  changes the next Present. It is live Vulkan, but not shared-texture/GPU
-  interop, not zero-copy, not multi-frame and not a Vultra-presented frame. The
+  changes the next Present. `live-render-checksum` plus
+  `live-render-status=ok` are the mandatory live-success markers; a missing
+  checksum or `live-render-status=fallback` means the run is not a live
+  replacement. On gate mismatch or failure the real draw runs; a magenta
+  capture without `VULTRA_LIVE_RENDER_CONTROL` logs
+  `live-render-mismatch`/`live-render-status=fallback` and does not skip. The
+  helper exports ABI version 1 and the proxy rejects missing/mismatched ABI. It
+  is live Vulkan, but not shared-texture/GPU interop, not zero-copy, not
+  multi-frame and not a Vultra-presented frame. The live path still requires the
+  full capture directory including `rtv_after.bin` for the correctness gate. The
   helper DLL is built with the dynamic CRT while the proxy is static CRT; they
-  only exchange a caller-owned byte buffer. A replacement creates a Vulkan
-  device and blocks the render thread with file I/O, GPU work and readback, so
+  only exchange a caller-owned byte buffer. The helper path must be absolute;
+  there is no signature or allowlist check, the module is loaded once and not
+  freed, and a machine without the VC++ runtime falls back to the real draw. A
+  replacement creates a Vulkan device and blocks the render thread with file
+  I/O, GPU work and readback (about 323 ms first call in the reviewer test), so
   it is a diagnostic one-draw path, not a frame-loop design.
   Depth/MSAA/BC/mips, MRT, instancing, indirect draws, other games and
   zero-readback interop remain unimplemented (T-101).

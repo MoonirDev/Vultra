@@ -182,12 +182,14 @@
   explicit `-KeepRawCapture`. Low items T-099.
 - T-098 adds live in-process Vulkan replacement. `vultra_live_render.dll` is
   loaded into the game process with `VULTRA_LIVE_RENDER=1`; it renders the
-  captured draw on a Vulkan device, returns pixels, and the proxy uploads via
-  D3D11 staging + CopyResource and skips. Normal live checksum
+  captured snapshot (not current game state) on a Vulkan device, returns pixels,
+  and the proxy gates the checksum against the captured RTV before uploading via
+  D3D11 staging + CopyResource and skipping. Normal live checksum
   `0xd3bee66eb0f86325` matches offline; magenta-texture live control
-  `0x7da76a5755f46b25` matches offline and changes Present samples from
-  (35,31,32) to (35,0,32), 2,074,176 channel bytes differ/max 31. CPU readback
-  + upload, not shared texture; one draw; review T-100 pending.
+  (`VULTRA_LIVE_RENDER_CONTROL=1`) `0x7da76a5755f46b25` matches offline and
+  changes Present samples from (35,31,32) to (35,0,32), 2,074,176 channel bytes
+  differ/max 31 (run-specific spinner phase). CPU readback + upload, not shared
+  texture or state translation; one draw; review T-100 accepted experimental.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

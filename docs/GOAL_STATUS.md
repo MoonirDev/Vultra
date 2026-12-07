@@ -42,10 +42,11 @@ status index, not a claim of completeness.
   Review: accepted experimental, one draw.
 - **T-098/T-100:** `vultra_live_render.dll` loaded inside the game process
   renders the captured **snapshot** on Vulkan and returns pixels; the proxy
-  uploads them through D3D11 staging and skips. It does not read current game
-  draw state. Normal live checksum matches the offline replay; a magenta-texture
-  live control changes the Present samples. This is live Vulkan + CPU readback,
-  not shared texture/zero-copy or state translation.
+  gates the live checksum against the captured RTV, uploads through D3D11
+  staging and skips only on success. It does not read current game draw state.
+  Normal live checksum matches the offline replay; a magenta-texture live
+  control changes the Present samples. This is live Vulkan + CPU readback, not
+  shared texture/zero-copy or state translation.
 
 ## Remaining high-level milestones
 

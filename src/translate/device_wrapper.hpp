@@ -1645,6 +1645,7 @@ struct ReplacementCapture {
     int32_t base_vertex = 0;
     uint64_t vs_hash = 0;
     uint64_t ps_hash = 0;
+    uint64_t expected_checksum = 0;
     float viewport_x = 0.0f;
     float viewport_y = 0.0f;
     float viewport_width = 0.0f;
@@ -1680,6 +1681,8 @@ inline bool ReplacementControlEnabled() {
     const DWORD length = GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_CONTROL", text, 8);
     return length > 0 && length < 8 && text[0] == L'1';
 }
+
+inline uint64_t Fnv1a(const uint8_t* data, size_t size);
 
 inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
     std::lock_guard<std::mutex> lock(state->mutex);
@@ -1745,6 +1748,7 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
     if (state->pixels.size() != static_cast<size_t>(state->width) * state->height * 4) {
         return false;
     }
+    state->expected_checksum = Fnv1a(state->pixels.data(), state->pixels.size());
     state->ok = true;
     return true;
 }
@@ -1796,12 +1800,20 @@ inline bool LiveRenderEnabled() {
     return length > 0 && length < 8 && text[0] == L'1';
 }
 
+inline bool LiveRenderControlEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_CONTROL", text, 8);
+    return length > 0 && length < 8 && text[0] == L'1';
+}
+
 struct LiveRendererState {
     std::mutex mutex;
     bool attempted = false;
     HMODULE module = nullptr;
     using RenderFn = int (*)(const char*, unsigned char*, size_t, size_t*, char*, size_t);
+    using VersionFn = unsigned (*)();
     RenderFn render = nullptr;
+    VersionFn version = nullptr;
 };
 
 inline LiveRendererState& LiveRenderer() {
@@ -1850,6 +1862,14 @@ inline bool RenderLiveDraw(ReplacementCapture* state, std::vector<uint8_t>* pixe
             if (error) *error = "VULTRA_LIVE_RENDERER is not set";
             return false;
         }
+        const bool absolute_path =
+            (length >= 3 && path[1] == L':' && (path[2] == L'\\' || path[2] == L'/')) ||
+            (length >= 2 && path[0] == L'\\' && path[1] == L'\\');
+        if (!absolute_path) {
+            WriteDrawLine("live-render-path-not-absolute\n");
+            if (error) *error = "VULTRA_LIVE_RENDERER must be an absolute path";
+            return false;
+        }
         live.module = LoadLibraryW(path);
         if (live.module == nullptr) {
             WriteDrawLine("live-render-load-failed\n");
@@ -1863,6 +1883,14 @@ inline bool RenderLiveDraw(ReplacementCapture* state, std::vector<uint8_t>* pixe
             if (error) *error = "VultraLiveRender export is missing";
             return false;
         }
+        live.version = reinterpret_cast<LiveRendererState::VersionFn>(
+            GetProcAddress(live.module, "VultraLiveRenderAbiVersion"));
+        if (live.version == nullptr || live.version() != 1) {
+            WriteDrawLine("live-render-abi-mismatch\n");
+            if (error) *error = "VultraLiveRender ABI version is unsupported";
+            return false;
+        }
+        WriteDrawLine("live-render-abi=1\n");
     }
     if (live.render == nullptr) return false;
     const size_t expected = static_cast<size_t>(state->width) * state->height * 4;
@@ -1883,6 +1911,13 @@ inline bool RenderLiveDraw(ReplacementCapture* state, std::vector<uint8_t>* pixe
                   static_cast<unsigned long long>(hash),
                   static_cast<unsigned long long>(pixels->size()));
     WriteDrawLine(line);
+    const bool control = LiveRenderControlEnabled();
+    if (!control && hash != state->expected_checksum) {
+        WriteDrawLine("live-render-mismatch\n");
+        if (error) *error = "live Vulkan output does not match the captured RTV";
+        return false;
+    }
+    WriteDrawLine(control ? "live-render-status=control\n" : "live-render-status=ok\n");
     return true;
 }
 
@@ -1931,6 +1966,23 @@ inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
               desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ||
               desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
     }
+    const bool control = ReplacementControlEnabled();
+    std::vector<uint8_t> live_pixels;
+    const std::vector<uint8_t>* source = &state.pixels;
+    if (ok && LiveRenderEnabled() && !control) {
+        std::string live_error;
+        if (RenderLiveDraw(&state, &live_pixels, &live_error)) {
+            source = &live_pixels;
+        } else {
+            WriteDrawLine("live-render-status=fallback\n");
+            WriteDrawLine("live-render-fallback\n");
+            if (device != nullptr) device->Release();
+            if (texture != nullptr) texture->Release();
+            if (resource != nullptr) resource->Release();
+            rtv->Release();
+            return false;
+        }
+    }
     ID3D11Texture2D* staging = nullptr;
     if (ok) {
         D3D11_TEXTURE2D_DESC staging_desc = desc;
@@ -1945,17 +1997,6 @@ inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
         D3D11_MAPPED_SUBRESOURCE mapped{};
         ok = SUCCEEDED(context->Map(staging, 0, D3D11_MAP_WRITE, 0, &mapped));
         if (ok) {
-            const bool control = ReplacementControlEnabled();
-            std::vector<uint8_t> live_pixels;
-            const std::vector<uint8_t>* source = &state.pixels;
-            if (LiveRenderEnabled() && !control) {
-                std::string live_error;
-                if (RenderLiveDraw(&state, &live_pixels, &live_error)) {
-                    source = &live_pixels;
-                } else {
-                    WriteDrawLine("live-render-fallback\n");
-                }
-            }
             for (uint32_t y = 0; y < state.height; ++y) {
                 auto* row = static_cast<uint8_t*>(mapped.pData) +
                             static_cast<size_t>(y) * mapped.RowPitch;

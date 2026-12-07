@@ -2508,6 +2508,41 @@ VULTRA_TEST(captured_draw_replay_rejects_unsupported_state) {
     fs::remove_all(directory, ec);
 }
 
+VULTRA_TEST(live_renderer_abi_errors) {
+    wchar_t module_path[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, module_path, MAX_PATH);
+    CHECK(length > 0 && length < MAX_PATH);
+    std::filesystem::path directory(module_path);
+    directory = directory.parent_path();
+    const auto dll = directory / L"vultra_live_render.dll";
+    HMODULE module = LoadLibraryW(dll.c_str());
+    CHECK(module != nullptr);
+    if (module != nullptr) {
+        using VersionFn = unsigned (*)();
+        using RenderFn = int (*)(const char*, unsigned char*, size_t, size_t*, char*, size_t);
+        const auto version =
+            reinterpret_cast<VersionFn>(GetProcAddress(module, "VultraLiveRenderAbiVersion"));
+        const auto render =
+            reinterpret_cast<RenderFn>(GetProcAddress(module, "VultraLiveRender"));
+        CHECK(version != nullptr);
+        CHECK(render != nullptr);
+        if (version != nullptr) CHECK_EQ(version(), 1u);
+        if (render != nullptr) {
+            unsigned char buffer[16] = {};
+            size_t written = 0;
+            char error[256] = {};
+            CHECK_EQ(render(nullptr, buffer, sizeof(buffer), &written, error, sizeof(error)), 0);
+            CHECK_EQ(render("Z:\\vultra-missing-capture", buffer, sizeof(buffer), &written, error,
+                            sizeof(error)),
+                     0);
+            CHECK_EQ(render("Z:\\vultra-missing-capture", buffer, 1, &written, error,
+                            sizeof(error)),
+                     0);
+        }
+        FreeLibrary(module);
+    }
+}
+
 } // namespace
 
 int main() {

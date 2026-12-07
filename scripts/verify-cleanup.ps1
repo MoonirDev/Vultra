@@ -4,7 +4,8 @@ param(
         "D:\SteamLibrary\steamapps\common\Aperture Desk Job\game\bin\win64"
     ),
     [string]$ProxyBin = "",
-    [switch]$SkipTempBgra
+    [switch]$SkipTempBgra,
+    [string[]]$ExpectedRawPaths = @()
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,7 +30,7 @@ foreach ($name in @("vultra_d3d11_proxy.dll", "vultra_dxgi_proxy.dll")) {
 $staged = @()
 foreach ($dir in $GameDirs) {
     if (-not (Test-Path $dir)) { continue }
-    foreach ($name in @("d3d11.dll", "dxgi.dll")) {
+    foreach ($name in @("d3d11.dll", "dxgi.dll", "vultra_live_render.dll")) {
         $path = Join-Path $dir $name
         if (-not (Test-Path $path)) { continue }
         $hash = (Get-FileHash $path -Algorithm SHA256).Hash
@@ -53,6 +54,12 @@ if ($staged.Count -ne 0) {
     $failures += "staged proxy files remain: $($staged -join ', ')"
 }
 
+foreach ($rawPath in $ExpectedRawPaths) {
+    if (-not [string]::IsNullOrWhiteSpace($rawPath) -and (Test-Path $rawPath)) {
+        $failures += "expected raw output was not removed: $rawPath"
+    }
+}
+
 $processes = @(Get-Process -ErrorAction SilentlyContinue |
     Where-Object { $_.ProcessName -match 'MinutesTillDawn|deskjob|vultra_bench|vultra_tests' })
 if ($processes.Count -ne 0) {
@@ -66,10 +73,12 @@ if ($trackedDxbc.Count -ne 0) {
 }
 
 if (-not $SkipTempBgra) {
+    # Exclude the coding environment's own scratchpad; every other BGRA under
+    # TEMP is treated as a possible Vultra raw output, regardless of its name.
     $bgra = @(Get-ChildItem $env:TEMP -Filter '*.bgra' -File -Recurse -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -like 'vultra-*.bgra' -or $_.DirectoryName -match '\\vultra-' })
+        Where-Object { $_.FullName -notmatch '\\claude\\' })
     if ($bgra.Count -ne 0) {
-        $failures += "temporary Vultra BGRA files remain: $($bgra.FullName -join ', ')"
+        $failures += "temporary BGRA files remain: $($bgra.FullName -join ', ')"
     }
 }
 

@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <vector>
 
 namespace {
@@ -13,6 +14,10 @@ void WriteError(char* error, size_t error_size, const std::string& message) {
 
 } // namespace
 
+extern "C" __declspec(dllexport) unsigned VultraLiveRenderAbiVersion() {
+    return 1;
+}
+
 extern "C" __declspec(dllexport) int VultraLiveRender(const char* capture_dir,
                                                       unsigned char* pixels,
                                                       size_t pixel_buffer_size,
@@ -23,17 +28,27 @@ extern "C" __declspec(dllexport) int VultraLiveRender(const char* capture_dir,
         WriteError(error, error_size, "invalid live-render arguments");
         return 0;
     }
-    std::vector<uint8_t> rendered;
-    std::string render_error;
-    if (!vultra::translate::RenderCapturedDrawPixels(capture_dir, &rendered, &render_error)) {
-        WriteError(error, error_size, render_error);
+    try {
+        std::vector<uint8_t> rendered;
+        std::string render_error;
+        if (!vultra::translate::RenderCapturedDrawPixels(capture_dir, &rendered,
+                                                         &render_error)) {
+            WriteError(error, error_size, render_error);
+            return 0;
+        }
+        if (rendered.size() > pixel_buffer_size) {
+            WriteError(error, error_size, "live-render output buffer is too small");
+            return 0;
+        }
+        std::memcpy(pixels, rendered.data(), rendered.size());
+        *written = rendered.size();
+        return 1;
+    } catch (const std::exception& exception) {
+        WriteError(error, error_size,
+                   std::string("live-render exception: ") + exception.what());
+        return 0;
+    } catch (...) {
+        WriteError(error, error_size, "live-render unknown exception");
         return 0;
     }
-    if (rendered.size() > pixel_buffer_size) {
-        WriteError(error, error_size, "live-render output buffer is too small");
-        return 0;
-    }
-    std::memcpy(pixels, rendered.data(), rendered.size());
-    *written = rendered.size();
-    return 1;
 }

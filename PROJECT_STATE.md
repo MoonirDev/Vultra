@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-07, after live in-process Vulkan draw replacement (T-098).
+Last updated: 2026-12-07, after the independent T-098 live-render review (T-100).
 Goal.md status matrix: `docs/GOAL_STATUS.md`.
 
 ## Summary
@@ -136,7 +136,8 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Draw replay review | Accepted as experimental for the immediate-context 20MTD replay, no Critical. High H1 fixed by removing deferred/device hook installation; M1 cleanup script and fresh capture verification; M2 deferred path demoted; L1-L6 addressed | `docs/reviews/2026-12-07-agent-10-game-draw-replay.md`; follow-up `...-followup.md`; T-096 |
 | In-process draw replacement | Proxy verifies draw args/VS-PS hashes and a single Texture2D mip-0/slice-0 1-mip/1-array full-target RTV, uploads the validated 20MTD `rtv_after.bin` and skips draw ordinal 1 (`replace-upload`, `replace-skip`). Normal Present comparison is non-diagnostic (identical uniform fade + spinner phase); diagnostic evidence is the magenta control (6,220,800 bytes/max 223) and a distinct-image normal-file probe (top cyan/bottom magenta, 99.55% match, 9,373 spinner pixels). Precomputed output only, not live in-game Vulkan | `docs/benchmarks/2026-12-07-translation-game-draw-replacement.*`; T-092 |
 | Replacement review | Accepted as experimental one-draw precomputed substitution, no Critical. High H1 (normal Present comparison non-diagnostic) addressed in docs with distinct-image normal-branch probe; M1 RTV mip/array/view checks, M2 MRT rejection, M3 full-target viewport requirement, M4 cleanup recursion/marker/raw-skip fixed. Low items T-099 | `docs/reviews/2026-12-07-agent-10-game-draw-replacement.md`; T-097 |
-| Live in-process Vulkan replacement | `vultra_live_render.dll` loaded into the game process renders the captured draw live and returns pixels; proxy uploads via D3D11 staging + CopyResource and skips. Normal live checksum `0xd3bee66eb0f86325` matches offline; magenta-texture live control `0x7da76a5755f46b25` matches offline and changes Present samples (35,31,32)→(35,0,32), 2,074,176 channel bytes differ. CPU readback + upload, not shared texture; one draw | `docs/benchmarks/2026-12-07-translation-game-live-render.*`; T-098/T-100 |
+| Live in-process Vulkan replacement | `vultra_live_render.dll` loaded into the game process renders the captured snapshot and returns pixels; proxy gates the live checksum against the captured RTV, uploads via D3D11 staging + CopyResource and skips only on gate success; mismatch/failure runs the real draw. Normal live checksum `0xd3bee66eb0f86325` matches offline; magenta-texture live control `0x7da76a5755f46b25` matches offline and changes Present samples (35,31,32)→(35,0,32); no-control magenta run logs mismatch/fallback and does not skip. ABI 1; CPU readback + upload, not shared texture or state translation; one draw | `docs/benchmarks/2026-12-07-translation-game-live-render.*`; T-098/T-100 |
+| Live render review | Accepted as experimental one-draw live Vulkan snapshot replay, no Critical/High. M1 checksum gate, M2 live/fallback markers, M3 cleanup false-negative/helper check fixed; ABI/absolute path/size caps/catch-all/latency/provenance/wording addressed. 66 tests; Low T-102 | `docs/reviews/2026-12-07-agent-10-game-live-render.md`; T-100 |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |
@@ -291,13 +292,13 @@ recorded without adjustment in `BENCHMARKS.md`.
   (cyan top/magenta bottom, 99.55% Present match, 9,373 spinner pixels).
 - Live in-process Vulkan replacement (T-098) loads `vultra_live_render.dll`
   into the game process when `VULTRA_LIVE_RENDER=1`; the helper creates a Vulkan
-  device, renders the captured draw live, and returns pixels. The proxy uploads
-  them through a D3D11 staging texture and skips the draw. The normal live
-  checksum matches the offline Vulkan replay exactly; a magenta-texture live
-  control also matches the offline modified render and changes the Present
-  samples. This is CPU readback + D3D11 upload, **not** shared-texture/GPU
-  interop, and still covers one immediate single-sample full-target draw. The
-  helper DLL uses the dynamic VC runtime (the proxy itself remains static CRT).
+  device, renders the captured snapshot (not the game's current draw state),
+  and returns pixels. The proxy gates the live checksum against the captured
+  RTV, uploads through a D3D11 staging texture and skips only on success; a live
+  mismatch or load/render failure runs the real draw. This is CPU readback +
+  D3D11 upload, **not** shared-texture/GPU interop or live state translation,
+  and still covers one immediate single-sample full-target draw. The helper DLL
+  uses the dynamic VC runtime (the proxy itself remains static CRT).
 - The replay supports a single RGBA8/BGRA8 render target, one SRV texture with
   mip 0, one sampler, three VS constant buffers and the captured Unity
   POSITION/COLOR/TEXCOORD0 layout. Depth-enabled draws, MSAA, BC textures and
