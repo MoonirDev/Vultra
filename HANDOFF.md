@@ -200,8 +200,9 @@ but it is still an experimental milestone pending a fresh independent review:
     rendered `0xca838611e1922325`). A halved-triangle VS control produced
     reference `0xd6bc8e2e1de61525`, `max_delta=76`. The draw, matrices and
     resources are still harness-controlled; no game draw/frame, and captured
-    DXBC is not embedded. T-087 accepted the PS prototype; T-089 review of the
-    VS+PS translation is pending.
+    DXBC is not embedded. T-087 accepted the PS prototype; T-089 conditionally
+    accepted the VS+PS translation, with evidence/docs/UBO-test fixes applied
+    and follow-up verification pending.
 
 ## How to resume
 

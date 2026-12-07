@@ -1119,7 +1119,7 @@ sources are `tests/shaders/game_vs_negative.hlsl` / `game_ps_red.hlsl`.
 Reports:
 `docs/benchmarks/2026-12-07-translation-game-shader-vs-ps.json` and
 `docs/benchmarks/2026-12-07-translation-game-shader-vs-negative-control.json`,
-build `2026-12-07T17:03:03Z 06018da794c0`. Scope: one real VS/PS pair with
+build `2026-12-07T17:20:07Z 1fd2bad12c2d`. Scope: one real VS/PS pair with
 identity matrices and a synthetic draw; no resources, pipeline state or game
 draw (K-046).
 

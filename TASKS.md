@@ -5,7 +5,7 @@ Updated: 2026-12-07, after translating the captured game vertex shader (T-088).
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-089 | Independent review of real-game VS+PS translation | Agent 10 | T-088 | Verify captured VS/PS reference, matrix UBO, input layout, pixel equality, negative controls and scope |
+| T-089 | Independent review of real-game VS+PS translation | Agent 10 | T-088 | `docs/reviews/2026-12-07-agent-10-game-shader-vs.md`; conditional acceptance; evidence note/label and current-state docs fixed, UBO test added, control sources checked in; follow-up pending |
 
 ## Completed
 | ID | Task | Evidence |
