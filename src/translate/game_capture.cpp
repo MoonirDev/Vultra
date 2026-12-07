@@ -260,7 +260,9 @@ void AppendError(std::string* target, const std::string& message) {
 // job's visible tree. Terminate remaining processes for the exact executable
 // path that were created after this run began.
 bool TerminateMatchingGameProcesses(const std::filesystem::path& game_path,
-                                    const FILETIME& not_before, std::string* error) {
+                                    const std::filesystem::path& game_directory,
+                                    const FILETIME& not_before, uint32_t* terminated,
+                                    std::string* error) {
     wchar_t full_path[MAX_PATH * 4] = {};
     const DWORD full_length =
         GetFullPathNameW(game_path.c_str(), static_cast<DWORD>(std::size(full_path)), full_path,
@@ -269,6 +271,16 @@ bool TerminateMatchingGameProcesses(const std::filesystem::path& game_path,
         if (error) *error = "game path could not be normalized for cleanup";
         return false;
     }
+    wchar_t full_directory[MAX_PATH * 4] = {};
+    const DWORD directory_length =
+        GetFullPathNameW(game_directory.c_str(), static_cast<DWORD>(std::size(full_directory)),
+                         full_directory, nullptr);
+    if (directory_length == 0 || directory_length >= std::size(full_directory)) {
+        if (error) *error = "game directory could not be normalized for cleanup";
+        return false;
+    }
+    std::wstring directory_prefix(full_directory);
+    if (!directory_prefix.empty() && directory_prefix.back() != L'\\') directory_prefix += L'\\';
 
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) {
@@ -292,15 +304,29 @@ bool TerminateMatchingGameProcesses(const std::filesystem::path& game_path,
             FILETIME exit{};
             FILETIME kernel{};
             FILETIME user{};
+            bool same_executable = false;
+            bool same_directory = false;
+            if (QueryFullProcessImageNameW(process, 0, image_path, &image_length) != FALSE) {
+                same_executable =
+                    CompareStringOrdinal(image_path, -1, full_path, -1, TRUE) == CSTR_EQUAL;
+                const std::wstring image(image_path);
+                same_directory = image.size() >= directory_prefix.size() &&
+                                 CompareStringOrdinal(
+                                     image.c_str(), static_cast<int>(directory_prefix.size()),
+                                     directory_prefix.c_str(),
+                                     static_cast<int>(directory_prefix.size()), TRUE) ==
+                                     CSTR_EQUAL;
+            }
             const bool matches =
-                QueryFullProcessImageNameW(process, 0, image_path, &image_length) != FALSE &&
-                CompareStringOrdinal(image_path, -1, full_path, -1, TRUE) == CSTR_EQUAL &&
+                (same_executable || same_directory) &&
                 GetProcessTimes(process, &creation, &exit, &kernel, &user) != FALSE &&
                 CompareFileTime(&creation, &not_before) >= 0;
             if (matches) {
-                const bool terminated = TerminateProcess(process, 1) != FALSE;
+                const bool terminate_requested = TerminateProcess(process, 1) != FALSE;
                 const bool stopped = WaitForSingleObject(process, 5000) == WAIT_OBJECT_0;
-                if ((!terminated && !stopped) || !stopped) {
+                if (stopped) {
+                    if (terminated != nullptr && terminate_requested) ++*terminated;
+                } else {
                     if (error) {
                         AppendError(error, "a game process created by this run did not stop");
                     }
@@ -562,8 +588,21 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
     process.Close();
 
     std::string residual_game_error;
-    const bool residual_game_cleanup_ok =
-        TerminateMatchingGameProcesses(game_path, launch_time, &residual_game_error);
+    bool residual_game_cleanup_ok = true;
+    uint32_t residual_game_terminated = 0;
+    // A launcher/Steam relaunch can appear several seconds after the original
+    // process exits, especially when the direct launch is refused. If the run
+    // produced no capture or shader output, keep sweeping for five seconds.
+    const bool produced_output =
+        FileExists(capture_path) || FileExists(shader_directory / L"manifest.txt");
+    const int sweep_attempts = produced_output ? 2 : 10;
+    for (int attempt = 0; attempt < sweep_attempts; ++attempt) {
+        if (!TerminateMatchingGameProcesses(game_path, game_directory, launch_time,
+                                            &residual_game_terminated, &residual_game_error)) {
+            residual_game_cleanup_ok = false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    }
 
     std::vector<CapturedFrame> frames;
     std::vector<std::string> capture_errors;
