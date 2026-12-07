@@ -73,4 +73,36 @@ ShaderProbeResult RunShaderProbe(bool validation, bool present = false);
 json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string& build,
                               const std::string& timestamp);
 
+// Uses a captured real-game DXBC pixel shader as the D3D11 reference shader,
+// renders the same fullscreen triangle with a hand-translated GLSL/SPIR-V
+// version on Vulkan, and compares the pixels. The vertex shader is a harness
+// shader in both paths; only the pixel shader is the captured game shader.
+struct GameShaderProbeResult {
+    bool success = false;
+    std::string outcome;
+    std::string error;
+    std::string error_detail;
+    std::string ps_dxbc_path;
+    uint32_t ps_dxbc_bytes = 0;
+    std::string ps_dxbc_hash;
+    bool reference_available = false;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint64_t reference_checksum = 0;
+    uint64_t rendered_checksum = 0;
+    uint32_t max_delta = 0;
+    bool comparison_ran = false;
+    bool pixels_match = false;
+    bool pipeline_created = false;
+    bool render_ok = false;
+    bool validation_requested = false;
+    bool validation_enabled = false;
+    std::string validation_note;
+};
+
+GameShaderProbeResult RunGameShaderProbe(const std::string& ps_dxbc_path, bool validation);
+
+json::Value GameShaderProbeToJson(const GameShaderProbeResult& result, const std::string& build,
+                                  const std::string& timestamp);
+
 } // namespace vultra::translate

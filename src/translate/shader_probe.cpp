@@ -1,6 +1,7 @@
 #include "vultra/translate/shader_probe.hpp"
 
 #include "vultra/core/checksum.hpp"
+#include "vultra/core/paths.hpp"
 #include "vultra/core/platform.hpp"
 #include "vultra/gpu/gpu_info.hpp"
 #include "vultra/present/presenter.hpp"
@@ -8,6 +9,7 @@
 #include "vultra/vulkan/device.hpp"
 #include "vultra/vulkan/instance.hpp"
 #include "vultra/vulkan/loader.hpp"
+#include "vultra_shaders_embedded.hpp"
 
 #include <windows.h>
 
@@ -295,7 +297,7 @@ VulkanRenderResult RenderSpirv(const std::vector<uint8_t>& vs_spirv,
     binding.binding = 0;
     binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     binding.descriptorCount = 1;
-    binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    binding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutCreateInfo set_layout_info{
         VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     set_layout_info.bindingCount = 1;
@@ -850,6 +852,171 @@ json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string
                    "the translated render is compared pixel-by-pixel against the raw D3D11 "
                    "reference frame captured by the proxy. This is a prototype for one VS/PS pair "
                    "and one offscreen scene, not a game translation path.");
+    return root;
+}
+
+GameShaderProbeResult RunGameShaderProbe(const std::string& ps_dxbc_path, bool validation) {
+    GameShaderProbeResult result;
+    result.outcome = "game-shader-probe";
+    result.ps_dxbc_path = ps_dxbc_path;
+    result.validation_requested = validation;
+
+    std::ifstream shader_input(ps_dxbc_path, std::ios::binary);
+    if (!shader_input) {
+        result.error = "captured game pixel shader could not be opened";
+        return result;
+    }
+    const std::vector<uint8_t> ps_bytes{std::istreambuf_iterator<char>(shader_input),
+                                        std::istreambuf_iterator<char>()};
+    if (ps_bytes.empty()) {
+        result.error = "captured game pixel shader is empty";
+        return result;
+    }
+    result.ps_dxbc_bytes = static_cast<uint32_t>(ps_bytes.size());
+    result.ps_dxbc_hash =
+        HexHash(checksum::Fnv1a64(ps_bytes.data(), ps_bytes.size()));
+
+    const auto app = paths::ExecutableDir() / L"vultra_d3d11_app.exe";
+    if (!platform::FileExists(app)) {
+        result.error = "vultra_d3d11_app.exe was not found beside vultra_bench.exe";
+        return result;
+    }
+
+    const auto raw_path = std::filesystem::temp_directory_path() /
+                          ("vultra-game-shader-" + paths::TimestampForFilename() + ".bgra");
+    std::error_code ec;
+    std::filesystem::remove(raw_path, ec);
+    std::vector<std::wstring> arguments = {
+        L"--dxbc-ps", platform::WideFromUtf8(ps_dxbc_path), L"--raw-output",
+        raw_path.wstring()};
+    platform::DisplayRect secondary_area;
+    if (platform::SecondaryWorkArea(&secondary_area)) {
+        const int x = secondary_area.x + static_cast<int>((secondary_area.width - kWidth) / 2);
+        const int y = secondary_area.y + static_cast<int>((secondary_area.height - kHeight) / 2);
+        arguments.push_back(L"--window-x");
+        arguments.push_back(std::to_wstring(x));
+        arguments.push_back(L"--window-y");
+        arguments.push_back(std::to_wstring(y));
+    }
+
+    const auto process =
+        platform::RunProcess(app, arguments, 30000, paths::ExecutableDir());
+    if (!process.launched) {
+        result.error = "D3D11 reference app did not launch";
+        result.error_detail = process.stderr_text;
+        return result;
+    }
+    if (process.exit_code != 0) {
+        result.error = "D3D11 reference app exited " + std::to_string(process.exit_code);
+        result.error_detail = process.stderr_text;
+        std::filesystem::remove(raw_path, ec);
+        return result;
+    }
+
+    std::ifstream raw_input(raw_path, std::ios::binary);
+    if (!raw_input) {
+        result.error = "D3D11 reference pixels were not written";
+        return result;
+    }
+    std::vector<uint8_t> reference{std::istreambuf_iterator<char>(raw_input),
+                                   std::istreambuf_iterator<char>()};
+    std::filesystem::remove(raw_path, ec);
+    const size_t expected_size = static_cast<size_t>(kWidth) * kHeight * 4;
+    if (reference.size() != expected_size) {
+        result.error = "D3D11 reference pixel buffer has the wrong size";
+        result.error_detail = std::to_string(reference.size()) + " bytes";
+        return result;
+    }
+    result.reference_available = true;
+    result.width = kWidth;
+    result.height = kHeight;
+    result.reference_checksum = checksum::Fnv1a64(reference.data(), reference.size());
+
+    const std::vector<uint8_t> vs_spirv(vultra::shaders::game_passthrough_vert.begin(),
+                                        vultra::shaders::game_passthrough_vert.end());
+    const std::vector<uint8_t> ps_spirv(vultra::shaders::game_passthrough_frag.begin(),
+                                        vultra::shaders::game_passthrough_frag.end());
+    const VulkanRenderResult render = RenderSpirv(vs_spirv, ps_spirv, "main", "main", validation);
+    result.validation_enabled = render.validation_enabled;
+    result.validation_note = render.validation_note;
+    result.pipeline_created = render.pipeline_created;
+    result.render_ok = render.render_ok;
+    result.rendered_checksum = render.checksum;
+    result.error_detail = render.error;
+
+    if (result.reference_available && render.pixels.size() == reference.size()) {
+        uint32_t max_delta = 0;
+        for (size_t i = 0; i + 3 < render.pixels.size(); i += 4) {
+            // D3D11 reference is BGRA; Vulkan output is RGBA.
+            const uint8_t expected[4] = {reference[i + 2], reference[i + 1], reference[i],
+                                         reference[i + 3]};
+            for (size_t channel = 0; channel < 4; ++channel) {
+                const int difference =
+                    static_cast<int>(render.pixels[i + channel]) - expected[channel];
+                const uint32_t magnitude =
+                    static_cast<uint32_t>(difference < 0 ? -difference : difference);
+                if (magnitude > max_delta) max_delta = magnitude;
+            }
+        }
+        result.comparison_ran = true;
+        result.max_delta = max_delta;
+        result.pixels_match = max_delta == 0;
+    } else if (result.reference_available) {
+        result.error_detail = "reference/render extent mismatch";
+    }
+
+    result.success = result.reference_available && result.pipeline_created && result.render_ok &&
+                     result.comparison_ran && result.pixels_match;
+    result.outcome = result.success ? "game-shader-translated" : "failed";
+    if (!result.success && result.error.empty()) {
+        if (!result.reference_available) {
+            result.error = "captured D3D11 reference is unavailable";
+        } else if (!result.pipeline_created) {
+            result.error = "Vulkan pipeline creation failed";
+        } else if (!result.render_ok) {
+            result.error = "Vulkan render failed";
+        } else if (!result.pixels_match) {
+            result.error = "translated game shader did not match the D3D11 reference";
+        } else {
+            result.error = "game shader probe failed";
+        }
+    }
+    return result;
+}
+
+json::Value GameShaderProbeToJson(const GameShaderProbeResult& result, const std::string& build,
+                                  const std::string& timestamp) {
+    json::Value root = json::Value::Object{};
+    root.Set("tool", "vultra_translation_game_shader");
+    root.Set("schema", 1);
+    root.Set("build", build);
+    root.Set("timestamp", timestamp);
+    root.Set("success", result.success);
+    root.Set("outcome", result.outcome);
+    root.Set("error", result.error);
+    root.Set("error_detail", result.error_detail);
+    root.Set("ps_dxbc_path", result.ps_dxbc_path);
+    root.Set("ps_dxbc_bytes", result.ps_dxbc_bytes);
+    root.Set("ps_dxbc_hash", result.ps_dxbc_hash);
+    root.Set("reference_available", result.reference_available);
+    root.Set("width", result.width);
+    root.Set("height", result.height);
+    root.Set("reference_checksum", json::HexU64(result.reference_checksum));
+    root.Set("rendered_checksum", json::HexU64(result.rendered_checksum));
+    root.Set("max_delta", result.max_delta);
+    root.Set("comparison_ran", result.comparison_ran);
+    root.Set("pixels_match", result.pixels_match);
+    root.Set("pipeline_created", result.pipeline_created);
+    root.Set("render_ok", result.render_ok);
+    root.Set("validation_requested", result.validation_requested);
+    root.Set("validation_enabled", result.validation_enabled);
+    root.Set("validation_note", result.validation_note);
+    root.Set("note",
+             "Prototype real-game pixel-shader translation. The captured DXBC pixel shader is "
+             "used unchanged in the D3D11 reference app; the hand-written GLSL/SPIR-V shader is "
+             "the translated version. Both render the same fullscreen triangle with a synthetic "
+             "vertex shader and compare BGRA/RGBA pixels. The captured bytecode is supplied "
+             "externally and is not embedded or redistributed.");
     return root;
 }
 

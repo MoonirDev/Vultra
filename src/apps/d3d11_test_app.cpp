@@ -16,8 +16,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iterator>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -28,11 +30,15 @@ constexpr DWORD kWindowStyle = WS_OVERLAPPEDWINDOW & ~WS_THICKFRAME & ~WS_MAXIMI
 
 const char* kHlsl = R"(
 struct VSInput { float3 position : POSITION; };
-struct VSOutput { float4 position : SV_POSITION; };
+struct VSOutput {
+    float4 position : SV_POSITION;
+    float4 color : COLOR0;
+};
 cbuffer ColorConstants : register(b0) { float4 color; };
 VSOutput VSMain(VSInput input) {
     VSOutput output;
     output.position = float4(input.position, 1.0);
+    output.color = color;
     return output;
 }
 float4 PSMain(VSOutput input) : SV_TARGET {
@@ -102,16 +108,69 @@ bool Compile(const D3DCompileFn compile, const char* entry, const char* target, 
     return SUCCEEDED(hr) && blob != nullptr && *blob != nullptr;
 }
 
+bool ReadFileBytes(const std::string& path, std::vector<uint8_t>* bytes) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return false;
+    bytes->assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+    return !bytes->empty();
+}
+
+bool WriteRawBackbuffer(ID3D11Device* device, ID3D11DeviceContext* context,
+                        IDXGISwapChain1* swapchain, const std::string& path) {
+    ID3D11Texture2D* backbuffer = nullptr;
+    if (FAILED(swapchain->GetBuffer(0, IID_PPV_ARGS(&backbuffer))) || backbuffer == nullptr) {
+        return false;
+    }
+    D3D11_TEXTURE2D_DESC desc{};
+    backbuffer->GetDesc(&desc);
+    D3D11_TEXTURE2D_DESC staging_desc = desc;
+    staging_desc.Usage = D3D11_USAGE_STAGING;
+    staging_desc.BindFlags = 0;
+    staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    staging_desc.MiscFlags = 0;
+    ID3D11Texture2D* staging = nullptr;
+    bool ok = SUCCEEDED(device->CreateTexture2D(&staging_desc, nullptr, &staging)) &&
+              staging != nullptr;
+    if (ok) {
+        context->CopyResource(staging, backbuffer);
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        ok = SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped));
+        if (ok) {
+            std::ofstream output(path, std::ios::binary);
+            ok = output.good();
+            if (ok) {
+                for (UINT y = 0; y < desc.Height; ++y) {
+                    const auto* row = static_cast<const uint8_t*>(mapped.pData) +
+                                      static_cast<size_t>(y) * mapped.RowPitch;
+                    output.write(reinterpret_cast<const char*>(row),
+                                 static_cast<std::streamsize>(desc.Width) * 4);
+                }
+                ok = output.good();
+            }
+            context->Unmap(staging, 0);
+        }
+    }
+    if (staging) staging->Release();
+    backbuffer->Release();
+    return ok;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     int window_x = CW_USEDEFAULT;
     int window_y = CW_USEDEFAULT;
+    std::string dxbc_ps_path;
+    std::string raw_output_path;
     for (int i = 1; i + 1 < argc; ++i) {
         if (std::strcmp(argv[i], "--window-x") == 0) {
             window_x = std::atoi(argv[++i]);
         } else if (std::strcmp(argv[i], "--window-y") == 0) {
             window_y = std::atoi(argv[++i]);
+        } else if (std::strcmp(argv[i], "--dxbc-ps") == 0) {
+            dxbc_ps_path = argv[++i];
+        } else if (std::strcmp(argv[i], "--raw-output") == 0) {
+            raw_output_path = argv[++i];
         }
     }
 
@@ -196,10 +255,30 @@ int main(int argc, char** argv) {
 
     ID3DBlob* vs_blob = nullptr;
     ID3DBlob* ps_blob = nullptr;
-    if (!Compile(compile, "VSMain", "vs_5_0", &vs_blob) ||
-        !Compile(compile, "PSMain", "ps_5_0", &ps_blob)) {
+    std::vector<uint8_t> ps_bytecode;
+    if (!Compile(compile, "VSMain", "vs_5_0", &vs_blob)) {
         if (vs_blob) vs_blob->Release();
-        if (ps_blob) ps_blob->Release();
+        swapchain->Release();
+        factory->Release();
+        context->Release();
+        device->Release();
+        FreeLibrary(compiler_module);
+        return 1;
+    }
+    if (!dxbc_ps_path.empty()) {
+        if (!ReadFileBytes(dxbc_ps_path, &ps_bytecode)) {
+            std::fprintf(stderr, "could not read DXBC pixel shader: %s\n",
+                         dxbc_ps_path.c_str());
+            vs_blob->Release();
+            swapchain->Release();
+            factory->Release();
+            context->Release();
+            device->Release();
+            FreeLibrary(compiler_module);
+            return 1;
+        }
+    } else if (!Compile(compile, "PSMain", "ps_5_0", &ps_blob)) {
+        vs_blob->Release();
         swapchain->Release();
         factory->Release();
         context->Release();
@@ -220,8 +299,12 @@ int main(int argc, char** argv) {
     hr = device->CreateVertexShader(vs_blob->GetBufferPointer(), vs_blob->GetBufferSize(), nullptr,
                                     &vs);
     if (SUCCEEDED(hr)) {
-        hr = device->CreatePixelShader(ps_blob->GetBufferPointer(), ps_blob->GetBufferSize(),
-                                       nullptr, &ps);
+        if (!ps_bytecode.empty()) {
+            hr = device->CreatePixelShader(ps_bytecode.data(), ps_bytecode.size(), nullptr, &ps);
+        } else {
+            hr = device->CreatePixelShader(ps_blob->GetBufferPointer(), ps_blob->GetBufferSize(),
+                                           nullptr, &ps);
+        }
     }
     const D3D11_INPUT_ELEMENT_DESC layout[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
@@ -299,9 +382,18 @@ int main(int argc, char** argv) {
         context->IASetVertexBuffers(0, 1, &vertex_buffer, &stride, &offset);
         context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         context->VSSetShader(vs, nullptr, 0);
+        context->VSSetConstantBuffers(0, 1, &constant_buffer);
         context->PSSetConstantBuffers(0, 1, &constant_buffer);
         context->PSSetShader(ps, nullptr, 0);
         context->Draw(3, 0);
+        if (!raw_output_path.empty() && frame == 0) {
+            if (!WriteRawBackbuffer(device, context, swapchain, raw_output_path)) {
+                std::fprintf(stderr, "could not write raw backbuffer: %s\n",
+                             raw_output_path.c_str());
+                exit_code = 1;
+                break;
+            }
+        }
         DXGI_PRESENT_PARAMETERS parameters{};
         const HRESULT present = swapchain->Present1(0, 0, &parameters);
         if (present != S_OK) {

@@ -64,6 +64,7 @@ void PrintUsage() {
         "  vultra_bench --translation-game-capture --game-exe <path> [--game-args <args>] [--json <path>]\n"
         "  vultra_bench --translation-game-shaders --game-exe <path> [--game-args <args>] [--json <path>]\n"
         "  vultra_bench --translation-shader [--json <path>]\n"
+        "  vultra_bench --translation-game-shader --game-ps-dxbc <path> [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
         "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --present-loop [--frames n] [--fps n] [--recreate-every n] [--json <path>]\n"
@@ -98,8 +99,10 @@ void PrintUsage() {
         "  --translation-game-capture  Run a real game through the staged proxies and capture frames\n"
         "  --translation-game-shaders  Run a real game and capture its DXBC shader inventory\n"
         "  --translation-shader        Capture the standalone app's HLSL/DXBC, compile SPIR-V and render it\n"
+        "  --translation-game-shader   Use a captured game DXBC PS as the D3D11 reference; render translated SPIR-V\n"
         "  --translation-render-present  Same, then present the translated frame and validate readback\n"
         "  --game-exe <path>           Game executable for capture or shader extraction\n"
+        "  --game-ps-dxbc <path>       Captured game DXBC pixel shader for translation\n"
         "  --game-args <args>          Optional game args (capture/shader modes)\n"
         "      The game capture stages proxies into the game directory and force-terminates\n"
         "      the game after >=10 captured frames or a 30-second timeout (unsaved progress\n"
@@ -269,7 +272,9 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_game_capture = false;
     bool translation_game_shaders = false;
     bool translation_shader = false;
+    bool translation_game_shader = false;
     bool translation_render_present = false;
+    std::string game_ps_dxbc;
     std::string game_exe;
     std::string game_args;
     bool present_distributed = false;
@@ -342,6 +347,12 @@ int wmain(int argc, wchar_t** argv) {
             translation_game_shaders = true;
         } else if (arg == "--translation-shader") {
             translation_shader = true;
+        } else if (arg == "--translation-game-shader") {
+            translation_game_shader = true;
+        } else if (arg == "--game-ps-dxbc") {
+            const auto v = value("game-ps-dxbc");
+            if (!v) { std::cerr << "--game-ps-dxbc requires a path\n"; return 2; }
+            game_ps_dxbc = *v;
         } else if (arg == "--translation-render-present") {
             translation_render_present = true;
         } else if (arg == "--game-exe") {
@@ -477,6 +488,10 @@ int wmain(int argc, wchar_t** argv) {
                      "--translation-game-shaders\n";
         return 2;
     }
+    if (!translation_game_shader && !game_ps_dxbc.empty()) {
+        std::cerr << "--game-ps-dxbc requires --translation-game-shader\n";
+        return 2;
+    }
 
     options.benchmark = benchmark;
     options.validation = validation;
@@ -506,7 +521,8 @@ int wmain(int argc, wchar_t** argv) {
                                   translation_swapchain || translation_present1 ||
                                   translation_dxgi_factory || translation_app_capture ||
                                   translation_game_capture || translation_game_shaders ||
-                                  translation_shader || translation_render_present;
+                                  translation_shader || translation_game_shader ||
+                                  translation_render_present;
     if (translation_mode &&
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
          bridge_host_memory || bridge_peer_d3d12 || bridge_peer_vram || list_gpus ||
@@ -527,6 +543,7 @@ int wmain(int argc, wchar_t** argv) {
                                        static_cast<int>(translation_game_capture) +
                                        static_cast<int>(translation_game_shaders) +
                                        static_cast<int>(translation_shader) +
+                                       static_cast<int>(translation_game_shader) +
                                        static_cast<int>(translation_render_present);
     if (translation_mode_count > 1) {
         std::cerr << "translation modes cannot be combined with each other\n";
@@ -789,6 +806,33 @@ int wmain(int argc, wchar_t** argv) {
         std::cout << "Game shader report: " << vultra::platform::Utf8FromWide(path.wstring())
                   << "\n";
         if (result.outcome == "setup-failed") return 2;
+        return result.success ? 0 : 3;
+    }
+    if (translation_game_shader) {
+        if (game_ps_dxbc.empty()) {
+            std::cerr << "--translation-game-shader requires --game-ps-dxbc <path>\n";
+            return 2;
+        }
+        const auto result = vultra::translate::RunGameShaderProbe(game_ps_dxbc, validation);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::GameShaderProbeToJson(result, vultra::BuildInfoSummary(),
+                                                     vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra real-game pixel-shader translation\n";
+        std::cout << serialized << "\n";
+
+        const auto path =
+            json_path.empty()
+                ? UniqueReportPath(std::string(vultra::reports::Prefix(
+                      vultra::reports::Kind::TranslationGameShader)))
+                : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write game shader report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Game shader report: " << vultra::platform::Utf8FromWide(path.wstring())
+                  << "\n";
         return result.success ? 0 : 3;
     }
     if (translation_shader || translation_render_present) {

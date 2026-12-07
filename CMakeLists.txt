@@ -52,6 +52,8 @@ file(MAKE_DIRECTORY "${SHADER_GEN_DIR}")
 set(COMPUTE_SPV "${SHADER_GEN_DIR}/compute_bench.spv")
 set(RENDER_VERT_SPV "${SHADER_GEN_DIR}/render_bench.vert.spv")
 set(RENDER_FRAG_SPV "${SHADER_GEN_DIR}/render_bench.frag.spv")
+set(GAME_PASSTHROUGH_VERT_SPV "${SHADER_GEN_DIR}/game_passthrough.vert.spv")
+set(GAME_PASSTHROUGH_FRAG_SPV "${SHADER_GEN_DIR}/game_passthrough.frag.spv")
 set(SHADERS_HEADER "${SHADER_GEN_DIR}/vultra_shaders_embedded.hpp")
 
 add_custom_command(
@@ -79,13 +81,32 @@ add_custom_command(
   COMMENT "Compiling render fragment shader")
 
 add_custom_command(
+  OUTPUT "${GAME_PASSTHROUGH_VERT_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=vertex "${CMAKE_SOURCE_DIR}/shaders/game_passthrough.vert"
+          -o "${GAME_PASSTHROUGH_VERT_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/game_passthrough.vert"
+  COMMENT "Compiling translated game-shader vertex stage")
+
+add_custom_command(
+  OUTPUT "${GAME_PASSTHROUGH_FRAG_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=fragment "${CMAKE_SOURCE_DIR}/shaders/game_passthrough.frag"
+          -o "${GAME_PASSTHROUGH_FRAG_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/game_passthrough.frag"
+  COMMENT "Compiling translated game-shader pixel stage")
+
+add_custom_command(
   OUTPUT "${SHADERS_HEADER}"
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
           --output "${SHADERS_HEADER}"
           --shader compute_bench="${COMPUTE_SPV}"
           --shader render_bench_vert="${RENDER_VERT_SPV}"
           --shader render_bench_frag="${RENDER_FRAG_SPV}"
+          --shader game_passthrough_vert="${GAME_PASSTHROUGH_VERT_SPV}"
+          --shader game_passthrough_frag="${GAME_PASSTHROUGH_FRAG_SPV}"
   DEPENDS "${COMPUTE_SPV}" "${RENDER_VERT_SPV}" "${RENDER_FRAG_SPV}"
+          "${GAME_PASSTHROUGH_VERT_SPV}" "${GAME_PASSTHROUGH_FRAG_SPV}"
           "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
   COMMENT "Embedding SPIR-V shaders")
 

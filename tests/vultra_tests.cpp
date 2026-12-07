@@ -2231,6 +2231,44 @@ VULTRA_TEST(translation_shader_failure_json) {
     CHECK(!report.Find("spirv_val_found")->AsBool());
 }
 
+VULTRA_TEST(translation_game_shader_json) {
+    vultra::translate::GameShaderProbeResult result;
+    result.success = true;
+    result.outcome = "game-shader-translated";
+    result.ps_dxbc_path = "C:\\capture\\shader_3_ps.dxbc";
+    result.ps_dxbc_bytes = 244;
+    result.ps_dxbc_hash = "0x391092b7a0b9817f";
+    result.reference_available = true;
+    result.width = 256;
+    result.height = 256;
+    result.reference_checksum = 0x1111111111111111ull;
+    result.rendered_checksum = 0x2222222222222222ull;
+    result.max_delta = 0;
+    result.comparison_ran = true;
+    result.pixels_match = true;
+    result.pipeline_created = true;
+    result.render_ok = true;
+    result.validation_requested = true;
+    result.validation_enabled = true;
+    result.validation_note = "validation layer enabled";
+
+    const auto report = vultra::translate::GameShaderProbeToJson(result, "test build",
+                                                                "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_game_shader");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK(report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "game-shader-translated");
+    CHECK_EQ(report.Find("ps_dxbc_bytes")->AsUInt32(), 244u);
+    CHECK_EQ(report.Find("ps_dxbc_hash")->AsString(), "0x391092b7a0b9817f");
+    CHECK(report.Find("reference_available")->AsBool());
+    CHECK(report.Find("comparison_ran")->AsBool());
+    CHECK(report.Find("pixels_match")->AsBool());
+    CHECK_EQ(report.Find("max_delta")->AsUInt32(), 0u);
+    CHECK_EQ(report.Find("reference_checksum")->AsString(), "0x1111111111111111");
+    CHECK_EQ(report.Find("rendered_checksum")->AsString(), "0x2222222222222222");
+    CHECK(report.Find("validation_enabled")->AsBool());
+}
+
 VULTRA_TEST(report_selection_ignores_host_bridge) {
     namespace fs = std::filesystem;
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
@@ -2258,6 +2296,8 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("translation-game-shaders-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationRenderPresent)),
              std::string("translation-render-present-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationGameShader)),
+             std::string("translation-game-shader-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationShader)),
              std::string("translation-shader-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::PeerVram)),
