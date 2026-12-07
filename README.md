@@ -16,10 +16,10 @@ imported across physical devices; host staging is the validated fallback and
 shared host memory is an alternative direct shared-host path. Eight games
 (R.E.P.O. and seven others) have been run through the opt-in capture probe and
 their D3D11 shader bytecode inventoried across Unity, GameMaker and Source 2.
-One captured 20 Minutes Till Dawn pixel shader has been hand-translated to
+One captured 20 Minutes Till Dawn VS/PS pair has been hand-translated to
 GLSL/SPIR-V and matches its original DXBC D3D11 reference exactly
-(`max_delta=0`); the vertex shader is a harness shader and no game draw is
-replaced. Game compatibility remains unimplemented.
+(`max_delta=0`); the draw and matrices are still harness-controlled and no game
+draw is replaced. Game compatibility remains unimplemented.
 
 ![Vultra launcher dashboard](docs/evidence/launcher-dashboard-2026-12-06.png)
 
@@ -135,19 +135,20 @@ replaced. Game compatibility remains unimplemented.
   separately selected pixel shader is translated by the next bullet.
   Inventories are scoped to the capture window, not every shader the game can
   create.
-- Real-game pixel-shader translation: `--translation-game-shader --game-ps-dxbc <path>`
-  loads a captured game DXBC pixel shader into the D3D11 reference app and
-  renders the same fullscreen triangle on Vulkan with a hand-written
-  GLSL/SPIR-V translation. The first pair is 20 Minutes Till Dawn
-  `shader_3_ps.dxbc` (244 bytes, hash `0x391092b7a0b9817f`); the archived
-  256x256 comparison is exact (`max_delta=0`, reference
-  `0x7e74e026bf3a2325`, rendered `0xca838611e1922325`). The distinct
-  0.1/0.2/0.3 reference color confirms the standalone synthetic app capture
-  (0.25/0.5/0.75) is not being reused; the captured-PS selection is verified by
-  code and a red-PS negative control. This translates one real pixel shader
-  only; the vertex
-  shader is a harness shader, the game's draw is not replaced in-process, and
-  the captured DXBC is supplied externally, never embedded.
+- Real-game shader translation: `--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>`
+  loads captured game DXBC shaders into the D3D11 reference app and renders the
+  same fullscreen triangle on Vulkan with hand-written GLSL/SPIR-V translations.
+  With both VS and PS supplied, the D3D11 app uses POSITION/COLOR and identity
+  CB0/CB1; Vulkan uses `game_matrix.vert` + `game_passthrough.frag` and a
+  400-byte matrix UBO. The archived 20 Minutes Till Dawn pair
+  (`shader_2_vs.dxbc` 636 bytes, `shader_3_ps.dxbc` 244 bytes) matches exactly
+  (`max_delta=0`, reference `0x7e74e026bf3a2325`, rendered
+  `0xca838611e1922325`). The distinct 0.1/0.2/0.3 reference color rules out the
+  standalone synthetic app capture; red-PS and halved-triangle-VS negative
+  controls are archived. This translates one real VS/PS pair with identity
+  matrices and a synthetic draw; resources/pipeline state are not translated,
+  the game's draw is not replaced in-process, and the captured DXBC is supplied
+  externally, never embedded.
 - Shader extraction / SPIR-V prototype: `--translation-shader` stages a
   `d3dcompiler_47.dll` proxy that captures the standalone app's HLSL source and
   DXBC blobs, compiles the captured HLSL to SPIR-V with `dxc`, validates it
@@ -240,7 +241,7 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --translation-passthrough
 .\build\bin\vultra_bench.exe --translation-present
 .\build\bin\vultra_bench.exe --translation-shader --validation
-.\build\bin\vultra_bench.exe --translation-game-shader --game-ps-dxbc <captured.dxbc> --validation
+.\build\bin\vultra_bench.exe --translation-game-shader --game-vs-dxbc <captured_vs.dxbc> --game-ps-dxbc <captured_ps.dxbc> --validation
 .\build\bin\vultra_bench.exe --translation-render-present --validation
 .\build\bin\vultra_bench.exe --translation-game-shaders --game-exe "C:\Games\REPO\REPO.exe" --game-args "-force-d3d11"
 .\build\bin\vultra_bench.exe --translation-adapters

@@ -47,6 +47,7 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] Compile one captured synthetic HLSL VS/PS pair to SPIR-V and validate it against the D3D11 reference (T-075/T-077).
 - [x] Present that one translated synthetic frame through Vultra's Vulkan presenter (T-080; opt-in, not a game loop).
 - [x] Manually translate one captured game DXBC pixel shader to GLSL/SPIR-V and validate it against the DXBC D3D11 reference (T-086; one PS, harness VS).
+- [x] Manually translate the matching captured game vertex shader with POSITION/COLOR and identity CB0/CB1, and validate the VS/PS pair exactly (T-088; harness draw, no resources).
 - [ ] Licensing decision for shipping translation DLLs (ADR required before any binary is added).
 - [ ] Integrate DirectX 11 translation path for non-protected samples.
 - [ ] Per-game runtime activation with rollback.
@@ -61,7 +62,7 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 ## Phase 5 — Shader compiler
 - [ ] Shader ingestion (SPIR-V embedded; DXBC/DXIL/GLSL/HLSL pipeline).
 - [x] Prototype HLSL→SPIR-V compilation with required `spirv-val` for one synthetic VS/PS pair (T-075); game DXBC ingestion remains unimplemented.
-- [x] Hand-translate one captured game DXBC PS and validate it against the original DXBC reference (T-086); automatic DXBC ingestion/decompilation remains unimplemented.
+- [x] Hand-translate one captured game DXBC PS and its matching VS and validate them against the original DXBC reference (T-086/T-088); automatic DXBC ingestion/decompilation remains unimplemented.
 - [ ] SPIR-V optimization integration (SPIRV-Tools available in SDK).
 - [ ] Shader cache and pipeline cache.
 - [ ] Optimized vs reference correctness comparison.

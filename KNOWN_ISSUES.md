@@ -358,18 +358,20 @@
   selected from the surface's R8G8B8A8/B8G8R8A8 UNORM formats; other formats
   and cross-adapter presentation are not covered.
 
-- **K-046** Real-game shader translation is a single-pixel-shader prototype.
-  `--translation-game-shader` loads one captured game DXBC PS and compares a
-  hand-written GLSL/SPIR-V equivalent against a D3D11 reference that uses the
-  original DXBC. The first shader is a 244-byte pass-through from 20 Minutes
-  Till Dawn (`shader_3_ps.dxbc`, `0x391092b7a0b9817f`); the vertex shader and
-  the draw are synthetic harness code, not the game's. It does not translate the
-  game's vertex shader, input layout, constant/resource bindings, pipeline
-  state, textures, or draw calls; it is not an automatic DXBC decompiler and
-  does not replace a game draw in-process. The captured DXBC is supplied
-  externally and is not embedded; no game frame is rendered. Only `ps_4_0`
-  pass-through behavior is covered; shader model 5 resources, system values,
-  flow control, and multi-shader pipelines remain untested.
+- **K-046** Real-game shader translation is a one-VS/PS-pair prototype.
+  `--translation-game-shader` loads captured game DXBC shaders and compares
+  hand-written GLSL/SPIR-V equivalents against a D3D11 reference that uses the
+  original DXBC. The archived pair is 20 Minutes Till Dawn
+  `shader_2_vs.dxbc` (636 bytes, `0x9a2a922d7dd90590`, POSITION/COLOR,
+  CB0[4]/CB1[21]) + `shader_3_ps.dxbc` (244 bytes,
+  `0x391092b7a0b9817f`). The matrices are identity, the vertex data and draw
+  are harness-controlled, and the vertex/pixel shaders are the only game code
+  translated. It does not translate arbitrary input layouts, non-identity
+  matrix usage, resource bindings, textures, samplers, pipeline state, or draw
+  calls; it is not an automatic DXBC decompiler and does not replace a game
+  draw in-process. The captured DXBC is supplied externally and is not
+  embedded; no game frame is rendered. Shader model 4/5 resources, system
+  values, flow control and multi-shader pipelines remain untested.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

@@ -190,18 +190,18 @@ but it is still an experimental milestone pending a fresh independent review:
     `window_on_secondary` and the window rectangle. The current secondary is
     1280x800 at (0,1080); if its mode changes, the same non-primary selection
     follows it.
-32. T-086 translates one real game pixel shader. A staged proxy capture of
-    20 Minutes Till Dawn yielded `shader_3_ps.dxbc` (`ps_4_0`, 244 bytes,
-    `0x391092b7a0b9817f`), a pass-through. The D3D11 reference app loads that
-    DXBC unchanged and draws a 256x256 fullscreen triangle with a harness VS;
-    Vulkan renders the same triangle with the hand-written
-    `shaders/game_passthrough.frag`/`.vert` translation. Output matches exactly
-    (`max_delta=0`, reference `0x7e74e026bf3a2325`, rendered
-    `0xca838611e1922325`). One PS only: no game draw
-    replacement, no game frame, and the captured DXBC is not embedded. T-087
-    review accepted as experimental after proxy cleanup, absolute paths,
-    temp-file cleanup, setup-failure reporting, identity fields and docs were
-    verified.
+32. T-086/T-088 translate the captured 20 Minutes Till Dawn VS/PS pair.
+    `shader_2_vs.dxbc` (`vs_4_0`, 636 bytes, `0x9a2a922d7dd90590`,
+    POSITION/COLOR, CB0[4]/CB1[21]) and `shader_3_ps.dxbc` (`ps_4_0`, 244
+    bytes, `0x391092b7a0b9817f`) are loaded unchanged by the D3D11 reference
+    app with identity CB0/CB1. Vulkan uses `game_matrix.vert` +
+    `game_passthrough.frag`, a 400-byte matrix UBO and the same vertices.
+    Output matches exactly (`max_delta=0`, reference `0x7e74e026bf3a2325`,
+    rendered `0xca838611e1922325`). A halved-triangle VS control produced
+    reference `0xd6bc8e2e1de61525`, `max_delta=76`. The draw, matrices and
+    resources are still harness-controlled; no game draw/frame, and captured
+    DXBC is not embedded. T-087 accepted the PS prototype; T-089 review of the
+    VS+PS translation is pending.
 
 ## How to resume
 

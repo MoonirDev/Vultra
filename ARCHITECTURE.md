@@ -294,15 +294,18 @@ wrapper implements the base interface, so a game that queries `ID3D11Device1`+
 and uses that pointer bypasses it; `IDXGISwapChain::GetDevice` and the real
 immediate context's `GetDevice` also return the real device.
 
-`vultra_bench --translation-game-shader` loads one captured game DXBC pixel
-shader into the D3D11 reference app and draws a 256x256 fullscreen triangle with
-a harness vertex shader that emits a constant color. Vultra renders the same
-triangle on Vulkan using the hand-written `shaders/game_passthrough.vert` and
-`game_passthrough.frag` translation, reads back RGBA and compares channel-wise
-to the D3D11 BGRA reference. The first shader is a 244-byte pass-through from
-20 Minutes Till Dawn; the archived comparison is exact. The captured DXBC is
-supplied externally, never embedded. This validates one pixel shader, not the
-game's vertex shader, resources, pipeline state or draw.
+`vultra_bench --translation-game-shader` loads captured game DXBC shaders into
+the D3D11 reference app. With both VS and PS supplied, it uses POSITION/COLOR
+vertices, identity CB0/CB1 matrices and the captured shaders unchanged. Vultra
+renders the same triangle on Vulkan using `shaders/game_matrix.vert` and
+`game_passthrough.frag`, a 400-byte identity matrix UBO, reads back RGBA and
+compares channel-wise to the D3D11 BGRA reference. The archived pair is
+20 Minutes Till Dawn `shader_2_vs.dxbc` (636 bytes) + `shader_3_ps.dxbc`
+(244 bytes); the comparison is exact. A halved-triangle VS control changes the
+reference, proving the supplied VS is used. The captured DXBC is supplied
+externally, never embedded. This validates one game VS/PS pair with
+harness-controlled matrices/draw, not arbitrary input layouts, resources,
+pipeline state or a game draw.
 
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain

@@ -1081,6 +1081,43 @@ Report: `docs/benchmarks/2026-12-07-translation-game-shader.json`, build
 fullscreen triangle, synthetic vertex shader, no game draw replaced and no game
 frame rendered (K-046).
 
+## Real-game VS+PS translation (T-088)
+
+Command:
+
+```powershell
+vultra_bench.exe --translation-game-shader --game-vs-dxbc <captured_vs.dxbc> --game-ps-dxbc <captured_ps.dxbc> --validation
+```
+
+The captured pair is 20 Minutes Till Dawn `shader_2_vs.dxbc` (`vs_4_0`,
+636 bytes, `0x9a2a922d7dd90590`, POSITION+COLOR, CB0[4] and CB1[21]) and
+`shader_3_ps.dxbc` (`ps_4_0`, 244 bytes, `0x391092b7a0b9817f`, pass-through).
+The D3D11 reference app loads both DXBC files unchanged, builds POSITION+COLOR
+vertices and identity CB0/CB1 constant buffers, and draws the fullscreen
+triangle. Vulkan uses the hand-written `game_matrix.vert` and
+`game_passthrough.frag`, a 400-byte identity matrix UBO and the same vertices.
+The captured DXBC is kept outside the repository.
+
+| Field | Value |
+|---|---|
+| Outcome | `game-shader-translated` |
+| Captured VS | 636 bytes / `0x9a2a922d7dd90590` |
+| Captured PS | 244 bytes / `0x391092b7a0b9817f` |
+| Translated VS/PS SPIR-V | `0x4bd07d52d2131cab` / `0x4879c39683ce66e0` |
+| D3D11 reference checksum | `0x7e74e026bf3a2325` |
+| Vulkan rendered checksum | `0xca838611e1922325` |
+| Pixel comparison | match, `max_delta=0` |
+| Vulkan validation | requested/enabled, clean |
+
+A negative VS control (same PS, a valid VS that halves the triangle) produced
+reference `0xd6bc8e2e1de61525`, rendered `0xca838611e1922325`, `max_delta=76`,
+exit 3, proving the reference responds to the supplied VS bytes. Reports:
+`docs/benchmarks/2026-12-07-translation-game-shader-vs-ps.json` and
+`docs/benchmarks/2026-12-07-translation-game-shader-vs-negative-control.json`,
+build `2026-12-07T17:03:03Z 06018da794c0`. Scope: one real VS/PS pair with
+identity matrices and a synthetic draw; no resources, pipeline state or game
+draw (K-046).
+
 ## Translated render presentation (T-080)
 
 Command: `vultra_bench.exe --translation-render-present --validation`

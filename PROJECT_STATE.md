@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-07, after the first real-game pixel-shader translation (T-086).
+Last updated: 2026-12-07, after translating the captured game vertex shader as well (T-088).
 
 ## Summary
 
@@ -127,8 +127,9 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Game shader/presentation review | Accepted as experimental after T-081/T-082 follow-up; M1 (inventory completeness), M2 (parser coverage) and Low honesty/diagnostic items fixed; remaining Low items are capture-scope/cleanup heuristics documented in the review | `docs/reviews/2026-12-07-agent-10-game-shaders-presentation.md` |
 | Multi-game shader inventory | Eight titles across Unity, GameMaker and Source 2; all inventories validated/invalid=0; four direct-launch failures documented; no translation or compatibility claim | `docs/benchmarks/2026-12-07-translation-game-shaders-*.json`; `BENCHMARKS.md` |
 | Probe display placement | Presenter and standalone app start on the largest non-primary display (current 1280x800 at (0,1080)); normal game top-level windows are moved there best-effort; reports record the rectangle | `docs/benchmarks/2026-12-07-translation-render-present.json`; `...-translation-app-capture.json` |
-| Real-game pixel-shader translation | Captured 20 Minutes Till Dawn `shader_3_ps.dxbc` (244 bytes, `0x391092b7a0b9817f`) used unchanged in D3D11; hand-written GLSL/SPIR-V rendered through Vulkan and matched exactly (`max_delta=0`, reference `0x7e74e026bf3a2325`, rendered `0xca838611e1922325`); one PS, harness VS, no game draw replaced | `docs/benchmarks/2026-12-07-translation-game-shader.json`; `--translation-game-shader` |
+| Real-game shader translation | Captured 20 Minutes Till Dawn `shader_2_vs.dxbc` (636 bytes, `0x9a2a922d7dd90590`) and `shader_3_ps.dxbc` (244 bytes, `0x391092b7a0b9817f`) used unchanged in D3D11; hand-written VS/PS rendered through Vulkan and matched exactly (`max_delta=0`, reference `0x7e74e026bf3a2325`, rendered `0xca838611e1922325`); identity matrices, synthetic draw, no game draw replaced | `docs/benchmarks/2026-12-07-translation-game-shader-vs-ps.json`; `--translation-game-shader` |
 | Game shader translation review | Accepted as experimental after T-087 follow-up; proxy cleanup, absolute paths, temp-file guard, setup-failure reporting, adapter/SPIR-V identity and docs scope verified; remaining Low provenance/test notes documented | `docs/reviews/2026-12-07-agent-10-game-shader-translation.md` |
+| Real-game VS+PS translation review | Pending T-089; verify captured VS/PS, matrix UBO, input layout, exact pixels and controls | `docs/benchmarks/2026-12-07-translation-game-shader-vs-ps.json` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |

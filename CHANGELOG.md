@@ -133,6 +133,13 @@
   after proxy cleanup, absolute-path handling, RAII temp-file cleanup,
   setup-failure exit codes, SPIR-V/adapter identity fields, a red-PS negative
   control (`max_delta=230`) and documentation-scope fixes. 61 tests.
+- Real-game VS+PS translation (T-088): `--game-vs-dxbc` loads the captured
+  20 Minutes Till Dawn VS `shader_2_vs.dxbc` (636 bytes,
+  `0x9a2a922d7dd90590`) with POSITION/COLOR and identity CB0/CB1; Vulkan uses
+  `game_matrix.vert` + the translated PS with a 400-byte matrix UBO. The pair
+  matches exactly (`max_delta=0`, reference `0x7e74e026bf3a2325`, rendered
+  `0xca838611e1922325`); a halved-triangle VS control yields
+  `max_delta=76`. Still a harness draw with no resources/pipeline state.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

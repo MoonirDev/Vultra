@@ -314,22 +314,26 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
-## ADR-038 - Real-game pixel shader is manually translated and validated
-Status: experimental; accepted after T-087, no Critical/High/Medium findings
+## ADR-038 - Real-game shaders are manually translated and validated
+Status: experimental; T-087 accepted the PS prototype; T-089 review of the
+VS+PS pair is pending
 
-`--translation-game-shader --game-ps-dxbc <path>` loads a captured game DXBC
-pixel shader into the D3D11 reference app and draws a 256x256 fullscreen
-triangle with a harness vertex shader that emits a constant color. Vulkan
-renders the same triangle with a hand-written GLSL/SPIR-V pixel shader. The
-first shader is 20 Minutes Till Dawn `shader_3_ps.dxbc` (244 bytes,
-`0x391092b7a0b9817f`), a pass-through (`mov o0.xyzw, v1.xyzw`); the compared
-output is exact (`max_delta=0`). Consequences: this is the first game-authored
-shader translated and executed through Vultra, but only one pixel shader, with a
-synthetic vertex shader and a synthetic draw. It is not a DXBC decompiler, does
-not translate the game's vertex shader or pipeline state, does not replace the
-game's draw in-process, and does not render a game frame. The captured DXBC is
-supplied externally and is not embedded or redistributed; the checked-in GLSL is
-a generic pass-through equivalent.
+`--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>` loads
+captured game DXBC shaders into the D3D11 reference app. With a VS supplied it
+uses POSITION/COLOR vertices, identity CB0/CB1 matrices, and the captured
+vertex/pixel shaders unchanged. Vulkan renders the same triangle with
+`game_matrix.vert` and `game_passthrough.frag`, a 400-byte identity matrix UBO
+and the same vertices. The archived pair is 20 Minutes Till Dawn
+`shader_2_vs.dxbc` (636 bytes, `0x9a2a922d7dd90590`) + `shader_3_ps.dxbc` (244
+bytes, `0x391092b7a0b9817f`); the output is exact (`max_delta=0`). A
+halved-triangle VS control changes the reference (`0xd6bc8e2e1de61525`,
+`max_delta=76`), proving the supplied VS is used. Consequences: this is the
+first game-authored VS/PS pair translated and executed through Vultra, but the
+draw, matrices and resources are harness-controlled. It is not a DXBC
+decompiler, does not translate input layouts/resources/pipeline state, does not
+replace a game draw in-process, and does not render a game frame. The captured
+DXBC is supplied externally and is not embedded or redistributed; the checked-in
+GLSL is a generic equivalent for this pair.
 
 ## ADR-037 - Translated frame presentation is opt-in and readback-validated
 Status: experimental; accepted after T-082, no Critical/High/Medium findings
