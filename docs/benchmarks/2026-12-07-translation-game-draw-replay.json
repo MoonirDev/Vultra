@@ -1,5 +1,5 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-07T18:59:19Z 29eec3ddb392)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-07T19:18:15Z 00c9ea40c68f)",
   "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-draw1-final",
   "comparison_ran": true,
   "control": false,
@@ -13,6 +13,7 @@
   "index_count": 6,
   "max_delta": 0,
   "mismatched_pixels": 0,
+  "negative_control_detected": false,
   "note": "Prototype real-game D3D11 draw replay. The staged proxy captured the draw's vertex and index buffers, input layout, constant buffers, SRV texture, sampler, blend/raster state and the D3D11 render target before and after the draw. unity_sprite.vert/frag are the hand-written Vulkan translations of the captured Unity VS/PS. Vulkan starts from the captured RTV-before, replays the indexed draw with the captured state, and compares the result byte-for-byte with the captured RTV-after. The captured DXBC is external and is not embedded or redistributed. This is one draw from one game, not general game compatibility; depth-enabled draws, multiple render targets and un-captured resource types are out of scope.",
   "outcome": "game-draw-replayed",
   "perturb_texture": false,
@@ -28,7 +29,7 @@
   "rendered_checksum": "0xd3bee66eb0f86325",
   "schema": 1,
   "success": true,
-  "timestamp": "2026-12-07T18:59:30Z",
+  "timestamp": "2026-12-07T19:18:33Z",
   "tool": "vultra_translation_game_draw_replay",
   "ubo_perturbation_detected": false,
   "validation_enabled": true,
