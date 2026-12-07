@@ -379,10 +379,13 @@
   and `OMSetRenderTargets` calls and chains to the restored entry. Before this
   was handled, 20 Minutes Till Dawn logged zero draws; after it, the menu
   produced 1,000 immediate-context draws. Aperture Desk Job still exposes only
-  two immediate draws (its visible scene is not reaching these hooks). Deferred
-  context creation through `ID3D11Device1/2/3` and indirect/auto draw entry
-  points are instrumented, but the deferred staging/readback path has no
-  accepted end-to-end capture. `VULTRA_DRAW_CAPTURE` remains metadata-only and
+  two immediate draws (its visible scene is not reaching these hooks). Only
+  immediate contexts are instrumented: deferred-context and device
+  `CreateDeferredContext*` hooks were removed because a single global set of
+  original function pointers is unsafe across different context vtables
+  (review H1). The deferred staging code remains as an uninstalled prototype and
+  does not capture constant buffers or full blend state (T-095). Indirect/auto
+  draw entry points are logged. `VULTRA_DRAW_CAPTURE` remains metadata-only and
   contains process-local pointers. No game frame is rendered through Vultra and
   no draw is replaced in-process.
 
@@ -400,8 +403,14 @@
   sampling, fragment output and full-screen coverage, not complex scene
   content. Texture- and UBO-perturbation controls keep the main shaders and
   change one captured resource, proving those resources are used. Because the
-  texture is uniform and the effective alpha is 1.0, sampler filtering, the
-  blend equation and Y orientation are bound but not independently observable.
+  texture is uniform and the effective alpha is 1.0, sampler filtering, address
+  modes, LOD selection, the blend equation and Y orientation are bound but not
+  independently observable. Scissor is assumed to be the full target. Shader
+  hashes are captured only through the base `ID3D11Device` `Create*Shader`
+  methods; games that create shaders through `ID3D11Device1/2/3` record hash 0
+  and are rejected. Deferred-context hooks and device `CreateDeferredContext*`
+  hooks are intentionally not installed (review H1); T-095 must add per-vtable
+  originals and complete constant-buffer/blend capture before re-enabling them.
   The game draw is still executed normally; no Vulkan output is substituted or
   presented.
 

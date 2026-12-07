@@ -157,7 +157,13 @@
   main PS also mismatches all pixels (`max_delta=31`), and a UBO-perturbation
   control with the main shaders mismatches exactly half the frame
   (`max_delta=255`). Validation clean. This is offline replay, not in-process
-  replacement or D3D11 writeback. 64 tests.
+  replacement or D3D11 writeback. 65 tests.
+- T-091 review: accepted as experimental for the immediate-context 20MTD
+  replay, no Critical. H1 fixed by removing deferred/device hook installation
+  (global originals unsafe across vtables); M1 cleanup script and fresh capture
+  verification; M2 deferred path demoted to an uninstalled prototype; parser
+  rejections, control semantics, readback barrier and parser test added. Deferred
+  capture remains unaccepted (T-095).
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

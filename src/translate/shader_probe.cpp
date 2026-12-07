@@ -574,6 +574,8 @@ struct CapturedDrawData {
     uint32_t address_u = 0;
     uint32_t address_v = 0;
     uint32_t address_w = 0;
+    float sampler_min_lod = 0.0f;
+    float sampler_max_lod = 16.0f;
     uint32_t write_mask = 0;
     uint32_t src_blend = 0;
     uint32_t dest_blend = 0;
@@ -650,6 +652,18 @@ bool ParseI32(const std::unordered_map<std::string, std::string>& values,
     if (found == values.end()) return false;
     try {
         *out = static_cast<int32_t>(std::stol(found->second, nullptr, 10));
+    } catch (...) {
+        return false;
+    }
+    return true;
+}
+
+bool ParseF32(const std::unordered_map<std::string, std::string>& values,
+              const char* key, float* out) {
+    const auto found = values.find(key);
+    if (found == values.end()) return false;
+    try {
+        *out = std::stof(found->second);
     } catch (...) {
         return false;
     }
@@ -826,6 +840,37 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         sscanf_s(blend_factor->second.c_str(), "%f,%f,%f,%f", &draw->blend_factor[0],
                  &draw->blend_factor[1], &draw->blend_factor[2], &draw->blend_factor[3]);
     }
+    if (draw->cull_mode != 1) {
+        *error = "culling captures are not supported";
+        return false;
+    }
+    if (draw->address_u == 4 || draw->address_v == 4 || draw->address_w == 4) {
+        *error = "border-address samplers are not supported";
+        return false;
+    }
+    if ((draw->sampler_filter & 0x80u) != 0) {
+        *error = "comparison samplers are not supported";
+        return false;
+    }
+    if ((draw->sampler_filter & 0x40u) != 0) {
+        *error = "anisotropic samplers are not supported";
+        return false;
+    }
+    const uint32_t base_filter = draw->sampler_filter & 0x3fu;
+    if (base_filter != 0 && base_filter != 1 && base_filter != 4 && base_filter != 5 &&
+        base_filter != 16 && base_filter != 17 && base_filter != 20 && base_filter != 21) {
+        *error = "sampler filter mode is not supported";
+        return false;
+    }
+    if (!ParseF32(values, "min_lod", &draw->sampler_min_lod) ||
+        !ParseF32(values, "max_lod", &draw->sampler_max_lod)) {
+        *error = "manifest.txt is missing sampler LOD limits";
+        return false;
+    }
+    if (draw->sampler_min_lod > 0.0f || draw->sampler_max_lod < 16.0f) {
+        *error = "finite sampler LOD ranges are not supported";
+        return false;
+    }
     if (!ParseHash(values, "vs", &draw->vs_hash) || !ParseHash(values, "ps", &draw->ps_hash)) {
         *error = "manifest.txt is missing shader hashes";
         return false;
@@ -845,14 +890,22 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         uint32_t index = 0;
         uint32_t format = 0;
         uint32_t offset = 0;
+        uint32_t slot = 0;
+        uint32_t classification = 0;
         ParseU32(element, "semantic_index", &index);
         ParseU32(element, "format", &format);
         ParseU32(element, "offset", &offset);
+        ParseU32(element, "slot", &slot);
+        ParseU32(element, "classification", &classification);
         uint32_t location = 0xffffffffu;
         if (semantic->second == "POSITION" && index == 0) location = 0;
         if (semantic->second == "COLOR" && index == 0) location = 1;
         if (semantic->second == "TEXCOORD" && index == 0) location = 2;
         if (location != 0xffffffffu) {
+            if (slot != 0 || classification != 0) {
+                *error = "only input slot 0 with per-vertex data is supported";
+                return false;
+            }
             draw->attributes.push_back({location, offset, format});
         }
     }
@@ -1067,8 +1120,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     sampler_info.addressModeU = ToVkAddress(draw.address_u);
     sampler_info.addressModeV = ToVkAddress(draw.address_v);
     sampler_info.addressModeW = ToVkAddress(draw.address_w);
-    sampler_info.minLod = 0.0f;
-    sampler_info.maxLod = 16.0f;
+    sampler_info.minLod = (std::max)(0.0f, draw.sampler_min_lod);
+    sampler_info.maxLod = (std::min)(16.0f, draw.sampler_max_lod);
     if (anisotropic) {
         sampler_info.anisotropyEnable = VK_TRUE;
         sampler_info.maxAnisotropy = 16.0f;
@@ -1426,6 +1479,12 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     fn.vkCmdDrawIndexed(command_buffer, draw.index_count, 1, draw.start_index, draw.base_vertex,
                         0);
     fn.vkCmdEndRenderPass(command_buffer);
+    VkMemoryBarrier to_transfer{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+    to_transfer.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    to_transfer.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &to_transfer, 0, nullptr, 0,
+                            nullptr);
     VkBufferImageCopy readback_copy{};
     readback_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     readback_copy.imageSubresource.layerCount = 1;
@@ -2204,7 +2263,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.mismatched_pixels = comparison.mismatched_pixels;
     result.pixels_match = comparison.exact;
     const bool any_control = control || perturb_texture || perturb_ubo;
-    result.control_detected = any_control && !comparison.exact;
+    result.control_detected = control && !comparison.exact;
+    result.negative_control_detected = any_control && !comparison.exact;
     result.perturbation_detected = perturb_texture && !comparison.exact;
     result.ubo_perturbation_detected = perturb_ubo && !comparison.exact;
     if (any_control) {
@@ -2217,8 +2277,11 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
             result.outcome = result.ubo_perturbation_detected ? "ubo-perturbation-detected"
                                                               : "ubo-perturbation-failed";
         }
+        const bool detected = control ? result.control_detected
+                                      : perturb_texture ? result.perturbation_detected
+                                                        : result.ubo_perturbation_detected;
         result.success = result.pipeline_created && result.render_ok && result.comparison_ran &&
-                         result.control_detected;
+                         detected;
     } else {
         result.outcome = result.pixels_match ? "game-draw-replayed" : "failed";
         result.success = result.pipeline_created && result.render_ok && result.comparison_ran &&
@@ -2295,6 +2358,7 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("rendered_checksum", json::HexU64(result.rendered_checksum));
     root.Set("control", result.control);
     root.Set("control_detected", result.control_detected);
+    root.Set("negative_control_detected", result.negative_control_detected);
     root.Set("perturb_texture", result.perturb_texture);
     root.Set("perturbation_detected", result.perturbation_detected);
     root.Set("perturb_ubo", result.perturb_ubo);

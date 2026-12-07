@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 64 unit tests passing; child-process benchmark isolation.
+6. 65 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -222,6 +222,17 @@ but it is still an experimental milestone pending a fresh independent review:
     texture and vertex constants are used. Validation layer enabled. This is
     offline replay only; the game draw is still executed, nothing is written
     back, and no game frame is presented through Vultra (T-092, K-048).
+35. T-093 independently reviewed T-091 and accepted the immediate-context 20MTD
+    replay as experimental, with no Critical finding. H1 (shared originals
+    across immediate/deferred vtables) was fixed by making hooks immediate-only
+    and removing device/deferred hook installation; the deferred staging path
+    is now an uninstalled prototype for T-095. M1 added
+    `scripts/verify-cleanup.ps1` and a fresh capture/cleanup check; M2 demoted
+    deferred capture in the docs. L1-L6 fixed evidence wording, control
+    semantics, parser rejections, the readback barrier, a parser test and the
+    Device1-shader-hash note. Review and follow-up:
+    `docs/reviews/2026-12-07-agent-10-game-draw-replay.md` and
+    `...-followup.md`. Deferred capture is not accepted.
 
 ## How to resume
 
@@ -330,8 +341,9 @@ Next steps for presentation:
    history (T-024/T-025/T-028).
 8. Support split graphics/compute queue families or keep the conservative
    restriction documented (T-027).
-9. Expand draw replay coverage (T-094) and verify the deferred-context staging
-   path (T-095) before claiming general draw compatibility.
+9. Expand draw replay coverage (T-094) and implement per-vtable original
+   function tables plus constant-buffer/blend capture before re-enabling
+   deferred-context instrumentation (T-095, review H1/M2).
 
 ## Session limits
 

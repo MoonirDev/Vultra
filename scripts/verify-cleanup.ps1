@@ -1,0 +1,72 @@
+param(
+    [string[]]$GameDirs = @(
+        "G:\SteamLibrary\steamapps\common\20MinuteTillDawn",
+        "D:\SteamLibrary\steamapps\common\Aperture Desk Job\game\bin\win64"
+    ),
+    [string]$ProxyBin = ""
+)
+
+$ErrorActionPreference = "Stop"
+$repoRoot = Split-Path -Parent $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($ProxyBin)) {
+    $ProxyBin = Join-Path $repoRoot "build\bin"
+}
+
+$failures = @()
+
+$proxyHashes = @{}
+foreach ($name in @("vultra_d3d11_proxy.dll", "vultra_dxgi_proxy.dll")) {
+    $path = Join-Path $ProxyBin $name
+    if (-not (Test-Path $path)) {
+        $failures += "missing proxy binary: $path"
+        continue
+    }
+    $hash = (Get-FileHash $path -Algorithm SHA256).Hash
+    $proxyHashes[$hash] = $name
+}
+
+$staged = @()
+foreach ($dir in $GameDirs) {
+    if (-not (Test-Path $dir)) { continue }
+    foreach ($name in @("d3d11.dll", "dxgi.dll")) {
+        $path = Join-Path $dir $name
+        if (-not (Test-Path $path)) { continue }
+        $hash = (Get-FileHash $path -Algorithm SHA256).Hash
+        if ($proxyHashes.ContainsKey($hash)) {
+            $staged += $path
+        }
+    }
+}
+if ($staged.Count -ne 0) {
+    $failures += "staged proxy files remain: $($staged -join ', ')"
+}
+
+$processes = @(Get-Process -ErrorAction SilentlyContinue |
+    Where-Object { $_.ProcessName -match 'MinutesTillDawn|deskjob|vultra_bench|vultra_tests' })
+if ($processes.Count -ne 0) {
+    $names = ($processes | ForEach-Object { "$($_.ProcessName)($($_.Id))" }) -join ', '
+    $failures += "processes remain: $names"
+}
+
+$trackedDxbc = @(git -C $repoRoot ls-files '*.dxbc')
+if ($trackedDxbc.Count -ne 0) {
+    $failures += "tracked DXBC files: $($trackedDxbc -join ', ')"
+}
+
+$bgra = @(Get-ChildItem $env:TEMP -Filter '*.bgra' -File -ErrorAction SilentlyContinue)
+if ($bgra.Count -ne 0) {
+    $failures += "temporary BGRA files remain: $($bgra.FullName -join ', ')"
+}
+
+if ($failures.Count -ne 0) {
+    Write-Output "cleanup-check=FAILED"
+    foreach ($failure in $failures) { Write-Output "  $failure" }
+    exit 1
+}
+
+Write-Output "cleanup-check=ok"
+Write-Output "  staged-proxies=0"
+Write-Output "  game-processes=0"
+Write-Output "  tracked-dxbc=0"
+Write-Output "  temp-bgra=0"
+exit 0

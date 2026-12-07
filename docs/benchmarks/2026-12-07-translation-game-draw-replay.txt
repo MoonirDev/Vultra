@@ -105,9 +105,25 @@ Scope and honesty
   replacement, not D3D11 writeback, and not a game frame rendered through
   Vultra. The game was not modified and the draw was not skipped or substituted.
 - The replay supports the captured Unity POSITION/COLOR/TEXCOORD0 layout, one
-  SRV texture, one sampler, three VS constant buffers, a single RGBA8 render
-  target and the captured blend state. Depth-enabled draws, multiple render
-  targets, BC textures, mip chains, instancing and indirect draws are out of
-  scope for this result.
+  SRV texture (mip 0), one sampler (wrap/linear), three VS constant buffers, a
+  single RGBA8 render target and the captured blend state. Depth-tested or
+  depth-writing draws / depth attachments, MSAA, multiple render targets, BC
+  textures, mip chains, instancing, indirect draws, culling and non-full-target
+  scissors are out of scope for this result.
+- Because the captured texture is uniform white and the effective source alpha
+  is 1.0, sampler filtering, address modes, LOD selection, the blend equation
+  and Y orientation are bound but not independently observable in this draw.
+  The texture and UBO perturbation controls exercise sampling and the VS
+  transform; the main exact match is not a general pipeline validation.
+- Only immediate contexts are instrumented. The post-review capture log shows
+  only `install immediate`; deferred-context and device `CreateDeferredContext*`
+  hooks were removed because global original function pointers are unsafe
+  across context vtables (review H1). The deferred staging code remains an
+  uninstalled prototype for T-095.
+- `control_detected` is true only for the magenta-PS control. Texture/UBO
+  perturbation runs set `perturbation_detected`/`ubo_perturbation_detected` and
+  `negative_control_detected=true`.
+- Post-capture cleanup was verified with `scripts/verify-cleanup.ps1`:
+  `staged-proxies=0`, `game-processes=0`, `tracked-dxbc=0`, `temp-bgra=0`.
 - Captured DXBC is external and is not embedded, committed or redistributed.
   Only the hand-written SPIR-V translations and JSON reports are tracked.

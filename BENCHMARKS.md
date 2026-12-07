@@ -1211,6 +1211,18 @@ Evidence: `docs/benchmarks/2026-12-07-translation-game-draw-replay.json`,
 `...txt`. The captured DXBC is external and is not tracked, embedded or
 redistributed.
 
+Only immediate contexts are instrumented. The fresh post-review capture log
+contains only `install immediate`; deferred-context and device
+`CreateDeferredContext*` hooks were removed because global original function
+pointers are unsafe across context vtables (review H1). Post-capture cleanup is
+checked with `scripts/verify-cleanup.ps1`, which reported no staged proxies, no
+game processes, no tracked DXBC and no temporary BGRA files.
+
+The independent review accepted the immediate-context result as experimental
+and did not accept deferred-context capture:
+`docs/reviews/2026-12-07-agent-10-game-draw-replay.md`; follow-up fixes are in
+`...-followup.md`.
+
 This is an **offline replay of one draw**, not an in-process replacement, not a
 D3D11 writeback and not a game frame rendered through Vultra. Depth-enabled
 draws, MSAA, BC textures/mips, multiple render targets, instancing and indirect

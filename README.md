@@ -203,7 +203,7 @@ draw is replaced. Game compatibility remains unimplemented.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 64 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 65 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed
@@ -274,6 +274,7 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --present-loop --width 1280 --height 720 --frames 60 --fps 30 --recreate-every 20
 .\build\bin\vultra_bench.exe --present-loop --width 640 --height 360 --frames 60 --fps 60
 .\build\bin\vultra_bench.exe --present-loop --width 640 --height 360 --frames 60 --fps 30 --resize-at 20 --resize-width 800 --resize-height 500 --resize-back-at 40
+powershell -ExecutionPolicy Bypass -File .\scripts\verify-cleanup.ps1
 .\build\bin\vultra_bench.exe --benchmark all --quick
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
 .\build\bin\Vultra.exe

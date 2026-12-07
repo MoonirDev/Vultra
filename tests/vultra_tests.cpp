@@ -2467,6 +2467,7 @@ VULTRA_TEST(captured_draw_replay_report) {
     result.perturbation_detected = true;
     result.perturb_ubo = true;
     result.ubo_perturbation_detected = true;
+    result.negative_control_detected = true;
     const auto json = vultra::translate::CapturedDrawReplayToJson(result, "build", "timestamp");
     const std::string text = vultra::json::Serialize(json, true);
     CHECK(text.find("vultra_translation_game_draw_replay") != std::string::npos);
@@ -2474,7 +2475,37 @@ VULTRA_TEST(captured_draw_replay_report) {
     CHECK(text.find("\"index_count\": 6") != std::string::npos);
     CHECK(text.find("\"perturbation_detected\": true") != std::string::npos);
     CHECK(text.find("\"ubo_perturbation_detected\": true") != std::string::npos);
+    CHECK(text.find("\"negative_control_detected\": true") != std::string::npos);
     CHECK(text.find("0x0000000000001234") != std::string::npos);
+}
+
+VULTRA_TEST(captured_draw_replay_rejects_unsupported_state) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-draw-reject-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    const std::string manifest =
+        "draw_index=1 type=DrawIndexed index_count=6 start_index=0 base_vertex=0 "
+        "vertex_count=0 start_vertex=0 stride=88 vb_offset=0 vb_bytes=1 ib_format=57 "
+        "ib_offset=0 ib_bytes=1 input_elements=3 viewport=0,0,1920x1080 topology=1 "
+        "rtv_format=28 rtv_width=1920 rtv_height=1080 rtv_ok=1 blend=1 write_mask=15 "
+        "src_blend=5 dest_blend=6 blend_op=1 src_blend_alpha=2 dest_blend_alpha=2 "
+        "blend_op_alpha=1 blend_factor=1.000,1.000,1.000,1.000 depth=1 depth_write=0 "
+        "depth_func=8 fill=3 cull=1 texture_ok=1 texture_format=28 texture_width=4 "
+        "texture_height=4 texture_mips=1 sampler_ok=1 sampler_filter=20 address_u=1 "
+        "address_v=1 address_w=1 max_aniso=0 min_lod=-3.4e38 max_lod=3.4e38 "
+        "vs=0x0000000000000001 ps=0x0000000000000002\n";
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+    const auto result =
+        vultra::translate::RunCapturedDrawReplay(directory.string(), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-capture"));
+    CHECK(result.error.find("triangle-list") != std::string::npos);
+    fs::remove_all(directory, ec);
 }
 
 } // namespace

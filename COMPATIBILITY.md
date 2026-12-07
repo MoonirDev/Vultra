@@ -67,7 +67,9 @@ its DXBC reference using identity matrices and a harness draw. A separate
 capture/replay path now records one real 20MTD menu `DrawIndexed` with its
 geometry, UBOs, texture, sampler and blend state, replays it through Vulkan and
 matches the captured D3D11 RTV exactly. The game still runs its native draw;
-nothing is replaced or written back. The rest of the bytecode has not been
+nothing is replaced or written back. The independent review accepted this as an
+experimental immediate-context result; deferred-context capture is not accepted
+(review H1/M2, T-095). The rest of the bytecode has not been
 translated or rendered by Vultra. The captured DXBC is
 supplied externally and is not embedded. Direct launch was
 refused by Fallout 4 and Dying Light (exit 53), and Generation Zero/Turbo

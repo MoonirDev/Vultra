@@ -158,6 +158,7 @@ struct CapturedDrawReplayResult {
     uint64_t rendered_checksum = 0;
     bool control = false;
     bool control_detected = false;
+    bool negative_control_detected = false;
     bool perturb_texture = false;
     bool perturbation_detected = false;
     bool perturb_ubo = false;

@@ -358,11 +358,14 @@ topology and viewport. The D3D11 runtime (or an overlay) restores the draw
 vtable slots after installation, so the proxy re-patches them from
 `VSSetShader`/`IASetVertexBuffers`/`OMSetRenderTargets` and chains to the
 restored entry. Before this, 20 Minutes Till Dawn produced zero draw logs; after
-it, its menu produced 1,000 immediate-context draws. Deferred context creation
-through `ID3D11Device1/2/3` is also instrumented. The metadata hook alone does
-not capture contents or replay; T-091 adds an explicit full-capture mode. The
-log contains process-local pointers and is opt-in/diagnostic. It is not game
-compatibility or a translated draw by itself.
+it, its menu produced 1,000 immediate-context draws. Only immediate contexts are
+instrumented. Deferred-context and device `CreateDeferredContext*` hooks were
+removed after review H1 because global original-function pointers are unsafe
+across different context vtables; the deferred staging code is an uninstalled
+prototype for T-095. The metadata hook alone does not capture contents or
+replay; T-091 adds an explicit full-capture mode. The log contains
+process-local pointers and is opt-in/diagnostic. It is not game compatibility or
+a translated draw by itself.
 
 ## ADR-038 - Real-game shaders are manually translated and validated
 Status: experimental; T-087 accepted the PS prototype; T-089 accepted the

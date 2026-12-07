@@ -984,6 +984,12 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
     WriteConstantBufferList(state);
 }
 
+// STAGING PROTOTYPE ONLY (T-095): deferred-context capture is not installed.
+// A single global set of original function pointers is unsafe across immediate
+// and deferred vtables (review H1), so hook installation is immediate-only.
+// This path also does not capture constant buffers or full blend state and
+// cannot produce a replayable capture today. T-095 must add per-vtable
+// originals and complete the state capture before re-enabling it.
 struct DeferredDrawCapture {
     bool active = false;
     bool finished_recording = false;
@@ -1458,40 +1464,20 @@ inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT
                                                UINT start_index, INT base_vertex) {
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawIndexed", index_count, start_index, base_vertex, 1);
-    const bool deferred =
-        context != nullptr && context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED;
     const bool full =
-        deferred ? BeginDeferredDrawCapture(context, ordinal, true, index_count, start_index,
-                                            base_vertex)
-                 : BeginFullDrawCapture(context, ordinal, true, index_count, start_index,
-                                        base_vertex);
+        BeginFullDrawCapture(context, ordinal, true, index_count, start_index, base_vertex);
     if (g_draw_indexed != nullptr) g_draw_indexed(context, index_count, start_index, base_vertex);
-    if (full) {
-        if (deferred) {
-            EndDeferredDrawCapture(context);
-        } else {
-            EndFullDrawCapture(context);
-        }
-    }
+    if (full) EndFullDrawCapture(context);
 }
 
 inline void STDMETHODCALLTYPE HookDraw(ID3D11DeviceContext* context, UINT vertex_count,
                                        UINT start_vertex) {
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "Draw", vertex_count, start_vertex, 0, 1);
-    const bool deferred =
-        context != nullptr && context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED;
     const bool full =
-        deferred ? BeginDeferredDrawCapture(context, ordinal, false, vertex_count, start_vertex, 0)
-                 : BeginFullDrawCapture(context, ordinal, false, vertex_count, start_vertex, 0);
+        BeginFullDrawCapture(context, ordinal, false, vertex_count, start_vertex, 0);
     if (g_draw != nullptr) g_draw(context, vertex_count, start_vertex);
-    if (full) {
-        if (deferred) {
-            EndDeferredDrawCapture(context);
-        } else {
-            EndFullDrawCapture(context);
-        }
-    }
+    if (full) EndFullDrawCapture(context);
 }
 
 inline void STDMETHODCALLTYPE HookDrawIndexedInstanced(ID3D11DeviceContext* context,
@@ -1604,45 +1590,13 @@ inline bool FullDrawCaptureConfigured() {
     return length > 0 && length < MAX_PATH;
 }
 
-using ExecuteCommandListFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11CommandList*,
-                                                      BOOL);
-using FinishCommandListFn = HRESULT(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, BOOL,
-                                                        ID3D11CommandList**);
-inline ExecuteCommandListFn g_execute_command_list = nullptr;
-inline FinishCommandListFn g_finish_command_list = nullptr;
-
-inline void STDMETHODCALLTYPE HookExecuteCommandList(ID3D11DeviceContext* context,
-                                                     ID3D11CommandList* command_list,
-                                                     BOOL restore_state) {
-    static std::atomic<uint32_t> logged{0};
-    if (logged.fetch_add(1, std::memory_order_relaxed) < 100) {
-        WriteDrawLine("commandlist-execute\n");
-    }
-    if (g_execute_command_list != nullptr) {
-        g_execute_command_list(context, command_list, restore_state);
-    }
-    CompleteDeferredDrawCapture(context, command_list);
-}
-
-inline HRESULT STDMETHODCALLTYPE HookFinishCommandList(ID3D11DeviceContext* context,
-                                                       BOOL restore_state,
-                                                       ID3D11CommandList** command_list) {
-    static std::atomic<uint32_t> logged{0};
-    if (logged.fetch_add(1, std::memory_order_relaxed) < 100) {
-        WriteDrawLine("commandlist-finish\n");
-    }
-    const HRESULT hr = g_finish_command_list != nullptr
-                           ? g_finish_command_list(context, restore_state, command_list)
-                           : E_FAIL;
-    if (SUCCEEDED(hr)) {
-        AttachDeferredCommandList(context,
-                                  command_list != nullptr ? *command_list : nullptr);
-    }
-    return hr;
-}
-
 inline void InstallDrawHooks(ID3D11DeviceContext* context) {
-    if (context == nullptr || (DrawLogPath().empty() && !FullDrawCaptureConfigured())) return;
+    if (context == nullptr) return;
+    // Deferred-context hooks are intentionally not installed: a single global
+    // set of original function pointers is unsafe across context types
+    // (review H1). T-095 must add per-vtable originals before re-enabling them.
+    if (context->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE) return;
+    if (DrawLogPath().empty() && !FullDrawCaptureConfigured()) return;
     static std::mutex vtable_mutex;
     static std::unordered_set<void**> patched_vtables;
     void** vtable = *reinterpret_cast<void***>(context);
@@ -1651,8 +1605,7 @@ inline void InstallDrawHooks(ID3D11DeviceContext* context) {
         std::lock_guard<std::mutex> lock(vtable_mutex);
         if (!patched_vtables.insert(vtable).second) return;
     }
-    WriteDrawLine(context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED ? "install deferred\n"
-                                                                      : "install immediate\n");
+    WriteDrawLine("install immediate\n");
     DWORD old_protection = 0;
     if (!VirtualProtect(&vtable[12], sizeof(void*) * 10, PAGE_READWRITE, &old_protection)) {
         return;
@@ -1700,115 +1653,6 @@ inline void InstallDrawHooks(ID3D11DeviceContext* context) {
         vtable[18] = reinterpret_cast<void*>(&HookIASetVertexBuffers);
         VirtualProtect(&vtable[18], sizeof(void*), canary_protection, &canary_protection);
         FlushInstructionCache(GetCurrentProcess(), &vtable[18], sizeof(void*));
-    }
-
-    DWORD command_protection = 0;
-    if (VirtualProtect(&vtable[58], sizeof(void*), PAGE_READWRITE, &command_protection)) {
-        g_execute_command_list = reinterpret_cast<ExecuteCommandListFn>(vtable[58]);
-        vtable[58] = reinterpret_cast<void*>(&HookExecuteCommandList);
-        VirtualProtect(&vtable[58], sizeof(void*), command_protection, &command_protection);
-        FlushInstructionCache(GetCurrentProcess(), &vtable[58], sizeof(void*));
-    }
-    if (VirtualProtect(&vtable[114], sizeof(void*), PAGE_READWRITE, &command_protection)) {
-        g_finish_command_list = reinterpret_cast<FinishCommandListFn>(vtable[114]);
-        vtable[114] = reinterpret_cast<void*>(&HookFinishCommandList);
-        VirtualProtect(&vtable[114], sizeof(void*), command_protection, &command_protection);
-        FlushInstructionCache(GetCurrentProcess(), &vtable[114], sizeof(void*));
-    }
-}
-
-using CreateDeferredContextFn = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, UINT,
-                                                            ID3D11DeviceContext**);
-using CreateDeferredContext1Fn = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, UINT, void**);
-using CreateDeferredContext2Fn = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, UINT, void**);
-using CreateDeferredContext3Fn = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, UINT, void**);
-inline CreateDeferredContextFn g_create_deferred_context = nullptr;
-inline CreateDeferredContext1Fn g_create_deferred_context1 = nullptr;
-inline CreateDeferredContext2Fn g_create_deferred_context2 = nullptr;
-inline CreateDeferredContext3Fn g_create_deferred_context3 = nullptr;
-
-inline HRESULT STDMETHODCALLTYPE HookCreateDeferredContext(ID3D11Device* device, UINT flags,
-                                                            ID3D11DeviceContext** context) {
-    WriteDrawLine("deferred-create base\n");
-    const HRESULT hr = g_create_deferred_context != nullptr
-                           ? g_create_deferred_context(device, flags, context)
-                           : E_FAIL;
-    if (SUCCEEDED(hr) && context != nullptr && *context != nullptr) {
-        InstallDrawHooks(*context);
-    }
-    return hr;
-}
-
-inline HRESULT STDMETHODCALLTYPE HookCreateDeferredContext1(ID3D11Device* device, UINT flags,
-                                                             void** context) {
-    WriteDrawLine("deferred-create 1\n");
-    const HRESULT hr = g_create_deferred_context1 != nullptr
-                           ? g_create_deferred_context1(device, flags, context)
-                           : E_FAIL;
-    if (SUCCEEDED(hr) && context != nullptr && *context != nullptr) {
-        InstallDrawHooks(reinterpret_cast<ID3D11DeviceContext*>(*context));
-    }
-    return hr;
-}
-
-inline HRESULT STDMETHODCALLTYPE HookCreateDeferredContext2(ID3D11Device* device, UINT flags,
-                                                             void** context) {
-    WriteDrawLine("deferred-create 2\n");
-    const HRESULT hr = g_create_deferred_context2 != nullptr
-                           ? g_create_deferred_context2(device, flags, context)
-                           : E_FAIL;
-    if (SUCCEEDED(hr) && context != nullptr && *context != nullptr) {
-        InstallDrawHooks(reinterpret_cast<ID3D11DeviceContext*>(*context));
-    }
-    return hr;
-}
-
-inline HRESULT STDMETHODCALLTYPE HookCreateDeferredContext3(ID3D11Device* device, UINT flags,
-                                                             void** context) {
-    WriteDrawLine("deferred-create 3\n");
-    const HRESULT hr = g_create_deferred_context3 != nullptr
-                           ? g_create_deferred_context3(device, flags, context)
-                           : E_FAIL;
-    if (SUCCEEDED(hr) && context != nullptr && *context != nullptr) {
-        InstallDrawHooks(reinterpret_cast<ID3D11DeviceContext*>(*context));
-    }
-    return hr;
-}
-
-inline void InstallDeviceHooks(ID3D11Device* device) {
-    if (device == nullptr) return;
-    static std::mutex mutex;
-    static std::unordered_set<void**> patched;
-    void** vtable = *reinterpret_cast<void***>(device);
-    if (vtable == nullptr) return;
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        if (!patched.insert(vtable).second) return;
-    }
-    struct Slot {
-        UINT index;
-        void* hook;
-        void** original;
-    };
-    const Slot slots[] = {
-        {27, reinterpret_cast<void*>(&HookCreateDeferredContext),
-         reinterpret_cast<void**>(&g_create_deferred_context)},
-        {44, reinterpret_cast<void*>(&HookCreateDeferredContext1),
-         reinterpret_cast<void**>(&g_create_deferred_context1)},
-        {51, reinterpret_cast<void*>(&HookCreateDeferredContext2),
-         reinterpret_cast<void**>(&g_create_deferred_context2)},
-        {62, reinterpret_cast<void*>(&HookCreateDeferredContext3),
-         reinterpret_cast<void**>(&g_create_deferred_context3)},
-    };
-    for (const Slot& slot : slots) {
-        DWORD protection = 0;
-        if (!VirtualProtect(&vtable[slot.index], sizeof(void*), PAGE_READWRITE, &protection)) {
-            continue;
-        }
-        *slot.original = vtable[slot.index];
-        vtable[slot.index] = slot.hook;
-        VirtualProtect(&vtable[slot.index], sizeof(void*), protection, &protection);
-        FlushInstructionCache(GetCurrentProcess(), &vtable[slot.index], sizeof(void*));
     }
 }
 
@@ -2007,11 +1851,9 @@ public:
 
     HRESULT STDMETHODCALLTYPE CreateDeferredContext(UINT flags,
                                                      ID3D11DeviceContext** context) override {
-        const HRESULT hr = real_->CreateDeferredContext(flags, context);
-        if (SUCCEEDED(hr) && context != nullptr && *context != nullptr) {
-            InstallDrawHooks(*context);
-        }
-        return hr;
+        // Deferred contexts are not instrumented until per-vtable originals
+        // exist (T-095, review H1).
+        return real_->CreateDeferredContext(flags, context);
     }
 
     HRESULT STDMETHODCALLTYPE OpenSharedResource(HANDLE resource, REFIID riid,
@@ -2088,7 +1930,6 @@ private:
 
 inline HRESULT WrapDevice(ID3D11Device** device) {
     if (device == nullptr || *device == nullptr) return S_OK;
-    InstallDeviceHooks(*device);
     auto* wrapper = new (std::nothrow) VultraDevice(*device);
     if (wrapper == nullptr) return E_OUTOFMEMORY;
     *device = wrapper;
