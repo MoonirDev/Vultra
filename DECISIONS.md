@@ -314,6 +314,21 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-039 - Draw interception starts on immediate contexts
+Status: experimental (T-090); metadata only
+
+The staged `d3d11.dll` proxy optionally patches
+`Draw`/`DrawIndexed`/`DrawInstanced`/`DrawIndexedInstanced` on immediate
+contexts when `VULTRA_DRAW_CAPTURE` is set. It logs the bound VS/PS hashes,
+input layout, vertex/index buffer pointers, stride, format, topology and
+viewport. Consequences: this is the first real-game draw-level introspection,
+and Aperture Desk Job exposes two immediate draws at 1280x720; 20 Minutes Till
+Dawn uses deferred contexts/command lists and yields no immediate draw logs.
+The hook is metadata-only: it does not capture buffer/RTV contents, constants,
+blend/depth/raster state, replay through Vulkan, write back, or replace the
+draw. The log contains process-local pointers and is opt-in/diagnostic. It is
+not game compatibility or a translated draw.
+
 ## ADR-038 - Real-game shaders are manually translated and validated
 Status: experimental; T-087 accepted the PS prototype; T-089 accepted the
 VS+PS pair, no Critical/High/Medium findings

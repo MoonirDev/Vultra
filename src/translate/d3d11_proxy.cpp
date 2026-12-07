@@ -114,6 +114,9 @@ extern "C" HRESULT WINAPI D3D11CreateDevice(
             }
             return wrap;
         }
+        if (context != nullptr && *context != nullptr) {
+            vultra::translate::detail::InstallDrawHooks(*context);
+        }
     }
     return hr;
 }
@@ -174,6 +177,9 @@ extern "C" HRESULT WINAPI D3D11CreateDeviceAndSwapChain(
             }
             return wrap;
         }
+        if (context != nullptr && *context != nullptr) {
+            vultra::translate::detail::InstallDrawHooks(*context);
+        }
     }
     return hr;
 }
@@ -205,6 +211,9 @@ extern "C" HRESULT WINAPI D3D11On12CreateDevice(
                 *feature_level = static_cast<D3D_FEATURE_LEVEL>(0);
             }
             return wrap;
+        }
+        if (context != nullptr && *context != nullptr) {
+            vultra::translate::detail::InstallDrawHooks(*context);
         }
     }
     return hr;

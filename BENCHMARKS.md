@@ -1123,6 +1123,34 @@ build `2026-12-07T17:28:32Z c645f860833a`. Scope: one real VS/PS pair with
 identity matrices and a synthetic draw; no resources, pipeline state or game
 draw (K-046).
 
+## Real-game draw interception (T-090)
+
+Command:
+
+```powershell
+$env:VULTRA_DRAW_CAPTURE = "$env:TEMP\draw.log"
+vultra_bench.exe --translation-game-shaders --game-exe <game.exe> --game-args "<args>"
+```
+
+The staged `d3d11.dll` proxy now patches `Draw`, `DrawIndexed`,
+`DrawInstanced` and `DrawIndexedInstanced` on immediate contexts and records
+the bound VS/PS hashes, input layout, vertex/index buffer pointers, stride,
+index format, topology and viewport. It is opt-in via `VULTRA_DRAW_CAPTURE`.
+
+| Game | Immediate draws observed | Notes |
+|---|---|---|
+| Aperture Desk Job | 2 | `DrawIndexed` 6 indices, stride 28, format 57, 1280x720; and `Draw` 6 vertices, stride 52, offset 112. First pair is a simple POSITION/COLOR VS + pass-through PS |
+| 20 Minutes Till Dawn | 0 | Renders through deferred contexts/command lists; immediate-context hooks are bypassed |
+
+Aperture draw 0 uses `vs=0xc20a3a62817c1aa5`, `ps=0x6da054399edfdc49`,
+topology 4, viewport 1280x720. This is a candidate for the first real draw
+replay. Evidence: `docs/benchmarks/2026-12-07-translation-game-draws-aperture.txt`
+and `.json`.
+
+This is interception only: no vertex/index/constant/RTV contents are captured,
+no Vulkan replay, no D3D11 writeback and no in-process replacement yet
+(K-047).
+
 ## Translated render presentation (T-080)
 
 Command: `vultra_bench.exe --translation-render-present --validation`

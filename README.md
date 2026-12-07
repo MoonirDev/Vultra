@@ -135,6 +135,13 @@ draw is replaced. Game compatibility remains unimplemented.
   separately selected matching VS/PS pair is translated by the next bullet.
   Inventories are scoped to the capture window, not every shader the game can
   create.
+- Real-game draw interception: set `VULTRA_DRAW_CAPTURE=<log>` and run the
+  shader-inventory probe. The staged proxy patches immediate-context
+  `Draw`/`DrawIndexed`/instanced calls and logs VS/PS hashes, input layout,
+  vertex/index buffers, stride, format, topology and viewport. Aperture Desk Job
+  exposes two immediate draws; 20MTD uses deferred contexts and exposes none.
+  This is metadata only—no state/geometry replay, writeback or in-process
+  replacement yet.
 - Real-game shader translation: `--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>`
   loads captured game DXBC shaders into the D3D11 reference app and renders the
   same fullscreen triangle on Vulkan with hand-written GLSL/SPIR-V translations.

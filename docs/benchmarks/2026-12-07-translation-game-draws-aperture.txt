@@ -1,0 +1,5 @@
+install
+install
+install
+index=0 type=DrawIndexed count=6 start=0 base=0 instances=1 vs=0xc20a3a62817c1aa5 ps=0x6da054399edfdc49 topo=4 layout=00000207AF4AB188 vb=00000207F57AB9E0 stride=28 vb_offset=0 ib=00000207F57AA960 ib_format=57 ib_offset=0 viewport=0,0,1280x720
+index=1 type=Draw count=6 start=0 base=0 instances=1 vs=0x6fcd67ae46a8a71f ps=0xdd1c29ef86b09d2f topo=4 layout=00000207AF4ABE08 vb=00000207F57AB9E0 stride=52 vb_offset=112 ib=00000207F57AA960 ib_format=57 ib_offset=0 viewport=0,0,1280x720

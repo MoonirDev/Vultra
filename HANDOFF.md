@@ -202,6 +202,14 @@ but it is still an experimental milestone pending a fresh independent review:
     resources are still harness-controlled; no game draw/frame, and captured
     DXBC is not embedded. T-087 accepted the PS prototype; T-089 accepted the
     VS+PS translation as experimental after evidence/docs/UBO-test fixes.
+33. T-090 adds opt-in immediate-context draw interception via
+    `VULTRA_DRAW_CAPTURE`: `Draw`, `DrawIndexed`, `DrawInstanced` and
+    `DrawIndexedInstanced` log VS/PS hashes, layout, vertex/index buffers,
+    stride, format, topology and viewport. Aperture Desk Job exposes
+    `DrawIndexed` 6 indices/stride 28 and `Draw` 6 vertices/stride 52 at
+    1280x720; 20MTD exposes zero immediate draws (deferred contexts/command
+    lists). Metadata only: no buffer/RTV/state capture, Vulkan replay,
+    writeback or in-process replacement yet (T-091, K-047).
 
 ## How to resume
 

@@ -307,6 +307,13 @@ externally, never embedded. This validates one game VS/PS pair with
 harness-controlled matrices/draw, not arbitrary input layouts, resources,
 pipeline state or a game draw.
 
+With `VULTRA_DRAW_CAPTURE` set, the staged proxy patches the four main draw
+entry points on immediate contexts and logs bound shader hashes, input layout,
+vertex/index buffer pointers, stride, format, topology and viewport. This is
+metadata-only draw interception; deferred contexts/command lists bypass it
+(20MTD exposes zero immediate draws, Aperture Desk Job two). No buffer/RTV
+contents, state replay, Vulkan replay or in-process replacement exists yet.
+
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain
 (`DXGI_FORMAT_B8G8R8A8_UNORM`, discard model), clears the backbuffer to a known

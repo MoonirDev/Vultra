@@ -373,6 +373,19 @@
   embedded; no game frame is rendered. Shader model 4/5 resources, system
   values, flow control and multi-shader pipelines remain untested.
 
+- **K-047** Real-game draw interception is metadata-only and immediate-context
+  only. The staged proxy patches `Draw`/`DrawIndexed`/`DrawInstanced`/
+  `DrawIndexedInstanced` on immediate contexts and logs bound shader hashes,
+  input layout, vertex/index buffer pointers, stride, format, topology and
+  viewport when `VULTRA_DRAW_CAPTURE` is set. It does not capture buffer
+  contents, constants, render targets, blend/depth/raster state, or replay the
+  draw. Deferred contexts/command lists, indirect/auto draws, and games that
+  render through them (20 Minutes Till Dawn produced zero immediate draw logs)
+  bypass this. Aperture Desk Job produced two immediate draws; neither has been
+  replayed or replaced. The log contains process-local pointers and is
+  diagnostic only. No game frame is rendered through Vultra and no draw is
+  replaced in-process.
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

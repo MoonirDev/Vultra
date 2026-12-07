@@ -143,6 +143,10 @@
 - T-089 accepted the real-game VS/PS translation as experimental after
   evidence-label, current-state documentation, negative-control-source and
   400-byte UBO layout test fixes.
+- T-090 adds opt-in immediate-context draw interception. `VULTRA_DRAW_CAPTURE`
+  logs `Draw`/`DrawIndexed`/instanced VS/PS hashes, layout, buffer pointers,
+  stride, format, topology and viewport. Aperture Desk Job exposes two real
+  draws; 20MTD uses deferred contexts. Metadata only; no replay/writeback.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and
