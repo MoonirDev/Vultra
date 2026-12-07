@@ -196,7 +196,8 @@ but it is still an experimental milestone pending a fresh independent review:
     DXBC unchanged and draws a 256x256 fullscreen triangle with a harness VS;
     Vulkan renders the same triangle with the hand-written
     `shaders/game_passthrough.frag`/`.vert` translation. Output matches exactly
-    (`max_delta=0`, reference `0x3e909f32e8ba2325`). One PS only: no game draw
+    (`max_delta=0`, reference `0x7e74e026bf3a2325`, rendered
+    `0xca838611e1922325`). One PS only: no game draw
     replacement, no game frame, and the captured DXBC is not embedded. T-087
     independent review is pending.
 

@@ -124,7 +124,8 @@
   reference app loads a captured DXBC PS and draws a fullscreen triangle with a
   harness VS; Vulkan uses a hand-written GLSL/SPIR-V translation. 20 Minutes
   Till Dawn `shader_3_ps.dxbc` (244 bytes, `0x391092b7a0b9817f`) matches exactly
-  (`max_delta=0`, reference `0x3e909f32e8ba2325`). One PS only; no game draw,
+  (`max_delta=0`, reference `0x7e74e026bf3a2325`, rendered
+  `0xca838611e1922325`). One PS only; no game draw,
   vertex shader, resources or pipeline state translated; DXBC not embedded.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort

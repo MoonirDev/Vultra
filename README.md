@@ -140,7 +140,9 @@ replaced. Game compatibility remains unimplemented.
   GLSL/SPIR-V translation. The first pair is 20 Minutes Till Dawn
   `shader_3_ps.dxbc` (244 bytes, hash `0x391092b7a0b9817f`); the archived
   256x256 comparison is exact (`max_delta=0`, reference
-  `0x3e909f32e8ba2325`). This translates one real pixel shader only; the vertex
+  `0x7e74e026bf3a2325`, rendered `0xca838611e1922325`). The reference uses a
+  distinct 0.1/0.2/0.3 color so it cannot be confused with the synthetic
+  constant-color path. This translates one real pixel shader only; the vertex
   shader is a harness shader, the game's draw is not replaced in-process, and
   the captured DXBC is supplied externally, never embedded.
 - Shader extraction / SPIR-V prototype: `--translation-shader` stages a

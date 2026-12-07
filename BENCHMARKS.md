@@ -1054,13 +1054,15 @@ readback.
 | Outcome | `game-shader-translated` |
 | Captured PS | 20 Minutes Till Dawn `shader_3_ps.dxbc` |
 | PS bytes / hash | 244 / `0x391092b7a0b9817f` |
-| D3D11 reference checksum | `0x3e909f32e8ba2325` |
-| Vulkan rendered checksum | `0x0cdfd7858b7a2325` |
+| D3D11 reference checksum | `0x7e74e026bf3a2325` |
+| Vulkan rendered checksum | `0xca838611e1922325` |
 | Pixel comparison | match, `max_delta=0` |
 | Vulkan validation | requested/enabled, clean |
 
-Report: `docs/benchmarks/2026-12-07-translation-game-shader.json`, build
-`2026-12-07T15:57:53Z 603bda2ee5cd`. Scope: one real pixel shader, one
+The reference/game color is deliberately 0.1/0.2/0.3 rather than the synthetic
+app's 0.25/0.5/0.75, so the exact match cannot be attributed to the synthetic
+constant-color path. Report: `docs/benchmarks/2026-12-07-translation-game-shader.json`, build
+`2026-12-07T16:03:01Z 5cba972b64e1`. Scope: one real pixel shader, one
 fullscreen triangle, synthetic vertex shader, no game draw replaced and no game
 frame rendered (K-046).
 
