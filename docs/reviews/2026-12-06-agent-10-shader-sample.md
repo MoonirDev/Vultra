@@ -4,8 +4,9 @@ Date: 2026-12-06
 Reviewer: Agent 10 (independent)
 Scope: `b177005` shader-driven D3D11 sample, `edfdef6` archived evidence, plus
 follow-ups `82b7b9b` and `946fda2`.
-Verdict: **conditional acceptance** — no Critical/High findings; three Medium
-validation/documentation issues and Low residuals.
+Verdict: **accepted after follow-up** — initially conditional with no
+Critical/High findings; three Medium validation/documentation issues and Low
+residuals were fixed and re-verified.
 
 ## What was verified
 
