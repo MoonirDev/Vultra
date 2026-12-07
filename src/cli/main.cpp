@@ -6,6 +6,7 @@
 #include "vultra/benchmark/peer_vram.hpp"
 #include "vultra/benchmark/host_bridge.hpp"
 #include "vultra/benchmark/host_memory_bridge.hpp"
+#include "vultra/benchmark/live_shared_harness.hpp"
 #include "vultra/benchmark/translation_probe.hpp"
 #include "vultra/core/config.hpp"
 #include "vultra/translate/passthrough.hpp"
@@ -69,6 +70,7 @@ void PrintUsage() {
         "  vultra_bench --translation-shader [--json <path>]\n"
         "  vultra_bench --translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path> [--json <path>]\n"
         "  vultra_bench --translation-draw-replay --draw-capture-dir <dir> [--draw-replay-control] [--draw-replay-perturb-texture] [--draw-replay-perturb-ubo] [--json <path>]\n"
+        "  vultra_bench --translation-live-shared --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
         "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --present-loop [--frames n] [--fps n] [--recreate-every n] [--json <path>]\n"
@@ -107,6 +109,7 @@ void PrintUsage() {
         "  --translation-shader        Capture the standalone app's HLSL/DXBC, compile SPIR-V and render it\n"
         "  --translation-game-shader   Use captured game DXBC VS/PS as the D3D11 reference; render translated SPIR-V\n"
         "  --translation-draw-replay   Replay a captured real-game D3D11 draw through Vulkan and compare RTVs\n"
+        "  --translation-live-shared  ABI-3 live-shared round trip and negative-input harness (one DXGI adapter)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX\n"
         "  --draw-replay-control       Use the deliberately wrong control pixel shader (expected mismatch)\n"
         "  --draw-replay-perturb-texture  Replace the captured texture with magenta (expected mismatch)\n"
@@ -289,6 +292,7 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_shader = false;
     bool translation_game_shader = false;
     bool translation_draw_replay = false;
+    bool translation_live_shared = false;
     bool draw_replay_control = false;
     bool draw_replay_perturb_texture = false;
     bool draw_replay_perturb_ubo = false;
@@ -377,6 +381,8 @@ int wmain(int argc, wchar_t** argv) {
             translation_game_shader = true;
         } else if (arg == "--translation-draw-replay") {
             translation_draw_replay = true;
+        } else if (arg == "--translation-live-shared") {
+            translation_live_shared = true;
         } else if (arg == "--draw-replay-control") {
             draw_replay_control = true;
         } else if (arg == "--draw-replay-perturb-texture") {
@@ -534,12 +540,18 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--game-vs-dxbc/--game-ps-dxbc require --translation-game-shader\n";
         return 2;
     }
-    if (!translation_draw_replay && !draw_capture_dir.empty()) {
-        std::cerr << "--draw-capture-dir requires --translation-draw-replay\n";
+    if (!translation_draw_replay && !translation_live_shared &&
+        !draw_capture_dir.empty()) {
+        std::cerr << "--draw-capture-dir requires --translation-draw-replay or "
+                     "--translation-live-shared\n";
         return 2;
     }
     if (translation_draw_replay && draw_capture_dir.empty()) {
         std::cerr << "--translation-draw-replay requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (translation_live_shared && draw_capture_dir.empty()) {
+        std::cerr << "--translation-live-shared requires --draw-capture-dir <dir>\n";
         return 2;
     }
     if (!translation_draw_replay && draw_replay_control) {
@@ -592,7 +604,8 @@ int wmain(int argc, wchar_t** argv) {
                                   translation_dxgi_factory || translation_app_capture ||
                                   translation_game_capture || translation_game_shaders ||
                                   translation_shader || translation_game_shader ||
-                                  translation_draw_replay || translation_render_present;
+                                  translation_draw_replay || translation_live_shared ||
+                                  translation_render_present;
     if (translation_mode &&
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
          bridge_host_memory || bridge_peer_d3d12 || bridge_d3d11_texture || bridge_peer_vram || list_gpus ||
@@ -615,6 +628,7 @@ int wmain(int argc, wchar_t** argv) {
                                        static_cast<int>(translation_shader) +
                                        static_cast<int>(translation_game_shader) +
                                        static_cast<int>(translation_draw_replay) +
+                                       static_cast<int>(translation_live_shared) +
                                        static_cast<int>(translation_render_present);
     if (translation_mode_count > 1) {
         std::cerr << "translation modes cannot be combined with each other\n";
@@ -878,6 +892,36 @@ int wmain(int argc, wchar_t** argv) {
                   << "\n";
         if (result.outcome == "setup-failed") return 2;
         return result.success ? 0 : 3;
+    }
+    if (translation_live_shared) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--translation-live-shared accepts at most one DXGI adapter index\n";
+            return 2;
+        }
+        const uint32_t gpu_index =
+            options.gpu_indices.empty() ? 0u : options.gpu_indices.front();
+        const auto result =
+            vultra::bench::RunLiveSharedHarness(draw_capture_dir, gpu_index);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::bench::LiveSharedHarnessToJson(result, vultra::BuildInfoSummary(),
+                                                  vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra live-shared ABI-3 round-trip harness\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("live-shared-harness-")
+                              : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write live-shared harness report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Live-shared harness report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        if (result.success) return 0;
+        if (result.outcome == "setup-failed" || result.outcome == "unsupported") return 2;
+        return 3;
     }
     if (translation_draw_replay) {
         const auto result = vultra::translate::RunCapturedDrawReplay(

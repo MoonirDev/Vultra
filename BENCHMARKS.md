@@ -1304,6 +1304,35 @@ buffers. `VULTRA_LIVE_RENDER_VALIDATION=1` enables validation for the helper;
 and to OutputDebugString, not the proxy capture log). Evidence:
 `docs/benchmarks/2026-12-07-translation-game-live-gpu-checksum.{json,txt}`.
 
+## Automated live-shared harness (T-106)
+
+Command:
+
+```powershell
+.\build\bin\vultra_bench.exe --translation-live-shared `
+  --draw-capture-dir "$env:TEMP\vultra-20mtd-draw1-final" --gpus 0
+```
+
+The harness is out-of-game: it creates a 1920x1080
+`DXGI_FORMAT_R8G8B8A8_TYPELESS` texture with
+`SHARED_NTHANDLE | SHARED_KEYEDMUTEX`, loads `vultra_live_render.dll`, calls
+ABI-3 `VultraLiveRenderSharedGpu`, acquires key 1, reads the shared allocation
+back through staging, and compares it byte-for-byte with `rtv_after.bin`. It
+also recomputes `ComputeGpuChecksum()` over `rtv_after.bin` and compares it with
+the helper result. Negative cases exercise null/missing capture, bad format,
+bad extent, null handle and wrong LUID.
+
+| GPU | Helper checksum | CPU checksum | Mismatched bytes | Max delta | Negative cases |
+|---|---|---|---:|---:|---|
+| RTX 5060 | `253801eb...` | same | 0 | 0 | 6/6 rejected |
+| RTX 3050 | `253801eb...` | same | 0 | 0 | 6/6 rejected |
+| AMD iGPU | `253801eb...` | same | 0 | 0 | 6/6 rejected |
+
+The magenta capture is correctly detected as a mismatch (`0a417992...` vs the
+normal `rtv_after.bin`, all pixels differ). This is a reproducibility and
+fault-injection base, not a replacement for the in-game Present evidence.
+Evidence: `docs/benchmarks/2026-12-07-live-shared-harness.{json,txt}`.
+
 ## In-process draw replacement (T-092)
 
 The staged proxy can substitute the validated offline Vulkan result for one

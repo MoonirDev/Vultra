@@ -162,6 +162,13 @@ draw is replaced. Game compatibility remains unimplemented.
   mismatches exactly half the frame (`max_delta=255`), proving the captured
   texture and vertex constants are used. This replay path itself does not
   write back to D3D11.
+- Automated live-shared harness: `vultra_bench --translation-live-shared
+  --draw-capture-dir <dir> --gpus <dxgi-index>` creates a typeless
+  keyed-mutex D3D11 texture, calls ABI-3 `VultraLiveRenderSharedGpu`, reads the
+  shared allocation back through staging, compares it byte-for-byte with
+  `rtv_after.bin`, compares the GPU checksum with the CPU reduction, and checks
+  invalid capture/format/extent/handle/LUID inputs. It is an out-of-game
+  correctness harness, not a replacement for the in-game Present evidence.
 - In-process replacement: set `VULTRA_DRAW_REPLACE_DIR=<capture dir>`,
   `VULTRA_DRAW_REPLACE_INDEX=<n>` and `VULTRA_DXBC_CAPTURE_DIR` while the proxy
   is staged. The proxy verifies the draw signature and a single full-target
@@ -252,7 +259,7 @@ draw is replaced. Game compatibility remains unimplemented.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 69 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 70 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed
@@ -313,6 +320,7 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --translation-shader --validation
 .\build\bin\vultra_bench.exe --translation-game-shader --game-vs-dxbc <captured_vs.dxbc> --game-ps-dxbc <captured_ps.dxbc> --validation
 .\build\bin\vultra_bench.exe --translation-draw-replay --draw-capture-dir "%TEMP%\vultra-20mtd-draw1-final" --validation
+.\build\bin\vultra_bench.exe --translation-live-shared --draw-capture-dir "%TEMP%\vultra-20mtd-draw1-final" --gpus 0
 .\build\bin\vultra_bench.exe --translation-draw-replay --draw-replay-control --draw-capture-dir "%TEMP%\vultra-20mtd-draw1-final" --validation
 .\build\bin\vultra_bench.exe --translation-draw-replay --draw-replay-perturb-texture --draw-capture-dir "%TEMP%\vultra-20mtd-draw1-final" --validation
 .\build\bin\vultra_bench.exe --translation-draw-replay --draw-replay-perturb-ubo --draw-capture-dir "%TEMP%\vultra-20mtd-draw1-final" --validation

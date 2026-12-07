@@ -1,0 +1,55 @@
+#pragma once
+
+#include "vultra/core/json.hpp"
+#include "vultra/translate/gpu_checksum.hpp"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace vultra::bench {
+
+using vultra::translate::GpuChecksum;
+
+struct LiveSharedCase {
+    std::string name;
+    bool passed = false;
+    std::string error;
+};
+
+struct LiveSharedHarnessResult {
+    bool success = false;
+    std::string outcome; // validated | setup-failed | unsupported | failed
+    std::string error;
+    uint32_t gpu_index = UINT32_MAX;
+    std::string gpu_name;
+    std::string luid;
+    std::string capture_dir;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t dxgi_format = 0;
+    uint32_t helper_abi = 0;
+    GpuChecksum helper_checksum;
+    GpuChecksum cpu_checksum;
+    bool checksum_match = false;
+    bool reference_match = false;
+    bool keyed_mutex = false;
+    uint64_t mismatched_bytes = 0;
+    uint32_t max_delta = 0;
+    std::vector<LiveSharedCase> negative_cases;
+};
+
+// Out-of-game ABI-3 round trip: create a typeless keyed-mutex D3D11 texture,
+// call VultraLiveRenderSharedGpu from vultra_live_render.dll, read the shared
+// allocation back through staging, compare it with the capture's rtv_after.bin,
+// and compare the helper's GPU checksum with the CPU reduction. Also exercises
+// invalid format/extent/LUID/handle inputs. The harness does not replace the
+// in-game evidence; it is a reproducible correctness/fault-injection base.
+LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
+                                             uint32_t gpu_index);
+
+json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
+                                    const std::string& build,
+                                    const std::string& timestamp);
+
+} // namespace vultra::bench

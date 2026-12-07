@@ -229,6 +229,12 @@
   full-frame CPU readback remains in the ABI-3 path; the ABI-2 fallback still
   reads back, and the 16-byte gate readback and captured-resource host uploads
   remain, so literal zero-readback is T-107.
+- T-106 adds `vultra_bench --translation-live-shared --draw-capture-dir <dir>
+  --gpus <dxgi-index>`. It creates a typeless keyed-mutex D3D11 texture, calls
+  ABI 3, reads the shared allocation back and compares it with `rtv_after.bin`,
+  checks the GPU/CPU checksums, and rejects invalid capture/format/extent/handle/
+  LUID inputs. Exact on RTX 5060, RTX 3050 and AMD iGPU; magenta mismatch
+  detected.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

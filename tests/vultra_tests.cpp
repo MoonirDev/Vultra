@@ -5,6 +5,7 @@
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
 #include "vultra/benchmark/d3d11_texture_share.hpp"
+#include "vultra/benchmark/live_shared_harness.hpp"
 #include "vultra/benchmark/host_bridge.hpp"
 #include "vultra/benchmark/d3d12_peer.hpp"
 #include "vultra/benchmark/host_memory_bridge.hpp"
@@ -2446,6 +2447,38 @@ VULTRA_TEST(gpu_checksum_cpu_reference) {
           vultra::translate::GpuChecksum{});
     CHECK(vultra::translate::ComputeGpuChecksum(pixels, 3) ==
           vultra::translate::GpuChecksum{});
+}
+
+VULTRA_TEST(live_shared_harness_report) {
+    vultra::bench::LiveSharedHarnessResult result;
+    result.success = true;
+    result.outcome = "validated";
+    result.gpu_name = "Test GPU";
+    result.luid = "00000000000104DC";
+    result.capture_dir = "C:/capture";
+    result.width = 1920;
+    result.height = 1080;
+    result.dxgi_format = 28;
+    result.helper_abi = 3;
+    result.helper_checksum.values[0] = 0x253801ebu;
+    result.helper_checksum.values[1] = 0x904e0115u;
+    result.helper_checksum.values[2] = 0x3e44ac63u;
+    result.helper_checksum.values[3] = 0x96e10102u;
+    result.cpu_checksum = result.helper_checksum;
+    result.checksum_match = true;
+    result.reference_match = true;
+    result.keyed_mutex = true;
+    result.negative_cases.push_back({"bad-format", true, ""});
+    const auto json = vultra::bench::LiveSharedHarnessToJson(
+        result, "build", "timestamp");
+    const std::string text = vultra::json::Serialize(json, true);
+    CHECK(text.find("vultra_live_shared_harness") != std::string::npos);
+    CHECK(text.find("\"helper_checksum\": \"253801eb904e01153e44ac6396e10102\"") !=
+          std::string::npos);
+    CHECK(text.find("\"checksum_match\": true") != std::string::npos);
+    CHECK(text.find("\"reference_match\": true") != std::string::npos);
+    CHECK(text.find("\"mismatched_bytes\": 0") != std::string::npos);
+    CHECK(text.find("\"bad-format\"") != std::string::npos);
 }
 
 VULTRA_TEST(d3d11_texture_share_report) {

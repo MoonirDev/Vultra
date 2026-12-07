@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 69 unit tests passing; child-process benchmark isolation.
+6. 70 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -296,6 +296,14 @@ but it is still an experimental milestone pending a fresh independent review:
     path (ABI 2 fallback still reads back); the 16-byte gate readback and
     captured-resource host uploads remain, so literal zero-readback is T-107. Evidence:
     `docs/benchmarks/2026-12-07-translation-game-live-gpu-checksum.*`.
+42. T-106 adds `vultra_bench --translation-live-shared --draw-capture-dir <dir>
+    --gpus <dxgi-index>`. It creates an out-of-game 1920x1080 typeless
+    keyed-mutex D3D11 texture, loads the helper, calls ABI 3, reads the shared
+    allocation back, compares it byte-for-byte with `rtv_after.bin`, checks the
+    GPU checksum against the CPU reduction, and rejects invalid
+    capture/format/extent/handle/LUID inputs. Exact on RTX 5060, RTX 3050 and
+    AMD iGPU; magenta mismatch detected. Evidence:
+    `docs/benchmarks/2026-12-07-live-shared-harness.*`.
 
 ## How to resume
 
