@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-07, after the shader extraction/SPIR-V review (T-076).
+Last updated: 2026-12-07, after the translated-render comparison (T-077).
 
 ## Summary
 
@@ -116,11 +116,12 @@ recorded without adjustment in `BENCHMARKS.md`.
 | DXGI factory interception | Staged `dxgi.dll` proxy forwarded `CreateDXGIFactory2`; `CreateSwapChainForHwnd` returned a wrapped swapchain; 5 `Present1`/5 `S_OK`, 1 resize, matching checksums | `docs/benchmarks/2026-12-07-translation-dxgi-factory.json`; `--translation-dxgi-factory` |
 | Standalone app capture | Standalone D3D11 test app (loads `d3dcompiler_47.dll` by name) run with staged proxies; 5/5 256x256 BGRA frames captured, checksum `0x3e909f32e8ba2325`, both runs exit 0 | `docs/benchmarks/2026-12-07-translation-app-capture.json`; `--translation-app-capture` |
 | Real-game capture | R.E.P.O. launched unmodified with staged proxies; 39 distinct 1280x720 frames captured, no capture errors, proxies removed; structural validation only | `docs/benchmarks/2026-12-07-translation-game-capture-repo.json`; `--translation-game-capture` |
-| Shader extraction / SPIR-V | D3DCompiler proxy captured the app's HLSL/DXBC; dxc produced SPIR-V, spirv-val passed, Vulkan pipeline rendered the expected color | `docs/benchmarks/2026-12-07-translation-shader.json`; `--translation-shader` |
+| Shader extraction / SPIR-V | D3DCompiler proxy captured the app's HLSL/DXBC; dxc produced SPIR-V, spirv-val passed, and the Vulkan translated render matched the raw D3D11 reference frame exactly (`max_delta=0`) | `docs/benchmarks/2026-12-07-translation-shader.json`; `--translation-shader` |
 | DXGI factory review | Accepted as experimental after T-070; no Critical/High/Medium findings; M1/L1-L4 fixed | `docs/reviews/2026-12-07-agent-10-dxgi-factory.md` |
 | App capture review | Accepted as experimental after T-072; no Critical/High/Medium findings; M1/M2 and Low fixes applied | `docs/reviews/2026-12-07-agent-10-app-capture.md` |
 | Real-game capture review | Accepted as experimental after T-074; no Critical/High/Medium findings; M1/L1-L6 and final Low fixes applied | `docs/reviews/2026-12-07-agent-10-game-capture.md` |
 | Shader extraction/SPIR-V review | Accepted as experimental after T-076; no Critical/High/Medium findings; M1-M4 and Low fixes applied | `docs/reviews/2026-12-07-agent-10-shader-extraction.md` |
+| Translated render comparison | Implemented: SPIR-V Vulkan render compared against the raw D3D11 reference frame; exact match; independent review pending (T-078) | `docs/benchmarks/2026-12-07-translation-shader.json`; `--translation-shader` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -157,6 +158,18 @@ struct CapturedFrame {
     uint32_t height = 0;
     uint32_t format = 0;
 };
+
+std::string HexHashOf(const std::vector<uint8_t>& data) {
+    uint64_t hash = 14695981039346656037ull;
+    for (const uint8_t byte : data) {
+        hash ^= byte;
+        hash *= 1099511628211ull;
+    }
+    char buffer[32] = {};
+    std::snprintf(buffer, sizeof(buffer), "0x%016llx",
+                  static_cast<unsigned long long>(hash));
+    return buffer;
+}
 
 bool ReadBinaryFile(const std::filesystem::path& path, std::vector<uint8_t>* data) {
     std::ifstream stream(path, std::ios::binary);
@@ -333,10 +346,14 @@ AppCaptureResult RunAppCapture() {
     }
 
     const std::filesystem::path capture_path = proxy_directory / L"capture.txt";
+    const std::filesystem::path reference_path = proxy_directory / L"reference.bgra";
     result.capture_path = platform::Utf8FromWide(capture_path.wstring());
+    EnvironmentGuard reference_environment(L"VULTRA_PROXY_CAPTURE_RAW");
+    reference_environment.Clear();
     if (result.error.empty()) {
         capture_environment.Set(capture_path.wstring());
         shader_environment.Set(shader_directory.wstring());
+        reference_environment.Set(reference_path.wstring());
         if (!RunProcess(proxy_directory / L"vultra_d3d11_app.exe", proxy_directory,
                         &result.proxy_exit_code, &setup_error)) {
             setup_failed = true;
@@ -344,6 +361,7 @@ AppCaptureResult RunAppCapture() {
         }
         capture_environment.Clear();
         shader_environment.Clear();
+        reference_environment.Clear();
         LoadShaders(shader_directory, &result.shaders);
     }
 
@@ -371,6 +389,19 @@ AppCaptureResult RunAppCapture() {
                    frame.width == kExpectedWidth && frame.height == kExpectedHeight &&
                    frame.format == kExpectedFormat;
         });
+    if (!frames.empty() && FileExists(reference_path)) {
+        std::vector<uint8_t> reference;
+        if (ReadBinaryFile(reference_path, &reference) &&
+            reference.size() ==
+                static_cast<size_t>(frames.front().width) * frames.front().height * 4) {
+            result.reference_available = true;
+            result.reference_width = frames.front().width;
+            result.reference_height = frames.front().height;
+            result.reference_format = frames.front().format;
+            result.reference_checksum = HexHashOf(reference);
+            result.reference_pixels = std::move(reference);
+        }
+    }
 
     std::string cleanup_error;
     std::error_code ec;
@@ -439,6 +470,11 @@ json::Value AppCaptureToJson(const AppCaptureResult& result, const std::string& 
     root.Set("first_checksum", result.first_checksum);
     root.Set("last_checksum", result.last_checksum);
     root.Set("checksums_match", result.checksums_match);
+    root.Set("reference_available", result.reference_available);
+    root.Set("reference_width", result.reference_width);
+    root.Set("reference_height", result.reference_height);
+    root.Set("reference_format", result.reference_format);
+    root.Set("reference_checksum", result.reference_checksum);
     root.Set("cleanup_ok", result.cleanup_ok);
     root.Set("cleanup_error", result.cleanup_error);
     root.Set("note",

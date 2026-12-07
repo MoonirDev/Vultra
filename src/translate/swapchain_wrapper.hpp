@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <vector>
 
 namespace vultra::translate::detail {
 
@@ -291,6 +292,27 @@ private:
                 for (UINT x = 0; x < desc.Width * 4; ++x) {
                     hash ^= row[x];
                     hash *= 1099511628211ull;
+                }
+            }
+            wchar_t raw_path[MAX_PATH] = {};
+            const DWORD raw_length =
+                GetEnvironmentVariableW(L"VULTRA_PROXY_CAPTURE_RAW", raw_path, MAX_PATH);
+            if (raw_length > 0 && raw_length < MAX_PATH &&
+                counters_->raw_capture_written.exchange(1, std::memory_order_relaxed) == 0) {
+                std::vector<uint8_t> pixels(static_cast<size_t>(desc.Width) * desc.Height * 4);
+                for (UINT y = 0; y < desc.Height; ++y) {
+                    const auto* row = static_cast<const uint8_t*>(mapped.pData) +
+                                      static_cast<size_t>(y) * mapped.RowPitch;
+                    std::memcpy(pixels.data() + static_cast<size_t>(y) * desc.Width * 4, row,
+                                static_cast<size_t>(desc.Width) * 4);
+                }
+                HANDLE raw_file = CreateFileW(raw_path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                              FILE_ATTRIBUTE_NORMAL, nullptr);
+                if (raw_file != INVALID_HANDLE_VALUE) {
+                    DWORD raw_written = 0;
+                    ::WriteFile(raw_file, pixels.data(),
+                                static_cast<DWORD>(pixels.size()), &raw_written, nullptr);
+                    CloseHandle(raw_file);
                 }
             }
             counters_->captured_frames.fetch_add(1, std::memory_order_relaxed);

@@ -110,8 +110,10 @@ compatibility remain unimplemented.
   `d3dcompiler_47.dll` proxy that captures the standalone app's HLSL source and
   DXBC blobs, compiles the captured HLSL to SPIR-V with `dxc`, validates it
   with `spirv-val` (required, Vulkan 1.0 target), and renders it offscreen on
-  Vulkan with optional `--validation`. The render must match the app's
-  constant-color output. This is a prototype, not a game translation path.
+  Vulkan with optional `--validation`. The translated Vulkan render is compared
+  pixel-by-pixel against the raw D3D11 reference frame captured by the proxy;
+  the archived scene matches exactly (`max_delta=0`). This is a prototype for
+  one scene, not a game translation path.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
   with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
   D3D device or swapchain.

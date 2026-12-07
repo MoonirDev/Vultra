@@ -135,6 +135,9 @@ struct VulkanRenderResult {
     bool pixels_match = false;
     bool validation_enabled = false;
     uint64_t checksum = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    std::vector<uint8_t> pixels;
     std::string validation_note;
     std::string error;
 };
@@ -485,6 +488,9 @@ VulkanRenderResult RenderSpirv(const std::vector<uint8_t>& vs_spirv,
             hash = checksum::Fnv1a64(pixels, static_cast<size_t>(kWidth) * kHeight * 4, hash);
             result.checksum = hash;
             result.pixels_match = match;
+            result.width = kWidth;
+            result.height = kHeight;
+            result.pixels.assign(pixels, pixels + static_cast<size_t>(kWidth) * kHeight * 4);
         } else {
             result.error = "staging buffer was not mapped";
         }
@@ -630,20 +636,51 @@ ShaderProbeResult RunShaderProbe(bool validation) {
     result.validation_note = render.validation_note;
     result.pipeline_created = render.pipeline_created;
     result.render_ok = render.render_ok;
-    result.pixels_match = render.pixels_match;
     result.rendered_checksum = render.checksum;
-    result.error_detail = render.error;
+    result.reference_available = app.reference_available;
+    result.d3d11_reference_checksum = app.reference_checksum;
+    result.reference_width = app.reference_width;
+    result.reference_height = app.reference_height;
+    if (result.reference_available && render.pixels.size() == app.reference_pixels.size() &&
+        render.width == app.reference_width && render.height == app.reference_height) {
+        bool match = true;
+        uint32_t max_delta = 0;
+        for (size_t i = 0; i + 3 < render.pixels.size(); i += 4) {
+            // D3D11 reference is BGRA; Vulkan output is RGBA.
+            const uint8_t expected[4] = {app.reference_pixels[i + 2],
+                                         app.reference_pixels[i + 1],
+                                         app.reference_pixels[i], app.reference_pixels[i + 3]};
+            for (size_t channel = 0; channel < 4; ++channel) {
+                const int difference =
+                    static_cast<int>(render.pixels[i + channel]) - expected[channel];
+                const uint32_t magnitude =
+                    static_cast<uint32_t>(difference < 0 ? -difference : difference);
+                if (magnitude > max_delta) max_delta = magnitude;
+                if (magnitude > 1) match = false;
+            }
+        }
+        result.pixels_match = match;
+        result.max_delta = max_delta;
+    } else {
+        result.pixels_match = false;
+        if (result.reference_available) {
+            result.error_detail = "reference/render extent mismatch";
+        }
+    }
+    result.error_detail = render.error.empty() ? result.error_detail : render.error;
     result.success = result.app_capture_ok && result.vs_compile_ok && result.ps_compile_ok &&
                      result.spirv_val_ok && result.pipeline_created && result.render_ok &&
-                     result.pixels_match;
-    result.outcome = result.success ? "shader-spirv-validated" : "failed";
+                     result.reference_available && result.pixels_match;
+    result.outcome = result.success ? "translated-render-validated" : "failed";
     if (!result.success && result.error.empty()) {
         if (!result.pipeline_created) {
             result.error = "Vulkan graphics pipeline creation failed";
         } else if (!result.render_ok) {
             result.error = "Vulkan offscreen render failed";
+        } else if (!result.reference_available) {
+            result.error = "D3D11 reference frame was not captured";
         } else if (!result.pixels_match) {
-            result.error = "Vulkan render did not match the expected color";
+            result.error = "translated render did not match the D3D11 reference";
         } else {
             result.error = "shader probe failed";
         }
@@ -685,6 +722,11 @@ json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string
     root.Set("pipeline_created", result.pipeline_created);
     root.Set("render_ok", result.render_ok);
     root.Set("pixels_match", result.pixels_match);
+    root.Set("max_delta", result.max_delta);
+    root.Set("reference_available", result.reference_available);
+    root.Set("d3d11_reference_checksum", result.d3d11_reference_checksum);
+    root.Set("reference_width", result.reference_width);
+    root.Set("reference_height", result.reference_height);
     root.Set("rendered_checksum", json::HexU64(result.rendered_checksum));
     root.Set("width", result.width);
     root.Set("height", result.height);
@@ -693,8 +735,9 @@ json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string
              "Opt-in shader extraction/translation prototype. The standalone D3D11 app runs "
              "through staged d3d11/dxgi/d3dcompiler proxies; the compiler proxy captures the "
              "HLSL source and DXBC blob. The captured HLSL is compiled to SPIR-V with dxc, "
-             "validated with spirv-val, and rendered offscreen on Vulkan; the result must match "
-             "the app's constant-color output. This is a prototype, not a game translation "
+             "validated with spirv-val, and rendered offscreen on Vulkan; the translated "
+             "render is compared pixel-by-pixel against the raw D3D11 reference frame captured "
+             "by the proxy. This is a prototype for one VS/PS pair, not a game translation "
              "path.");
     return root;
 }

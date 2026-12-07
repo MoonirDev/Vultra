@@ -314,6 +314,18 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-035 - Translated SPIR-V render is compared to the D3D11 reference
+Status: experimental (T-077); review pending (T-078)
+
+The proxy captures the first D3D11 frame as raw BGRA pixels in addition to the
+per-frame checksum. The shader probe compiles the captured HLSL to SPIR-V and
+renders the same fullscreen triangle/color scene on Vulkan; the Vulkan RGBA
+readback is converted channel-wise and compared to the D3D11 BGRA reference.
+Consequences: this is the first translated render path that is validated
+against actual D3D11 output rather than a hardcoded color. It is offscreen and
+one-scene only; the D3D11 draw is not replaced in-process, no game shader is
+translated, and no distributed/presented translated path exists yet.
+
 ## ADR-034 - Shader extraction uses the D3DCompile boundary
 Status: experimental; accepted after T-076, no Critical/High/Medium findings
 

@@ -258,9 +258,11 @@ current proxy binaries.
 `D3DCompile` boundary using a staged `d3dcompiler_47.dll` proxy. The captured
 HLSL source is compiled to SPIR-V with `dxc`, checked with required
 `spirv-val` (Vulkan 1.0 target), and rendered offscreen through a Vulkan
-graphics pipeline (optional validation layers); the readback must match
-the app's constant-color output. It is a prototype for one VS/PS pair, not a
-game shader translation or a replacement render path.
+graphics pipeline (optional validation layers); the Vulkan RGBA readback is
+compared channel-wise to the raw D3D11 BGRA reference frame captured by the
+proxy. The archived scene matches exactly. It is a prototype for one VS/PS
+pair and one offscreen scene, not a game shader translation or an in-process
+replacement render path.
 
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain

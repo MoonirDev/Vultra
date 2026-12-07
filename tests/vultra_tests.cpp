@@ -1991,7 +1991,7 @@ VULTRA_TEST(translation_game_capture_failure_json) {
 VULTRA_TEST(translation_shader_json) {
     vultra::translate::ShaderProbeResult result;
     result.success = true;
-    result.outcome = "shader-spirv-validated";
+    result.outcome = "translated-render-validated";
     result.app_capture_ok = true;
     result.shaders_captured = 2;
     result.vs_dxbc_bytes = 512;
@@ -2014,6 +2014,11 @@ VULTRA_TEST(translation_shader_json) {
     result.pipeline_created = true;
     result.render_ok = true;
     result.pixels_match = true;
+    result.reference_available = true;
+    result.max_delta = 0;
+    result.d3d11_reference_checksum = "0x3e909f32e8ba2325";
+    result.reference_width = 256;
+    result.reference_height = 256;
     result.rendered_checksum = 0x0cdfd7858b7a2325ull;
     result.width = 256;
     result.height = 256;
@@ -2036,6 +2041,9 @@ VULTRA_TEST(translation_shader_json) {
     CHECK_EQ(report.Find("validation_note")->AsString(), "validation layer enabled");
     CHECK(report.Find("pipeline_created")->AsBool());
     CHECK(report.Find("pixels_match")->AsBool());
+    CHECK(report.Find("reference_available")->AsBool());
+    CHECK_EQ(report.Find("max_delta")->AsUInt32(), 0u);
+    CHECK_EQ(report.Find("d3d11_reference_checksum")->AsString(), "0x3e909f32e8ba2325");
     CHECK_EQ(report.Find("rendered_checksum")->AsString(), "0x0cdfd7858b7a2325");
 }
 

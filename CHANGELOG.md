@@ -93,8 +93,9 @@
   `d3dcompiler_47.dll` proxy captures the standalone app's HLSL source and DXBC
   blobs; the captured HLSL is compiled to SPIR-V with dxc, validated with
   required spirv-val (Vulkan 1.0 target) and rendered offscreen on Vulkan with
-  optional validation layers. The render matches the app's constant-color
-  output. Prototype only; no game shader translation.
+  optional validation layers. The translated Vulkan render is compared
+  pixel-by-pixel against the raw D3D11 reference frame and matches exactly
+  (`max_delta=0`). Prototype for one scene only; no game shader translation.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,

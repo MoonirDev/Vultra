@@ -32,6 +32,7 @@ struct ProxyInterceptCounters {
     std::atomic<uint32_t> last_present1_scroll_rect{0};
     std::atomic<uint64_t> captured_frames{0};
     std::atomic<uint64_t> capture_failures{0};
+    std::atomic<uint32_t> raw_capture_written{0};
 
     void Reset() {
         swapchains_created.store(0, std::memory_order_relaxed);
@@ -56,6 +57,7 @@ struct ProxyInterceptCounters {
         last_present1_scroll_rect.store(0, std::memory_order_relaxed);
         captured_frames.store(0, std::memory_order_relaxed);
         capture_failures.store(0, std::memory_order_relaxed);
+        raw_capture_written.store(0, std::memory_order_relaxed);
     }
 
     bool Snapshot(ProxyInterceptStats* out, uint32_t out_size) const {

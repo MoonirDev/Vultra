@@ -38,6 +38,12 @@ struct AppCaptureResult {
     std::string first_checksum;
     std::string last_checksum;
     bool checksums_match = false;
+    bool reference_available = false;
+    uint32_t reference_width = 0;
+    uint32_t reference_height = 0;
+    uint32_t reference_format = 0;
+    std::string reference_checksum;
+    std::vector<uint8_t> reference_pixels; // first D3D11 frame, tightly packed BGRA
     std::vector<CapturedShader> shaders;
     bool cleanup_ok = false;
     std::string cleanup_error;

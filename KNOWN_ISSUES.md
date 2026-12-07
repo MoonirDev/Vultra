@@ -302,8 +302,11 @@
   system-wide. It captures only the standalone app's by-name load; an absolute
   System32 load or `D3DCompileFromFile` would bypass it. Captured DXBC is
   recorded by size/hash but not validated or translated, and macros/includes
-  are not captured. Shader model 6 features, resource binding translation,
-  root signatures and pipeline-state translation are not covered.
+  are not captured. The translated Vulkan/SPIR-V render is compared to the raw
+  D3D11 reference for one 256x256 scene; it is offscreen, does not replace the
+  D3D11 draw in-process, and does not cover a game, distributed rendering or
+  presentation. Shader model 6 features, resource binding translation, root
+  signatures and pipeline-state translation are not covered.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

@@ -147,10 +147,11 @@ but it is still an experimental milestone pending a fresh independent review:
     captures the standalone app's HLSL source and DXBC blobs. The probe
     compiles the captured HLSL to SPIR-V with dxc, validates it with required
     spirv-val (Vulkan 1.0 target), and renders it offscreen on Vulkan with
-    optional `--validation`; the render matches the app's constant-color
-    output. Prototype only; no game shader translation or translated render
-    path yet. T-076 review accepted it as an experimental prototype after the
-    required spirv-val, validation, disclosure and capture-hardening fixes.
+    optional `--validation`; the translated render is compared pixel-by-pixel
+    against the raw D3D11 reference frame and matches exactly. T-076 review
+    accepted the shader prototype; the translated-render comparison is pending
+    independent review (T-078). Still a one-scene prototype, not a game
+    translation path.
 
 ## How to resume
 

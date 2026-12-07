@@ -958,8 +958,9 @@ compares the readback.
 | spirv-val | found, Vulkan 1.0 target, passed |
 | Vulkan validation | requested/enabled, clean |
 | Vulkan pipeline | created |
-| Render / pixels | ok / match |
-| Rendered checksum | `0x0cdfd7858b7a2325` |
+| D3D11 reference checksum | `0x3e909f32e8ba2325` |
+| Vulkan rendered checksum | `0x0cdfd7858b7a2325` |
+| Pixel comparison | match, `max_delta=0` |
 
 Report: `docs/benchmarks/2026-12-07-translation-shader.json`, build
 `2026-12-07T13:24:41Z a0ce19aa177a` (validation enabled). This is a prototype

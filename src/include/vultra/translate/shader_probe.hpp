@@ -32,7 +32,12 @@ struct ShaderProbeResult {
     bool pipeline_created = false;
     bool render_ok = false;
     bool pixels_match = false;
+    bool reference_available = false;
+    uint32_t max_delta = 0;
     uint64_t rendered_checksum = 0;
+    std::string d3d11_reference_checksum;
+    uint32_t reference_width = 0;
+    uint32_t reference_height = 0;
     uint32_t width = 0;
     uint32_t height = 0;
     std::string format;
