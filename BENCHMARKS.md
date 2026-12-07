@@ -784,7 +784,7 @@ requires equal driver types.
 
 Entry points differ and the proxy reports System32 as its real DLL. Report:
 `docs/benchmarks/2026-12-06-translation-sample.json`, build
-`2026-12-06T23:56:05Z b177005466d7`.
+`2026-12-07T00:08:21Z 1affa641c651`.
 
 ## Validation-layer smoke run
 
