@@ -966,7 +966,7 @@ result.
 | Pixel comparison | match, `max_delta=0` |
 
 Report: `docs/benchmarks/2026-12-07-translation-shader.json`, build
-`2026-12-07T13:50:16Z 3ebff89298df` (validation enabled). This is a prototype
+`2026-12-07T14:15:27Z 22186aa5f654` (validation enabled). This is a prototype
 for one VS/PS pair and one offscreen scene, not game shader translation or an
 in-process replacement render path (K-043).
 
@@ -993,10 +993,11 @@ the manifest, removes the capture directory and the staged proxies.
 | Distinct DXBC hashes | 77 |
 | DXBC bytes | 164108 |
 | Inventory checksum | `0x8ac3bf566e8afe07` |
-| Frames captured | 20 |
+| Frames captured | 24 this run (>=10 required; varies) |
 | Proxies / temp cleanup | removed / clean |
 
-Report: `docs/benchmarks/2026-12-07-translation-game-shaders-repo.json`. The
+Report: `docs/benchmarks/2026-12-07-translation-game-shaders-repo.json`, build
+`2026-12-07T14:15:27Z 22186aa5f654`. The
 inventory is extraction evidence only: no game DXBC was decompiled, translated
 to SPIR-V, or rendered through Vulkan (K-044).
 
@@ -1018,11 +1019,13 @@ BGRA over the same scene.
 | Vulkan offscreen RGBA checksum | `0x0cdfd7858b7a2325` |
 | Pixel comparison | match, `max_delta=0` |
 | Presented | yes |
+| Present format / mode | `B8G8R8A8_UNORM` / `mailbox` |
 | Swapchain readback match | yes |
 | Present readback checksum | `0x3e909f32e8ba2325` |
 | Vulkan validation | requested/enabled, clean |
 
-Report: `docs/benchmarks/2026-12-07-translation-render-present.json`. The
+Report: `docs/benchmarks/2026-12-07-translation-render-present.json`, build
+`2026-12-07T14:15:27Z 22186aa5f654`. The
 presented scene and shaders are still the standalone synthetic app's; no game
 shader is translated, the D3D11 draw is not replaced in-process, and this is
 not a game presentation loop (K-045).
