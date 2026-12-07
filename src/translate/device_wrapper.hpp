@@ -1462,6 +1462,8 @@ inline uint32_t NextDrawOrdinal(ID3D11DeviceContext* context) {
 
 inline bool ReplacementConfigured();
 inline uint32_t ReplacementIndex();
+inline bool ReplacementMatchesDraw(ID3D11DeviceContext* context, UINT index_count,
+                                   UINT start_index, INT base_vertex);
 inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context);
 
 inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT index_count,
@@ -1469,6 +1471,7 @@ inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawIndexed", index_count, start_index, base_vertex, 1);
     if (ReplacementConfigured() && ordinal == ReplacementIndex() &&
+        ReplacementMatchesDraw(context, index_count, start_index, base_vertex) &&
         ReplaceCurrentRenderTarget(context)) {
         WriteDrawLine("replace-skip\n");
         return;
@@ -1483,11 +1486,6 @@ inline void STDMETHODCALLTYPE HookDraw(ID3D11DeviceContext* context, UINT vertex
                                        UINT start_vertex) {
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "Draw", vertex_count, start_vertex, 0, 1);
-    if (ReplacementConfigured() && ordinal == ReplacementIndex() &&
-        ReplaceCurrentRenderTarget(context)) {
-        WriteDrawLine("replace-skip\n");
-        return;
-    }
     const bool full =
         BeginFullDrawCapture(context, ordinal, false, vertex_count, start_vertex, 0);
     if (g_draw != nullptr) g_draw(context, vertex_count, start_vertex);
@@ -1630,6 +1628,11 @@ struct ReplacementCapture {
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t format = 0;
+    uint32_t index_count = 0;
+    uint32_t start_index = 0;
+    int32_t base_vertex = 0;
+    uint64_t vs_hash = 0;
+    uint64_t ps_hash = 0;
     std::vector<uint8_t> pixels;
 };
 
@@ -1640,7 +1643,9 @@ inline ReplacementCapture& ReplacementState() {
 
 inline bool ReplacementConfigured() {
     wchar_t directory[MAX_PATH] = {};
-    return GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_DIR", directory, MAX_PATH) > 0;
+    wchar_t index[16] = {};
+    return GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_DIR", directory, MAX_PATH) > 0 &&
+           GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_INDEX", index, 16) > 0;
 }
 
 inline uint32_t ReplacementIndex() {
@@ -1678,15 +1683,66 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
         return true;
     };
     if (!value("rtv_width", &state->width) || !value("rtv_height", &state->height) ||
-        !value("rtv_format", &state->format)) {
+        !value("rtv_format", &state->format) || !value("index_count", &state->index_count) ||
+        !value("start_index", &state->start_index)) {
         return false;
     }
+    uint32_t base_vertex = 0;
+    if (!value("base_vertex", &base_vertex)) return false;
+    state->base_vertex = static_cast<int32_t>(base_vertex);
+    if (manifest.find("type=DrawIndexed") == std::string::npos) return false;
+    const auto parse_hash = [&manifest](const char* key, uint64_t* out) {
+        const std::string token = std::string(" ") + key + "=0x";
+        const auto position = manifest.find(token);
+        if (position == std::string::npos) return false;
+        try {
+            *out = std::stoull(manifest.substr(position + token.size()), nullptr, 16);
+        } catch (...) {
+            return false;
+        }
+        return true;
+    };
+    if (!parse_hash("vs", &state->vs_hash) || !parse_hash("ps", &state->ps_hash)) {
+        return false;
+    }
+    if (state->index_count == 0) return false;
     if (state->format != 28 && state->format != 29) return false;
     if (!ReadWholeFileW(root + L"\\rtv_after.bin", &state->pixels)) return false;
     if (state->pixels.size() != static_cast<size_t>(state->width) * state->height * 4) {
         return false;
     }
     state->ok = true;
+    return true;
+}
+
+inline bool ReplacementMatchesDraw(ID3D11DeviceContext* context, UINT index_count,
+                                   UINT start_index, INT base_vertex) {
+    ReplacementCapture& state = ReplacementState();
+    if (!EnsureReplacementLoaded(&state)) {
+        WriteDrawLine("replace-load-failed\n");
+        return false;
+    }
+    if (index_count != state.index_count || start_index != state.start_index ||
+        base_vertex != state.base_vertex) {
+        WriteDrawLine("replace-args-mismatch\n");
+        return false;
+    }
+    ID3D11VertexShader* vs = nullptr;
+    ID3D11PixelShader* ps = nullptr;
+    context->VSGetShader(&vs, nullptr, nullptr);
+    context->PSGetShader(&ps, nullptr, nullptr);
+    const uint64_t vs_hash = LookupShaderHash(vs, true);
+    const uint64_t ps_hash = LookupShaderHash(ps, false);
+    if (vs != nullptr) vs->Release();
+    if (ps != nullptr) ps->Release();
+    if (vs_hash == 0 || ps_hash == 0) {
+        WriteDrawLine("replace-hash-missing\n");
+        return false;
+    }
+    if (vs_hash != state.vs_hash || ps_hash != state.ps_hash) {
+        WriteDrawLine("replace-hash-mismatch\n");
+        return false;
+    }
     return true;
 }
 
