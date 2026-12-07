@@ -236,12 +236,19 @@
   latency. It requires an interactive desktop and briefly shows a window. The
   checksum match proves the two paths execute the same sample, not that
   arbitrary D3D11 content renders correctly.
-- **K-039** Swapchain interception is partial. The staged proxy wraps only the
-  `IDXGISwapChain` returned by `D3D11CreateDeviceAndSwapChain`; `Present` and
-  `ResizeBuffers` are counted and forwarded. `QueryInterface` forwards newer
-  interfaces such as `IDXGISwapChain1` to the real object, so `Present1` is not
-  counted. Swapchains created through `dxgi.dll` factory methods are not
-  intercepted, and no game swapchain has been tested. The probe uses
+- **K-039** Swapchain interception is partial and probe-only. The staged proxy
+  wraps only the `IDXGISwapChain` returned by `D3D11CreateDeviceAndSwapChain`;
+  `Present` and `ResizeBuffers` are counted and forwarded. `QueryInterface`
+  forwards every interface the wrapper does not implement (including
+  `IDXGISwapChain1`/2/3/4) to the real object. Calls made through those
+  interfaces — not only `Present1`, but also `ResizeBuffers`,
+  `GetLastPresentCount`, etc. — bypass the counters, and the returned interface
+  has a different COM identity from the wrapper. Swapchains created through
+  `dxgi.dll` factory methods are not intercepted, and no game swapchain has
+  been tested. The proxy module must stay loaded while a wrapper object is
+  alive; the probe releases the swapchain before unloading. The exported stats
+  are independent relaxed atomics, not a coherent multi-field snapshot, and the
+  getter requires a caller-provided buffer size. The probe uses
   `IDXGISwapChain::Present` and one `ResizeBuffers`; it does not measure frame
   pacing, latency or present statistics.
 

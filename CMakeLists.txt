@@ -202,6 +202,7 @@ endif()
 # ---------------------------------------------------------------------------
 add_executable(vultra_bench src/cli/main.cpp)
 target_link_libraries(vultra_bench PRIVATE vultra_core)
+add_dependencies(vultra_bench vultra_d3d11_proxy)
 target_compile_options(vultra_bench PRIVATE /W4 /permissive- /utf-8 /EHsc)
 if(VULTRA_WARNINGS_AS_ERRORS)
   target_compile_options(vultra_bench PRIVATE /WX)

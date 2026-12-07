@@ -78,7 +78,9 @@ run through Vultra.
   first and resized frames within one UNORM step, and verifies that the proxy
   wrapped the swapchain and counted five `Present` and one `ResizeBuffers`
   calls. No game process is involved; only the D3D11 creation entry point is
-  wrapped, and `Present1`/`dxgi.dll` factory paths are not intercepted.
+  wrapped. Newer interfaces such as `IDXGISwapChain1` and `dxgi.dll` factory
+  swapchains bypass the wrapper entirely, including `Present1` and
+  `ResizeBuffers` called through them.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
   with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
   D3D device or swapchain.

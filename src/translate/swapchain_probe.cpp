@@ -116,12 +116,18 @@ HWND CreateProbeWindow(uint32_t width, uint32_t height, std::wstring* class_name
     return window;
 }
 
-void ResizeWindowClient(HWND window, uint32_t width, uint32_t height) {
+bool ResizeWindowClient(HWND window, uint32_t width, uint32_t height) {
     RECT rect{0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
     AdjustWindowRect(&rect, kWindowStyle, FALSE);
-    SetWindowPos(window, nullptr, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
-                 SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    if (SetWindowPos(window, nullptr, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
+                     SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE) == FALSE) {
+        return false;
+    }
     PumpMessages();
+    RECT client{};
+    if (GetClientRect(window, &client) == FALSE) return false;
+    return client.right == static_cast<LONG>(width) &&
+           client.bottom == static_cast<LONG>(height);
 }
 
 HRESULT CompileShader(const D3DCompileFn compile, const char* entry, const char* target,
@@ -176,14 +182,18 @@ bool ReadbackVerify(ID3D11Device* device, ID3D11DeviceContext* context,
     desc.MiscFlags = 0;
     ID3D11Texture2D* staging = nullptr;
     HRESULT hr = device->CreateTexture2D(&desc, nullptr, &staging);
-    if (FAILED(hr) || staging == nullptr) return false;
+    if (FAILED(hr) || staging == nullptr) {
+        if (staging != nullptr) staging->Release();
+        return false;
+    }
     context->CopyResource(staging, backbuffer);
     context->Flush();
     D3D11_MAPPED_SUBRESOURCE mapped{};
     hr = context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped);
     bool ok = false;
     if (SUCCEEDED(hr)) {
-        if (mapped.pData != nullptr) {
+        if (mapped.pData != nullptr &&
+            static_cast<size_t>(mapped.RowPitch) >= static_cast<size_t>(width) * 4) {
             bool match = true;
             uint32_t delta = 0;
             uint64_t hash = 14695981039346656037ull;
@@ -413,6 +423,7 @@ void RunPath(HMODULE module, const D3DCompileFn compile, SwapchainPathResult* re
             }
             result->readback_ok = true;
         }
+        result->present_attempted = true;
         const HRESULT present = swapchain->Present(0, 0);
         result->present_hresult = static_cast<int32_t>(present);
         if (present != S_OK) {
@@ -443,7 +454,8 @@ void RunPath(HMODULE module, const D3DCompileFn compile, SwapchainPathResult* re
             backbuffer->Release();
             backbuffer = nullptr;
         }
-        ResizeWindowClient(window, kResizeWidth, kResizeHeight);
+        result->window_resize_ok = ResizeWindowClient(window, kResizeWidth, kResizeHeight);
+        result->resize_attempted = true;
         const HRESULT resize =
             swapchain->ResizeBuffers(0, kResizeWidth, kResizeHeight, DXGI_FORMAT_UNKNOWN, 0);
         result->resize_hresult = static_cast<int32_t>(resize);
@@ -453,8 +465,9 @@ void RunPath(HMODULE module, const D3DCompileFn compile, SwapchainPathResult* re
                 result->resized_width = actual.BufferDesc.Width;
                 result->resized_height = actual.BufferDesc.Height;
             }
-            result->resize_ok =
-                result->resized_width == kResizeWidth && result->resized_height == kResizeHeight;
+            result->resize_ok = result->window_resize_ok &&
+                                result->resized_width == kResizeWidth &&
+                                result->resized_height == kResizeHeight;
             if (result->resize_ok) {
                 current_width = result->resized_width;
                 current_height = result->resized_height;
@@ -466,7 +479,9 @@ void RunPath(HMODULE module, const D3DCompileFn compile, SwapchainPathResult* re
                     ok = false;
                 }
             } else {
-                result->error = "swapchain extent after resize does not match the request";
+                result->error = result->window_resize_ok
+                                    ? "swapchain extent after resize does not match the request"
+                                    : "window client resize failed";
                 ok = false;
             }
         } else {
@@ -484,10 +499,11 @@ void RunPath(HMODULE module, const D3DCompileFn compile, SwapchainPathResult* re
 
     if (ok) {
         UINT last_present_count = 0;
-        if (SUCCEEDED(swapchain->GetLastPresentCount(&last_present_count))) {
-            result->last_present_count = last_present_count;
-        }
-        result->present_ok = result->frames_presented == kTotalFrames;
+        const HRESULT count_hr = swapchain->GetLastPresentCount(&last_present_count);
+        result->last_present_count = last_present_count;
+        result->present_ok = SUCCEEDED(count_hr) &&
+                             result->frames_presented == kTotalFrames &&
+                             last_present_count >= kTotalFrames;
     }
 
     if (rtv) rtv->Release();
@@ -530,7 +546,10 @@ json::Value PathToJson(const SwapchainPathResult& path) {
     value.Set("readback_ok", path.readback_ok);
     value.Set("pixels_match", path.pixels_match);
     value.Set("resized_pixels_match", path.resized_pixels_match);
+    value.Set("present_attempted", path.present_attempted);
     value.Set("present_ok", path.present_ok);
+    value.Set("resize_attempted", path.resize_attempted);
+    value.Set("window_resize_ok", path.window_resize_ok);
     value.Set("resize_ok", path.resize_ok);
     value.Set("driver_type_requested", path.driver_type_requested);
     value.Set("feature_level", path.feature_level);
@@ -639,7 +658,7 @@ SwapchainProbeResult RunSwapchainProbe() {
     result.proxy.source_path = staging.source_path();
     result.proxy.module_path = staging.module_path();
 
-    using GetStatsFn = void(WINAPI*)(ProxyInterceptStats*);
+    using GetStatsFn = void(WINAPI*)(ProxyInterceptStats*, uint32_t);
     using ResetStatsFn = void(WINAPI*)();
     const auto get_stats = reinterpret_cast<GetStatsFn>(
         GetProcAddress(staging.module(), "VultraProxyGetInterceptStats"));
@@ -652,7 +671,9 @@ SwapchainProbeResult RunSwapchainProbe() {
     }
 
     RunPath(staging.module(), compile, &result.proxy);
-    if (get_stats != nullptr) get_stats(&result.intercept);
+    if (get_stats != nullptr) {
+        get_stats(&result.intercept, static_cast<uint32_t>(sizeof(ProxyInterceptStats)));
+    }
 
     using RealPathFn = const wchar_t*(WINAPI*)();
     const auto real_path = reinterpret_cast<RealPathFn>(

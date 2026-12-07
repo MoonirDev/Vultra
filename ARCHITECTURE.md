@@ -205,7 +205,8 @@ draw: HLSL is compiled at runtime with `D3DCompile`, a vertex/pixel pipeline is
 created, a fullscreen triangle is drawn, the backbuffer is read back and
 verified, and one frame is presented. It runs through System32 and the staged
 proxy and requires matching checksums. It is still pass-through, not
-translation; no game shader or DXGI/swapchain call is intercepted.
+translation; no game shader or game swapchain is intercepted. The separate
+T-065 probe wraps only the swapchain created by the D3D11 entry point.
 
 `vultra_bench --translation-swapchain` validates swapchain interception. The
 staged proxy wraps the `IDXGISwapChain` returned by

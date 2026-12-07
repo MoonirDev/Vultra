@@ -97,7 +97,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Shared-host-memory baseline | Four directions content-exact; median 4,012-4,164 MiB/s, observed 2,680-6,391 MiB/s; `VK_EXT_external_memory_host` | `docs/benchmarks/2026-12-06-shared-host-memory-*.json`; `BENCHMARKS.md` |
 | D3D12 cross-adapter probe | Six directions content-exact, poison-verified, per-iteration verified, debug-clean; median 1,544-4,068 MiB/s; system-memory-backed, not peer VRAM | `docs/benchmarks/2026-12-06-d3d12-peer-*.json`; `BENCHMARKS.md` |
 | Peer-VRAM capability probe | CUDA reports no peer access in both directions; PHB topology, no NVLink; AMD has no CUDA device; no transfer possible | `docs/benchmarks/2026-12-06-peer-vram.json`; `BENCHMARKS.md` |
-| Translation/interception plan | Planning only; no interception or game execution implemented | `docs/research/TRANSLATION_INTERCEPTION_MILESTONE.md`; T-046/T-047 |
+| Translation/interception plan | Implemented through the D3D11 device/swapchain wrapper and shader sample; no game execution | `docs/research/TRANSLATION_INTERCEPTION_MILESTONE.md`; T-063/T-065 |
 | Translation capability probe | D3D11, DXGI, D3D12 and OpenGL DLLs available (FileVersion 10.0.26100.9818, fixed 6.2.26100.9818); all creation entry points resolved; no hooking, device creation, adapter enumeration or feature-level query | `docs/benchmarks/2026-12-06-translation-probe.json`; `--translation-probe` |
 | Translation probe review | Fixes verified after T-047/T-053; two Low notes documented; no Critical/High/Medium findings | `docs/reviews/2026-12-06-agent-10-translation-probe.md` |
 | DXGI adapter probe review | Accepted as read-only; Low LUID/coverage/CLI fixes applied | `docs/reviews/2026-12-06-agent-10-dxgi-adapters.md` |
@@ -106,7 +106,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Distributed presentation review | Accepted as experimental after T-058/T-059; no Critical/High/Medium findings; Low residuals fixed | `docs/reviews/2026-12-06-agent-10-distributed-presentation.md` |
 | Presentation loop review | Accepted as experimental after T-061/T-062; no Critical/High/Medium findings; Low docs cleaned up | `docs/reviews/2026-12-06-agent-10-present-loop.md` |
 | Shader sample review | Accepted as experimental after T-064; no Critical/High/Medium findings; M1-M3/L1-L4 fixed, K-032 cross-reference corrected | `docs/reviews/2026-12-06-agent-10-shader-sample.md` |
-| Swapchain interception | Implemented; proxy wraps the D3D11 swapchain and counts 5 presents/1 resize; automated probe passes; independent review pending | `docs/benchmarks/2026-12-07-translation-swapchain.json`; `--translation-swapchain` |
+| Swapchain interception review | Conditional acceptance after T-066; M1/M2 and Low fixes applied; final verification pending | `docs/reviews/2026-12-07-agent-10-swapchain-interception.md` |
 | D3D11 pass-through proxy | Direct and proxied device creation both succeed at feature level 11_1; export addresses differ; proxy reports System32 path; temporary copy removed | `docs/benchmarks/2026-12-06-translation-passthrough.json`; `--translation-passthrough` |
 | Windowed D3D11 pass-through | 256x256 swapchain created, cleared, read back and presented through direct and proxy paths; identical checksum; present succeeds | `docs/benchmarks/2026-12-06-translation-present.json`; `--translation-present` |
 | Shader-driven D3D11 pass-through | Runtime HLSL compile, vertex/pixel pipeline, fullscreen draw, readback within one UNORM step and present through direct and proxied paths; checksums match at 11_1 | `docs/benchmarks/2026-12-06-translation-sample.json`; `--translation-sample` |
@@ -204,13 +204,17 @@ recorded without adjustment in `BENCHMARKS.md`.
   draws a fullscreen triangle and verifies the backbuffer within one UNORM step
   through direct and proxied D3D11 paths. It proves the proxy forwards creation
   to a real device on which a render pipeline works, but it is still
-  pass-through: no game shader is translated, no DXGI/swapchain call is
-  intercepted, and no game process is involved.
+  pass-through: no game shader is translated, no game swapchain is intercepted,
+  and no game process is involved. The separate T-065 probe wraps only the
+  swapchain created by the D3D11 entry point.
 - Swapchain interception is limited to the `IDXGISwapChain` returned by
   `D3D11CreateDeviceAndSwapChain` through the staged proxy. `QueryInterface` for
-  newer interfaces such as `IDXGISwapChain1` forwards to the real object, so
-  `Present1` is not counted; swapchains created directly through `dxgi.dll`
-  factories are not intercepted. The probe validates the D3D11 path only.
+  every newer interface (including `IDXGISwapChain1`/2/3/4) forwards to the real
+  object, so all methods called through them — `Present1`, `ResizeBuffers`,
+  `GetLastPresentCount`, etc. — bypass the counters and have a different COM
+  identity. Swapchains created directly through `dxgi.dll` factories are not
+  intercepted, and the proxy must stay loaded while a wrapper exists. The probe
+  validates the D3D11 path only.
 - No game has been run through Vultra. The launcher adds profiles and launches
   executables unmodified; there is no injection, hooking or translation. The
   T-047 probe only loads system DLLs and resolves exports in the probe process.

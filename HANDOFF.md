@@ -108,9 +108,11 @@ but it is still an experimental milestone pending a fresh independent review:
     `Present`/`ResizeBuffers` calls. The probe draws and presents three frames,
     resizes to 320x240, presents two more, reads back the first and resized
     frames within one UNORM step, and requires five presents, one resize and
-    matching direct/proxy checksums. It does not intercept `Present1` or
-    swapchains created through `dxgi.dll` factories. Independent review is
-    pending (T-066).
+    matching direct/proxy checksums. Interception is partial: newer interfaces
+    (`IDXGISwapChain1`/2/3/4) and `dxgi.dll` factory swapchains bypass the
+    wrapper entirely, and the proxy must stay loaded while a wrapper exists.
+    T-066 review conditionally accepted it; M1/M2 and Low fixes are applied and
+    final verification is pending.
 
 ## How to resume
 

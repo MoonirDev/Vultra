@@ -315,18 +315,22 @@ validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
 ## ADR-029 - Swapchain interception wraps the D3D11-created IDXGISwapChain
-Status: experimental (T-065); review pending (T-066)
+Status: experimental; conditional acceptance after T-066, fixes applied
 
 The staged proxy wraps the `IDXGISwapChain` returned by
 `D3D11CreateDeviceAndSwapChain` in a thin COM object. Every method is forwarded
 unchanged; `Present` and `ResizeBuffers` additionally update atomic counters,
 and a fixed-layout struct exposes them to the probe. Consequences: this proves
 swapchain interception at the D3D11 entry point without hooking `dxgi.dll` or
-installing anything. It is partial: `QueryInterface` forwards newer interfaces
-such as `IDXGISwapChain1` to the real object, so `Present1` is not counted, and
-swapchains created through `dxgi.dll` factories bypass the wrapper. The probe
-presents five frames across one resize and validates first/resized frames by
-readback; no game is involved.
+installing anything. It is deliberately partial and probe-only:
+`QueryInterface` forwards every interface the wrapper does not implement
+(including `IDXGISwapChain1`/2/3/4) to the real object, so all calls through
+those interfaces bypass the counters and have a different COM identity;
+swapchains created through `dxgi.dll` factories bypass the wrapper. The proxy
+must remain loaded while a wrapper exists, and the stats getter requires a
+caller-provided size because the counters are independent relaxed atomics, not
+a coherent snapshot. The probe presents five frames across one window/swapchain
+resize and validates first/resized frames by readback; no game is involved.
 
 ## ADR-028 - Shader-driven D3D11 sample is a pass-through correctness probe
 Status: experimental; accepted after T-064, no Critical/High/Medium findings
@@ -342,6 +346,6 @@ on which shader compilation, a render pipeline, draw, readback and present all
 work, and provides the pipeline scaffolding for later command interception. The
 proxy itself still exports only creation entry points; draw and present run on
 the real COM objects. It is still pass-through: HLSL is compiled by D3DCompile,
-no game shader is translated, no DXGI/swapchain call is intercepted, and no game
-process is involved. The probe is opt-in, requires an interactive desktop and
-briefly shows a window.
+no game shader is translated and no game swapchain is intercepted; the separate
+T-065 probe wraps only the D3D11-created swapchain. No game process is involved.
+The probe is opt-in, requires an interactive desktop and briefly shows a window.

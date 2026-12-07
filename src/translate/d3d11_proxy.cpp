@@ -190,6 +190,14 @@ BOOL CALLBACK InitRealD3D11(PINIT_ONCE, PVOID, PVOID*) {
 
     // Guard against the loader returning this proxy under its substituted name.
     // Forwarding to ourselves would recurse instead of reaching System32.
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                           GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(&InitRealD3D11), &self);
+    if (loaded == self) {
+        // Never free our own module, even though LoadLibrary added a reference.
+        return TRUE;
+    }
     wchar_t loaded_path[MAX_PATH] = {};
     const DWORD loaded_length = GetModuleFileNameW(loaded, loaded_path, MAX_PATH);
     if (loaded_length == 0 || loaded_length >= MAX_PATH ||
@@ -252,7 +260,27 @@ extern "C" HRESULT WINAPI D3D11CreateDeviceAndSwapChain(
            swap_chain_desc, swap_chain, device, feature_level, context);
     if (SUCCEEDED(hr)) {
         const HRESULT wrap = WrapSwapChain(swap_chain);
-        if (FAILED(wrap)) return wrap;
+        if (FAILED(wrap)) {
+            // Creation succeeded but wrapping failed. Follow the D3D11 failure
+            // contract: release every output and null the caller's pointers so
+            // a normal caller cannot leak the device, context or swapchain.
+            if (context != nullptr && *context != nullptr) {
+                (*context)->Release();
+                *context = nullptr;
+            }
+            if (swap_chain != nullptr && *swap_chain != nullptr) {
+                (*swap_chain)->Release();
+                *swap_chain = nullptr;
+            }
+            if (device != nullptr && *device != nullptr) {
+                (*device)->Release();
+                *device = nullptr;
+            }
+            if (feature_level != nullptr) {
+                *feature_level = static_cast<D3D_FEATURE_LEVEL>(0);
+            }
+            return wrap;
+        }
     }
     return hr;
 }
@@ -280,8 +308,9 @@ extern "C" const wchar_t* WINAPI VultraProxyGetRealDllPath() {
 
 // Copy the current interception counters. The struct is fixed-layout and shared
 // with the probes; callers must check version and struct_size.
-extern "C" void WINAPI VultraProxyGetInterceptStats(ProxyInterceptStats* out) {
-    if (out == nullptr) return;
+extern "C" void WINAPI VultraProxyGetInterceptStats(ProxyInterceptStats* out, uint32_t out_size) {
+    // Caller-provided size negotiation: never write beyond the caller's buffer.
+    if (out == nullptr || out_size < sizeof(ProxyInterceptStats)) return;
     *out = ProxyInterceptStats{};
     out->version = vultra::translate::kProxyInterceptStatsVersion;
     out->struct_size = sizeof(ProxyInterceptStats);

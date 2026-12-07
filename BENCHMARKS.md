@@ -807,11 +807,11 @@ same sequence through System32 and the proxy:
 | Feature level / driver | 11_1 hardware | 11_1 hardware |
 | Frames presented | 5 | 5 |
 | `GetLastPresentCount` | 5 | 5 |
-| Resize to 320x240 | ok | ok |
+| Window/swapchain resize to 320x240 | ok | ok |
 | First-frame checksum | `0x3e909f32e8ba2325` | `0x3e909f32e8ba2325` |
 | Resized-frame checksum | `0x428a84fa4e044325` | `0x428a84fa4e044325` |
 | Max channel delta | 1 / 1 | 1 / 1 |
-| Interception counters | n/a | 1 swapchain, 5 presents (`S_OK`), 1 resize |
+| Interception counters | n/a | 1 swapchain, 5 presents (`present_s_ok=5`, `present_ok=5`), 1 resize |
 
 Entry points differ, the proxy reports System32 as its real DLL, and the
 counters match exactly. Report:

@@ -1013,6 +1013,33 @@ VULTRA_TEST(d3d11_proxy_exports) {
     // loads the real System32 d3d11.dll, and some drivers hang during DLL
     // detach in the unit-test process. The CLI probes exercise the real path.
     CHECK(GetProcAddress(module, "VultraProxyGetRealDllPath") != nullptr);
+    CHECK(GetProcAddress(module, "VultraProxyGetInterceptStats") != nullptr);
+    CHECK(GetProcAddress(module, "VultraProxyResetInterceptStats") != nullptr);
+
+    // The stats exports do not load the real d3d11.dll, so they are safe to
+    // call here. A too-small buffer must not be written, and a reset must
+    // clear the counters.
+    using GetStatsFn = void(WINAPI*)(vultra::translate::ProxyInterceptStats*, uint32_t);
+    using ResetStatsFn = void(WINAPI*)();
+    const auto get_stats = reinterpret_cast<GetStatsFn>(
+        GetProcAddress(module, "VultraProxyGetInterceptStats"));
+    const auto reset_stats = reinterpret_cast<ResetStatsFn>(
+        GetProcAddress(module, "VultraProxyResetInterceptStats"));
+    if (get_stats != nullptr && reset_stats != nullptr) {
+        uint8_t small_buffer[8] = {};
+        get_stats(reinterpret_cast<vultra::translate::ProxyInterceptStats*>(small_buffer),
+                  static_cast<uint32_t>(sizeof(small_buffer)));
+        for (const uint8_t byte : small_buffer) CHECK_EQ(byte, 0u);
+        reset_stats();
+        vultra::translate::ProxyInterceptStats stats{};
+        get_stats(&stats, static_cast<uint32_t>(sizeof(stats)));
+        CHECK_EQ(stats.version, vultra::translate::kProxyInterceptStatsVersion);
+        CHECK_EQ(stats.struct_size,
+                 static_cast<uint32_t>(sizeof(vultra::translate::ProxyInterceptStats)));
+        CHECK_EQ(stats.swapchains_created, 0ull);
+        CHECK_EQ(stats.present_calls, 0ull);
+        CHECK_EQ(stats.resize_calls, 0ull);
+    }
     FreeLibrary(module);
 }
 
@@ -1512,7 +1539,10 @@ VULTRA_TEST(translation_swapchain_json) {
     result.direct.readback_ok = true;
     result.direct.pixels_match = true;
     result.direct.resized_pixels_match = true;
+    result.direct.present_attempted = true;
     result.direct.present_ok = true;
+    result.direct.resize_attempted = true;
+    result.direct.window_resize_ok = true;
     result.direct.resize_ok = true;
     result.direct.driver_type_requested = "hardware";
     result.direct.feature_level = 45312;
@@ -1552,6 +1582,9 @@ VULTRA_TEST(translation_swapchain_json) {
     const auto* direct = report.Find("direct");
     CHECK(direct && direct->IsObject());
     CHECK(direct->Find("pipeline_created")->AsBool());
+    CHECK(direct->Find("present_attempted")->AsBool());
+    CHECK(direct->Find("resize_attempted")->AsBool());
+    CHECK(direct->Find("window_resize_ok")->AsBool());
     CHECK(direct->Find("resize_ok")->AsBool());
     CHECK_EQ(direct->Find("frames_presented")->AsUInt32(), 5u);
     CHECK_EQ(direct->Find("resized_width")->AsUInt32(), 320u);

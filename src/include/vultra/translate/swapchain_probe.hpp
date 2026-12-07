@@ -29,7 +29,10 @@ struct SwapchainPathResult {
     bool readback_ok = false;
     bool pixels_match = false;
     bool resized_pixels_match = false;
+    bool present_attempted = false;
     bool present_ok = false;
+    bool resize_attempted = false;
+    bool window_resize_ok = false;
     bool resize_ok = false;
     std::string driver_type_requested;
     int32_t feature_level = 0;
