@@ -1,7 +1,7 @@
 # Automated live-shared round-trip/fault-injection harness (T-106)
 
 Date: 2026-12-07
-Build: `5e01a6270e22` (Release, MSVC, warnings-as-errors)
+Build: `b80c86b8de88` (Release, MSVC, warnings-as-errors)
 Capture: 20 Minutes Till Dawn, captured DrawIndexed ordinal 1, 1920x1080 RGBA8
 
 ## Command
@@ -43,7 +43,7 @@ foreach ($gpu in 0, 1, 2) {
 
 All three runs reported `outcome=validated`, `checksum_match=true`,
 `reference_match=true`, `keyed_mutex_release_ok=true`, `success=true` and exit
-code 0. All eight negative/fault cases were rejected.
+code 0. All eight negative/fault cases were rejected with their expected errors (`Vulkan submit failed` for the keyed-mutex timeout, `vkGetMemoryWin32HandlePropertiesKHR failed` for the cross-adapter LUID).
 
 ## Mismatch control
 

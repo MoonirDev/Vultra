@@ -1,5 +1,5 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:47:56Z 5e01a6270e22)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:58:12Z b80c86b8de88)",
   "common": {
     "all_cases_rejected": true,
     "device_loss_injection": false,
@@ -24,7 +24,7 @@
   },
   "date": "2026-12-07",
   "magenta_mismatch_run": {
-    "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:47:56Z 5e01a6270e22)",
+    "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:58:12Z b80c86b8de88)",
     "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-live-magenta",
     "checksum_match": false,
     "cpu_checksum": "253801eb904e01153e44ac6396e10102",
@@ -87,7 +87,7 @@
     "reference_match": false,
     "schema": 1,
     "success": false,
-    "timestamp": "2026-12-07T23:48:48Z",
+    "timestamp": "2026-12-07T23:58:56Z",
     "tool": "vultra_live_shared_harness",
     "validation_enabled": false,
     "validation_requested": false,
@@ -101,7 +101,7 @@
   "tool": "vultra_live_shared_harness",
   "validated_runs": [
     {
-      "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:47:56Z 5e01a6270e22)",
+      "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:58:12Z b80c86b8de88)",
       "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-draw1-final",
       "checksum_match": true,
       "cpu_checksum": "253801eb904e01153e44ac6396e10102",
@@ -164,7 +164,7 @@
       "reference_match": true,
       "schema": 1,
       "success": true,
-      "timestamp": "2026-12-07T23:48:29Z",
+      "timestamp": "2026-12-07T23:58:36Z",
       "tool": "vultra_live_shared_harness",
       "validation_enabled": false,
       "validation_requested": false,
@@ -172,7 +172,7 @@
       "width": 1920
     },
     {
-      "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:47:56Z 5e01a6270e22)",
+      "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:58:12Z b80c86b8de88)",
       "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-draw1-final",
       "checksum_match": true,
       "cpu_checksum": "253801eb904e01153e44ac6396e10102",
@@ -235,7 +235,7 @@
       "reference_match": true,
       "schema": 1,
       "success": true,
-      "timestamp": "2026-12-07T23:48:35Z",
+      "timestamp": "2026-12-07T23:58:43Z",
       "tool": "vultra_live_shared_harness",
       "validation_enabled": false,
       "validation_requested": false,
@@ -243,7 +243,7 @@
       "width": 1920
     },
     {
-      "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:47:56Z 5e01a6270e22)",
+      "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:58:12Z b80c86b8de88)",
       "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-draw1-final",
       "checksum_match": true,
       "cpu_checksum": "253801eb904e01153e44ac6396e10102",
@@ -306,7 +306,7 @@
       "reference_match": true,
       "schema": 1,
       "success": true,
-      "timestamp": "2026-12-07T23:48:42Z",
+      "timestamp": "2026-12-07T23:58:49Z",
       "tool": "vultra_live_shared_harness",
       "validation_enabled": false,
       "validation_requested": false,
@@ -315,7 +315,7 @@
     }
   ],
   "validation_run": {
-    "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:47:56Z 5e01a6270e22)",
+    "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:58:12Z b80c86b8de88)",
     "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-draw1-final",
     "checksum_match": true,
     "cpu_checksum": "253801eb904e01153e44ac6396e10102",
@@ -378,7 +378,7 @@
     "reference_match": true,
     "schema": 1,
     "success": true,
-    "timestamp": "2026-12-07T23:49:00Z",
+    "timestamp": "2026-12-07T23:59:08Z",
     "tool": "vultra_live_shared_harness",
     "validation_enabled": true,
     "validation_requested": true,
