@@ -4,7 +4,8 @@ param(
     [string]$GameArgs = "",
     [int]$Seconds = 12,
     [hashtable]$Environment = @{},
-    [string]$ProxyBin = ""
+    [string]$ProxyBin = "",
+    [switch]$KeepRawCapture
 )
 
 $ErrorActionPreference = "Stop"
@@ -72,7 +73,7 @@ $verifyArguments = @(
     "-ExecutionPolicy", "Bypass", "-File", $verifyScript,
     "-GameDirs", $GameDir, "-ProxyBin", $ProxyBin
 )
-if (-not [string]::IsNullOrWhiteSpace($env:VULTRA_PROXY_CAPTURE_RAW)) {
+if ($KeepRawCapture) {
     $verifyArguments += "-SkipTempBgra"
 }
 $check = & powershell @verifyArguments

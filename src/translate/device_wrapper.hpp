@@ -1633,6 +1633,10 @@ struct ReplacementCapture {
     int32_t base_vertex = 0;
     uint64_t vs_hash = 0;
     uint64_t ps_hash = 0;
+    float viewport_x = 0.0f;
+    float viewport_y = 0.0f;
+    float viewport_width = 0.0f;
+    float viewport_height = 0.0f;
     std::vector<uint8_t> pixels;
 };
 
@@ -1644,8 +1648,13 @@ inline ReplacementCapture& ReplacementState() {
 inline bool ReplacementConfigured() {
     wchar_t directory[MAX_PATH] = {};
     wchar_t index[16] = {};
-    return GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_DIR", directory, MAX_PATH) > 0 &&
-           GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_INDEX", index, 16) > 0;
+    if (GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_DIR", directory, MAX_PATH) == 0 ||
+        GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_INDEX", index, 16) == 0) {
+        return false;
+    }
+    wchar_t* end = nullptr;
+    const unsigned long value = wcstoul(index, &end, 10);
+    return end != nullptr && *end == L'\0' && value <= 100000;
 }
 
 inline uint32_t ReplacementIndex() {
@@ -1690,7 +1699,7 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
     uint32_t base_vertex = 0;
     if (!value("base_vertex", &base_vertex)) return false;
     state->base_vertex = static_cast<int32_t>(base_vertex);
-    if (manifest.find("type=DrawIndexed") == std::string::npos) return false;
+    if (manifest.find("type=DrawIndexed ") == std::string::npos) return false;
     const auto parse_hash = [&manifest](const char* key, uint64_t* out) {
         const std::string token = std::string(" ") + key + "=0x";
         const auto position = manifest.find(token);
@@ -1706,6 +1715,18 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
         return false;
     }
     if (state->index_count == 0) return false;
+    const auto viewport = manifest.find("viewport=");
+    if (viewport == std::string::npos ||
+        sscanf_s(manifest.c_str() + viewport + 9, "%f,%f,%fx%f", &state->viewport_x,
+                 &state->viewport_y, &state->viewport_width,
+                 &state->viewport_height) != 4) {
+        return false;
+    }
+    if (state->viewport_x != 0.0f || state->viewport_y != 0.0f ||
+        state->viewport_width != static_cast<float>(state->width) ||
+        state->viewport_height != static_cast<float>(state->height)) {
+        return false;
+    }
     if (state->format != 28 && state->format != 29) return false;
     if (!ReadWholeFileW(root + L"\\rtv_after.bin", &state->pixels)) return false;
     if (state->pixels.size() != static_cast<size_t>(state->width) * state->height * 4) {
@@ -1725,6 +1746,16 @@ inline bool ReplacementMatchesDraw(ID3D11DeviceContext* context, UINT index_coun
     if (index_count != state.index_count || start_index != state.start_index ||
         base_vertex != state.base_vertex) {
         WriteDrawLine("replace-args-mismatch\n");
+        return false;
+    }
+    UINT viewport_count = 1;
+    D3D11_VIEWPORT viewport{};
+    context->RSGetViewports(&viewport_count, &viewport);
+    if (viewport_count != 1 || viewport.TopLeftX != state.viewport_x ||
+        viewport.TopLeftY != state.viewport_y ||
+        viewport.Width != state.viewport_width ||
+        viewport.Height != state.viewport_height) {
+        WriteDrawLine("replace-viewport-mismatch\n");
         return false;
     }
     ID3D11VertexShader* vs = nullptr;
@@ -1749,9 +1780,26 @@ inline bool ReplacementMatchesDraw(ID3D11DeviceContext* context, UINT index_coun
 inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
     ReplacementCapture& state = ReplacementState();
     if (!EnsureReplacementLoaded(&state)) return false;
+    ID3D11RenderTargetView* views[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
+    ID3D11DepthStencilView* depth = nullptr;
+    context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, views, &depth);
+    if (depth != nullptr) depth->Release();
     ID3D11RenderTargetView* rtv = nullptr;
-    context->OMGetRenderTargets(1, &rtv, nullptr);
-    if (rtv == nullptr) return false;
+    UINT non_null = 0;
+    for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+        if (views[i] == nullptr) continue;
+        if (non_null == 0) {
+            rtv = views[i];
+        } else {
+            views[i]->Release();
+        }
+        ++non_null;
+    }
+    if (non_null != 1 || rtv == nullptr) {
+        if (rtv != nullptr) rtv->Release();
+        WriteDrawLine("replace-mrt-unsupported\n");
+        return false;
+    }
     D3D11_RENDER_TARGET_VIEW_DESC rtv_desc{};
     rtv->GetDesc(&rtv_desc);
     ID3D11Resource* resource = nullptr;
@@ -1761,12 +1809,15 @@ inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
     ID3D11Device* device = nullptr;
     context->GetDevice(&device);
     bool ok = texture != nullptr && device != nullptr &&
-              static_cast<uint32_t>(rtv_desc.Format) == state.format;
+              static_cast<uint32_t>(rtv_desc.Format) == state.format &&
+              rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D &&
+              rtv_desc.Texture2D.MipSlice == 0;
     D3D11_TEXTURE2D_DESC desc{};
     if (ok) {
         texture->GetDesc(&desc);
         ok = desc.Width == state.width && desc.Height == state.height &&
              desc.SampleDesc.Count == 1 && desc.Usage == D3D11_USAGE_DEFAULT &&
+             desc.MipLevels == 1 && desc.ArraySize == 1 &&
              (desc.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS ||
               desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ||
               desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
@@ -1804,7 +1855,12 @@ inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
             }
             context->Unmap(staging, 0);
             context->CopyResource(texture, staging);
-            WriteDrawLine(control ? "replace-control\n" : "replace-upload\n");
+            ok = device->GetDeviceRemovedReason() == S_OK;
+            if (ok) {
+                WriteDrawLine(control ? "replace-control\n" : "replace-upload\n");
+            } else {
+                WriteDrawLine("replace-copy-failed\n");
+            }
         }
     }
     if (staging != nullptr) staging->Release();

@@ -35,6 +35,17 @@ foreach ($dir in $GameDirs) {
         $hash = (Get-FileHash $path -Algorithm SHA256).Hash
         if ($proxyHashes.ContainsKey($hash)) {
             $staged += $path
+            continue
+        }
+        # Catch stale Vultra proxies from an older build. A legitimate game-local
+        # D3D DLL is very unlikely to contain the Vultra marker.
+        $item = Get-Item $path
+        if ($item.Length -lt 16MB) {
+            $bytes = [System.IO.File]::ReadAllBytes($path)
+            $text = [System.Text.Encoding]::ASCII.GetString($bytes)
+            if ($text.Contains("Vultra")) {
+                $staged += "$path (Vultra marker, non-current build)"
+            }
         }
     }
 }
@@ -55,9 +66,10 @@ if ($trackedDxbc.Count -ne 0) {
 }
 
 if (-not $SkipTempBgra) {
-    $bgra = @(Get-ChildItem $env:TEMP -Filter '*.bgra' -File -ErrorAction SilentlyContinue)
+    $bgra = @(Get-ChildItem $env:TEMP -Filter '*.bgra' -File -Recurse -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -like 'vultra-*.bgra' -or $_.DirectoryName -match '\\vultra-' })
     if ($bgra.Count -ne 0) {
-        $failures += "temporary BGRA files remain: $($bgra.FullName -join ', ')"
+        $failures += "temporary Vultra BGRA files remain: $($bgra.FullName -join ', ')"
     }
 }
 
