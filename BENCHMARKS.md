@@ -1077,7 +1077,7 @@ The adapter/feature/GPU/format/SPIR-V hashes are diagnostic identity fields;
 success is gated on the reference, pipeline, render and per-pixel comparison,
 not on those strings.
 Report: `docs/benchmarks/2026-12-07-translation-game-shader.json`, build
-`2026-12-07T16:32:57Z 60ec2ec46c96`. Scope: one real pixel shader, one
+`2026-12-07T16:49:36Z afbc17078bc7`. Scope: one real pixel shader, one
 fullscreen triangle, synthetic vertex shader, no game draw replaced and no game
 frame rendered (K-046).
 

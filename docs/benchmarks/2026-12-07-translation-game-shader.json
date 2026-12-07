@@ -1,5 +1,5 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-07T16:32:57Z 60ec2ec46c96)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-07T16:49:36Z afbc17078bc7)",
   "comparison_ran": true,
   "d3d11_adapter": "NVIDIA GeForce RTX 5060",
   "d3d11_feature_level": "0xB100",
@@ -22,7 +22,7 @@
   "rendered_checksum": "0xca838611e1922325",
   "schema": 1,
   "success": true,
-  "timestamp": "2026-12-07T16:33:20Z",
+  "timestamp": "2026-12-07T16:49:51Z",
   "tool": "vultra_translation_game_shader",
   "validation_enabled": true,
   "validation_note": "validation layer enabled",
