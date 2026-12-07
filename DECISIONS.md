@@ -315,10 +315,10 @@ validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
 ## ADR-032 - Standalone app capture validates proxy interception
-Status: experimental (T-071); review pending (T-072)
+Status: experimental; accepted after T-072, no Critical/High/Medium findings
 
-A separate executable, `vultra_d3d11_app.exe`, uses only standard
-D3D11/DXGI APIs and contains no Vultra code. The harness copies it into two
+A separate executable, `vultra_d3d11_app.exe`, uses standard D3D11/DXGI/Win32
+APIs plus dynamically loaded D3DCompiler and contains no Vultra code. The harness copies it into two
 temporary directories: one containing only the app and one containing the app
 plus the staged proxies named `d3d11.dll`/`dxgi.dll`. Both copies run; the proxy
 copy writes one line per `Present1` with the current backbuffer checksum to the
@@ -326,7 +326,7 @@ path in `VULTRA_PROXY_CAPTURE`. The harness requires five 256x256 BGRA frames
 with checksum `0x3e909f32e8ba2325`, matching dimensions/format and clean exit
 codes. Consequences: this validates the staged proxies against a separate
 process rather than the in-process probe, without modifying the app. The
-capture path is probe-only, performs per-Present file I/O and staging readback,
+capture path is probe-only, performs per-Present1 file I/O and staging readback,
 and is not a performance measurement. The app is synthetic; no game process is
 involved.
 

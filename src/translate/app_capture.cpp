@@ -258,11 +258,12 @@ AppCaptureResult RunAppCapture() {
         return result;
     }
 
+    bool setup_failed = false;
     EnvironmentGuard capture_environment(L"VULTRA_PROXY_CAPTURE");
     capture_environment.Clear();
     if (!RunProcess(direct_directory / L"vultra_d3d11_app.exe", direct_directory,
                     &result.direct_exit_code, &setup_error)) {
-        result.outcome = "setup-failed";
+        setup_failed = true;
         result.error = "direct run: " + setup_error;
     }
 
@@ -272,6 +273,7 @@ AppCaptureResult RunAppCapture() {
         capture_environment.Set(capture_path.wstring());
         if (!RunProcess(proxy_directory / L"vultra_d3d11_app.exe", proxy_directory,
                         &result.proxy_exit_code, &setup_error)) {
+            setup_failed = true;
             result.error = "proxy run: " + setup_error;
         }
         capture_environment.Clear();
@@ -322,7 +324,8 @@ AppCaptureResult RunAppCapture() {
     result.success = result.error.empty() && result.direct_exit_code == 0 &&
                      result.proxy_exit_code == 0 && result.capture_file_found &&
                      result.capture_errors == 0 && result.checksums_match && result.cleanup_ok;
-    result.outcome = result.success ? "app-capture-validated" : "failed";
+    result.outcome = setup_failed ? "setup-failed"
+                                  : (result.success ? "app-capture-validated" : "failed");
     if (!result.success && result.error.empty()) {
         if (result.direct_exit_code != 0) {
             result.error = "direct run exited " + std::to_string(result.direct_exit_code);
@@ -373,7 +376,7 @@ json::Value AppCaptureToJson(const AppCaptureResult& result, const std::string& 
              "Opt-in standalone-app capture probe. A separate D3D11 executable that contains "
              "no Vultra code is copied twice: once alone and once with the staged D3D11/DXGI "
              "proxies named d3d11.dll/dxgi.dll. Both copies run; the proxy copy writes one line "
-             "per Present with the backbuffer checksum. The harness requires five 256x256 "
+             "per Present1 with the backbuffer checksum. The harness requires five 256x256 "
              "B8G8R8A8 frames with checksum 0x3e909f32e8ba2325 and clean exit codes. No game "
              "process is involved.");
     return root;

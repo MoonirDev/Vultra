@@ -236,7 +236,7 @@ wrapper and the proxy is never installed system-wide.
 `vultra_bench --translation-app-capture` validates the proxies against a
 separate process. `vultra_d3d11_app.exe` is a standalone D3D11 app with no
 Vultra code; the harness copies it alone and with the staged proxies named
-`d3d11.dll`/`dxgi.dll`, runs both copies, and reads the proxy's per-Present
+`d3d11.dll`/`dxgi.dll`, runs both copies, and reads the proxy's per-Present1
 capture file. The proxy copies the current backbuffer to a staging texture and
 records its checksum when `VULTRA_PROXY_CAPTURE` is set. The harness requires
 five 256x256 BGRA frames with the expected checksum and clean exits. This is a

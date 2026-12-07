@@ -94,7 +94,7 @@ run through Vultra.
   system-wide `dxgi.dll` replacement are not attempted.
 - Standalone app capture: `--translation-app-capture` copies
   `vultra_d3d11_app.exe` twice, once alone and once with the staged proxies
-  named `d3d11.dll`/`dxgi.dll`, runs both, and reads the proxy's per-Present
+  named `d3d11.dll`/`dxgi.dll`, runs both, and reads the proxy's per-Present1
   capture file. It requires five 256x256 BGRA frames with checksum
   `0x3e909f32e8ba2325` and clean exit codes. The app contains no Vultra code;
   it is still a synthetic test app, not a game.

@@ -129,11 +129,11 @@ but it is still an experimental milestone pending a fresh independent review:
 25. T-071 adds `vultra_d3d11_app.exe`, a standalone D3D11 app with no Vultra
     code, and `--translation-app-capture`. The harness runs the app alone and
     with the staged proxies named `d3d11.dll`/`dxgi.dll`; the proxy writes one
-    line per Present with the backbuffer checksum. Five 256x256 BGRA frames
+    line per Present1 with the backbuffer checksum. Five 256x256 BGRA frames
     with checksum `0x3e909f32e8ba2325` and clean exit codes are required. This
-    is a synthetic test app, not a game. T-072 review conditionally accepted it;
-    the Present1-failure exit code and non-ASCII path fixes are applied and
-    final verification is pending.
+    is a synthetic test app, not a game. T-072 review accepted it as an
+    experimental probe after the Present1-failure exit code, non-ASCII path and
+    documentation fixes.
 
 ## How to resume
 

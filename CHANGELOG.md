@@ -77,9 +77,12 @@
 - Standalone app capture (`--translation-app-capture`): `vultra_d3d11_app.exe`
   is a separate D3D11 executable with no Vultra code. The harness runs it with
   and without the staged `d3d11.dll`/`dxgi.dll` proxies; the proxy captures
-  each Present's backbuffer checksum to a file. Five 256x256 BGRA frames with
+  each Present1's backbuffer checksum to a file. Five 256x256 BGRA frames with
   checksum `0x3e909f32e8ba2325` and clean exit codes are required. Synthetic
   app only; no game process is involved.
+- T-072 accepted the standalone app capture as an experimental probe after
+  fixing Present1-failure exit propagation, non-ASCII paths, temp-dir
+  hardening and documentation.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,

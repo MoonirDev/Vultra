@@ -1,12 +1,10 @@
 # Vultra - Task Board
 
-Updated: 2026-12-07, after the standalone app capture probe (T-071).
+Updated: 2026-12-07, after the standalone app capture review (T-072).
 
 ## In progress
-| ID | Task | Owner | Dependencies | Notes |
-|----|------|-------|--------------|-------|
-| T-071 | Standalone D3D11 app capture through staged proxies | Agent 3 | T-069 | Implemented: separate app, 5/5 captured frames, checksum match, clean exits. T-072 findings fixed; final verification pending |
-| T-072 | Independent review of standalone app capture | Agent 10 | T-071 | Conditional acceptance; M1/M2 and Low fixes applied; final verification pending |
+No active implementation task. Next candidates: capture a real game's swapchain,
+wrap `IDXGIFactory3+`, or implement `IDXGISwapChain2`/3/4 forwarding.
 
 ## Completed
 | ID | Task | Evidence |
@@ -63,6 +61,7 @@ Updated: 2026-12-07, after the standalone app capture probe (T-071).
 | T-069 | DXGI factory/`CreateSwapChainForHwnd` interception probe | `--translation-dxgi-factory`; staged `dxgi.dll` proxy, 5 Present1/1 resize, checksums `0x3e909f32e8ba2325`/`0x428a84fa4e044325`; legacy `CreateDXGIFactory` inherited methods verified; 53 tests |
 | T-070 | Independent review of DXGI factory interception | `docs/reviews/2026-12-07-agent-10-dxgi-factory.md`; conditional then accepted after M1/L1-L4 fixes; no Critical/High/Medium findings remain |
 | T-071 | Standalone D3D11 app capture through staged proxies | `--translation-app-capture`; `vultra_d3d11_app.exe` with no Vultra code; 5/5 256x256 frames, checksum `0x3e909f32e8ba2325`, both exits 0; 55 tests |
+| T-072 | Independent review of standalone app capture | `docs/reviews/2026-12-07-agent-10-app-capture.md`; conditional then accepted after M1/M2/Low fixes; no Critical/High/Medium findings |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |

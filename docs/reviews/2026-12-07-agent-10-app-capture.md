@@ -58,3 +58,10 @@ UTF-8; CJK `TEMP` and `--json` paths now work.
 The standalone app and harness satisfy the T-071 scope after the fixes: a
 separate process loads the staged proxies, presents five frames, and the proxy
 captures and validates them. The app remains synthetic; no game is involved.
+
+Follow-up verification confirmed M1/M2 and the Low fixes, 55/55 tests, CTest
+1/1, all translation probes, both quick benchmarks, the CJK path case and the
+archived report. Remaining nits were fixed: docs say `Present1` rather than
+`Present`, DECISIONS names the Win32/D3DCompiler dependencies, and launch
+failures keep the `setup-failed` outcome/exit 2 instead of being overwritten by
+the generic failure outcome.
