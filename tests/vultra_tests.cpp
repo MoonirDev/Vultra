@@ -2427,6 +2427,56 @@ VULTRA_TEST(report_helpers) {
     CHECK(!vultra::bench::DistributedCoverageComplete(2, tiny.tiles.size()));
 }
 
+VULTRA_TEST(captured_draw_pixel_comparison) {
+    const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
+    const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);
+    CHECK(same.exact);
+    CHECK_EQ(same.max_delta, static_cast<uint32_t>(0));
+    CHECK_EQ(same.mismatched_pixels, static_cast<uint32_t>(0));
+
+    std::vector<uint8_t> changed = reference;
+    changed[5] = 25;
+    const auto one_pixel = vultra::translate::CompareCapturedDrawPixels(reference, changed);
+    CHECK(!one_pixel.exact);
+    CHECK_EQ(one_pixel.max_delta, static_cast<uint32_t>(5));
+    CHECK_EQ(one_pixel.mismatched_pixels, static_cast<uint32_t>(1));
+
+    std::vector<uint8_t> short_buffer(reference.begin(), reference.end() - 4);
+    const auto size_mismatch =
+        vultra::translate::CompareCapturedDrawPixels(reference, short_buffer);
+    CHECK(!size_mismatch.exact);
+    CHECK_EQ(size_mismatch.max_delta, static_cast<uint32_t>(255));
+}
+
+VULTRA_TEST(captured_draw_replay_report) {
+    vultra::translate::CapturedDrawReplayResult result;
+    result.success = true;
+    result.outcome = "game-draw-replayed";
+    result.capture_dir = "C:/capture";
+    result.draw_index = 1;
+    result.draw_type = "DrawIndexed";
+    result.index_count = 6;
+    result.width = 1920;
+    result.height = 1080;
+    result.format = "R8G8B8A8_UNORM";
+    result.pixels_match = true;
+    result.comparison_ran = true;
+    result.reference_checksum = 0x1234;
+    result.rendered_checksum = 0x1234;
+    result.perturb_texture = true;
+    result.perturbation_detected = true;
+    result.perturb_ubo = true;
+    result.ubo_perturbation_detected = true;
+    const auto json = vultra::translate::CapturedDrawReplayToJson(result, "build", "timestamp");
+    const std::string text = vultra::json::Serialize(json, true);
+    CHECK(text.find("vultra_translation_game_draw_replay") != std::string::npos);
+    CHECK(text.find("\"max_delta\": 0") != std::string::npos);
+    CHECK(text.find("\"index_count\": 6") != std::string::npos);
+    CHECK(text.find("\"perturbation_detected\": true") != std::string::npos);
+    CHECK(text.find("\"ubo_perturbation_detected\": true") != std::string::npos);
+    CHECK(text.find("0x0000000000001234") != std::string::npos);
+}
+
 } // namespace
 
 int main() {

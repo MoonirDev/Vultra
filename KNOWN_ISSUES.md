@@ -373,18 +373,37 @@
   embedded; no game frame is rendered. Shader model 4/5 resources, system
   values, flow control and multi-shader pipelines remain untested.
 
-- **K-047** Real-game draw interception is metadata-only and immediate-context
-  only. The staged proxy patches `Draw`/`DrawIndexed`/`DrawInstanced`/
-  `DrawIndexedInstanced` on immediate contexts and logs bound shader hashes,
-  input layout, vertex/index buffer pointers, stride, format, topology and
-  viewport when `VULTRA_DRAW_CAPTURE` is set. It does not capture buffer
-  contents, constants, render targets, blend/depth/raster state, or replay the
-  draw. Deferred contexts/command lists, indirect/auto draws, and games that
-  render through them (20 Minutes Till Dawn produced zero immediate draw logs)
-  bypass this. Aperture Desk Job produced two immediate draws; neither has been
-  replayed or replaced. The log contains process-local pointers and is
-  diagnostic only. No game frame is rendered through Vultra and no draw is
-  replaced in-process.
+- **K-047** Real-game draw interception needs active vtable re-patching. The
+  D3D11 runtime or an overlay restores the `Draw`/`DrawIndexed` entries after
+  installation; the proxy re-patches them on `VSSetShader`, `IASetVertexBuffers`
+  and `OMSetRenderTargets` calls and chains to the restored entry. Before this
+  was handled, 20 Minutes Till Dawn logged zero draws; after it, the menu
+  produced 1,000 immediate-context draws. Aperture Desk Job still exposes only
+  two immediate draws (its visible scene is not reaching these hooks). Deferred
+  context creation through `ID3D11Device1/2/3` and indirect/auto draw entry
+  points are instrumented, but the deferred staging/readback path has no
+  accepted end-to-end capture. `VULTRA_DRAW_CAPTURE` remains metadata-only and
+  contains process-local pointers. No game frame is rendered through Vultra and
+  no draw is replaced in-process.
+
+- **K-048** The T-091 replay is a one-draw offline prototype, not in-process
+  replacement or D3D11 writeback. It captures one immediate `DrawIndexed`, its
+  VB/IB, input layout, VS CB0-2, SRV0 texture/sampler, blend/raster state and
+  the RTV before/after. The replay supports one RGBA8/BGRA8 single-sample RTV,
+  one RGBA8 mip-0 texture, one sampler, three VS constant buffers and the
+  captured Unity POSITION/COLOR/TEXCOORD0 layout. Depth-enabled draws, MSAA, BC
+  textures/mips, multiple render targets, additional SRVs, instancing and
+  indirect draws are out of scope. The captured DXBC is external and not
+  embedded. The exact result is evidence for one 20 Minutes Till Dawn menu draw,
+  not general game compatibility. That draw is a full-screen fade whose captured
+  RTV-after is uniform (35,31,32,255); it validates the VS/UBO path, texture
+  sampling, fragment output and full-screen coverage, not complex scene
+  content. Texture- and UBO-perturbation controls keep the main shaders and
+  change one captured resource, proving those resources are used. Because the
+  texture is uniform and the effective alpha is 1.0, sampler filtering, the
+  blend equation and Y orientation are bound but not independently observable.
+  The game draw is still executed normally; no Vulkan output is substituted or
+  presented.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

@@ -64,13 +64,18 @@ namespace vultra::vk {
     X(vkCmdBindPipeline)                           \
     X(vkCmdBindDescriptorSets)                     \
     X(vkCmdBindVertexBuffers)                      \
+    X(vkCmdBindIndexBuffer)                        \
     X(vkCmdDispatch)                               \
     X(vkCmdPushConstants)                          \
     X(vkCmdBeginRenderPass)                        \
     X(vkCmdEndRenderPass)                          \
     X(vkCmdDraw)                                   \
+    X(vkCmdDrawIndexed)                            \
     X(vkCmdSetViewport)                            \
     X(vkCmdSetScissor)                             \
+    X(vkCmdSetBlendConstants)                      \
+    X(vkCreateSampler)                             \
+    X(vkDestroySampler)                            \
     X(vkCreateBuffer)                              \
     X(vkDestroyBuffer)                             \
     X(vkGetBufferMemoryRequirements)               \

@@ -308,11 +308,23 @@ harness-controlled matrices/draw, not arbitrary input layouts, resources,
 pipeline state or a game draw.
 
 With `VULTRA_DRAW_CAPTURE` set, the staged proxy patches the four main draw
-entry points on immediate contexts and logs bound shader hashes, input layout,
-vertex/index buffer pointers, stride, format, topology and viewport. This is
-metadata-only draw interception; deferred contexts/command lists bypass it
-(20MTD exposes zero immediate draws, Aperture Desk Job two). No buffer/RTV
-contents, state replay, Vulkan replay or in-process replacement exists yet.
+entry points, the indirect/auto draw entry points, and logs bound shader
+hashes, input layout, vertex/index buffer pointers, stride, format, topology and
+viewport. The D3D11 runtime/overlay restores the draw vtable slots after
+installation; the proxy re-patches them at `VSSetShader`,
+`IASetVertexBuffers` and `OMSetRenderTargets`, which is required for 20MTD's
+menu draws to reach the hooks. The log is metadata-only.
+
+With `VULTRA_DRAW_FULL_DIR`/`VULTRA_DRAW_FULL_INDEX`, the proxy captures one
+draw's VB/IB contents, input layout, VS CB0-2, SRV0 texture/sampler,
+blend/raster state and RTV before/after. `vultra_bench --translation-draw-replay`
+loads that directory, starts Vulkan from the captured RTV-before, runs the
+hand-written translation, and compares the result with the captured RTV-after.
+The accepted 20MTD menu draw matches exactly; a magenta pixel-shader control
+mismatches every pixel. This is offline replay: no D3D11 writeback, no skipped
+draw and no game frame presented through Vultra yet. Depth/MSAA/BC/mip/
+multi-target/instanced/indirect captures and in-process replacement are future
+work (T-092, T-094).
 
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain

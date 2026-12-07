@@ -143,10 +143,21 @@
 - T-089 accepted the real-game VS/PS translation as experimental after
   evidence-label, current-state documentation, negative-control-source and
   400-byte UBO layout test fixes.
-- T-090 adds opt-in immediate-context draw interception. `VULTRA_DRAW_CAPTURE`
-  logs `Draw`/`DrawIndexed`/instanced VS/PS hashes, layout, buffer pointers,
-  stride, format, topology and viewport. Aperture Desk Job exposes two real
-  draws; 20MTD uses deferred contexts. Metadata only; no replay/writeback.
+- T-090 adds opt-in draw interception. `VULTRA_DRAW_CAPTURE` logs
+  `Draw`/`DrawIndexed`/instanced/indirect VS/PS hashes, layout, buffer
+  pointers, stride, format, topology and viewport. The runtime restores draw
+  vtable slots, so the proxy re-patches them at state-binding calls; after this,
+  20MTD's menu produces 1,000 immediate draws. Metadata only.
+- T-091 captures one real 20MTD menu `DrawIndexed` with VB/IB, input layout,
+  VS CB0-2, RGBA8 texture, sampler, blend state and 1920x1080 RTV before/after.
+  `--translation-draw-replay` runs hand-written `unity_sprite.vert/frag` through
+  Vulkan from RTV-before and matches RTV-after byte-for-byte (`max_delta=0`,
+  checksum `0xd3bee66eb0f86325`); the magenta-PS control mismatches all
+  2,073,600 pixels (`max_delta=223`), a texture-perturbation control with the
+  main PS also mismatches all pixels (`max_delta=31`), and a UBO-perturbation
+  control with the main shaders mismatches exactly half the frame
+  (`max_delta=255`). Validation clean. This is offline replay, not in-process
+  replacement or D3D11 writeback. 64 tests.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

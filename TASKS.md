@@ -1,11 +1,12 @@
 # Vultra - Task Board
 
-Updated: 2026-12-07, after immediate-context draw interception (T-090).
+Updated: 2026-12-07, after real-game draw replay (T-091).
 
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-091 | Capture real draw state/geometry and replay through Vulkan | Agent 3/4 | T-090 | Use Aperture Desk Job draw 0 (VS `0xc20a...`, PS `0x6da0...`, 6 indices, stride 28); capture VB/IB/RTV/state, translate/replay, compare; writeback/replacement still later |
+| T-092 | Replace the captured draw in-process and write back to D3D11 | Agent 3/4 | T-091 | Use the captured RTV-before / translated shaders to produce RTV-after, upload it to the game's D3D11 RTV and skip the real draw for one frame; then compare the game's next Present against a reference run. Do not skip depth/state-dependent draws without a dependency check. |
+| T-093 | Independent review of real-game draw replay | Agent 10 | T-091 | Review capture/repatch logic, deferred staging path, shader translation, UBO/texture/blend mapping, exact evidence and control. |
 
 ## Completed
 | ID | Task | Evidence |
@@ -79,7 +80,8 @@ Updated: 2026-12-07, after immediate-context draw interception (T-090).
 | T-087 | Independent review of real-game pixel-shader translation | `docs/reviews/2026-12-07-agent-10-game-shader-translation.md`; accepted as experimental after High proxy cleanup, relative-path, temp-file, setup-failure, identity and docs fixes; no Critical/High/Medium findings remain |
 | T-088 | Translate the captured real-game vertex shader | 20MTD `shader_2_vs.dxbc` (636 bytes, `0x9a2a922d7dd90590`) + PS used unchanged in D3D11; `game_matrix.vert` + PS on Vulkan; identity CB0/CB1; exact `max_delta=0`; halved-triangle VS control `max_delta=76`; harness draw, no resources/pipeline state, DXBC external (K-046) |
 | T-089 | Independent review of real-game VS+PS translation | `docs/reviews/2026-12-07-agent-10-game-shader-vs.md`; accepted as experimental after evidence note/label, current-state docs, UBO test and control-source fixes; no Critical/High/Medium findings |
-| T-090 | Immediate-context real-game draw interception | Proxy patches Draw/DrawIndexed/instanced, logs VS/PS hashes, layout, buffers, stride, format, topology, viewport; Aperture 2 draws, 20MTD 0 (deferred); metadata only, no replay |
+| T-090 | Real-game draw interception | Proxy patches Draw/DrawIndexed/instanced/indirect entry points, logs VS/PS hashes, layout, buffers, stride, format, topology, viewport; runtime restores draw slots, so state-binding re-patching is required. Aperture 2 draws; 20MTD 1,000 after re-patch; metadata only |
+| T-091 | Capture a real draw and replay it through Vulkan | 20MTD menu `DrawIndexed` (6 indices, stride 88, 1920x1080, full-screen fade) captured with VB/IB, input layout, VS CB0-2, 4x4 RGBA texture, sampler, blend state and RTV before/after; `unity_sprite.vert/frag` replay matches byte-for-byte (`max_delta=0`, 0 mismatched pixels, checksum `0xd3bee66eb0f86325`); captured RTV-after is uniform (35,31,32,255); magenta PS control mismatches all 2,073,600 pixels (`max_delta=223`); texture-perturbation control (main PS, magenta texture) mismatches all pixels (`max_delta=31`); UBO-perturbation control (main shaders, halved CB2[17].x) mismatches exactly half the frame (`max_delta=255`); validation layer enabled. Evidence in `docs/benchmarks/2026-12-07-translation-game-draw-replay*.json` and `.txt`. Offline replay only; no in-process replacement or writeback. |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
@@ -105,6 +107,8 @@ Updated: 2026-12-07, after immediate-context draw interception (T-090).
 | T-028 | Automated CLI and report-compatibility tests | Agent 9 | Covers malformed `--gpus`, pass options, skipped-distributed exit codes, legacy reports, launcher parsing and job-attach failure |
 | T-035 | 4K/full-suite cross-vendor validation | Agent 5/7 | Three-GPU quick run is exact; 4K and discrete AMD/Intel untested |
 | T-084 | Steam-launched capture for DRM/relaunch titles | Agent 3/9 | Direct launch refused by Fallout 4/Dying Light; need process discovery and cleanup without bypassing DRM |
+| T-094 | Expand draw replay coverage | Agent 3/4 | Depth-stencil attachments, MSAA resolve, BC textures with mip chains, multiple SRVs/CBs, instanced and indirect draws; validate each against a captured RTV |
+| T-095 | Verify deferred-context draw capture | Agent 3/4 | The staging/readback path exists but the accepted T-091 draw was immediate-context; force a game through deferred contexts and validate `FinishCommandList`/`ExecuteCommandList` association |
 
 ## Blocked / external
 - The RTX 3050's current PCIe link limits cross-GPU readback. The machine owner

@@ -65,6 +65,7 @@ void PrintUsage() {
         "  vultra_bench --translation-game-shaders --game-exe <path> [--game-args <args>] [--json <path>]\n"
         "  vultra_bench --translation-shader [--json <path>]\n"
         "  vultra_bench --translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path> [--json <path>]\n"
+        "  vultra_bench --translation-draw-replay --draw-capture-dir <dir> [--draw-replay-control] [--draw-replay-perturb-texture] [--draw-replay-perturb-ubo] [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
         "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --present-loop [--frames n] [--fps n] [--recreate-every n] [--json <path>]\n"
@@ -100,6 +101,11 @@ void PrintUsage() {
         "  --translation-game-shaders  Run a real game and capture its DXBC shader inventory\n"
         "  --translation-shader        Capture the standalone app's HLSL/DXBC, compile SPIR-V and render it\n"
         "  --translation-game-shader   Use captured game DXBC VS/PS as the D3D11 reference; render translated SPIR-V\n"
+        "  --translation-draw-replay   Replay a captured real-game D3D11 draw through Vulkan and compare RTVs\n"
+        "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX\n"
+        "  --draw-replay-control       Use the deliberately wrong control pixel shader (expected mismatch)\n"
+        "  --draw-replay-perturb-texture  Replace the captured texture with magenta (expected mismatch)\n"
+        "  --draw-replay-perturb-ubo   Halve a captured VS matrix element (expected mismatch)\n"
         "  --translation-render-present  Same, then present the translated frame and validate readback\n"
         "  --game-exe <path>           Game executable for capture or shader extraction\n"
         "  --game-vs-dxbc <path>       Optional captured game DXBC vertex shader for translation\n"
@@ -274,9 +280,14 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_game_shaders = false;
     bool translation_shader = false;
     bool translation_game_shader = false;
+    bool translation_draw_replay = false;
+    bool draw_replay_control = false;
+    bool draw_replay_perturb_texture = false;
+    bool draw_replay_perturb_ubo = false;
     bool translation_render_present = false;
     std::string game_vs_dxbc;
     std::string game_ps_dxbc;
+    std::string draw_capture_dir;
     std::string game_exe;
     std::string game_args;
     bool present_distributed = false;
@@ -351,6 +362,18 @@ int wmain(int argc, wchar_t** argv) {
             translation_shader = true;
         } else if (arg == "--translation-game-shader") {
             translation_game_shader = true;
+        } else if (arg == "--translation-draw-replay") {
+            translation_draw_replay = true;
+        } else if (arg == "--draw-replay-control") {
+            draw_replay_control = true;
+        } else if (arg == "--draw-replay-perturb-texture") {
+            draw_replay_perturb_texture = true;
+        } else if (arg == "--draw-replay-perturb-ubo") {
+            draw_replay_perturb_ubo = true;
+        } else if (arg == "--draw-capture-dir") {
+            const auto v = value("draw-capture-dir");
+            if (!v) { std::cerr << "--draw-capture-dir requires a path\n"; return 2; }
+            draw_capture_dir = *v;
         } else if (arg == "--game-vs-dxbc") {
             const auto v = value("game-vs-dxbc");
             if (!v) { std::cerr << "--game-vs-dxbc requires a path\n"; return 2; }
@@ -498,6 +521,34 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--game-vs-dxbc/--game-ps-dxbc require --translation-game-shader\n";
         return 2;
     }
+    if (!translation_draw_replay && !draw_capture_dir.empty()) {
+        std::cerr << "--draw-capture-dir requires --translation-draw-replay\n";
+        return 2;
+    }
+    if (translation_draw_replay && draw_capture_dir.empty()) {
+        std::cerr << "--translation-draw-replay requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (!translation_draw_replay && draw_replay_control) {
+        std::cerr << "--draw-replay-control requires --translation-draw-replay\n";
+        return 2;
+    }
+    if (!translation_draw_replay && draw_replay_perturb_texture) {
+        std::cerr << "--draw-replay-perturb-texture requires --translation-draw-replay\n";
+        return 2;
+    }
+    if (!translation_draw_replay && draw_replay_perturb_ubo) {
+        std::cerr << "--draw-replay-perturb-ubo requires --translation-draw-replay\n";
+        return 2;
+    }
+    const int draw_control_count = static_cast<int>(draw_replay_control) +
+                                   static_cast<int>(draw_replay_perturb_texture) +
+                                   static_cast<int>(draw_replay_perturb_ubo);
+    if (draw_control_count > 1) {
+        std::cerr << "--draw-replay-control/--draw-replay-perturb-texture/"
+                     "--draw-replay-perturb-ubo are mutually exclusive\n";
+        return 2;
+    }
 
     options.benchmark = benchmark;
     options.validation = validation;
@@ -528,7 +579,7 @@ int wmain(int argc, wchar_t** argv) {
                                   translation_dxgi_factory || translation_app_capture ||
                                   translation_game_capture || translation_game_shaders ||
                                   translation_shader || translation_game_shader ||
-                                  translation_render_present;
+                                  translation_draw_replay || translation_render_present;
     if (translation_mode &&
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
          bridge_host_memory || bridge_peer_d3d12 || bridge_peer_vram || list_gpus ||
@@ -550,6 +601,7 @@ int wmain(int argc, wchar_t** argv) {
                                        static_cast<int>(translation_game_shaders) +
                                        static_cast<int>(translation_shader) +
                                        static_cast<int>(translation_game_shader) +
+                                       static_cast<int>(translation_draw_replay) +
                                        static_cast<int>(translation_render_present);
     if (translation_mode_count > 1) {
         std::cerr << "translation modes cannot be combined with each other\n";
@@ -812,6 +864,33 @@ int wmain(int argc, wchar_t** argv) {
         std::cout << "Game shader report: " << vultra::platform::Utf8FromWide(path.wstring())
                   << "\n";
         if (result.outcome == "setup-failed") return 2;
+        return result.success ? 0 : 3;
+    }
+    if (translation_draw_replay) {
+        const auto result = vultra::translate::RunCapturedDrawReplay(
+            draw_capture_dir, validation, draw_replay_control,
+            draw_replay_perturb_texture, draw_replay_perturb_ubo);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::CapturedDrawReplayToJson(result, vultra::BuildInfoSummary(),
+                                                        vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra real-game draw replay\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath(std::string(vultra::reports::Prefix(
+                                    vultra::reports::Kind::TranslationGameDrawReplay)))
+                              : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write draw replay report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Draw replay report: " << vultra::platform::Utf8FromWide(path.wstring())
+                  << "\n";
+        if (result.outcome == "unsupported-capture" || result.outcome == "unsupported-shaders") {
+            return 2;
+        }
         return result.success ? 0 : 3;
     }
     if (translation_game_shader) {

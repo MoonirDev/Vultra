@@ -51,9 +51,10 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [ ] Licensing decision for shipping translation DLLs (ADR required before any binary is added).
 - [ ] Integrate DirectX 11 translation path for non-protected samples.
 - [ ] Per-game runtime activation with rollback.
-- [x] Immediate-context `Draw`/`DrawIndexed`/instanced interception with shader/geometry metadata logging (T-090; metadata only).
+- [x] Immediate-context `Draw`/`DrawIndexed`/instanced/indirect interception with shader/geometry metadata logging (T-090; metadata only).
+- [x] Capture real draw state/geometry and replay it through Vulkan (T-091; one 20MTD draw, exact RTV match, negative control; offline only).
+- [ ] Replace the captured draw in-process and write back to D3D11 (T-092).
 - [ ] Command instrumentation for VGIR.
-- [ ] Capture real draw state/geometry and replay/replace it through Vulkan (T-091).
 
 ## Phase 4 — Rendering intermediate representation
 - [ ] VGIR schema and serialization.

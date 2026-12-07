@@ -1123,6 +1123,99 @@ build `2026-12-07T17:28:32Z c645f860833a`. Scope: one real VS/PS pair with
 identity matrices and a synthetic draw; no resources, pipeline state or game
 draw (K-046).
 
+## Real-game draw replay (T-091)
+
+The staged `d3d11.dll` proxy can capture one full draw when
+`VULTRA_DRAW_FULL_DIR` and `VULTRA_DRAW_FULL_INDEX` are set. For the 20 Minutes
+Till Dawn menu frame, draw ordinal 1 captured a full-screen indexed quad:
+
+| Field | Captured value |
+|---|---|
+| Draw | `DrawIndexed`, 6 indices, start 6, base vertex 768 |
+| Vertex buffer | stride 88, 1,048,576 bytes captured |
+| Index buffer | `R16_UINT`, 131,072 bytes captured; triangle list (topology 4) |
+| Render target | 1920x1080 `R8G8B8A8_UNORM`, 1 sample |
+| Shaders | VS `0x6ac4a20eccdabf3f` (784 B), PS `0x376df559ebf1cde2` (396 B) |
+| Constant buffers | VS cb0 48 B, cb1 176 B, cb2 368 B (declared views 48/64/336 B) |
+| Texture / sampler | 4x4 `R8G8B8A8_UNORM`, 1 mip; MIN_MAG_LINEAR_MIP_POINT, wrap |
+| Blend | SRC_ALPHA / INV_SRC_ALPHA, ADD; alpha ONE / ONE, ADD; write mask 15 |
+| Raster | cull none, fill solid, viewport 1920x1080 |
+| Depth | enabled, write disabled, comparison ALWAYS |
+
+Command:
+
+```powershell
+$env:VULTRA_DRAW_FULL_DIR = "$env:TEMP\vultra-20mtd-draw1-final"
+$env:VULTRA_DRAW_FULL_INDEX = "1"
+$env:VULTRA_DXBC_CAPTURE_DIR = "$env:TEMP\vultra-20mtd-draw1-final-shaders"
+# launch the game through the staged proxies for 15 s, then:
+vultra_bench.exe --translation-draw-replay --validation `
+  --draw-capture-dir "$env:TEMP\vultra-20mtd-draw1-final" `
+  --json docs\benchmarks\2026-12-07-translation-game-draw-replay.json
+```
+
+The replay uploads the captured RTV-before, VB/IB, VS UBOs, texture and sampler,
+runs `unity_sprite.vert`/`unity_sprite.frag`, and compares the 1920x1080 result
+byte-for-byte with the captured RTV-after:
+
+```
+outcome=game-draw-replayed  success=true  validation_enabled=true
+reference_checksum=0xd3bee66eb0f86325
+rendered_checksum =0xd3bee66eb0f86325
+max_delta=0  mismatched_pixels=0
+```
+
+A negative control uses `unity_sprite_control.frag`, which deliberately writes
+magenta. It must mismatch every pixel, and it does:
+
+```
+outcome=control-detected  success=true  control_detected=true
+rendered_checksum=0x943d4ba54321c325
+max_delta=223  mismatched_pixels=2073600
+```
+
+A second resource-use control keeps `unity_sprite.frag` but replaces the
+captured texture with magenta in memory. The output must change if the main
+shader really samples the captured texture; it does:
+
+```
+outcome=perturbation-detected  success=true  perturbation_detected=true
+rendered_checksum=0x7da76a5755f46b25
+max_delta=31  mismatched_pixels=2073600
+```
+
+The first control proves the render/comparison path observes shader output; the
+second proves the translated main shader consumes the captured texture rather
+than hard-coding the uniform result.
+
+A third resource-use control keeps both translated shaders but halves the
+captured `CB2[17].x` matrix element, so the full-screen quad covers only the
+left half if the captured VS constants are used:
+
+```
+outcome=ubo-perturbation-detected  success=true  ubo_perturbation_detected=true
+rendered_checksum=0x7c4a05e1206ae325
+max_delta=255  mismatched_pixels=1036800 (exactly half the frame)
+```
+
+The captured draw is a full-screen fade; its D3D11 RTV-after is a uniform
+(35,31,32,255) frame. The exact match therefore proves the captured VS
+transform/UBO path, texture sampling, fragment output and full-screen coverage,
+but it is not a complex scene. Because the texture is uniform and the effective
+source alpha is 1.0, sampler filtering and the blend equation are bound but not
+independently observable; Y orientation is also indistinguishable on a
+symmetric full-screen quad. Depth, mips and partial coverage are not exercised.
+
+Evidence: `docs/benchmarks/2026-12-07-translation-game-draw-replay.json`,
+`...-control.json`, `...-perturb-texture.json`, `...-perturb-ubo.json` and
+`...txt`. The captured DXBC is external and is not tracked, embedded or
+redistributed.
+
+This is an **offline replay of one draw**, not an in-process replacement, not a
+D3D11 writeback and not a game frame rendered through Vultra. Depth-enabled
+draws, MSAA, BC textures/mips, multiple render targets, instancing and indirect
+draws are not covered by this result (T-092, T-094, T-095).
+
 ## Real-game draw interception (T-090)
 
 Command:
@@ -1140,7 +1233,7 @@ index format, topology and viewport. It is opt-in via `VULTRA_DRAW_CAPTURE`.
 | Game | Immediate draws observed | Notes |
 |---|---|---|
 | Aperture Desk Job | 2 | `DrawIndexed` 6 indices, stride 28, format 57, 1280x720; and `Draw` 6 vertices, stride 52, offset 112. First pair is a simple POSITION/COLOR VS + pass-through PS |
-| 20 Minutes Till Dawn | 0 | Renders through deferred contexts/command lists; immediate-context hooks are bypassed |
+| 20 Minutes Till Dawn | 0 before re-patch, 1,000 after | The runtime restores draw vtable slots; `VSSetShader`/`IASetVertexBuffers`/`OMSetRenderTargets` re-patching is required. Draw 0 is a 304x0 viewport; draw 1 is a 1920x1080 full-screen fade |
 
 Aperture draw 0 uses `vs=0xc20a3a62817c1aa5`, `ps=0x6da054399edfdc49`,
 topology 4, viewport 1280x720. This is a candidate for the first real draw

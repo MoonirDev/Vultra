@@ -137,11 +137,24 @@ draw is replaced. Game compatibility remains unimplemented.
   create.
 - Real-game draw interception: set `VULTRA_DRAW_CAPTURE=<log>` and run the
   shader-inventory probe. The staged proxy patches immediate-context
-  `Draw`/`DrawIndexed`/instanced calls and logs VS/PS hashes, input layout,
-  vertex/index buffers, stride, format, topology and viewport. Aperture Desk Job
-  exposes two immediate draws; 20MTD uses deferred contexts and exposes none.
-  This is metadata only—no state/geometry replay, writeback or in-process
-  replacement yet.
+  `Draw`/`DrawIndexed`/instanced and indirect calls and logs VS/PS hashes, input
+  layout, vertex/index buffers, stride, format, topology and viewport. The
+  runtime restores draw vtable slots, so the proxy re-patches them at state
+  binding. Aperture Desk Job exposes two immediate draws; 20MTD's menu produces
+  1,000 immediate draws after re-patching. This log is metadata only.
+- Real-game draw replay: set `VULTRA_DRAW_FULL_DIR=<dir>` and
+  `VULTRA_DRAW_FULL_INDEX=<n>` to capture one draw's VB/IB, input layout, VS
+  constant buffers, SRV0 texture/sampler, blend/raster state and RTV
+  before/after. Then run
+  `vultra_bench --translation-draw-replay --draw-capture-dir <dir>`. The
+  20MTD menu draw replays through `unity_sprite.vert/frag` and matches the
+  captured D3D11 RTV exactly (`max_delta=0`, checksum
+  `0xd3bee66eb0f86325`); a magenta-PS control mismatches all pixels
+  (`max_delta=223`), a texture-perturbation control with the main PS also
+  mismatches all pixels (`max_delta=31`), and a UBO-perturbation control
+  mismatches exactly half the frame (`max_delta=255`), proving the captured
+  texture and vertex constants are used. This is offline replay only: no
+  in-process replacement, D3D11 writeback or presented game frame yet.
 - Real-game shader translation: `--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>`
   loads captured game DXBC shaders into the D3D11 reference app and renders the
   same fullscreen triangle on Vulkan with hand-written GLSL/SPIR-V translations.
@@ -190,7 +203,7 @@ draw is replaced. Game compatibility remains unimplemented.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 62 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 64 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed
@@ -249,6 +262,10 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --translation-present
 .\build\bin\vultra_bench.exe --translation-shader --validation
 .\build\bin\vultra_bench.exe --translation-game-shader --game-vs-dxbc <captured_vs.dxbc> --game-ps-dxbc <captured_ps.dxbc> --validation
+.\build\bin\vultra_bench.exe --translation-draw-replay --draw-capture-dir "%TEMP%\vultra-20mtd-draw1-final" --validation
+.\build\bin\vultra_bench.exe --translation-draw-replay --draw-replay-control --draw-capture-dir "%TEMP%\vultra-20mtd-draw1-final" --validation
+.\build\bin\vultra_bench.exe --translation-draw-replay --draw-replay-perturb-texture --draw-capture-dir "%TEMP%\vultra-20mtd-draw1-final" --validation
+.\build\bin\vultra_bench.exe --translation-draw-replay --draw-replay-perturb-ubo --draw-capture-dir "%TEMP%\vultra-20mtd-draw1-final" --validation
 .\build\bin\vultra_bench.exe --translation-render-present --validation
 .\build\bin\vultra_bench.exe --translation-game-shaders --game-exe "C:\Games\REPO\REPO.exe" --game-args "-force-d3d11"
 .\build\bin\vultra_bench.exe --translation-adapters

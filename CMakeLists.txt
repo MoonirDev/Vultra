@@ -55,6 +55,9 @@ set(RENDER_FRAG_SPV "${SHADER_GEN_DIR}/render_bench.frag.spv")
 set(GAME_PASSTHROUGH_VERT_SPV "${SHADER_GEN_DIR}/game_passthrough.vert.spv")
 set(GAME_MATRIX_VERT_SPV "${SHADER_GEN_DIR}/game_matrix.vert.spv")
 set(GAME_PASSTHROUGH_FRAG_SPV "${SHADER_GEN_DIR}/game_passthrough.frag.spv")
+set(UNITY_SPRITE_VERT_SPV "${SHADER_GEN_DIR}/unity_sprite.vert.spv")
+set(UNITY_SPRITE_FRAG_SPV "${SHADER_GEN_DIR}/unity_sprite.frag.spv")
+set(UNITY_SPRITE_CONTROL_FRAG_SPV "${SHADER_GEN_DIR}/unity_sprite_control.frag.spv")
 set(SHADERS_HEADER "${SHADER_GEN_DIR}/vultra_shaders_embedded.hpp")
 
 add_custom_command(
@@ -106,6 +109,30 @@ add_custom_command(
   COMMENT "Compiling translated game-shader pixel stage")
 
 add_custom_command(
+  OUTPUT "${UNITY_SPRITE_VERT_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=vertex "${CMAKE_SOURCE_DIR}/shaders/unity_sprite.vert"
+          -o "${UNITY_SPRITE_VERT_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/unity_sprite.vert"
+  COMMENT "Compiling translated Unity sprite vertex stage")
+
+add_custom_command(
+  OUTPUT "${UNITY_SPRITE_FRAG_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=fragment "${CMAKE_SOURCE_DIR}/shaders/unity_sprite.frag"
+          -o "${UNITY_SPRITE_FRAG_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/unity_sprite.frag"
+  COMMENT "Compiling translated Unity sprite pixel stage")
+
+add_custom_command(
+  OUTPUT "${UNITY_SPRITE_CONTROL_FRAG_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=fragment "${CMAKE_SOURCE_DIR}/shaders/unity_sprite_control.frag"
+          -o "${UNITY_SPRITE_CONTROL_FRAG_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/unity_sprite_control.frag"
+  COMMENT "Compiling Unity sprite replay negative-control pixel stage")
+
+add_custom_command(
   OUTPUT "${SHADERS_HEADER}"
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
           --output "${SHADERS_HEADER}"
@@ -115,9 +142,13 @@ add_custom_command(
           --shader game_passthrough_vert="${GAME_PASSTHROUGH_VERT_SPV}"
           --shader game_matrix_vert="${GAME_MATRIX_VERT_SPV}"
           --shader game_passthrough_frag="${GAME_PASSTHROUGH_FRAG_SPV}"
+          --shader unity_sprite_vert="${UNITY_SPRITE_VERT_SPV}"
+          --shader unity_sprite_frag="${UNITY_SPRITE_FRAG_SPV}"
+          --shader unity_sprite_control_frag="${UNITY_SPRITE_CONTROL_FRAG_SPV}"
   DEPENDS "${COMPUTE_SPV}" "${RENDER_VERT_SPV}" "${RENDER_FRAG_SPV}"
           "${GAME_PASSTHROUGH_VERT_SPV}" "${GAME_MATRIX_VERT_SPV}"
-          "${GAME_PASSTHROUGH_FRAG_SPV}"
+          "${GAME_PASSTHROUGH_FRAG_SPV}" "${UNITY_SPRITE_VERT_SPV}"
+          "${UNITY_SPRITE_FRAG_SPV}" "${UNITY_SPRITE_CONTROL_FRAG_SPV}"
           "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
   COMMENT "Embedding SPIR-V shaders")
 

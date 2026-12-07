@@ -314,20 +314,39 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-040 - Real-game draw replay is offline first
+Status: experimental (T-091); one accepted draw
+
+The proxy can capture one full immediate-context draw when
+`VULTRA_DRAW_FULL_DIR` and `VULTRA_DRAW_FULL_INDEX` are set: VB/IB contents,
+input-layout descriptors, VS constant buffers 0-2, SRV0 texture/sampler,
+blend/raster state and the render target before and after the draw. The replay
+runs in a separate `vultra_bench` process, starts from the captured RTV-before,
+uses hand-written GLSL/SPIR-V translations of the captured Unity VS/PS, and
+compares byte-for-byte with the captured RTV-after. This keeps the first
+correctness proof free of cross-API sharing, writeback and in-process Vulkan
+lifetime problems. Consequences: the accepted 20 Minutes Till Dawn menu draw
+matches exactly with a magenta-PS negative control; the game still executes the
+draw normally. Depth/MSAA/BC/mip/multi-target/instanced/indirect draws and
+in-process replacement are not covered (T-092, T-094). The capture requires
+re-patching draw vtable entries because the runtime/overlay restores them.
+
 ## ADR-039 - Draw interception starts on immediate contexts
-Status: experimental (T-090); metadata only
+Status: experimental (T-090); metadata log; full capture added by T-091
 
 The staged `d3d11.dll` proxy optionally patches
-`Draw`/`DrawIndexed`/`DrawInstanced`/`DrawIndexedInstanced` on immediate
-contexts when `VULTRA_DRAW_CAPTURE` is set. It logs the bound VS/PS hashes,
-input layout, vertex/index buffer pointers, stride, format, topology and
-viewport. Consequences: this is the first real-game draw-level introspection,
-and Aperture Desk Job exposes two immediate draws at 1280x720; 20 Minutes Till
-Dawn uses deferred contexts/command lists and yields no immediate draw logs.
-The hook is metadata-only: it does not capture buffer/RTV contents, constants,
-blend/depth/raster state, replay through Vulkan, write back, or replace the
-draw. The log contains process-local pointers and is opt-in/diagnostic. It is
-not game compatibility or a translated draw.
+`Draw`/`DrawIndexed`/`DrawInstanced`/`DrawIndexedInstanced` plus the indirect
+and auto draw entry points when `VULTRA_DRAW_CAPTURE` is set. It logs the bound
+VS/PS hashes, input layout, vertex/index buffer pointers, stride, format,
+topology and viewport. The D3D11 runtime (or an overlay) restores the draw
+vtable slots after installation, so the proxy re-patches them from
+`VSSetShader`/`IASetVertexBuffers`/`OMSetRenderTargets` and chains to the
+restored entry. Before this, 20 Minutes Till Dawn produced zero draw logs; after
+it, its menu produced 1,000 immediate-context draws. Deferred context creation
+through `ID3D11Device1/2/3` is also instrumented. The metadata hook alone does
+not capture contents or replay; T-091 adds an explicit full-capture mode. The
+log contains process-local pointers and is opt-in/diagnostic. It is not game
+compatibility or a translated draw by itself.
 
 ## ADR-038 - Real-game shaders are manually translated and validated
 Status: experimental; T-087 accepted the PS prototype; T-089 accepted the

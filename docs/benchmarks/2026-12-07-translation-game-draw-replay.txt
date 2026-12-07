@@ -1,0 +1,113 @@
+Real-game D3D11 draw replay -- 20 Minutes Till Dawn
+==================================================
+
+Date: 2026-12-07
+Host GPU: NVIDIA GeForce RTX 5060
+Build: Vultra 0.1.0 (Release, build 2026-12-07T18:30:17Z e3c2dfb65dcd-dirty)
+Game: 20 Minutes Till Dawn (MinutesTillDawn.exe), 1920x1080 menu frame
+Capture directory: %TEMP%\vultra-20mtd-draw1-final (external, not tracked)
+D3D11 draw ordinal: 1 (DrawIndexed, 6 indices, start 6, base vertex 768, stride 88)
+
+Captured D3D11 state
+--------------------
+- Render target: 1920x1080, DXGI_FORMAT_R8G8B8A8_UNORM (28), 1 sample
+- VS DXBC: 0x6ac4a20eccdabf3f (784 bytes, Unity sprite transform)
+- PS DXBC: 0x376df559ebf1cde2 (396 bytes, sample * 2 * vertex color)
+- Vertex buffer: 1,048,576 bytes captured, stride 88
+- Index buffer: `R16_UINT`, 131,072 bytes captured; primitive topology triangle list
+- Constant buffers: vs_cb0 48 B, vs_cb1 176 B, vs_cb2 368 B; shader-declared
+  views are cb0[3], cb1[4], cb2[21] (48/64/336 bytes used)
+- Viewport: 0,0,1920x1080
+- Texture: 4x4 R8G8B8A8_UNORM, 1 mip, white
+- Sampler: MIN_MAG_LINEAR_MIP_POINT (20), wrap, LOD 0..15
+- Blend: enabled; SRC_ALPHA/INV_SRC_ALPHA, ADD; alpha ONE/ONE, ADD;
+  write mask 15
+- Depth: enabled, write disabled, comparison ALWAYS (no depth attachment needed)
+- Cull: NONE (D3D11_CULL_NONE)
+
+Replay
+------
+- Vulkan translation: shaders/unity_sprite.vert + unity_sprite.frag
+- VS SPIR-V hash: 0x189361d1ea53e191
+- PS SPIR-V hash: 0x9ef8bf6a06e5566a
+- Vulkan starts from the captured RTV-before, replays the indexed draw with the
+  captured UBOs/texture/sampler/blend state, and compares byte-for-byte with
+  the captured RTV-after.
+
+Command:
+  vultra_bench.exe --translation-draw-replay --validation \
+      --draw-capture-dir "%TEMP%\vultra-20mtd-draw1-final" \
+      --json docs\benchmarks\2026-12-07-translation-game-draw-replay.json
+
+Result:
+  outcome=game-draw-replayed success=true
+  reference_checksum=0xd3bee66eb0f86325
+  rendered_checksum =0xd3bee66eb0f86325
+  max_delta=0
+  mismatched_pixels=0
+  validation_enabled=true
+
+The captured RTV-after is a uniform (35,31,32,255) frame: the draw is a
+full-screen fade. The exact match validates the captured VS/UBO path, texture
+sampling, fragment output and full-screen coverage, not complex scene content.
+Because the texture is uniform and the effective source alpha is 1.0, sampler
+filtering and the blend equation are bound but not independently observable;
+Y orientation is indistinguishable on a symmetric full-screen quad. Depth, mips
+and partial coverage are not exercised.
+
+Negative control:
+  vultra_bench.exe --translation-draw-replay --validation --draw-replay-control \
+      --draw-capture-dir "%TEMP%\vultra-20mtd-draw1-final" \
+      --json docs\benchmarks\2026-12-07-translation-game-draw-replay-control.json
+
+  outcome=control-detected success=true control_detected=true
+  rendered_checksum=0x943d4ba54321c325
+  max_delta=223
+  mismatched_pixels=2073600 (all pixels)
+
+The control pixel shader deliberately writes magenta. Its full-frame mismatch
+proves the comparison and render path observe actual output; the translated
+shader's exact match is therefore not a vacuous copy of the reference.
+
+Resource-use control:
+  vultra_bench.exe --translation-draw-replay --validation \
+      --draw-replay-perturb-texture \
+      --draw-capture-dir "%TEMP%\vultra-20mtd-draw1-final" \
+      --json docs\benchmarks\2026-12-07-translation-game-draw-replay-perturb-texture.json
+
+  outcome=perturbation-detected success=true perturbation_detected=true
+  rendered_checksum=0x7da76a5755f46b25
+  max_delta=31
+  mismatched_pixels=2073600
+
+This keeps the translated main pixel shader but replaces the captured texture
+with magenta in memory. The full-frame mismatch proves the main shader samples
+the captured texture instead of hard-coding the uniform reference color.
+
+UBO-use control:
+  vultra_bench.exe --translation-draw-replay --validation \
+      --draw-replay-perturb-ubo \
+      --draw-capture-dir "%TEMP%\vultra-20mtd-draw1-final" \
+      --json docs\benchmarks\2026-12-07-translation-game-draw-replay-perturb-ubo.json
+
+  outcome=ubo-perturbation-detected success=true ubo_perturbation_detected=true
+  rendered_checksum=0x7c4a05e1206ae325
+  max_delta=255
+  mismatched_pixels=1036800 (exactly half the frame)
+
+This keeps both translated shaders but halves the captured CB2[17].x matrix
+element. Exactly half the frame changes, proving the main vertex shader uses the
+captured constant buffer for the full-screen transform.
+
+Scope and honesty
+-----------------
+- This is an offline replay of one captured D3D11 draw. It is not an in-process
+  replacement, not D3D11 writeback, and not a game frame rendered through
+  Vultra. The game was not modified and the draw was not skipped or substituted.
+- The replay supports the captured Unity POSITION/COLOR/TEXCOORD0 layout, one
+  SRV texture, one sampler, three VS constant buffers, a single RGBA8 render
+  target and the captured blend state. Depth-enabled draws, multiple render
+  targets, BC textures, mip chains, instancing and indirect draws are out of
+  scope for this result.
+- Captured DXBC is external and is not embedded, committed or redistributed.
+  Only the hand-written SPIR-V translations and JSON reports are tracked.

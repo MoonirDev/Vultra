@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace vultra::translate {
 
@@ -119,5 +120,66 @@ std::vector<uint8_t> GameMatrixIdentityUniformData();
 
 json::Value GameShaderProbeToJson(const GameShaderProbeResult& result, const std::string& build,
                                   const std::string& timestamp);
+
+// Replays a draw captured by the staged D3D11 proxy (VULTRA_DRAW_FULL_DIR)
+// through Vulkan and compares the result with the captured D3D11 RTV after the
+// draw. The initial render-target contents are the captured RTV before the
+// draw. Only captured Unity sprite draws with known translated shaders are
+// supported; other captures fail with an explicit error.
+struct CapturedDrawReplayResult {
+    bool success = false;
+    std::string outcome;
+    std::string error;
+    std::string error_detail;
+    std::string capture_dir;
+    uint32_t draw_index = 0;
+    std::string draw_type;
+    uint32_t index_count = 0;
+    uint32_t vertex_count = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    std::string format;
+    std::string vs_dxbc_hash;
+    std::string ps_dxbc_hash;
+    std::string vs_spirv_hash;
+    std::string ps_spirv_hash;
+    std::string vulkan_gpu;
+    bool validation_requested = false;
+    bool validation_enabled = false;
+    std::string validation_note;
+    bool pipeline_created = false;
+    bool render_ok = false;
+    bool reference_available = false;
+    bool comparison_ran = false;
+    bool pixels_match = false;
+    uint32_t max_delta = 0;
+    uint32_t mismatched_pixels = 0;
+    uint64_t reference_checksum = 0;
+    uint64_t rendered_checksum = 0;
+    bool control = false;
+    bool control_detected = false;
+    bool perturb_texture = false;
+    bool perturbation_detected = false;
+    bool perturb_ubo = false;
+    bool ubo_perturbation_detected = false;
+    std::string note;
+};
+
+struct CapturedDrawPixelComparison {
+    uint32_t max_delta = 0;
+    uint32_t mismatched_pixels = 0;
+    bool exact = false;
+};
+
+CapturedDrawPixelComparison CompareCapturedDrawPixels(
+    const std::vector<uint8_t>& reference, const std::vector<uint8_t>& rendered);
+
+CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, bool validation,
+                                               bool control = false,
+                                               bool perturb_texture = false,
+                                               bool perturb_ubo = false);
+
+json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
+                                     const std::string& build, const std::string& timestamp);
 
 } // namespace vultra::translate

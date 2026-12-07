@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-07, after immediate-context real-game draw interception (T-090).
+Last updated: 2026-12-07, after real-game draw replay (T-091).
 
 ## Summary
 
@@ -67,7 +67,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 62/62 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 64/64 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -130,7 +130,8 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Real-game shader translation | Captured 20 Minutes Till Dawn `shader_2_vs.dxbc` (636 bytes, `0x9a2a922d7dd90590`) and `shader_3_ps.dxbc` (244 bytes, `0x391092b7a0b9817f`) used unchanged in D3D11; hand-written VS/PS rendered through Vulkan and matched exactly (`max_delta=0`, reference `0x7e74e026bf3a2325`, rendered `0xca838611e1922325`); identity matrices, synthetic draw, no game draw replaced | `docs/benchmarks/2026-12-07-translation-game-shader-vs-ps.json`; `--translation-game-shader` |
 | Game shader translation review | Accepted as experimental after T-087 follow-up; proxy cleanup, absolute paths, temp-file guard, setup-failure reporting, adapter/SPIR-V identity and docs scope verified; remaining Low provenance/test notes documented | `docs/reviews/2026-12-07-agent-10-game-shader-translation.md` |
 | Real-game VS+PS translation review | Accepted as experimental after T-089 follow-up; evidence note/label, current-state docs, UBO offset test and control sources verified; remaining Low items documented | `docs/reviews/2026-12-07-agent-10-game-shader-vs.md` |
-| Real-game draw interception | Immediate-context `Draw`/`DrawIndexed`/instanced hooks log shader hashes, geometry metadata and viewport; Aperture Desk Job exposes 2 draws; 20MTD uses deferred contexts and yields 0. Metadata only; no replay/writeback/replacement | `docs/benchmarks/2026-12-07-translation-game-draws-aperture.json`; K-047 |
+| Real-game draw interception | Draw/instanced/indirect hooks log shader hashes, geometry metadata and viewport; the runtime restores draw vtable slots, so state-binding re-patching is required. Aperture exposes 2 draws; 20MTD's menu yields 1,000 immediate draws after re-patching. Metadata only; full capture/replay is the next row | `docs/benchmarks/2026-12-07-translation-game-draws-aperture.json`; K-047 |
+| Real-game draw replay | 20MTD menu `DrawIndexed` captured with VB/IB, input layout, VS CB0-2, RGBA8 texture, sampler, blend state and 1920x1080 RTV before/after; `unity_sprite` replay matches byte-for-byte (`max_delta=0`, 0 mismatched, `0xd3bee66eb0f86325`); magenta PS control mismatches all pixels (`max_delta=223`); texture-perturbation control (main PS) mismatches all pixels (`max_delta=31`); UBO-perturbation control (main shaders) mismatches exactly half the frame (`max_delta=255`); validation clean. Offline only; no in-process replacement/writeback | `docs/benchmarks/2026-12-07-translation-game-draw-replay*.json`; `--translation-draw-replay`; T-092 |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |
@@ -153,7 +154,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 62 cases; CTest integration; still thin around CLI/launcher parsing |
+| Unit tests | Working | 64 cases; CTest integration; still thin around CLI/launcher parsing |
 | Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path; `--translation-sample` validates runtime HLSL compile, a vertex/pixel pipeline, a fullscreen draw, readback within one UNORM step and present through direct and proxied paths; `--translation-swapchain` validates that the proxy wraps the D3D11 swapchain and counts presents and resizes; `--translation-present1` validates the same sequence through `IDXGISwapChain1::Present1`; `--translation-dxgi-factory` validates `CreateSwapChainForHwnd` through the staged DXGI factory proxy; `--translation-app-capture` runs a separate standalone D3D11 app with the staged proxies and validates its captured Present frames; `--translation-game-capture` does the same for an unmodified game executable supplied with `--game-exe`; R.E.P.O. was captured. `--translation-game-shaders` wraps the game's `ID3D11Device` and inventories successful `Create*Shader` DXBC (eight games across Unity, GameMaker and Source 2); `--translation-game-shader` uses one captured game DXBC VS/PS pair as the D3D11 reference and renders hand-translated GLSL/SPIR-V versions on Vulkan; `--translation-shader` compiles the synthetic app's captured HLSL to SPIR-V and compares it to the D3D11 reference; `--translation-render-present` presents that translated frame and validates the swapchain readback. The proxy uses `InitOnce` init, exclusive staging and static CRT. No game draw replacement, command interception or DLL installation; one game VS/PS pair is translated with a harness draw, but no game frame or compatibility claim |
 | Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host staging; `--bridge-host-memory` measures shared host memory; `--bridge-peer-d3d12` measures D3D12 cross-adapter sharing; `--bridge-peer-vram` reports CUDA peer access. No true peer-VRAM path or production Bridge. |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
@@ -261,6 +262,28 @@ recorded without adjustment in `BENCHMARKS.md`.
   VS/PS pair with identity matrices and a harness-controlled draw;
   resources/pipeline state are not translated, the game draw is not replaced,
   and the captured DXBC is supplied externally and not embedded.
+- Real-game draw replay is offline: the proxy captures one draw and its
+  before/after RTV, then a separate `vultra_bench` process replays it through
+  Vulkan. The game draw is not skipped or substituted, no Vulkan output is
+  written back to D3D11, and no game frame is presented through Vultra. The
+  accepted evidence is one immediate-context `DrawIndexed` from 20 Minutes Till
+  Dawn's menu at 1920x1080. The captured output is a uniform full-screen fade;
+  the exact match proves the VS/UBO path, texture sampling, fragment output and
+  full-screen coverage. Because the texture is uniform and the effective alpha
+  is 1.0, filtering, the blend equation and Y orientation are bound but not
+  independently observable. The texture- and UBO-perturbation controls prove
+  those resources are consumed.
+- The replay supports a single RGBA8/BGRA8 render target, one SRV texture with
+  mip 0, one sampler, three VS constant buffers and the captured Unity
+  POSITION/COLOR/TEXCOORD0 layout. Depth-enabled draws, MSAA, BC textures and
+  mip chains, multiple render targets, instancing and indirect draws are not
+  covered. A deferred-context staging path exists but has no accepted
+  end-to-end capture yet.
+- The proxy re-patches `Draw`/`DrawIndexed` vtable entries at state-binding
+  calls because the D3D11 runtime or an overlay restores them after install.
+  The re-patch chains to the current entry and is required for interception;
+  the device hooks cover `CreateDeferredContext1/2/3`. This is validated on the
+  installed Windows/NVIDIA runtime only.
 - Swapchain interception is limited to the `IDXGISwapChain` returned by
   `D3D11CreateDeviceAndSwapChain` through the staged proxy. The wrapper
   implements `IDXGISwapChain` and `IDXGISwapChain1`, so `Present` and `Present1`

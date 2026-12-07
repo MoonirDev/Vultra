@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 62 unit tests passing; child-process benchmark isolation.
+6. 64 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -202,14 +202,26 @@ but it is still an experimental milestone pending a fresh independent review:
     resources are still harness-controlled; no game draw/frame, and captured
     DXBC is not embedded. T-087 accepted the PS prototype; T-089 accepted the
     VS+PS translation as experimental after evidence/docs/UBO-test fixes.
-33. T-090 adds opt-in immediate-context draw interception via
-    `VULTRA_DRAW_CAPTURE`: `Draw`, `DrawIndexed`, `DrawInstanced` and
-    `DrawIndexedInstanced` log VS/PS hashes, layout, vertex/index buffers,
-    stride, format, topology and viewport. Aperture Desk Job exposes
-    `DrawIndexed` 6 indices/stride 28 and `Draw` 6 vertices/stride 52 at
-    1280x720; 20MTD exposes zero immediate draws (deferred contexts/command
-    lists). Metadata only: no buffer/RTV/state capture, Vulkan replay,
-    writeback or in-process replacement yet (T-091, K-047).
+33. T-090 adds opt-in draw interception via `VULTRA_DRAW_CAPTURE`:
+    `Draw`, `DrawIndexed`, instanced and indirect entry points log VS/PS
+    hashes, layout, vertex/index buffers, stride, format, topology and viewport.
+    The runtime restores draw vtable slots, so the proxy re-patches them from
+    `VSSetShader`/`IASetVertexBuffers`/`OMSetRenderTargets`; after this, 20MTD's
+    menu produces 1,000 immediate draws. Aperture Desk Job still exposes only
+    two immediate draws. Metadata only (K-047).
+34. T-091 captures one full 20MTD menu `DrawIndexed` with `VULTRA_DRAW_FULL_DIR`
+    + `VULTRA_DRAW_FULL_INDEX=1`: VB/IB contents, input layout, VS CB0-2, 4x4
+    RGBA8 texture, sampler, blend state and 1920x1080 RTV before/after.
+    `vultra_bench --translation-draw-replay --draw-capture-dir <dir>` starts
+    Vulkan from RTV-before, runs `unity_sprite.vert/frag`, and matches
+    RTV-after byte-for-byte (`max_delta=0`, checksum `0xd3bee66eb0f86325`);
+    a magenta-PS control mismatches all 2,073,600 pixels (`max_delta=223`), a
+    texture-perturbation control with the main PS also mismatches all pixels
+    (`max_delta=31`), and a UBO-perturbation control with the main shaders
+    mismatches exactly half the frame (`max_delta=255`), proving the captured
+    texture and vertex constants are used. Validation layer enabled. This is
+    offline replay only; the game draw is still executed, nothing is written
+    back, and no game frame is presented through Vultra (T-092, K-048).
 
 ## How to resume
 
@@ -301,11 +313,12 @@ Next steps for presentation:
    system-memory-backed, not peer VRAM. Accepted as experimental after T-044.
    T-045 CUDA peer-VRAM probe reports no peer access and no NVLink on this
    machine; true peer VRAM requires different hardware.
-2. Continue the translation/interception milestone (T-046/T-047/T-048/T-050/
-   T-051/T-052/T-056/T-057 done): add a DXGI proxy and a small shader-driven
-   D3D11 sample rendered through the proxy. Shader extraction and the
-   third-party DLL licensing ADR come before any translated rendering. No
-   anti-cheat bypass.
+2. Continue the translation/interception milestone. T-090/T-091 now intercept
+   real draws and replay one captured 20MTD draw exactly through Vulkan. The
+   next concrete step is T-092: upload the Vulkan replay result to the game's
+   D3D11 RTV and skip the captured draw for one frame, then compare the game's
+   next Present against a reference run. Do not skip depth/state-dependent draws
+   without a dependency check. No anti-cheat bypass.
 3. Keep T-028/T-024 automated coverage on the backlog.
 4. Add transfer cost to scheduler weights (T-016) so a slow link receives less
    work instead of only being reported.
@@ -317,6 +330,8 @@ Next steps for presentation:
    history (T-024/T-025/T-028).
 8. Support split graphics/compute queue families or keep the conservative
    restriction documented (T-027).
+9. Expand draw replay coverage (T-094) and verify the deferred-context staging
+   path (T-095) before claiming general draw compatibility.
 
 ## Session limits
 
