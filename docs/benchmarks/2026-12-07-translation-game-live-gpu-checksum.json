@@ -2,7 +2,7 @@
   "tool": "vultra_translation_game_live_gpu_checksum",
   "schema": 1,
   "date": "2026-12-07",
-  "build": "Vultra 0.1.0 (Release, build 2026-12-07T22:46:23Z 4bb7ac934e96)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:05:03Z b79ff78b46ac)",
   "mechanism": "helper ABI 3 + image_checksum.comp GPU reduction + D3D11 shared texture",
   "scope": "One captured 20 Minutes Till Dawn DrawIndexed (1920x1080 RGBA8, one immediate draw, same adapter). The helper renders into its internal image, copies it to a device-local buffer, runs a four-sum 32-bit GPU reduction, and reads back only 16 checksum bytes. The proxy computes the same reduction over rtv_after.bin and gates the shared CopyResource. The ABI-3 path has no full-frame CPU readback; the ABI-2 fallback still does. Captured VB/IB/UBOs/texture/RTV-before are still uploaded through host-visible buffers, and the 16-byte gate readback remains, so this is not literal zero-readback (T-107). The in-game path is validated on the RTX 5060 only.",
   "normal": {
@@ -11,7 +11,7 @@
       "live-render-abi=3",
       "live-render-shared-mode=gpu-checksum",
       "live-render-shared-gpu-checksum=253801eb904e01153e44ac6396e10102",
-      "live-render-shared-helper-ms=156",
+      "live-render-shared-helper-ms=141",
       "live-render-shared-status=ok luid=00000000000104dc keyed_mutex=used",
       "replace-shared-upload",
       "replace-skip"
@@ -19,13 +19,13 @@
     "gpu_checksum": "253801eb904e01153e44ac6396e10102",
     "cpu_reference_checksum": "253801eb904e01153e44ac6396e10102",
     "checksum_match": true,
-    "helper_ms": 156,
+    "helper_ms": 141,
     "present_samples_rgba": {
       "(40,40)": [35, 31, 32, 255],
       "(960,540)": [35, 31, 32, 255],
       "(1880,1040)": [35, 31, 32, 255]
     },
-    "present_sha256": "0E22E856F07D396AFF9F5360AC5A9B78F0BA2DA1D34B3F94510176748B992C32",
+    "present_sha256": "DA736FE5B9E7CE4C081EFBB2C1579F80FD5BC4E706721CFDA631E302F1661081",
     "present_sha256_note": "run-specific spinner phase"
   },
   "live_distinct_texture_control": {
@@ -45,15 +45,15 @@
       "(960,540)": [35, 0, 32, 255],
       "(1880,1040)": [35, 0, 32, 255]
     },
-    "present_sha256": "9D468874498C193A02889E35EDD8A23EC975AA162E7410146CF740268ED84701",
+    "present_sha256": "A6E9A5395F06CDC421BD0EACBB7358C748AE0AA5ECC56D2C84E47E2D509AEB66",
     "present_sha256_note": "run-specific spinner phase"
   },
   "present_comparison": {
     "width": 1920,
     "height": 1080,
     "frame_bytes": 8294400,
-    "channel_bytes_differ": 2090936,
-    "max_channel_delta": 31,
+    "channel_bytes_differ": 2073624,
+    "max_channel_delta": 32,
     "note": "Normal Present is the game's uniform fade plus spinner; the magenta control is diagnostic. The count and hashes are run-specific (spinner phase), but the sampled color change is deterministic."
   },
   "gate_fallback_test": {
@@ -63,7 +63,7 @@
       "live-render-shared-gpu-checksum=0a4179920aa445ddfc11de1171c3b61d",
       "live-render-shared-mismatch",
       "live-render-shared-status=mismatch",
-      "live-render-shared-helper-ms=156",
+      "live-render-shared-helper-ms=250",
       "live-render-shared-fallback",
       "live-render-checksum=0x7da76a5755f46b25",
       "live-render-mismatch",
@@ -75,7 +75,7 @@
   "validation_run": {
     "env": "VULTRA_LIVE_RENDER_VALIDATION=1",
     "gpu_checksum": "253801eb904e01153e44ac6396e10102",
-    "helper_ms": 156,
+    "helper_ms": 235,
     "markers": [
       "live-render-abi=3",
       "live-render-shared-mode=gpu-checksum",

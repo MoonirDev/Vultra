@@ -1,7 +1,7 @@
 # GPU-side checksum reduction for the live shared path (T-105)
 
 Date: 2026-12-07
-Build: `4bb7ac934e96` (Release, MSVC, warnings-as-errors)
+Build: `b79ff78b46ac` (Release, MSVC, warnings-as-errors)
 Game: 20 Minutes Till Dawn, captured `DrawIndexed` ordinal 1 (1920x1080 RGBA8)
 
 ## Path
@@ -42,7 +42,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-with-proxies.ps1 `
 live-render-abi=3
 live-render-shared-mode=gpu-checksum
 live-render-shared-gpu-checksum=253801eb904e01153e44ac6396e10102
-live-render-shared-helper-ms=156
+live-render-shared-helper-ms=141
 live-render-shared-status=ok luid=00000000000104dc keyed_mutex=used
 replace-shared-upload
 replace-skip
@@ -51,7 +51,7 @@ replace-skip
 The GPU checksum equals the CPU reduction of `rtv_after.bin` exactly:
 `253801eb904e01153e44ac6396e10102`. Present samples at `(40,40)`,
 `(960,540)` and `(1880,1040)` were all `(35,31,32,255)`; Present SHA-256
-`0E22E856F07D396AFF9F5360AC5A9B78F0BA2DA1D34B3F94510176748B992C32`
+`DA736FE5B9E7CE4C081EFBB2C1579F80FD5BC4E706721CFDA631E302F1661081`
 (run-specific spinner phase).
 
 ## Magenta-texture control
@@ -68,9 +68,9 @@ replace-skip
 ```
 
 Present samples changed to `(35,0,32,255)`. Present SHA-256
-`9D468874498C193A02889E35EDD8A23EC975AA162E7410146CF740268ED84701`
-(run-specific). The normal/control raw frames differ in 2,090,936 channel bytes,
-max delta 31.
+`A6E9A5395F06CDC421BD0EACBB7358C748AE0AA5ECC56D2C84E47E2D509AEB66`
+(run-specific). The normal/control raw frames differ in 2,073,624 channel bytes,
+max delta 32.
 
 ## Gate fallback
 
@@ -81,7 +81,7 @@ live-render-shared-mode=gpu-checksum
 live-render-shared-gpu-checksum=0a4179920aa445ddfc11de1171c3b61d
 live-render-shared-mismatch
 live-render-shared-status=mismatch
-live-render-shared-helper-ms=156
+live-render-shared-helper-ms=250
 live-render-shared-fallback
 live-render-checksum=0x7da76a5755f46b25
 live-render-mismatch

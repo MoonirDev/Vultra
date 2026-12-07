@@ -1286,7 +1286,7 @@ Normal run:
 live-render-abi=3
 live-render-shared-mode=gpu-checksum
 live-render-shared-gpu-checksum=253801eb904e01153e44ac6396e10102
-live-render-shared-helper-ms=156
+live-render-shared-helper-ms=141
 live-render-shared-status=ok luid=00000000000104dc keyed_mutex=used
 replace-shared-upload
 replace-skip
