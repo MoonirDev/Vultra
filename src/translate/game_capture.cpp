@@ -61,23 +61,6 @@ bool FileExists(const std::filesystem::path& path) {
     return !ec && exists;
 }
 
-bool HashFile(const std::filesystem::path& path, uint64_t* hash) {
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream) return false;
-    uint64_t value = 14695981039346656037ull;
-    char buffer[4096];
-    while (stream) {
-        stream.read(buffer, sizeof(buffer));
-        const std::streamsize count = stream.gcount();
-        for (std::streamsize i = 0; i < count; ++i) {
-            value ^= static_cast<uint8_t>(buffer[i]);
-            value *= 1099511628211ull;
-        }
-    }
-    *hash = value;
-    return true;
-}
-
 bool FilesEqual(const std::filesystem::path& left, const std::filesystem::path& right) {
     std::error_code ec;
     const auto left_size = std::filesystem::file_size(left, ec);
@@ -85,10 +68,24 @@ bool FilesEqual(const std::filesystem::path& left, const std::filesystem::path& 
     ec.clear();
     const auto right_size = std::filesystem::file_size(right, ec);
     if (ec || left_size != right_size) return false;
-    uint64_t left_hash = 0;
-    uint64_t right_hash = 0;
-    return HashFile(left, &left_hash) && HashFile(right, &right_hash) &&
-           left_hash == right_hash;
+
+    std::ifstream left_stream(left, std::ios::binary);
+    std::ifstream right_stream(right, std::ios::binary);
+    if (!left_stream || !right_stream) return false;
+    char left_buffer[4096];
+    char right_buffer[4096];
+    while (true) {
+        left_stream.read(left_buffer, sizeof(left_buffer));
+        right_stream.read(right_buffer, sizeof(right_buffer));
+        const std::streamsize left_count = left_stream.gcount();
+        const std::streamsize right_count = right_stream.gcount();
+        if (left_count != right_count) return false;
+        if (left_count == 0) break;
+        if (std::memcmp(left_buffer, right_buffer, static_cast<size_t>(left_count)) != 0) {
+            return false;
+        }
+    }
+    return true;
 }
 
 struct ProxyGuard {
@@ -401,14 +398,26 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
     process.process = process_info.hProcess;
     process.thread = process_info.hThread;
     if (!AssignProcessToJobObject(job.job, process.process)) {
-        TerminateProcess(process.process, 1);
-        WaitForSingleObject(process.process, 5000);
-        return fail("AssignProcessToJobObject failed (" + std::to_string(GetLastError()) + ")");
+        const DWORD error = GetLastError();
+        const bool killed = TerminateProcess(process.process, 1) != FALSE;
+        bool stopped = WaitForSingleObject(process.process, 5000) == WAIT_OBJECT_0;
+        if (!stopped) {
+            job.Close();
+            stopped = WaitForSingleObject(process.process, 5000) == WAIT_OBJECT_0;
+        }
+        return fail("AssignProcessToJobObject failed (" + std::to_string(error) + ")" +
+                    (killed && stopped ? "" : " (process cleanup unconfirmed)"));
     }
     if (ResumeThread(process.thread) == static_cast<DWORD>(-1)) {
-        TerminateProcess(process.process, 1);
-        WaitForSingleObject(process.process, 5000);
-        return fail("ResumeThread failed (" + std::to_string(GetLastError()) + ")");
+        const DWORD error = GetLastError();
+        const bool killed = TerminateProcess(process.process, 1) != FALSE;
+        bool stopped = WaitForSingleObject(process.process, 5000) == WAIT_OBJECT_0;
+        if (!stopped) {
+            job.Close();
+            stopped = WaitForSingleObject(process.process, 5000) == WAIT_OBJECT_0;
+        }
+        return fail("ResumeThread failed (" + std::to_string(error) + ")" +
+                    (killed && stopped ? "" : " (process cleanup unconfirmed)"));
     }
     result.process_started = true;
 
@@ -434,23 +443,25 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
         process_exited = true;
     }
     if (!process_exited) {
+        bool terminate_requested = false;
+        bool job_kill_requested = false;
         if (TerminateProcess(process.process, 1)) {
-            result.terminated = true;
-        } else {
-            termination_error = true;
+            terminate_requested = true;
         }
-        if (WaitForSingleObject(process.process, 5000) != WAIT_OBJECT_0) {
+        bool stopped = WaitForSingleObject(process.process, 5000) == WAIT_OBJECT_0;
+        if (!stopped) {
             // Kill-on-close is the final backstop.
             job.Close();
-            if (WaitForSingleObject(process.process, 5000) == WAIT_OBJECT_0) {
-                process_exited = true;
-                result.terminated = true;
-                termination_error = false;
-            } else {
-                termination_error = true;
-            }
-        } else {
+            job_kill_requested = true;
+            stopped = WaitForSingleObject(process.process, 5000) == WAIT_OBJECT_0;
+        }
+        if (stopped) {
             process_exited = true;
+            // terminated is only true after the wait confirmed the exit.
+            result.terminated = terminate_requested || job_kill_requested;
+            termination_error = false;
+        } else {
+            termination_error = true;
         }
     }
     result.process_exited = process_exited;

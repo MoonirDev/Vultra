@@ -140,8 +140,9 @@ but it is still an experimental milestone pending a fresh independent review:
     consistent extent/format, distinct checksums and no capture errors. R.E.P.O.
     was captured at 1280x720 with 37 distinct frames using `-force-d3d11`; the
     proxies were removed afterwards. Validation is structural, not a
-    reference-image comparison; no DRM/anti-cheat bypass is involved.
-    Independent review is pending (T-074).
+    reference-image comparison; no DRM/anti-cheat bypass is involved. T-074
+    review accepted it as an experimental probe after the Job Object,
+    stale-proxy recovery, termination and reporting fixes.
 
 ## How to resume
 

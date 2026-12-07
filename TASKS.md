@@ -1,12 +1,10 @@
 # Vultra - Task Board
 
-Updated: 2026-12-07, after the real-game capture probe (T-073).
+Updated: 2026-12-07, after the real-game capture review (T-074).
 
 ## In progress
-| ID | Task | Owner | Dependencies | Notes |
-|----|------|-------|--------------|-------|
-| T-073 | Real-game capture through staged proxies | Agent 3 | T-071 | Implemented: R.E.P.O. 37 distinct 1280x720 frames, proxies removed; structural validation. T-074 findings fixed; final verification pending |
-| T-074 | Independent review of real-game capture | Agent 10 | T-073 | Conditional acceptance; M1/L1-L6 fixes applied; final verification pending |
+No active implementation task. Next candidates: capture a second game, extend
+factory/interface coverage, or begin shader extraction/translation work.
 
 ## Completed
 | ID | Task | Evidence |
@@ -65,6 +63,7 @@ Updated: 2026-12-07, after the real-game capture probe (T-073).
 | T-071 | Standalone D3D11 app capture through staged proxies | `--translation-app-capture`; `vultra_d3d11_app.exe` with no Vultra code; 5/5 256x256 frames, checksum `0x3e909f32e8ba2325`, both exits 0; 55 tests |
 | T-072 | Independent review of standalone app capture | `docs/reviews/2026-12-07-agent-10-app-capture.md`; conditional then accepted after M1/M2/Low fixes; no Critical/High/Medium findings |
 | T-073 | Real-game capture through staged proxies | `--translation-game-capture`; R.E.P.O. 37 distinct 1280x720 frames, proxies removed, structural validation; kill-on-close job, stale-proxy recovery; no DRM/anti-cheat bypass; 57 tests |
+| T-074 | Independent review of real-game capture | `docs/reviews/2026-12-07-agent-10-game-capture.md`; accepted as experimental after M1/L1-L6 and final Low fixes; no Critical/High/Medium findings |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |

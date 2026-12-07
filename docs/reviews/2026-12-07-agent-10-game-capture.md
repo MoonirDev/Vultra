@@ -2,7 +2,7 @@
 
 Date: 2026-12-07
 Reviewer: Agent 10 (independent)
-Scope: `43e9d5f` real-game capture and `470a9b5` archived R.E.P.O. evidence.
+Scope: `d5fc713` real-game capture and `3782a65` archived R.E.P.O. evidence.
 Verdict: **conditional acceptance (experimental)** — one Medium safety issue
 and several Low reporting/documentation items; no Critical/High defects.
 
@@ -14,7 +14,7 @@ and several Low reporting/documentation items; no Critical/High defects.
 - Fresh R.E.P.O. runs reproduce success with 1280x720 format 28, no capture
   errors, proxies removed, no remaining game process; the first checksum
   matches the archive exactly.
-- The archived report matches the documented 11-frame run; build/tests pass
+- The archived report matches the documented 37-frame run; build/tests pass
   (57/57, CTest 1/1), and all existing probes plus the quick validation
   benchmark pass.
 - The game binary is unmodified; no DRM/anti-cheat bypass; validation is
@@ -57,3 +57,12 @@ After the fixes, the real-game capture is a genuine, reproducible experimental
 probe: one unmodified game executable ran with app-local proxies, frames were
 captured and structurally validated, and normal/early/interrupted cleanup paths
 are guarded. It is not a translation or compatibility result.
+
+Follow-up verification confirmed M1 and L1-L6, including a real harness-kill
+test: the game was terminated by the Job Object, the next run recovered the
+stale proxies, and no game process or proxy remained. Thresholds are fixed at
+10 captured frames and a 30-second timeout. Remaining nits were fixed:
+`terminated` is set only after the wait confirms exit, a failed
+`TerminateProcess` followed by a confirmed exit no longer reports a
+termination failure, job assignment/resume failure paths check termination, and
+file matching is byte-wise rather than hash-based. Accepted as experimental.
