@@ -1,7 +1,7 @@
 # Shared-texture live upload (T-103)
 
 Date: 2026-12-07
-Build: `f02ce7b4bf02` (Release, MSVC, warnings-as-errors)
+Build: `9fc5f0beac8d` (Release, MSVC, warnings-as-errors)
 Game: 20 Minutes Till Dawn, captured `DrawIndexed` ordinal 1 (1920x1080 RGBA8)
 
 ## Path
@@ -53,7 +53,7 @@ replace-skip
 
 The checksum is identical to the validated offline render. Present samples at
 `(40,40)`, `(960,540)` and `(1880,1040)` were all `(35,31,32,255)`. Present
-SHA-256: `238235711AAC487ACEE24BE3BF71B0D249E46FB00E19606A5528CBC1888CD328`
+SHA-256: `3CFA1810B2CC722CB284ABB437DD9B6AAFAD96CFF20C4D5E08C32E7441A1A463`
 (run-specific spinner phase).
 
 ## Magenta-texture control
@@ -74,10 +74,10 @@ replace-skip
 
 The checksum matches the offline modified render. Present samples changed to
 `(35,0,32,255)` at all three points. Present SHA-256:
-`B05C79D8961BE977A30EFE417BB0BF74E48C244F45EBDCFD47AADBD7D51DC76A`
+`717F6D94FDBA716643DD29BBCF407B29F83289E949C0EC87D27E21122F171F7B`
 (run-specific).
 
-The normal and control raw frames differ in 2,073,892 channel bytes, max channel
+The normal and control raw frames differ in 2,074,042 channel bytes, max channel
 delta 32. The count and hashes are run-specific (spinner phase), but the sampled
 color change is deterministic. The raw frames were hashed and deleted; they are
 not committed.

@@ -206,7 +206,7 @@
   the proxy gates the returned checksum, GPU-copies the texture to the game RTV
   and skips (`replace-shared-upload`/`replace-skip`). Normal checksum matches
   offline `0xd3bee66eb0f86325`; the magenta control `0x7da76a5755f46b25`
-  reaches Present (samples `(35,31,32)`→`(35,0,32)`, 2,073,892 channel
+  reaches Present (samples `(35,31,32)`→`(35,0,32)`, 2,074,042 channel
   bytes/max 32); magenta without control falls back without uploading. The
   helper still reads the frame back for the checksum, so this removes the CPU
   upload but is not yet zero-readback (T-105). One same-adapter 1920x1080 RGBA8

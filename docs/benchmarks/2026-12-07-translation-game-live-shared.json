@@ -2,7 +2,7 @@
   "tool": "vultra_translation_game_live_shared",
   "schema": 1,
   "date": "2026-12-07",
-  "build": "Vultra 0.1.0 (Release, build 2026-12-07T22:21:07Z f02ce7b4bf02)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-07T22:35:17Z 9fc5f0beac8d)",
   "mechanism": "helper ABI 2 + D3D11 NT shared texture + keyed mutex + GPU CopyResource",
   "scope": "One captured 20 Minutes Till Dawn DrawIndexed (1920x1080 R8G8B8A8, one immediate draw, same adapter). The proxy creates a keyed-mutex D3D11 shared texture matching the game RTV, helper ABI 2 imports it as D3D11_TEXTURE on the matching LUID, renders the captured snapshot into it, and returns the FNV-1a checksum. The proxy gates the checksum, copies the shared texture to the game RTV with CopyResource, waits for a D3D11 event query, and skips the draw. The helper still performs a full CPU readback to compute the checksum, so the CPU upload/staging path is removed but this is NOT zero-readback (T-105). Not cross-GPU, not a frame loop, not a Vultra-presented frame. The in-game path is validated on the RTX 5060 only; the typeless import itself is exact on all three GPUs (T-101 typeless probe).",
   "normal": {
@@ -22,7 +22,7 @@
       "(960,540)": [35, 31, 32, 255],
       "(1880,1040)": [35, 31, 32, 255]
     },
-    "present_sha256": "238235711AAC487ACEE24BE3BF71B0D249E46FB00E19606A5528CBC1888CD328",
+    "present_sha256": "3CFA1810B2CC722CB284ABB437DD9B6AAFAD96CFF20C4D5E08C32E7441A1A463",
     "present_sha256_note": "run-specific spinner phase"
   },
   "live_distinct_texture_control": {
@@ -43,14 +43,14 @@
       "(960,540)": [35, 0, 32, 255],
       "(1880,1040)": [35, 0, 32, 255]
     },
-    "present_sha256": "B05C79D8961BE977A30EFE417BB0BF74E48C244F45EBDCFD47AADBD7D51DC76A",
+    "present_sha256": "717F6D94FDBA716643DD29BBCF407B29F83289E949C0EC87D27E21122F171F7B",
     "present_sha256_note": "run-specific spinner phase"
   },
   "present_comparison": {
     "width": 1920,
     "height": 1080,
     "frame_bytes": 8294400,
-    "channel_bytes_differ": 2073892,
+    "channel_bytes_differ": 2074042,
     "max_channel_delta": 32,
     "note": "Normal Present is the game's uniform fade plus spinner; the magenta control is diagnostic. The count and hashes are run-specific (spinner phase), but the sampled color change is deterministic."
   },
