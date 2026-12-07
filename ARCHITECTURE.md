@@ -210,9 +210,10 @@ T-065 probe wraps only the swapchain created by the D3D11 entry point.
 
 `vultra_bench --translation-swapchain` validates swapchain interception. The
 staged proxy wraps the `IDXGISwapChain` returned by
-`D3D11CreateDeviceAndSwapChain`; the wrapper forwards every method and counts
-`Present`/`ResizeBuffers` calls in atomic counters exposed through a
-fixed-layout struct. The probe creates the same window/device/swapchain through
+`D3D11CreateDeviceAndSwapChain`; the wrapper implements `IDXGISwapChain` and
+`IDXGISwapChain1`, forwards every method, and counts `Present`, `Present1` and
+`ResizeBuffers` calls in atomic counters exposed through a fixed-layout
+struct. The probe creates the same window/device/swapchain through
 System32 and the proxy, presents three frames, resizes to 320x240, presents two
 more, reads back the first and resized frames within one UNORM step, and
 requires five presents, one resize, matching checksums and exact counters. It

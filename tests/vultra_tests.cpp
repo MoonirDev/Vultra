@@ -1038,6 +1038,9 @@ VULTRA_TEST(d3d11_proxy_exports) {
                  static_cast<uint32_t>(sizeof(vultra::translate::ProxyInterceptStats)));
         CHECK_EQ(stats.swapchains_created, 0ull);
         CHECK_EQ(stats.present_calls, 0ull);
+        CHECK_EQ(stats.present1_calls, 0ull);
+        CHECK_EQ(stats.present1_s_ok, 0ull);
+        CHECK_EQ(stats.last_present1_hresult, 0);
         CHECK_EQ(stats.resize_calls, 0ull);
     }
     FreeLibrary(module);
@@ -1660,10 +1663,38 @@ VULTRA_TEST(translation_present1_json) {
     CHECK_EQ(intercept->Find("present1_calls")->AsUInt64(), 5ull);
     CHECK_EQ(intercept->Find("present1_s_ok")->AsUInt64(), 5ull);
     CHECK_EQ(intercept->Find("present1_failed")->AsUInt64(), 0ull);
+    CHECK_EQ(intercept->Find("present1_occluded")->AsUInt64(), 0ull);
     CHECK_EQ(intercept->Find("last_present1_hresult_hex")->AsString(), "0x00000000");
     CHECK_EQ(intercept->Find("last_present1_flags")->AsUInt32(), 0u);
     CHECK_EQ(intercept->Find("last_present1_dirty_rects")->AsUInt32(), 0u);
     CHECK_EQ(intercept->Find("last_present1_scroll_rect")->AsUInt32(), 0u);
+}
+
+VULTRA_TEST(translation_present1_failure_json) {
+    vultra::translate::SwapchainProbeResult result;
+    result.outcome = "failed";
+    result.present_mode = "Present1";
+    result.error = "Present1 failed (0x887A0001)";
+    result.stats_available = true;
+    result.stats_ok = false;
+    result.intercept.version = vultra::translate::kProxyInterceptStatsVersion;
+    result.intercept.struct_size =
+        static_cast<uint32_t>(sizeof(vultra::translate::ProxyInterceptStats));
+    result.intercept.present1_calls = 5;
+    result.intercept.present1_failed = 1;
+    result.intercept.present1_occluded = 1;
+    result.intercept.last_present1_hresult = static_cast<int32_t>(0x887A0001);
+
+    const auto report = vultra::translate::SwapchainProbeToJson(result, "test build",
+                                                                "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_present1");
+    CHECK(!report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("error")->AsString(), "Present1 failed (0x887A0001)");
+    const auto* intercept = report.Find("intercept");
+    CHECK_EQ(intercept->Find("present1_calls")->AsUInt64(), 5ull);
+    CHECK_EQ(intercept->Find("present1_failed")->AsUInt64(), 1ull);
+    CHECK_EQ(intercept->Find("present1_occluded")->AsUInt64(), 1ull);
+    CHECK_EQ(intercept->Find("last_present1_hresult_hex")->AsString(), "0x887A0001");
 }
 
 VULTRA_TEST(translation_swapchain_failure_json) {

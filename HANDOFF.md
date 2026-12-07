@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 49 unit tests passing; child-process benchmark isolation.
+6. 50 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -108,17 +108,16 @@ but it is still an experimental milestone pending a fresh independent review:
     `Present`/`ResizeBuffers` calls. The probe draws and presents three frames,
     resizes to 320x240, presents two more, reads back the first and resized
     frames within one UNORM step, and requires five presents, one resize and
-    matching direct/proxy checksums. The wrapper implements `IDXGISwapChain`
-    and `IDXGISwapChain1`, so `Present` and `Present1` are counted. Newer
-    interfaces (`IDXGISwapChain2`/3/4) and `dxgi.dll` factory swapchains bypass
-    the wrapper entirely with a different COM identity, and the proxy must stay
-    loaded while a wrapper exists. T-066 review accepted the swapchain wrapper
-    as experimental.
+    matching direct/proxy checksums. Newer interfaces and `dxgi.dll` factory
+    swapchains bypass the wrapper entirely with a different COM identity, and
+    the proxy must stay loaded while a wrapper exists. T-066 review accepted the
+    swapchain wrapper as experimental.
 23. T-067 extends the wrapper to `IDXGISwapChain1` and adds
     `--translation-present1`: the same five-frame/one-resize sequence uses
-    `Present1`, with separate `present1_*` counters, exact readback and matching
-    checksums. `IDXGISwapChain2`/3/4 and `dxgi.dll` factory swapchains still
-    bypass the wrapper. Independent review is pending (T-068).
+    `Present1`, with separate `present1_*` counters, readback within one UNORM
+    step and matching checksums. `IDXGISwapChain2`/3/4 and `dxgi.dll` factory
+    swapchains still bypass the wrapper. T-068 review accepted it as an
+    experimental probe; L1-L9 cleanups applied.
 
 ## How to resume
 

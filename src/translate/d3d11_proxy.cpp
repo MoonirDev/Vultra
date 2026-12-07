@@ -207,14 +207,15 @@ public:
 
     HRESULT STDMETHODCALLTYPE Present1(UINT sync_interval, UINT present_flags,
                                        const DXGI_PRESENT_PARAMETERS* parameters) override {
+        if (real1_ == nullptr) return E_NOINTERFACE;
         g_present1_calls.fetch_add(1, std::memory_order_relaxed);
+        g_last_sync_interval.store(sync_interval, std::memory_order_relaxed);
         g_last_present1_flags.store(present_flags, std::memory_order_relaxed);
         g_last_present1_dirty_rects.store(
             parameters != nullptr ? parameters->DirtyRectsCount : 0, std::memory_order_relaxed);
         g_last_present1_scroll_rect.store(
             parameters != nullptr && parameters->pScrollRect != nullptr ? 1u : 0u,
             std::memory_order_relaxed);
-        if (real1_ == nullptr) return E_NOINTERFACE;
         const HRESULT hr = real1_->Present1(sync_interval, present_flags, parameters);
         g_last_present1_hresult.store(hr, std::memory_order_relaxed);
         if (hr == S_OK) g_present1_s_ok.fetch_add(1, std::memory_order_relaxed);

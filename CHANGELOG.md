@@ -35,7 +35,7 @@
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
   JSON, shader sample JSON, DXGI adapter JSON, feature-level JSON, presentation
-  JSON, presentation loop JSON and staging JSON (49 cases).
+  JSON, presentation loop JSON and staging JSON (50 cases).
 - Shader-driven D3D11 pass-through sample (`--translation-sample`): runtime HLSL
   compilation via `D3DCompile`, vertex/pixel pipeline, fullscreen triangle draw,
   backbuffer readback within one UNORM step and one present, executed through System32
@@ -62,6 +62,9 @@
   `IDXGISwapChain1` and counts `Present1` separately from `Present`. The probe
   runs the same five-frame/one-resize readback sequence through `Present1`;
   newer interfaces and `dxgi.dll` factory swapchains still bypass the wrapper.
+- T-068 accepted Present1 interception as an experimental probe after fixing
+  the HLSL-failure cleanup, separate counter documentation, stale evidence,
+  sync-interval semantics and Present1 failure text.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,

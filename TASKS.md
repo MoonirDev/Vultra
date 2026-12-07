@@ -1,12 +1,11 @@
 # Vultra - Task Board
 
-Updated: 2026-12-07, after the Present1 interception probe (T-067).
+Updated: 2026-12-07, after the Present1 interception review (T-068).
 
 ## In progress
-| ID | Task | Owner | Dependencies | Notes |
-|----|------|-------|--------------|-------|
-| T-067 | `IDXGISwapChain1`/`Present1` interception probe | Agent 3 | T-065 | Implemented: wrapper implements `IDXGISwapChain1`, separate `present1_*` counters; 5 Present1 calls, 1 resize, matching checksums. Review pending (T-068) |
-| T-068 | Independent review of Present1 interception | Agent 10 | T-067 | Verify COM interface implementation, separate counters, probe readback/stats, docs and regression |
+No active implementation task. Next candidates: intercept `dxgi.dll` factory
+swapchains, implement `IDXGISwapChain2`/3/4 forwarding, or move toward game
+swapchain capture.
 
 ## Completed
 | ID | Task | Evidence |
@@ -56,9 +55,10 @@ Updated: 2026-12-07, after the Present1 interception probe (T-067).
 | T-062 | Follow-up verification of T-061 fixes | Same review record; accepted as an experimental continuous-presentation probe; no Critical/High/Medium findings; Low docs cleaned up |
 | T-063 | Shader-driven D3D11 pass-through sample | `--translation-sample`; runtime HLSL compile, VS/PS pipeline, fullscreen draw, readback within one UNORM step and present through direct and proxied paths; matching checksums `0x3e909f32e8ba2325`; report `docs/benchmarks/2026-12-06-translation-sample.json`; 46 tests |
 | T-064 | Independent review of the shader-driven sample | `docs/reviews/2026-12-06-agent-10-shader-sample.md`; conditional then accepted after M1-M3/L1-L4 fixes; no Critical/High/Medium findings; K-032 cross-reference corrected |
-| T-065 | D3D11 swapchain interception probe | `--translation-swapchain`; proxy wraps the `IDXGISwapChain` from `D3D11CreateDeviceAndSwapChain`; 5 presents and 1 window/swapchain resize counted; first/resized checksums `0x3e909f32e8ba2325`/`0x428a84fa4e044325`; 48 tests |
+| T-065 | D3D11 swapchain interception probe | `--translation-swapchain`; proxy wraps the `IDXGISwapChain` from `D3D11CreateDeviceAndSwapChain`; 5 presents and 1 window/swapchain resize counted; first/resized checksums `0x3e909f32e8ba2325`/`0x428a84fa4e044325`; 50 tests |
 | T-066 | Independent review of swapchain interception | `docs/reviews/2026-12-07-agent-10-swapchain-interception.md`; accepted as experimental after M1/M2 and L1-L12 fixes; R1/R2 cleaned up; no Critical/High/Medium findings |
-| T-067 | `IDXGISwapChain1`/`Present1` interception probe | `--translation-present1`; 5 Present1 calls/5 `S_OK`, 1 resize, checksums `0x3e909f32e8ba2325`/`0x428a84fa4e044325`; 49 tests |
+| T-067 | `IDXGISwapChain1`/`Present1` interception probe | `--translation-present1`; 5 Present1 calls/5 `S_OK`, 1 resize, checksums `0x3e909f32e8ba2325`/`0x428a84fa4e044325`; 50 tests |
+| T-068 | Independent review of Present1 interception | `docs/reviews/2026-12-07-agent-10-present1.md`; accepted as experimental; L1-L9 fixed; no Critical/High/Medium findings |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |

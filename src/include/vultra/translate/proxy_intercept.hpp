@@ -32,7 +32,7 @@ struct ProxyInterceptStats {
     int32_t last_present_hresult = 0;
     int32_t last_present1_hresult = 0;
     int32_t last_resize_hresult = 0;
-    uint32_t last_sync_interval = 0;
+    uint32_t last_sync_interval = 0; // most recent Present or Present1
     uint32_t last_flags = 0;
     uint32_t last_present1_flags = 0;
     uint32_t last_present1_dirty_rects = 0;

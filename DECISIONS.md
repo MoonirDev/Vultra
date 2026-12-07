@@ -315,7 +315,7 @@ validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
 ## ADR-030 - IDXGISwapChain1 wrapper counts Present1 separately
-Status: experimental (T-067); review pending (T-068)
+Status: experimental; accepted after T-068, no Critical/High/Medium findings
 
 The swapchain wrapper implements `IDXGISwapChain1` in addition to
 `IDXGISwapChain`. `Present1` is forwarded to the real `Present1` and counted in

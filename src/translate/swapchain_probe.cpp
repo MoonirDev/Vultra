@@ -335,6 +335,7 @@ void RunPath(HMODULE module, const D3DCompileFn compile, bool use_present1,
         result->error = "HLSL compilation failed";
         if (vs_blob) vs_blob->Release();
         if (ps_blob) ps_blob->Release();
+        if (swapchain1) swapchain1->Release();
         ReleasePathObjects(context, swapchain, device);
         return;
     }
@@ -446,9 +447,10 @@ void RunPath(HMODULE module, const D3DCompileFn compile, bool use_present1,
         }
         result->present_hresult = static_cast<int32_t>(present);
         if (present != S_OK) {
+            const std::string label = use_present1 ? "Present1" : "Present";
             result->error = present == DXGI_STATUS_OCCLUDED
-                                ? "Present returned DXGI_STATUS_OCCLUDED (frame not displayed)"
-                                : "Present failed (" + HexHResult(result->present_hresult) + ")";
+                                ? label + " returned DXGI_STATUS_OCCLUDED (frame not displayed)"
+                                : label + " failed (" + HexHResult(result->present_hresult) + ")";
             return false;
         }
         ++result->frames_presented;
