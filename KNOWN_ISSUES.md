@@ -238,19 +238,20 @@
   arbitrary D3D11 content renders correctly.
 - **K-039** Swapchain interception is partial and probe-only. The staged proxy
   wraps only the `IDXGISwapChain` returned by `D3D11CreateDeviceAndSwapChain`;
-  `Present` and `ResizeBuffers` are counted and forwarded. `QueryInterface`
-  forwards every interface the wrapper does not implement (including
-  `IDXGISwapChain1`/2/3/4) to the real object. Calls made through those
-  interfaces — not only `Present1`, but also `ResizeBuffers`,
-  `GetLastPresentCount`, etc. — bypass the counters, and the returned interface
-  has a different COM identity from the wrapper. Swapchains created through
+  `Present`, `Present1` and `ResizeBuffers` are counted and forwarded. The
+  wrapper implements `IDXGISwapChain` and `IDXGISwapChain1`; `QueryInterface`
+  forwards newer interfaces (`IDXGISwapChain2`/3/4) to the real object. Calls
+  made through those interfaces — including `ResizeBuffers` and
+  `GetLastPresentCount` — bypass the counters, and the returned interface has a
+  different COM identity from the wrapper. Swapchains created through
   `dxgi.dll` factory methods are not intercepted, and no game swapchain has
   been tested. The proxy module must stay loaded while a wrapper object is
-  alive; the probe releases the swapchain before unloading. The exported stats
+  alive; the probes release the swapchain before unloading. The exported stats
   are independent relaxed atomics, not a coherent multi-field snapshot, and the
-  getter requires a caller-provided buffer size. The probe uses
-  `IDXGISwapChain::Present` and one `ResizeBuffers`; it does not measure frame
-  pacing, latency or present statistics.
+  getter requires a caller-provided buffer size. The probes use
+  `IDXGISwapChain::Present` or `IDXGISwapChain1::Present1` plus one
+  `ResizeBuffers`; they do not measure frame pacing, latency or present
+  statistics.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

@@ -58,6 +58,7 @@ struct SwapchainProbeResult {
     bool success = false;
     std::string outcome;
     std::string error;
+    std::string present_mode;
     SwapchainPathResult direct;
     SwapchainPathResult proxy;
     ProxyInterceptStats intercept;
@@ -79,6 +80,9 @@ struct SwapchainProbeResult {
 // resized frames within one UNORM step, and verifies the proxy's interception
 // counters. No game process is involved.
 SwapchainProbeResult RunSwapchainProbe();
+
+// Same sequence using IDXGISwapChain1::Present1 instead of Present.
+SwapchainProbeResult RunPresent1Probe();
 
 json::Value SwapchainProbeToJson(const SwapchainProbeResult& result, const std::string& build,
                                  const std::string& timestamp);

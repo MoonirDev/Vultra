@@ -1519,6 +1519,7 @@ VULTRA_TEST(translation_swapchain_json) {
     vultra::translate::SwapchainProbeResult result;
     result.success = true;
     result.outcome = "swapchain-intercepted";
+    result.present_mode = "Present";
     result.stats_available = true;
     result.stats_reset_ok = true;
     result.stats_ok = true;
@@ -1571,6 +1572,7 @@ VULTRA_TEST(translation_swapchain_json) {
     const auto report = vultra::translate::SwapchainProbeToJson(result, "test build",
                                                                 "2026-01-01T00:00:00Z");
     CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_swapchain");
+    CHECK_EQ(report.Find("present_mode")->AsString(), "Present");
     CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
     CHECK(report.Find("success")->AsBool());
     CHECK_EQ(report.Find("outcome")->AsString(), "swapchain-intercepted");
@@ -1595,8 +1597,73 @@ VULTRA_TEST(translation_swapchain_json) {
     CHECK_EQ(intercept->Find("swapchains_created")->AsUInt64(), 1ull);
     CHECK_EQ(intercept->Find("present_calls")->AsUInt64(), 5ull);
     CHECK_EQ(intercept->Find("present_s_ok")->AsUInt64(), 5ull);
+    CHECK_EQ(intercept->Find("present1_calls")->AsUInt64(), 0ull);
     CHECK_EQ(intercept->Find("resize_calls")->AsUInt64(), 1ull);
     CHECK_EQ(intercept->Find("last_present_hresult_hex")->AsString(), "0x00000000");
+}
+
+VULTRA_TEST(translation_present1_json) {
+    vultra::translate::SwapchainProbeResult result;
+    result.success = true;
+    result.outcome = "present1-intercepted";
+    result.present_mode = "Present1";
+    result.stats_available = true;
+    result.stats_reset_ok = true;
+    result.stats_ok = true;
+    result.entry_points_differ = true;
+    result.proxy_forwarded_to_system32 = true;
+    result.checksum_match = true;
+    result.resized_checksum_match = true;
+    result.match = true;
+    result.cleanup_ok = true;
+    result.direct.attempted = true;
+    result.direct.loaded = true;
+    result.direct.device_created = true;
+    result.direct.swapchain_created = true;
+    result.direct.vs_compiled = true;
+    result.direct.ps_compiled = true;
+    result.direct.pipeline_created = true;
+    result.direct.draw_issued = true;
+    result.direct.readback_ok = true;
+    result.direct.pixels_match = true;
+    result.direct.resized_pixels_match = true;
+    result.direct.present_attempted = true;
+    result.direct.present_ok = true;
+    result.direct.resize_attempted = true;
+    result.direct.window_resize_ok = true;
+    result.direct.resize_ok = true;
+    result.direct.driver_type_requested = "hardware";
+    result.direct.feature_level = 45312;
+    result.direct.frames_presented = 5;
+    result.direct.last_present_count = 5;
+    result.direct.checksum = 0x3e909f32e8ba2325ull;
+    result.direct.resized_checksum = 0x428a84fa4e044325ull;
+    result.proxy = result.direct;
+    result.intercept.version = vultra::translate::kProxyInterceptStatsVersion;
+    result.intercept.struct_size =
+        static_cast<uint32_t>(sizeof(vultra::translate::ProxyInterceptStats));
+    result.intercept.swapchains_created = 1;
+    result.intercept.present1_calls = 5;
+    result.intercept.present1_ok = 5;
+    result.intercept.present1_s_ok = 5;
+    result.intercept.resize_calls = 1;
+    result.intercept.last_present1_hresult = 0;
+
+    const auto report = vultra::translate::SwapchainProbeToJson(result, "test build",
+                                                                "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_present1");
+    CHECK_EQ(report.Find("present_mode")->AsString(), "Present1");
+    CHECK_EQ(report.Find("outcome")->AsString(), "present1-intercepted");
+    CHECK(report.Find("success")->AsBool());
+    const auto* intercept = report.Find("intercept");
+    CHECK_EQ(intercept->Find("present_calls")->AsUInt64(), 0ull);
+    CHECK_EQ(intercept->Find("present1_calls")->AsUInt64(), 5ull);
+    CHECK_EQ(intercept->Find("present1_s_ok")->AsUInt64(), 5ull);
+    CHECK_EQ(intercept->Find("present1_failed")->AsUInt64(), 0ull);
+    CHECK_EQ(intercept->Find("last_present1_hresult_hex")->AsString(), "0x00000000");
+    CHECK_EQ(intercept->Find("last_present1_flags")->AsUInt32(), 0u);
+    CHECK_EQ(intercept->Find("last_present1_dirty_rects")->AsUInt32(), 0u);
+    CHECK_EQ(intercept->Find("last_present1_scroll_rect")->AsUInt32(), 0u);
 }
 
 VULTRA_TEST(translation_swapchain_failure_json) {
@@ -1641,6 +1708,8 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("translation-sample-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationSwapchain)),
              std::string("translation-swapchain-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationPresent1)),
+             std::string("translation-present1-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::PeerVram)),
              std::string("peer-vram-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationProbe)),

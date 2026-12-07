@@ -216,11 +216,12 @@ fixed-layout struct. The probe creates the same window/device/swapchain through
 System32 and the proxy, presents three frames, resizes to 320x240, presents two
 more, reads back the first and resized frames within one UNORM step, and
 requires five presents, one resize, matching checksums and exact counters. It
-is partial: `QueryInterface` forwards newer interfaces (including
-`IDXGISwapChain1`/2/3/4) to the real object, so all methods through them —
-`Present1`, `ResizeBuffers`, `GetLastPresentCount`, etc. — bypass the counters
-and have a different COM identity. Swapchains created through `dxgi.dll`
-factories are not intercepted.
+is partial: the wrapper implements `IDXGISwapChain` and `IDXGISwapChain1`, so
+`Present` and `Present1` are counted. `QueryInterface` forwards newer
+interfaces (`IDXGISwapChain2`/3/4) to the real object, so all methods through
+them — `ResizeBuffers`, `GetLastPresentCount`, etc. — bypass the counters and
+have a different COM identity. Swapchains created through `dxgi.dll` factories
+are not intercepted.
 
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain

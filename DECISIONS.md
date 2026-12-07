@@ -314,23 +314,38 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-030 - IDXGISwapChain1 wrapper counts Present1 separately
+Status: experimental (T-067); review pending (T-068)
+
+The swapchain wrapper implements `IDXGISwapChain1` in addition to
+`IDXGISwapChain`. `Present1` is forwarded to the real `Present1` and counted in
+separate `present1_*` fields, including `S_OK`/occluded/failed, flags, dirty
+rect count and scroll-rect presence. `QueryInterface(IID_IDXGISwapChain1)` now
+returns the wrapper, so the probe reaches the counted path. Consequences:
+`Present` and `Present1` can be measured independently; `IDXGISwapChain2`/3/4
+still forward to the real object and bypass the counters, and `dxgi.dll`
+factory swapchains remain outside the wrapper. The dedicated
+`--translation-present1` probe presents five frames across one resize and
+validates first/resized frames by readback; no game is involved.
+
 ## ADR-029 - Swapchain interception wraps the D3D11-created IDXGISwapChain
 Status: experimental; accepted after T-066, no Critical/High/Medium findings
 
 The staged proxy wraps the `IDXGISwapChain` returned by
-`D3D11CreateDeviceAndSwapChain` in a thin COM object. Every method is forwarded
-unchanged; `Present` and `ResizeBuffers` additionally update atomic counters,
-and a fixed-layout struct exposes them to the probe. Consequences: this proves
-swapchain interception at the D3D11 entry point without hooking `dxgi.dll` or
-installing anything. It is deliberately partial and probe-only:
-`QueryInterface` forwards every interface the wrapper does not implement
-(including `IDXGISwapChain1`/2/3/4) to the real object, so all calls through
-those interfaces bypass the counters and have a different COM identity;
-swapchains created through `dxgi.dll` factories bypass the wrapper. The proxy
-must remain loaded while a wrapper exists, and the stats getter requires a
-caller-provided size because the counters are independent relaxed atomics, not
-a coherent snapshot. The probe presents five frames across one window/swapchain
-resize and validates first/resized frames by readback; no game is involved.
+`D3D11CreateDeviceAndSwapChain` in a thin COM object implementing
+`IDXGISwapChain` and `IDXGISwapChain1`. Every method is forwarded unchanged;
+`Present`, `Present1` and `ResizeBuffers` additionally update atomic counters,
+and a fixed-layout struct exposes them to the probes. Consequences: this proves
+swapchain and Present1 interception at the D3D11 entry point without hooking
+`dxgi.dll` or installing anything. It is deliberately partial and probe-only:
+`QueryInterface` forwards newer interfaces (`IDXGISwapChain2`/3/4) to the real
+object, so all calls through them bypass the counters and have a different COM
+identity; swapchains created through `dxgi.dll` factories bypass the wrapper.
+The proxy must remain loaded while a wrapper exists, and the stats getter
+requires a caller-provided size because the counters are independent relaxed
+atomics, not a coherent snapshot. The probes present five frames across one
+window/swapchain resize and validate first/resized frames by readback; no game
+is involved.
 
 ## ADR-028 - Shader-driven D3D11 sample is a pass-through correctness probe
 Status: experimental; accepted after T-064, no Critical/High/Medium findings

@@ -13,6 +13,7 @@
 #include <windows.h>
 
 #include <d3d11.h>
+#include <dxgi1_2.h>
 
 #include <atomic>
 #include <new>
@@ -36,28 +37,48 @@ std::atomic<uint64_t> g_present_ok{0};
 std::atomic<uint64_t> g_present_failed{0};
 std::atomic<uint64_t> g_present_s_ok{0};
 std::atomic<uint64_t> g_present_occluded{0};
+std::atomic<uint64_t> g_present1_calls{0};
+std::atomic<uint64_t> g_present1_ok{0};
+std::atomic<uint64_t> g_present1_failed{0};
+std::atomic<uint64_t> g_present1_s_ok{0};
+std::atomic<uint64_t> g_present1_occluded{0};
 std::atomic<uint64_t> g_resize_calls{0};
 std::atomic<int32_t> g_last_present_hresult{S_OK};
+std::atomic<int32_t> g_last_present1_hresult{S_OK};
 std::atomic<int32_t> g_last_resize_hresult{S_OK};
 std::atomic<uint32_t> g_last_sync_interval{0};
 std::atomic<uint32_t> g_last_flags{0};
+std::atomic<uint32_t> g_last_present1_flags{0};
+std::atomic<uint32_t> g_last_present1_dirty_rects{0};
+std::atomic<uint32_t> g_last_present1_scroll_rect{0};
 
 // Thin COM wrapper around the real swapchain. The wrapper takes ownership of
 // the creation reference; the caller receives the wrapper with a single
-// reference. QueryInterface forwards interfaces we do not implement (for
-// example IDXGISwapChain1) to the real object, so Present1 is not counted.
-class VultraSwapChain final : public IDXGISwapChain {
+// reference. It implements IDXGISwapChain and IDXGISwapChain1 so Present1 is
+// counted. QueryInterface forwards newer interfaces (IDXGISwapChain2/3/4) to
+// the real object.
+class VultraSwapChain final : public IDXGISwapChain1 {
 public:
     explicit VultraSwapChain(IDXGISwapChain* real) : real_(real) {
+        if (real_ != nullptr) {
+            real_->QueryInterface(IID_PPV_ARGS(&real1_));
+        }
         g_swapchains_created.fetch_add(1, std::memory_order_relaxed);
     }
 
     virtual ~VultraSwapChain() {
+        if (real1_ != nullptr) real1_->Release();
         if (real_ != nullptr) real_->Release();
     }
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv_object) override {
         if (ppv_object == nullptr) return E_POINTER;
+        if (IsEqualIID(riid, __uuidof(IDXGISwapChain1))) {
+            if (real1_ == nullptr) return E_NOINTERFACE;
+            *ppv_object = static_cast<IDXGISwapChain1*>(this);
+            AddRef();
+            return S_OK;
+        }
         if (IsEqualIID(riid, __uuidof(IUnknown)) ||
             IsEqualIID(riid, __uuidof(IDXGIObject)) ||
             IsEqualIID(riid, __uuidof(IDXGIDeviceSubObject)) ||
@@ -164,8 +185,83 @@ public:
         return real_->GetLastPresentCount(last_present_count);
     }
 
+    HRESULT STDMETHODCALLTYPE GetDesc1(DXGI_SWAP_CHAIN_DESC1* desc) override {
+        if (real1_ == nullptr) return E_NOINTERFACE;
+        return real1_->GetDesc1(desc);
+    }
+
+    HRESULT STDMETHODCALLTYPE GetFullscreenDesc(DXGI_SWAP_CHAIN_FULLSCREEN_DESC* desc) override {
+        if (real1_ == nullptr) return E_NOINTERFACE;
+        return real1_->GetFullscreenDesc(desc);
+    }
+
+    HRESULT STDMETHODCALLTYPE GetHwnd(HWND* hwnd) override {
+        if (real1_ == nullptr) return E_NOINTERFACE;
+        return real1_->GetHwnd(hwnd);
+    }
+
+    HRESULT STDMETHODCALLTYPE GetCoreWindow(REFIID riid, void** window) override {
+        if (real1_ == nullptr) return E_NOINTERFACE;
+        return real1_->GetCoreWindow(riid, window);
+    }
+
+    HRESULT STDMETHODCALLTYPE Present1(UINT sync_interval, UINT present_flags,
+                                       const DXGI_PRESENT_PARAMETERS* parameters) override {
+        g_present1_calls.fetch_add(1, std::memory_order_relaxed);
+        g_last_present1_flags.store(present_flags, std::memory_order_relaxed);
+        g_last_present1_dirty_rects.store(
+            parameters != nullptr ? parameters->DirtyRectsCount : 0, std::memory_order_relaxed);
+        g_last_present1_scroll_rect.store(
+            parameters != nullptr && parameters->pScrollRect != nullptr ? 1u : 0u,
+            std::memory_order_relaxed);
+        if (real1_ == nullptr) return E_NOINTERFACE;
+        const HRESULT hr = real1_->Present1(sync_interval, present_flags, parameters);
+        g_last_present1_hresult.store(hr, std::memory_order_relaxed);
+        if (hr == S_OK) g_present1_s_ok.fetch_add(1, std::memory_order_relaxed);
+        if (hr == DXGI_STATUS_OCCLUDED) {
+            g_present1_occluded.fetch_add(1, std::memory_order_relaxed);
+        }
+        if (SUCCEEDED(hr)) {
+            g_present1_ok.fetch_add(1, std::memory_order_relaxed);
+        } else {
+            g_present1_failed.fetch_add(1, std::memory_order_relaxed);
+        }
+        return hr;
+    }
+
+    BOOL STDMETHODCALLTYPE IsTemporaryMonoSupported() override {
+        if (real1_ == nullptr) return FALSE;
+        return real1_->IsTemporaryMonoSupported();
+    }
+
+    HRESULT STDMETHODCALLTYPE GetRestrictToOutput(IDXGIOutput** output) override {
+        if (real1_ == nullptr) return E_NOINTERFACE;
+        return real1_->GetRestrictToOutput(output);
+    }
+
+    HRESULT STDMETHODCALLTYPE SetBackgroundColor(const DXGI_RGBA* color) override {
+        if (real1_ == nullptr) return E_NOINTERFACE;
+        return real1_->SetBackgroundColor(color);
+    }
+
+    HRESULT STDMETHODCALLTYPE GetBackgroundColor(DXGI_RGBA* color) override {
+        if (real1_ == nullptr) return E_NOINTERFACE;
+        return real1_->GetBackgroundColor(color);
+    }
+
+    HRESULT STDMETHODCALLTYPE SetRotation(DXGI_MODE_ROTATION rotation) override {
+        if (real1_ == nullptr) return E_NOINTERFACE;
+        return real1_->SetRotation(rotation);
+    }
+
+    HRESULT STDMETHODCALLTYPE GetRotation(DXGI_MODE_ROTATION* rotation) override {
+        if (real1_ == nullptr) return E_NOINTERFACE;
+        return real1_->GetRotation(rotation);
+    }
+
 private:
     IDXGISwapChain* real_ = nullptr;
+    IDXGISwapChain1* real1_ = nullptr;
     std::atomic<ULONG> refs_{1};
 };
 
@@ -323,11 +419,22 @@ extern "C" void WINAPI VultraProxyGetInterceptStats(ProxyInterceptStats* out, ui
     out->present_failed = g_present_failed.load(std::memory_order_relaxed);
     out->present_s_ok = g_present_s_ok.load(std::memory_order_relaxed);
     out->present_occluded = g_present_occluded.load(std::memory_order_relaxed);
+    out->present1_calls = g_present1_calls.load(std::memory_order_relaxed);
+    out->present1_ok = g_present1_ok.load(std::memory_order_relaxed);
+    out->present1_failed = g_present1_failed.load(std::memory_order_relaxed);
+    out->present1_s_ok = g_present1_s_ok.load(std::memory_order_relaxed);
+    out->present1_occluded = g_present1_occluded.load(std::memory_order_relaxed);
     out->resize_calls = g_resize_calls.load(std::memory_order_relaxed);
     out->last_present_hresult = g_last_present_hresult.load(std::memory_order_relaxed);
+    out->last_present1_hresult = g_last_present1_hresult.load(std::memory_order_relaxed);
     out->last_resize_hresult = g_last_resize_hresult.load(std::memory_order_relaxed);
     out->last_sync_interval = g_last_sync_interval.load(std::memory_order_relaxed);
     out->last_flags = g_last_flags.load(std::memory_order_relaxed);
+    out->last_present1_flags = g_last_present1_flags.load(std::memory_order_relaxed);
+    out->last_present1_dirty_rects =
+        g_last_present1_dirty_rects.load(std::memory_order_relaxed);
+    out->last_present1_scroll_rect =
+        g_last_present1_scroll_rect.load(std::memory_order_relaxed);
 }
 
 extern "C" void WINAPI VultraProxyResetInterceptStats() {
@@ -337,9 +444,18 @@ extern "C" void WINAPI VultraProxyResetInterceptStats() {
     g_present_failed.store(0, std::memory_order_relaxed);
     g_present_s_ok.store(0, std::memory_order_relaxed);
     g_present_occluded.store(0, std::memory_order_relaxed);
+    g_present1_calls.store(0, std::memory_order_relaxed);
+    g_present1_ok.store(0, std::memory_order_relaxed);
+    g_present1_failed.store(0, std::memory_order_relaxed);
+    g_present1_s_ok.store(0, std::memory_order_relaxed);
+    g_present1_occluded.store(0, std::memory_order_relaxed);
     g_resize_calls.store(0, std::memory_order_relaxed);
     g_last_present_hresult.store(S_OK, std::memory_order_relaxed);
+    g_last_present1_hresult.store(S_OK, std::memory_order_relaxed);
     g_last_resize_hresult.store(S_OK, std::memory_order_relaxed);
     g_last_sync_interval.store(0, std::memory_order_relaxed);
     g_last_flags.store(0, std::memory_order_relaxed);
+    g_last_present1_flags.store(0, std::memory_order_relaxed);
+    g_last_present1_dirty_rects.store(0, std::memory_order_relaxed);
+    g_last_present1_scroll_rect.store(0, std::memory_order_relaxed);
 }

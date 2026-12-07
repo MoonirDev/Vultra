@@ -9,6 +9,7 @@
 
 #include <d3d11.h>
 #include <d3dcompiler.h>
+#include <dxgi1_2.h>
 
 #include <cstring>
 #include <filesystem>
@@ -231,7 +232,8 @@ void ReleasePathObjects(ID3D11DeviceContext* context, IDXGISwapChain* swapchain,
     if (device != nullptr) device->Release();
 }
 
-void RunPath(HMODULE module, const D3DCompileFn compile, SwapchainPathResult* result) {
+void RunPath(HMODULE module, const D3DCompileFn compile, bool use_present1,
+             SwapchainPathResult* result) {
     result->attempted = true;
     result->loaded = module != nullptr;
     result->module_path = ModulePath(module);
@@ -308,6 +310,17 @@ void RunPath(HMODULE module, const D3DCompileFn compile, SwapchainPathResult* re
                         ")";
         ReleasePathObjects(context, swapchain, device);
         return;
+    }
+
+    IDXGISwapChain1* swapchain1 = nullptr;
+    if (use_present1) {
+        const HRESULT qi = swapchain->QueryInterface(IID_PPV_ARGS(&swapchain1));
+        if (FAILED(qi) || swapchain1 == nullptr) {
+            result->error = "IDXGISwapChain1 is not available (" +
+                            HexHResult(static_cast<int32_t>(qi)) + ")";
+            ReleasePathObjects(context, swapchain, device);
+            return;
+        }
     }
 
     ID3DBlob* vs_blob = nullptr;
@@ -424,7 +437,13 @@ void RunPath(HMODULE module, const D3DCompileFn compile, SwapchainPathResult* re
             result->readback_ok = true;
         }
         result->present_attempted = true;
-        const HRESULT present = swapchain->Present(0, 0);
+        HRESULT present = E_FAIL;
+        if (use_present1) {
+            DXGI_PRESENT_PARAMETERS parameters{};
+            present = swapchain1->Present1(0, 0, &parameters);
+        } else {
+            present = swapchain->Present(0, 0);
+        }
         result->present_hresult = static_cast<int32_t>(present);
         if (present != S_OK) {
             result->error = present == DXGI_STATUS_OCCLUDED
@@ -516,6 +535,7 @@ void RunPath(HMODULE module, const D3DCompileFn compile, SwapchainPathResult* re
     if (vs) vs->Release();
     if (ps_blob) ps_blob->Release();
     if (vs_blob) vs_blob->Release();
+    if (swapchain1) swapchain1->Release();
     ReleasePathObjects(context, swapchain, device);
 }
 
@@ -583,21 +603,32 @@ json::Value InterceptToJson(const ProxyInterceptStats& stats) {
     value.Set("present_failed", stats.present_failed);
     value.Set("present_s_ok", stats.present_s_ok);
     value.Set("present_occluded", stats.present_occluded);
+    value.Set("present1_calls", stats.present1_calls);
+    value.Set("present1_ok", stats.present1_ok);
+    value.Set("present1_failed", stats.present1_failed);
+    value.Set("present1_s_ok", stats.present1_s_ok);
+    value.Set("present1_occluded", stats.present1_occluded);
     value.Set("resize_calls", stats.resize_calls);
     value.Set("last_present_hresult", stats.last_present_hresult);
     value.Set("last_present_hresult_hex", HexHResult(stats.last_present_hresult));
+    value.Set("last_present1_hresult", stats.last_present1_hresult);
+    value.Set("last_present1_hresult_hex", HexHResult(stats.last_present1_hresult));
     value.Set("last_resize_hresult", stats.last_resize_hresult);
     value.Set("last_resize_hresult_hex", HexHResult(stats.last_resize_hresult));
     value.Set("last_sync_interval", stats.last_sync_interval);
     value.Set("last_flags", stats.last_flags);
+    value.Set("last_present1_flags", stats.last_present1_flags);
+    value.Set("last_present1_dirty_rects", stats.last_present1_dirty_rects);
+    value.Set("last_present1_scroll_rect", stats.last_present1_scroll_rect);
     return value;
 }
 
 } // namespace
 
-SwapchainProbeResult RunSwapchainProbe() {
+SwapchainProbeResult RunProbe(bool use_present1) {
     SwapchainProbeResult result;
-    result.outcome = "swapchain-probe";
+    result.present_mode = use_present1 ? "Present1" : "Present";
+    result.outcome = use_present1 ? "present1-probe" : "swapchain-probe";
 
     const std::wstring system_directory = SystemDirectory();
     if (system_directory.empty()) {
@@ -632,7 +663,7 @@ SwapchainProbeResult RunSwapchainProbe() {
         return result;
     }
 
-    RunPath(direct_module, compile, &result.direct);
+    RunPath(direct_module, compile, use_present1, &result.direct);
 
     wchar_t executable[MAX_PATH] = {};
     const DWORD executable_length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
@@ -670,7 +701,7 @@ SwapchainProbeResult RunSwapchainProbe() {
         result.stats_reset_ok = true;
     }
 
-    RunPath(staging.module(), compile, &result.proxy);
+    RunPath(staging.module(), compile, use_present1, &result.proxy);
     if (get_stats != nullptr) {
         get_stats(&result.intercept, static_cast<uint32_t>(sizeof(ProxyInterceptStats)));
     }
@@ -709,15 +740,21 @@ SwapchainProbeResult RunSwapchainProbe() {
                    result.direct.driver_type_requested == result.proxy.driver_type_requested;
 
     const auto& stats = result.intercept;
+    const uint64_t expected_present = use_present1 ? 0 : kTotalFrames;
+    const uint64_t expected_present1 = use_present1 ? kTotalFrames : 0;
     result.stats_ok =
         result.stats_available && stats.version == kProxyInterceptStatsVersion &&
         stats.struct_size == static_cast<uint32_t>(sizeof(ProxyInterceptStats)) &&
-        stats.swapchains_created == 1 && stats.present_calls == kTotalFrames &&
-        stats.present_ok == kTotalFrames && stats.present_failed == 0 &&
-        stats.present_s_ok == kTotalFrames && stats.present_occluded == 0 &&
-        stats.resize_calls == 1 && stats.last_present_hresult == S_OK &&
+        stats.swapchains_created == 1 && stats.present_calls == expected_present &&
+        stats.present_ok == expected_present && stats.present_failed == 0 &&
+        stats.present_s_ok == expected_present && stats.present_occluded == 0 &&
+        stats.present1_calls == expected_present1 && stats.present1_ok == expected_present1 &&
+        stats.present1_failed == 0 && stats.present1_s_ok == expected_present1 &&
+        stats.present1_occluded == 0 && stats.resize_calls == 1 &&
+        stats.last_present_hresult == S_OK && stats.last_present1_hresult == S_OK &&
         stats.last_resize_hresult == S_OK && stats.last_sync_interval == 0 &&
-        stats.last_flags == 0;
+        stats.last_flags == 0 && stats.last_present1_flags == 0 &&
+        stats.last_present1_dirty_rects == 0 && stats.last_present1_scroll_rect == 0;
 
     std::string cleanup_error;
     const bool staging_cleanup = staging.Cleanup(&cleanup_error);
@@ -739,7 +776,9 @@ SwapchainProbeResult RunSwapchainProbe() {
     result.success = result.match && result.checksum_match && result.resized_checksum_match &&
                      result.stats_ok && result.entry_points_differ &&
                      result.proxy_forwarded_to_system32 && result.cleanup_ok;
-    result.outcome = result.success ? "swapchain-intercepted" : "failed";
+    result.outcome = result.success ? (use_present1 ? "present1-intercepted"
+                                                     : "swapchain-intercepted")
+                                    : "failed";
     if (!result.success) {
         if (!path_ok(result.direct)) {
             result.error = "direct path: " +
@@ -768,16 +807,26 @@ SwapchainProbeResult RunSwapchainProbe() {
     return result;
 }
 
+SwapchainProbeResult RunSwapchainProbe() {
+    return RunProbe(false);
+}
+
+SwapchainProbeResult RunPresent1Probe() {
+    return RunProbe(true);
+}
+
 json::Value SwapchainProbeToJson(const SwapchainProbeResult& result, const std::string& build,
                                  const std::string& timestamp) {
     json::Value root = json::Value::Object{};
-    root.Set("tool", "vultra_translation_swapchain");
+    const bool present1 = result.present_mode == "Present1";
+    root.Set("tool", present1 ? "vultra_translation_present1" : "vultra_translation_swapchain");
     root.Set("schema", 1);
     root.Set("build", build);
     root.Set("timestamp", timestamp);
     root.Set("success", result.success);
     root.Set("outcome", result.outcome);
     root.Set("error", result.error);
+    root.Set("present_mode", result.present_mode);
     root.Set("frames_before_resize", kFramesBeforeResize);
     root.Set("frames_after_resize", kFramesAfterResize);
     root.Set("resize_width", kResizeWidth);
@@ -796,11 +845,19 @@ json::Value SwapchainProbeToJson(const SwapchainProbeResult& result, const std::
     root.Set("cleanup_ok", result.cleanup_ok);
     root.Set("cleanup_error", result.cleanup_error);
     root.Set("note",
-             "Opt-in automated swapchain probe. A window, D3D11 device and swapchain are created "
-             "through System32 or the staged proxy; the sample draws and presents three frames, "
-             "resizes to 320x240 and presents two more; the first and resized frames are read back "
-             "within one UNORM step. The proxy must report one wrapped swapchain, five Present "
-             "calls and one ResizeBuffers call. No game process is involved.");
+             present1
+                 ? "Opt-in automated Present1 probe. A window, D3D11 device and swapchain are "
+                   "created through System32 or the staged proxy; the sample draws and presents "
+                   "three frames with IDXGISwapChain1::Present1, resizes to 320x240 and presents "
+                   "two more; the first and resized frames are read back within one UNORM step. "
+                   "The proxy must report one wrapped swapchain, five Present1 calls and one "
+                   "ResizeBuffers call. No game process is involved."
+                 : "Opt-in automated swapchain probe. A window, D3D11 device and swapchain are "
+                   "created through System32 or the staged proxy; the sample draws and presents "
+                   "three frames, resizes to 320x240 and presents two more; the first and resized "
+                   "frames are read back within one UNORM step. The proxy must report one wrapped "
+                   "swapchain, five Present calls and one ResizeBuffers call. No game process is "
+                   "involved.");
     return root;
 }
 

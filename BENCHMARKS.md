@@ -817,8 +817,34 @@ Entry points differ, the proxy reports System32 as its real DLL, and the
 counters match exactly. Report:
 `docs/benchmarks/2026-12-07-translation-swapchain.json`, build
 `2026-12-07T00:41:08Z 3e55dc6f3e06`. Only the D3D11 creation entry point is
-wrapped; newer interfaces (including `IDXGISwapChain1`) and `dxgi.dll` factory
+wrapped; newer interfaces (`IDXGISwapChain2`/3/4) and `dxgi.dll` factory
 swapchains bypass the wrapper entirely (K-039).
+
+## D3D11 Present1 interception (T-067)
+
+Command: `vultra_bench.exe --translation-present1`
+
+Same sequence as the swapchain probe, but presentation goes through
+`IDXGISwapChain1::Present1` with zeroed `DXGI_PRESENT_PARAMETERS` (no dirty
+rects, no scroll rect). The wrapper implements `IDXGISwapChain1`, so the probe
+reaches the counted path; `present_calls` must remain 0 and `present1_*` must
+match the five presents.
+
+| Field | Direct | Proxy |
+|---|---|---|
+| Feature level / driver | 11_1 hardware | 11_1 hardware |
+| Frames presented via `Present1` | 5 | 5 |
+| `GetLastPresentCount` | 5 | 5 |
+| Window/swapchain resize to 320x240 | ok | ok |
+| First-frame checksum | `0x3e909f32e8ba2325` | `0x3e909f32e8ba2325` |
+| Resized-frame checksum | `0x428a84fa4e044325` | `0x428a84fa4e044325` |
+| Max channel delta | 1 / 1 | 1 / 1 |
+| Interception counters | n/a | `present_calls=0`, `present1_calls=5`, `present1_s_ok=5`, 1 resize |
+
+Report: `docs/benchmarks/2026-12-07-translation-present1.json`. Only the
+D3D11-created swapchain and its `IDXGISwapChain1` interface are wrapped;
+`IDXGISwapChain2`/3/4 and `dxgi.dll` factory swapchains bypass the counters
+(K-039).
 
 ## Validation-layer smoke run
 

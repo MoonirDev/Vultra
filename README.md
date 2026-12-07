@@ -78,9 +78,13 @@ run through Vultra.
   first and resized frames within one UNORM step, and verifies that the proxy
   wrapped the swapchain and counted five `Present` and one `ResizeBuffers`
   calls. No game process is involved; only the D3D11 creation entry point is
-  wrapped. Newer interfaces such as `IDXGISwapChain1` and `dxgi.dll` factory
-  swapchains bypass the wrapper entirely, including `Present1` and
-  `ResizeBuffers` called through them, and have a different COM identity.
+  wrapped. The wrapper implements `IDXGISwapChain` and `IDXGISwapChain1`, so
+  `Present` and `Present1` are counted. Newer interfaces
+  (`IDXGISwapChain2`/3/4) and `dxgi.dll` factory swapchains bypass the wrapper
+  entirely and have a different COM identity.
+- `Present1` interception probe: `--translation-present1` runs the same
+  five-present, one-resize sequence through `IDXGISwapChain1::Present1`, with
+  the same exact readback and a separate `present1_*` counter set.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
   with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
   D3D device or swapchain.
@@ -102,12 +106,13 @@ run through Vultra.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 48 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 49 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed
-  present JSON, shader sample JSON, swapchain probe JSON, DXGI adapter JSON,
-  feature-level JSON, presentation JSON, presentation loop JSON and staging JSON.
+  present JSON, shader sample JSON, swapchain probe JSON, Present1 probe JSON,
+  DXGI adapter JSON, feature-level JSON, presentation JSON, presentation loop
+  JSON and staging JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial

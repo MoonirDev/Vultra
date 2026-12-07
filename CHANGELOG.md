@@ -35,7 +35,7 @@
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
   JSON, shader sample JSON, DXGI adapter JSON, feature-level JSON, presentation
-  JSON, presentation loop JSON and staging JSON (48 cases).
+  JSON, presentation loop JSON and staging JSON (49 cases).
 - Shader-driven D3D11 pass-through sample (`--translation-sample`): runtime HLSL
   compilation via `D3DCompile`, vertex/pixel pipeline, fullscreen triangle draw,
   backbuffer readback within one UNORM step and one present, executed through System32
@@ -50,13 +50,18 @@
   atomic present/resize counters. The probe presents five frames across a
   320x240 resize, reads back the first and resized frames within one UNORM step,
   and requires matching direct/proxy checksums. Only the D3D11 creation path is
-  wrapped; newer interfaces (including `IDXGISwapChain1`/2/3/4) and `dxgi.dll`
-  factory swapchains bypass the wrapper entirely, including all methods and
-  COM identity.
+  wrapped; the wrapper implements `IDXGISwapChain` and `IDXGISwapChain1`, so
+  `Present` and `Present1` are counted. Newer interfaces
+  (`IDXGISwapChain2`/3/4) and `dxgi.dll` factory swapchains bypass the wrapper
+  entirely, including all methods and COM identity.
 - T-066 accepted the swapchain wrapper as an experimental probe after fixing
   wrap-failure cleanup, stats size negotiation, window-resize verification,
   attempt flags, present-count checks, row-pitch validation and the proxy's
   self-module reference. The full QueryInterface bypass scope is documented.
+- Present1 interception (`--translation-present1`): the wrapper implements
+  `IDXGISwapChain1` and counts `Present1` separately from `Present`. The probe
+  runs the same five-frame/one-resize readback sequence through `Present1`;
+  newer interfaces and `dxgi.dll` factory swapchains still bypass the wrapper.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
