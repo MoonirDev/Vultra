@@ -315,15 +315,16 @@ validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
 ## ADR-041 - First in-process draw replacement uses precomputed Vulkan RTV output
-Status: proposed (T-092); not implemented
+Status: experimental (T-092); one draw, review T-097 pending
 
-The next step is to replace the captured draw inside the game process without
-embedding a full Vulkan renderer in the proxy yet. The proxy will read the
-offline replay's `rtv_after.bin` (produced by the validated T-091 path), upload
-it to the currently bound D3D11 render target, and skip the matching
-`DrawIndexed` for that frame. A reference run without replacement and a
-replacement run will both capture the next Present; the raw frames must match
-for the deterministic 20MTD menu draw. This is in-process substitution of
+The proxy reads the offline replay's `rtv_after.bin`, uploads it to the
+currently bound D3D11 render target through a CPU-write staging texture and
+`CopyResource`, and skips the matching immediate-context `DrawIndexed`. A
+reference run without replacement and replacement runs both captured the first
+Present. Two unmodified references differed by 32,484 bytes (max delta 3);
+normal replacements were 78/378 bytes (max delta 1) from the nearest reference
+and 456 bytes from each other; a deliberately wrong magenta upload differed by
+6,220,800 bytes (max delta 223). This is in-process substitution of
 Vulkan-produced pixels, not live Vulkan rendering inside the game, not D3D11
 state translation and not a general replacement path. It is limited to the
 single-sample RGBA8 full-target draw already captured. Depth/MSAA/multi-target

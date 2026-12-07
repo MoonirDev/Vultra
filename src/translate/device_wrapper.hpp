@@ -1460,10 +1460,19 @@ inline uint32_t NextDrawOrdinal(ID3D11DeviceContext* context) {
     return DrawOrdinal().fetch_add(1, std::memory_order_relaxed);
 }
 
+inline bool ReplacementConfigured();
+inline uint32_t ReplacementIndex();
+inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context);
+
 inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT index_count,
                                                UINT start_index, INT base_vertex) {
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawIndexed", index_count, start_index, base_vertex, 1);
+    if (ReplacementConfigured() && ordinal == ReplacementIndex() &&
+        ReplaceCurrentRenderTarget(context)) {
+        WriteDrawLine("replace-skip\n");
+        return;
+    }
     const bool full =
         BeginFullDrawCapture(context, ordinal, true, index_count, start_index, base_vertex);
     if (g_draw_indexed != nullptr) g_draw_indexed(context, index_count, start_index, base_vertex);
@@ -1474,6 +1483,11 @@ inline void STDMETHODCALLTYPE HookDraw(ID3D11DeviceContext* context, UINT vertex
                                        UINT start_vertex) {
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "Draw", vertex_count, start_vertex, 0, 1);
+    if (ReplacementConfigured() && ordinal == ReplacementIndex() &&
+        ReplaceCurrentRenderTarget(context)) {
+        WriteDrawLine("replace-skip\n");
+        return;
+    }
     const bool full =
         BeginFullDrawCapture(context, ordinal, false, vertex_count, start_vertex, 0);
     if (g_draw != nullptr) g_draw(context, vertex_count, start_vertex);
@@ -1590,13 +1604,165 @@ inline bool FullDrawCaptureConfigured() {
     return length > 0 && length < MAX_PATH;
 }
 
+inline bool ReadWholeFileW(const std::wstring& path, std::vector<uint8_t>* data) {
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER size{};
+    bool ok = GetFileSizeEx(file, &size) != FALSE && size.QuadPart >= 0 &&
+              size.QuadPart <= 64ll * 1024 * 1024;
+    if (ok) {
+        data->resize(static_cast<size_t>(size.QuadPart));
+        DWORD read = 0;
+        ok = data->empty() ||
+             (ReadFile(file, data->data(), static_cast<DWORD>(data->size()), &read, nullptr) !=
+                  FALSE &&
+              read == data->size());
+    }
+    CloseHandle(file);
+    return ok;
+}
+
+struct ReplacementCapture {
+    std::mutex mutex;
+    bool attempted = false;
+    bool ok = false;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t format = 0;
+    std::vector<uint8_t> pixels;
+};
+
+inline ReplacementCapture& ReplacementState() {
+    static ReplacementCapture state;
+    return state;
+}
+
+inline bool ReplacementConfigured() {
+    wchar_t directory[MAX_PATH] = {};
+    return GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_DIR", directory, MAX_PATH) > 0;
+}
+
+inline uint32_t ReplacementIndex() {
+    wchar_t text[16] = {};
+    const DWORD length = GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_INDEX", text, 16);
+    return length > 0 && length < 16 ? static_cast<uint32_t>(wcstoul(text, nullptr, 10)) : 0u;
+}
+
+inline bool ReplacementControlEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length = GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_CONTROL", text, 8);
+    return length > 0 && length < 8 && text[0] == L'1';
+}
+
+inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    if (state->attempted) return state->ok;
+    state->attempted = true;
+    wchar_t directory[MAX_PATH] = {};
+    const DWORD length = GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_DIR", directory, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) return false;
+    const std::wstring root(directory);
+    std::vector<uint8_t> manifest_bytes;
+    if (!ReadWholeFileW(root + L"\\manifest.txt", &manifest_bytes)) return false;
+    const std::string manifest(manifest_bytes.begin(), manifest_bytes.end());
+    const auto value = [&manifest](const char* key, uint32_t* out) {
+        const std::string token = std::string(key) + "=";
+        const auto position = manifest.find(token);
+        if (position == std::string::npos) return false;
+        try {
+            *out = static_cast<uint32_t>(std::stoul(manifest.substr(position + token.size())));
+        } catch (...) {
+            return false;
+        }
+        return true;
+    };
+    if (!value("rtv_width", &state->width) || !value("rtv_height", &state->height) ||
+        !value("rtv_format", &state->format)) {
+        return false;
+    }
+    if (state->format != 28 && state->format != 29) return false;
+    if (!ReadWholeFileW(root + L"\\rtv_after.bin", &state->pixels)) return false;
+    if (state->pixels.size() != static_cast<size_t>(state->width) * state->height * 4) {
+        return false;
+    }
+    state->ok = true;
+    return true;
+}
+
+inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
+    ReplacementCapture& state = ReplacementState();
+    if (!EnsureReplacementLoaded(&state)) return false;
+    ID3D11RenderTargetView* rtv = nullptr;
+    context->OMGetRenderTargets(1, &rtv, nullptr);
+    if (rtv == nullptr) return false;
+    ID3D11Resource* resource = nullptr;
+    rtv->GetResource(&resource);
+    ID3D11Texture2D* texture = nullptr;
+    if (resource != nullptr) resource->QueryInterface(IID_PPV_ARGS(&texture));
+    ID3D11Device* device = nullptr;
+    context->GetDevice(&device);
+    bool ok = texture != nullptr && device != nullptr;
+    D3D11_TEXTURE2D_DESC desc{};
+    if (ok) {
+        texture->GetDesc(&desc);
+        ok = desc.Width == state.width && desc.Height == state.height &&
+             desc.SampleDesc.Count == 1 && desc.Usage == D3D11_USAGE_DEFAULT;
+    }
+    ID3D11Texture2D* staging = nullptr;
+    if (ok) {
+        D3D11_TEXTURE2D_DESC staging_desc = desc;
+        staging_desc.Usage = D3D11_USAGE_STAGING;
+        staging_desc.BindFlags = 0;
+        staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        staging_desc.MiscFlags = 0;
+        ok = SUCCEEDED(device->CreateTexture2D(&staging_desc, nullptr, &staging)) &&
+             staging != nullptr;
+    }
+    if (ok) {
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        ok = SUCCEEDED(context->Map(staging, 0, D3D11_MAP_WRITE, 0, &mapped));
+        if (ok) {
+            const bool control = ReplacementControlEnabled();
+            for (uint32_t y = 0; y < state.height; ++y) {
+                auto* row = static_cast<uint8_t*>(mapped.pData) +
+                            static_cast<size_t>(y) * mapped.RowPitch;
+                if (control) {
+                    for (uint32_t x = 0; x < state.width; ++x) {
+                        row[x * 4 + 0] = 255;
+                        row[x * 4 + 1] = 0;
+                        row[x * 4 + 2] = 255;
+                        row[x * 4 + 3] = 255;
+                    }
+                } else {
+                    std::memcpy(row,
+                                state.pixels.data() + static_cast<size_t>(y) * state.width * 4,
+                                static_cast<size_t>(state.width) * 4);
+                }
+            }
+            context->Unmap(staging, 0);
+            context->CopyResource(texture, staging);
+            WriteDrawLine(control ? "replace-control\n" : "replace-upload\n");
+        }
+    }
+    if (staging != nullptr) staging->Release();
+    if (device != nullptr) device->Release();
+    if (texture != nullptr) texture->Release();
+    if (resource != nullptr) resource->Release();
+    rtv->Release();
+    return ok;
+}
+
 inline void InstallDrawHooks(ID3D11DeviceContext* context) {
     if (context == nullptr) return;
     // Deferred-context hooks are intentionally not installed: a single global
     // set of original function pointers is unsafe across context types
     // (review H1). T-095 must add per-vtable originals before re-enabling them.
     if (context->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE) return;
-    if (DrawLogPath().empty() && !FullDrawCaptureConfigured()) return;
+    if (DrawLogPath().empty() && !FullDrawCaptureConfigured() &&
+        !ReplacementConfigured()) {
+        return;
+    }
     static std::mutex vtable_mutex;
     static std::unordered_set<void**> patched_vtables;
     void** vtable = *reinterpret_cast<void***>(context);

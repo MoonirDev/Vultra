@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-07, after resolving the independent T-091 review findings (T-096).
+Last updated: 2026-12-07, after in-process draw replacement (T-092).
 
 ## Summary
 
@@ -133,6 +133,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Real-game draw interception | Draw/instanced/indirect hooks log shader hashes, geometry metadata and viewport; the runtime restores draw vtable slots, so state-binding re-patching is required. Aperture exposes 2 draws; 20MTD's menu yields 1,000 immediate draws after re-patching. Metadata only; full capture/replay is the next row | `docs/benchmarks/2026-12-07-translation-game-draws-aperture.json`; K-047 |
 | Real-game draw replay | 20MTD menu `DrawIndexed` captured with VB/IB, input layout, VS CB0-2, RGBA8 texture, sampler, blend state and 1920x1080 RTV before/after; `unity_sprite` replay matches byte-for-byte (`max_delta=0`, 0 mismatched, `0xd3bee66eb0f86325`); magenta PS control mismatches all pixels (`max_delta=223`); texture-perturbation control (main PS) mismatches all pixels (`max_delta=31`); UBO-perturbation control (main shaders) mismatches exactly half the frame (`max_delta=255`); validation clean. Offline only; no in-process replacement/writeback | `docs/benchmarks/2026-12-07-translation-game-draw-replay*.json`; `--translation-draw-replay`; T-092 |
 | Draw replay review | Accepted as experimental for the immediate-context 20MTD replay, no Critical. High H1 fixed by removing deferred/device hook installation; M1 cleanup script and fresh capture verification; M2 deferred path demoted; L1-L6 addressed | `docs/reviews/2026-12-07-agent-10-game-draw-replay.md`; follow-up `...-followup.md`; T-096 |
+| In-process draw replacement | Proxy uploads the validated 20MTD `rtv_after.bin` into the bound D3D11 RTV and skips draw ordinal 1 (`replace-upload`, `replace-skip`). Two references differ 32,484 bytes/max 3; normal replacements vs nearest reference 78/378 bytes/max 1; replacements vs each other 456 bytes/max 1; magenta replacement control 6,220,800 bytes/max 223. Precomputed output only, not live in-game Vulkan | `docs/benchmarks/2026-12-07-translation-game-draw-replacement.txt`; T-092/T-097 |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |
@@ -265,8 +266,7 @@ recorded without adjustment in `BENCHMARKS.md`.
   and the captured DXBC is supplied externally and not embedded.
 - Real-game draw replay is offline: the proxy captures one draw and its
   before/after RTV, then a separate `vultra_bench` process replays it through
-  Vulkan. The game draw is not skipped or substituted, no Vulkan output is
-  written back to D3D11, and no game frame is presented through Vultra. The
+  Vulkan. The replay path itself does not skip or substitute the game draw. The
   accepted evidence is one immediate-context `DrawIndexed` from 20 Minutes Till
   Dawn's menu at 1920x1080. The captured output is a uniform full-screen fade;
   the exact match proves the VS/UBO path, texture sampling, fragment output and
@@ -274,6 +274,15 @@ recorded without adjustment in `BENCHMARKS.md`.
   is 1.0, filtering, the blend equation and Y orientation are bound but not
   independently observable. The texture- and UBO-perturbation controls prove
   those resources are consumed.
+- In-process replacement (T-092) is **precomputed-output substitution**: the
+  proxy uploads the validated `rtv_after.bin` into the bound D3D11 RTV and
+  skips one immediate-context draw. It is not live Vulkan rendering inside the
+  game, not D3D11 state translation and not GPU interop. Only one
+  single-sample, full-target RGBA8 draw is replaced; depth/MSAA/BC/mips,
+  multiple targets, instancing, indirect draws, other games and a
+  Vultra-presented frame remain unimplemented. The next-Present comparison is
+  within startup fade/animation run-to-run variance, not an exact checksum; a
+  deliberately wrong magenta upload differs massively.
 - The replay supports a single RGBA8/BGRA8 render target, one SRV texture with
   mip 0, one sampler, three VS constant buffers and the captured Unity
   POSITION/COLOR/TEXCOORD0 layout. Depth-enabled draws, MSAA, BC textures and

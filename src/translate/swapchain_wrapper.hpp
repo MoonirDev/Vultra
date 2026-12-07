@@ -299,7 +299,8 @@ private:
                 GetEnvironmentVariableW(L"VULTRA_PROXY_CAPTURE_RAW", raw_path, MAX_PATH);
             uint32_t raw_expected = 0;
             if (raw_length > 0 && raw_length < MAX_PATH &&
-                desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM &&
+                (desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM ||
+                 desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM) &&
                 counters_->raw_capture_written.compare_exchange_strong(
                     raw_expected, 1, std::memory_order_relaxed)) {
                 std::vector<uint8_t> pixels(static_cast<size_t>(desc.Width) * desc.Height * 4);

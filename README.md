@@ -153,8 +153,16 @@ draw is replaced. Game compatibility remains unimplemented.
   (`max_delta=223`), a texture-perturbation control with the main PS also
   mismatches all pixels (`max_delta=31`), and a UBO-perturbation control
   mismatches exactly half the frame (`max_delta=255`), proving the captured
-  texture and vertex constants are used. This is offline replay only: no
-  in-process replacement, D3D11 writeback or presented game frame yet.
+  texture and vertex constants are used. This replay path itself does not
+  write back to D3D11.
+- In-process replacement: set `VULTRA_DRAW_REPLACE_DIR=<capture dir>` and
+  `VULTRA_DRAW_REPLACE_INDEX=<n>` while the proxy is staged. The proxy uploads
+  the validated `rtv_after.bin` into the bound D3D11 render target and skips that
+  immediate draw (`replace-upload`, `replace-skip`). The 20MTD next-Present
+  comparison is within startup run-to-run variance; a magenta replacement
+  control differs by 6.2M channel bytes. This is precomputed-output
+  substitution, not live in-game Vulkan, D3D11 state translation or GPU
+  interop; one single-sample full-target draw only.
 - Real-game shader translation: `--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>`
   loads captured game DXBC shaders into the D3D11 reference app and renders the
   same fullscreen triangle on Vulkan with hand-written GLSL/SPIR-V translations.

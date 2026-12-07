@@ -1,0 +1,82 @@
+In-process D3D11 draw replacement -- 20 Minutes Till Dawn
+========================================================
+
+Date: 2026-12-07
+Game: 20 Minutes Till Dawn (MinutesTillDawn.exe), 1920x1080 menu
+Draw: ordinal 1, DrawIndexed, 6 indices, 8,294,400-byte `rtv_after.bin`
+Capture: %TEMP%\vultra-20mtd-draw1-final (external, not tracked)
+Present format: DXGI_FORMAT_R8G8B8A8_UNORM (28), 1920x1080, raw 8,294,400 bytes
+
+What was replaced
+-----------------
+The staged proxy was configured with:
+
+  VULTRA_DRAW_REPLACE_DIR=%TEMP%\vultra-20mtd-draw1-final
+  VULTRA_DRAW_REPLACE_INDEX=1
+  VULTRA_PROXY_CAPTURE=<frame log>
+  VULTRA_PROXY_CAPTURE_RAW=<first-Present raw path>
+
+At draw ordinal 1 it read the offline Vulkan `rtv_after.bin`, uploaded those
+pixels into the currently bound D3D11 render target through a staging texture
+(CPU write map + CopyResource), and skipped the real `DrawIndexed`. The draw log
+contains:
+
+  replace-upload
+  replace-skip
+
+The deliberately wrong control additionally set
+`VULTRA_DRAW_REPLACE_CONTROL=1`; it uploads magenta instead and logs:
+
+  replace-control
+  replace-skip
+
+No game file was modified permanently; the app-local proxies were removed after
+each run and `scripts/verify-cleanup.ps1` was used.
+
+Next-Present comparison
+-----------------------
+The proxy captured the first Presented backbuffer after each run. SHA-256 of the
+8,294,400 raw bytes:
+
+| Run | SHA-256 |
+|---|---|
+| reference 1 | `3FF6B6FB74F2880CDB0D1F27D27E657A108446786361F4BAD6D4BAE935B06AE7` |
+| reference 2 | `AE9916AC5135BB9D17BBD53C0E74743A749B336B3C906FDC39C6674E458FDDF9` |
+| replacement 1 | `2B3E2CDB152A6696169D66365A5F0EEDBD85E64CD2106E94291D1DF4E5A13B16` |
+| replacement 2 | `B6155B29B1BA468821918C504F9858B92E00E8A95F5727AC8A86E2BF150E1C49` |
+| wrong replacement | `72E0CAAE721520986789830BA588C0E4D58AE70549723E8F493B1CEBA7248714` |
+
+Byte/channel differences:
+
+| Comparison | Bytes differing | Max channel delta |
+|---|---:|---:|
+| reference 1 vs reference 2 (no replacement) | 32,484 | 3 |
+| replacement 1 vs reference 2 | 78 | 1 |
+| replacement 2 vs reference 2 | 378 | 1 |
+| replacement 1 vs replacement 2 | 456 | 1 |
+| wrong replacement vs reference 2 | 6,220,800 | 223 |
+
+The first Present samples a startup fade/animation, so two unmodified reference
+runs already differ by 32,484 bytes (max delta 3). Both normal replacement runs
+are closer to the nearest reference (78 and 378 bytes, max delta 1) than the two
+references are to each other, and the replacement runs differ from each other by
+only 456 bytes (max delta 1). The wrong replacement changes 75% of the bytes
+with max delta 223, proving the uploaded pixels reach the Presented frame rather
+than the game falling back to its normal draw.
+
+Scope and honesty
+-----------------
+- This substitutes a **precomputed** Vulkan replay result (`rtv_after.bin` from
+  the validated offline T-091 path) inside the game process. It is not live
+  Vulkan rendering inside the game and does not implement D3D11 state
+  translation or GPU interop.
+- Only one immediate-context, single-sample, full-target RGBA8 draw is replaced.
+  The draw is skipped only when the upload succeeds; on any failure the real
+  draw still runs.
+- The first Present is not byte-identical across runs because the game samples a
+  startup fade/animation. The normal replacement is within that run-to-run
+  variance; no exact Present checksum equality is claimed.
+- Depth/MSAA, multiple render targets, BC/mip textures, instancing, indirect
+  draws, other games, live Vulkan submission and a Vultra-presented game frame
+  remain unimplemented. The game's own draw is normally still executed in the
+  non-replacement runs.

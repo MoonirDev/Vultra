@@ -1123,6 +1123,48 @@ build `2026-12-07T17:28:32Z c645f860833a`. Scope: one real VS/PS pair with
 identity matrices and a synthetic draw; no resources, pipeline state or game
 draw (K-046).
 
+## In-process draw replacement (T-092)
+
+The staged proxy can substitute the validated offline Vulkan result for one
+immediate-context draw:
+
+```powershell
+$env:VULTRA_DRAW_REPLACE_DIR = "$env:TEMP\vultra-20mtd-draw1-final"
+$env:VULTRA_DRAW_REPLACE_INDEX = "1"
+$env:VULTRA_PROXY_CAPTURE = "$env:TEMP\frames.log"
+$env:VULTRA_PROXY_CAPTURE_RAW = "$env:TEMP\present.bgra"
+# launch the game through the staged proxies for 12 s
+```
+
+At draw ordinal 1 the proxy uploads `rtv_after.bin` to the bound D3D11 render
+target via a CPU-write staging texture and `CopyResource`, then skips the real
+`DrawIndexed` (`replace-upload`, `replace-skip`). If the upload fails, the real
+draw still runs.
+
+The next Present is not byte-identical across runs because it samples a startup
+fade/animation. Raw first-Present differences (1920×1080 RGBA8, 8,294,400
+bytes):
+
+| Comparison | Bytes differing | Max channel delta |
+|---|---:|---:|
+| reference 1 vs reference 2 (no replacement) | 32,484 | 3 |
+| replacement 1 vs reference 2 | 78 | 1 |
+| replacement 2 vs reference 2 | 378 | 1 |
+| replacement 1 vs replacement 2 | 456 | 1 |
+| wrong replacement (magenta) vs reference 2 | 6,220,800 | 223 |
+
+Two normal replacements are closer to the nearest reference than two
+unmodified references are to each other, and the wrong replacement proves the
+uploaded pixels reach the Presented frame. Evidence:
+`docs/benchmarks/2026-12-07-translation-game-draw-replacement.txt`.
+
+This is **precomputed-output substitution**, not live Vulkan rendering inside
+the game, not D3D11 state translation and not GPU interop. Only one
+single-sample, full-target RGBA8 immediate draw is replaced; depth/MSAA/BC/mips,
+multiple render targets, instancing, indirect draws, other games and a
+Vultra-presented frame remain unimplemented. The first-Present comparison is
+within startup run-to-run variance, not an exact checksum match.
+
 ## Real-game draw replay (T-091)
 
 The staged `d3d11.dll` proxy can capture one full draw when

@@ -414,6 +414,20 @@
   The game draw is still executed normally; no Vulkan output is substituted or
   presented.
 
+- **K-049** In-process draw replacement is precomputed-output substitution, not
+  live in-game Vulkan. `VULTRA_DRAW_REPLACE_DIR/INDEX` loads the validated
+  `rtv_after.bin`, uploads it to the bound single-sample D3D11 RTV through a
+  staging texture and skips that immediate-context draw. If the upload fails,
+  the real draw runs. The first Present samples a startup fade/animation and is
+  not byte-identical across runs: two unmodified references differed by 32,484
+  bytes (max channel delta 3), while two normal replacements were 78 and 378
+  bytes (max delta 1) from the nearest reference and 456 bytes from each other;
+  a deliberately wrong magenta replacement differed by 6,220,800 bytes (max
+  delta 223). Only one game/draw is covered. Depth/MSAA/BC/mips, multiple render
+  targets, instancing, indirect draws, multi-frame replacement, live Vulkan
+  submission, D3D11 state translation and a Vultra-presented game frame remain
+  unimplemented. The game's own draw still runs in the non-replacement path.
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

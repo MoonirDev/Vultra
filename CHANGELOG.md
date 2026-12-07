@@ -164,6 +164,14 @@
   verification; M2 deferred path demoted to an uninstalled prototype; parser
   rejections, control semantics, readback barrier and parser test added. Deferred
   capture remains unaccepted (T-095).
+- T-092 adds precomputed-output in-process replacement:
+  `VULTRA_DRAW_REPLACE_DIR/INDEX` uploads the validated `rtv_after.bin` to the
+  bound D3D11 RTV and skips one immediate `DrawIndexed`. Next-Present raw
+  comparison: two references differ 32,484 bytes/max 3; two normal replacements
+  differ 78/378 bytes/max 1 from the nearest reference and 456 bytes/max 1
+  from each other; wrong magenta replacement differs 6,220,800 bytes/max 223.
+  This is not live in-game Vulkan and covers one single-sample full-target draw.
+  Review T-097 pending.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

@@ -233,6 +233,16 @@ but it is still an experimental milestone pending a fresh independent review:
     Device1-shader-hash note. Review and follow-up:
     `docs/reviews/2026-12-07-agent-10-game-draw-replay.md` and
     `...-followup.md`. Deferred capture is not accepted.
+36. T-092 adds precomputed-output in-process replacement:
+    `VULTRA_DRAW_REPLACE_DIR/INDEX` uploads the validated `rtv_after.bin` into
+    the bound D3D11 RTV and skips one immediate `DrawIndexed`
+    (`replace-upload`, `replace-skip`). First-Present raw comparison: two
+    references differ 32,484 bytes/max 3; normal replacements differ 78/378
+    bytes/max 1 from the nearest reference and 456 bytes/max 1 from each other;
+    wrong magenta replacement differs 6,220,800 bytes/max 223. This is not live
+    in-game Vulkan and covers one single-sample full-target draw. Evidence:
+    `docs/benchmarks/2026-12-07-translation-game-draw-replacement.txt`; review
+    T-097 pending (K-049).
 
 ## How to resume
 
