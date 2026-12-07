@@ -570,6 +570,38 @@ Archived reports:
 
 Each direction also has `-run1.json`, `-run2.json` and `-run3.json` files.
 
+## D3D11/Vulkan shared Texture2D probe (T-101)
+
+Command:
+
+```powershell
+.\build\bin\vultra_bench.exe --bridge-d3d11-texture --gpus 0
+```
+
+The probe creates a 1024x1024 D3D11 `Texture2D`
+(`DXGI_FORMAT_R8G8B8A8_UNORM`, render-target + shader-resource bind flags,
+`SHARED_NTHANDLE` and a keyed mutex), exports an NT shared handle, matches the
+Vulkan physical device by LUID, imports the handle with
+`VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT` and a dedicated allocation,
+clears the image to `(17,34,51,255)` on Vulkan under
+`VK_KHR_win32_keyed_mutex`, then reads the same allocation back through D3D11
+staging.
+
+All three GPUs matched byte-exactly (`mismatched_pixels=0`):
+
+| GPU | Keyed mutex | Setup ms | Round-trip ms |
+|---|---|---|---|
+| NVIDIA RTX 5060 | yes | 133.96 | 2.35 |
+| NVIDIA RTX 3050 | yes | 121.68 | 3.08 |
+| AMD Radeon integrated | yes | 28.50 | 2.98 |
+
+Each run reported `outcome=validated`, `external_memory_importable=true`,
+`dedicated_only=true` and exit code 0. This is a same-adapter probe, not
+cross-GPU sharing and not a presentation path. The live renderer still uses CPU
+readback; integration is T-103. Archived report:
+`docs/benchmarks/2026-12-07-d3d11-vulkan-shared-texture.json`; details in the
+matching `.txt`.
+
 ## Peer-VRAM feasibility (T-045)
 
 Command:

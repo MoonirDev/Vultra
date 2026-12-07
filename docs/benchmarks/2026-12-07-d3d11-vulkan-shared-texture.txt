@@ -1,0 +1,69 @@
+# D3D11/Vulkan shared Texture2D probe (T-101)
+
+Date: 2026-12-07
+Build: `59560c055dc6` (Release, MSVC, warnings-as-errors)
+
+## Command
+
+```powershell
+foreach ($gpu in 0, 1, 2) {
+  .\build\bin\vultra_bench.exe --bridge-d3d11-texture --gpus $gpu `
+    --json "$env:TEMP\vultra-share-clean-$gpu.json"
+}
+```
+
+## Path
+
+1. Create a 1024x1024 `DXGI_FORMAT_R8G8B8A8_UNORM` D3D11 `Texture2D` with
+   `D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE`,
+   `D3D11_RESOURCE_MISC_SHARED_NTHANDLE` and (when Vulkan exposes it)
+   `D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX`.
+2. Export the texture with `IDXGIResource1::CreateSharedHandle`.
+3. Match the Vulkan physical device to the D3D11 adapter by LUID.
+4. Query `vkGetPhysicalDeviceImageFormatProperties2` with
+   `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT`; require importable
+   external memory.
+5. Create a Vulkan image with `VkExternalMemoryImageCreateInfo`, import the NT
+   handle with `VkImportMemoryWin32HandleInfoKHR` and a dedicated allocation,
+   and bind it.
+6. Clear the image to `(17, 34, 51, 255)` with `vkCmdClearColorImage`; acquire
+   keyed-mutex key 0 and release key 1 in `vkQueueSubmit` when
+   `VK_KHR_win32_keyed_mutex` is available.
+7. D3D11 acquires key 1, copies the shared texture to a staging texture, maps it
+   and compares every pixel against the Vulkan clear color; it releases key 0.
+8. Destroy the Vulkan image, free the imported memory, release the D3D11
+   objects and close the NT handle.
+
+## Result
+
+All three GPUs validated byte-exactly:
+
+| GPU | LUID | Keyed mutex | Mismatched pixels | Setup ms | Round-trip ms |
+|---|---|---|---|---|---|
+| NVIDIA RTX 5060 | `00000000000104DC` | yes | 0 | 133.96 | 2.35 |
+| NVIDIA RTX 3050 | `0000000000013D75` | yes | 0 | 121.68 | 3.08 |
+| AMD Radeon integrated | `0000000000016617` | yes | 0 | 28.50 | 2.98 |
+
+Each run reported `outcome=validated`, `content_match=true`,
+`external_memory_importable=true`, `dedicated_only=true`, `success=true` and
+exit code 0. `setup_ms` includes D3D11 device/texture creation, Vulkan device
+creation, format query and import; `roundtrip_ms` covers the Vulkan submit,
+queue wait and D3D11 copy/map/compare.
+
+## Scope and limitations
+
+- Same-adapter, same-driver interoperability only. The LUID check rejects a
+  mismatched adapter; this is not a cross-GPU Bridge transfer.
+- The probe uses D3D11 staging to verify the result. It proves that Vulkan wrote
+  the shared allocation and D3D11 observed it; it does not yet remove the CPU
+  readback from the live replacement.
+- The live renderer still uses its existing CPU readback and D3D11 staging
+  upload. Integration needs a new helper ABI plus a GPU-side copy from the shared
+  texture to the game RTV (T-103), followed by independent review.
+- Only one 1024x1024 R8G8B8A8 UNORM texture, one mip and one array slice are
+  covered. Mips, arrays, depth/MSAA/BC formats and presentation are untested.
+- The probe requires `VK_KHR_external_memory_win32` and D3D11 NT sharing. The
+  keyed-mutex extension is optional in the code but was available on all three
+  tested GPUs; without it the probe serializes by queue wait instead.
+- No game process, proxy staging or raw frame capture is involved. No DXBC or
+  raw image data is committed.
