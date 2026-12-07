@@ -1,5 +1,5 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-07T01:29:05Z 811e2f316c90)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-07T01:33:25Z e39206cd91d8)",
   "checksum_match": true,
   "cleanup_error": "",
   "cleanup_ok": true,
@@ -90,7 +90,7 @@
     "version": 2
   },
   "match": true,
-  "note": "Opt-in automated DXGI factory probe. A D3D11 device is created without a swapchain; an IDXGIFactory2 is obtained through System32 or the staged DXGI proxy; CreateSwapChainForHwnd creates the swapchain; the sample draws and presents three frames with Present1, resizes to 320x240, presents two more, and reads back the first and resized frames within one UNORM step. The proxy must report one wrapped swapchain, five Present1 calls and one ResizeBuffers call. No game process is involved.",
+  "note": "Opt-in automated DXGI factory probe. A D3D11 device is created without a swapchain; an IDXGIFactory2 is obtained through System32 or the staged DXGI proxy; CreateSwapChainForHwnd creates the swapchain; the sample draws and presents three frames with Present1, resizes to 320x240, presents two more, and reads back the first and resized frames within one UNORM step. The proxy must report one wrapped swapchain, five Present1 calls and one ResizeBuffers call. A legacy CreateDXGIFactory is also checked through IDXGIFactory2 (EnumAdapters1/IsCurrent). No game process is involved.",
   "outcome": "dxgi-factory-intercepted",
   "proxy": {
     "attempted": true,
@@ -122,7 +122,7 @@
     "legacy_qi_hresult_hex": "0x00000000",
     "loaded": true,
     "max_delta": 1,
-    "module_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vulFCC1.tmp\\dxgi.dll",
+    "module_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vulF5B8.tmp\\dxgi.dll",
     "pipeline_created": true,
     "pixels_match": true,
     "present_attempted": true,
@@ -157,6 +157,6 @@
   "stats_reset_ok": true,
   "success": true,
   "swapchain_source": "CreateSwapChainForHwnd",
-  "timestamp": "2026-12-07T01:29:15Z",
+  "timestamp": "2026-12-07T01:33:36Z",
   "tool": "vultra_translation_dxgi_factory"
 }
