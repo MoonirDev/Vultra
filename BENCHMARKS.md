@@ -938,6 +938,31 @@ they byte-match the current proxy binaries. This is a structural capture
 probe, not a reference-image comparison or a game compatibility result
 (K-042). No DRM or anti-cheat bypass was attempted.
 
+## Shader extraction / SPIR-V prototype (T-075)
+
+Command: `vultra_bench.exe --translation-shader`
+
+The standalone app runs through staged `d3d11.dll`/`dxgi.dll`/
+`d3dcompiler_47.dll` proxies. The compiler proxy captures the HLSL source and
+DXBC blob for each `D3DCompile` call. The probe compiles the captured HLSL to
+SPIR-V with dxc, validates both modules with spirv-val, creates a Vulkan
+graphics pipeline, renders a 256x256 constant-color triangle offscreen and
+compares the readback.
+
+| Field | Value |
+|---|---|
+| Captured shaders | 2 (VS + PS) |
+| VS / PS DXBC bytes | 512 / 660 |
+| VS / PS SPIR-V bytes | 448 / 540 |
+| dxc / spirv-val | found / passed |
+| Vulkan pipeline | created |
+| Render / pixels | ok / match |
+| Rendered checksum | `0x0cdfd7858b7a2325` |
+
+Report: `docs/benchmarks/2026-12-07-translation-shader.json`. This is a
+prototype for one VS/PS pair, not game shader translation or a translated
+render path (K-043).
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`

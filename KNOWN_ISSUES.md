@@ -292,6 +292,16 @@
   terminates it; stale proxies from an interrupted run are removed on the next
   run only when they byte-match the current proxy binaries.
 
+- **K-043** Shader extraction/SPIR-V is a prototype. It captures the HLSL and
+  DXBC passed to `D3DCompile` by the standalone test app; it does not
+  decompile arbitrary DXBC or intercept a game's shader manager. The probe
+  compiles the captured HLSL source with `dxc` for one VS/PS pair, validates
+  SPIR-V, and renders a constant-color triangle on Vulkan; it does not
+  translate a game's shaders or replace its render path. The staged
+  `d3dcompiler_47.dll` proxy exports only `D3DCompile` and is never installed
+  system-wide. Shader model 6 features, resource binding translation, root
+  signatures and pipeline-state translation are not covered.
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

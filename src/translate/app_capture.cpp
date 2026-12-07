@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <system_error>
@@ -157,6 +158,52 @@ struct CapturedFrame {
     uint32_t format = 0;
 };
 
+bool ReadBinaryFile(const std::filesystem::path& path, std::vector<uint8_t>* data) {
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) return false;
+    data->assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+    return stream.good() || stream.eof();
+}
+
+std::string TokenValue(const std::string& token, const char* prefix) {
+    const size_t length = std::strlen(prefix);
+    if (token.size() <= length || token.compare(0, length, prefix) != 0) return {};
+    return token.substr(length);
+}
+
+void LoadShaders(const std::filesystem::path& directory,
+                 std::vector<CapturedShader>* shaders) {
+    std::ifstream manifest(directory / L"manifest.txt");
+    if (!manifest) return;
+    std::string line;
+    while (std::getline(manifest, line)) {
+        std::istringstream tokens(line);
+        std::string token;
+        CapturedShader shader;
+        while (tokens >> token) {
+            if (const auto stage_value = TokenValue(token, "stage="); !stage_value.empty()) { shader.stage = stage_value;
+            } else if (const auto entry_value = TokenValue(token, "entry="); !entry_value.empty()) { shader.entry = entry_value;
+            } else if (const auto target_value = TokenValue(token, "target="); !target_value.empty()) { shader.target = target_value;
+            } else if (const auto source_value = TokenValue(token, "source="); !source_value.empty()) { shader.source_name = source_value;
+            } else if (const auto bytecode_value = TokenValue(token, "bytecode="); !bytecode_value.empty()) { shader.bytecode_name = bytecode_value;
+            }
+        }
+        if (shader.stage.empty() || shader.entry.empty() || shader.target.empty() ||
+            shader.bytecode_name.empty()) {
+            continue;
+        }
+        if (!shader.source_name.empty()) {
+            ReadBinaryFile(directory / std::filesystem::path(shader.source_name),
+                           &shader.source);
+        }
+        if (!ReadBinaryFile(directory / std::filesystem::path(shader.bytecode_name),
+                            &shader.bytecode)) {
+            continue;
+        }
+        shaders->push_back(std::move(shader));
+    }
+}
+
 bool ParseU32(const std::string& token, const char* prefix, uint32_t* value) {
     const size_t length = std::strlen(prefix);
     if (token.size() <= length || token.compare(0, length, prefix) != 0) return false;
@@ -221,9 +268,11 @@ AppCaptureResult RunAppCapture() {
     const std::filesystem::path d3d11_proxy_source =
         binary_directory / L"vultra_d3d11_proxy.dll";
     const std::filesystem::path dxgi_proxy_source = binary_directory / L"vultra_dxgi_proxy.dll";
+    const std::filesystem::path compiler_proxy_source =
+        binary_directory / L"vultra_d3dcompiler_proxy.dll";
     result.app_path = platform::Utf8FromWide(app_source.wstring());
     if (!FileExists(app_source) || !FileExists(d3d11_proxy_source) ||
-        !FileExists(dxgi_proxy_source)) {
+        !FileExists(dxgi_proxy_source) || !FileExists(compiler_proxy_source)) {
         result.outcome = "setup-failed";
         result.error = "standalone app or proxy DLL was not found next to vultra_bench";
         return result;
@@ -251,7 +300,15 @@ AppCaptureResult RunAppCapture() {
     bool copied = CopyFile(app_source, direct_directory / L"vultra_d3d11_app.exe", &setup_error) &&
                   CopyFile(app_source, proxy_directory / L"vultra_d3d11_app.exe", &setup_error) &&
                   CopyFile(d3d11_proxy_source, proxy_directory / L"d3d11.dll", &setup_error) &&
-                  CopyFile(dxgi_proxy_source, proxy_directory / L"dxgi.dll", &setup_error);
+                  CopyFile(dxgi_proxy_source, proxy_directory / L"dxgi.dll", &setup_error) &&
+                  CopyFile(compiler_proxy_source, proxy_directory / L"d3dcompiler_47.dll",
+                           &setup_error);
+    const std::filesystem::path shader_directory = proxy_directory / L"shaders";
+    if (copied && !CreateDirectoryW(shader_directory.c_str(), nullptr) &&
+        GetLastError() != ERROR_ALREADY_EXISTS) {
+        copied = false;
+        setup_error = "failed to create the shader capture directory";
+    }
     if (!copied) {
         result.outcome = "setup-failed";
         result.error = setup_error;
@@ -260,7 +317,9 @@ AppCaptureResult RunAppCapture() {
 
     bool setup_failed = false;
     EnvironmentGuard capture_environment(L"VULTRA_PROXY_CAPTURE");
+    EnvironmentGuard shader_environment(L"VULTRA_SHADER_CAPTURE_DIR");
     capture_environment.Clear();
+    shader_environment.Clear();
     if (!RunProcess(direct_directory / L"vultra_d3d11_app.exe", direct_directory,
                     &result.direct_exit_code, &setup_error)) {
         setup_failed = true;
@@ -271,12 +330,15 @@ AppCaptureResult RunAppCapture() {
     result.capture_path = platform::Utf8FromWide(capture_path.wstring());
     if (result.error.empty()) {
         capture_environment.Set(capture_path.wstring());
+        shader_environment.Set(shader_directory.wstring());
         if (!RunProcess(proxy_directory / L"vultra_d3d11_app.exe", proxy_directory,
                         &result.proxy_exit_code, &setup_error)) {
             setup_failed = true;
             result.error = "proxy run: " + setup_error;
         }
         capture_environment.Clear();
+        shader_environment.Clear();
+        LoadShaders(shader_directory, &result.shaders);
     }
 
     std::vector<CapturedFrame> frames;
@@ -363,6 +425,7 @@ json::Value AppCaptureToJson(const AppCaptureResult& result, const std::string& 
     root.Set("proxy_exit_code", result.proxy_exit_code);
     root.Set("frames_captured", result.frames_captured);
     root.Set("capture_errors", result.capture_errors);
+    root.Set("shaders_captured", static_cast<uint32_t>(result.shaders.size()));
     root.Set("width", result.width);
     root.Set("height", result.height);
     root.Set("format", result.format);

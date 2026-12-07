@@ -126,6 +126,7 @@ set(VULTRA_CORE_SOURCES
   src/translate/swapchain_probe.cpp
   src/translate/app_capture.cpp
   src/translate/game_capture.cpp
+  src/translate/shader_probe.cpp
   src/present/presenter.cpp
   src/present/present_loop.cpp
 )
@@ -232,12 +233,28 @@ if(VULTRA_WARNINGS_AS_ERRORS)
   target_compile_options(vultra_d3d11_app PRIVATE /WX)
 endif()
 
+# Opt-in D3DCompiler shader-capture proxy (never installed over the system DLL)
+add_library(vultra_d3dcompiler_proxy SHARED
+  src/translate/d3dcompiler_proxy.cpp
+  src/translate/d3dcompiler_proxy.def)
+set_target_properties(vultra_d3dcompiler_proxy PROPERTIES
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_compile_definitions(vultra_d3dcompiler_proxy PRIVATE
+  UNICODE
+  _UNICODE
+  NOMINMAX
+  WIN32_LEAN_AND_MEAN)
+target_compile_options(vultra_d3dcompiler_proxy PRIVATE /W4 /permissive- /utf-8 /EHsc)
+if(VULTRA_WARNINGS_AS_ERRORS)
+  target_compile_options(vultra_d3dcompiler_proxy PRIVATE /WX)
+endif()
+
 # ---------------------------------------------------------------------------
 # CLI benchmark harness
 # ---------------------------------------------------------------------------
 add_executable(vultra_bench src/cli/main.cpp)
 target_link_libraries(vultra_bench PRIVATE vultra_core)
-add_dependencies(vultra_bench vultra_d3d11_proxy vultra_dxgi_proxy vultra_d3d11_app)
+add_dependencies(vultra_bench vultra_d3d11_proxy vultra_dxgi_proxy vultra_d3dcompiler_proxy vultra_d3d11_app)
 target_compile_options(vultra_bench PRIVATE /W4 /permissive- /utf-8 /EHsc)
 if(VULTRA_WARNINGS_AS_ERRORS)
   target_compile_options(vultra_bench PRIVATE /WX)

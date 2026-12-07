@@ -314,6 +314,20 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-034 - Shader extraction uses the D3DCompile boundary
+Status: experimental (T-075); review pending (T-076)
+
+A staged `d3dcompiler_47.dll` proxy captures the HLSL source and DXBC blob at
+the `D3DCompile` call, then forwards to System32. The shader probe compiles the
+captured HLSL to SPIR-V with `dxc`, validates it with `spirv-val`, creates a
+Vulkan graphics pipeline and renders offscreen for a pixel comparison against
+the standalone app's constant-color output. Consequences: this proves shader
+capture and HLSL→SPIR-V compilation without a game or a translated render path.
+It is not shader decompilation or semantic translation: the probe uses the
+captured HLSL source, handles one VS/PS pair, and does not intercept a game's
+shader manager. The D3DCompiler proxy exports only `D3DCompile` and is staged
+app-locally, never installed system-wide.
+
 ## ADR-033 - Real-game capture is structural and temporary
 Status: experimental (T-073); review pending (T-074)
 

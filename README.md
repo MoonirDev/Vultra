@@ -105,6 +105,12 @@ compatibility remain unimplemented.
   1280x720 with 39 distinct frames; validation is structural (count, extent,
   format, distinct checksums, no capture errors), not a reference-image
   comparison. No DRM or anti-cheat bypass is involved.
+- Shader extraction / SPIR-V prototype: `--translation-shader` stages a
+  `d3dcompiler_47.dll` proxy that captures the standalone app's HLSL source and
+  DXBC blobs, compiles the captured HLSL to SPIR-V with `dxc`, validates it
+  with `spirv-val`, and renders it offscreen on Vulkan. The render must match
+  the app's constant-color output. This is a prototype, not a game translation
+  path.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
   with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
   D3D device or swapchain.
@@ -126,14 +132,14 @@ compatibility remain unimplemented.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 57 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 59 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed
   present JSON, shader sample JSON, swapchain probe JSON, Present1 probe JSON,
-  DXGI factory probe JSON, app capture JSON, game capture JSON, DXGI adapter
-  JSON, feature-level JSON, presentation JSON, presentation loop JSON and
-  staging JSON.
+  DXGI factory probe JSON, app capture JSON, game capture JSON, shader
+  extraction/SPIR-V JSON, DXGI adapter JSON, feature-level JSON, presentation
+  JSON, presentation loop JSON and staging JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial

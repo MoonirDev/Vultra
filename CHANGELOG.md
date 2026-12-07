@@ -35,7 +35,7 @@
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
   JSON, shader sample JSON, DXGI adapter JSON, feature-level JSON, presentation
-  JSON, presentation loop JSON and staging JSON (57 cases).
+  JSON, presentation loop JSON and staging JSON (59 cases).
 - Shader-driven D3D11 pass-through sample (`--translation-sample`): runtime HLSL
   compilation via `D3DCompile`, vertex/pixel pipeline, fullscreen triangle draw,
   backbuffer readback within one UNORM step and one present, executed through System32
@@ -89,6 +89,11 @@
   extent/format, distinct checksums and no capture errors. R.E.P.O. produced
   39 distinct 1280x720 frames with `-force-d3d11`. Structural validation only;
   no DRM/anti-cheat bypass and no game compatibility claim.
+- Shader extraction / SPIR-V prototype (`--translation-shader`): a staged
+  `d3dcompiler_47.dll` proxy captures the standalone app's HLSL source and DXBC
+  blobs; the captured HLSL is compiled to SPIR-V with dxc, validated with
+  spirv-val and rendered offscreen on Vulkan. The render matches the app's
+  constant-color output. Prototype only; no game shader translation.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,

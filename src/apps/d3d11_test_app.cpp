@@ -109,15 +109,18 @@ int main() {
         return 1;
     }
 
-    wchar_t system_directory[MAX_PATH] = {};
-    if (GetSystemDirectoryW(system_directory, MAX_PATH) == 0) {
-        std::fprintf(stderr, "GetSystemDirectoryW failed\n");
-        return 1;
+    // Load by name so an app-local staged d3dcompiler proxy is used when
+    // present; fall back to System32 for the direct run.
+    HMODULE compiler_module = LoadLibraryW(L"d3dcompiler_47.dll");
+    if (compiler_module == nullptr) {
+        wchar_t system_directory[MAX_PATH] = {};
+        if (GetSystemDirectoryW(system_directory, MAX_PATH) != 0) {
+            std::wstring compiler_path = system_directory;
+            compiler_path += L"\\d3dcompiler_47.dll";
+            compiler_module = LoadLibraryExW(compiler_path.c_str(), nullptr,
+                                             LOAD_LIBRARY_SEARCH_SYSTEM32);
+        }
     }
-    std::wstring compiler_path = system_directory;
-    compiler_path += L"\\d3dcompiler_47.dll";
-    HMODULE compiler_module =
-        LoadLibraryExW(compiler_path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     const auto compile = compiler_module != nullptr
                              ? reinterpret_cast<D3DCompileFn>(
                                    GetProcAddress(compiler_module, "D3DCompile"))

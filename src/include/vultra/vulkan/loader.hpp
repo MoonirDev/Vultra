@@ -63,6 +63,7 @@ namespace vultra::vk {
     X(vkCmdWriteTimestamp)                         \
     X(vkCmdBindPipeline)                           \
     X(vkCmdBindDescriptorSets)                     \
+    X(vkCmdBindVertexBuffers)                      \
     X(vkCmdDispatch)                               \
     X(vkCmdPushConstants)                          \
     X(vkCmdBeginRenderPass)                        \

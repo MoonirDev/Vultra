@@ -4,8 +4,19 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace vultra::translate {
+
+struct CapturedShader {
+    std::string stage;
+    std::string entry;
+    std::string target;
+    std::string source_name;
+    std::string bytecode_name;
+    std::vector<uint8_t> source;
+    std::vector<uint8_t> bytecode;
+};
 
 struct AppCaptureResult {
     bool success = false;
@@ -27,6 +38,7 @@ struct AppCaptureResult {
     std::string first_checksum;
     std::string last_checksum;
     bool checksums_match = false;
+    std::vector<CapturedShader> shaders;
     bool cleanup_ok = false;
     std::string cleanup_error;
 };

@@ -254,6 +254,13 @@ after capture (unsaved progress can be lost), and stale proxies from an
 interrupted run are removed on the next run only when they byte-match the
 current proxy binaries.
 
+`vultra_bench --translation-shader` captures the standalone app's shaders at the
+`D3DCompile` boundary using a staged `d3dcompiler_47.dll` proxy. The captured
+HLSL source is compiled to SPIR-V with `dxc`, checked with `spirv-val`, and
+rendered offscreen through a Vulkan graphics pipeline; the readback must match
+the app's constant-color output. It is a prototype for one VS/PS pair, not a
+game shader translation or a replacement render path.
+
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain
 (`DXGI_FORMAT_B8G8R8A8_UNORM`, discard model), clears the backbuffer to a known

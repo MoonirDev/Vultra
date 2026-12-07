@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 57 unit tests passing; child-process benchmark isolation.
+6. 59 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -143,6 +143,12 @@ but it is still an experimental milestone pending a fresh independent review:
     reference-image comparison; no DRM/anti-cheat bypass is involved. T-074
     review accepted it as an experimental probe after the Job Object,
     stale-proxy recovery, termination and reporting fixes.
+27. T-075 adds `--translation-shader`: a staged `d3dcompiler_47.dll` proxy
+    captures the standalone app's HLSL source and DXBC blobs. The probe
+    compiles the captured HLSL to SPIR-V with dxc, validates it with spirv-val,
+    and renders it offscreen on Vulkan; the render matches the app's
+    constant-color output. Prototype only; no game shader translation or
+    translated render path yet. Independent review is pending (T-076).
 
 ## How to resume
 

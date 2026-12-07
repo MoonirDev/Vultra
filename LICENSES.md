@@ -53,7 +53,9 @@ declarations and forward to the system DLLs at runtime; they contain no
 third-party translation code. The proxies are built from this repository and
 are not a redistribution of DXVK, VKD3D-Proton or a vendor DLL.
 `vultra_d3d11_app.exe` is an original standalone test application built from
-this repository; it contains no third-party code.
+this repository; it contains no third-party code. `vultra_d3dcompiler_proxy.dll`
+is an original forwarding/capture proxy; dxc, spirv-val and the Vulkan SDK are
+external tools invoked at runtime, not bundled or redistributed.
 
 The Vultra source, GLSL shaders and benchmark reports in this repository are
 original work produced for this project unless a file states otherwise.

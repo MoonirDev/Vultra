@@ -1,0 +1,667 @@
+#include "vultra/translate/shader_probe.hpp"
+
+#include "vultra/core/checksum.hpp"
+#include "vultra/core/platform.hpp"
+#include "vultra/gpu/gpu_info.hpp"
+#include "vultra/translate/app_capture.hpp"
+#include "vultra/vulkan/device.hpp"
+#include "vultra/vulkan/instance.hpp"
+#include "vultra/vulkan/loader.hpp"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <system_error>
+#include <vector>
+
+namespace vultra::translate {
+namespace {
+
+constexpr uint32_t kWidth = 256;
+constexpr uint32_t kHeight = 256;
+constexpr VkFormat kFormat = VK_FORMAT_R8G8B8A8_UNORM;
+constexpr uint8_t kExpectedRgba[4] = {64, 128, 191, 255};
+
+std::string HexHash(uint64_t value) {
+    char buffer[32] = {};
+    std::snprintf(buffer, sizeof(buffer), "0x%016llx",
+                  static_cast<unsigned long long>(value));
+    return buffer;
+}
+
+uint64_t HashBytes(const std::vector<uint8_t>& bytes) {
+    return bytes.empty() ? 0 : checksum::Fnv1a64(bytes.data(), bytes.size());
+}
+
+bool ReadFile(const std::filesystem::path& path, std::vector<uint8_t>* data) {
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) return false;
+    data->assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+    return true;
+}
+
+bool WriteFile(const std::filesystem::path& path, const std::vector<uint8_t>& data) {
+    std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+    if (!stream) return false;
+    stream.write(reinterpret_cast<const char*>(data.data()),
+                 static_cast<std::streamsize>(data.size()));
+    return stream.good();
+}
+
+std::filesystem::path MakeTempDir(std::string* error) {
+    wchar_t temp_directory[MAX_PATH] = {};
+    if (GetTempPathW(MAX_PATH, temp_directory) == 0) {
+        if (error) *error = "GetTempPathW failed";
+        return {};
+    }
+    wchar_t unique_name[MAX_PATH] = {};
+    if (GetTempFileNameW(temp_directory, L"vul", 0, unique_name) == 0) {
+        if (error) *error = "GetTempFileNameW failed";
+        return {};
+    }
+    DeleteFileW(unique_name);
+    if (!CreateDirectoryW(unique_name, nullptr)) {
+        if (error) *error = "failed to create a temporary directory";
+        return {};
+    }
+    return std::filesystem::path(unique_name);
+}
+
+struct TempDirGuard {
+    std::filesystem::path path;
+    ~TempDirGuard() {
+        if (!path.empty()) {
+            std::error_code ec;
+            std::filesystem::remove_all(path, ec);
+        }
+    }
+};
+
+std::filesystem::path FindTool(const wchar_t* name) {
+    wchar_t sdk[MAX_PATH] = {};
+    if (GetEnvironmentVariableW(L"VULKAN_SDK", sdk, MAX_PATH) > 0) {
+        const std::filesystem::path candidate =
+            std::filesystem::path(sdk) / L"Bin" / name;
+        std::error_code ec;
+        if (std::filesystem::exists(candidate, ec) && !ec) return candidate;
+    }
+    wchar_t found[MAX_PATH] = {};
+    if (SearchPathW(nullptr, name, nullptr, MAX_PATH, found, nullptr) > 0) {
+        return std::filesystem::path(found);
+    }
+    return {};
+}
+
+bool RunTool(const std::filesystem::path& tool, const std::string& arguments,
+             const std::filesystem::path& working_directory, int32_t* exit_code,
+             std::string* error) {
+    std::wstring command_line = L"\"" + tool.wstring() + L"\" ";
+    command_line += platform::WideFromUtf8(arguments);
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(tool.c_str(), command_line.data(), nullptr, nullptr, FALSE,
+                        CREATE_NO_WINDOW, nullptr, working_directory.c_str(), &startup,
+                        &process)) {
+        if (error) *error = "CreateProcessW failed for " + platform::Utf8FromWide(tool.wstring());
+        return false;
+    }
+    const DWORD wait = WaitForSingleObject(process.hProcess, 60000);
+    if (wait != WAIT_OBJECT_0) {
+        TerminateProcess(process.hProcess, 1);
+        WaitForSingleObject(process.hProcess, 5000);
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+        if (error) *error = "tool timed out";
+        return false;
+    }
+    DWORD code = 1;
+    GetExitCodeProcess(process.hProcess, &code);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    *exit_code = static_cast<int32_t>(code);
+    return true;
+}
+
+struct VulkanRenderResult {
+    bool pipeline_created = false;
+    bool render_ok = false;
+    bool pixels_match = false;
+    uint64_t checksum = 0;
+    std::string error;
+};
+
+VulkanRenderResult RenderSpirv(const std::vector<uint8_t>& vs_spirv,
+                               const std::vector<uint8_t>& ps_spirv, bool validation) {
+    VulkanRenderResult result;
+    vk::Loader loader;
+    std::string error;
+    if (!loader.Initialize(&error)) {
+        result.error = error;
+        return result;
+    }
+    auto instance = vk::Instance::Create(loader, vk::Instance::Options{}, &error);
+    if (!instance) {
+        result.error = error;
+        return result;
+    }
+    const auto gpus = instance->EnumerateGpus(&error);
+    const gpu::GpuInfo* selected = nullptr;
+    for (const auto& gpu : gpus) {
+        if (gpu.usable_for_benchmark()) {
+            selected = &gpu;
+            break;
+        }
+    }
+    if (selected == nullptr) {
+        result.error = "no usable Vulkan GPU found";
+        return result;
+    }
+    auto device = vk::Device::Create(loader, *selected, validation, &error);
+    if (!device) {
+        result.error = error;
+        return result;
+    }
+    const auto& fn = device->fn();
+    const VkDevice handle = device->handle();
+    VkRenderPass render_pass = VK_NULL_HANDLE;
+    VkFramebuffer framebuffer = VK_NULL_HANDLE;
+    VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
+    VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
+    VkPipeline pipeline = VK_NULL_HANDLE;
+
+    VkShaderModule vs = device->CreateShaderModule(vs_spirv.data(), vs_spirv.size(), &error);
+    VkShaderModule ps = device->CreateShaderModule(ps_spirv.data(), ps_spirv.size(), &error);
+    if (vs == VK_NULL_HANDLE || ps == VK_NULL_HANDLE) {
+        result.error = error.empty() ? "vkCreateShaderModule failed" : error;
+        if (vs) fn.vkDestroyShaderModule(handle, vs, nullptr);
+        if (ps) fn.vkDestroyShaderModule(handle, ps, nullptr);
+        return result;
+    }
+
+    auto image = device->CreateImage2D(
+        kWidth, kHeight, kFormat,
+        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+        VK_IMAGE_ASPECT_COLOR_BIT, &error);
+    auto staging = device->CreateBuffer(
+        static_cast<VkDeviceSize>(kWidth) * kHeight * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    const float vertices[9] = {-1.0f, -1.0f, 0.0f, 3.0f, -1.0f, 0.0f, -1.0f, 3.0f, 0.0f};
+    auto vertex_buffer = device->CreateBuffer(
+        sizeof(vertices), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    const float color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+    auto uniform_buffer = device->CreateBuffer(
+        sizeof(color), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    if (!image.image || !staging.buffer || !vertex_buffer.buffer || !uniform_buffer.buffer) {
+        result.error = error.empty() ? "Vulkan buffer/image creation failed" : error;
+        device->DestroyImage(image);
+        device->DestroyBuffer(staging);
+        device->DestroyBuffer(vertex_buffer);
+        device->DestroyBuffer(uniform_buffer);
+        fn.vkDestroyShaderModule(handle, vs, nullptr);
+        fn.vkDestroyShaderModule(handle, ps, nullptr);
+        return result;
+    }
+    std::memcpy(vertex_buffer.mapped, vertices, sizeof(vertices));
+    std::memcpy(uniform_buffer.mapped, color, sizeof(color));
+
+    const auto destroy = [&]() {
+        if (pipeline != VK_NULL_HANDLE) fn.vkDestroyPipeline(handle, pipeline, nullptr);
+        if (pipeline_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyPipelineLayout(handle, pipeline_layout, nullptr);
+        }
+        if (set_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyDescriptorSetLayout(handle, set_layout, nullptr);
+        }
+        if (framebuffer != VK_NULL_HANDLE) {
+            fn.vkDestroyFramebuffer(handle, framebuffer, nullptr);
+        }
+        if (render_pass != VK_NULL_HANDLE) {
+            fn.vkDestroyRenderPass(handle, render_pass, nullptr);
+        }
+        device->DestroyImage(image);
+        device->DestroyBuffer(staging);
+        device->DestroyBuffer(vertex_buffer);
+        device->DestroyBuffer(uniform_buffer);
+        fn.vkDestroyShaderModule(handle, vs, nullptr);
+        fn.vkDestroyShaderModule(handle, ps, nullptr);
+    };
+
+    VkAttachmentDescription attachment{};
+    attachment.format = kFormat;
+    attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    attachment.finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    VkAttachmentReference color_ref{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    VkSubpassDescription subpass{};
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1;
+    subpass.pColorAttachments = &color_ref;
+    VkSubpassDependency dependency{};
+    dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
+    dependency.dstSubpass = 0;
+    dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    VkRenderPassCreateInfo render_pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+    render_pass_info.attachmentCount = 1;
+    render_pass_info.pAttachments = &attachment;
+    render_pass_info.subpassCount = 1;
+    render_pass_info.pSubpasses = &subpass;
+    render_pass_info.dependencyCount = 1;
+    render_pass_info.pDependencies = &dependency;
+    VkResult vk = fn.vkCreateRenderPass(handle, &render_pass_info, nullptr, &render_pass);
+    if (vk != VK_SUCCESS) {
+        result.error = "vkCreateRenderPass failed";
+        destroy(); return result;
+    }
+
+    VkFramebufferCreateInfo framebuffer_info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+    framebuffer_info.renderPass = render_pass;
+    framebuffer_info.attachmentCount = 1;
+    framebuffer_info.pAttachments = &image.view;
+    framebuffer_info.width = kWidth;
+    framebuffer_info.height = kHeight;
+    framebuffer_info.layers = 1;
+    vk = fn.vkCreateFramebuffer(handle, &framebuffer_info, nullptr, &framebuffer);
+    if (vk != VK_SUCCESS) {
+        result.error = "vkCreateFramebuffer failed";
+        destroy(); return result;
+    }
+
+    VkDescriptorSetLayoutBinding binding{};
+    binding.binding = 0;
+    binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    binding.descriptorCount = 1;
+    binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    VkDescriptorSetLayoutCreateInfo set_layout_info{
+        VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    set_layout_info.bindingCount = 1;
+    set_layout_info.pBindings = &binding;
+    vk = fn.vkCreateDescriptorSetLayout(handle, &set_layout_info, nullptr, &set_layout);
+    if (vk != VK_SUCCESS) {
+        result.error = "vkCreateDescriptorSetLayout failed";
+        destroy(); return result;
+    }
+    VkPipelineLayoutCreateInfo layout_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    layout_info.setLayoutCount = 1;
+    layout_info.pSetLayouts = &set_layout;
+    vk = fn.vkCreatePipelineLayout(handle, &layout_info, nullptr, &pipeline_layout);
+    if (vk != VK_SUCCESS) {
+        result.error = "vkCreatePipelineLayout failed";
+        destroy(); return result;
+    }
+
+    VkPipelineShaderStageCreateInfo stages[2]{};
+    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vs;
+    stages[0].pName = "VSMain";
+    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = ps;
+    stages[1].pName = "PSMain";
+    VkVertexInputBindingDescription vertex_binding{0, sizeof(float) * 3,
+                                                   VK_VERTEX_INPUT_RATE_VERTEX};
+    VkVertexInputAttributeDescription vertex_attribute{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0};
+    VkPipelineVertexInputStateCreateInfo vertex_input{
+        VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    vertex_input.vertexBindingDescriptionCount = 1;
+    vertex_input.pVertexBindingDescriptions = &vertex_binding;
+    vertex_input.vertexAttributeDescriptionCount = 1;
+    vertex_input.pVertexAttributeDescriptions = &vertex_attribute;
+    VkPipelineInputAssemblyStateCreateInfo input_assembly{
+        VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineViewportStateCreateInfo viewport_state{
+        VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewport_state.viewportCount = 1;
+    viewport_state.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo rasterizer{
+        VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterizer.cullMode = VK_CULL_MODE_NONE;
+    rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    rasterizer.lineWidth = 1.0f;
+    VkPipelineMultisampleStateCreateInfo multisample{
+        VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineColorBlendAttachmentState blend_attachment{};
+    blend_attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                      VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    VkPipelineColorBlendStateCreateInfo color_blend{
+        VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    color_blend.attachmentCount = 1;
+    color_blend.pAttachments = &blend_attachment;
+    const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamic{
+        VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = 2;
+    dynamic.pDynamicStates = dynamic_states;
+    VkGraphicsPipelineCreateInfo pipeline_info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    pipeline_info.stageCount = 2;
+    pipeline_info.pStages = stages;
+    pipeline_info.pVertexInputState = &vertex_input;
+    pipeline_info.pInputAssemblyState = &input_assembly;
+    pipeline_info.pViewportState = &viewport_state;
+    pipeline_info.pRasterizationState = &rasterizer;
+    pipeline_info.pMultisampleState = &multisample;
+    pipeline_info.pColorBlendState = &color_blend;
+    pipeline_info.pDynamicState = &dynamic;
+    pipeline_info.layout = pipeline_layout;
+    pipeline_info.renderPass = render_pass;
+    vk = fn.vkCreateGraphicsPipelines(handle, VK_NULL_HANDLE, 1, &pipeline_info, nullptr, &pipeline);
+    if (vk != VK_SUCCESS) {
+        result.error = "vkCreateGraphicsPipelines failed";
+        destroy(); return result;
+    }
+    result.pipeline_created = true;
+
+    {
+        VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1};
+        VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        pool_info.maxSets = 1;
+        pool_info.poolSizeCount = 1;
+        pool_info.pPoolSizes = &pool_size;
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        vk = fn.vkCreateDescriptorPool(handle, &pool_info, nullptr, &pool);
+        if (vk != VK_SUCCESS) {
+            result.error = "vkCreateDescriptorPool failed";
+            destroy(); return result;
+        }
+        VkDescriptorSetAllocateInfo alloc_info{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        alloc_info.descriptorPool = pool;
+        alloc_info.descriptorSetCount = 1;
+        alloc_info.pSetLayouts = &set_layout;
+        VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
+        vk = fn.vkAllocateDescriptorSets(handle, &alloc_info, &descriptor_set);
+        if (vk != VK_SUCCESS) {
+            fn.vkDestroyDescriptorPool(handle, pool, nullptr);
+            result.error = "vkAllocateDescriptorSets failed";
+            destroy(); return result;
+        }
+        VkDescriptorBufferInfo buffer_info{uniform_buffer.buffer, 0, sizeof(color)};
+        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.dstSet = descriptor_set;
+        write.dstBinding = 0;
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        write.pBufferInfo = &buffer_info;
+        fn.vkUpdateDescriptorSets(handle, 1, &write, 0, nullptr);
+
+        VkCommandBuffer command_buffer = device->AllocateCommandBuffer(&error);
+        VkFence fence = device->CreateFence(false, &error);
+        if (!command_buffer || !fence) {
+            fn.vkDestroyDescriptorPool(handle, pool, nullptr);
+            result.error = error.empty() ? "Vulkan command buffer/fence creation failed" : error;
+            destroy(); return result;
+        }
+        VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        fn.vkBeginCommandBuffer(command_buffer, &begin);
+        VkClearValue clear{};
+        clear.color.float32[3] = 1.0f;
+        VkRenderPassBeginInfo render_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+        render_begin.renderPass = render_pass;
+        render_begin.framebuffer = framebuffer;
+        render_begin.renderArea.extent = {kWidth, kHeight};
+        render_begin.clearValueCount = 1;
+        render_begin.pClearValues = &clear;
+        fn.vkCmdBeginRenderPass(command_buffer, &render_begin, VK_SUBPASS_CONTENTS_INLINE);
+        fn.vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        fn.vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout,
+                                   0, 1, &descriptor_set, 0, nullptr);
+        const VkDeviceSize offset = 0;
+        fn.vkCmdBindVertexBuffers(command_buffer, 0, 1, &vertex_buffer.buffer, &offset);
+        VkViewport viewport{0.0f, 0.0f, static_cast<float>(kWidth),
+                            static_cast<float>(kHeight), 0.0f, 1.0f};
+        VkRect2D scissor{{0, 0}, {kWidth, kHeight}};
+        fn.vkCmdSetViewport(command_buffer, 0, 1, &viewport);
+        fn.vkCmdSetScissor(command_buffer, 0, 1, &scissor);
+        fn.vkCmdDraw(command_buffer, 3, 1, 0, 0);
+        fn.vkCmdEndRenderPass(command_buffer);
+        VkBufferImageCopy copy{};
+        copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        copy.imageSubresource.layerCount = 1;
+        copy.imageExtent = {kWidth, kHeight, 1};
+        fn.vkCmdCopyImageToBuffer(command_buffer, image.image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, staging.buffer, 1, &copy);
+        fn.vkEndCommandBuffer(command_buffer);
+        VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        submit.commandBufferCount = 1;
+        submit.pCommandBuffers = &command_buffer;
+        vk = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
+        if (vk != VK_SUCCESS || fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX) !=
+                                    VK_SUCCESS) {
+            fn.vkDestroyDescriptorPool(handle, pool, nullptr);
+            device->FreeCommandBuffer(command_buffer);
+            fn.vkDestroyFence(handle, fence, nullptr);
+            result.error = "Vulkan submit/wait failed";
+            destroy(); return result;
+        }
+        result.render_ok = true;
+        const auto* pixels = static_cast<const uint8_t*>(staging.mapped);
+        if (pixels != nullptr) {
+            bool match = true;
+            uint64_t hash = 14695981039346656037ull;
+            for (uint32_t y = 0; y < kHeight; ++y) {
+                for (uint32_t x = 0; x < kWidth; ++x) {
+                    const uint8_t* pixel = pixels + (static_cast<size_t>(y) * kWidth + x) * 4;
+                    for (size_t channel = 0; channel < 4; ++channel) {
+                        const int difference =
+                            static_cast<int>(pixel[channel]) - kExpectedRgba[channel];
+                        if (difference < -1 || difference > 1) match = false;
+                    }
+                }
+            }
+            hash = checksum::Fnv1a64(pixels, static_cast<size_t>(kWidth) * kHeight * 4, hash);
+            result.checksum = hash;
+            result.pixels_match = match;
+        } else {
+            result.error = "staging buffer was not mapped";
+        }
+        device->FreeCommandBuffer(command_buffer);
+        fn.vkDestroyFence(handle, fence, nullptr);
+        fn.vkDestroyDescriptorPool(handle, pool, nullptr);
+    }
+
+    destroy();
+    return result;
+}
+
+} // namespace
+
+ShaderProbeResult RunShaderProbe(bool validation) {
+    ShaderProbeResult result;
+    result.outcome = "shader-probe";
+    result.width = kWidth;
+    result.height = kHeight;
+    result.format = "R8G8B8A8_UNORM";
+
+    const auto app = RunAppCapture();
+    result.app_capture_ok = app.success;
+    result.shaders_captured = static_cast<uint32_t>(app.shaders.size());
+    if (!app.success) {
+        result.outcome = "setup-failed";
+        result.error = "app capture failed: " + app.error;
+        return result;
+    }
+    const CapturedShader* vs = nullptr;
+    const CapturedShader* ps = nullptr;
+    for (const auto& shader : app.shaders) {
+        if (shader.stage == "vs" && vs == nullptr) vs = &shader;
+        if (shader.stage == "ps" && ps == nullptr) ps = &shader;
+    }
+    if (vs == nullptr || ps == nullptr || vs->source.empty() || ps->source.empty() ||
+        vs->bytecode.empty() || ps->bytecode.empty()) {
+        result.outcome = "failed";
+        result.error = "captured vertex/pixel shader is missing";
+        return result;
+    }
+    result.vs_dxbc_bytes = static_cast<uint32_t>(vs->bytecode.size());
+    result.ps_dxbc_bytes = static_cast<uint32_t>(ps->bytecode.size());
+    result.vs_dxbc_hash = HexHash(HashBytes(vs->bytecode));
+    result.ps_dxbc_hash = HexHash(HashBytes(ps->bytecode));
+
+    const std::filesystem::path dxc = FindTool(L"dxc.exe");
+    const std::filesystem::path spirv_val = FindTool(L"spirv-val.exe");
+    result.dxc_found = !dxc.empty();
+    result.dxc_path = dxc.empty() ? "" : platform::Utf8FromWide(dxc.wstring());
+    if (dxc.empty()) {
+        result.outcome = "setup-failed";
+        result.error = "dxc.exe was not found (Vulkan SDK or PATH)";
+        return result;
+    }
+
+    std::string temp_error;
+    TempDirGuard temp_guard{MakeTempDir(&temp_error)};
+    if (temp_guard.path.empty()) {
+        result.outcome = "setup-failed";
+        result.error = temp_error;
+        return result;
+    }
+    const auto source_path = temp_guard.path / L"shader.hlsl";
+    const auto vs_path = temp_guard.path / L"vs.spv";
+    const auto ps_path = temp_guard.path / L"ps.spv";
+    if (!WriteFile(source_path, vs->source)) {
+        result.outcome = "setup-failed";
+        result.error = "failed to write the captured HLSL source";
+        return result;
+    }
+
+    int32_t exit_code = 1;
+    const std::string vs_args = "-spirv -T vs_6_0 -E " + vs->entry + " -Fo \"" +
+                                platform::Utf8FromWide(vs_path.wstring()) + "\" \"" +
+                                platform::Utf8FromWide(source_path.wstring()) + "\"";
+    const std::string ps_args = "-spirv -T ps_6_0 -E " + ps->entry + " -Fo \"" +
+                                platform::Utf8FromWide(ps_path.wstring()) + "\" \"" +
+                                platform::Utf8FromWide(source_path.wstring()) + "\"";
+    if (!RunTool(dxc, vs_args, temp_guard.path, &exit_code, &result.error_detail) ||
+        exit_code != 0) {
+        result.outcome = "failed";
+        result.error = "dxc vertex compilation failed";
+        return result;
+    }
+    result.vs_compile_ok = true;
+    if (!RunTool(dxc, ps_args, temp_guard.path, &exit_code, &result.error_detail) ||
+        exit_code != 0) {
+        result.outcome = "failed";
+        result.error = "dxc pixel compilation failed";
+        return result;
+    }
+    result.ps_compile_ok = true;
+
+    std::vector<uint8_t> vs_spirv;
+    std::vector<uint8_t> ps_spirv;
+    if (!ReadFile(vs_path, &vs_spirv) || !ReadFile(ps_path, &ps_spirv) ||
+        vs_spirv.size() < 4 || ps_spirv.size() < 4) {
+        result.outcome = "failed";
+        result.error = "SPIR-V output was not readable";
+        return result;
+    }
+    result.vs_spirv_bytes = static_cast<uint32_t>(vs_spirv.size());
+    result.ps_spirv_bytes = static_cast<uint32_t>(ps_spirv.size());
+    result.vs_spirv_hash = HexHash(HashBytes(vs_spirv));
+    result.ps_spirv_hash = HexHash(HashBytes(ps_spirv));
+    const auto magic = [](const std::vector<uint8_t>& data) {
+        return data[0] == 0x03 && data[1] == 0x02 && data[2] == 0x23 && data[3] == 0x07;
+    };
+    if (!magic(vs_spirv) || !magic(ps_spirv)) {
+        result.outcome = "failed";
+        result.error = "SPIR-V magic is invalid";
+        return result;
+    }
+    if (!spirv_val.empty()) {
+        int32_t val_code = 1;
+        if (!RunTool(spirv_val, "\"" + platform::Utf8FromWide(vs_path.wstring()) + "\"",
+                     temp_guard.path, &val_code, &result.error_detail) ||
+            val_code != 0 ||
+            !RunTool(spirv_val, "\"" + platform::Utf8FromWide(ps_path.wstring()) + "\"",
+                     temp_guard.path, &val_code, &result.error_detail) ||
+            val_code != 0) {
+            result.outcome = "failed";
+            result.error = "spirv-val rejected the SPIR-V output";
+            return result;
+        }
+    }
+    result.spirv_val_ok = true;
+
+    const VulkanRenderResult render = RenderSpirv(vs_spirv, ps_spirv, validation);
+    result.pipeline_created = render.pipeline_created;
+    result.render_ok = render.render_ok;
+    result.pixels_match = render.pixels_match;
+    result.rendered_checksum = render.checksum;
+    result.error_detail = render.error;
+    result.success = result.app_capture_ok && result.vs_compile_ok && result.ps_compile_ok &&
+                     result.spirv_val_ok && result.pipeline_created && result.render_ok &&
+                     result.pixels_match;
+    result.outcome = result.success ? "shader-spirv-validated" : "failed";
+    if (!result.success && result.error.empty()) {
+        if (!result.pipeline_created) {
+            result.error = "Vulkan graphics pipeline creation failed";
+        } else if (!result.render_ok) {
+            result.error = "Vulkan offscreen render failed";
+        } else if (!result.pixels_match) {
+            result.error = "Vulkan render did not match the expected color";
+        } else {
+            result.error = "shader probe failed";
+        }
+    }
+    return result;
+}
+
+json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string& build,
+                              const std::string& timestamp) {
+    json::Value root = json::Value::Object{};
+    root.Set("tool", "vultra_translation_shader");
+    root.Set("schema", 1);
+    root.Set("build", build);
+    root.Set("timestamp", timestamp);
+    root.Set("success", result.success);
+    root.Set("outcome", result.outcome);
+    root.Set("error", result.error);
+    root.Set("error_detail", result.error_detail);
+    root.Set("app_capture_ok", result.app_capture_ok);
+    root.Set("shaders_captured", result.shaders_captured);
+    root.Set("vs_dxbc_bytes", result.vs_dxbc_bytes);
+    root.Set("ps_dxbc_bytes", result.ps_dxbc_bytes);
+    root.Set("vs_spirv_bytes", result.vs_spirv_bytes);
+    root.Set("ps_spirv_bytes", result.ps_spirv_bytes);
+    root.Set("vs_dxbc_hash", result.vs_dxbc_hash);
+    root.Set("ps_dxbc_hash", result.ps_dxbc_hash);
+    root.Set("vs_spirv_hash", result.vs_spirv_hash);
+    root.Set("ps_spirv_hash", result.ps_spirv_hash);
+    root.Set("dxc_found", result.dxc_found);
+    root.Set("dxc_path", result.dxc_path);
+    root.Set("vs_compile_ok", result.vs_compile_ok);
+    root.Set("ps_compile_ok", result.ps_compile_ok);
+    root.Set("spirv_val_ok", result.spirv_val_ok);
+    root.Set("pipeline_created", result.pipeline_created);
+    root.Set("render_ok", result.render_ok);
+    root.Set("pixels_match", result.pixels_match);
+    root.Set("rendered_checksum", json::HexU64(result.rendered_checksum));
+    root.Set("width", result.width);
+    root.Set("height", result.height);
+    root.Set("format", result.format);
+    root.Set("note",
+             "Opt-in shader extraction/translation prototype. The standalone D3D11 app runs "
+             "through staged d3d11/dxgi/d3dcompiler proxies; the compiler proxy captures the "
+             "HLSL source and DXBC blob. The captured HLSL is compiled to SPIR-V with dxc, "
+             "validated with spirv-val, and rendered offscreen on Vulkan; the result must match "
+             "the app's constant-color output. This is a prototype, not a game translation "
+             "path.");
+    return root;
+}
+
+} // namespace vultra::translate

@@ -1,0 +1,4 @@
+LIBRARY vultra_d3dcompiler_proxy
+EXPORTS
+    D3DCompile
+    VultraProxyGetRealDllPath

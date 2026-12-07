@@ -18,6 +18,7 @@
 #include "vultra/translate/swapchain_probe.hpp"
 #include "vultra/translate/app_capture.hpp"
 #include "vultra/translate/game_capture.hpp"
+#include "vultra/translate/shader_probe.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/present/present_loop.hpp"
 #include "translate/proxy_staging.hpp"
@@ -1987,6 +1988,63 @@ VULTRA_TEST(translation_game_capture_failure_json) {
     CHECK_EQ(report.Find("frames_captured")->AsUInt32(), 2u);
 }
 
+VULTRA_TEST(translation_shader_json) {
+    vultra::translate::ShaderProbeResult result;
+    result.success = true;
+    result.outcome = "shader-spirv-validated";
+    result.app_capture_ok = true;
+    result.shaders_captured = 2;
+    result.vs_dxbc_bytes = 512;
+    result.ps_dxbc_bytes = 660;
+    result.vs_spirv_bytes = 448;
+    result.ps_spirv_bytes = 540;
+    result.vs_dxbc_hash = "0x1111111111111111";
+    result.ps_dxbc_hash = "0x2222222222222222";
+    result.vs_spirv_hash = "0x3333333333333333";
+    result.ps_spirv_hash = "0x4444444444444444";
+    result.dxc_found = true;
+    result.vs_compile_ok = true;
+    result.ps_compile_ok = true;
+    result.spirv_val_ok = true;
+    result.pipeline_created = true;
+    result.render_ok = true;
+    result.pixels_match = true;
+    result.rendered_checksum = 0x0cdfd7858b7a2325ull;
+    result.width = 256;
+    result.height = 256;
+    result.format = "R8G8B8A8_UNORM";
+
+    const auto report = vultra::translate::ShaderProbeToJson(result, "test build",
+                                                             "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_shader");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK(report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("shaders_captured")->AsUInt32(), 2u);
+    CHECK_EQ(report.Find("vs_dxbc_bytes")->AsUInt32(), 512u);
+    CHECK_EQ(report.Find("ps_spirv_bytes")->AsUInt32(), 540u);
+    CHECK(report.Find("spirv_val_ok")->AsBool());
+    CHECK(report.Find("pipeline_created")->AsBool());
+    CHECK(report.Find("pixels_match")->AsBool());
+    CHECK_EQ(report.Find("rendered_checksum")->AsString(), "0x0cdfd7858b7a2325");
+}
+
+VULTRA_TEST(translation_shader_failure_json) {
+    vultra::translate::ShaderProbeResult result;
+    result.outcome = "failed";
+    result.error = "dxc pixel compilation failed";
+    result.app_capture_ok = true;
+    result.shaders_captured = 2;
+    result.vs_compile_ok = true;
+    result.ps_compile_ok = false;
+
+    const auto report = vultra::translate::ShaderProbeToJson(result, "test build",
+                                                             "2026-01-01T00:00:00Z");
+    CHECK(!report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "failed");
+    CHECK_EQ(report.Find("error")->AsString(), "dxc pixel compilation failed");
+    CHECK(!report.Find("ps_compile_ok")->AsBool());
+}
+
 VULTRA_TEST(report_selection_ignores_host_bridge) {
     namespace fs = std::filesystem;
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
@@ -2010,6 +2068,8 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("translation-app-capture-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationGameCapture)),
              std::string("translation-game-capture-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationShader)),
+             std::string("translation-shader-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::PeerVram)),
              std::string("peer-vram-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationProbe)),

@@ -1,10 +1,12 @@
 # Vultra - Task Board
 
-Updated: 2026-12-07, after the real-game capture review (T-074).
+Updated: 2026-12-07, after the shader extraction/SPIR-V prototype (T-075).
 
 ## In progress
-No active implementation task. Next candidates: capture a second game, extend
-factory/interface coverage, or begin shader extraction/translation work.
+| ID | Task | Owner | Dependencies | Notes |
+|----|------|-------|--------------|-------|
+| T-075 | D3D11 shader extraction + HLSL→SPIR-V prototype | Agent 4 | T-071 | Implemented: D3DCompiler proxy captures HLSL/DXBC; dxc/SPIR-V/Vulkan render validated. Review pending (T-076) |
+| T-076 | Independent review of shader extraction/SPIR-V | Agent 10 | T-075 | Verify capture, dxc/SPIR-V, Vulkan render, scope and docs |
 
 ## Completed
 | ID | Task | Evidence |
@@ -64,6 +66,7 @@ factory/interface coverage, or begin shader extraction/translation work.
 | T-072 | Independent review of standalone app capture | `docs/reviews/2026-12-07-agent-10-app-capture.md`; conditional then accepted after M1/M2/Low fixes; no Critical/High/Medium findings |
 | T-073 | Real-game capture through staged proxies | `--translation-game-capture`; R.E.P.O. 39 distinct 1280x720 frames, proxies removed, structural validation; kill-on-close job, stale-proxy recovery; no DRM/anti-cheat bypass; 57 tests |
 | T-074 | Independent review of real-game capture | `docs/reviews/2026-12-07-agent-10-game-capture.md`; accepted as experimental after M1/L1-L6 and final Low fixes; no Critical/High/Medium findings |
+| T-075 | D3D11 shader extraction + HLSL→SPIR-V prototype | `--translation-shader`; captured 2 HLSL/DXBC shaders, dxc SPIR-V, spirv-val, Vulkan render matched; 59 tests |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |
