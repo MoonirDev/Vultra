@@ -3,6 +3,7 @@
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/platform.hpp"
 #include "vultra/gpu/gpu_info.hpp"
+#include "vultra/present/presenter.hpp"
 #include "vultra/translate/app_capture.hpp"
 #include "vultra/vulkan/device.hpp"
 #include "vultra/vulkan/instance.hpp"
@@ -505,10 +506,11 @@ VulkanRenderResult RenderSpirv(const std::vector<uint8_t>& vs_spirv,
 
 } // namespace
 
-ShaderProbeResult RunShaderProbe(bool validation) {
+ShaderProbeResult RunShaderProbe(bool validation, bool present) {
     ShaderProbeResult result;
     result.outcome = "shader-probe";
     result.validation_requested = validation;
+    result.present_requested = present;
     result.width = kWidth;
     result.height = kHeight;
     result.format = "R8G8B8A8_UNORM";
@@ -668,10 +670,67 @@ ShaderProbeResult RunShaderProbe(bool validation) {
         }
     }
     result.error_detail = render.error.empty() ? result.error_detail : render.error;
+    if (!present) {
+        // Offscreen validation only; presentation is opt-in.
+    } else if (result.pixels_match && !render.pixels.empty()) {
+        std::vector<uint32_t> packed(static_cast<size_t>(kWidth) * kHeight);
+        for (size_t i = 0; i < packed.size(); ++i) {
+            const uint8_t* pixel = render.pixels.data() + i * 4;
+            packed[i] = static_cast<uint32_t>(pixel[0]) |
+                        (static_cast<uint32_t>(pixel[1]) << 8) |
+                        (static_cast<uint32_t>(pixel[2]) << 16) |
+                        (static_cast<uint32_t>(pixel[3]) << 24);
+        }
+        vk::Loader present_loader;
+        std::string present_error;
+        if (!present_loader.Initialize(&present_error)) {
+            result.present_error = present_error;
+        } else {
+            vk::Instance::Options present_options;
+            present_options.enable_surface = true;
+            present_options.enable_validation = validation;
+            present_options.enable_debug_messages = validation;
+            auto present_instance =
+                vk::Instance::Create(present_loader, present_options, &present_error);
+            if (!present_instance) {
+                result.present_error = present_error;
+            } else {
+                const auto gpus = present_instance->EnumerateGpus(&present_error);
+                const gpu::GpuInfo* gpu = nullptr;
+                for (const auto& candidate : gpus) {
+                    if (candidate.usable_for_benchmark()) {
+                        gpu = &candidate;
+                        break;
+                    }
+                }
+                if (gpu == nullptr) {
+                    result.present_error = "no usable Vulkan GPU for presentation";
+                } else {
+                    present::PresentOptions present_options_data;
+                    present_options_data.width = kWidth;
+                    present_options_data.height = kHeight;
+                    present_options_data.pixels = &packed;
+                    present_options_data.enable_validation = validation;
+                    const auto present_result = present::PresentFrame(
+                        present_loader, *present_instance, *gpu, present_options_data);
+                    result.presented = present_result.presented;
+                    result.present_readback_match = present_result.readback_match;
+                    result.present_checksum = present_result.readback_checksum;
+                    result.present_error = present_result.error;
+                }
+            }
+        }
+    } else {
+        result.present_error = "translated render did not produce comparable pixels";
+    }
+    const bool present_ok =
+        !present || (result.presented && result.present_readback_match);
     result.success = result.app_capture_ok && result.vs_compile_ok && result.ps_compile_ok &&
                      result.spirv_val_ok && result.pipeline_created && result.render_ok &&
-                     result.reference_available && result.pixels_match;
-    result.outcome = result.success ? "translated-render-validated" : "failed";
+                     result.reference_available && result.pixels_match && present_ok;
+    result.outcome = result.success
+                         ? (present ? "translated-render-presented" : "translated-render-validated")
+                         : "failed";
     if (!result.success && result.error.empty()) {
         if (!result.pipeline_created) {
             result.error = "Vulkan graphics pipeline creation failed";
@@ -681,6 +740,10 @@ ShaderProbeResult RunShaderProbe(bool validation) {
             result.error = "D3D11 reference frame was not captured";
         } else if (!result.pixels_match) {
             result.error = "translated render did not match the D3D11 reference";
+        } else if (present && !result.presented) {
+            result.error = "translated frame was not presented";
+        } else if (present && !result.present_readback_match) {
+            result.error = "presented translated frame did not read back identically";
         } else {
             result.error = "shader probe failed";
         }
@@ -721,6 +784,11 @@ json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string
     root.Set("validation_note", result.validation_note);
     root.Set("pipeline_created", result.pipeline_created);
     root.Set("render_ok", result.render_ok);
+    root.Set("present_requested", result.present_requested);
+    root.Set("presented", result.presented);
+    root.Set("present_readback_match", result.present_readback_match);
+    root.Set("present_checksum", json::HexU64(result.present_checksum));
+    root.Set("present_error", result.present_error);
     root.Set("pixels_match", result.pixels_match);
     root.Set("max_delta", result.max_delta);
     root.Set("comparison_ran", result.comparison_ran);

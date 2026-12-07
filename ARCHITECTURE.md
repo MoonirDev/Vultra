@@ -262,7 +262,23 @@ graphics pipeline (optional validation layers); the Vulkan RGBA readback is
 compared channel-wise to the raw D3D11 BGRA reference frame captured by the
 proxy. The archived scene matches exactly. It is a prototype for one VS/PS
 pair and one offscreen scene, not a game shader translation or an in-process
-replacement render path.
+replacement render path. `--translation-render-present` runs the same chain and
+then passes the translated RGBA frame to `present::PresentFrame`, which
+swizzles it to the swapchain format, presents it through a visible Win32 window,
+and compares the swapchain readback to the composed frame. The readback
+checksum matches the D3D11 reference checksum. Presentation is opt-in so the
+offscreen probe stays headless.
+
+`vultra_bench --translation-game-shaders` stages the same `d3d11.dll` proxy but
+wraps the game's base `ID3D11Device` from `D3D11CreateDevice*`. When
+`VULTRA_DXBC_CAPTURE_DIR` is set, successful `CreateVertexShader`,
+`CreatePixelShader`, geometry/hull/domain/compute creations write their bytecode
+and a manifest into that directory, then forward the original call unchanged.
+The harness reads the manifest, computes the total bytes, distinct hashes and an
+inventory checksum, removes the directory and the proxies. This is extraction
+only: the game's DXBC is not decompiled, translated, compiled to SPIR-V or
+executed through Vulkan. The wrapper implements the base interface, so a game
+that queries `ID3D11Device1`+ and uses that pointer bypasses it.
 
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain

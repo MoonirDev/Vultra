@@ -1,10 +1,12 @@
 # Vultra - Task Board
 
-Updated: 2026-12-07, after the translated-render review (T-078).
+Updated: 2026-12-07, after real-game shader extraction and translated-frame presentation (T-079/T-080).
 
 ## In progress
-No active implementation task. Next candidates: replace a real draw in-process,
-translate a game shader, or integrate the translated render into presentation.
+| ID | Task | Owner | Dependencies | Notes |
+|----|------|-------|--------------|-------|
+| T-081 | Independent review of real-game shader extraction | Agent 10 | T-079 | Verify device wrapper, manifest/inventory, cleanup, scope and docs |
+| T-082 | Independent review of translated-frame presentation | Agent 10 | T-080 | Verify presenter integration, readback equality, opt-in behavior and scope |
 
 ## Completed
 | ID | Task | Evidence |
@@ -68,6 +70,8 @@ translate a game shader, or integrate the translated render into presentation.
 | T-076 | Independent review of shader extraction/SPIR-V | `docs/reviews/2026-12-07-agent-10-shader-extraction.md`; accepted as experimental after M1-M4/Low fixes; no Critical/High/Medium findings |
 | T-077 | Translated SPIR-V render comparison | `--translation-shader`; raw D3D11 reference checksum `0x3e909f32e8ba2325`, Vulkan/SPIR-V checksum `0x0cdfd7858b7a2325`, `max_delta=0`; 59 tests |
 | T-078 | Independent review of translated render | `docs/reviews/2026-12-07-agent-10-translated-render.md`; accepted as experimental after Low capture/comparison fixes; no Critical/High/Medium findings |
+| T-079 | Real-game DXBC extraction via `ID3D11Device` wrapper | `--translation-game-shaders`; R.E.P.O. 110 creation calls (55 VS/55 PS), 77 distinct blobs, 164108 bytes, inventory `0x8ac3bf566e8afe07`; inventory only |
+| T-080 | Present translated SPIR-V frame through Vultra | `--translation-render-present`; presented, swapchain readback match, readback checksum `0x3e909f32e8ba2325`, `max_delta=0`; one synthetic scene |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |

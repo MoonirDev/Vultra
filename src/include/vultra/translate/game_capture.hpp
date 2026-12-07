@@ -15,6 +15,7 @@ struct GameCaptureResult {
     std::string game_dir;
     std::string game_args;
     std::string capture_path;
+    bool require_shaders = false;
     bool proxies_staged = false;
     bool stale_proxies_removed = false;
     bool process_started = false;
@@ -25,6 +26,17 @@ struct GameCaptureResult {
     uint32_t frames_captured = 0;
     uint32_t distinct_checksums = 0;
     uint32_t capture_errors = 0;
+    bool shader_capture_ok = false;
+    uint32_t shaders_captured = 0;
+    uint32_t vs_shaders = 0;
+    uint32_t ps_shaders = 0;
+    uint32_t cs_shaders = 0;
+    uint32_t gs_shaders = 0;
+    uint32_t hs_shaders = 0;
+    uint32_t ds_shaders = 0;
+    uint64_t shader_bytes = 0;
+    uint32_t distinct_shader_hashes = 0;
+    uint64_t shader_inventory_checksum = 0;
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t format = 0;
@@ -42,7 +54,8 @@ struct GameCaptureResult {
 // frames structurally (count, consistent extent/format, distinct checksums,
 // no capture errors). This runs a real game unmodified; it does not bypass DRM
 // or anti-cheat and does not compare against a reference frame.
-GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string& game_args);
+GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string& game_args,
+                                 bool require_shaders = false);
 
 json::Value GameCaptureToJson(const GameCaptureResult& result, const std::string& build,
                               const std::string& timestamp);

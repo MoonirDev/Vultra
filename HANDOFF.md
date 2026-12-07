@@ -1,6 +1,6 @@
 # Vultra — Handoff
 
-## Current state (2026-12-06)
+## Current state (2026-12-07)
 
 The first functional milestone is implemented and validated on real hardware,
 but it is still an experimental milestone pending a fresh independent review:
@@ -152,6 +152,20 @@ but it is still an experimental milestone pending a fresh independent review:
     the shader prototype; T-078 accepted the translated-render comparison after
     exact-match and capture-hardening fixes. Still a one-scene offscreen
     prototype, not an in-process replacement or a game translation path.
+28. T-079 adds `--translation-game-shaders`: the staged `d3d11.dll` proxy wraps
+    the game's base `ID3D11Device` and records successful `Create*Shader` DXBC
+    when `VULTRA_DXBC_CAPTURE_DIR` is set. R.E.P.O. yielded 110 creation calls
+    (55 VS, 55 PS), 77 distinct blobs and 164108 bytes while rendering
+    normally; the inventory checksum is `0x8ac3bf566e8afe07`, proxies and temp
+    files were removed. Inventory only: no game shader was translated or
+    rendered. A game that queries `ID3D11Device1`+ bypasses the wrapper.
+    Independent review is T-081.
+29. T-080 adds `--translation-render-present`: the T-077 synthetic scene is
+    presented through Vultra's Vulkan presenter after the exact D3D11
+    comparison. The swapchain readback matches the D3D11 reference checksum
+    `0x3e909f32e8ba2325`. Presentation is opt-in, so `--translation-shader`
+    remains headless; this is still one synthetic scene, not a game or
+    distributed presentation path. Independent review is T-082.
 
 ## How to resume
 
@@ -178,6 +192,9 @@ but it is still an experimental milestone pending a fresh independent review:
    .\build\bin\vultra_bench.exe --translation-probe
    .\build\bin\vultra_bench.exe --translation-passthrough
    .\build\bin\vultra_bench.exe --translation-present
+   .\build\bin\vultra_bench.exe --translation-shader --validation
+   .\build\bin\vultra_bench.exe --translation-render-present --validation
+   .\build\bin\vultra_bench.exe --translation-game-shaders --game-exe <REPO.exe> --game-args "-force-d3d11"
    .\build\bin\vultra_bench.exe --translation-adapters
    .\build\bin\vultra_bench.exe --translation-features
    .\build\bin\vultra_bench.exe --present-distributed

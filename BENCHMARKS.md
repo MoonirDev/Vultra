@@ -970,6 +970,63 @@ Report: `docs/benchmarks/2026-12-07-translation-shader.json`, build
 for one VS/PS pair and one offscreen scene, not game shader translation or an
 in-process replacement render path (K-043).
 
+## Real-game shader extraction (T-079)
+
+Command:
+
+```powershell
+vultra_bench.exe --translation-game-shaders --game-exe <REPO.exe> \
+  --game-args "-force-d3d11 -screen-fullscreen 0 -screen-width 1280 -screen-height 720"
+```
+
+The staged `d3d11.dll` proxy wraps the game's `ID3D11Device`; successful
+`CreateVertexShader`/`CreatePixelShader`/... calls are written as DXBC when
+`VULTRA_DXBC_CAPTURE_DIR` is set, then forwarded unchanged. The harness reads
+the manifest, removes the capture directory and the staged proxies.
+
+| Field | Value |
+|---|---|
+| Game | R.E.P.O. (Unity, forced D3D11) |
+| Outcome | `game-shaders-extracted` |
+| Shader creation calls | 110 |
+| VS / PS / CS | 55 / 55 / 0 |
+| Distinct DXBC hashes | 77 |
+| DXBC bytes | 164108 |
+| Inventory checksum | `0x8ac3bf566e8afe07` |
+| Frames captured | 20 |
+| Proxies / temp cleanup | removed / clean |
+
+Report: `docs/benchmarks/2026-12-07-translation-game-shaders-repo.json`. The
+inventory is extraction evidence only: no game DXBC was decompiled, translated
+to SPIR-V, or rendered through Vulkan (K-044).
+
+## Translated render presentation (T-080)
+
+Command: `vultra_bench.exe --translation-render-present --validation`
+
+The T-077 chain (captured HLSL -> dxc -> spirv-val -> Vulkan offscreen render
+-> D3D11 reference comparison) now hands the translated RGBA frame to Vultra's
+existing Vulkan presenter. The presenter swizzles to the BGRA swapchain,
+presents, reads the presented image back and compares it to the composed frame.
+The readback checksum also equals the D3D11 reference checksum because both are
+BGRA over the same scene.
+
+| Field | Value |
+|---|---|
+| Outcome | `translated-render-presented` |
+| D3D11 reference checksum | `0x3e909f32e8ba2325` |
+| Vulkan offscreen RGBA checksum | `0x0cdfd7858b7a2325` |
+| Pixel comparison | match, `max_delta=0` |
+| Presented | yes |
+| Swapchain readback match | yes |
+| Present readback checksum | `0x3e909f32e8ba2325` |
+| Vulkan validation | requested/enabled, clean |
+
+Report: `docs/benchmarks/2026-12-07-translation-render-present.json`. The
+presented scene and shaders are still the standalone synthetic app's; no game
+shader is translated, the D3D11 draw is not replaced in-process, and this is
+not a game presentation loop (K-045).
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`

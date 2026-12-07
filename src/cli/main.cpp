@@ -62,7 +62,9 @@ void PrintUsage() {
         "  vultra_bench --translation-dxgi-factory [--json <path>]\n"
         "  vultra_bench --translation-app-capture [--json <path>]\n"
         "  vultra_bench --translation-game-capture --game-exe <path> [--game-args <args>] [--json <path>]\n"
+        "  vultra_bench --translation-game-shaders --game-exe <path> [--game-args <args>] [--json <path>]\n"
         "  vultra_bench --translation-shader [--json <path>]\n"
+        "  vultra_bench --translation-render-present [--json <path>]\n"
         "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --present-loop [--frames n] [--fps n] [--recreate-every n] [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
@@ -94,7 +96,9 @@ void PrintUsage() {
         "  --translation-dxgi-factory  CreateSwapChainForHwnd through a DXGI factory proxy\n"
         "  --translation-app-capture   Run a standalone D3D11 app through the staged proxies\n"
         "  --translation-game-capture  Run a real game through the staged proxies and capture frames\n"
+        "  --translation-game-shaders  Run a real game and capture its DXBC shader inventory\n"
         "  --translation-shader        Capture the standalone app's HLSL/DXBC, compile SPIR-V and render it\n"
+        "  --translation-render-present  Same, then present the translated frame and validate readback\n"
         "  --game-exe <path>           Game executable for --translation-game-capture\n"
         "  --game-args <args>          Optional game command-line arguments\n"
         "      The game capture stages proxies into the game directory and force-terminates\n"
@@ -263,7 +267,9 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_dxgi_factory = false;
     bool translation_app_capture = false;
     bool translation_game_capture = false;
+    bool translation_game_shaders = false;
     bool translation_shader = false;
+    bool translation_render_present = false;
     std::string game_exe;
     std::string game_args;
     bool present_distributed = false;
@@ -332,8 +338,12 @@ int wmain(int argc, wchar_t** argv) {
             translation_app_capture = true;
         } else if (arg == "--translation-game-capture") {
             translation_game_capture = true;
+        } else if (arg == "--translation-game-shaders") {
+            translation_game_shaders = true;
         } else if (arg == "--translation-shader") {
             translation_shader = true;
+        } else if (arg == "--translation-render-present") {
+            translation_render_present = true;
         } else if (arg == "--game-exe") {
             const auto v = value("game-exe");
             if (!v) { std::cerr << "--game-exe requires a path\n"; return 2; }
@@ -461,7 +471,8 @@ int wmain(int argc, wchar_t** argv) {
         }
     }
 
-    if (!translation_game_capture && (!game_exe.empty() || !game_args.empty())) {
+    if (!translation_game_capture && !translation_game_shaders &&
+        (!game_exe.empty() || !game_args.empty())) {
         std::cerr << "--game-exe/--game-args require --translation-game-capture\n";
         return 2;
     }
@@ -493,7 +504,8 @@ int wmain(int argc, wchar_t** argv) {
                                   translation_features || translation_sample ||
                                   translation_swapchain || translation_present1 ||
                                   translation_dxgi_factory || translation_app_capture ||
-                                  translation_game_capture || translation_shader;
+                                  translation_game_capture || translation_game_shaders ||
+                                  translation_shader || translation_render_present;
     if (translation_mode &&
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
          bridge_host_memory || bridge_peer_d3d12 || bridge_peer_vram || list_gpus ||
@@ -512,7 +524,9 @@ int wmain(int argc, wchar_t** argv) {
                                        static_cast<int>(translation_dxgi_factory) +
                                        static_cast<int>(translation_app_capture) +
                                        static_cast<int>(translation_game_capture) +
-                                       static_cast<int>(translation_shader);
+                                       static_cast<int>(translation_game_shaders) +
+                                       static_cast<int>(translation_shader) +
+                                       static_cast<int>(translation_render_present);
     if (translation_mode_count > 1) {
         std::cerr << "translation modes cannot be combined with each other\n";
         return 2;
@@ -749,19 +763,52 @@ int wmain(int argc, wchar_t** argv) {
         if (result.outcome == "setup-failed") return 2;
         return result.success ? 0 : 3;
     }
-    if (translation_shader) {
-        const auto result = vultra::translate::RunShaderProbe(validation);
+    if (translation_game_shaders) {
+        if (game_exe.empty()) {
+            std::cerr << "--translation-game-shaders requires --game-exe <path>\n";
+            return 2;
+        }
+        const auto result = vultra::translate::RunGameCapture(game_exe, game_args, true);
         const std::string serialized = vultra::json::Serialize(
-            vultra::translate::ShaderProbeToJson(result, vultra::BuildInfoSummary(),
+            vultra::translate::GameCaptureToJson(result, vultra::BuildInfoSummary(),
                                                  vultra::bench::UtcTimestamp()),
             true);
-        std::cout << "\nVultra shader extraction / SPIR-V probe\n";
+        std::cout << "\nVultra real-game shader extraction\n";
         std::cout << serialized << "\n";
 
         const auto path = json_path.empty()
                               ? UniqueReportPath(std::string(vultra::reports::Prefix(
-                                    vultra::reports::Kind::TranslationShader)))
+                                    vultra::reports::Kind::TranslationGameShaders)))
                               : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write game shader report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Game shader report: " << vultra::platform::Utf8FromWide(path.wstring())
+                  << "\n";
+        if (result.outcome == "setup-failed") return 2;
+        return result.success ? 0 : 3;
+    }
+    if (translation_shader || translation_render_present) {
+        const auto result =
+            vultra::translate::RunShaderProbe(validation, translation_render_present);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::ShaderProbeToJson(result, vultra::BuildInfoSummary(),
+                                                 vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << (translation_render_present
+                          ? "\nVultra translated render presentation\n"
+                          : "\nVultra shader extraction / SPIR-V probe\n");
+        std::cout << serialized << "\n";
+
+        const auto path =
+            json_path.empty()
+                ? UniqueReportPath(std::string(vultra::reports::Prefix(
+                      translation_render_present
+                          ? vultra::reports::Kind::TranslationRenderPresent
+                          : vultra::reports::Kind::TranslationShader)))
+                : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
         if (!vultra::platform::WriteTextFile(path, serialized)) {
             std::cerr << "Failed to write shader probe report: "
                       << vultra::platform::Utf8FromWide(path.wstring()) << "\n";

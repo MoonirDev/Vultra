@@ -14,8 +14,9 @@ shared-host-memory benchmark, a D3D12 cross-adapter probe and a CUDA peer-VRAM
 capability probe exist. `OPAQUE_WIN32` cannot be
 imported across physical devices; host staging is the validated fallback and
 shared host memory is an alternative direct shared-host path. One real game
-(R.E.P.O.) has been run through the opt-in capture probe; translation and game
-compatibility remain unimplemented.
+(R.E.P.O.) has been run through the opt-in capture probe and its D3D11 shader
+bytecode inventoried; no game shader has been translated and game compatibility
+remains unimplemented.
 
 ![Vultra launcher dashboard](docs/evidence/launcher-dashboard-2026-12-06.png)
 
@@ -106,14 +107,24 @@ compatibility remain unimplemented.
   1280x720 with 39 distinct frames; validation is structural (count, extent,
   format, distinct checksums, no capture errors), not a reference-image
   comparison. No DRM or anti-cheat bypass is involved.
+- Real-game shader extraction: `--translation-game-shaders --game-exe <path>`
+  stages the `d3d11.dll` proxy, wraps the game's `ID3D11Device` and captures
+  successful `Create*Shader` DXBC blobs. R.E.P.O. produced 110 shader-creation
+  calls (55 VS, 55 PS; 77 distinct blobs, 164108 bytes) while the game rendered
+  normally; the proxies and temporary directory are removed afterwards. The
+  captured game DXBC is inventoried only; it is not translated or compiled to
+  SPIR-V.
 - Shader extraction / SPIR-V prototype: `--translation-shader` stages a
   `d3dcompiler_47.dll` proxy that captures the standalone app's HLSL source and
   DXBC blobs, compiles the captured HLSL to SPIR-V with `dxc`, validates it
   with `spirv-val` (required, Vulkan 1.0 target), and renders it offscreen on
   Vulkan with optional `--validation`. The translated Vulkan render is compared
   pixel-by-pixel against the raw D3D11 reference frame captured by the proxy;
-  the archived scene matches exactly (`max_delta=0`). This is a prototype for
-  one scene, not a game translation path.
+  the archived scene matches exactly (`max_delta=0`). `--translation-render-present`
+  performs the same chain and then presents the translated frame through
+  Vultra's Vulkan presenter; the swapchain readback matches the D3D11 reference
+  checksum. This is a prototype for one synthetic scene, not a game translation
+  path.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
   with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
   D3D device or swapchain.
@@ -140,9 +151,10 @@ compatibility remain unimplemented.
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed
   present JSON, shader sample JSON, swapchain probe JSON, Present1 probe JSON,
-  DXGI factory probe JSON, app capture JSON, game capture JSON, shader
-  extraction/SPIR-V JSON, DXGI adapter JSON, feature-level JSON, presentation
-  JSON, presentation loop JSON and staging JSON.
+  DXGI factory probe JSON, app capture JSON, game capture JSON, real-game shader
+  inventory JSON, shader extraction/SPIR-V JSON, translated-render presentation
+  JSON, DXGI adapter JSON, feature-level JSON, presentation JSON, presentation
+  loop JSON and staging JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial
@@ -190,6 +202,9 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --translation-probe
 .\build\bin\vultra_bench.exe --translation-passthrough
 .\build\bin\vultra_bench.exe --translation-present
+.\build\bin\vultra_bench.exe --translation-shader --validation
+.\build\bin\vultra_bench.exe --translation-render-present --validation
+.\build\bin\vultra_bench.exe --translation-game-shaders --game-exe "C:\Games\REPO\REPO.exe" --game-args "-force-d3d11"
 .\build\bin\vultra_bench.exe --translation-adapters
 .\build\bin\vultra_bench.exe --translation-features
 .\build\bin\vultra_bench.exe --present-distributed --width 1280 --height 720

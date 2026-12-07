@@ -9,6 +9,7 @@
 // d3d11.dll by the Vultra pass-through probes; it is never installed over the
 // system DLL.
 
+#include "device_wrapper.hpp"
 #include "swapchain_wrapper.hpp"
 
 #include <windows.h>
@@ -21,6 +22,7 @@ namespace {
 
 using vultra::translate::ProxyInterceptStats;
 using vultra::translate::detail::ProxyInterceptCounters;
+using vultra::translate::detail::WrapDevice;
 using vultra::translate::detail::WrapSwapChain;
 
 struct RealD3D11State {
@@ -97,8 +99,23 @@ extern "C" HRESULT WINAPI D3D11CreateDevice(
                                 D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
     const Fn fn = RealProc<Fn>("D3D11CreateDevice");
     if (fn == nullptr) return ProcNotFound();
-    return fn(adapter, driver_type, software, flags, feature_levels, feature_level_count, sdk_version,
-              device, feature_level, context);
+    const HRESULT hr = fn(adapter, driver_type, software, flags, feature_levels,
+                          feature_level_count, sdk_version, device, feature_level, context);
+    if (SUCCEEDED(hr)) {
+        const HRESULT wrap = WrapDevice(device);
+        if (FAILED(wrap)) {
+            if (context != nullptr && *context != nullptr) {
+                (*context)->Release();
+                *context = nullptr;
+            }
+            if (device != nullptr && *device != nullptr) {
+                (*device)->Release();
+                *device = nullptr;
+            }
+            return wrap;
+        }
+    }
+    return hr;
 }
 
 extern "C" HRESULT WINAPI D3D11CreateDeviceAndSwapChain(
@@ -116,6 +133,25 @@ extern "C" HRESULT WINAPI D3D11CreateDeviceAndSwapChain(
         fn(adapter, driver_type, software, flags, feature_levels, feature_level_count, sdk_version,
            swap_chain_desc, swap_chain, device, feature_level, context);
     if (SUCCEEDED(hr)) {
+        const HRESULT device_wrap = WrapDevice(device);
+        if (FAILED(device_wrap)) {
+            if (context != nullptr && *context != nullptr) {
+                (*context)->Release();
+                *context = nullptr;
+            }
+            if (swap_chain != nullptr && *swap_chain != nullptr) {
+                (*swap_chain)->Release();
+                *swap_chain = nullptr;
+            }
+            if (device != nullptr && *device != nullptr) {
+                (*device)->Release();
+                *device = nullptr;
+            }
+            if (feature_level != nullptr) {
+                *feature_level = static_cast<D3D_FEATURE_LEVEL>(0);
+            }
+            return device_wrap;
+        }
         const HRESULT wrap = WrapSwapChain(swap_chain, &g_counters);
         if (FAILED(wrap)) {
             // Creation succeeded but wrapping failed. Follow the D3D11 failure
@@ -152,8 +188,23 @@ extern "C" HRESULT WINAPI D3D11On12CreateDevice(
                                 D3D_FEATURE_LEVEL*);
     const Fn fn = RealProc<Fn>("D3D11On12CreateDevice");
     if (fn == nullptr) return ProcNotFound();
-    return fn(d3d12_device, flags, feature_levels, feature_level_count, command_queues,
-              command_queue_count, node_mask, device, context, feature_level);
+    const HRESULT hr = fn(d3d12_device, flags, feature_levels, feature_level_count, command_queues,
+                          command_queue_count, node_mask, device, context, feature_level);
+    if (SUCCEEDED(hr)) {
+        const HRESULT wrap = WrapDevice(device);
+        if (FAILED(wrap)) {
+            if (context != nullptr && *context != nullptr) {
+                (*context)->Release();
+                *context = nullptr;
+            }
+            if (device != nullptr && *device != nullptr) {
+                (*device)->Release();
+                *device = nullptr;
+            }
+            return wrap;
+        }
+    }
+    return hr;
 }
 
 // Diagnostics only: reports the actual loaded System32 DLL path this proxy

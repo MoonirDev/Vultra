@@ -34,8 +34,9 @@
   report shape, version metadata, bridge capability JSON, bridge transfer JSON
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
-  JSON, shader sample JSON, DXGI adapter JSON, feature-level JSON, presentation
-  JSON, presentation loop JSON and staging JSON (59 cases).
+  JSON, shader sample JSON, real-game shader inventory JSON, translated-render
+  presentation JSON, DXGI adapter JSON, feature-level JSON, presentation JSON,
+  presentation loop JSON and staging JSON (59 cases).
 - Shader-driven D3D11 pass-through sample (`--translation-sample`): runtime HLSL
   compilation via `D3DCompile`, vertex/pixel pipeline, fullscreen triangle draw,
   backbuffer readback within one UNORM step and one present, executed through System32
@@ -96,6 +97,16 @@
   optional validation layers. The translated Vulkan render is compared
   pixel-by-pixel against the raw D3D11 reference frame and matches exactly
   (`max_delta=0`). Prototype for one scene only; no game shader translation.
+- Real-game shader extraction (`--translation-game-shaders`): the staged
+  `d3d11.dll` proxy now wraps the game's base `ID3D11Device` and records
+  successful `Create*Shader` DXBC when `VULTRA_DXBC_CAPTURE_DIR` is set. R.E.P.O.
+  produced 110 creation calls (55 VS, 55 PS), 77 distinct blobs and 164108
+  bytes while rendering normally; the inventory checksum is archived. Inventory
+  only: no game DXBC was translated or rendered.
+- Translated render presentation (`--translation-render-present`): the
+  synthetic scene's SPIR-V frame is presented through Vultra's Vulkan
+  presenter after the exact D3D11 comparison; the swapchain readback matches
+  the D3D11 reference checksum. Still one synthetic scene, not a game path.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,

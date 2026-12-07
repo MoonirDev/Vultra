@@ -31,6 +31,11 @@ struct ShaderProbeResult {
     std::string validation_note;
     bool pipeline_created = false;
     bool render_ok = false;
+    bool present_requested = false;
+    bool presented = false;
+    bool present_readback_match = false;
+    uint64_t present_checksum = 0;
+    std::string present_error;
     bool pixels_match = false;
     bool reference_available = false;
     bool comparison_ran = false;
@@ -49,9 +54,10 @@ struct ShaderProbeResult {
 
 // Runs the standalone D3D11 app through the staged proxies (which captures its
 // HLSL/DXBC via the D3DCompiler proxy), compiles the captured HLSL to SPIR-V
-// with dxc, validates it with spirv-val, and renders it offscreen on Vulkan for
-// a pixel comparison against the app's known constant-color output.
-ShaderProbeResult RunShaderProbe(bool validation);
+// with dxc, validates it with spirv-val, renders it offscreen on Vulkan and
+// compares it to the raw D3D11 reference frame. With `present`, the translated
+// frame is also presented through Vultra's Vulkan presenter and read back.
+ShaderProbeResult RunShaderProbe(bool validation, bool present = false);
 
 json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string& build,
                               const std::string& timestamp);

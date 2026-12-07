@@ -314,6 +314,36 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-037 - Translated frame presentation is opt-in and readback-validated
+Status: experimental (T-080); review pending (T-082)
+
+`--translation-render-present` extends the T-077 chain: after the translated
+Vulkan frame matches the D3D11 reference exactly, it is packed into the
+presenter's RGBA-in-memory convention, uploaded, swizzled to the BGRA swapchain,
+presented and read back. Success requires `presented` and
+`present_readback_match`; the readback checksum is the D3D11 reference checksum
+because both cover BGRA bytes of the same scene. Consequences: this is the
+first translated frame Vultra presents through its own Vulkan presenter, but it
+is still the standalone app's one synthetic scene. The presenter creates a
+visible Win32 window, so this mode is not headless. It is not a game
+presentation loop, not distributed and not an in-process replacement of the
+D3D11 draw. `--translation-shader` remains the offscreen-only probe.
+
+## ADR-036 - Real-game DXBC is captured at Create*Shader
+Status: experimental (T-079); review pending (T-081)
+
+The staged `d3d11.dll` proxy wraps the base `ID3D11Device` returned by
+`D3D11CreateDevice`, `D3D11CreateDeviceAndSwapChain` and
+`D3D11On12CreateDevice`. When `VULTRA_DXBC_CAPTURE_DIR` is set, successful
+`CreateVertexShader`/`CreatePixelShader`/... calls write their bytecode and a
+manifest to that directory, then forward unchanged. Consequences: this yields
+a real game's D3D11 shader inventory without decompilation or translation; the
+manifest counts creation calls, so duplicates appear (110 calls, 77 distinct in
+R.E.P.O.). The wrapper implements only the base interface: a game that queries
+`ID3D11Device1`+ and uses that pointer bypasses capture. D3D12/OpenGL games
+produce no DXBC. The proxy remains app-local, opt-in and removable; no shader
+is installed, replaced or executed on Vulkan.
+
 ## ADR-035 - Translated SPIR-V render is compared to the D3D11 reference
 Status: experimental; accepted after T-078, no Critical/High/Medium findings
 
@@ -324,10 +354,10 @@ readback is converted channel-wise and compared to the D3D11 BGRA reference.
 Consequences: this is an offscreen translated-render validation probe whose
 pass/fail criterion uses actual D3D11 output rather than a hardcoded color;
 the scene itself is still a hardcoded fullscreen triangle/constant color. It is
-offscreen and one-scene only; the D3D11 draw is not replaced in-process, no
-game shader is translated, and no distributed/presented translated path exists
-yet. It is not the general translated render path described as future work in
-ADR-034.
+one-scene only; the D3D11 draw is not replaced in-process, no game shader is
+translated, and no distributed translated path exists. Presentation of this
+one frame is a separate opt-in mode (ADR-037). It is not the general translated
+render path described as future work in ADR-034.
 
 ## ADR-034 - Shader extraction uses the D3DCompile boundary
 Status: experimental; accepted after T-076, no Critical/High/Medium findings
@@ -336,9 +366,10 @@ A staged `d3dcompiler_47.dll` proxy captures the HLSL source and DXBC blob at
 the `D3DCompile` call, then forwards to System32. The shader probe compiles the
 captured HLSL to SPIR-V with `dxc`, validates it with required `spirv-val`
 (Vulkan 1.0 target), creates a Vulkan graphics pipeline (with optional
-validation layers) and renders offscreen for a pixel comparison against
-the standalone app's constant-color output. Consequences: this proves shader
-capture and HLSL→SPIR-V compilation without a game or a translated render path.
+validation layers) and renders offscreen for a pixel comparison against the raw
+D3D11 reference frame from the standalone app. Consequences: this proves shader
+capture and HLSL→SPIR-V compilation without a game or a general translated
+render path.
 It is not shader decompilation or semantic translation: the probe uses the
 captured HLSL source, handles one VS/PS pair, and does not intercept a game's
 shader manager. The D3DCompiler proxy exports only `D3DCompile` and is staged

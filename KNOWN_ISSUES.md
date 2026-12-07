@@ -303,10 +303,34 @@
   System32 load or `D3DCompileFromFile` would bypass it. Captured DXBC is
   recorded by size/hash but not validated or translated, and macros/includes
   are not captured. The translated Vulkan/SPIR-V render is compared to the raw
-  D3D11 reference for one 256x256 scene; it is offscreen, does not replace the
-  D3D11 draw in-process, and does not cover a game, distributed rendering or
-  presentation. Shader model 6 features, resource binding translation, root
-  signatures and pipeline-state translation are not covered.
+  D3D11 reference for one 256x256 scene; it does not replace the D3D11 draw
+  in-process and does not cover a game or distributed rendering. Presentation
+  of this one frame is available only through the separate opt-in
+  `--translation-render-present` probe. Shader model 6 features, resource
+  binding translation, root signatures and pipeline-state translation are not
+  covered.
+
+- **K-044** Real-game shader extraction is inventory-only. The staged
+  `d3d11.dll` proxy wraps the base `ID3D11Device` and records successful
+  `Create*Shader` bytecode when `VULTRA_DXBC_CAPTURE_DIR` is set. It counts
+  creation calls, not unique shaders (R.E.P.O.: 110 calls, 77 distinct
+  blobs), and records only DXBC passed directly to the device; it does not
+  decompile, reflect, translate, recompile or execute the bytecode. A game
+  that queries `ID3D11Device1`+ and uses that interface bypasses the wrapper;
+  `D3D11On12CreateDevice` is wrapped but untested; D3D12/OpenGL games produce
+  no DXBC. Only R.E.P.O. has been tested, with `-force-d3d11`. The proxy is
+  app-local and removed after the capture. No game compatibility, translation
+  or performance claim is made.
+
+- **K-045** Translated-frame presentation is a one-scene synthetic probe.
+  `--translation-render-present` presents the standalone app's translated
+  256x256 frame through a visible Win32 Vulkan window and validates the
+  swapchain readback. It is not headless, not a continuous loop, not
+  distributed and not an in-process replacement of the D3D11 draw. It does not
+  present a game frame or use a game shader; the scene is a hardcoded
+  fullscreen triangle/constant color. The presenter's swapchain format is
+  selected from the surface's R8G8B8A8/B8G8R8A8 UNORM formats; other formats
+  and cross-adapter presentation are not covered.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
