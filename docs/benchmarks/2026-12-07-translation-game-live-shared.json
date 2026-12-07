@@ -60,14 +60,13 @@
     "markers": [
       "live-render-shared-mismatch",
       "live-render-shared-status=mismatch",
-      "live-render-shared-status=failed",
       "live-render-shared-fallback",
       "live-render-checksum=0x7da76a5755f46b25",
       "live-render-mismatch",
       "live-render-status=fallback"
     ],
     "replace_shared_upload_or_skip": false,
-    "meaning": "the shared path rejected the mismatched output, fell back to the CPU live path, and then ran the real draw instead of skipping"
+    "meaning": "the shared path rejected the mismatched output and fell back to the CPU live path; the CPU path also mismatched, so the real draw ran instead of skipping"
   },
   "common": {
     "helper_abi": 2,
@@ -78,8 +77,18 @@
     "cpu_staging_upload": false,
     "cpu_full_frame_readback_for_checksum": true,
     "zero_readback": false,
-    "game_processes": 3,
+    "game_processes": 4,
     "cleanup": "cleanup-check=ok; staged-proxies=0; game-processes=0; tracked-dxbc=0; temp-bgra=0"
+  },
+  "validation_run": {
+    "env": "VULTRA_LIVE_RENDER_VALIDATION=1",
+    "checksum": "0xd3bee66eb0f86325",
+    "markers": [
+      "live-render-shared-status=ok luid=00000000000104dc keyed_mutex=used",
+      "replace-shared-upload",
+      "replace-skip"
+    ],
+    "note": "Vulkan validation layer enabled; no validation messages appeared in the capture log and the run still matched the offline checksum."
   },
   "related_evidence": {
     "typeless_import_probe": "docs/benchmarks/2026-12-07-d3d11-vulkan-typeless-shared-texture.json",

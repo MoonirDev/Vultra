@@ -1260,7 +1260,8 @@ The helper still reads the full frame back to compute the checksum, so this
 removes the CPU **upload** and staging texture but is **not zero-readback**
 (T-105). It is same-adapter/same-driver, one 1920x1080 RGBA8 draw with a typeless
 D3D11 target, and requires `VK_KHR_external_memory_win32` and
-`VK_KHR_win32_keyed_mutex`. Evidence:
+`VK_KHR_win32_keyed_mutex`. `VULTRA_LIVE_RENDER_VALIDATION=1` enables the Vulkan
+validation layer for this helper. Evidence:
 `docs/benchmarks/2026-12-07-translation-game-live-shared.{json,txt}`; K-052.
 
 The `--bridge-d3d11-texture-typeless` probe covers the live path's

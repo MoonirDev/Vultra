@@ -2047,6 +2047,7 @@ inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
         }
     }
     const bool control = LiveRenderControlEnabled();
+    bool checksum_mismatch = false;
     if (ok) {
         char line[128] = {};
         std::snprintf(line, sizeof(line),
@@ -2058,6 +2059,7 @@ inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
         if (!control && hash != state->expected_checksum) {
             WriteDrawLine("live-render-shared-mismatch\n");
             WriteDrawLine("live-render-shared-status=mismatch\n");
+            checksum_mismatch = true;
             if (error) *error = "shared Vulkan output does not match the captured RTV";
             ok = false;
         }
@@ -2069,6 +2071,10 @@ inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
             const HRESULT acquire = mutex->AcquireSync(1, 5000);
             if (acquire == S_OK) {
                 mutex_acquired = true;
+            } else if (acquire == WAIT_ABANDONED) {
+                // Ownership is granted, but the previous owner did not release.
+                mutex_acquired = true;
+                WriteDrawLine("live-render-shared-mutex-abandoned\n");
             } else {
                 ok = false;
                 char line[96] = {};
@@ -2139,7 +2145,9 @@ inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
         if (error) *error = "shared texture copy was issued but not confirmed";
         return SharedLiveResult::Unverified;
     }
-    WriteDrawLine("live-render-shared-status=failed\n");
+    if (!checksum_mismatch) {
+        WriteDrawLine("live-render-shared-status=failed\n");
+    }
     return SharedLiveResult::Failed;
 }
 

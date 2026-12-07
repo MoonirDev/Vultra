@@ -719,8 +719,8 @@ json::Value D3d11TextureShareToJson(const D3d11TextureShareResult& result,
              "Same-adapter D3D11 <-> Vulkan Texture2D sharing. Vulkan imports a "
              "D3D11 NT shared texture, clears it, and D3D11 reads the same "
              "allocation back. This is not cross-GPU sharing and not a "
-             "presentation path; the live renderer still copies through CPU "
-             "until integration is validated separately.");
+             "presentation path. The T-103 shared upload uses this import path; "
+             "the live helper still performs a CPU checksum readback.");
     return root;
 }
 

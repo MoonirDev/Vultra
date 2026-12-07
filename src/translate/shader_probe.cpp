@@ -2586,8 +2586,13 @@ bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_han
                                         vultra::shaders::unity_sprite_vert.end());
     const std::vector<uint8_t> ps_spirv(vultra::shaders::unity_sprite_frag.begin(),
                                         vultra::shaders::unity_sprite_frag.end());
+    wchar_t validation_text[8] = {};
+    const DWORD validation_length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", validation_text, 8);
+    const bool validation =
+        validation_length == 1 && validation_text[0] == L'1';
     const CapturedDrawRenderResult render = RenderCapturedDrawVulkan(
-        draw, vs_spirv, ps_spirv, false, static_cast<HANDLE>(shared_handle), width,
+        draw, vs_spirv, ps_spirv, validation, static_cast<HANDLE>(shared_handle), width,
         height, keyed_mutex, adapter_luid, has_adapter_luid);
     if (!render.render_ok || !render.shared_texture_ok) {
         if (error) {

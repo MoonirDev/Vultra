@@ -196,8 +196,9 @@ draw is replaced. Game compatibility remains unimplemented.
   helper still reads the frame back to compute the checksum, so this removes the
   CPU upload but is not yet zero-readback (T-105). The normal shared checksum
   matches offline; a magenta-texture control reaches Present. The typeless-27
-  import is exact on all three GPUs; the in-game path is RTX 5060 only. Same
-  one-draw, same-adapter limits.
+  import is exact on all three GPUs; the in-game path is RTX 5060 only.
+  `VULTRA_LIVE_RENDER_VALIDATION=1` enables the Vulkan validation layer for the
+  shared helper. Same one-draw, same-adapter limits.
 - Real-game shader translation: `--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>`
   loads captured game DXBC shaders into the D3D11 reference app and renders the
   same fullscreen triangle on Vulkan with hand-written GLSL/SPIR-V translations.

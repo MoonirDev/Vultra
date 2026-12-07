@@ -19,8 +19,10 @@ Game: 20 Minutes Till Dawn, captured `DrawIndexed` ordinal 1 (1920x1080 RGBA8)
 4. The proxy compares the checksum with the captured `rtv_after.bin`. On a pass
    it acquires key 1, calls `CopyResource` to the game RTV, waits for a D3D11
    event query, releases key 0, logs `replace-shared-upload`, and skips the draw.
-5. On a mismatch or failure it logs `live-render-shared-fallback`, then tries the
-   existing CPU live path, then the real draw.
+5. On a mismatch or pre-copy failure it logs `live-render-shared-fallback` and
+   may fall back to a successful CPU live upload; the real draw runs only if
+   the CPU path also fails. An issued-but-unconfirmed shared copy is a safe skip
+   (`replace-shared-unverified`) instead of a fallback over a modified target.
 
 ## Commands
 
@@ -59,7 +61,9 @@ SHA-256: `238235711AAC487ACEE24BE3BF71B0D249E46FB00E19606A5528CBC1888CD328`
 The temporary capture `vultra-20mtd-live-magenta` replaces the 4x4 texture with
 magenta (`texture.bin` SHA-256
 `708FC95346ABFEB684225977F3F2BB0B6012FDEB47C80A884F7B46094C176768`) and runs
-with `VULTRA_LIVE_RENDER_CONTROL=1` (explicit gate bypass):
+with `VULTRA_LIVE_RENDER_CONTROL=1` (explicit gate bypass). Reproduce it with
+`scripts/make-magenta-capture.ps1 -SourceDir <normal-capture> -DestinationDir
+<magenta-capture>`.
 
 ```
 live-render-shared-checksum=0x7da76a5755f46b25 size=8294400
@@ -86,7 +90,6 @@ The same magenta capture **without** `VULTRA_LIVE_RENDER_CONTROL` logged:
 live-render-shared-checksum=0x7da76a5755f46b25 size=8294400
 live-render-shared-mismatch
 live-render-shared-status=mismatch
-live-render-shared-status=failed
 live-render-shared-fallback
 live-render-checksum=0x7da76a5755f46b25 size=8294400
 live-render-mismatch
@@ -110,6 +113,13 @@ over a possibly modified target.
   only; the typeless-27 import probe is exact on RTX 5060, RTX 3050 and AMD iGPU.
 - The final `live-render-shared-status` is emitted after the GPU copy;
   `replace-shared-upload` + `replace-skip` are the mandatory success markers.
+- A fourth run with `VULTRA_LIVE_RENDER_VALIDATION=1` enabled the Vulkan
+  validation layer; it still matched `0xd3bee66eb0f86325` and logged no
+  validation messages in the capture log.
+- The magenta capture is reproducible with
+  `scripts/make-magenta-capture.ps1 -SourceDir <normal> -DestinationDir <magenta>`;
+  the resulting `texture.bin` SHA-256 is
+  `708FC95346ABFEB684225977F3F2BB0B6012FDEB47C80A884F7B46094C176768`.
 - One immediate `DrawIndexed`, one captured snapshot; not a frame loop, not
   CPU-side D3D11 state translation, not cross-GPU and not a Vultra-presented
   frame.

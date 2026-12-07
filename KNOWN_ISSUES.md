@@ -493,8 +493,11 @@
   5060 only. Mismatch or a pre-copy failure may fall back to a successful CPU
   live upload; the real draw runs only if both paths fail. A copy that was
   issued but cannot be confirmed is a safe skip
-  (`replace-shared-unverified`), not a successful upload. Not a frame loop,
-  multi-GPU path or general game compatibility.
+  (`replace-shared-unverified`), not a successful upload. A confirmed copy is
+  not invalidated by a release failure; that case logs
+  `live-render-shared-release-failed`. Not a frame loop,
+  multi-GPU path or general game compatibility. `VULTRA_LIVE_RENDER_VALIDATION=1`
+  enables the Vulkan validation layer for the shared helper.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
