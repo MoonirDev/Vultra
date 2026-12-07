@@ -180,6 +180,11 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                                                bool perturb_texture = false,
                                                bool perturb_ubo = false);
 
+// Renders the captured draw through Vulkan and returns the pixels without
+// comparing them. Used by the in-process live renderer DLL.
+bool RenderCapturedDrawPixels(const std::string& capture_dir,
+                              std::vector<uint8_t>* pixels, std::string* error);
+
 json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
                                      const std::string& build, const std::string& timestamp);
 

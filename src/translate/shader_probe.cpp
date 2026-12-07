@@ -2321,6 +2321,40 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     return result;
 }
 
+bool RenderCapturedDrawPixels(const std::string& capture_dir, std::vector<uint8_t>* pixels,
+                              std::string* error) {
+    if (pixels == nullptr) {
+        if (error) *error = "null output buffer";
+        return false;
+    }
+    CapturedDrawData draw;
+    std::string load_error;
+    if (!LoadCapturedDraw(capture_dir, &draw, &load_error)) {
+        if (error) *error = load_error;
+        return false;
+    }
+    constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
+    constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
+    if (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash) {
+        if (error) *error = "no translated shader pair for the captured VS/PS hashes";
+        return false;
+    }
+    const std::vector<uint8_t> vs_spirv(vultra::shaders::unity_sprite_vert.begin(),
+                                        vultra::shaders::unity_sprite_vert.end());
+    const std::vector<uint8_t> ps_spirv(vultra::shaders::unity_sprite_frag.begin(),
+                                        vultra::shaders::unity_sprite_frag.end());
+    const CapturedDrawRenderResult render =
+        RenderCapturedDrawVulkan(draw, vs_spirv, ps_spirv, false);
+    if (!render.render_ok || render.pixels.size() != draw.before.size()) {
+        if (error) {
+            *error = render.error.empty() ? "Vulkan replay failed" : render.error;
+        }
+        return false;
+    }
+    *pixels = render.pixels;
+    return true;
+}
+
 json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
                                      const std::string& build, const std::string& timestamp) {
     json::Value root = json::Value::Object{};

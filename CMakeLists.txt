@@ -242,6 +242,17 @@ if(VULTRA_WARNINGS_AS_ERRORS)
 endif()
 
 # ---------------------------------------------------------------------------
+# In-process live Vulkan renderer loaded by the D3D11 proxy
+# ---------------------------------------------------------------------------
+add_library(vultra_live_render SHARED src/translate/live_render.cpp)
+target_link_libraries(vultra_live_render PRIVATE vultra_core)
+add_dependencies(vultra_live_render vultra_shaders)
+target_compile_options(vultra_live_render PRIVATE /W4 /permissive- /utf-8 /EHsc)
+if(VULTRA_WARNINGS_AS_ERRORS)
+  target_compile_options(vultra_live_render PRIVATE /WX)
+endif()
+
+# ---------------------------------------------------------------------------
 # Opt-in D3D11 pass-through proxy (never installed over the system DLL)
 # ---------------------------------------------------------------------------
 add_library(vultra_d3d11_proxy SHARED

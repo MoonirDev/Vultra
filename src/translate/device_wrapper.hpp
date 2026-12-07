@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
 #include <mutex>
 #include <new>
 #include <string>
@@ -1621,10 +1622,21 @@ inline bool ReadWholeFileW(const std::wstring& path, std::vector<uint8_t>* data)
     return ok;
 }
 
+inline std::string WideToUtf8(const wchar_t* wide) {
+    if (wide == nullptr) return {};
+    const int size = WideCharToMultiByte(CP_UTF8, 0, wide, -1, nullptr, 0, nullptr, nullptr);
+    if (size <= 1) return {};
+    std::string result(static_cast<size_t>(size), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wide, -1, result.data(), size, nullptr, nullptr);
+    result.resize(static_cast<size_t>(size - 1));
+    return result;
+}
+
 struct ReplacementCapture {
     std::mutex mutex;
     bool attempted = false;
     bool ok = false;
+    std::string directory;
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t format = 0;
@@ -1677,6 +1689,7 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
     const DWORD length = GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_DIR", directory, MAX_PATH);
     if (length == 0 || length >= MAX_PATH) return false;
     const std::wstring root(directory);
+    state->directory = WideToUtf8(directory);
     std::vector<uint8_t> manifest_bytes;
     if (!ReadWholeFileW(root + L"\\manifest.txt", &manifest_bytes)) return false;
     const std::string manifest(manifest_bytes.begin(), manifest_bytes.end());
@@ -1777,6 +1790,102 @@ inline bool ReplacementMatchesDraw(ID3D11DeviceContext* context, UINT index_coun
     return true;
 }
 
+inline bool LiveRenderEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER", text, 8);
+    return length > 0 && length < 8 && text[0] == L'1';
+}
+
+struct LiveRendererState {
+    std::mutex mutex;
+    bool attempted = false;
+    HMODULE module = nullptr;
+    using RenderFn = int (*)(const char*, unsigned char*, size_t, size_t*, char*, size_t);
+    RenderFn render = nullptr;
+};
+
+inline LiveRendererState& LiveRenderer() {
+    static LiveRendererState state;
+    return state;
+}
+
+inline uint64_t Fnv1a(const uint8_t* data, size_t size) {
+    uint64_t hash = 14695981039346656037ull;
+    for (size_t i = 0; i < size; ++i) {
+        hash ^= data[i];
+        hash *= 1099511628211ull;
+    }
+    return hash;
+}
+
+inline bool RenderLiveDraw(ReplacementCapture* state, std::vector<uint8_t>* pixels,
+                           std::string* error) {
+    if (state == nullptr || pixels == nullptr) return false;
+    LiveRendererState& live = LiveRenderer();
+    std::lock_guard<std::mutex> lock(live.mutex);
+    if (!live.attempted) {
+        live.attempted = true;
+        wchar_t path[MAX_PATH] = {};
+        DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDERER", path, MAX_PATH);
+        if (length == 0 || length >= MAX_PATH) {
+            HMODULE self = nullptr;
+            if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                       GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                   reinterpret_cast<LPCWSTR>(&RenderLiveDraw), &self)) {
+                if (GetModuleFileNameW(self, path, MAX_PATH) > 0) {
+                    std::wstring module_path(path);
+                    const auto slash = module_path.find_last_of(L"\\/");
+                    module_path =
+                        slash == std::wstring::npos ? std::wstring() : module_path.substr(0, slash + 1);
+                    module_path += L"vultra_live_render.dll";
+                    length = static_cast<DWORD>(module_path.size());
+                    if (length < MAX_PATH) {
+                        wcsncpy_s(path, module_path.c_str(), _TRUNCATE);
+                    }
+                }
+            }
+        }
+        if (length == 0 || length >= MAX_PATH) {
+            WriteDrawLine("live-render-path-missing\n");
+            if (error) *error = "VULTRA_LIVE_RENDERER is not set";
+            return false;
+        }
+        live.module = LoadLibraryW(path);
+        if (live.module == nullptr) {
+            WriteDrawLine("live-render-load-failed\n");
+            if (error) *error = "LoadLibraryW(vultra_live_render.dll) failed";
+            return false;
+        }
+        live.render = reinterpret_cast<LiveRendererState::RenderFn>(
+            GetProcAddress(live.module, "VultraLiveRender"));
+        if (live.render == nullptr) {
+            WriteDrawLine("live-render-export-missing\n");
+            if (error) *error = "VultraLiveRender export is missing";
+            return false;
+        }
+    }
+    if (live.render == nullptr) return false;
+    const size_t expected = static_cast<size_t>(state->width) * state->height * 4;
+    pixels->resize(expected);
+    size_t written = 0;
+    char message[512] = {};
+    const int ok = live.render(state->directory.c_str(), pixels->data(), pixels->size(),
+                               &written, message, sizeof(message));
+    if (ok == 0 || written != expected) {
+        WriteDrawLine("live-render-failed\n");
+        if (error) *error = message[0] != '\0' ? message : "live Vulkan render failed";
+        return false;
+    }
+    pixels->resize(written);
+    const uint64_t hash = Fnv1a(pixels->data(), pixels->size());
+    char line[128] = {};
+    std::snprintf(line, sizeof(line), "live-render-checksum=0x%016llx size=%llu\n",
+                  static_cast<unsigned long long>(hash),
+                  static_cast<unsigned long long>(pixels->size()));
+    WriteDrawLine(line);
+    return true;
+}
+
 inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
     ReplacementCapture& state = ReplacementState();
     if (!EnsureReplacementLoaded(&state)) return false;
@@ -1837,6 +1946,16 @@ inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
         ok = SUCCEEDED(context->Map(staging, 0, D3D11_MAP_WRITE, 0, &mapped));
         if (ok) {
             const bool control = ReplacementControlEnabled();
+            std::vector<uint8_t> live_pixels;
+            const std::vector<uint8_t>* source = &state.pixels;
+            if (LiveRenderEnabled() && !control) {
+                std::string live_error;
+                if (RenderLiveDraw(&state, &live_pixels, &live_error)) {
+                    source = &live_pixels;
+                } else {
+                    WriteDrawLine("live-render-fallback\n");
+                }
+            }
             for (uint32_t y = 0; y < state.height; ++y) {
                 auto* row = static_cast<uint8_t*>(mapped.pData) +
                             static_cast<size_t>(y) * mapped.RowPitch;
@@ -1849,7 +1968,7 @@ inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
                     }
                 } else {
                     std::memcpy(row,
-                                state.pixels.data() + static_cast<size_t>(y) * state.width * 4,
+                                source->data() + static_cast<size_t>(y) * state.width * 4,
                                 static_cast<size_t>(state.width) * 4);
                 }
             }
