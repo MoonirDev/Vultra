@@ -1,12 +1,9 @@
 # Vultra - Task Board
 
-Updated: 2026-12-06, after the shader-driven D3D11 pass-through sample (T-063).
+Updated: 2026-12-07, after the shader sample review (T-064).
 
 ## In progress
-| ID | Task | Owner | Dependencies | Notes |
-|----|------|-------|--------------|-------|
-| T-063 | Shader-driven D3D11 pass-through sample | Agent 3 | T-048/T-050 | Implemented: runtime HLSL compile, VS/PS pipeline, fullscreen draw, readback within one UNORM step, present; direct/proxy checksums match. Review findings M1-M3/L1-L2 fixed; verification pending (T-064) |
-| T-064 | Independent review of the shader-driven sample | Agent 10 | T-063 | Verify HLSL/pipeline/readback/present paths, proxy forwarding, cleanup, report schema and CLI |
+No active implementation task. Next candidates: DXGI/swapchain interception for the pass-through proxy, or a shader-translation prototype.
 
 ## Completed
 | ID | Task | Evidence |
@@ -55,6 +52,7 @@ Updated: 2026-12-06, after the shader-driven D3D11 pass-through sample (T-063).
 | T-061 | Independent review of the continuous presentation loop | `docs/reviews/2026-12-06-agent-10-present-loop.md`; conditional acceptance; M1-M4 and Low fixes applied |
 | T-062 | Follow-up verification of T-061 fixes | Same review record; accepted as an experimental continuous-presentation probe; no Critical/High/Medium findings; Low docs cleaned up |
 | T-063 | Shader-driven D3D11 pass-through sample | `--translation-sample`; runtime HLSL compile, VS/PS pipeline, fullscreen draw, readback within one UNORM step and present through direct and proxied paths; matching checksums `0x3e909f32e8ba2325`; report `docs/benchmarks/2026-12-06-translation-sample.json`; 46 tests |
+| T-064 | Independent review of the shader-driven sample | `docs/reviews/2026-12-06-agent-10-shader-sample.md`; conditional then accepted after M1-M3/L1-L4 fixes; no Critical/High/Medium findings; K-032 cross-reference corrected |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |

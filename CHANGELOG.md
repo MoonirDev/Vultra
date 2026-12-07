@@ -41,6 +41,10 @@
   backbuffer readback within one UNORM step and one present, executed through System32
   `d3d11.dll` and the staged proxy with matching checksums. Opt-in, interactive
   and still pass-through; no game or translation layer is involved.
+- T-064 accepted the shader sample as an experimental probe after fixing strict
+  `S_OK` present handling, driver-type equality, map/attempted reporting and the
+  “exact readback” wording. The report adds `expected_bgra`, `tolerance`,
+  `max_delta`, `map_hresult` and `present_occluded`.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,

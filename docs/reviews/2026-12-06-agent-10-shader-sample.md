@@ -55,9 +55,14 @@ equal `driver_type_requested`, with a specific error when they differ.
 - **L4** Failure reports could show HRESULT 0 for paths that never ran. Fixed:
   each path reports `attempted`.
 - **L5** The proxy caches the real `d3d11.dll` module for the process lifetime.
-  Pre-existing and already documented in K-033; no new action for this probe.
+  Pre-existing and already documented in K-032; no new action for this probe.
 
 ## Follow-up
 
-The fixes are committed with regenerated evidence. A final verification pass
-will confirm M1-M3 and L1-L3 and record the acceptance verdict.
+The fixes were committed with regenerated evidence (`1affa64`, `ea2c9b2`).
+Follow-up verification confirmed M1-M3 and L1-L4, the clean build, the live run
+and the archived report. The only new finding was the wrong K-033 reference for
+the proxy module-cache note, corrected to K-032. The reviewer accepted the
+sample as an experimental pass-through probe with no Critical/High/Medium
+findings. The occlusion and driver-mismatch negative branches are verified by
+inspection, not by automated tests; that remains an optional coverage note.

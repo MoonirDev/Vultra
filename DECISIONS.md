@@ -315,7 +315,7 @@ validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
 ## ADR-028 - Shader-driven D3D11 sample is a pass-through correctness probe
-Status: experimental (T-063); review pending (T-064)
+Status: experimental; accepted after T-064, no Critical/High/Medium findings
 
 The next translation step compiles a small HLSL vertex/pixel program at runtime
 with the system `D3DCompile`, creates a D3D11 pipeline, draws a fullscreen

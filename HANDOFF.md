@@ -100,8 +100,9 @@ but it is still an experimental milestone pending a fresh independent review:
     back and verified, and one frame is presented through both System32 and the
     staged proxy. Checksums match (`0x3e909f32e8ba2325`) at 11_1. It proves the
     proxy forwards creation to a real device on which a render pipeline works,
-    but remains pass-through, not translation; no game is involved. Independent
-    review (T-064) is pending.
+    but remains pass-through, not translation; no game is involved. T-064 review
+    accepted the sample as an experimental probe after M1-M3/L1-L4 fixes, with
+    no Critical/High/Medium findings.
 
 ## How to resume
 
