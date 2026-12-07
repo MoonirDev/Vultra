@@ -18,6 +18,7 @@
 #include "vultra/translate/swapchain_probe.hpp"
 #include "vultra/translate/app_capture.hpp"
 #include "vultra/translate/game_capture.hpp"
+#include "vultra/translate/shader_manifest.hpp"
 #include "vultra/translate/shader_probe.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/present/present_loop.hpp"
@@ -38,6 +39,7 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <string>
 #include <vector>
@@ -1937,7 +1939,7 @@ VULTRA_TEST(translation_app_capture_failure_json) {
 VULTRA_TEST(translation_game_capture_json) {
     vultra::translate::GameCaptureResult result;
     result.success = true;
-    result.outcome = "game-capture-validated";
+    result.outcome = "game-shaders-extracted";
     result.game_path = "D:\\Games\\REPO.exe";
     result.game_dir = "D:\\Games";
     result.game_args = "-force-d3d11 -screen-fullscreen 0";
@@ -1953,13 +1955,17 @@ VULTRA_TEST(translation_game_capture_json) {
     result.frames_captured = 11;
     result.distinct_checksums = 11;
     result.capture_errors = 0;
+    result.frame_capture_ok = true;
     result.shader_capture_ok = true;
     result.shaders_captured = 110;
     result.vs_shaders = 55;
     result.ps_shaders = 55;
     result.shader_bytes = 164108;
-    result.distinct_shader_hashes = 55;
+    result.distinct_shader_bytes = 120000;
+    result.distinct_shader_hashes = 77;
     result.shader_inventory_checksum = 0x1122334455667788ull;
+    result.shader_inventory_complete = true;
+    result.invalid_shader_entries = 0;
     result.width = 1280;
     result.height = 720;
     result.format = 28;
@@ -1974,18 +1980,22 @@ VULTRA_TEST(translation_game_capture_json) {
     CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_game_shaders");
     CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
     CHECK(report.Find("success")->AsBool());
-    CHECK_EQ(report.Find("outcome")->AsString(), "game-capture-validated");
+    CHECK_EQ(report.Find("outcome")->AsString(), "game-shaders-extracted");
     CHECK_EQ(report.Find("frames_captured")->AsUInt32(), 11u);
     CHECK_EQ(report.Find("distinct_checksums")->AsUInt32(), 11u);
     CHECK(report.Find("require_shaders")->AsBool());
+    CHECK(report.Find("frame_capture_ok")->AsBool());
     CHECK(report.Find("shader_capture_ok")->AsBool());
     CHECK_EQ(report.Find("shaders_captured")->AsUInt32(), 110u);
     CHECK_EQ(report.Find("vs_shaders")->AsUInt32(), 55u);
     CHECK_EQ(report.Find("ps_shaders")->AsUInt32(), 55u);
     CHECK_EQ(report.Find("shader_bytes")->AsUInt64(), 164108ull);
-    CHECK_EQ(report.Find("distinct_shader_hashes")->AsUInt32(), 55u);
+    CHECK_EQ(report.Find("distinct_shader_bytes")->AsUInt64(), 120000ull);
+    CHECK_EQ(report.Find("distinct_shader_hashes")->AsUInt32(), 77u);
     CHECK_EQ(report.Find("shader_inventory_checksum")->AsString(),
              "0x1122334455667788");
+    CHECK(report.Find("shader_inventory_complete")->AsBool());
+    CHECK_EQ(report.Find("invalid_shader_entries")->AsUInt32(), 0u);
     CHECK_EQ(report.Find("width")->AsUInt32(), 1280u);
     CHECK_EQ(report.Find("height")->AsUInt32(), 720u);
     CHECK_EQ(report.Find("format")->AsUInt32(), 28u);
@@ -1994,6 +2004,80 @@ VULTRA_TEST(translation_game_capture_json) {
     CHECK(report.Find("capture_file_found")->AsBool());
     CHECK(!report.Find("stale_proxies_removed")->AsBool());
     CHECK(report.Find("cleanup_ok")->AsBool());
+}
+
+VULTRA_TEST(shader_inventory_manifest) {
+    namespace fs = std::filesystem;
+    const auto directory = fs::temp_directory_path() /
+                           ("vultra-shader-inventory-" + vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+
+    const std::vector<uint8_t> vs_bytes = {0x01, 0x02, 0x03, 0x04};
+    const std::vector<uint8_t> ps_bytes = {0x10, 0x20, 0x30, 0x40, 0x50, 0x60};
+    const auto write_file = [](const fs::path& path, const std::vector<uint8_t>& bytes) {
+        std::ofstream out(path, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()),
+                  static_cast<std::streamsize>(bytes.size()));
+        return out.good();
+    };
+    CHECK(write_file(directory / "vs.dxbc", vs_bytes));
+    CHECK(write_file(directory / "ps.dxbc", ps_bytes));
+
+    const uint64_t vs_hash = vultra::checksum::Fnv1a64(vs_bytes.data(), vs_bytes.size());
+    const uint64_t ps_hash = vultra::checksum::Fnv1a64(ps_bytes.data(), ps_bytes.size());
+    {
+        std::ofstream manifest(directory / "manifest.txt");
+        char line[256] = {};
+        std::snprintf(line, sizeof(line), "stage=vs file=vs.dxbc size=4 hash=0x%016llx\n",
+                      static_cast<unsigned long long>(vs_hash));
+        manifest << line;
+        std::snprintf(line, sizeof(line), "stage=ps file=ps.dxbc size=6 hash=0x%016llx\n",
+                      static_cast<unsigned long long>(ps_hash));
+        manifest << line;
+        std::snprintf(line, sizeof(line), "stage=ps file=ps.dxbc size=6 hash=0x%016llx\n",
+                      static_cast<unsigned long long>(ps_hash));
+        manifest << line;
+    }
+
+    const auto inventory = vultra::translate::ReadShaderInventory(directory);
+    CHECK(inventory.manifest_found);
+    CHECK(inventory.complete);
+    CHECK_EQ(inventory.entries, 3u);
+    CHECK_EQ(inventory.vs, 1u);
+    CHECK_EQ(inventory.ps, 2u);
+    CHECK_EQ(inventory.bytes, 16ull);
+    CHECK_EQ(inventory.distinct_bytes, 10ull);
+    CHECK_EQ(inventory.distinct_hashes, 2u);
+    CHECK_EQ(inventory.invalid_entries, 0u);
+
+    std::vector<uint64_t> hashes = {vs_hash, ps_hash};
+    std::sort(hashes.begin(), hashes.end());
+    uint64_t expected_checksum = 14695981039346656037ull;
+    for (const uint64_t hash : hashes) {
+        for (int shift = 0; shift < 64; shift += 8) {
+            expected_checksum ^= (hash >> shift) & 0xff;
+            expected_checksum *= 1099511628211ull;
+        }
+    }
+    CHECK_EQ(inventory.checksum, expected_checksum);
+
+    {
+        std::ofstream manifest(directory / "manifest.txt", std::ios::app);
+        manifest << "stage=vs file=missing.dxbc size=4 hash=0x0000000000000001\n";
+        char line[256] = {};
+        std::snprintf(line, sizeof(line), "stage=ps file=ps.dxbc size=99 hash=0x%016llx\n",
+                      static_cast<unsigned long long>(ps_hash));
+        manifest << line;
+    }
+    const auto invalid = vultra::translate::ReadShaderInventory(directory);
+    CHECK(!invalid.complete);
+    CHECK_EQ(invalid.invalid_entries, 2u);
+    CHECK(!invalid.error.empty());
+
+    fs::remove_all(directory, ec);
 }
 
 VULTRA_TEST(translation_game_capture_failure_json) {
@@ -2043,9 +2127,13 @@ VULTRA_TEST(translation_shader_json) {
     result.present_requested = true;
     result.presented = true;
     result.present_readback_match = true;
+    result.present_readback_supported = true;
+    result.present_validation_attempted = true;
+    result.present_validated = true;
+    result.present_reference_checksum_match = true;
     result.present_checksum = 0x3e909f32e8ba2325ull;
     result.present_format = "B8G8R8A8_UNORM";
-    result.present_mode = "fifo";
+    result.present_mode = "mailbox";
     result.pixels_match = true;
     result.reference_available = true;
     result.comparison_ran = true;
@@ -2060,7 +2148,7 @@ VULTRA_TEST(translation_shader_json) {
 
     const auto report = vultra::translate::ShaderProbeToJson(result, "test build",
                                                              "2026-01-01T00:00:00Z");
-    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_shader");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_render_present");
     CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
     CHECK(report.Find("success")->AsBool());
     CHECK_EQ(report.Find("shaders_captured")->AsUInt32(), 2u);
@@ -2077,9 +2165,13 @@ VULTRA_TEST(translation_shader_json) {
     CHECK(report.Find("present_requested")->AsBool());
     CHECK(report.Find("presented")->AsBool());
     CHECK(report.Find("present_readback_match")->AsBool());
+    CHECK(report.Find("present_readback_supported")->AsBool());
+    CHECK(report.Find("present_validation_attempted")->AsBool());
+    CHECK(report.Find("present_validated")->AsBool());
+    CHECK(report.Find("present_reference_checksum_match")->AsBool());
     CHECK_EQ(report.Find("present_checksum")->AsString(), "0x3e909f32e8ba2325");
     CHECK_EQ(report.Find("present_format")->AsString(), "B8G8R8A8_UNORM");
-    CHECK_EQ(report.Find("present_mode")->AsString(), "fifo");
+    CHECK_EQ(report.Find("present_mode")->AsString(), "mailbox");
     CHECK(report.Find("pixels_match")->AsBool());
     CHECK(report.Find("reference_available")->AsBool());
     CHECK(report.Find("comparison_ran")->AsBool());

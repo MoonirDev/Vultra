@@ -1,6 +1,7 @@
 #include "vultra/translate/game_capture.hpp"
 
 #include "vultra/core/platform.hpp"
+#include "vultra/translate/shader_manifest.hpp"
 
 #include <windows.h>
 
@@ -193,12 +194,6 @@ struct CapturedFrame {
     uint32_t format = 0;
 };
 
-std::string TokenValue(const std::string& token, const char* prefix) {
-    const size_t length = std::strlen(prefix);
-    if (token.size() <= length || token.compare(0, length, prefix) != 0) return {};
-    return token.substr(length);
-}
-
 bool ParseU32(const std::string& token, const char* prefix, uint32_t* value) {
     const size_t length = std::strlen(prefix);
     if (token.size() <= length || token.compare(0, length, prefix) != 0) return false;
@@ -378,17 +373,21 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
     capture_environment.Set(capture_path.wstring());
     const std::filesystem::path shader_directory =
         std::filesystem::path(capture_path.wstring() + L".shaders");
-    std::error_code shader_ec;
-    std::filesystem::remove_all(shader_directory, shader_ec);
-    shader_ec.clear();
-    const bool shader_directory_created =
-        CreateDirectoryW(shader_directory.c_str(), nullptr) != FALSE ||
-        GetLastError() == ERROR_ALREADY_EXISTS;
+    bool shader_directory_created = false;
     EnvironmentGuard dxbc_environment(L"VULTRA_DXBC_CAPTURE_DIR");
-    if (shader_directory_created) {
-        dxbc_environment.Set(shader_directory.wstring());
-    } else {
-        dxbc_environment.Set(L"");
+    dxbc_environment.Set(L"");
+    if (require_shaders) {
+        std::error_code shader_ec;
+        std::filesystem::remove_all(shader_directory, shader_ec);
+        shader_ec.clear();
+        shader_directory_created =
+            CreateDirectoryW(shader_directory.c_str(), nullptr) != FALSE ||
+            GetLastError() == ERROR_ALREADY_EXISTS;
+        if (shader_directory_created) {
+            dxbc_environment.Set(shader_directory.wstring());
+        } else {
+            result.shader_capture_error = "shader capture directory could not be created";
+        }
     }
 
     JobGuard job;
@@ -526,60 +525,26 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
         });
 
     bool shader_cleanup_failed = false;
-    if (shader_directory_created) {
-        std::ifstream manifest(shader_directory / L"manifest.txt");
-        std::string line;
-        std::vector<uint64_t> shader_hashes;
-        while (std::getline(manifest, line)) {
-            std::istringstream tokens(line);
-            std::string token;
-            std::string stage;
-            uint64_t size = 0;
-            uint64_t shader_hash = 0;
-            while (tokens >> token) {
-                if (const auto stage_value = TokenValue(token, "stage="); !stage_value.empty()) {
-                    stage = stage_value;
-                } else if (const auto size_value = TokenValue(token, "size="); !size_value.empty()) {
-                    const char* begin = size_value.data();
-                    const char* end = size_value.data() + size_value.size();
-                    const auto parsed = std::from_chars(begin, end, size);
-                    if (parsed.ec != std::errc{} || parsed.ptr != end) size = 0;
-                } else if (auto hash_value = TokenValue(token, "hash="); !hash_value.empty()) {
-                    if (hash_value.size() > 2 && hash_value[0] == '0' &&
-                        (hash_value[1] == 'x' || hash_value[1] == 'X')) {
-                        hash_value.erase(0, 2);
-                    }
-                    const char* begin = hash_value.data();
-                    const char* end = hash_value.data() + hash_value.size();
-                    const auto parsed = std::from_chars(begin, end, shader_hash, 16);
-                    if (parsed.ec != std::errc{} || parsed.ptr != end) shader_hash = 0;
-                }
-            }
-            if (stage.empty()) continue;
-            ++result.shaders_captured;
-            result.shader_bytes += size;
-            if (shader_hash != 0) shader_hashes.push_back(shader_hash);
-            if (stage == "vs") ++result.vs_shaders;
-            else if (stage == "ps") ++result.ps_shaders;
-            else if (stage == "cs") ++result.cs_shaders;
-            else if (stage == "gs") ++result.gs_shaders;
-            else if (stage == "hs") ++result.hs_shaders;
-            else if (stage == "ds") ++result.ds_shaders;
+    if (require_shaders && shader_directory_created) {
+        const ShaderInventory inventory = ReadShaderInventory(shader_directory);
+        result.shader_inventory_complete = inventory.complete;
+        result.shaders_captured = inventory.entries;
+        result.vs_shaders = inventory.vs;
+        result.ps_shaders = inventory.ps;
+        result.cs_shaders = inventory.cs;
+        result.gs_shaders = inventory.gs;
+        result.hs_shaders = inventory.hs;
+        result.ds_shaders = inventory.ds;
+        result.shader_bytes = inventory.bytes;
+        result.distinct_shader_bytes = inventory.distinct_bytes;
+        result.distinct_shader_hashes = inventory.distinct_hashes;
+        result.shader_inventory_checksum = inventory.checksum;
+        result.invalid_shader_entries = inventory.invalid_entries;
+        result.shader_capture_error = inventory.error;
+        result.shader_capture_ok = inventory.complete && inventory.vs > 0 && inventory.ps > 0;
+        if (!result.shader_capture_ok && result.shader_capture_error.empty()) {
+            result.shader_capture_error = "no valid vertex/pixel shaders were captured";
         }
-        manifest.close();
-        std::sort(shader_hashes.begin(), shader_hashes.end());
-        shader_hashes.erase(std::unique(shader_hashes.begin(), shader_hashes.end()),
-                            shader_hashes.end());
-        result.distinct_shader_hashes = static_cast<uint32_t>(shader_hashes.size());
-        uint64_t inventory = 14695981039346656037ull;
-        for (const uint64_t shader_hash : shader_hashes) {
-            for (int shift = 0; shift < 64; shift += 8) {
-                inventory ^= (shader_hash >> shift) & 0xff;
-                inventory *= 1099511628211ull;
-            }
-        }
-        result.shader_inventory_checksum = inventory;
-        result.shader_capture_ok = result.vs_shaders > 0 && result.ps_shaders > 0;
         std::error_code ec;
         for (int attempt = 0; attempt < 5; ++attempt) {
             ec.clear();
@@ -596,11 +561,14 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
         result.cleanup_ok = false;
     }
     const bool valid_extent = result.width > 0 && result.height > 0 && result.format != 0;
+    const bool frame_capture_ok =
+        result.process_started && result.process_exited && result.proxies_staged &&
+        result.frames_captured >= result.min_frames && result.capture_errors == 0 &&
+        result.distinct_checksums >= 2 && consistent && valid_extent && !termination_error;
+    result.frame_capture_ok = frame_capture_ok;
     result.success = result.process_started && result.process_exited && result.proxies_staged &&
-                     result.frames_captured >= result.min_frames && result.capture_errors == 0 &&
-                     result.distinct_checksums >= 2 && consistent && valid_extent &&
                      !termination_error && result.cleanup_ok &&
-                     (!require_shaders || result.shader_capture_ok);
+                     (require_shaders ? result.shader_capture_ok : frame_capture_ok);
     result.outcome = result.success
                          ? (require_shaders ? "game-shaders-extracted" : "game-capture-validated")
                          : "failed";
@@ -613,6 +581,12 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
             result.error = "game termination failed";
         } else if (!result.proxies_staged) {
             result.error = "proxies were not staged";
+        } else if (!result.cleanup_ok) {
+            result.error = "cleanup failed: " + result.cleanup_error;
+        } else if (require_shaders) {
+            result.error = result.shader_capture_error.empty()
+                               ? "no valid vertex/pixel shaders were captured"
+                               : result.shader_capture_error;
         } else if (!result.capture_file_found) {
             result.error = "proxy capture file was not created";
         } else if (result.capture_errors != 0) {
@@ -623,10 +597,6 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
             result.error = "captured frames did not change";
         } else if (!consistent || !valid_extent) {
             result.error = "captured frames did not have a consistent non-zero extent/format";
-        } else if (require_shaders && !result.shader_capture_ok) {
-            result.error = "no vertex/pixel shaders were captured";
-        } else if (!result.cleanup_ok) {
-            result.error = "cleanup failed: " + result.cleanup_error;
         } else {
             result.error = "real-game capture failed";
         }
@@ -660,6 +630,7 @@ json::Value GameCaptureToJson(const GameCaptureResult& result, const std::string
     root.Set("frames_captured", result.frames_captured);
     root.Set("distinct_checksums", result.distinct_checksums);
     root.Set("capture_errors", result.capture_errors);
+    root.Set("frame_capture_ok", result.frame_capture_ok);
     root.Set("shader_capture_ok", result.shader_capture_ok);
     root.Set("shaders_captured", result.shaders_captured);
     root.Set("vs_shaders", result.vs_shaders);
@@ -669,8 +640,12 @@ json::Value GameCaptureToJson(const GameCaptureResult& result, const std::string
     root.Set("hs_shaders", result.hs_shaders);
     root.Set("ds_shaders", result.ds_shaders);
     root.Set("shader_bytes", result.shader_bytes);
+    root.Set("distinct_shader_bytes", result.distinct_shader_bytes);
     root.Set("distinct_shader_hashes", result.distinct_shader_hashes);
     root.Set("shader_inventory_checksum", json::HexU64(result.shader_inventory_checksum));
+    root.Set("shader_inventory_complete", result.shader_inventory_complete);
+    root.Set("invalid_shader_entries", result.invalid_shader_entries);
+    root.Set("shader_capture_error", result.shader_capture_error);
     root.Set("width", result.width);
     root.Set("height", result.height);
     root.Set("format", result.format);
@@ -687,10 +662,12 @@ json::Value GameCaptureToJson(const GameCaptureResult& result, const std::string
              "object, waits for the proxy capture file to accumulate frames, terminates the "
              "game, removes the proxies and validates frame count, consistent extent/format, at "
              "least two distinct checksums and no capture errors. In shader mode, successful "
-             "Create*Shader bytecode is also inventoried; it is not decompiled, translated or "
-             "rendered. Stale proxies from a previous interrupted run are removed only when they "
-             "match the current proxy binaries. It does not bypass DRM or anti-cheat and does not "
-             "compare against a reference frame.");
+             "Create*Shader bytecode is inventoried and every manifest entry is checked against "
+             "its file size/hash; frame capture is optional and reported by frame_capture_ok. "
+             "The bytecode is not decompiled, translated or rendered. Stale proxies from a "
+             "previous interrupted run are removed only when they match the current proxy "
+             "binaries. It does not bypass DRM or anti-cheat and does not compare against a "
+             "reference frame.");
     return root;
 }
 

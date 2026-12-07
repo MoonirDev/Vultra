@@ -201,6 +201,9 @@ extern "C" HRESULT WINAPI D3D11On12CreateDevice(
                 (*device)->Release();
                 *device = nullptr;
             }
+            if (feature_level != nullptr) {
+                *feature_level = static_cast<D3D_FEATURE_LEVEL>(0);
+            }
             return wrap;
         }
     }

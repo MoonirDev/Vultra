@@ -99,8 +99,8 @@ void PrintUsage() {
         "  --translation-game-shaders  Run a real game and capture its DXBC shader inventory\n"
         "  --translation-shader        Capture the standalone app's HLSL/DXBC, compile SPIR-V and render it\n"
         "  --translation-render-present  Same, then present the translated frame and validate readback\n"
-        "  --game-exe <path>           Game executable for --translation-game-capture\n"
-        "  --game-args <args>          Optional game command-line arguments\n"
+        "  --game-exe <path>           Game executable for capture or shader extraction\n"
+        "  --game-args <args>          Optional game args (capture/shader modes)\n"
         "      The game capture stages proxies into the game directory and force-terminates\n"
         "      the game after >=10 captured frames or a 30-second timeout (unsaved progress\n"
         "      is lost). If the harness crashes or\n"
@@ -473,7 +473,8 @@ int wmain(int argc, wchar_t** argv) {
 
     if (!translation_game_capture && !translation_game_shaders &&
         (!game_exe.empty() || !game_args.empty())) {
-        std::cerr << "--game-exe/--game-args require --translation-game-capture\n";
+        std::cerr << "--game-exe/--game-args require --translation-game-capture or "
+                     "--translation-game-shaders\n";
         return 2;
     }
 

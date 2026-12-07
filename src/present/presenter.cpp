@@ -33,7 +33,8 @@ struct WindowCleanup {
     }
 };
 
-HWND CreateWindowForPresent(uint32_t width, uint32_t height, std::string* error) {
+HWND CreateWindowForPresent(uint32_t width, uint32_t height, const std::wstring& title,
+                            std::string* error) {
     constexpr DWORD kStyle = WS_OVERLAPPEDWINDOW & ~WS_THICKFRAME & ~WS_MAXIMIZEBOX;
     WNDCLASSW window_class{};
     window_class.lpfnWndProc = DefWindowProcW;
@@ -47,7 +48,7 @@ HWND CreateWindowForPresent(uint32_t width, uint32_t height, std::string* error)
 
     RECT rect{0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
     AdjustWindowRect(&rect, kStyle, FALSE);
-    HWND window = CreateWindowExW(0, WindowClass().c_str(), L"Vultra distributed frame", kStyle,
+    HWND window = CreateWindowExW(0, WindowClass().c_str(), title.c_str(), kStyle,
                                   CW_USEDEFAULT, CW_USEDEFAULT, rect.right - rect.left,
                                   rect.bottom - rect.top, nullptr, nullptr,
                                   window_class.hInstance, nullptr);
@@ -136,7 +137,8 @@ PresentResult PresentFrame(vk::Loader& loader, vk::Instance& instance, const gpu
     }
 
     std::string window_error;
-    HWND window = CreateWindowForPresent(options.width, options.height, &window_error);
+    HWND window =
+        CreateWindowForPresent(options.width, options.height, options.window_title, &window_error);
     if (window == nullptr) {
         result.error = window_error;
         return result;

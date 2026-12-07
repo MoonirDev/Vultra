@@ -711,14 +711,23 @@ ShaderProbeResult RunShaderProbe(bool validation, bool present) {
                     present_options_data.height = kHeight;
                     present_options_data.pixels = &packed;
                     present_options_data.enable_validation = validation;
+                    present_options_data.window_title = L"Vultra translated frame";
                     const auto present_result = present::PresentFrame(
                         present_loader, *present_instance, *gpu, present_options_data);
                     result.presented = present_result.presented;
                     result.present_readback_match = present_result.readback_match;
+                    result.present_readback_supported = present_result.readback_supported;
+                    result.present_validation_attempted = present_result.validation_attempted;
+                    result.present_validated = present_result.validated;
                     result.present_checksum = present_result.readback_checksum;
                     result.present_format = present_result.format;
                     result.present_mode = present_result.present_mode;
                     result.present_error = present_result.error;
+                    uint64_t reference_checksum = 0;
+                    result.present_reference_checksum_match =
+                        result.present_format == "B8G8R8A8_UNORM" &&
+                        json::ParseHexU64(app.reference_checksum, &reference_checksum) &&
+                        result.present_checksum == reference_checksum;
                 }
             }
         }
@@ -744,6 +753,8 @@ ShaderProbeResult RunShaderProbe(bool validation, bool present) {
             result.error = "translated render did not match the D3D11 reference";
         } else if (present && !result.presented) {
             result.error = "translated frame was not presented";
+        } else if (present && !result.present_readback_supported) {
+            result.error = "presented frame readback is not supported";
         } else if (present && !result.present_readback_match) {
             result.error = "presented translated frame did not read back identically";
         } else {
@@ -756,7 +767,8 @@ ShaderProbeResult RunShaderProbe(bool validation, bool present) {
 json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string& build,
                               const std::string& timestamp) {
     json::Value root = json::Value::Object{};
-    root.Set("tool", "vultra_translation_shader");
+    root.Set("tool", result.present_requested ? "vultra_translation_render_present"
+                                              : "vultra_translation_shader");
     root.Set("schema", 1);
     root.Set("build", build);
     root.Set("timestamp", timestamp);
@@ -789,6 +801,10 @@ json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string
     root.Set("present_requested", result.present_requested);
     root.Set("presented", result.presented);
     root.Set("present_readback_match", result.present_readback_match);
+    root.Set("present_readback_supported", result.present_readback_supported);
+    root.Set("present_validation_attempted", result.present_validation_attempted);
+    root.Set("present_validated", result.present_validated);
+    root.Set("present_reference_checksum_match", result.present_reference_checksum_match);
     root.Set("present_checksum", json::HexU64(result.present_checksum));
     root.Set("present_format", result.present_format);
     root.Set("present_mode", result.present_mode);

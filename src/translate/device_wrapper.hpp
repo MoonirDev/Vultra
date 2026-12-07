@@ -13,6 +13,16 @@
 
 namespace vultra::translate::detail {
 
+inline void WriteCaptureMarker(const wchar_t* directory, const wchar_t* name, const char* text) {
+    const std::wstring path = std::wstring(directory) + L"\\" + name;
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    ::WriteFile(file, text, static_cast<DWORD>(std::strlen(text)), &written, nullptr);
+    CloseHandle(file);
+}
+
 inline void CaptureDxbc(const char* stage, const void* data, SIZE_T size) {
     if (data == nullptr || size == 0) return;
     wchar_t directory[MAX_PATH] = {};
@@ -25,19 +35,32 @@ inline void CaptureDxbc(const char* stage, const void* data, SIZE_T size) {
     static std::atomic<uint32_t> counter{0};
     static std::mutex mutex;
     const uint32_t index = counter.fetch_add(1, std::memory_order_relaxed);
-    if (index >= 4096) return;
+    if (index >= 4096) {
+        WriteCaptureMarker(directory, L"capture_truncated.txt", stage);
+        return;
+    }
+    if (size > 64ull * 1024 * 1024) {
+        WriteCaptureMarker(directory, L"capture_error.txt", "shader exceeds 64 MiB");
+        return;
+    }
     char filename[64] = {};
     std::snprintf(filename, sizeof(filename), "shader_%u_%s.dxbc", index, stage);
     const std::wstring file_path =
         std::wstring(directory) + L"\\" + std::wstring(filename, filename + std::strlen(filename));
     HANDLE file = CreateFileW(file_path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                               FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return;
+    if (file == INVALID_HANDLE_VALUE) {
+        WriteCaptureMarker(directory, L"capture_error.txt", "shader file could not be created");
+        return;
+    }
     DWORD written = 0;
     const bool ok = ::WriteFile(file, data, static_cast<DWORD>(size), &written, nullptr) != FALSE &&
-                    written == size;
+                    written == static_cast<DWORD>(size);
     CloseHandle(file);
-    if (!ok) return;
+    if (!ok) {
+        WriteCaptureMarker(directory, L"capture_error.txt", "shader file write was incomplete");
+        return;
+    }
 
     uint64_t hash = 14695981039346656037ull;
     const auto* bytes = static_cast<const uint8_t*>(data);
@@ -54,11 +77,19 @@ inline void CaptureDxbc(const char* stage, const void* data, SIZE_T size) {
     HANDLE manifest_file = CreateFileW(manifest.c_str(), FILE_APPEND_DATA,
                                        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
                                        FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (manifest_file == INVALID_HANDLE_VALUE) return;
+    if (manifest_file == INVALID_HANDLE_VALUE) {
+        WriteCaptureMarker(directory, L"capture_error.txt", "manifest could not be opened");
+        return;
+    }
+    const DWORD line_length = static_cast<DWORD>(std::strlen(line));
     DWORD manifest_written = 0;
-    ::WriteFile(manifest_file, line, static_cast<DWORD>(std::strlen(line)), &manifest_written,
-                nullptr);
+    const bool manifest_ok =
+        ::WriteFile(manifest_file, line, line_length, &manifest_written, nullptr) != FALSE &&
+        manifest_written == line_length;
     CloseHandle(manifest_file);
+    if (!manifest_ok) {
+        WriteCaptureMarker(directory, L"capture_error.txt", "manifest append was incomplete");
+    }
 }
 
 class VultraDevice final : public ID3D11Device {

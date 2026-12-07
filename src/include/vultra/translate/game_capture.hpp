@@ -26,6 +26,7 @@ struct GameCaptureResult {
     uint32_t frames_captured = 0;
     uint32_t distinct_checksums = 0;
     uint32_t capture_errors = 0;
+    bool frame_capture_ok = false;
     bool shader_capture_ok = false;
     uint32_t shaders_captured = 0;
     uint32_t vs_shaders = 0;
@@ -35,8 +36,12 @@ struct GameCaptureResult {
     uint32_t hs_shaders = 0;
     uint32_t ds_shaders = 0;
     uint64_t shader_bytes = 0;
+    uint64_t distinct_shader_bytes = 0;
     uint32_t distinct_shader_hashes = 0;
     uint64_t shader_inventory_checksum = 0;
+    bool shader_inventory_complete = false;
+    uint32_t invalid_shader_entries = 0;
+    std::string shader_capture_error;
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t format = 0;
