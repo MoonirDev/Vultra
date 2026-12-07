@@ -105,9 +105,11 @@ unimplemented.
 - Probe window placement: game-capture windows, the standalone app and the
   translated presenter prefer the largest non-primary display (falling back to
   the primary when there is only one monitor). On this machine the secondary is
-  1280x800 at (0,1080); game windows are moved into its work area and the
-  presenter/app start there. Reports record `secondary_display_found`,
-  `game_window_on_secondary` / `window_on_secondary` and the window rectangle.
+  1280x800 at (0,1080); the presenter/app start there, and a normal top-level
+  game window is moved into its work area. Games that render through hidden or
+  owned windows cannot be visibly placed; the probe reports whether placement
+  was confirmed with `secondary_display_found`, `game_window_on_secondary` /
+  `window_on_secondary` and the window rectangle.
 - Real-game capture: `--translation-game-capture --game-exe <path> [--game-args <args>]`
   stages the proxies beside an unmodified game executable, launches it, captures Present
   frames, terminates it and removes the proxies. R.E.P.O. was captured at

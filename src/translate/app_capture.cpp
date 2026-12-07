@@ -147,8 +147,10 @@ bool RunProcess(const std::filesystem::path& application,
             const platform::WindowPlacement placement = platform::MoveProcessWindowsToSecondary(
                 process.dwProcessId, working_directory.wstring(), secondary_area);
             if (placement.found && result != nullptr) {
-                result->window_on_secondary = true;
-                result->window_moved = placement.moved;
+                const bool sane = placement.x >= -10000 && placement.x <= 30000 &&
+                                  placement.y >= -10000 && placement.y <= 30000;
+                result->window_on_secondary = placement.on_secondary && sane;
+                result->window_moved = placement.moved && sane;
                 result->window_x = placement.x;
                 result->window_y = placement.y;
                 result->window_width = placement.width;

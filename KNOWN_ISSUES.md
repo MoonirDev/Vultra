@@ -345,7 +345,10 @@
   256x256 frame through a visible Win32 Vulkan window titled "Vultra translated
   frame" and validates the swapchain readback. The window prefers the largest
   non-primary display and falls back to the primary only when there is no
-  secondary; the report records its rectangle. The BGRA readback checksum equals
+  secondary; the report records its rectangle. Game/app window placement is
+  best-effort: games that render through hidden/owned windows cannot be visibly
+  moved, and the report distinguishes confirmed placement from a matched but
+  unconfirmed window. The BGRA readback checksum equals
   the D3D11 reference checksum only when the chosen swapchain format is
   `B8G8R8A8_UNORM`; `present_reference_checksum_match` records this and it is
   not a success gate for RGBA swapchains. It is not a continuous loop, not

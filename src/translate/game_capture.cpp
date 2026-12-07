@@ -556,8 +556,10 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
             const platform::WindowPlacement placement = platform::MoveProcessWindowsToSecondary(
                 process_info.dwProcessId, game_directory_prefix, secondary_area);
             if (placement.found) {
-                result.game_window_on_secondary = true;
-                result.game_window_moved = placement.moved;
+                const bool sane = placement.x >= -10000 && placement.x <= 30000 &&
+                                  placement.y >= -10000 && placement.y <= 30000;
+                result.game_window_on_secondary = placement.on_secondary && sane;
+                result.game_window_moved = placement.moved && sane;
                 result.game_window_x = placement.x;
                 result.game_window_y = placement.y;
                 result.game_window_width = placement.width;

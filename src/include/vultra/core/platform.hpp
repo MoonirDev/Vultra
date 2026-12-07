@@ -38,6 +38,7 @@ bool SecondaryWorkArea(DisplayRect* area);
 
 struct WindowPlacement {
     bool found = false;
+    bool on_secondary = false;
     bool moved = false;
     int32_t x = 0;
     int32_t y = 0;

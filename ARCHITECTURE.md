@@ -273,8 +273,10 @@ Presentation is opt-in. `--translation-shader` opens no presenter window, but
 the standalone app it captures still creates and shows its own D3D11 window, so
 it is not fully headless. Probe windows prefer the largest non-primary display:
 the presenter starts centered there, the standalone app is launched with
-secondary-display coordinates, and game windows are moved into that monitor's
-work area after launch. Reports record the resulting window rectangle.
+secondary-display coordinates, and a normal top-level game window is moved into
+that monitor's work area after launch. Games that render through hidden or owned
+windows cannot be visibly placed; reports record the resulting rectangle and
+whether placement was confirmed.
 
 `vultra_bench --translation-game-shaders` stages the same `d3d11.dll` proxy but
 wraps the game's base `ID3D11Device` from `D3D11CreateDevice*`. When

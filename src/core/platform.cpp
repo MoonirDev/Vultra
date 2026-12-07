@@ -112,6 +112,7 @@ struct WindowMoveContext {
     uint32_t process_id = 0;
     std::wstring directory_prefix;
     DisplayRect area;
+    uint64_t best_area = 0;
     WindowPlacement placement;
 };
 
@@ -134,6 +135,7 @@ BOOL CALLBACK MoveProcessWindowProc(HWND window, LPARAM context_pointer) {
     auto* context = reinterpret_cast<WindowMoveContext*>(context_pointer);
     if (!IsWindowVisible(window)) return TRUE;
     if ((GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) != 0) return TRUE;
+    if (GetWindowTextLengthW(window) == 0) return TRUE;
 
     DWORD process_id = 0;
     GetWindowThreadProcessId(window, &process_id);
@@ -147,32 +149,45 @@ BOOL CALLBACK MoveProcessWindowProc(HWND window, LPARAM context_pointer) {
     const uint32_t width = static_cast<uint32_t>(rect.right - rect.left);
     const uint32_t height = static_cast<uint32_t>(rect.bottom - rect.top);
     if (width < 200 || height < 150) return TRUE;
+    // Ignore hidden/sentinel windows whose coordinates are not on the virtual
+    // desktop (Unity and launchers sometimes leave these behind).
+    if (rect.left < -10000 || rect.top < -10000 || rect.right > 30000 || rect.bottom > 30000) {
+        return TRUE;
+    }
+
+    const uint64_t area_size = static_cast<uint64_t>(width) * height;
+    if (area_size < context->best_area) return TRUE;
 
     const int32_t area_right = context->area.x + static_cast<int32_t>(context->area.width);
     const int32_t area_bottom = context->area.y + static_cast<int32_t>(context->area.height);
+    context->best_area = area_size;
     context->placement.found = true;
     context->placement.x = rect.left;
     context->placement.y = rect.top;
     context->placement.width = width;
     context->placement.height = height;
-    if (rect.left >= context->area.x && rect.top >= context->area.y &&
-        rect.right <= area_right && rect.bottom <= area_bottom) {
+    const bool fully_inside = rect.left >= context->area.x && rect.top >= context->area.y &&
+                              rect.right <= area_right && rect.bottom <= area_bottom;
+    if (fully_inside) {
+        context->placement.on_secondary = true;
+        context->placement.moved = false;
         return TRUE;
     }
 
-    const uint32_t target_width = width < context->area.width ? width : context->area.width;
-    const uint32_t target_height = height < context->area.height ? height : context->area.height;
-    const int32_t x = context->area.x +
-                      static_cast<int32_t>((context->area.width - target_width) / 2);
-    const int32_t y = context->area.y +
-                      static_cast<int32_t>((context->area.height - target_height) / 2);
-    if (SetWindowPos(window, HWND_TOP, x, y, static_cast<int>(target_width),
-                     static_cast<int>(target_height), SWP_NOACTIVATE | SWP_SHOWWINDOW)) {
+    if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
+    // Preserve the game's own extent so moving it does not invalidate the
+    // capture's consistent-extent check. It may overflow a smaller monitor, but
+    // the window remains on the requested display.
+    const int32_t x = context->area.x + static_cast<int32_t>((context->area.width - width) / 2);
+    const int32_t y = context->area.y + static_cast<int32_t>((context->area.height - height) / 2);
+    if (SetWindowPos(window, HWND_TOP, x, y, static_cast<int>(width), static_cast<int>(height),
+                     SWP_NOACTIVATE | SWP_SHOWWINDOW)) {
         context->placement.moved = true;
+        context->placement.on_secondary = true;
         context->placement.x = x;
         context->placement.y = y;
-        context->placement.width = target_width;
-        context->placement.height = target_height;
+        context->placement.width = width;
+        context->placement.height = height;
     }
     return TRUE;
 }

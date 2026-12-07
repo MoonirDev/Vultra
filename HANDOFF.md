@@ -182,9 +182,11 @@ but it is still an experimental milestone pending a fresh independent review:
     five-second sweep when no output appears) so Steam/launcher relaunches do
     not outlive it. No compatibility claim is made.
 31. Probe launches target the largest non-primary display: game windows are
-    moved into its work area, the standalone app starts with secondary-display
-    coordinates, and `--translation-render-present` centers its window there.
-    Reports record `secondary_display_found`, `game_window_on_secondary` /
+    moved into its work area when a normal top-level window is found, the
+    standalone app starts with secondary-display coordinates, and
+    `--translation-render-present` centers its window there. Games that render
+    through hidden/owned windows cannot be visibly placed. Reports record
+    `secondary_display_found`, `game_window_on_secondary` /
     `window_on_secondary` and the window rectangle. The current secondary is
     1280x800 at (0,1080); if its mode changes, the same non-primary selection
     follows it.
