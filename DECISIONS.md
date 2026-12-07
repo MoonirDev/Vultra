@@ -315,7 +315,7 @@ validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
 ## ADR-031 - Staged DXGI proxy wraps factory-created swapchains
-Status: experimental (T-069); review pending (T-070)
+Status: experimental; accepted after T-070, no Critical/High findings
 
 A second staged proxy is loaded as `dxgi.dll` from a temporary directory. It
 forwards `CreateDXGIFactory`, `CreateDXGIFactory1` and `CreateDXGIFactory2` to

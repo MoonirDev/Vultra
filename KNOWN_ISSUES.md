@@ -259,7 +259,10 @@
   `IDXGIFactory`/1/2. `IDXGIFactory3`+ are forwarded to the real object and
   bypass the wrapper. It is not a drop-in `dxgi.dll`, is never installed
   system-wide, and only affects a process that explicitly loads the staged
-  copy. The probe creates the D3D11 device before loading the proxy and uses
+  copy. The proxy module must stay loaded while a factory or swapchain wrapper
+  is alive. Factories obtained through `IDXGIAdapter::GetParent` or
+  `IDXGISwapChain::GetParent` are the real, unwrapped objects. The probe
+  creates the D3D11 device before loading the proxy and uses
   `CreateSwapChainForHwnd`; other swapchain creation paths are wrapped but not
   separately validated. No game process has been tested.
 

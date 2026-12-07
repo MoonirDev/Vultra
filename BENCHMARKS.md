@@ -861,6 +861,7 @@ reads back the first and resized frames within one UNORM step.
 |---|---|---|
 | D3D11 device | 11_1 hardware | 11_1 hardware |
 | Factory / swapchain | created | created and wrapped |
+| Legacy `CreateDXGIFactory` (`EnumAdapters1`, `IsCurrent`) | ok | ok |
 | Frames presented via `Present1` | 5 | 5 |
 | `GetLastPresentCount` | 5 | 5 |
 | Window/swapchain resize to 320x240 | ok | ok |

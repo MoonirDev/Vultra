@@ -546,6 +546,7 @@ using D3D11CreateDeviceFn = HRESULT(WINAPI*)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMO
                                             D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
 
 using CreateDXGIFactory2Fn = HRESULT(WINAPI*)(UINT, REFIID, void**);
+using CreateDXGIFactoryFn = HRESULT(WINAPI*)(REFIID, void**);
 
 void RunDxgiPath(HMODULE dxgi_module, HMODULE d3d11_module, const D3DCompileFn compile,
                  DxgiFactoryPathResult* result) {
@@ -565,6 +566,8 @@ void RunDxgiPath(HMODULE dxgi_module, HMODULE d3d11_module, const D3DCompileFn c
 
     const auto create_factory = reinterpret_cast<CreateDXGIFactory2Fn>(
         GetProcAddress(dxgi_module, "CreateDXGIFactory2"));
+    const auto create_factory_legacy = reinterpret_cast<CreateDXGIFactoryFn>(
+        GetProcAddress(dxgi_module, "CreateDXGIFactory"));
     result->entry_resolved = create_factory != nullptr;
     if (create_factory == nullptr) {
         result->create_factory_hresult =
@@ -634,6 +637,28 @@ void RunDxgiPath(HMODULE dxgi_module, HMODULE d3d11_module, const D3DCompileFn c
         context->Release();
         device->Release();
         return;
+    }
+
+    if (create_factory_legacy != nullptr) {
+        IDXGIFactory* legacy = nullptr;
+        hr = create_factory_legacy(IID_PPV_ARGS(&legacy));
+        result->legacy_factory_created = SUCCEEDED(hr) && legacy != nullptr;
+        if (result->legacy_factory_created) {
+            IDXGIFactory2* legacy2 = nullptr;
+            const HRESULT qi = legacy->QueryInterface(IID_PPV_ARGS(&legacy2));
+            result->legacy_qi_hresult = static_cast<int32_t>(qi);
+            if (SUCCEEDED(qi) && legacy2 != nullptr) {
+                IDXGIAdapter1* adapter1 = nullptr;
+                const HRESULT enum_hr = legacy2->EnumAdapters1(0, &adapter1);
+                result->legacy_enum_hresult = static_cast<int32_t>(enum_hr);
+                result->legacy_enum_adapters1 =
+                    SUCCEEDED(enum_hr) && adapter1 != nullptr;
+                result->legacy_is_current = legacy2->IsCurrent() != FALSE;
+                if (adapter1) adapter1->Release();
+                legacy2->Release();
+            }
+            legacy->Release();
+        }
     }
 
     DXGI_SWAP_CHAIN_DESC1 desc{};
@@ -892,6 +917,13 @@ json::Value DxgiPathToJson(const DxgiFactoryPathResult& path) {
     value.Set("resize_hresult_hex", HexHResult(path.resize_hresult));
     value.Set("device_created", path.device_created);
     value.Set("factory_created", path.factory_created);
+    value.Set("legacy_factory_created", path.legacy_factory_created);
+    value.Set("legacy_enum_adapters1", path.legacy_enum_adapters1);
+    value.Set("legacy_is_current", path.legacy_is_current);
+    value.Set("legacy_qi_hresult", path.legacy_qi_hresult);
+    value.Set("legacy_qi_hresult_hex", HexHResult(path.legacy_qi_hresult));
+    value.Set("legacy_enum_hresult", path.legacy_enum_hresult);
+    value.Set("legacy_enum_hresult_hex", HexHResult(path.legacy_enum_hresult));
     value.Set("swapchain_created", path.swapchain_created);
     value.Set("pipeline_created", path.pipeline_created);
     value.Set("draw_issued", path.draw_issued);
@@ -1307,7 +1339,8 @@ DxgiFactoryProbeResult RunDxgiFactoryProbe() {
                                     result.direct.resized_checksum == result.proxy.resized_checksum;
 
     const auto path_ok = [](const DxgiFactoryPathResult& path) {
-        return path.device_created && path.factory_created && path.swapchain_created &&
+        return path.device_created && path.factory_created && path.legacy_factory_created &&
+               path.legacy_enum_adapters1 && path.legacy_is_current && path.swapchain_created &&
                path.pipeline_created && path.draw_issued && path.readback_ok &&
                path.pixels_match && path.resized_pixels_match && path.present_ok &&
                path.resize_ok && path.frames_presented == kTotalFrames &&
@@ -1324,6 +1357,8 @@ DxgiFactoryProbeResult RunDxgiFactoryProbe() {
         result.stats_available && stats.version == kProxyInterceptStatsVersion &&
         stats.struct_size == static_cast<uint32_t>(sizeof(ProxyInterceptStats)) &&
         stats.swapchains_created == 1 && stats.present_calls == 0 &&
+        stats.present_ok == 0 && stats.present_s_ok == 0 && stats.present_failed == 0 &&
+        stats.present_occluded == 0 && stats.last_present_hresult == S_OK &&
         stats.present1_calls == kTotalFrames && stats.present1_ok == kTotalFrames &&
         stats.present1_failed == 0 && stats.present1_s_ok == kTotalFrames &&
         stats.present1_occluded == 0 && stats.resize_calls == 1 &&

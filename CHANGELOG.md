@@ -71,6 +71,9 @@
   `Present1`/`ResizeBuffers`. The probe uses a D3D11 device without a
   swapchain, five frames across one resize, and matching readbacks. Factory3+
   and system-wide replacement are not attempted.
+- T-070 accepted DXGI factory interception as an experimental probe after
+  fixing legacy `CreateDXGIFactory` inherited-method delegation, QI nulling,
+  docs and the legacy-factory probe check.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,

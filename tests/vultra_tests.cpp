@@ -1776,6 +1776,9 @@ VULTRA_TEST(translation_dxgi_factory_json) {
     result.direct.loaded = true;
     result.direct.device_created = true;
     result.direct.factory_created = true;
+    result.direct.legacy_factory_created = true;
+    result.direct.legacy_enum_adapters1 = true;
+    result.direct.legacy_is_current = true;
     result.direct.swapchain_created = true;
     result.direct.pipeline_created = true;
     result.direct.draw_issued = true;
@@ -1816,6 +1819,11 @@ VULTRA_TEST(translation_dxgi_factory_json) {
     CHECK(report.Find("checksum_match")->AsBool());
     const auto* direct = report.Find("direct");
     CHECK(direct->Find("factory_created")->AsBool());
+    CHECK(direct->Find("legacy_factory_created")->AsBool());
+    CHECK(direct->Find("legacy_enum_adapters1")->AsBool());
+    CHECK(direct->Find("legacy_is_current")->AsBool());
+    CHECK_EQ(direct->Find("legacy_qi_hresult_hex")->AsString(), "0x00000000");
+    CHECK_EQ(direct->Find("legacy_enum_hresult_hex")->AsString(), "0x00000000");
     CHECK(direct->Find("swapchain_created")->AsBool());
     CHECK_EQ(direct->Find("create_swapchain_hresult_hex")->AsString(), "0x00000000");
     CHECK_EQ(direct->Find("checksum")->AsString(), "0x3e909f32e8ba2325");

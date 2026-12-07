@@ -35,6 +35,7 @@ public:
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv_object) override {
         if (ppv_object == nullptr) return E_POINTER;
+        *ppv_object = nullptr;
         if (IsEqualIID(riid, __uuidof(IDXGISwapChain1))) {
             if (real1_ == nullptr) return E_NOINTERFACE;
             *ppv_object = static_cast<IDXGISwapChain1*>(this);

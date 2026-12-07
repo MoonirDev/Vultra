@@ -101,6 +101,7 @@ public:
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv_object) override {
         if (ppv_object == nullptr) return E_POINTER;
+        *ppv_object = nullptr;
         if (IsEqualIID(riid, __uuidof(IDXGIFactory2))) {
             if (real2_ == nullptr) return E_NOINTERFACE;
             *ppv_object = static_cast<IDXGIFactory2*>(this);
@@ -108,7 +109,7 @@ public:
             return S_OK;
         }
         if (IsEqualIID(riid, __uuidof(IDXGIFactory1))) {
-            if (real1_ == nullptr) return E_NOINTERFACE;
+            if (real1_ == nullptr && real2_ == nullptr) return E_NOINTERFACE;
             *ppv_object = static_cast<IDXGIFactory1*>(this);
             AddRef();
             return S_OK;
@@ -184,13 +185,15 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE EnumAdapters1(UINT adapter, IDXGIAdapter1** output) override {
-        if (real1_ == nullptr) return E_NOINTERFACE;
-        return real1_->EnumAdapters1(adapter, output);
+        if (real1_ != nullptr) return real1_->EnumAdapters1(adapter, output);
+        if (real2_ != nullptr) return real2_->EnumAdapters1(adapter, output);
+        return E_NOINTERFACE;
     }
 
     BOOL STDMETHODCALLTYPE IsCurrent() override {
-        if (real1_ == nullptr) return FALSE;
-        return real1_->IsCurrent();
+        if (real1_ != nullptr) return real1_->IsCurrent();
+        if (real2_ != nullptr) return real2_->IsCurrent();
+        return FALSE;
     }
 
     BOOL STDMETHODCALLTYPE IsWindowedStereoEnabled() override {

@@ -221,8 +221,8 @@ is partial: the wrapper implements `IDXGISwapChain` and `IDXGISwapChain1`, so
 `Present` and `Present1` are counted. `QueryInterface` forwards newer
 interfaces (`IDXGISwapChain2`/3/4) to the real object, so all methods through
 them — `ResizeBuffers`, `GetLastPresentCount`, etc. — bypass the counters and
-have a different COM identity. Swapchains created through `dxgi.dll` factories
-are not intercepted.
+have a different COM identity. The D3D11 proxy does not intercept swapchains
+created through `dxgi.dll` factories; the separate T-069 DXGI proxy does.
 
 `vultra_bench --translation-dxgi-factory` validates DXGI factory interception.
 A staged `dxgi.dll` proxy forwards `CreateDXGIFactory`/1/2 to System32 and
@@ -320,6 +320,9 @@ docs/research research database (citations)
   returns a JSON-serializable result.
 - `vultra_d3d11_proxy.dll` — original proxy that forwards D3D11 device-creation
   exports to `System32\d3d11.dll`; never installed over the system DLL.
+- `vultra_dxgi_proxy.dll` — original proxy that forwards DXGI factory-creation
+  exports to `System32\dxgi.dll` and wraps factory-created swapchains; never
+  installed over the system DLL.
 
 ## Threading and synchronization
 

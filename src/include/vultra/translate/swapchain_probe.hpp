@@ -98,6 +98,11 @@ struct DxgiFactoryPathResult {
     int32_t resize_hresult = 0;
     bool device_created = false;
     bool factory_created = false;
+    bool legacy_factory_created = false;
+    bool legacy_enum_adapters1 = false;
+    bool legacy_is_current = false;
+    int32_t legacy_qi_hresult = 0;
+    int32_t legacy_enum_hresult = 0;
     bool swapchain_created = false;
     bool pipeline_created = false;
     bool draw_issued = false;
