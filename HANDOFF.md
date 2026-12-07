@@ -199,7 +199,9 @@ but it is still an experimental milestone pending a fresh independent review:
     (`max_delta=0`, reference `0x7e74e026bf3a2325`, rendered
     `0xca838611e1922325`). One PS only: no game draw
     replacement, no game frame, and the captured DXBC is not embedded. T-087
-    independent review is pending.
+    review conditionally accepted; proxy cleanup, absolute paths, temp-file
+    cleanup, setup-failure reporting, identity fields and docs were fixed;
+    follow-up verification is pending.
 
 ## How to resume
 

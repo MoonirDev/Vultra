@@ -1059,15 +1059,22 @@ readback.
 | Outcome | `game-shader-translated` |
 | Captured PS | 20 Minutes Till Dawn `shader_3_ps.dxbc` |
 | PS bytes / hash | 244 / `0x391092b7a0b9817f` |
+| Translated VS/PS SPIR-V hashes | `0xb0a0d934d4d77ee5` / `0x4879c39683ce66e0` |
+| D3D11 adapter / feature level | NVIDIA GeForce RTX 5060 / `0xB100` |
+| Vulkan GPU / format | NVIDIA GeForce RTX 5060 / `R8G8B8A8_UNORM` |
 | D3D11 reference checksum | `0x7e74e026bf3a2325` |
 | Vulkan rendered checksum | `0xca838611e1922325` |
 | Pixel comparison | match, `max_delta=0` |
 | Vulkan validation | requested/enabled, clean |
 
 The reference/game color is deliberately 0.1/0.2/0.3 rather than the synthetic
-app's 0.25/0.5/0.75, so the exact match cannot be attributed to the synthetic
-constant-color path. Report: `docs/benchmarks/2026-12-07-translation-game-shader.json`, build
-`2026-12-07T16:03:01Z 5cba972b64e1`. Scope: one real pixel shader, one
+app's 0.25/0.5/0.75, so the standalone synthetic app capture is not being
+reused. The captured-PS selection is verified by code inspection and a negative
+control: a red-output `ps_4_0` produced reference `0x4b04d96d514c2325`, rendered
+`0xca838611e1922325`, `max_delta=230`, exit 3 (archived as
+`docs/benchmarks/2026-12-07-translation-game-shader-negative-control.json`).
+Report: `docs/benchmarks/2026-12-07-translation-game-shader.json`, build
+`2026-12-07T16:32:57Z 60ec2ec46c96`. Scope: one real pixel shader, one
 fullscreen triangle, synthetic vertex shader, no game draw replaced and no game
 frame rendered (K-046).
 

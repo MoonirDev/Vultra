@@ -131,7 +131,8 @@ replaced. Game compatibility remains unimplemented.
   launcher processes created by the run. Fallout 4 and Dying Light exited 53,
   Generation Zero ran without capture and was force-terminated, and Turbo
   Overkill crashed under direct launch; none produced an inventory. The captured
-  game DXBC is inventoried only; it is not translated or compiled to SPIR-V.
+  inventory mode does not translate or compile the captured game DXBC; one
+  separately selected pixel shader is translated by the next bullet.
   Inventories are scoped to the capture window, not every shader the game can
   create.
 - Real-game pixel-shader translation: `--translation-game-shader --game-ps-dxbc <path>`
@@ -140,9 +141,11 @@ replaced. Game compatibility remains unimplemented.
   GLSL/SPIR-V translation. The first pair is 20 Minutes Till Dawn
   `shader_3_ps.dxbc` (244 bytes, hash `0x391092b7a0b9817f`); the archived
   256x256 comparison is exact (`max_delta=0`, reference
-  `0x7e74e026bf3a2325`, rendered `0xca838611e1922325`). The reference uses a
-  distinct 0.1/0.2/0.3 color so it cannot be confused with the synthetic
-  constant-color path. This translates one real pixel shader only; the vertex
+  `0x7e74e026bf3a2325`, rendered `0xca838611e1922325`). The distinct
+  0.1/0.2/0.3 reference color confirms the standalone synthetic app capture
+  (0.25/0.5/0.75) is not being reused; the captured-PS selection is verified by
+  code and a red-PS negative control. This translates one real pixel shader
+  only; the vertex
   shader is a harness shader, the game's draw is not replaced in-process, and
   the captured DXBC is supplied externally, never embedded.
 - Shader extraction / SPIR-V prototype: `--translation-shader` stages a

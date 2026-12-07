@@ -5,7 +5,7 @@ Updated: 2026-12-07, after the first real-game pixel-shader translation (T-086).
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-087 | Independent review of real-game pixel-shader translation | Agent 10 | T-086 | Verify captured DXBC reference, GLSL/SPIR-V translation, pixel equality, scope and docs |
+| T-087 | Independent review of real-game pixel-shader translation | Agent 10 | T-086 | `docs/reviews/2026-12-07-agent-10-game-shader-translation.md`; conditional acceptance; High proxy cleanup, relative paths, temp files, docs and diagnostics fixed; follow-up pending |
 
 ## Completed
 | ID | Task | Evidence |
