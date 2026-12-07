@@ -35,7 +35,7 @@
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
   JSON, shader sample JSON, DXGI adapter JSON, feature-level JSON, presentation
-  JSON, presentation loop JSON and staging JSON (53 cases).
+  JSON, presentation loop JSON and staging JSON (55 cases).
 - Shader-driven D3D11 pass-through sample (`--translation-sample`): runtime HLSL
   compilation via `D3DCompile`, vertex/pixel pipeline, fullscreen triangle draw,
   backbuffer readback within one UNORM step and one present, executed through System32
@@ -74,6 +74,12 @@
 - T-070 accepted DXGI factory interception as an experimental probe after
   fixing legacy `CreateDXGIFactory` inherited-method delegation, QI nulling,
   docs and the legacy-factory probe check.
+- Standalone app capture (`--translation-app-capture`): `vultra_d3d11_app.exe`
+  is a separate D3D11 executable with no Vultra code. The harness runs it with
+  and without the staged `d3d11.dll`/`dxgi.dll` proxies; the proxy captures
+  each Present's backbuffer checksum to a file. Five 256x256 BGRA frames with
+  checksum `0x3e909f32e8ba2325` and clean exit codes are required. Synthetic
+  app only; no game process is involved.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,

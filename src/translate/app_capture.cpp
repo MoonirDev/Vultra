@@ -1,0 +1,316 @@
+#include "vultra/translate/app_capture.hpp"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <charconv>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <system_error>
+#include <vector>
+
+namespace vultra::translate {
+namespace {
+
+constexpr const char* kExpectedChecksum = "0x3e909f32e8ba2325";
+constexpr uint32_t kExpectedWidth = 256;
+constexpr uint32_t kExpectedHeight = 256;
+constexpr uint32_t kExpectedFormat = 87; // DXGI_FORMAT_B8G8R8A8_UNORM
+constexpr uint32_t kExpectedFrames = 5;
+
+std::filesystem::path MakeTempDir(std::string* error) {
+    wchar_t temp_directory[MAX_PATH] = {};
+    const DWORD temp_length = GetTempPathW(MAX_PATH, temp_directory);
+    if (temp_length == 0 || temp_length >= MAX_PATH) {
+        if (error) *error = "GetTempPathW failed";
+        return {};
+    }
+    wchar_t unique_name[MAX_PATH] = {};
+    if (GetTempFileNameW(temp_directory, L"vul", 0, unique_name) == 0) {
+        if (error) *error = "GetTempFileNameW failed";
+        return {};
+    }
+    if (!DeleteFileW(unique_name)) {
+        if (error) *error = "failed to remove the temporary seed file";
+        return {};
+    }
+    if (!CreateDirectoryW(unique_name, nullptr)) {
+        if (error) *error = "failed to create a temporary directory";
+        return {};
+    }
+    return std::filesystem::path(unique_name);
+}
+
+bool CopyFile(const std::filesystem::path& source, const std::filesystem::path& destination,
+              std::string* error) {
+    std::error_code ec;
+    if (!std::filesystem::copy_file(source, destination,
+                                    std::filesystem::copy_options::overwrite_existing, ec) ||
+        ec) {
+        if (error) *error = "failed to copy " + source.string() + " to " + destination.string();
+        return false;
+    }
+    return true;
+}
+
+bool RunProcess(const std::filesystem::path& application,
+                const std::filesystem::path& working_directory, int32_t* exit_code,
+                std::string* error) {
+    std::wstring command_line = L"\"" + application.wstring() + L"\"";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(application.c_str(), command_line.data(), nullptr, nullptr, FALSE, 0,
+                        nullptr, working_directory.c_str(), &startup, &process)) {
+        if (error) *error = "CreateProcessW failed (" + std::to_string(GetLastError()) + ")";
+        return false;
+    }
+    const DWORD wait = WaitForSingleObject(process.hProcess, 30000);
+    if (wait != WAIT_OBJECT_0) {
+        TerminateProcess(process.hProcess, 1);
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+        if (error) *error = "child process did not exit within 30 seconds";
+        return false;
+    }
+    DWORD code = 1;
+    if (!GetExitCodeProcess(process.hProcess, &code)) {
+        if (error) *error = "GetExitCodeProcess failed";
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+        return false;
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    *exit_code = static_cast<int32_t>(code);
+    return true;
+}
+
+struct CapturedFrame {
+    std::string checksum;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t format = 0;
+};
+
+bool ParseU32(const std::string& token, const char* prefix, uint32_t* value) {
+    const size_t length = std::strlen(prefix);
+    if (token.size() <= length || token.compare(0, length, prefix) != 0) return false;
+    const char* begin = token.data() + length;
+    const char* end = token.data() + token.size();
+    const auto result = std::from_chars(begin, end, *value);
+    return result.ec == std::errc{} && result.ptr == end;
+}
+
+bool ReadCapture(const std::filesystem::path& path, std::vector<CapturedFrame>* frames,
+                 std::vector<std::string>* errors) {
+    std::ifstream stream(path);
+    if (!stream) return false;
+    std::string line;
+    while (std::getline(stream, line)) {
+        if (line.rfind("capture_error=", 0) == 0) {
+            errors->push_back(line);
+            continue;
+        }
+        std::istringstream tokens(line);
+        std::string token;
+        CapturedFrame frame;
+        bool has_frame = false;
+        bool has_checksum = false;
+        while (tokens >> token) {
+            if (token.rfind("frame=", 0) == 0) {
+                uint32_t index = 0;
+                has_frame = ParseU32(token, "frame=", &index);
+            } else if (!ParseU32(token, "width=", &frame.width)) {
+                if (!ParseU32(token, "height=", &frame.height)) {
+                    if (!ParseU32(token, "format=", &frame.format)) {
+                        if (token.rfind("checksum=", 0) == 0) {
+                            frame.checksum = token.substr(9);
+                            has_checksum = !frame.checksum.empty();
+                        }
+                    }
+                }
+            }
+        }
+        if (has_frame && has_checksum) frames->push_back(frame);
+    }
+    return true;
+}
+
+} // namespace
+
+AppCaptureResult RunAppCapture() {
+    AppCaptureResult result;
+    result.outcome = "app-capture";
+    result.expected_checksum = kExpectedChecksum;
+
+    wchar_t executable[MAX_PATH] = {};
+    const DWORD executable_length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
+    if (executable_length == 0 || executable_length >= MAX_PATH) {
+        result.outcome = "setup-failed";
+        result.error = "GetModuleFileNameW failed";
+        return result;
+    }
+    const std::filesystem::path binary_directory =
+        std::filesystem::path(executable).parent_path();
+    const std::filesystem::path app_source = binary_directory / L"vultra_d3d11_app.exe";
+    const std::filesystem::path d3d11_proxy_source =
+        binary_directory / L"vultra_d3d11_proxy.dll";
+    const std::filesystem::path dxgi_proxy_source = binary_directory / L"vultra_dxgi_proxy.dll";
+    result.app_path = app_source.string();
+    if (!std::filesystem::exists(app_source) || !std::filesystem::exists(d3d11_proxy_source) ||
+        !std::filesystem::exists(dxgi_proxy_source)) {
+        result.outcome = "setup-failed";
+        result.error = "standalone app or proxy DLL was not found next to vultra_bench";
+        return result;
+    }
+
+    std::string setup_error;
+    const std::filesystem::path direct_directory = MakeTempDir(&setup_error);
+    if (direct_directory.empty()) {
+        result.outcome = "setup-failed";
+        result.error = setup_error;
+        return result;
+    }
+    const std::filesystem::path proxy_directory = MakeTempDir(&setup_error);
+    if (proxy_directory.empty()) {
+        std::error_code ec;
+        std::filesystem::remove_all(direct_directory, ec);
+        result.outcome = "setup-failed";
+        result.error = setup_error;
+        return result;
+    }
+    result.direct_dir = direct_directory.string();
+    result.proxy_dir = proxy_directory.string();
+
+    bool copied = CopyFile(app_source, direct_directory / L"vultra_d3d11_app.exe", &setup_error) &&
+                  CopyFile(app_source, proxy_directory / L"vultra_d3d11_app.exe", &setup_error) &&
+                  CopyFile(d3d11_proxy_source, proxy_directory / L"d3d11.dll", &setup_error) &&
+                  CopyFile(dxgi_proxy_source, proxy_directory / L"dxgi.dll", &setup_error);
+    if (!copied) {
+        result.outcome = "setup-failed";
+        result.error = setup_error;
+        std::error_code ec;
+        std::filesystem::remove_all(direct_directory, ec);
+        std::filesystem::remove_all(proxy_directory, ec);
+        return result;
+    }
+
+    SetEnvironmentVariableW(L"VULTRA_PROXY_CAPTURE", nullptr);
+    if (!RunProcess(direct_directory / L"vultra_d3d11_app.exe", direct_directory,
+                    &result.direct_exit_code, &setup_error)) {
+        result.outcome = "setup-failed";
+        result.error = "direct run: " + setup_error;
+    }
+
+    const std::filesystem::path capture_path = proxy_directory / L"capture.txt";
+    result.capture_path = capture_path.string();
+    if (result.error.empty()) {
+        SetEnvironmentVariableW(L"VULTRA_PROXY_CAPTURE", capture_path.wstring().c_str());
+        if (!RunProcess(proxy_directory / L"vultra_d3d11_app.exe", proxy_directory,
+                        &result.proxy_exit_code, &setup_error)) {
+            result.error = "proxy run: " + setup_error;
+        }
+        SetEnvironmentVariableW(L"VULTRA_PROXY_CAPTURE", nullptr);
+    }
+
+    std::vector<CapturedFrame> frames;
+    std::vector<std::string> capture_errors;
+    result.capture_file_found = std::filesystem::exists(capture_path);
+    if (result.capture_file_found) {
+        ReadCapture(capture_path, &frames, &capture_errors);
+    }
+    result.frames_captured = static_cast<uint32_t>(frames.size());
+    if (!frames.empty()) {
+        result.width = frames.front().width;
+        result.height = frames.front().height;
+        result.format = frames.front().format;
+        result.first_checksum = frames.front().checksum;
+        result.last_checksum = frames.back().checksum;
+    }
+    result.checksums_match =
+        frames.size() == kExpectedFrames &&
+        std::all_of(frames.begin(), frames.end(), [](const CapturedFrame& frame) {
+            return frame.checksum == kExpectedChecksum &&
+                   frame.width == kExpectedWidth && frame.height == kExpectedHeight &&
+                   frame.format == kExpectedFormat;
+        });
+
+    std::string cleanup_error;
+    std::error_code ec;
+    std::filesystem::remove_all(direct_directory, ec);
+    if (ec) {
+        cleanup_error = "failed to remove direct temp directory";
+    }
+    ec.clear();
+    std::filesystem::remove_all(proxy_directory, ec);
+    if (ec) {
+        if (!cleanup_error.empty()) cleanup_error += "; ";
+        cleanup_error += "failed to remove proxy temp directory";
+    }
+    result.cleanup_ok = cleanup_error.empty();
+    result.cleanup_error = cleanup_error;
+
+    result.success = result.error.empty() && result.direct_exit_code == 0 &&
+                     result.proxy_exit_code == 0 && result.capture_file_found &&
+                     capture_errors.empty() && result.checksums_match && result.cleanup_ok;
+    result.outcome = result.success ? "app-capture-validated" : "failed";
+    if (!result.success && result.error.empty()) {
+        if (result.direct_exit_code != 0) {
+            result.error = "direct run exited " + std::to_string(result.direct_exit_code);
+        } else if (result.proxy_exit_code != 0) {
+            result.error = "proxy run exited " + std::to_string(result.proxy_exit_code);
+        } else if (!result.capture_file_found) {
+            result.error = "proxy capture file was not created";
+        } else if (!capture_errors.empty()) {
+            result.error = "proxy capture reported an error";
+        } else if (!result.checksums_match) {
+            result.error = "captured frames do not match the expected count, extent or checksum";
+        } else {
+            result.error = "cleanup failed: " + result.cleanup_error;
+        }
+    }
+    return result;
+}
+
+json::Value AppCaptureToJson(const AppCaptureResult& result, const std::string& build,
+                             const std::string& timestamp) {
+    json::Value root = json::Value::Object{};
+    root.Set("tool", "vultra_translation_app_capture");
+    root.Set("schema", 1);
+    root.Set("build", build);
+    root.Set("timestamp", timestamp);
+    root.Set("success", result.success);
+    root.Set("outcome", result.outcome);
+    root.Set("error", result.error);
+    root.Set("app_path", result.app_path);
+    root.Set("direct_dir", result.direct_dir);
+    root.Set("proxy_dir", result.proxy_dir);
+    root.Set("capture_path", result.capture_path);
+    root.Set("capture_file_found", result.capture_file_found);
+    root.Set("direct_exit_code", result.direct_exit_code);
+    root.Set("proxy_exit_code", result.proxy_exit_code);
+    root.Set("frames_captured", result.frames_captured);
+    root.Set("width", result.width);
+    root.Set("height", result.height);
+    root.Set("format", result.format);
+    root.Set("expected_checksum", result.expected_checksum);
+    root.Set("first_checksum", result.first_checksum);
+    root.Set("last_checksum", result.last_checksum);
+    root.Set("checksums_match", result.checksums_match);
+    root.Set("cleanup_ok", result.cleanup_ok);
+    root.Set("cleanup_error", result.cleanup_error);
+    root.Set("note",
+             "Opt-in standalone-app capture probe. A separate D3D11 executable that contains "
+             "no Vultra code is copied twice: once alone and once with the staged D3D11/DXGI "
+             "proxies named d3d11.dll/dxgi.dll. Both copies run; the proxy copy writes one line "
+             "per Present with the backbuffer checksum. The harness requires five 256x256 "
+             "B8G8R8A8 frames with checksum 0x3e909f32e8ba2325 and clean exit codes. No game "
+             "process is involved.");
+    return root;
+}
+
+} // namespace vultra::translate

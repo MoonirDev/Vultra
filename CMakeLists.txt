@@ -124,6 +124,7 @@ set(VULTRA_CORE_SOURCES
   src/translate/feature_probe.cpp
   src/translate/sample_probe.cpp
   src/translate/swapchain_probe.cpp
+  src/translate/app_capture.cpp
   src/present/presenter.cpp
   src/present/present_loop.cpp
 )
@@ -215,12 +216,25 @@ if(VULTRA_WARNINGS_AS_ERRORS)
   target_compile_options(vultra_dxgi_proxy PRIVATE /WX)
 endif()
 
+# Standalone D3D11 test application (no Vultra code; used for proxy capture)
+add_executable(vultra_d3d11_app src/apps/d3d11_test_app.cpp)
+target_link_libraries(vultra_d3d11_app PRIVATE d3d11 dxgi user32)
+target_compile_definitions(vultra_d3d11_app PRIVATE
+  UNICODE
+  _UNICODE
+  NOMINMAX
+  WIN32_LEAN_AND_MEAN)
+target_compile_options(vultra_d3d11_app PRIVATE /W4 /permissive- /utf-8 /EHsc)
+if(VULTRA_WARNINGS_AS_ERRORS)
+  target_compile_options(vultra_d3d11_app PRIVATE /WX)
+endif()
+
 # ---------------------------------------------------------------------------
 # CLI benchmark harness
 # ---------------------------------------------------------------------------
 add_executable(vultra_bench src/cli/main.cpp)
 target_link_libraries(vultra_bench PRIVATE vultra_core)
-add_dependencies(vultra_bench vultra_d3d11_proxy vultra_dxgi_proxy)
+add_dependencies(vultra_bench vultra_d3d11_proxy vultra_dxgi_proxy vultra_d3d11_app)
 target_compile_options(vultra_bench PRIVATE /W4 /permissive- /utf-8 /EHsc)
 if(VULTRA_WARNINGS_AS_ERRORS)
   target_compile_options(vultra_bench PRIVATE /WX)

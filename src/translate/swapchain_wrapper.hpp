@@ -4,12 +4,27 @@
 
 #include <windows.h>
 
+#include <d3d11.h>
 #include <dxgi1_2.h>
+#include <dxgi1_4.h>
 
 #include <atomic>
+#include <cstdio>
+#include <cstring>
 #include <new>
 
 namespace vultra::translate::detail {
+
+inline void AppendCaptureLine(const wchar_t* path, const char* line) {
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    WriteFile(file, line, static_cast<DWORD>(std::strlen(line)), &written, nullptr);
+    CloseHandle(file);
+}
+
+
 
 // Thin COM wrapper around a real swapchain. The wrapper adopts the caller's
 // creation reference; the caller receives the wrapper with a single reference.
@@ -22,6 +37,7 @@ public:
         : real_(real), counters_(counters) {
         if (real_ != nullptr) {
             real_->QueryInterface(IID_PPV_ARGS(&real1_));
+            real_->QueryInterface(IID_PPV_ARGS(&real3_));
         }
         if (counters_ != nullptr) {
             counters_->swapchains_created.fetch_add(1, std::memory_order_relaxed);
@@ -29,6 +45,7 @@ public:
     }
 
     virtual ~VultraSwapChain() {
+        if (real3_ != nullptr) real3_->Release();
         if (real1_ != nullptr) real1_->Release();
         if (real_ != nullptr) real_->Release();
     }
@@ -87,6 +104,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE Present(UINT sync_interval, UINT flags) override {
+        CaptureBackBuffer();
         counters_->present_calls.fetch_add(1, std::memory_order_relaxed);
         counters_->last_sync_interval.store(sync_interval, std::memory_order_relaxed);
         counters_->last_flags.store(flags, std::memory_order_relaxed);
@@ -171,6 +189,7 @@ public:
     HRESULT STDMETHODCALLTYPE Present1(UINT sync_interval, UINT present_flags,
                                        const DXGI_PRESENT_PARAMETERS* parameters) override {
         if (real1_ == nullptr) return E_NOINTERFACE;
+        CaptureBackBuffer();
         counters_->present1_calls.fetch_add(1, std::memory_order_relaxed);
         counters_->last_sync_interval.store(sync_interval, std::memory_order_relaxed);
         counters_->last_present1_flags.store(present_flags, std::memory_order_relaxed);
@@ -224,8 +243,80 @@ public:
     }
 
 private:
+    void CaptureBackBuffer() {
+        wchar_t path[MAX_PATH] = {};
+        const DWORD length = GetEnvironmentVariableW(L"VULTRA_PROXY_CAPTURE", path, MAX_PATH);
+        if (length == 0 || length >= MAX_PATH) return;
+        if (counters_ == nullptr) return;
+
+        const uint64_t frame = counters_->captured_frames.load(std::memory_order_relaxed);
+        UINT index = 0;
+        if (real3_ != nullptr) index = real3_->GetCurrentBackBufferIndex();
+
+        ID3D11Device* device = nullptr;
+        ID3D11DeviceContext* context = nullptr;
+        ID3D11Texture2D* backbuffer = nullptr;
+        ID3D11Texture2D* staging = nullptr;
+        D3D11_TEXTURE2D_DESC desc{};
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        bool mapped_ok = false;
+        HRESULT hr = real_->GetDevice(IID_PPV_ARGS(&device));
+        if (SUCCEEDED(hr)) {
+            device->GetImmediateContext(&context);
+            if (context == nullptr) hr = E_POINTER;
+        }
+        if (SUCCEEDED(hr)) hr = real_->GetBuffer(index, IID_PPV_ARGS(&backbuffer));
+        if (SUCCEEDED(hr) && backbuffer != nullptr) {
+            backbuffer->GetDesc(&desc);
+            desc.Usage = D3D11_USAGE_STAGING;
+            desc.BindFlags = 0;
+            desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            desc.MiscFlags = 0;
+            hr = device->CreateTexture2D(&desc, nullptr, &staging);
+        }
+        if (SUCCEEDED(hr) && staging != nullptr && context != nullptr) {
+            context->CopyResource(staging, backbuffer);
+            context->Flush();
+            hr = context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped);
+            mapped_ok = SUCCEEDED(hr);
+        }
+
+        char line[256] = {};
+        if (mapped_ok && mapped.pData != nullptr &&
+            static_cast<size_t>(mapped.RowPitch) >= static_cast<size_t>(desc.Width) * 4) {
+            uint64_t hash = 14695981039346656037ull;
+            for (UINT y = 0; y < desc.Height; ++y) {
+                const auto* row = static_cast<const uint8_t*>(mapped.pData) +
+                                  static_cast<size_t>(y) * mapped.RowPitch;
+                for (UINT x = 0; x < desc.Width * 4; ++x) {
+                    hash ^= row[x];
+                    hash *= 1099511628211ull;
+                }
+            }
+            counters_->captured_frames.fetch_add(1, std::memory_order_relaxed);
+            std::snprintf(line, sizeof(line),
+                          "frame=%llu width=%u height=%u format=%u checksum=0x%016llx\n",
+                          static_cast<unsigned long long>(frame), desc.Width, desc.Height,
+                          static_cast<unsigned>(desc.Format),
+                          static_cast<unsigned long long>(hash));
+        } else {
+            counters_->capture_failures.fetch_add(1, std::memory_order_relaxed);
+            std::snprintf(line, sizeof(line), "capture_error=0x%08X frame=%llu\n",
+                          static_cast<unsigned>(hr),
+                          static_cast<unsigned long long>(frame));
+        }
+        AppendCaptureLine(path, line);
+
+        if (mapped_ok) context->Unmap(staging, 0);
+        if (staging) staging->Release();
+        if (backbuffer) backbuffer->Release();
+        if (context) context->Release();
+        if (device) device->Release();
+    }
+
     IDXGISwapChain* real_ = nullptr;
     IDXGISwapChain1* real1_ = nullptr;
+    IDXGISwapChain3* real3_ = nullptr;
     ProxyInterceptCounters* counters_ = nullptr;
     std::atomic<ULONG> refs_{1};
 };

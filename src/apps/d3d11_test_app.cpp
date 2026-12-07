@@ -1,0 +1,314 @@
+// Standalone D3D11 test application.
+//
+// This executable deliberately contains no Vultra code or knowledge of the
+// proxies. It uses the normal D3D11/DXGI APIs; when launched with the staged
+// proxy DLLs in its application directory, the loader substitutes them. It
+// draws a deterministic fullscreen triangle and presents five frames.
+
+#include <windows.h>
+
+#include <d3d11.h>
+#include <d3dcompiler.h>
+#include <dxgi1_2.h>
+
+#include <cstdio>
+#include <cstring>
+#include <iterator>
+#include <string>
+
+namespace {
+
+constexpr UINT kWidth = 256;
+constexpr UINT kHeight = 256;
+constexpr UINT kFrames = 5;
+constexpr DWORD kWindowStyle = WS_OVERLAPPEDWINDOW & ~WS_THICKFRAME & ~WS_MAXIMIZEBOX;
+
+const char* kHlsl = R"(
+struct VSInput { float3 position : POSITION; };
+struct VSOutput { float4 position : SV_POSITION; };
+cbuffer ColorConstants : register(b0) { float4 color; };
+VSOutput VSMain(VSInput input) {
+    VSOutput output;
+    output.position = float4(input.position, 1.0);
+    return output;
+}
+float4 PSMain(VSOutput input) : SV_TARGET {
+    return color;
+}
+)";
+
+using D3DCompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*,
+                                      LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**, ID3DBlob**);
+
+struct WindowClass {
+    HWND window = nullptr;
+    std::wstring name;
+    ~WindowClass() {
+        if (window != nullptr) DestroyWindow(window);
+        if (!name.empty()) UnregisterClassW(name.c_str(), GetModuleHandleW(nullptr));
+    }
+};
+
+bool PumpMessages() {
+    MSG message{};
+    while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+        if (message.message == WM_QUIT) return false;
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+    }
+    return true;
+}
+
+HWND CreateWindowForApp(WindowClass* guard) {
+    guard->name = L"VultraStandaloneD3D11App";
+    WNDCLASSW window_class{};
+    window_class.lpfnWndProc = DefWindowProcW;
+    window_class.hInstance = GetModuleHandleW(nullptr);
+    window_class.lpszClassName = guard->name.c_str();
+    window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    if (RegisterClassW(&window_class) == 0) return nullptr;
+    RECT rect{0, 0, static_cast<LONG>(kWidth), static_cast<LONG>(kHeight)};
+    AdjustWindowRect(&rect, kWindowStyle, FALSE);
+    guard->window = CreateWindowExW(0, guard->name.c_str(), L"Vultra standalone D3D11 app",
+                                    kWindowStyle, CW_USEDEFAULT, CW_USEDEFAULT,
+                                    rect.right - rect.left, rect.bottom - rect.top, nullptr,
+                                    nullptr, window_class.hInstance, nullptr);
+    if (guard->window == nullptr) {
+        UnregisterClassW(guard->name.c_str(), window_class.hInstance);
+        guard->name.clear();
+        return nullptr;
+    }
+    ShowWindow(guard->window, SW_SHOWNA);
+    UpdateWindow(guard->window);
+    PumpMessages();
+    return guard->window;
+}
+
+bool Compile(const D3DCompileFn compile, const char* entry, const char* target, ID3DBlob** blob) {
+    ID3DBlob* errors = nullptr;
+    const HRESULT hr = compile(kHlsl, std::strlen(kHlsl), "standalone_app.hlsl", nullptr, nullptr,
+                               entry, target,
+                               D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0,
+                               blob, &errors);
+    if (errors != nullptr) {
+        if (FAILED(hr)) {
+            std::fprintf(stderr, "%s\n", static_cast<const char*>(errors->GetBufferPointer()));
+        }
+        errors->Release();
+    }
+    return SUCCEEDED(hr) && blob != nullptr && *blob != nullptr;
+}
+
+} // namespace
+
+int main() {
+    WindowClass window_guard;
+    HWND window = CreateWindowForApp(&window_guard);
+    if (window == nullptr) {
+        std::fprintf(stderr, "window creation failed\n");
+        return 1;
+    }
+
+    wchar_t system_directory[MAX_PATH] = {};
+    if (GetSystemDirectoryW(system_directory, MAX_PATH) == 0) {
+        std::fprintf(stderr, "GetSystemDirectoryW failed\n");
+        return 1;
+    }
+    std::wstring compiler_path = system_directory;
+    compiler_path += L"\\d3dcompiler_47.dll";
+    HMODULE compiler_module =
+        LoadLibraryExW(compiler_path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    const auto compile = compiler_module != nullptr
+                             ? reinterpret_cast<D3DCompileFn>(
+                                   GetProcAddress(compiler_module, "D3DCompile"))
+                             : nullptr;
+    if (compile == nullptr) {
+        std::fprintf(stderr, "D3DCompile not available\n");
+        if (compiler_module) FreeLibrary(compiler_module);
+        return 1;
+    }
+
+    const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
+    ID3D11Device* device = nullptr;
+    ID3D11DeviceContext* context = nullptr;
+    D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
+    HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, levels,
+                                   static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &device,
+                                   &level, &context);
+    if (FAILED(hr)) {
+        hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, levels,
+                               static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &device,
+                               &level, &context);
+    }
+    if (FAILED(hr) || device == nullptr || context == nullptr) {
+        std::fprintf(stderr, "D3D11CreateDevice failed (0x%08X)\n", static_cast<unsigned>(hr));
+        FreeLibrary(compiler_module);
+        return 1;
+    }
+
+    IDXGIFactory2* factory = nullptr;
+    hr = CreateDXGIFactory1(IID_PPV_ARGS(&factory));
+    if (FAILED(hr) || factory == nullptr) {
+        std::fprintf(stderr, "CreateDXGIFactory1 failed (0x%08X)\n", static_cast<unsigned>(hr));
+        context->Release();
+        device->Release();
+        FreeLibrary(compiler_module);
+        return 1;
+    }
+
+    DXGI_SWAP_CHAIN_DESC1 desc{};
+    desc.Width = kWidth;
+    desc.Height = kHeight;
+    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    desc.BufferCount = 2;
+    desc.Scaling = DXGI_SCALING_STRETCH;
+    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    desc.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED;
+
+    IDXGISwapChain1* swapchain = nullptr;
+    hr = factory->CreateSwapChainForHwnd(device, window, &desc, nullptr, nullptr, &swapchain);
+    if (FAILED(hr) || swapchain == nullptr) {
+        std::fprintf(stderr, "CreateSwapChainForHwnd failed (0x%08X)\n", static_cast<unsigned>(hr));
+        factory->Release();
+        context->Release();
+        device->Release();
+        FreeLibrary(compiler_module);
+        return 1;
+    }
+
+    ID3DBlob* vs_blob = nullptr;
+    ID3DBlob* ps_blob = nullptr;
+    if (!Compile(compile, "VSMain", "vs_5_0", &vs_blob) ||
+        !Compile(compile, "PSMain", "ps_5_0", &ps_blob)) {
+        if (vs_blob) vs_blob->Release();
+        if (ps_blob) ps_blob->Release();
+        swapchain->Release();
+        factory->Release();
+        context->Release();
+        device->Release();
+        FreeLibrary(compiler_module);
+        return 1;
+    }
+
+    ID3D11VertexShader* vs = nullptr;
+    ID3D11PixelShader* ps = nullptr;
+    ID3D11InputLayout* input_layout = nullptr;
+    ID3D11Buffer* vertex_buffer = nullptr;
+    ID3D11Buffer* constant_buffer = nullptr;
+    ID3D11RasterizerState* rasterizer = nullptr;
+    ID3D11Texture2D* backbuffer = nullptr;
+    ID3D11RenderTargetView* rtv = nullptr;
+
+    hr = device->CreateVertexShader(vs_blob->GetBufferPointer(), vs_blob->GetBufferSize(), nullptr,
+                                    &vs);
+    if (SUCCEEDED(hr)) {
+        hr = device->CreatePixelShader(ps_blob->GetBufferPointer(), ps_blob->GetBufferSize(),
+                                       nullptr, &ps);
+    }
+    const D3D11_INPUT_ELEMENT_DESC layout[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+    };
+    if (SUCCEEDED(hr)) {
+        hr = device->CreateInputLayout(layout, 1, vs_blob->GetBufferPointer(),
+                                       vs_blob->GetBufferSize(), &input_layout);
+    }
+
+    const float vertices[9] = {-1.0f, -1.0f, 0.0f, 3.0f, -1.0f, 0.0f, -1.0f, 3.0f, 0.0f};
+    D3D11_BUFFER_DESC buffer_desc{};
+    buffer_desc.ByteWidth = sizeof(vertices);
+    buffer_desc.Usage = D3D11_USAGE_DEFAULT;
+    buffer_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+    D3D11_SUBRESOURCE_DATA vertex_data{};
+    vertex_data.pSysMem = vertices;
+    if (SUCCEEDED(hr)) {
+        hr = device->CreateBuffer(&buffer_desc, &vertex_data, &vertex_buffer);
+    }
+
+    const float color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+    buffer_desc.ByteWidth = sizeof(color);
+    buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    D3D11_SUBRESOURCE_DATA color_data{};
+    color_data.pSysMem = color;
+    if (SUCCEEDED(hr)) {
+        hr = device->CreateBuffer(&buffer_desc, &color_data, &constant_buffer);
+    }
+
+    D3D11_RASTERIZER_DESC rasterizer_desc{};
+    rasterizer_desc.FillMode = D3D11_FILL_SOLID;
+    rasterizer_desc.CullMode = D3D11_CULL_NONE;
+    rasterizer_desc.DepthClipEnable = TRUE;
+    if (SUCCEEDED(hr)) {
+        hr = device->CreateRasterizerState(&rasterizer_desc, &rasterizer);
+    }
+    if (SUCCEEDED(hr)) {
+        hr = swapchain->GetBuffer(0, IID_PPV_ARGS(&backbuffer));
+    }
+    if (SUCCEEDED(hr)) {
+        hr = device->CreateRenderTargetView(backbuffer, nullptr, &rtv);
+    }
+    if (FAILED(hr) || rtv == nullptr) {
+        std::fprintf(stderr, "pipeline creation failed (0x%08X)\n", static_cast<unsigned>(hr));
+        if (rtv) rtv->Release();
+        if (backbuffer) backbuffer->Release();
+        if (rasterizer) rasterizer->Release();
+        if (constant_buffer) constant_buffer->Release();
+        if (vertex_buffer) vertex_buffer->Release();
+        if (input_layout) input_layout->Release();
+        if (ps) ps->Release();
+        if (vs) vs->Release();
+        if (ps_blob) ps_blob->Release();
+        if (vs_blob) vs_blob->Release();
+        swapchain->Release();
+        factory->Release();
+        context->Release();
+        device->Release();
+        FreeLibrary(compiler_module);
+        return 1;
+    }
+
+    const float clear[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    D3D11_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(kWidth), static_cast<float>(kHeight),
+                            0.0f, 1.0f};
+    for (UINT frame = 0; frame < kFrames; ++frame) {
+        context->ClearRenderTargetView(rtv, clear);
+        context->RSSetViewports(1, &viewport);
+        context->RSSetState(rasterizer);
+        context->OMSetRenderTargets(1, &rtv, nullptr);
+        const UINT stride = sizeof(float) * 3;
+        const UINT offset = 0;
+        context->IASetInputLayout(input_layout);
+        context->IASetVertexBuffers(0, 1, &vertex_buffer, &stride, &offset);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(vs, nullptr, 0);
+        context->PSSetConstantBuffers(0, 1, &constant_buffer);
+        context->PSSetShader(ps, nullptr, 0);
+        context->Draw(3, 0);
+        DXGI_PRESENT_PARAMETERS parameters{};
+        const HRESULT present = swapchain->Present1(0, 0, &parameters);
+        if (present != S_OK) {
+            std::fprintf(stderr, "Present1 failed (0x%08X)\n", static_cast<unsigned>(present));
+            break;
+        }
+        PumpMessages();
+        Sleep(10);
+    }
+
+    if (rtv) rtv->Release();
+    if (backbuffer) backbuffer->Release();
+    if (rasterizer) rasterizer->Release();
+    if (constant_buffer) constant_buffer->Release();
+    if (vertex_buffer) vertex_buffer->Release();
+    if (input_layout) input_layout->Release();
+    if (ps) ps->Release();
+    if (vs) vs->Release();
+    if (ps_blob) ps_blob->Release();
+    if (vs_blob) vs_blob->Release();
+    swapchain->Release();
+    factory->Release();
+    context->Release();
+    device->Release();
+    FreeLibrary(compiler_module);
+    return 0;
+}

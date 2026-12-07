@@ -875,6 +875,31 @@ Report: `docs/benchmarks/2026-12-07-translation-dxgi-factory.json`, build
 factory/debug entry points, is never installed system-wide, and
 `IDXGIFactory3`+ bypass the wrapper (K-040).
 
+## Standalone app capture (T-071)
+
+Command: `vultra_bench.exe --translation-app-capture`
+
+The harness copies `vultra_d3d11_app.exe` into two temporary directories: one
+with only the app, one with the app plus `vultra_d3d11_proxy.dll` staged as
+`d3d11.dll` and `vultra_dxgi_proxy.dll` staged as `dxgi.dll`. It runs both
+copies. The proxy copy captures the current backbuffer checksum at each
+`Present1` into a file; the harness validates count, extent, format and
+checksum. The app uses only standard D3D11/DXGI APIs and contains no Vultra
+code.
+
+| Field | Direct | Proxy |
+|---|---|---|
+| Exit code | 0 | 0 |
+| Captured frames | n/a | 5 |
+| Extent / format | 256x256 BGRA8 | 256x256 BGRA8 |
+| First / last checksum | n/a | `0x3e909f32e8ba2325` |
+| Capture errors | n/a | 0 |
+| Cleanup | ok | ok |
+
+Report: `docs/benchmarks/2026-12-07-translation-app-capture.json`. Capture
+adds staging readback and file I/O per Present, so this is a correctness probe,
+not a performance measurement (K-041).
+
 ## Validation-layer smoke run
 
 Command: `vultra_bench.exe --benchmark all --quick --validation`

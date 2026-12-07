@@ -16,6 +16,7 @@
 #include "vultra/translate/feature_probe.hpp"
 #include "vultra/translate/sample_probe.hpp"
 #include "vultra/translate/swapchain_probe.hpp"
+#include "vultra/translate/app_capture.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/present/present_loop.hpp"
 #include "translate/proxy_staging.hpp"
@@ -1861,6 +1862,63 @@ VULTRA_TEST(translation_dxgi_factory_failure_json) {
     CHECK_EQ(report.Find("intercept")->Find("present1_calls")->AsUInt64(), 0ull);
 }
 
+VULTRA_TEST(translation_app_capture_json) {
+    vultra::translate::AppCaptureResult result;
+    result.success = true;
+    result.outcome = "app-capture-validated";
+    result.app_path = "C:\\build\\vultra_d3d11_app.exe";
+    result.direct_dir = "C:\\temp\\direct";
+    result.proxy_dir = "C:\\temp\\proxy";
+    result.capture_path = "C:\\temp\\proxy\\capture.txt";
+    result.capture_file_found = true;
+    result.direct_exit_code = 0;
+    result.proxy_exit_code = 0;
+    result.frames_captured = 5;
+    result.width = 256;
+    result.height = 256;
+    result.format = 87;
+    result.expected_checksum = "0x3e909f32e8ba2325";
+    result.first_checksum = result.expected_checksum;
+    result.last_checksum = result.expected_checksum;
+    result.checksums_match = true;
+    result.cleanup_ok = true;
+
+    const auto report = vultra::translate::AppCaptureToJson(result, "test build",
+                                                            "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_app_capture");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK(report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "app-capture-validated");
+    CHECK_EQ(report.Find("frames_captured")->AsUInt32(), 5u);
+    CHECK_EQ(report.Find("width")->AsUInt32(), 256u);
+    CHECK_EQ(report.Find("height")->AsUInt32(), 256u);
+    CHECK_EQ(report.Find("format")->AsUInt32(), 87u);
+    CHECK(report.Find("checksums_match")->AsBool());
+    CHECK_EQ(report.Find("first_checksum")->AsString(), "0x3e909f32e8ba2325");
+    CHECK(report.Find("cleanup_ok")->AsBool());
+}
+
+VULTRA_TEST(translation_app_capture_failure_json) {
+    vultra::translate::AppCaptureResult result;
+    result.outcome = "failed";
+    result.error = "proxy run exited 1";
+    result.direct_exit_code = 0;
+    result.proxy_exit_code = 1;
+    result.frames_captured = 0;
+    result.capture_file_found = false;
+    result.expected_checksum = "0x3e909f32e8ba2325";
+    result.checksums_match = false;
+    result.cleanup_ok = true;
+
+    const auto report = vultra::translate::AppCaptureToJson(result, "test build",
+                                                            "2026-01-01T00:00:00Z");
+    CHECK(!report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "failed");
+    CHECK_EQ(report.Find("error")->AsString(), "proxy run exited 1");
+    CHECK_EQ(report.Find("proxy_exit_code")->AsInt(), 1);
+    CHECK(!report.Find("checksums_match")->AsBool());
+}
+
 VULTRA_TEST(report_selection_ignores_host_bridge) {
     namespace fs = std::filesystem;
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
@@ -1880,6 +1938,8 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("translation-present1-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationDxgiFactory)),
              std::string("translation-dxgi-factory-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationAppCapture)),
+             std::string("translation-app-capture-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::PeerVram)),
              std::string("peer-vram-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationProbe)),

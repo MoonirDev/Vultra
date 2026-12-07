@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 53 unit tests passing; child-process benchmark isolation.
+6. 55 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -125,7 +125,13 @@ but it is still an experimental milestone pending a fresh independent review:
     the factory through the proxy, presents five frames across one resize with
     matching checksums, and requires one wrapped swapchain/5 `Present1`/1
     resize. `IDXGIFactory3`+ and system-wide replacement are not attempted.
-    Independent review is pending (T-070).
+    T-070 review accepted the DXGI factory probe as experimental.
+25. T-071 adds `vultra_d3d11_app.exe`, a standalone D3D11 app with no Vultra
+    code, and `--translation-app-capture`. The harness runs the app alone and
+    with the staged proxies named `d3d11.dll`/`dxgi.dll`; the proxy writes one
+    line per Present with the backbuffer checksum. Five 256x256 BGRA frames
+    with checksum `0x3e909f32e8ba2325` and clean exit codes are required. This
+    is a synthetic test app, not a game. Independent review is pending (T-072).
 
 ## How to resume
 

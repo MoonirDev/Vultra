@@ -233,6 +233,15 @@ obtains the factory through the proxy, presents five frames across one resize
 and validates first/resized frames by readback. `IDXGIFactory3`+ bypass the
 wrapper and the proxy is never installed system-wide.
 
+`vultra_bench --translation-app-capture` validates the proxies against a
+separate process. `vultra_d3d11_app.exe` is a standalone D3D11 app with no
+Vultra code; the harness copies it alone and with the staged proxies named
+`d3d11.dll`/`dxgi.dll`, runs both copies, and reads the proxy's per-Present
+capture file. The proxy copies the current backbuffer to a staging texture and
+records its checksum when `VULTRA_PROXY_CAPTURE` is set. The harness requires
+five 256x256 BGRA frames with the expected checksum and clean exits. This is a
+synthetic app, not a game.
+
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain
 (`DXGI_FORMAT_B8G8R8A8_UNORM`, discard model), clears the backbuffer to a known

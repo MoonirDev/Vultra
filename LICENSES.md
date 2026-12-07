@@ -52,6 +52,8 @@ implementations. They use only the Windows SDK `d3d11.h`/`dxgi1_2.h`
 declarations and forward to the system DLLs at runtime; they contain no
 third-party translation code. The proxies are built from this repository and
 are not a redistribution of DXVK, VKD3D-Proton or a vendor DLL.
+`vultra_d3d11_app.exe` is an original standalone test application built from
+this repository; it contains no third-party code.
 
 The Vultra source, GLSL shaders and benchmark reports in this repository are
 original work produced for this project unless a file states otherwise.
