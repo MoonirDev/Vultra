@@ -327,7 +327,7 @@ cleanup. It is not a reference-image comparison and does not establish game
 compatibility. The game binary is unmodified; the only added files are the
 proxies, which are removed after the run. No DRM or anti-cheat bypass is
 attempted; games that refuse to launch under these conditions are out of
-scope. R.E.P.O. was captured at 1280x720 with 24 distinct frames using
+scope. R.E.P.O. was captured at 1280x720 with 11 distinct frames using
 `-force-d3d11`.
 
 ## ADR-032 - Standalone app capture validates proxy interception

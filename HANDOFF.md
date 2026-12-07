@@ -138,7 +138,7 @@ but it is still an experimental milestone pending a fresh independent review:
     It stages the proxies beside a real game, launches it, waits for captured
     frames, terminates it, removes the proxies and validates frame count,
     consistent extent/format, distinct checksums and no capture errors. R.E.P.O.
-    was captured at 1280x720 with 24 distinct frames using `-force-d3d11`; the
+    was captured at 1280x720 with 11 distinct frames using `-force-d3d11`; the
     proxies were removed afterwards. Validation is structural, not a
     reference-image comparison; no DRM/anti-cheat bypass is involved.
     Independent review is pending (T-074).

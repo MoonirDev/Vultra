@@ -922,17 +922,18 @@ errors.
 |---|---|
 | Game | R.E.P.O. (`REPO.exe`, Steam app 3241660) |
 | Launch arguments | `-force-d3d11 -screen-fullscreen 0 -screen-width 1280 -screen-height 720` |
-| Captured frames | 24 |
-| Distinct checksums | 24 |
+| Captured frames | 11 |
+| Distinct checksums | 11 |
 | Extent / format | 1280x720, `DXGI_FORMAT_R8G8B8A8_UNORM` (28) |
-| First / last checksum | `0x26553d972f7c1775` / `0x328a5dc013f796e0` |
+| First / last checksum | `0x26553d972f7c1775` / `0x4d502189a11c3307` |
 | Capture errors | 0 |
 | Proxies staged / removed | yes / yes |
 | Game termination | terminated by harness after capture |
 
-Report: `docs/benchmarks/2026-12-07-translation-game-capture-repo.json`. This
-is a structural capture probe, not a reference-image comparison or a game
-compatibility result (K-042). No DRM or anti-cheat bypass was attempted.
+Report: `docs/benchmarks/2026-12-07-translation-game-capture-repo.json`, build
+`2026-12-07T02:24:04Z 43e9d5fde945`. This is a structural capture probe, not a
+reference-image comparison or a game compatibility result (K-042). No DRM or
+anti-cheat bypass was attempted.
 
 ## Validation-layer smoke run
 

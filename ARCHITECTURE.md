@@ -247,7 +247,7 @@ game executable, launches the game with caller arguments, waits for the proxy
 capture file to accumulate frames, terminates the game and removes the
 proxies. It validates frame count, consistent extent/format, distinct
 checksums and capture errors; it does not compare against a reference image or
-claim compatibility. R.E.P.O. was captured at 1280x720 with 24 distinct frames
+claim compatibility. R.E.P.O. was captured at 1280x720 with 11 distinct frames
 using `-force-d3d11`. The game binary is unmodified; no DRM/anti-cheat bypass
 is attempted.
 
