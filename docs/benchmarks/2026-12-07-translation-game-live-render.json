@@ -16,6 +16,8 @@
     "output_transport": "CPU readback from Vulkan, then CPU-write staging texture + CopyResource into the bound D3D11 RTV",
     "shared_texture": false,
     "live_vulkan_in_game": true,
+    "captured_snapshot": true,
+    "reads_current_game_state": false,
     "precomputed_file_upload": false,
     "markers": ["live-render-checksum", "replace-upload", "replace-skip"]
   },
@@ -48,7 +50,7 @@
     "mismatched_pixels": 0,
     "validation_enabled": true
   },
-  "scope": "Live Vulkan rendering inside the game process for one captured immediate-context draw, followed by CPU readback and D3D11 upload; not shared-texture interop, not D3D11 state translation, not general game compatibility, not a multi-frame loop and not a Vultra-presented game frame. Depth/MSAA/BC/mips, multiple render targets, instancing, indirect draws, non-full-target scissors and other games remain unimplemented. The normal Present is a uniform fade plus spinner, so only the distinct-texture live control is diagnostic.",
+  "scope": "Live Vulkan rendering inside the game process of the captured snapshot (VB/IB/UBOs/texture/RTV-before from the capture directory), followed by CPU readback and D3D11 upload; it does not read the game's current bound draw state, so this is not live D3D11 state translation. Not shared-texture interop, not a multi-frame loop and not a Vultra-presented game frame. Depth/MSAA/BC/mips, multiple render targets, instancing, indirect draws, non-full-target scissors and other games remain unimplemented. The normal Present is a uniform fade plus spinner, so only the distinct-texture live control is diagnostic.",
   "evidence": [
     "docs/benchmarks/2026-12-07-translation-game-live-render.txt",
     "docs/benchmarks/2026-12-07-translation-game-draw-replay.json",

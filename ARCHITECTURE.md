@@ -337,9 +337,12 @@ Vultra-presented game frame are future work (T-094/T-098).
 
 With `VULTRA_LIVE_RENDER=1`, the proxy loads `vultra_live_render.dll` from
 `VULTRA_LIVE_RENDERER` and calls `VultraLiveRender` inside the game process. The
-helper creates a Vulkan instance/device, renders the captured draw live with the
-same SPIR-V as the offline replay, and returns pixels through a caller-owned
-buffer. The proxy uploads them via a D3D11 staging texture and skips the draw.
+helper creates a Vulkan instance/device, renders the captured snapshot (VB/IB/
+UBOs/texture/RTV-before from the capture directory) live with the same SPIR-V as
+the offline replay, and returns pixels through a caller-owned buffer. It does
+not read the game's current bound draw state; this is live Vulkan rendering of a
+captured snapshot, not live D3D11 state translation. The proxy uploads them via
+a D3D11 staging texture and skips the draw.
 The normal live checksum matches the offline Vulkan result; a magenta-texture
 live control changes the next Present. This is live Vulkan, but CPU readback +
 staging upload, not shared-texture/GPU interop. It creates a Vulkan device and

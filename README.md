@@ -170,12 +170,13 @@ draw is replaced. Game compatibility remains unimplemented.
 - Live in-process Vulkan replacement: set `VULTRA_LIVE_RENDER=1` and
   `VULTRA_LIVE_RENDERER=<build>\vultra_live_render.dll` in addition to the
   replacement variables. The helper DLL creates a Vulkan device inside the game
-  process, renders the captured draw, and returns pixels; the proxy uploads
-  them through a D3D11 staging texture and skips the draw. The normal live
-  checksum matches the offline Vulkan replay (`0xd3bee66eb0f86325`), and a
-  magenta-texture live control changes the Present from `(35,31,32)` to
-  `(35,0,32)`. This is live Vulkan but CPU-readback + D3D11 upload, not shared
-  texture/GPU interop; one draw only.
+  process, renders the captured snapshot (VB/IB/UBOs/texture/RTV-before from the
+  capture directory), and returns pixels; the proxy uploads them through a D3D11
+  staging texture and skips the draw. It does not read the game's current draw
+  state. The normal live checksum matches the offline Vulkan replay
+  (`0xd3bee66eb0f86325`), and a magenta-texture live control changes the Present
+  from `(35,31,32)` to `(35,0,32)`. This is live Vulkan but CPU-readback + D3D11
+  upload, not shared texture/GPU interop or state translation; one draw only.
 - Real-game shader translation: `--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>`
   loads captured game DXBC shaders into the D3D11 reference app and renders the
   same fullscreen triangle on Vulkan with hand-written GLSL/SPIR-V translations.

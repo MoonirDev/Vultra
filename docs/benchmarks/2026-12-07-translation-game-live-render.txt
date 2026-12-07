@@ -70,10 +70,11 @@ The app-local proxies were removed after each run. The final
 
 Scope and honesty
 -----------------
-- This is live Vulkan rendering inside the game process for one captured
-  immediate-context draw, with CPU readback and D3D11 upload. It is not
-  shared-texture/GPU interop, not D3D11 state translation, not multi-frame, and
-  not a game frame presented through Vultra.
+- This is live Vulkan rendering inside the game process of the captured
+  **snapshot** (VB/IB/UBOs/texture/RTV-before from the capture directory), with
+  CPU readback and D3D11 upload. It does not read the game's current bound draw
+  state, so it is not live D3D11 state translation, not shared-texture/GPU
+  interop, not multi-frame, and not a game frame presented through Vultra.
 - Only one single-sample, full-target RGBA8 draw with the captured Unity
   POSITION/COLOR/TEXCOORD0 layout, one texture/sampler and three VS constant
   buffers is covered. Depth/MSAA/BC/mips, multiple render targets, instancing,

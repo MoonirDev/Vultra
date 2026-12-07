@@ -1140,9 +1140,12 @@ $env:VULTRA_PROXY_CAPTURE_RAW = "$env:TEMP\present.bgra"
 ```
 
 `vultra_live_render.dll` creates a Vulkan instance/device, loads the captured
-VB/IB/UBOs/texture/sampler/RTV-before, runs the hand-written Unity sprite
-shaders and returns the rendered pixels. The proxy uploads them through a
-CPU-write staging texture and `CopyResource`, then skips the draw. Log:
+snapshot (VB/IB/UBOs/texture/sampler/RTV-before from the capture directory),
+runs the hand-written Unity sprite shaders and returns the rendered pixels. It
+does **not** read the game's current bound state at draw time; this is live
+Vulkan rendering of a captured snapshot, not live D3D11 state translation. The
+proxy uploads the pixels through a CPU-write staging texture and `CopyResource`,
+then skips the draw. Log:
 
 ```
 live-render-checksum=0xd3bee66eb0f86325 size=8294400
