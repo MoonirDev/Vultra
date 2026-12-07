@@ -61,6 +61,11 @@ draw is replaced. Game compatibility remains unimplemented.
   shared row-major texture, opens it on the destination adapter, copies through
   it and verifies the readback. Cross-adapter resources are system-memory-backed,
   not peer VRAM; this is a D3D12-only probe.
+- D3D11/Vulkan shared-texture probe: `--bridge-d3d11-texture` creates a D3D11
+  `Texture2D` with an NT shared handle and keyed mutex, imports the same
+  allocation into Vulkan (`VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT`),
+  clears it on Vulkan and reads it back through D3D11 staging. Validated on all
+  three GPUs; probe only, not yet used by the live renderer.
 - CUDA peer-VRAM capability probe: `--bridge-peer-vram` matches CUDA devices to
   Vulkan UUIDs and queries `cuDeviceCanAccessPeer`. On this machine CUDA reports
   no peer access, so no peer-VRAM transfer is possible.
@@ -281,6 +286,7 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --bridge-host --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --bridge-host-memory --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --bridge-peer-d3d12 --gpus 1,2 --iterations 5 --validation
+.\build\bin\vultra_bench.exe --bridge-d3d11-texture --gpus 0
 .\build\bin\vultra_bench.exe --bridge-peer-vram --gpus 1,0 --iterations 5
 .\build\bin\vultra_bench.exe --translation-probe
 .\build\bin\vultra_bench.exe --translation-passthrough

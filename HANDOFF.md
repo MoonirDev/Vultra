@@ -266,6 +266,13 @@ but it is still an experimental milestone pending a fresh independent review:
     (35,0,32). CPU readback + upload, not shared-texture/GPU interop or state
     translation; one draw; review T-100 accepted experimental. Evidence:
     `docs/benchmarks/2026-12-07-translation-game-live-render.*`; K-050.
+39. T-101 adds `--bridge-d3d11-texture`. It creates a D3D11 `Texture2D` with
+    `SHARED_NTHANDLE` + keyed mutex, imports it into Vulkan with
+    `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT`, clears it on Vulkan and
+    reads the same allocation through D3D11 staging. Byte-exact on the RTX 5060,
+    RTX 3050 and AMD iGPU (`mismatched_pixels=0`); same-adapter only, probe only.
+    The live renderer still uses CPU readback; integration is T-103. Evidence:
+    `docs/benchmarks/2026-12-07-d3d11-vulkan-shared-texture.*`; K-051.
 
 ## How to resume
 

@@ -1,0 +1,667 @@
+#include "vultra/benchmark/d3d11_texture_share.hpp"
+
+#include "benchmark/common.hpp"
+#include "vultra/benchmark/report.hpp"
+#include "vultra/vulkan/device.hpp"
+
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <dxgi1_6.h>
+#include <wrl/client.h>
+#include <windows.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <iterator>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace vultra::bench {
+namespace {
+
+using Microsoft::WRL::ComPtr;
+
+constexpr UINT kTextureWidth = 1024;
+constexpr UINT kTextureHeight = 1024;
+constexpr uint64_t kTextureBytes =
+    static_cast<uint64_t>(kTextureWidth) * kTextureHeight * 4;
+constexpr uint8_t kExpectedRed = 17;
+constexpr uint8_t kExpectedGreen = 34;
+constexpr uint8_t kExpectedBlue = 51;
+constexpr uint8_t kExpectedAlpha = 255;
+
+constexpr VkFormat kFormat = VK_FORMAT_R8G8B8A8_UNORM;
+constexpr VkExternalMemoryHandleTypeFlagBits kHandleType =
+    VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT;
+
+std::string HrString(HRESULT hr) {
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "0x%08X", static_cast<unsigned>(hr));
+    return buffer;
+}
+
+bool Check(HRESULT hr, const char* operation, std::string* error) {
+    if (SUCCEEDED(hr)) return true;
+    if (error) *error = std::string(operation) + " failed (" + HrString(hr) + ")";
+    return false;
+}
+
+std::string LuidString(uint64_t luid) {
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "%016llX",
+                  static_cast<unsigned long long>(luid));
+    return buffer;
+}
+
+std::wstring WideName(const gpu::GpuInfo& gpu) {
+    if (gpu.name.empty()) return {};
+    const int length = MultiByteToWideChar(CP_UTF8, 0, gpu.name.c_str(), -1, nullptr, 0);
+    if (length <= 0) return {};
+    std::wstring result(static_cast<size_t>(length), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, gpu.name.c_str(), -1, result.data(), length);
+    result.resize(static_cast<size_t>(length - 1));
+    return result;
+}
+
+bool FindAdapter(IDXGIFactory1* factory, const gpu::GpuInfo& gpu,
+                 ComPtr<IDXGIAdapter1>& adapter, std::string* error) {
+    if (factory == nullptr) return false;
+    const std::wstring wanted_name = WideName(gpu);
+    ComPtr<IDXGIAdapter1> fallback;
+    for (UINT i = 0;; ++i) {
+        ComPtr<IDXGIAdapter1> candidate;
+        if (factory->EnumAdapters1(i, &candidate) == DXGI_ERROR_NOT_FOUND) break;
+        DXGI_ADAPTER_DESC1 desc{};
+        if (FAILED(candidate->GetDesc1(&desc))) continue;
+        if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0) continue;
+
+        if (gpu.has_device_luid) {
+            uint64_t luid = 0;
+            std::memcpy(&luid, &desc.AdapterLuid, sizeof(luid));
+            if (luid == gpu.device_luid) {
+                adapter = candidate;
+                return true;
+            }
+        }
+        if (!wanted_name.empty() && wanted_name == desc.Description) {
+            fallback = candidate;
+        }
+    }
+    if (fallback) {
+        adapter = fallback;
+        return true;
+    }
+    if (error) *error = "no DXGI adapter matched " + gpu.name;
+    return false;
+}
+
+uint64_t AdapterLuid(IDXGIAdapter1* adapter) {
+    if (adapter == nullptr) return 0;
+    DXGI_ADAPTER_DESC1 desc{};
+    if (FAILED(adapter->GetDesc1(&desc))) return 0;
+    uint64_t luid = 0;
+    std::memcpy(&luid, &desc.AdapterLuid, sizeof(luid));
+    return luid;
+}
+
+struct D3d11Module {
+    HMODULE module = nullptr;
+    using CreateFn = HRESULT(WINAPI*)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT,
+                                      const D3D_FEATURE_LEVEL*, UINT, UINT,
+                                      ID3D11Device**, D3D_FEATURE_LEVEL*,
+                                      ID3D11DeviceContext**);
+    CreateFn create = nullptr;
+
+    ~D3d11Module() {
+        if (module != nullptr) FreeLibrary(module);
+    }
+
+    bool Load(std::string* error) {
+        module = LoadLibraryExW(L"d3d11.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (module == nullptr) module = LoadLibraryW(L"d3d11.dll");
+        if (module == nullptr) {
+            if (error) *error = "could not load the system d3d11.dll";
+            return false;
+        }
+        create = reinterpret_cast<CreateFn>(GetProcAddress(module, "D3D11CreateDevice"));
+        if (create == nullptr) {
+            if (error) *error = "D3D11CreateDevice export is missing";
+            return false;
+        }
+        return true;
+    }
+};
+
+struct Win32Functions {
+    PFN_vkGetMemoryWin32HandlePropertiesKHR get_handle_properties = nullptr;
+};
+
+bool LoadWin32Functions(vk::Device& device, Win32Functions* functions, std::string* error) {
+    if (device.fn().vkGetDeviceProcAddr == nullptr) {
+        if (error) *error = "vkGetDeviceProcAddr is not available";
+        return false;
+    }
+    functions->get_handle_properties =
+        reinterpret_cast<PFN_vkGetMemoryWin32HandlePropertiesKHR>(
+            device.fn().vkGetDeviceProcAddr(device.handle(),
+                                            "vkGetMemoryWin32HandlePropertiesKHR"));
+    if (functions->get_handle_properties == nullptr) {
+        if (error) *error = "vkGetMemoryWin32HandlePropertiesKHR is not available";
+        return false;
+    }
+    return true;
+}
+
+void ImageBarrier(const vk::Functions& functions, VkCommandBuffer command,
+                  VkImage image, VkImageLayout old_layout,
+                  VkImageLayout new_layout, VkPipelineStageFlags source_stage,
+                  VkPipelineStageFlags destination_stage, VkAccessFlags source_access,
+                  VkAccessFlags destination_access) {
+    VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    barrier.oldLayout = old_layout;
+    barrier.newLayout = new_layout;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = image;
+    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    barrier.subresourceRange.baseMipLevel = 0;
+    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.baseArrayLayer = 0;
+    barrier.subresourceRange.layerCount = 1;
+    barrier.srcAccessMask = source_access;
+    barrier.dstAccessMask = destination_access;
+    functions.vkCmdPipelineBarrier(command, source_stage, destination_stage, 0, 0,
+                                   nullptr, 0, nullptr, 1, &barrier);
+}
+
+bool CompareRows(const D3D11_MAPPED_SUBRESOURCE& mapped, uint32_t width,
+                 uint32_t height, uint64_t* mismatched_pixels,
+                 std::string* first_mismatch) {
+    uint64_t mismatches = 0;
+    for (uint32_t y = 0; y < height; ++y) {
+        const auto* row = static_cast<const uint8_t*>(mapped.pData) +
+                          static_cast<size_t>(y) * mapped.RowPitch;
+        for (uint32_t x = 0; x < width; ++x) {
+            const uint8_t* pixel = row + static_cast<size_t>(x) * 4;
+            if (pixel[0] != kExpectedRed || pixel[1] != kExpectedGreen ||
+                pixel[2] != kExpectedBlue || pixel[3] != kExpectedAlpha) {
+                if (mismatches == 0 && first_mismatch != nullptr) {
+                    char text[128];
+                    std::snprintf(text, sizeof(text),
+                                  "first mismatch at (%u,%u): %u,%u,%u,%u", x, y,
+                                  pixel[0], pixel[1], pixel[2], pixel[3]);
+                    *first_mismatch = text;
+                }
+                ++mismatches;
+            }
+        }
+    }
+    if (mismatched_pixels != nullptr) *mismatched_pixels = mismatches;
+    return mismatches == 0;
+}
+
+} // namespace
+
+D3d11TextureShareResult RunD3d11TextureShareProbe(
+    vk::Instance& instance, const std::vector<gpu::GpuInfo>& gpus,
+    const std::vector<uint32_t>& gpu_indices) {
+    D3d11TextureShareResult result;
+    const double start_ms = NowMs();
+
+    uint32_t gpu_index = 0;
+    if (!gpu_indices.empty()) {
+        if (gpu_indices.size() > 1) {
+            result.outcome = "setup-failed";
+            result.error = "the D3D11/Vulkan texture probe accepts at most one GPU index";
+            return result;
+        }
+        gpu_index = gpu_indices.front();
+    }
+    if (gpu_index >= gpus.size()) {
+        result.outcome = "setup-failed";
+        result.error = "requested GPU index is not available";
+        return result;
+    }
+    const gpu::GpuInfo& gpu = gpus[gpu_index];
+    result.gpu_index = gpu.index;
+    result.gpu_name = gpu.name;
+    result.luid = gpu.has_device_luid ? LuidString(gpu.device_luid) : "Unavailable";
+    result.width = kTextureWidth;
+    result.height = kTextureHeight;
+    result.bytes = kTextureBytes;
+
+    if (!gpu.supports_external_memory_win32 ||
+        !gpu.SupportsExtension(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME)) {
+        result.outcome = "unsupported";
+        result.error = "VK_KHR_external_memory_win32 is not available";
+        return result;
+    }
+    result.keyed_mutex =
+        gpu.SupportsExtension(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME);
+
+    D3d11Module d3d11;
+    std::string error;
+    if (!d3d11.Load(&error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+
+    ComPtr<IDXGIFactory1> factory;
+    if (!Check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "CreateDXGIFactory1",
+               &error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    ComPtr<IDXGIAdapter1> adapter;
+    if (!FindAdapter(factory.Get(), gpu, adapter, &error)) {
+        result.outcome = "unsupported";
+        result.error = error;
+        return result;
+    }
+    result.dxgi_luid = LuidString(AdapterLuid(adapter.Get()));
+    if (gpu.has_device_luid && AdapterLuid(adapter.Get()) != gpu.device_luid) {
+        result.outcome = "unsupported";
+        result.error = "the DXGI adapter LUID does not match the Vulkan device";
+        return result;
+    }
+
+    ComPtr<ID3D11Device> d3d11_device;
+    ComPtr<ID3D11DeviceContext> d3d11_context;
+    D3D_FEATURE_LEVEL feature_level = D3D_FEATURE_LEVEL_11_0;
+    const D3D_FEATURE_LEVEL levels[] = {
+        D3D_FEATURE_LEVEL_11_1,
+        D3D_FEATURE_LEVEL_11_0,
+        D3D_FEATURE_LEVEL_10_1,
+    };
+    HRESULT hr = d3d11.create(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr,
+                              D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels,
+                              static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION,
+                              d3d11_device.GetAddressOf(), &feature_level,
+                              d3d11_context.GetAddressOf());
+    if (!Check(hr, "D3D11CreateDevice", &error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = kTextureWidth;
+    desc.Height = kTextureHeight;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.SampleDesc.Quality = 0;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    desc.CPUAccessFlags = 0;
+    desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
+    if (result.keyed_mutex) {
+        desc.MiscFlags |= D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+    }
+    ComPtr<ID3D11Texture2D> shared_texture;
+    hr = d3d11_device->CreateTexture2D(&desc, nullptr, shared_texture.GetAddressOf());
+    if (!Check(hr, "CreateTexture2D (shared)", &error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+
+    ComPtr<IDXGIResource1> dxgi_resource;
+    hr = shared_texture.As(&dxgi_resource);
+    if (!Check(hr, "IDXGIResource1 query", &error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    HANDLE shared_handle = nullptr;
+    hr = dxgi_resource->CreateSharedHandle(
+        nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr,
+        &shared_handle);
+    if (!Check(hr, "IDXGIResource1::CreateSharedHandle", &error) ||
+        shared_handle == nullptr) {
+        result.outcome = "setup-failed";
+        result.error = error.empty() ? "CreateSharedHandle returned a null handle"
+                                     : error;
+        return result;
+    }
+
+    std::unique_ptr<vk::Device> vk_device =
+        vk::Device::Create(instance.loader(), gpu, false, &error, true);
+    if (!vk_device) {
+        CloseHandle(shared_handle);
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    Win32Functions win32;
+    if (!LoadWin32Functions(*vk_device, &win32, &error)) {
+        CloseHandle(shared_handle);
+        result.outcome = "unsupported";
+        result.error = error;
+        return result;
+    }
+
+    VkPhysicalDeviceExternalImageFormatInfo external_format{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
+    external_format.handleType = kHandleType;
+    VkPhysicalDeviceImageFormatInfo2 format_info{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
+    format_info.format = kFormat;
+    format_info.type = VK_IMAGE_TYPE_2D;
+    format_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    format_info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                        VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                        VK_IMAGE_USAGE_SAMPLED_BIT;
+    format_info.pNext = &external_format;
+    VkExternalImageFormatProperties external_properties{
+        VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
+    VkImageFormatProperties2 image_properties{
+        VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+    image_properties.pNext = &external_properties;
+    const VkResult format_result =
+        instance.loader().functions().vkGetPhysicalDeviceImageFormatProperties2(
+            gpu.physical_device, &format_info, &image_properties);
+    if (format_result != VK_SUCCESS) {
+        CloseHandle(shared_handle);
+        result.outcome = "unsupported";
+        result.error = "D3D11 texture image format is not importable (VkResult " +
+                       std::to_string(static_cast<int>(format_result)) + ")";
+        return result;
+    }
+    const VkExternalMemoryFeatureFlags features =
+        external_properties.externalMemoryProperties.externalMemoryFeatures;
+    result.external_memory_importable =
+        (features & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) != 0;
+    result.dedicated_only =
+        (features & VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT) != 0;
+    if (!result.external_memory_importable) {
+        CloseHandle(shared_handle);
+        result.outcome = "unsupported";
+        result.error = "D3D11 texture external memory is not importable";
+        return result;
+    }
+
+    VkExternalMemoryImageCreateInfo external_image{
+        VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO};
+    external_image.handleTypes = kHandleType;
+    VkImageCreateInfo image_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    image_info.pNext = &external_image;
+    image_info.imageType = VK_IMAGE_TYPE_2D;
+    image_info.format = kFormat;
+    image_info.extent.width = kTextureWidth;
+    image_info.extent.height = kTextureHeight;
+    image_info.extent.depth = 1;
+    image_info.mipLevels = 1;
+    image_info.arrayLayers = 1;
+    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    image_info.usage = format_info.usage;
+    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImage image = VK_NULL_HANDLE;
+    if (vk_device->fn().vkCreateImage(vk_device->handle(), &image_info, nullptr,
+                                      &image) != VK_SUCCESS) {
+        CloseHandle(shared_handle);
+        result.outcome = "unsupported";
+        result.error = "vkCreateImage failed for the D3D11 shared texture";
+        return result;
+    }
+
+    VkMemoryRequirements requirements{};
+    vk_device->fn().vkGetImageMemoryRequirements(vk_device->handle(), image,
+                                                 &requirements);
+    VkMemoryWin32HandlePropertiesKHR handle_properties{
+        VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR};
+    const VkResult handle_result = win32.get_handle_properties(
+        vk_device->handle(), kHandleType, shared_handle, &handle_properties);
+    if (handle_result != VK_SUCCESS) {
+        vk_device->fn().vkDestroyImage(vk_device->handle(), image, nullptr);
+        CloseHandle(shared_handle);
+        result.outcome = "unsupported";
+        result.error =
+            "vkGetMemoryWin32HandlePropertiesKHR failed (VkResult " +
+            std::to_string(static_cast<int>(handle_result)) + ")";
+        return result;
+    }
+    const uint32_t compatible_types =
+        requirements.memoryTypeBits & handle_properties.memoryTypeBits;
+    uint32_t memory_type =
+        vk_device->FindMemoryType(compatible_types, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (memory_type == UINT32_MAX) {
+        memory_type = vk_device->FindMemoryType(compatible_types, 0);
+    }
+    if (memory_type == UINT32_MAX) {
+        vk_device->fn().vkDestroyImage(vk_device->handle(), image, nullptr);
+        CloseHandle(shared_handle);
+        result.outcome = "unsupported";
+        result.error = "no compatible Vulkan memory type for the D3D11 texture";
+        return result;
+    }
+
+    VkMemoryDedicatedAllocateInfo dedicated{
+        VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
+    dedicated.image = image;
+    VkImportMemoryWin32HandleInfoKHR import{
+        VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR};
+    import.handleType = kHandleType;
+    import.handle = shared_handle;
+    import.pNext = &dedicated;
+    VkMemoryAllocateInfo allocate{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    allocate.allocationSize = requirements.size;
+    allocate.memoryTypeIndex = memory_type;
+    allocate.pNext = &import;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    const VkResult allocate_result =
+        vk_device->fn().vkAllocateMemory(vk_device->handle(), &allocate, nullptr,
+                                         &memory);
+    if (allocate_result != VK_SUCCESS) {
+        vk_device->fn().vkDestroyImage(vk_device->handle(), image, nullptr);
+        CloseHandle(shared_handle);
+        result.outcome = "unsupported";
+        result.error = "vkAllocateMemory failed for the D3D11 texture (VkResult " +
+                       std::to_string(static_cast<int>(allocate_result)) + ")";
+        return result;
+    }
+    if (vk_device->fn().vkBindImageMemory(vk_device->handle(), image, memory, 0) !=
+        VK_SUCCESS) {
+        vk_device->fn().vkDestroyImage(vk_device->handle(), image, nullptr);
+        vk_device->fn().vkFreeMemory(vk_device->handle(), memory, nullptr);
+        CloseHandle(shared_handle);
+        result.outcome = "unsupported";
+        result.error = "vkBindImageMemory failed for the D3D11 texture";
+        return result;
+    }
+    CloseHandle(shared_handle);
+    result.setup_complete = true;
+    result.attempted = true;
+
+    VkCommandBuffer command = vk_device->AllocateCommandBuffer(&error);
+    if (command == VK_NULL_HANDLE) {
+        vk_device->fn().vkDestroyImage(vk_device->handle(), image, nullptr);
+        vk_device->fn().vkFreeMemory(vk_device->handle(), memory, nullptr);
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+
+    const double setup_end_ms = NowMs();
+    result.setup_ms = setup_end_ms - start_ms;
+
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    bool submitted = vk_device->fn().vkBeginCommandBuffer(command, &begin) == VK_SUCCESS;
+    if (submitted) {
+        ImageBarrier(vk_device->fn(), command, image, VK_IMAGE_LAYOUT_UNDEFINED,
+                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                     VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                     VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
+                     VK_ACCESS_TRANSFER_WRITE_BIT);
+        VkClearColorValue clear{};
+        clear.float32[0] = static_cast<float>(kExpectedRed) / 255.0f;
+        clear.float32[1] = static_cast<float>(kExpectedGreen) / 255.0f;
+        clear.float32[2] = static_cast<float>(kExpectedBlue) / 255.0f;
+        clear.float32[3] = static_cast<float>(kExpectedAlpha) / 255.0f;
+        VkImageSubresourceRange range{};
+        range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        range.levelCount = 1;
+        range.layerCount = 1;
+        vk_device->fn().vkCmdClearColorImage(
+            command, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1, &range);
+        ImageBarrier(vk_device->fn(), command, image,
+                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                     VK_PIPELINE_STAGE_TRANSFER_BIT,
+                     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                     VK_ACCESS_TRANSFER_WRITE_BIT,
+                     VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
+        submitted = vk_device->fn().vkEndCommandBuffer(command) == VK_SUCCESS;
+    }
+    if (!submitted) {
+        vk_device->FreeCommandBuffer(command);
+        vk_device->fn().vkDestroyImage(vk_device->handle(), image, nullptr);
+        vk_device->fn().vkFreeMemory(vk_device->handle(), memory, nullptr);
+        result.outcome = "failed";
+        result.error = "failed to record the Vulkan clear command buffer";
+        return result;
+    }
+
+    const VkDeviceMemory keyed_memory = memory;
+    const uint64_t acquire_key = 0;
+    const uint32_t acquire_timeout = 5000;
+    const uint64_t release_key = 1;
+    VkWin32KeyedMutexAcquireReleaseInfoKHR keyed{
+        VK_STRUCTURE_TYPE_WIN32_KEYED_MUTEX_ACQUIRE_RELEASE_INFO_KHR};
+    if (result.keyed_mutex) {
+        keyed.acquireCount = 1;
+        keyed.pAcquireSyncs = &keyed_memory;
+        keyed.pAcquireKeys = &acquire_key;
+        keyed.pAcquireTimeouts = &acquire_timeout;
+        keyed.releaseCount = 1;
+        keyed.pReleaseSyncs = &keyed_memory;
+        keyed.pReleaseKeys = &release_key;
+    }
+
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &command;
+    if (result.keyed_mutex) submit.pNext = &keyed;
+    const VkResult submit_result =
+        vk_device->fn().vkQueueSubmit(vk_device->queue(), 1, &submit, VK_NULL_HANDLE);
+    if (submit_result != VK_SUCCESS) {
+        vk_device->FreeCommandBuffer(command);
+        vk_device->fn().vkDestroyImage(vk_device->handle(), image, nullptr);
+        vk_device->fn().vkFreeMemory(vk_device->handle(), memory, nullptr);
+        result.outcome = "failed";
+        result.error = "vkQueueSubmit failed (VkResult " +
+                       std::to_string(static_cast<int>(submit_result)) + ")";
+        return result;
+    }
+    vk_device->WaitIdle();
+    vk_device->FreeCommandBuffer(command);
+
+    ComPtr<IDXGIKeyedMutex> mutex;
+    bool mutex_acquired = false;
+    if (result.keyed_mutex) {
+        hr = shared_texture.As(&mutex);
+        if (SUCCEEDED(hr) && mutex) {
+            hr = mutex->AcquireSync(1, 5000);
+            if (hr == S_OK) {
+                mutex_acquired = true;
+            } else {
+                error = "IDXGIKeyedMutex::AcquireSync failed (" + HrString(hr) + ")";
+            }
+        } else {
+            error = "IDXGIKeyedMutex query failed (" + HrString(hr) + ")";
+        }
+    }
+
+    bool readback_ok = false;
+    if (!result.keyed_mutex || mutex_acquired) {
+        D3D11_TEXTURE2D_DESC staging_desc = desc;
+        staging_desc.Usage = D3D11_USAGE_STAGING;
+        staging_desc.BindFlags = 0;
+        staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        staging_desc.MiscFlags = 0;
+        ComPtr<ID3D11Texture2D> staging;
+        hr = d3d11_device->CreateTexture2D(&staging_desc, nullptr,
+                                           staging.GetAddressOf());
+        if (Check(hr, "CreateTexture2D (staging)", &error)) {
+            d3d11_context->CopyResource(staging.Get(), shared_texture.Get());
+            d3d11_context->Flush();
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            hr = d3d11_context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped);
+            if (Check(hr, "Map staging texture", &error)) {
+                result.content_match =
+                    CompareRows(mapped, kTextureWidth, kTextureHeight,
+                                &result.mismatched_pixels, &result.first_mismatch);
+                d3d11_context->Unmap(staging.Get(), 0);
+                readback_ok = true;
+            }
+        }
+    }
+
+    if (mutex_acquired) mutex->ReleaseSync(0);
+
+    vk_device->fn().vkDestroyImage(vk_device->handle(), image, nullptr);
+    vk_device->fn().vkFreeMemory(vk_device->handle(), memory, nullptr);
+
+    result.roundtrip_ms = NowMs() - setup_end_ms;
+    if (!readback_ok) {
+        result.outcome = "failed";
+        if (result.error.empty()) result.error = error;
+        return result;
+    }
+    result.success = result.content_match;
+    result.outcome = result.content_match ? "validated" : "failed";
+    if (!result.content_match) {
+        result.error = "D3D11 readback did not match the Vulkan clear color";
+    }
+    return result;
+}
+
+json::Value D3d11TextureShareToJson(const D3d11TextureShareResult& result,
+                                    const std::string& build,
+                                    const std::string& timestamp) {
+    json::Value root = json::Value::Object{};
+    root.Set("tool", "vultra_shared_texture_probe");
+    root.Set("schema", 1);
+    root.Set("build", build);
+    root.Set("timestamp", timestamp);
+    root.Set("attempted", result.attempted);
+    root.Set("setup_complete", result.setup_complete);
+    root.Set("success", result.success);
+    root.Set("outcome", result.outcome);
+    root.Set("gpu_index", result.gpu_index);
+    root.Set("gpu_name", result.gpu_name);
+    root.Set("luid", result.luid);
+    root.Set("dxgi_luid", result.dxgi_luid);
+    root.Set("mechanism", "d3d11-texture-nt-handle");
+    root.Set("handle_type", "D3D11_TEXTURE");
+    root.Set("format", result.format);
+    root.Set("width", result.width);
+    root.Set("height", result.height);
+    root.Set("bytes", static_cast<double>(result.bytes));
+    root.Set("keyed_mutex", result.keyed_mutex);
+    root.Set("external_memory_importable", result.external_memory_importable);
+    root.Set("dedicated_only", result.dedicated_only);
+    root.Set("content_match", result.content_match);
+    root.Set("mismatched_pixels", static_cast<double>(result.mismatched_pixels));
+    root.Set("first_mismatch", result.first_mismatch);
+    root.Set("setup_ms", result.setup_ms);
+    root.Set("roundtrip_ms", result.roundtrip_ms);
+    root.Set("error", result.error);
+    root.Set("note",
+             "Same-adapter D3D11 <-> Vulkan Texture2D sharing. Vulkan imports a "
+             "D3D11 NT shared texture, clears it, and D3D11 reads the same "
+             "allocation back. This is not cross-GPU sharing and not a "
+             "presentation path; the live renderer still copies through CPU "
+             "until integration is validated separately.");
+    return root;
+}
+
+} // namespace vultra::bench

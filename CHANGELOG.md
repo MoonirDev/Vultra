@@ -190,6 +190,12 @@
   changes Present samples from (35,31,32) to (35,0,32), 2,074,176 channel bytes
   differ/max 31 (run-specific spinner phase). CPU readback + upload, not shared
   texture or state translation; one draw; review T-100 accepted experimental.
+- T-101 adds `vultra_bench --bridge-d3d11-texture`: a D3D11 `Texture2D`
+  with an NT shared handle and keyed mutex is imported into Vulkan as
+  `D3D11_TEXTURE`, cleared on Vulkan and read back through D3D11 staging. All
+  three GPUs match byte-exactly (`mismatched_pixels=0`) with
+  `VK_KHR_win32_keyed_mutex` and dedicated allocation. Probe only; the live
+  renderer still uses CPU readback until T-103.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

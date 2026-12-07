@@ -59,6 +59,7 @@ namespace vultra::vk {
     X(vkCmdCopyImageToBuffer)                      \
     X(vkCmdCopyImage)                              \
     X(vkCmdBlitImage)                              \
+    X(vkCmdClearColorImage)                        \
     X(vkCmdFillBuffer)                             \
     X(vkCmdWriteTimestamp)                         \
     X(vkCmdBindPipeline)                           \

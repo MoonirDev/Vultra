@@ -18,7 +18,7 @@ status index, not a claim of completeness.
 | Shader compiler/optimizer | Experimental prototype only | One captured Unity VS/PS pair (`shader_4_vs`/`shader_5_ps`) manually translated to GLSL/SPIR-V and replayed exactly; earlier 20MTD pair also translated. No automatic DXBC decompiler, SPIR-V optimizer, pipeline cache or general shader compiler. |
 | Multi-GPU rendering: AFR/SFR/RPD/AMGR/HDR | Benchmarks only | Deterministic compute/render distribution and weighted render-tile benchmarks validate exactly on this machine; these are synthetic benchmarks. No production game AFR/SFR/RPD/AMGR/HDR implementation. |
 | Adaptive scheduler / cost model | Prototype | Weighted row-tile scheduler and synthetic benchmark weights; no game render-graph cost model, transfer-aware scheduling or adaptive in-game tuning. |
-| Inter-GPU communication/compression | Probes and baselines | Same-device external memory, host-staged, shared-host-memory and D3D12 cross-adapter probes measured; true peer VRAM unavailable on this hardware (no CUDA peer access/NVLink); no adaptive compression. |
+| Inter-GPU communication/compression | Probes and baselines | Same-device external memory, host-staged, shared-host-memory, D3D12 cross-adapter and same-adapter D3D11/Vulkan Texture2D import probes validated; true peer VRAM unavailable on this hardware (no CUDA peer access/NVLink); no adaptive compression. |
 | Distributed VRAM management | Not implemented | No general per-GPU residency, migration, eviction or unified pool claims. |
 | Advanced rendering compatibility | Not implemented | No TAA/temporal history, motion vectors, depth distribution, ray tracing, mesh shaders, bindless, GPU-driven rendering, VRS, HDR or VRR handling. |
 | Launcher and game library | MVP | Native Win32/D2D launcher, manual profiles, benchmark runner and report loading. No automatic Steam/Epic/GOG/console library discovery, runtime version management or safe rollback. |
@@ -26,7 +26,7 @@ status index, not a claim of completeness.
 | Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 65 unit tests, CTest, deterministic compute/render benchmarks, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Benchmarks, correctness, regression tests | Partial | 67 unit tests, CTest, deterministic compute/render benchmarks, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
 | Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
 
 ## Current experimental milestones
@@ -47,11 +47,16 @@ status index, not a claim of completeness.
   Normal live checksum matches the offline replay; a magenta-texture live
   control changes the Present samples. This is live Vulkan + CPU readback, not
   shared texture/zero-copy or state translation.
+- **T-101:** `--bridge-d3d11-texture` validates same-adapter D3D11/Vulkan
+  `Texture2D` sharing: D3D11 exports an NT handle with a keyed mutex, Vulkan
+  imports the allocation as `D3D11_TEXTURE`, clears it, and D3D11 reads the same
+  allocation back byte-exactly on all three GPUs. Probe only; the live renderer
+  still uses CPU readback until T-103.
 
 ## Remaining high-level milestones
 
-1. Shared D3D11/Vulkan texture or external-memory zero-readback replacement
-   (T-101).
+1. Integrate the validated shared texture into the live renderer so the game RTV
+   receives Vulkan output without CPU readback (T-103).
 2. Broader captured state/geometry: depth, MSAA, BC/mips, MRT, instancing,
    indirect draws, scissor and multiple games (T-094).
 3. Deferred-context capture with per-vtable original functions (T-095).

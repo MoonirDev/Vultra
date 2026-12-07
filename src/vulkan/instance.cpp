@@ -180,6 +180,9 @@ std::vector<const char*> Instance::DeviceExtensionsFor(const gpu::GpuInfo& info,
             extensions.push_back(VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME);
         }
         extensions.push_back(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
+        if (info.SupportsExtension(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME)) {
+            extensions.push_back(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME);
+        }
     }
     if (enable_host_memory && info.SupportsExtension(VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME)) {
         extensions.push_back(VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME);

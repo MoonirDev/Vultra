@@ -460,7 +460,18 @@
   I/O, GPU work and readback (about 323 ms first call in the reviewer test), so
   it is a diagnostic one-draw path, not a frame-loop design.
   Depth/MSAA/BC/mips, MRT, instancing, indirect draws, other games and
-  zero-readback interop remain unimplemented (T-101).
+  zero-readback live interop remain unimplemented (T-103). The standalone
+  shared-texture probe is K-051.
+
+- **K-051** The `--bridge-d3d11-texture` probe validates same-adapter D3D11 and
+  Vulkan access to one `Texture2D` allocation, but it is not integrated into the
+  live replacement. It uses a D3D11 NT shared handle with a keyed mutex and a
+  Vulkan dedicated import; the game's own RTV is not shared, so the live path
+  would still need a GPU-side `CopyResource` from the shared texture to the game
+  target. Cross-GPU sharing, presentation, mip/array/depth/MSAA formats and
+  hardware without `VK_KHR_external_memory_win32`/`VK_KHR_win32_keyed_mutex` are
+  not covered. The probe is same-driver/same-adapter interop, not a Bridge
+  transfer or a zero-copy game frame.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

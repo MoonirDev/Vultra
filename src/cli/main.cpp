@@ -1,5 +1,6 @@
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
+#include "vultra/benchmark/d3d11_texture_share.hpp"
 #include "vultra/benchmark/d3d12_peer.hpp"
 #include "vultra/benchmark/harness.hpp"
 #include "vultra/benchmark/peer_vram.hpp"
@@ -50,6 +51,7 @@ void PrintUsage() {
         "  vultra_bench --bridge-host [--gpus a,b] [--iterations n] [--json <path>]\n"
         "  vultra_bench --bridge-host-memory [--gpus a,b] [--iterations n] [--json <path>]\n"
         "  vultra_bench --bridge-peer-d3d12 [--gpus a,b] [--iterations n] [--json <path>]\n"
+        "  vultra_bench --bridge-d3d11-texture [--gpus n] [--json <path>]\n"
         "  vultra_bench --bridge-peer-vram [--gpus a,b] [--iterations n] [--json <path>]\n"
         "  vultra_bench --translation-probe [--json <path>]\n"
         "  vultra_bench --translation-passthrough [--json <path>]\n"
@@ -86,6 +88,7 @@ void PrintUsage() {
         "  --bridge-host          Host-staged cross-device buffer transfer (valid fallback)\n"
         "  --bridge-host-memory   Shared host memory via VK_EXT_external_memory_host\n"
         "  --bridge-peer-d3d12    D3D12 cross-adapter shared-texture probe\n"
+        "  --bridge-d3d11-texture D3D11 shared Texture2D imported into Vulkan (same adapter)\n"
         "  --bridge-peer-vram     CUDA peer-VRAM capability/transfer probe\n"
         "  --translation-probe    Read-only D3D11/DXGI/D3D12/OpenGL capability probe\n"
         "  --translation-passthrough  Opt-in D3D11 proxy pass-through device-creation probe\n"
@@ -265,6 +268,7 @@ int wmain(int argc, wchar_t** argv) {
     bool bridge_host = false;
     bool bridge_host_memory = false;
     bool bridge_peer_d3d12 = false;
+    bool bridge_d3d11_texture = false;
     bool bridge_peer_vram = false;
     bool translation_probe = false;
     bool translation_passthrough = false;
@@ -332,6 +336,8 @@ int wmain(int argc, wchar_t** argv) {
             bridge_host_memory = true;
         } else if (arg == "--bridge-peer-d3d12") {
             bridge_peer_d3d12 = true;
+        } else if (arg == "--bridge-d3d11-texture") {
+            bridge_d3d11_texture = true;
         } else if (arg == "--bridge-peer-vram") {
             bridge_peer_vram = true;
         } else if (arg == "--translation-probe") {
@@ -582,7 +588,7 @@ int wmain(int argc, wchar_t** argv) {
                                   translation_draw_replay || translation_render_present;
     if (translation_mode &&
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
-         bridge_host_memory || bridge_peer_d3d12 || bridge_peer_vram || list_gpus ||
+         bridge_host_memory || bridge_peer_d3d12 || bridge_d3d11_texture || bridge_peer_vram || list_gpus ||
          benchmark_requested || present_distributed || present_loop)) {
         std::cerr << "translation modes cannot be combined with other modes\n";
         return 2;
@@ -984,7 +990,7 @@ int wmain(int argc, wchar_t** argv) {
 
     if ((present_distributed || present_loop) &&
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
-         bridge_host_memory || bridge_peer_d3d12 || bridge_peer_vram || list_gpus ||
+         bridge_host_memory || bridge_peer_d3d12 || bridge_d3d11_texture || bridge_peer_vram || list_gpus ||
          benchmark_requested)) {
         std::cerr << "presentation modes cannot be combined with other modes\n";
         return 2;
@@ -1275,25 +1281,31 @@ int wmain(int argc, wchar_t** argv) {
 
     if (bridge_host && (bridge_transfer || bridge_capabilities || bridge_same_device || list_gpus ||
                         benchmark_requested || bridge_host_memory || bridge_peer_d3d12 ||
-                        bridge_peer_vram)) {
+                        bridge_d3d11_texture || bridge_peer_vram)) {
         std::cerr << "--bridge-host cannot be combined with other modes\n";
         return 2;
     }
     if (bridge_host_memory && (bridge_transfer || bridge_capabilities || bridge_same_device || list_gpus ||
                                benchmark_requested || bridge_host || bridge_peer_d3d12 ||
-                               bridge_peer_vram)) {
+                               bridge_d3d11_texture || bridge_peer_vram)) {
         std::cerr << "--bridge-host-memory cannot be combined with other modes\n";
         return 2;
     }
     if (bridge_peer_d3d12 && (bridge_transfer || bridge_capabilities || bridge_same_device || list_gpus ||
                               benchmark_requested || bridge_host || bridge_host_memory ||
-                              bridge_peer_vram)) {
+                              bridge_d3d11_texture || bridge_peer_vram)) {
         std::cerr << "--bridge-peer-d3d12 cannot be combined with other modes\n";
+        return 2;
+    }
+    if (bridge_d3d11_texture && (bridge_transfer || bridge_capabilities || bridge_same_device || list_gpus ||
+                                 benchmark_requested || bridge_host || bridge_host_memory ||
+                                 bridge_peer_d3d12 || bridge_peer_vram)) {
+        std::cerr << "--bridge-d3d11-texture cannot be combined with other modes\n";
         return 2;
     }
     if (bridge_peer_vram && (bridge_transfer || bridge_capabilities || bridge_same_device || list_gpus ||
                              benchmark_requested || bridge_host || bridge_host_memory ||
-                             bridge_peer_d3d12)) {
+                             bridge_peer_d3d12 || bridge_d3d11_texture)) {
         std::cerr << "--bridge-peer-vram cannot be combined with other modes\n";
         return 2;
     }
@@ -1318,6 +1330,34 @@ int wmain(int argc, wchar_t** argv) {
             return 2;
         }
         std::cout << "Peer-VRAM report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        if (result.success) return 0;
+        if (result.outcome == "setup-failed" || result.outcome == "unsupported") return 2;
+        return 3;
+    }
+    if (bridge_d3d11_texture) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--bridge-d3d11-texture accepts at most one GPU index\n";
+            return 2;
+        }
+        const auto result = vultra::bench::RunD3d11TextureShareProbe(
+            *instance, gpu_list, options.gpu_indices);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::bench::D3d11TextureShareToJson(result, vultra::BuildInfoSummary(),
+                                                   vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra D3D11/Vulkan shared-texture probe\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("shared-texture-")
+                              : std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write shared-texture report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Shared-texture report: " << vultra::platform::Utf8FromWide(path.wstring())
+                  << "\n";
         if (result.success) return 0;
         if (result.outcome == "setup-failed" || result.outcome == "unsupported") return 2;
         return 3;

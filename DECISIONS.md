@@ -314,6 +314,24 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-043 - First shared D3D11/Vulkan texture path is same-adapter only
+Status: experimental probe (T-101); not yet used by the live renderer
+
+A D3D11 Texture2D is created with an NT shared handle
+(`D3D11_RESOURCE_MISC_SHARED_NTHANDLE`) and, when the driver exposes it, a keyed
+mutex. Vulkan imports the same allocation with
+`VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT`, a dedicated allocation and
+`vkGetMemoryWin32HandlePropertiesKHR`; `VK_KHR_win32_keyed_mutex` serializes
+Vulkan access against the D3D11 keyed mutex. The probe clears the imported image
+on Vulkan and reads the same allocation back through D3D11 staging. Rationale:
+this removes the CPU readback/staging round-trip from the eventual live
+replacement while proving the handle, format, memory-type and synchronization
+path independently. Consequences: the probe validates byte-exactly on the
+RTX 5060, RTX 3050 and AMD Radeon iGPU. It is same-adapter and same-driver
+interop, not cross-GPU sharing and not a presentation path. The live renderer
+still uses CPU readback until the helper ABI and RTV copy path are integrated
+and reviewed (T-103).
+
 ## ADR-042 - Live in-process Vulkan rendering uses a helper DLL and readback
 Status: experimental (T-098); one draw, review T-100 pending
 

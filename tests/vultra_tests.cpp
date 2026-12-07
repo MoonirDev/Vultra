@@ -4,6 +4,7 @@
 #include "launcher/benchmark_client.hpp"
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
+#include "vultra/benchmark/d3d11_texture_share.hpp"
 #include "vultra/benchmark/host_bridge.hpp"
 #include "vultra/benchmark/d3d12_peer.hpp"
 #include "vultra/benchmark/host_memory_bridge.hpp"
@@ -2425,6 +2426,39 @@ VULTRA_TEST(report_helpers) {
     CHECK(tiny.valid);
     CHECK_EQ(tiny.tiles.size(), static_cast<size_t>(1));
     CHECK(!vultra::bench::DistributedCoverageComplete(2, tiny.tiles.size()));
+}
+
+VULTRA_TEST(d3d11_texture_share_report) {
+    vultra::bench::D3d11TextureShareResult result;
+    result.attempted = true;
+    result.setup_complete = true;
+    result.success = true;
+    result.content_match = true;
+    result.keyed_mutex = true;
+    result.external_memory_importable = true;
+    result.dedicated_only = true;
+    result.gpu_index = 2;
+    result.gpu_name = "Test GPU";
+    result.luid = "00000000000104DC";
+    result.dxgi_luid = result.luid;
+    result.width = 1024;
+    result.height = 1024;
+    result.bytes = 4194304;
+    result.setup_ms = 10.5;
+    result.roundtrip_ms = 2.5;
+    result.outcome = "validated";
+    const auto json =
+        vultra::bench::D3d11TextureShareToJson(result, "build", "timestamp");
+    const std::string text = vultra::json::Serialize(json, true);
+    CHECK(text.find("vultra_shared_texture_probe") != std::string::npos);
+    CHECK(text.find("\"handle_type\": \"D3D11_TEXTURE\"") != std::string::npos);
+    CHECK(text.find("\"keyed_mutex\": true") != std::string::npos);
+    CHECK(text.find("\"external_memory_importable\": true") != std::string::npos);
+    CHECK(text.find("\"dedicated_only\": true") != std::string::npos);
+    CHECK(text.find("\"content_match\": true") != std::string::npos);
+    CHECK(text.find("\"roundtrip_ms\": 2.5") != std::string::npos);
+    CHECK(text.find("\"outcome\": \"validated\"") != std::string::npos);
+    CHECK(text.find("not cross-GPU") != std::string::npos);
 }
 
 VULTRA_TEST(captured_draw_pixel_comparison) {

@@ -57,7 +57,8 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] Independent review of in-process replacement (T-097).
 - [x] Live in-process Vulkan rendering of the captured draw, with CPU readback and D3D11 upload (T-098).
 - [x] Independent review of live in-process rendering (T-100).
-- [ ] Shared D3D11/Vulkan texture / GPU interop for zero-readback replacement (T-101).
+- [x] D3D11/Vulkan shared Texture2D import/round-trip probe (T-101; all three GPUs, keyed mutex, byte-exact).
+- [ ] Integrate the shared texture into the live replacement without CPU readback (T-103).
 - [ ] Command instrumentation for VGIR.
 
 ## Phase 4 — Rendering intermediate representation

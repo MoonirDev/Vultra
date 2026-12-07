@@ -178,6 +178,7 @@ set(VULTRA_CORE_SOURCES
   src/benchmark/host_bridge.cpp
   src/benchmark/host_memory_bridge.cpp
   src/benchmark/d3d12_peer.cpp
+  src/benchmark/d3d11_texture_share.cpp
   src/benchmark/peer_vram.cpp
   src/benchmark/translation_probe.cpp
   src/translate/passthrough.cpp

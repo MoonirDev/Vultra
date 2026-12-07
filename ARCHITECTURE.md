@@ -154,6 +154,15 @@ opens it on the destination adapter, and copies source buffer -> shared texture
 -> destination buffer. Cross-adapter resources are documented as
 system-memory-backed, not peer VRAM. The probe is not a Vulkan transfer path.
 
+`vultra_bench --bridge-d3d11-texture` validates same-adapter D3D11/Vulkan
+Texture2D interop. D3D11 creates a `Texture2D` with `SHARED_NTHANDLE` and a
+keyed mutex; Vulkan imports the NT handle with
+`VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT`, a dedicated allocation and
+a handle-properties query, clears the image under `VK_KHR_win32_keyed_mutex`,
+and D3D11 reads the same allocation back through staging. The probe is a
+prerequisite for removing CPU readback from the live renderer (T-103), not a
+cross-GPU fabric or a presentation path.
+
 `vultra_bench --bridge-peer-vram` is a CUDA driver-API feasibility probe. It
 matches CUDA devices to Vulkan UUIDs, queries `cuDeviceCanAccessPeer` in both
 directions, and runs a `cuMemcpyPeer` exact-readback transfer when peer access
@@ -347,7 +356,8 @@ The normal live checksum matches the offline Vulkan result; a magenta-texture
 live control changes the next Present. This is live Vulkan, but CPU readback +
 staging upload, not shared-texture/GPU interop. It creates a Vulkan device and
 blocks the render thread, so it is a one-draw diagnostic path, not a frame-loop
-design. Shared-texture/zero-readback interop is T-101.
+design. A same-adapter shared D3D11/Vulkan texture path is validated (T-101),
+but its integration into the live helper is T-103.
 
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain
