@@ -50,8 +50,13 @@ status index, not a claim of completeness.
 - **T-101:** `--bridge-d3d11-texture` validates same-adapter D3D11/Vulkan
   `Texture2D` sharing: D3D11 exports an NT handle with a keyed mutex, Vulkan
   imports the allocation as `D3D11_TEXTURE`, clears it, and D3D11 reads the same
-  allocation back byte-exactly on all three GPUs. Probe only; the live renderer
-  still uses CPU readback until T-103.
+  allocation back byte-exactly on all three GPUs. The same import path is used
+  by the T-103 live upload.
+- **T-103:** `VULTRA_LIVE_RENDER_SHARED=1` + helper ABI 2 renders the captured
+  draw into a proxy-owned keyed-mutex shared texture and GPU-copies it to the
+  game RTV; normal checksum matches offline and the magenta control reaches
+  Present. The helper still reads the frame back for the checksum, so this is
+  shared upload, not zero-readback (T-105).
 
 ## Remaining high-level milestones
 

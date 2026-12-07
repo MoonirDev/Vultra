@@ -1248,7 +1248,7 @@ replace-skip
 ```
 
 The control reached Present: sampled pixels changed from `(35,31,32)` to
-`(35,0,32)`; the two raw frames differ in 2,091,926 channel bytes, max delta 32.
+`(35,0,32)`; the two raw frames differ in 2,074,728 channel bytes, max delta 32.
 The magenta capture **without** the control logged
 `live-render-shared-mismatch`/`live-render-shared-fallback` and then the CPU
 live fallback, with no `replace-shared-upload`/`replace-skip`.

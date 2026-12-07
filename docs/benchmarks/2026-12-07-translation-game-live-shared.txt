@@ -1,0 +1,107 @@
+# Shared-texture live upload (T-103)
+
+Date: 2026-12-07
+Build: `983ea0ed89d8` (Release, MSVC, warnings-as-errors)
+Game: 20 Minutes Till Dawn, captured `DrawIndexed` ordinal 1 (1920x1080 RGBA8)
+
+## Path
+
+1. The proxy validates the draw signature and target, then creates a D3D11
+   `Texture2D` with `D3D11_RESOURCE_MISC_SHARED_NTHANDLE |
+   D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX` matching the game RTV.
+2. It exports an NT handle with `IDXGIResource1::CreateSharedHandle` and gets
+   the game adapter LUID.
+3. Helper ABI 2 (`VultraLiveRenderShared`) imports the handle as
+   `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT` with a dedicated
+   allocation, selects the matching Vulkan GPU by LUID, renders the captured
+   snapshot, copies the internal color image into the shared image under
+   `VK_KHR_win32_keyed_mutex`, and returns the FNV-1a checksum.
+4. The proxy compares the checksum with the captured `rtv_after.bin`. On a pass
+   it acquires key 1, calls `CopyResource` to the game RTV, waits for a D3D11
+   event query, releases key 0, logs `replace-shared-upload`, and skips the draw.
+5. On a mismatch or failure it logs `live-render-shared-fallback`, then tries the
+   existing CPU live path, then the real draw.
+
+## Commands
+
+```powershell
+$env:VULTRA_LIVE_RENDER = "1"
+$env:VULTRA_LIVE_RENDER_SHARED = "1"
+$env:VULTRA_LIVE_RENDERER = (Resolve-Path .\build\bin\vultra_live_render.dll).Path
+$env:VULTRA_DRAW_REPLACE_DIR = "$env:TEMP\vultra-20mtd-draw1-final"
+$env:VULTRA_DRAW_REPLACE_INDEX = "1"
+$env:VULTRA_DXBC_CAPTURE_DIR = "$env:TEMP\vultra-shared-dxbc"
+$env:VULTRA_DRAW_CAPTURE = "$env:TEMP\vultra-shared.log"
+$env:VULTRA_PROXY_CAPTURE = "$env:TEMP\vultra-shared.log"
+$env:VULTRA_PROXY_CAPTURE_RAW = "$env:TEMP\vultra-shared.bgra"
+powershell -ExecutionPolicy Bypass -File .\scripts\run-with-proxies.ps1 `
+  -GameDir "G:\SteamLibrary\steamapps\common\20MinuteTillDawn" `
+  -Exe "MinutesTillDawn.exe" -Seconds 8 -KeepRawCapture
+```
+
+## Normal run
+
+```
+live-render-abi=2
+live-render-shared-checksum=0xd3bee66eb0f86325 size=8294400
+live-render-shared-status=ok
+replace-shared-upload
+replace-skip
+```
+
+The checksum is identical to the validated offline render. Present samples at
+`(40,40)`, `(960,540)` and `(1880,1040)` were all `(35,31,32,255)`. Present
+SHA-256: `38AFB7371439CE967E5F4084572EA616F352EFB7E52DF2C986F78ECF42CEAE07`.
+
+## Magenta-texture control
+
+The temporary capture `vultra-20mtd-live-magenta` replaces the 4x4 texture with
+magenta and runs with `VULTRA_LIVE_RENDER_CONTROL=1` (explicit gate bypass):
+
+```
+live-render-shared-checksum=0x7da76a5755f46b25 size=8294400
+live-render-shared-status=control
+replace-shared-upload
+replace-skip
+```
+
+The checksum matches the offline modified render. Present samples changed to
+`(35,0,32,255)` at all three points. Present SHA-256:
+`DBEE9E631F4E0D0028863A9F3290D3F043BC022667544E3CC34113F696248B12`.
+
+The normal and control raw frames differ in 2,074,728 channel bytes, max channel
+delta 32. The count is run-specific (spinner phase), but the sampled color change
+is deterministic. The raw frames were hashed and deleted; they are not
+committed.
+
+## Gate fallback
+
+The same magenta capture **without** `VULTRA_LIVE_RENDER_CONTROL` logged:
+
+```
+live-render-shared-checksum=0x7da76a5755f46b25 size=8294400
+live-render-shared-mismatch
+live-render-shared-fallback
+live-render-checksum=0x7da76a5755f46b25 size=8294400
+live-render-mismatch
+live-render-status=fallback
+```
+
+No `replace-shared-upload` or `replace-skip` was emitted; the real draw ran.
+
+## Scope and limitations
+
+- **Not zero-readback.** The helper still reads the full rendered frame back to
+  compute the checksum gate. The CPU upload/staging texture is removed; the
+  upload to the game RTV is a GPU `CopyResource`. Replacing the checksum readback
+  with a GPU-side reduction is T-105.
+- Same-adapter/same-driver only, one 1920x1080 RGBA8 draw with a typeless D3D11
+  target. It requires `VK_KHR_external_memory_win32` and
+  `VK_KHR_win32_keyed_mutex`.
+- One immediate `DrawIndexed`, one captured snapshot; not a frame loop, not
+  CPU-side D3D11 state translation, not cross-GPU and not a Vultra-presented
+  frame.
+- The normal Present is the game's uniform fade plus spinner; only the
+  magenta-texture control is diagnostic.
+- Cleanup: all three runs ended with `staged-proxies=0`, `game-processes=0`,
+  `tracked-dxbc=0` and `temp-bgra=0`.
