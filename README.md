@@ -132,7 +132,7 @@ draw is replaced. Game compatibility remains unimplemented.
   Generation Zero ran without capture and was force-terminated, and Turbo
   Overkill crashed under direct launch; none produced an inventory. The captured
   inventory mode does not translate or compile the captured game DXBC; one
-  separately selected pixel shader is translated by the next bullet.
+  separately selected matching VS/PS pair is translated by the next bullet.
   Inventories are scoped to the capture window, not every shader the game can
   create.
 - Real-game shader translation: `--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>`
@@ -183,7 +183,7 @@ draw is replaced. Game compatibility remains unimplemented.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 61 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 62 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed

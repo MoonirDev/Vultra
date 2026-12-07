@@ -61,9 +61,10 @@ hooking, DLL replacement or translation layer. The separate opt-in
 game executable and removes them afterwards; it is not used by the launcher and
 does not provide translation. The shader-extraction probe has inventoried
 D3D11 DXBC from eight titles across Unity, GameMaker and Source 2. One captured
-pixel shader from 20 Minutes Till Dawn has been hand-translated and validated
-against its DXBC reference; the rest of the bytecode has not been translated or
-rendered by Vultra. Direct launch was
+20 Minutes Till Dawn VS/PS pair has been hand-translated and validated against
+its DXBC reference using identity matrices and a harness draw; the rest of the
+bytecode has not been translated or rendered by Vultra. The captured DXBC is
+supplied externally and is not embedded. Direct launch was
 refused by Fallout 4 and Dying Light (exit 53), and Generation Zero/Turbo
 Overkill produced no inventory; this is a launch-path limitation, not a
 compatibility result. Automatic Steam/GOG/Epic library scanning is not

@@ -113,6 +113,10 @@ struct GameShaderProbeResult {
 GameShaderProbeResult RunGameShaderProbe(const std::string& vs_dxbc_path,
                                          const std::string& ps_dxbc_path, bool validation);
 
+// 400-byte std140 UBO: cb0[4] followed by cb1[21], with cb0 and cb1[17..20]
+// set to identity. Exposed for unit tests of the offset layout.
+std::vector<uint8_t> GameMatrixIdentityUniformData();
+
 json::Value GameShaderProbeToJson(const GameShaderProbeResult& result, const std::string& build,
                                   const std::string& timestamp);
 

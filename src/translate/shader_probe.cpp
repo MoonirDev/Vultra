@@ -893,12 +893,21 @@ json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string
     return root;
 }
 
+std::vector<uint8_t> GameMatrixIdentityUniformData() {
+    std::vector<uint8_t> data(sizeof(float) * 25 * 4, 0);
+    auto* matrices = reinterpret_cast<float*>(data.data());
+    for (int row = 0; row < 4; ++row) matrices[row * 4 + row] = 1.0f;
+    // cb1 starts after the four cb0 vec4s; row 17 of cb1 is matrix row 0.
+    for (int row = 0; row < 4; ++row) matrices[16 + (17 + row) * 4 + row] = 1.0f;
+    return data;
+}
+
 GameShaderProbeResult RunGameShaderProbe(const std::string& vs_dxbc_path,
                                          const std::string& ps_dxbc_path, bool validation) {
     GameShaderProbeResult result;
     result.outcome = "game-shader-probe";
     result.validation_requested = validation;
-    result.translated_vs = vs_dxbc_path.empty() ? "harness-vs" : "captured-vs";
+    result.translated_vs = vs_dxbc_path.empty() ? "harness-vs" : "supplied-vs";
 
     std::error_code ec;
     std::filesystem::path vs_input_path;
@@ -1043,11 +1052,7 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& vs_dxbc_path,
     if (!vs_bytes.empty()) {
         vs_spirv.assign(vultra::shaders::game_matrix_vert.begin(),
                         vultra::shaders::game_matrix_vert.end());
-        uniform_data.resize(sizeof(float) * 25 * 4, 0);
-        auto* matrices = reinterpret_cast<float*>(uniform_data.data());
-        for (int row = 0; row < 4; ++row) matrices[row * 4 + row] = 1.0f;
-        // cb1 starts after the four cb0 vec4s; row 17 of cb1 is matrix row 0.
-        for (int row = 0; row < 4; ++row) matrices[16 + (17 + row) * 4 + row] = 1.0f;
+        uniform_data = GameMatrixIdentityUniformData();
     } else {
         vs_spirv.assign(vultra::shaders::game_passthrough_vert.begin(),
                         vultra::shaders::game_passthrough_vert.end());
@@ -1147,11 +1152,19 @@ json::Value GameShaderProbeToJson(const GameShaderProbeResult& result, const std
     root.Set("validation_enabled", result.validation_enabled);
     root.Set("validation_note", result.validation_note);
     root.Set("note",
-             "Prototype real-game pixel-shader translation. The captured DXBC pixel shader is "
-             "used unchanged in the D3D11 reference app; the hand-written GLSL/SPIR-V shader is "
-             "the translated version. Both render the same fullscreen triangle with a synthetic "
-             "vertex shader and compare BGRA/RGBA pixels. The captured bytecode is supplied "
-             "externally and is not embedded or redistributed.");
+             result.translated_vs == "supplied-vs"
+                 ? "Prototype real-game VS/PS translation. The supplied DXBC vertex and pixel "
+                   "shaders are used unchanged in the D3D11 reference app; game_matrix.vert and "
+                   "game_passthrough.frag are the hand-written Vulkan translations. D3D11 uses "
+                   "POSITION/COLOR and identity CB0/CB1; both render the same fullscreen triangle "
+                   "and compare BGRA/RGBA pixels. A supplied VS may be a negative control; "
+                   "vs_dxbc_hash identifies it. The bytecode is supplied externally and is not "
+                   "embedded or redistributed."
+                 : "Prototype real-game pixel-shader translation. The supplied DXBC pixel shader "
+                   "is used unchanged in the D3D11 reference app; game_passthrough.frag is the "
+                   "hand-written Vulkan translation. The harness vertex shader emits a constant "
+                   "color; both render the same fullscreen triangle and compare BGRA/RGBA pixels. "
+                   "The bytecode is supplied externally and is not embedded or redistributed.");
     return root;
 }
 

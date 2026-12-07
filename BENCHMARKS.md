@@ -1109,9 +1109,14 @@ The captured DXBC is kept outside the repository.
 | Pixel comparison | match, `max_delta=0` |
 | Vulkan validation | requested/enabled, clean |
 
-A negative VS control (same PS, a valid VS that halves the triangle) produced
-reference `0xd6bc8e2e1de61525`, rendered `0xca838611e1922325`, `max_delta=76`,
-exit 3, proving the reference responds to the supplied VS bytes. Reports:
+The two checksums are over different channel orders: the D3D11 reference hashes
+raw BGRA bytes and the Vulkan readback hashes RGBA bytes, so equal pixels still
+produce different hashes; `max_delta` is the actual comparison. A negative VS
+control (same PS, a valid VS that halves the triangle) produced reference
+`0xd6bc8e2e1de61525`, rendered `0xca838611e1922325`, `max_delta=76`, exit 3,
+proving the reference responds to the supplied VS bytes. The synthetic control
+sources are `tests/shaders/game_vs_negative.hlsl` / `game_ps_red.hlsl`.
+Reports:
 `docs/benchmarks/2026-12-07-translation-game-shader-vs-ps.json` and
 `docs/benchmarks/2026-12-07-translation-game-shader-vs-negative-control.json`,
 build `2026-12-07T17:03:03Z 06018da794c0`. Scope: one real VS/PS pair with

@@ -99,7 +99,7 @@ void PrintUsage() {
         "  --translation-game-capture  Run a real game through the staged proxies and capture frames\n"
         "  --translation-game-shaders  Run a real game and capture its DXBC shader inventory\n"
         "  --translation-shader        Capture the standalone app's HLSL/DXBC, compile SPIR-V and render it\n"
-        "  --translation-game-shader   Use a captured game DXBC PS as the D3D11 reference; render translated SPIR-V\n"
+        "  --translation-game-shader   Use captured game DXBC VS/PS as the D3D11 reference; render translated SPIR-V\n"
         "  --translation-render-present  Same, then present the translated frame and validate readback\n"
         "  --game-exe <path>           Game executable for capture or shader extraction\n"
         "  --game-vs-dxbc <path>       Optional captured game DXBC vertex shader for translation\n"
@@ -825,7 +825,7 @@ int wmain(int argc, wchar_t** argv) {
             vultra::translate::GameShaderProbeToJson(result, vultra::BuildInfoSummary(),
                                                      vultra::bench::UtcTimestamp()),
             true);
-        std::cout << "\nVultra real-game pixel-shader translation\n";
+        std::cout << "\nVultra real-game shader translation\n";
         std::cout << serialized << "\n";
 
         const auto path =
