@@ -2433,6 +2433,10 @@ VULTRA_TEST(gpu_checksum_cpu_reference) {
     const auto first = vultra::translate::ComputeGpuChecksum(pixels, sizeof(pixels));
     const auto second = vultra::translate::ComputeGpuChecksum(pixels, sizeof(pixels));
     CHECK(first == second);
+    CHECK_EQ(first.values[0], 0x5c57aa82u);
+    CHECK_EQ(first.values[1], 0x86a95d5bu);
+    CHECK_EQ(first.values[2], 0xac67b046u);
+    CHECK_EQ(first.values[3], 0xeb6910d3u);
     uint8_t changed[16] = {};
     std::memcpy(changed, pixels, sizeof(changed));
     changed[5] ^= 0x01;

@@ -1299,7 +1299,9 @@ without control logs GPU mismatch, falls back to the CPU live path, and does not
 upload/skip. There is **no full-frame CPU readback** in the GPU path; the 16-byte
 gate readback remains, so a literal zero-readback claim still needs T-107. The
 helper still uploads captured VB/IB/UBOs/texture/RTV-before through host-visible
-buffers. Evidence:
+buffers. `VULTRA_LIVE_RENDER_VALIDATION=1` enables validation for the helper;
+`VULTRA_LIVE_RENDER_LOG=<path>` captures its log (validation messages go there
+and to OutputDebugString, not the proxy capture log). Evidence:
 `docs/benchmarks/2026-12-07-translation-game-live-gpu-checksum.{json,txt}`.
 
 ## In-process draw replacement (T-092)

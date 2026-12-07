@@ -1,6 +1,7 @@
 #include "vultra/translate/shader_probe.hpp"
 
 #include "vultra/core/checksum.hpp"
+#include "vultra/core/logging.hpp"
 #include "vultra/core/paths.hpp"
 #include "vultra/core/platform.hpp"
 #include "vultra/gpu/gpu_info.hpp"
@@ -15,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -27,6 +29,19 @@
 #include <vector>
 
 namespace vultra::translate {
+namespace {
+
+std::atomic<int> g_last_validation_enabled{-1};
+
+void InitializeLiveRenderLog() {
+    wchar_t path[MAX_PATH] = {};
+    const DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_LOG", path, MAX_PATH);
+    if (length > 0 && length < MAX_PATH) {
+        vultra::log::Initialize(std::filesystem::path(path), vultra::log::Level::Info);
+    }
+}
+
+} // namespace
 namespace {
 
 constexpr uint32_t kWidth = 256;
@@ -1020,6 +1035,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     }
     result.validation_enabled = instance->validation_enabled();
     result.validation_note = std::string(instance->validation_note());
+    g_last_validation_enabled.store(result.validation_enabled ? 1 : 0);
     const auto gpus = instance->EnumerateGpus(&error);
     const gpu::GpuInfo* selected = nullptr;
     for (const auto& gpu : gpus) {
@@ -1243,7 +1259,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &error);
         checksum_result = device->CreateBuffer(
             4 * sizeof(uint32_t),
-            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT,
             VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &error);
         checksum_readback = device->CreateBuffer(
             4 * sizeof(uint32_t), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -2735,6 +2752,10 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     return result;
 }
 
+bool LiveRenderLastValidationEnabled() {
+    return g_last_validation_enabled.load() == 1;
+}
+
 bool RenderCapturedDrawPixels(const std::string& capture_dir, std::vector<uint8_t>* pixels,
                               std::string* error) {
     if (pixels == nullptr) {
@@ -2781,6 +2802,7 @@ bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_han
         if (error) *error = "the shared-texture path currently supports DXGI_FORMAT_R8G8B8A8_UNORM";
         return false;
     }
+    InitializeLiveRenderLog();
     CapturedDrawData draw;
     std::string load_error;
     if (!LoadCapturedDraw(capture_dir, &draw, &load_error)) {
@@ -2836,6 +2858,7 @@ bool RenderCapturedDrawToSharedGpuChecksum(
         }
         return false;
     }
+    InitializeLiveRenderLog();
     CapturedDrawData draw;
     std::string load_error;
     if (!LoadCapturedDraw(capture_dir, &draw, &load_error)) {

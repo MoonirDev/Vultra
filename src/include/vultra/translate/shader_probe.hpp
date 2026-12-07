@@ -211,6 +211,9 @@ bool RenderCapturedDrawToSharedGpuChecksum(
     bool has_adapter_luid, bool keyed_mutex, GpuChecksum* checksum,
     std::string* error);
 
+// Effective validation-layer state from the last captured-draw Vulkan instance.
+bool LiveRenderLastValidationEnabled();
+
 json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
                                      const std::string& build, const std::string& timestamp);
 

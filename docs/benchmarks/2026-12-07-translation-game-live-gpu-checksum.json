@@ -4,7 +4,7 @@
   "date": "2026-12-07",
   "build": "Vultra 0.1.0 (Release, build 2026-12-07T22:46:23Z 4bb7ac934e96)",
   "mechanism": "helper ABI 3 + image_checksum.comp GPU reduction + D3D11 shared texture",
-  "scope": "One captured 20 Minutes Till Dawn DrawIndexed (1920x1080 RGBA8, one immediate draw, same adapter). The helper renders into its internal image, copies it to a device-local buffer, runs a four-sum 32-bit GPU reduction, and reads back only 16 checksum bytes. The proxy computes the same reduction over rtv_after.bin and gates the shared CopyResource. No full-frame CPU readback remains; captured VB/IB/UBOs/texture/RTV-before are still uploaded through host-visible buffers, and the 16-byte gate readback remains, so this is not literal zero-readback (T-107). The in-game path is validated on the RTX 5060 only.",
+  "scope": "One captured 20 Minutes Till Dawn DrawIndexed (1920x1080 RGBA8, one immediate draw, same adapter). The helper renders into its internal image, copies it to a device-local buffer, runs a four-sum 32-bit GPU reduction, and reads back only 16 checksum bytes. The proxy computes the same reduction over rtv_after.bin and gates the shared CopyResource. The ABI-3 path has no full-frame CPU readback; the ABI-2 fallback still does. Captured VB/IB/UBOs/texture/RTV-before are still uploaded through host-visible buffers, and the 16-byte gate readback remains, so this is not literal zero-readback (T-107). The in-game path is validated on the RTX 5060 only.",
   "normal": {
     "capture_dir": "vultra-20mtd-draw1-final",
     "markers": [
@@ -75,15 +75,22 @@
   "validation_run": {
     "env": "VULTRA_LIVE_RENDER_VALIDATION=1",
     "gpu_checksum": "253801eb904e01153e44ac6396e10102",
-    "helper_ms": 235,
+    "helper_ms": 156,
     "markers": [
       "live-render-abi=3",
       "live-render-shared-mode=gpu-checksum",
+      "live-render-shared-validation=enabled",
       "live-render-shared-status=ok luid=00000000000104dc keyed_mutex=used",
       "replace-shared-upload",
       "replace-skip"
     ],
-    "note": "Vulkan validation layer enabled; no validation messages in the capture log and the checksum still matched."
+    "helper_log": {
+      "env": "VULTRA_LIVE_RENDER_LOG",
+      "lines": 7,
+      "errors_or_vuid": 0,
+      "note": "The helper log contains loader/GPU/device-extension lines and no VUID or error lines. Validation messages are written to VULTRA_LIVE_RENDER_LOG and OutputDebugString, not the proxy capture log."
+    },
+    "note": "Vulkan validation layer enabled and reported by live-render-shared-validation=enabled; the checksum still matched."
   },
   "common": {
     "helper_abi": 3,

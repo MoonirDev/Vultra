@@ -64,8 +64,8 @@ status index, not a claim of completeness.
 ## Remaining high-level milestones
 
 1. Remove the 16-byte GPU checksum readback (and captured-resource host uploads)
-   if literal zero-readback is required (T-107). The full-frame readback is gone
-   (T-105).
+   if literal zero-readback is required (T-107). The ABI-3 full-frame readback is
+   gone; the ABI-2 fallback still reads back.
 2. Broader captured state/geometry: depth, MSAA, BC/mips, MRT, instancing,
    indirect draws, scissor and multiple games (T-094).
 3. Deferred-context capture with per-vtable original functions (T-095).

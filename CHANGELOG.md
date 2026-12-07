@@ -226,8 +226,9 @@
   16 bytes; the proxy computes the same reduction over `rtv_after.bin`. Normal
   GPU checksum `253801eb904e01153e44ac6396e10102` matches the CPU reference
   exactly; the magenta control reaches Present; mismatch falls back. No
-  full-frame CPU readback remains, but the 16-byte gate readback and captured
-  resource host uploads remain, so literal zero-readback is T-107.
+  full-frame CPU readback remains in the ABI-3 path; the ABI-2 fallback still
+  reads back, and the 16-byte gate readback and captured-resource host uploads
+  remain, so literal zero-readback is T-107.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

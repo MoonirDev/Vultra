@@ -292,9 +292,9 @@ but it is still an experimental milestone pending a fresh independent review:
     32-bit sums), and reads back only 16 bytes; the proxy computes the same
     reduction over `rtv_after.bin`. Normal GPU checksum
     `253801eb904e01153e44ac6396e10102` matches CPU exact; magenta control
-    reaches Present; mismatch falls back. No full-frame readback; the 16-byte
-    gate readback and captured-resource host uploads remain, so literal
-    zero-readback is T-107. Evidence:
+    reaches Present; mismatch falls back. No full-frame readback in the ABI-3
+    path (ABI 2 fallback still reads back); the 16-byte gate readback and
+    captured-resource host uploads remain, so literal zero-readback is T-107. Evidence:
     `docs/benchmarks/2026-12-07-translation-game-live-gpu-checksum.*`.
 
 ## How to resume

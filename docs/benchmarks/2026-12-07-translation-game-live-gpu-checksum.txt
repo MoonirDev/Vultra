@@ -95,13 +95,16 @@ and the real draw ran.
 
 `VULTRA_LIVE_RENDER_VALIDATION=1` with the normal capture produced the same GPU
 checksum `253801eb...`, `status=ok`, and `replace-shared-upload`/`replace-skip`.
-No Vulkan validation messages appeared in the capture log.
+The proxy logs `live-render-shared-validation=enabled`. With
+`VULTRA_LIVE_RENDER_LOG` set, the helper log contained 7 loader/GPU/device lines
+and no VUID or error lines. Validation messages go to that helper log and
+`OutputDebugString`, not the proxy capture log.
 
 ## Scope and limitations
 
-- **No full-frame CPU readback.** The helper copies the image only into a
-  device-local buffer and reads back 16 checksum bytes. This removes the previous
-  8,294,400-byte host readback.
+- **No full-frame CPU readback in the ABI-3 path.** The helper copies the image
+  only into a device-local buffer and reads back 16 checksum bytes. The ABI-2
+  fallback still performs a full-frame readback.
 - The 16-byte gate readback and captured VB/IB/UBO/texture/RTV-before host
   uploads remain, so this is not literal zero-readback. T-107 tracks that.
 - The GPU checksum is a four-sum 32-bit hash, not a byte-exact encrypted digest;

@@ -1818,6 +1818,13 @@ inline bool LiveRenderSharedEnabled() {
     return length == 1 && text[0] == L'1';
 }
 
+inline bool LiveRenderValidationRequested() {
+    wchar_t text[8] = {};
+    const DWORD length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", text, 8);
+    return length == 1 && text[0] == L'1';
+}
+
 struct LiveRendererState {
     std::mutex mutex;
     bool attempted = false;
@@ -1829,10 +1836,12 @@ struct LiveRendererState {
     using SharedGpuFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
                                 unsigned long long, int, int, unsigned*, char*, size_t);
     using VersionFn = unsigned (*)();
+    using ValidationFn = int (*)();
     RenderFn render = nullptr;
     SharedFn shared = nullptr;
     SharedGpuFn shared_gpu = nullptr;
     VersionFn version = nullptr;
+    ValidationFn validation = nullptr;
     unsigned abi_version = 0;
 };
 
@@ -1916,6 +1925,8 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         GetProcAddress(live.module, "VultraLiveRenderShared"));
     live.shared_gpu = reinterpret_cast<LiveRendererState::SharedGpuFn>(
         GetProcAddress(live.module, "VultraLiveRenderSharedGpu"));
+    live.validation = reinterpret_cast<LiveRendererState::ValidationFn>(
+        GetProcAddress(live.module, "VultraLiveRenderLastValidationEnabled"));
     char abi_line[64] = {};
     std::snprintf(abi_line, sizeof(abi_line), "live-render-abi=%u\n", live.abi_version);
     WriteDrawLine(abi_line);
@@ -2116,6 +2127,17 @@ inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
                       static_cast<unsigned long long>(GetTickCount64() -
                                                       helper_start_ms));
         WriteDrawLine(timing_line);
+        if (live.validation != nullptr) {
+            const bool validation_enabled = live.validation() != 0;
+            const bool validation_requested = LiveRenderValidationRequested();
+            if (validation_enabled) {
+                WriteDrawLine("live-render-shared-validation=enabled\n");
+            } else if (validation_requested) {
+                WriteDrawLine("live-render-shared-validation=requested-unavailable\n");
+            } else {
+                WriteDrawLine("live-render-shared-validation=disabled\n");
+            }
+        }
     }
     if (ok) {
         ok = SUCCEEDED(shared_texture->QueryInterface(IID_PPV_ARGS(&mutex))) &&

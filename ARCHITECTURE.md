@@ -358,8 +358,9 @@ staging upload, not shared-texture/GPU interop. It creates a Vulkan device and
 blocks the render thread, so it is a one-draw diagnostic path, not a frame-loop
 design. A same-adapter shared D3D11/Vulkan texture path is validated (T-101),
 and `VULTRA_LIVE_RENDER_SHARED=1` now uses it for the live upload: the proxy
-creates a keyed-mutex shared texture, helper ABI 2 imports it and renders into
-it, and the proxy GPU-copies it to the game RTV. The final
+creates a keyed-mutex shared texture, helper ABI 3 (GPU checksum; ABI 2 CPU
+readback fallback) imports it and renders into it, and the proxy GPU-copies it
+to the game RTV. The final
 `live-render-shared-status` is emitted after the copy; a copy that was issued
 but not confirmed is a safe skip (`replace-shared-unverified`). The helper still
 reads the frame back for the checksum, so the upload is GPU-side but the path is

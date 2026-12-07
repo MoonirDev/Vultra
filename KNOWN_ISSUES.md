@@ -439,7 +439,8 @@
   RTV-before from the capture directory) on a Vulkan device created inside that
   process, and returns pixels for a CPU-write staging upload to the D3D11 RTV.
   With `VULTRA_LIVE_RENDER_SHARED=1` the helper instead renders into a
-  proxy-owned keyed-mutex D3D11 shared texture (ABI 2) and the proxy
+  proxy-owned keyed-mutex D3D11 shared texture (ABI 3; ABI 2 is the CPU-readback
+  fallback) and the proxy
   GPU-copies it to the game RTV; the helper still reads the frame back for the
   checksum (K-052).
   It does not read the game's current bound buffers/state at draw time; it is
@@ -454,8 +455,8 @@
   gate mismatch or failure the proxy may fall back to a successful CPU live
   upload; the real draw runs only if the shared and CPU paths both fail. A
   magenta capture without `VULTRA_LIVE_RENDER_CONTROL` logs
-  mismatch/fallback and does not skip. The helper exports ABI version 2 and the
-  proxy accepts version 1 or 2 (version 1 only provides the CPU path) and
+  mismatch/fallback and does not skip. The helper exports ABI version 3 and the
+  proxy accepts versions 1-3 (versions 1-2 provide the CPU path) and
   rejects missing/unsupported ABI.
   It is live Vulkan, not zero-copy, not multi-frame and not a Vultra-presented
   frame. The CPU path is not shared-texture interop; the shared path is
@@ -498,7 +499,8 @@
   not invalidated by a release failure; that case logs
   `live-render-shared-release-failed`. Not a frame loop, multi-GPU path or
   general game compatibility. `VULTRA_LIVE_RENDER_VALIDATION=1` enables the
-  Vulkan validation layer for the shared helper.
+  Vulkan validation layer for the shared helper; `VULTRA_LIVE_RENDER_LOG=<path>`
+  captures the helper's own log, including validation messages.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

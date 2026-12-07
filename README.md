@@ -186,20 +186,24 @@ draw is replaced. Game compatibility remains unimplemented.
   `(35,0,32)`. This is live Vulkan but CPU-readback + D3D11 upload, not shared
   texture/GPU interop or state translation; one draw only.
 - Shared-texture live upload: add `VULTRA_LIVE_RENDER_SHARED=1`. The proxy
-  creates a keyed-mutex D3D11 shared texture matching the game RTV; helper ABI 2
-  (`VultraLiveRenderShared`) imports it as `D3D11_TEXTURE` on the matching
-  adapter LUID, renders the captured draw into it, and returns the checksum. On
+  creates a keyed-mutex D3D11 shared texture matching the game RTV; helper ABI 3
+  (`VultraLiveRenderSharedGpu`, with ABI 2 as the CPU-readback fallback)
+  imports it as `D3D11_TEXTURE` on the matching adapter LUID, renders the
+  captured draw into it, and returns the checksum. On
   a gate pass the proxy copies the shared texture to the game RTV on the GPU and
   skips the draw (`replace-shared-upload`, `replace-skip`); the final
   `live-render-shared-status` is emitted after the copy. A copy that was issued
   but cannot be confirmed is a safe skip (`replace-shared-unverified`). ABI 3
-  computes the checksum with a GPU reduction (`image_checksum.comp`), so there is
-  no full-frame CPU readback; only 16 bytes are read back for the gate. A literal
+  computes the checksum with a GPU reduction (`image_checksum.comp`), so the
+  ABI-3 path has no full-frame CPU readback; only 16 bytes are read back for the
+  gate. The ABI-2 fallback still does a full-frame readback. A literal
   zero-readback path would need T-107. The normal shared checksum matches the CPU
   reference; a magenta-texture control reaches Present. The typeless-27 import is
   exact on all three GPUs; the in-game path is RTX 5060 only.
   `VULTRA_LIVE_RENDER_VALIDATION=1` enables the Vulkan validation layer for the
-  shared helper. Same one-draw, same-adapter limits.
+  shared helper; `VULTRA_LIVE_RENDER_LOG=<path>` writes the helper's own log
+  (including validation messages) separately from the proxy capture log. Same
+  one-draw, same-adapter limits.
 - Real-game shader translation: `--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>`
   loads captured game DXBC shaders into the D3D11 reference app and renders the
   same fullscreen triangle on Vulkan with hand-written GLSL/SPIR-V translations.
