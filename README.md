@@ -283,6 +283,7 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --present-loop --width 640 --height 360 --frames 60 --fps 60
 .\build\bin\vultra_bench.exe --present-loop --width 640 --height 360 --frames 60 --fps 30 --resize-at 20 --resize-width 800 --resize-height 500 --resize-back-at 40
 powershell -ExecutionPolicy Bypass -File .\scripts\verify-cleanup.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\compare-raw.ps1 -Reference .\ref.bgra -Candidate .\repl.bgra
 .\build\bin\vultra_bench.exe --benchmark all --quick
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
 .\build\bin\Vultra.exe

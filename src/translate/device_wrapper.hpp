@@ -1696,18 +1696,24 @@ inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
     ID3D11RenderTargetView* rtv = nullptr;
     context->OMGetRenderTargets(1, &rtv, nullptr);
     if (rtv == nullptr) return false;
+    D3D11_RENDER_TARGET_VIEW_DESC rtv_desc{};
+    rtv->GetDesc(&rtv_desc);
     ID3D11Resource* resource = nullptr;
     rtv->GetResource(&resource);
     ID3D11Texture2D* texture = nullptr;
     if (resource != nullptr) resource->QueryInterface(IID_PPV_ARGS(&texture));
     ID3D11Device* device = nullptr;
     context->GetDevice(&device);
-    bool ok = texture != nullptr && device != nullptr;
+    bool ok = texture != nullptr && device != nullptr &&
+              static_cast<uint32_t>(rtv_desc.Format) == state.format;
     D3D11_TEXTURE2D_DESC desc{};
     if (ok) {
         texture->GetDesc(&desc);
         ok = desc.Width == state.width && desc.Height == state.height &&
-             desc.SampleDesc.Count == 1 && desc.Usage == D3D11_USAGE_DEFAULT;
+             desc.SampleDesc.Count == 1 && desc.Usage == D3D11_USAGE_DEFAULT &&
+             (desc.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS ||
+              desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ||
+              desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
     }
     ID3D11Texture2D* staging = nullptr;
     if (ok) {

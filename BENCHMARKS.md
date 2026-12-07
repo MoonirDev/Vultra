@@ -1155,8 +1155,11 @@ bytes):
 
 Two normal replacements are closer to the nearest reference than two
 unmodified references are to each other, and the wrong replacement proves the
-uploaded pixels reach the Presented frame. Evidence:
-`docs/benchmarks/2026-12-07-translation-game-draw-replacement.txt`.
+uploaded pixels reach the Presented frame. The raw capture supports both RGBA8
+and BGRA8 swapchains; this run is RGBA8. Evidence:
+`docs/benchmarks/2026-12-07-translation-game-draw-replacement.txt`. Cleanup was
+verified immediately after each run with `scripts/verify-cleanup.ps1`;
+`scripts/compare-raw.ps1` reproduces the byte comparison.
 
 This is **precomputed-output substitution**, not live Vulkan rendering inside
 the game, not D3D11 state translation and not GPU interop. Only one

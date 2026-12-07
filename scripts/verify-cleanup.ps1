@@ -3,7 +3,8 @@ param(
         "G:\SteamLibrary\steamapps\common\20MinuteTillDawn",
         "D:\SteamLibrary\steamapps\common\Aperture Desk Job\game\bin\win64"
     ),
-    [string]$ProxyBin = ""
+    [string]$ProxyBin = "",
+    [switch]$SkipTempBgra
 )
 
 $ErrorActionPreference = "Stop"
@@ -53,9 +54,11 @@ if ($trackedDxbc.Count -ne 0) {
     $failures += "tracked DXBC files: $($trackedDxbc -join ', ')"
 }
 
-$bgra = @(Get-ChildItem $env:TEMP -Filter '*.bgra' -File -ErrorAction SilentlyContinue)
-if ($bgra.Count -ne 0) {
-    $failures += "temporary BGRA files remain: $($bgra.FullName -join ', ')"
+if (-not $SkipTempBgra) {
+    $bgra = @(Get-ChildItem $env:TEMP -Filter '*.bgra' -File -ErrorAction SilentlyContinue)
+    if ($bgra.Count -ne 0) {
+        $failures += "temporary BGRA files remain: $($bgra.FullName -join ', ')"
+    }
 }
 
 if ($failures.Count -ne 0) {
@@ -68,5 +71,9 @@ Write-Output "cleanup-check=ok"
 Write-Output "  staged-proxies=0"
 Write-Output "  game-processes=0"
 Write-Output "  tracked-dxbc=0"
-Write-Output "  temp-bgra=0"
+if ($SkipTempBgra) {
+    Write-Output "  temp-bgra=skipped"
+} else {
+    Write-Output "  temp-bgra=0"
+}
 exit 0

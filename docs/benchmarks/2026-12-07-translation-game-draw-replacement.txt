@@ -31,7 +31,10 @@ The deliberately wrong control additionally set
   replace-skip
 
 No game file was modified permanently; the app-local proxies were removed after
-each run and `scripts/verify-cleanup.ps1` was used.
+each run and `scripts/verify-cleanup.ps1` was used. The final check reports
+`staged-proxies=0`, `game-processes=0`, `tracked-dxbc=0`, `temp-bgra=0` after
+the raw evidence was deleted. `scripts/compare-raw.ps1` reproduces the byte
+comparison.
 
 Next-Present comparison
 -----------------------
