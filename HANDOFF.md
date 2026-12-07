@@ -110,9 +110,9 @@ but it is still an experimental milestone pending a fresh independent review:
     frames within one UNORM step, and requires five presents, one resize and
     matching direct/proxy checksums. Interception is partial: newer interfaces
     (`IDXGISwapChain1`/2/3/4) and `dxgi.dll` factory swapchains bypass the
-    wrapper entirely, and the proxy must stay loaded while a wrapper exists.
-    T-066 review conditionally accepted it; M1/M2 and Low fixes are applied and
-    final verification is pending.
+    wrapper entirely with a different COM identity, and the proxy must stay
+    loaded while a wrapper exists. T-066 review accepted it as an experimental
+    probe after M1/M2 and Low fixes; no Critical/High/Medium findings remain.
 
 ## How to resume
 

@@ -195,7 +195,10 @@ BOOL CALLBACK InitRealD3D11(PINIT_ONCE, PVOID, PVOID*) {
                            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        reinterpret_cast<LPCWSTR>(&InitRealD3D11), &self);
     if (loaded == self) {
-        // Never free our own module, even though LoadLibrary added a reference.
+        // Drop the reference LoadLibrary added. The proxy cannot unload here
+        // because the caller already holds it, but leaving the extra reference
+        // would pin the module and can make staging cleanup fail.
+        FreeLibrary(loaded);
         return TRUE;
     }
     wchar_t loaded_path[MAX_PATH] = {};

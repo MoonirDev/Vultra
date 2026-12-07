@@ -885,7 +885,7 @@ identity, GPU usability/participation and per-iteration samples.
 - True peer-VRAM transfer. CUDA reports no peer access between the installed
   NVIDIA GPUs and there is no NVLink; D3D12 cross-adapter sharing is
   system-memory-backed. No peer-VRAM path is available on this machine (T-045).
-- DXGI/swapchain interception or presenting translated game frames.
+- Presenting translated game frames or intercepting a game's swapchain.
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Any game or translation layer.
 - 4K/full-suite cross-vendor validation; only the quick 3-GPU run is measured.

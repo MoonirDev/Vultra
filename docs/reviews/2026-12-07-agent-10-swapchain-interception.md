@@ -3,9 +3,9 @@
 Date: 2026-12-07
 Reviewer: Agent 10 (independent)
 Scope: `16b23d2` swapchain interception and `36aab18` archived evidence.
-Verdict: **conditional acceptance (experimental)** — no Critical/High defects;
-two Medium issues (wrap-failure cleanup and COM-identity scope) plus Low
-residuals.
+Verdict: **accepted (experimental)** — initially conditional with no
+Critical/High defects; two Medium issues (wrap-failure cleanup and COM-identity
+scope) and Low residuals were fixed or explicitly scoped and re-verified.
 
 ## What was verified
 
@@ -78,5 +78,10 @@ only `Present1`.
 
 ## Follow-up
 
-The fixes are committed with regenerated evidence. A final verification pass
-will confirm M1/M2 scope, L1-L12 and the archived report.
+The fixes were committed with regenerated evidence (`942d2b3`, `1b4a977`).
+Follow-up verification confirmed M1, the M2 probe-only scope, L1-L12, the clean
+build, all probes, the quick benchmark and the archived report. Two Low
+residuals remained: two docs still mentioned only `Present1`, and the
+self-module guard left the `LoadLibrary` reference. Both were fixed; the
+reviewer accepted the probe as experimental with no Critical/High/Medium
+findings. Interception remains partial and probe-only.

@@ -315,7 +315,7 @@ validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
 ## ADR-029 - Swapchain interception wraps the D3D11-created IDXGISwapChain
-Status: experimental; conditional acceptance after T-066, fixes applied
+Status: experimental; accepted after T-066, no Critical/High/Medium findings
 
 The staged proxy wraps the `IDXGISwapChain` returned by
 `D3D11CreateDeviceAndSwapChain` in a thin COM object. Every method is forwarded

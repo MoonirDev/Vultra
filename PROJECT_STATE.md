@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-07, after the swapchain interception probe (T-065).
+Last updated: 2026-12-07, after the swapchain interception review (T-066).
 
 ## Summary
 
@@ -106,7 +106,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Distributed presentation review | Accepted as experimental after T-058/T-059; no Critical/High/Medium findings; Low residuals fixed | `docs/reviews/2026-12-06-agent-10-distributed-presentation.md` |
 | Presentation loop review | Accepted as experimental after T-061/T-062; no Critical/High/Medium findings; Low docs cleaned up | `docs/reviews/2026-12-06-agent-10-present-loop.md` |
 | Shader sample review | Accepted as experimental after T-064; no Critical/High/Medium findings; M1-M3/L1-L4 fixed, K-032 cross-reference corrected | `docs/reviews/2026-12-06-agent-10-shader-sample.md` |
-| Swapchain interception review | Conditional acceptance after T-066; M1/M2 and Low fixes applied; final verification pending | `docs/reviews/2026-12-07-agent-10-swapchain-interception.md` |
+| Swapchain interception review | Accepted as experimental after T-066; no Critical/High/Medium findings; M1/M2 and L1-L12 fixed, R1/R2 cleaned up | `docs/reviews/2026-12-07-agent-10-swapchain-interception.md` |
 | D3D11 pass-through proxy | Direct and proxied device creation both succeed at feature level 11_1; export addresses differ; proxy reports System32 path; temporary copy removed | `docs/benchmarks/2026-12-06-translation-passthrough.json`; `--translation-passthrough` |
 | Windowed D3D11 pass-through | 256x256 swapchain created, cleared, read back and presented through direct and proxy paths; identical checksum; present succeeds | `docs/benchmarks/2026-12-06-translation-present.json`; `--translation-present` |
 | Shader-driven D3D11 pass-through | Runtime HLSL compile, vertex/pixel pipeline, fullscreen draw, readback within one UNORM step and present through direct and proxied paths; checksums match at 11_1 | `docs/benchmarks/2026-12-06-translation-sample.json`; `--translation-sample` |

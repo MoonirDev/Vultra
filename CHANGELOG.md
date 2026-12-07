@@ -50,7 +50,13 @@
   atomic present/resize counters. The probe presents five frames across a
   320x240 resize, reads back the first and resized frames within one UNORM step,
   and requires matching direct/proxy checksums. Only the D3D11 creation path is
-  wrapped; `Present1` and `dxgi.dll` factory swapchains are not intercepted.
+  wrapped; newer interfaces (including `IDXGISwapChain1`/2/3/4) and `dxgi.dll`
+  factory swapchains bypass the wrapper entirely, including all methods and
+  COM identity.
+- T-066 accepted the swapchain wrapper as an experimental probe after fixing
+  wrap-failure cleanup, stats size negotiation, window-resize verification,
+  attempt flags, present-count checks, row-pitch validation and the proxy's
+  self-module reference. The full QueryInterface bypass scope is documented.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,

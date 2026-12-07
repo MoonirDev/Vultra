@@ -80,7 +80,7 @@ run through Vultra.
   calls. No game process is involved; only the D3D11 creation entry point is
   wrapped. Newer interfaces such as `IDXGISwapChain1` and `dxgi.dll` factory
   swapchains bypass the wrapper entirely, including `Present1` and
-  `ResizeBuffers` called through them.
+  `ResizeBuffers` called through them, and have a different COM identity.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
   with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
   D3D device or swapchain.
