@@ -591,14 +591,16 @@ All three GPUs matched byte-exactly (`mismatched_pixels=0`):
 
 | GPU | Keyed mutex | Setup ms | Round-trip ms |
 |---|---|---|---|
-| NVIDIA RTX 5060 | yes | 133.96 | 2.35 |
-| NVIDIA RTX 3050 | yes | 121.68 | 3.08 |
-| AMD Radeon integrated | yes | 28.50 | 2.98 |
+| NVIDIA RTX 5060 | yes | 149.80 | 2.20 |
+| NVIDIA RTX 3050 | yes | 138.85 | 3.01 |
+| AMD Radeon integrated | yes | 29.56 | 3.08 |
 
-Each run reported `outcome=validated`, `external_memory_importable=true`,
-`dedicated_only=true` and exit code 0. This is a same-adapter probe, not
-cross-GPU sharing and not a presentation path. The live renderer still uses CPU
-readback; integration is T-103. Archived report:
+Each run reported `outcome=validated`, `content_match=true`,
+`keyed_mutex_used=true`, `external_memory_importable=true`,
+`dedicated_only=true` and exit code 0; all used `--validation` with no Vulkan
+VUID/error messages. This is a same-adapter probe, not cross-GPU sharing and not
+a presentation path. The live renderer still uses CPU readback; integration is
+T-103. Archived report:
 `docs/benchmarks/2026-12-07-d3d11-vulkan-shared-texture.json`; details in the
 matching `.txt`.
 

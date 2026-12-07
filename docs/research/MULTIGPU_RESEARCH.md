@@ -137,7 +137,7 @@ cleared to `(17,34,51,255)` on a Vulkan queue, and read back through D3D11
 staging. The result was byte-exact on the RTX 5060, RTX 3050 and AMD Radeon
 integrated GPU (`mismatched_pixels=0`); all three reported importable,
 dedicated-only external memory and the keyed-mutex extension. Setup cost was
-28-134 ms and the clear/readback round trip was 2.3-3.1 ms for 4 MiB.
+30-150 ms and the clear/readback round trip was 2.2-3.1 ms for 4 MiB.
 
 This is the appropriate same-adapter zero-readback direction for a Vulkan
 replacement path; it does not replace the Bridge probes, which target different

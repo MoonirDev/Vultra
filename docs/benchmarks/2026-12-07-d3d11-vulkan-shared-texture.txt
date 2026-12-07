@@ -1,14 +1,14 @@
 # D3D11/Vulkan shared Texture2D probe (T-101)
 
 Date: 2026-12-07
-Build: `59560c055dc6` (Release, MSVC, warnings-as-errors)
+Build: `61faf49c18f9` (Release, MSVC, warnings-as-errors)
 
 ## Command
 
 ```powershell
 foreach ($gpu in 0, 1, 2) {
-  .\build\bin\vultra_bench.exe --bridge-d3d11-texture --gpus $gpu `
-    --json "$env:TEMP\vultra-share-clean-$gpu.json"
+  .\build\bin\vultra_bench.exe --bridge-d3d11-texture --gpus $gpu --validation `
+    --json "$env:TEMP\vultra-share-final2-$gpu.json"
 }
 ```
 
@@ -40,15 +40,17 @@ All three GPUs validated byte-exactly:
 
 | GPU | LUID | Keyed mutex | Mismatched pixels | Setup ms | Round-trip ms |
 |---|---|---|---|---|---|
-| NVIDIA RTX 5060 | `00000000000104DC` | yes | 0 | 133.96 | 2.35 |
-| NVIDIA RTX 3050 | `0000000000013D75` | yes | 0 | 121.68 | 3.08 |
-| AMD Radeon integrated | `0000000000016617` | yes | 0 | 28.50 | 2.98 |
+| NVIDIA RTX 5060 | `00000000000104DC` | yes | 0 | 149.80 | 2.20 |
+| NVIDIA RTX 3050 | `0000000000013D75` | yes | 0 | 138.85 | 3.01 |
+| AMD Radeon integrated | `0000000000016617` | yes | 0 | 29.56 | 3.08 |
 
 Each run reported `outcome=validated`, `content_match=true`,
-`external_memory_importable=true`, `dedicated_only=true`, `success=true` and
-exit code 0. `setup_ms` includes D3D11 device/texture creation, Vulkan device
-creation, format query and import; `roundtrip_ms` covers the Vulkan submit,
-queue wait and D3D11 copy/map/compare.
+`keyed_mutex_used=true`, `external_memory_importable=true`,
+`dedicated_only=true`, `success=true` and exit code 0. `setup_ms` includes
+D3D11 device/texture creation, Vulkan device creation, format query and import;
+`roundtrip_ms` covers the Vulkan submit, queue wait and D3D11 copy/map/compare.
+All three runs used `--validation`; the Vulkan validation layer was enabled and
+reported no VUID/error messages.
 
 ## Scope and limitations
 
