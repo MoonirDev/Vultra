@@ -43,7 +43,7 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] Windowed D3D11 pass-through clear/readback/present probe (T-050).
 - [x] Read-only DXGI adapter enumeration probe (T-051).
 - [x] Opt-in D3D11/D3D12/OpenGL feature-level probe (T-052).
-- [x] Capture and inventory a real game's D3D11 DXBC at `Create*Shader` (T-079; inventory only).
+- [x] Capture and inventory D3D11 DXBC from eight real games across Unity, GameMaker and Source 2 at `Create*Shader` (T-079/T-083; inventory only).
 - [x] Compile one captured synthetic HLSL VS/PS pair to SPIR-V and validate it against the D3D11 reference (T-075/T-077).
 - [x] Present that one translated synthetic frame through Vultra's Vulkan presenter (T-080; opt-in, not a game loop).
 - [ ] Licensing decision for shipping translation DLLs (ADR required before any binary is added).

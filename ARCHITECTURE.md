@@ -264,21 +264,30 @@ proxy. The archived scene matches exactly. It is a prototype for one VS/PS
 pair and one offscreen scene, not a game shader translation or an in-process
 replacement render path. `--translation-render-present` runs the same chain and
 then passes the translated RGBA frame to `present::PresentFrame`, which
-swizzles it to the swapchain format, presents it through a visible Win32 window,
-and compares the swapchain readback to the composed frame. The readback
-checksum matches the D3D11 reference checksum. Presentation is opt-in so the
-offscreen probe stays headless.
+swizzles it to the swapchain format, presents it through a visible Win32 window
+titled "Vultra translated frame", and compares the swapchain readback to the
+composed frame. When the swapchain is `B8G8R8A8_UNORM`, the readback checksum
+also equals the D3D11 reference checksum; this is reported by
+`present_reference_checksum_match` and is not assumed for RGBA swapchains.
+Presentation is opt-in. `--translation-shader` opens no presenter window, but
+the standalone app it captures still creates and shows its own D3D11 window, so
+it is not fully headless.
 
 `vultra_bench --translation-game-shaders` stages the same `d3d11.dll` proxy but
 wraps the game's base `ID3D11Device` from `D3D11CreateDevice*`. When
 `VULTRA_DXBC_CAPTURE_DIR` is set, successful `CreateVertexShader`,
 `CreatePixelShader`, geometry/hull/domain/compute creations write their bytecode
 and a manifest into that directory, then forward the original call unchanged.
-The harness reads the manifest, computes the total bytes, distinct hashes and an
-inventory checksum, removes the directory and the proxies. This is extraction
-only: the game's DXBC is not decompiled, translated, compiled to SPIR-V or
-executed through Vulkan. The wrapper implements the base interface, so a game
-that queries `ID3D11Device1`+ and uses that pointer bypasses it.
+The harness validates every manifest entry against the actual file size and
+recomputed FNV-1a hash, reports call-summed and unique bytes, distinct hashes,
+inventory checksum and completeness, removes the directory and the proxies, and
+sweeps same-directory processes created by the run. Shader mode succeeds on a
+complete inventory even when `frame_capture_ok` is false (static loading screen
+or no wrapped presentation). This is extraction only: the game's DXBC is not
+decompiled, translated, compiled to SPIR-V or executed through Vulkan. The
+wrapper implements the base interface, so a game that queries `ID3D11Device1`+
+and uses that pointer bypasses it; `IDXGISwapChain::GetDevice` and the real
+immediate context's `GetDevice` also return the real device.
 
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain

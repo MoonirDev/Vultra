@@ -315,22 +315,26 @@ validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
 ## ADR-037 - Translated frame presentation is opt-in and readback-validated
-Status: experimental (T-080); review pending (T-082)
+Status: experimental; T-082 conditional, fixes applied, follow-up verification pending
 
 `--translation-render-present` extends the T-077 chain: after the translated
 Vulkan frame matches the D3D11 reference exactly, it is packed into the
 presenter's RGBA-in-memory convention, uploaded, swizzled to the BGRA swapchain,
-presented and read back. Success requires `presented` and
-`present_readback_match`; the readback checksum is the D3D11 reference checksum
-because both cover BGRA bytes of the same scene. Consequences: this is the
-first translated frame Vultra presents through its own Vulkan presenter, but it
-is still the standalone app's one synthetic scene. The presenter creates a
-visible Win32 window, so this mode is not headless. It is not a game
-presentation loop, not distributed and not an in-process replacement of the
-D3D11 draw. `--translation-shader` remains the offscreen-only probe.
+presented in a window titled "Vultra translated frame" and read back. Success
+requires `presented` and `present_readback_match`; `present_readback_supported`
+and the presenter validation flags are reported. When the swapchain is
+`B8G8R8A8_UNORM`, the readback checksum equals the D3D11 reference checksum
+because both cover BGRA bytes of the same scene; this is reported by
+`present_reference_checksum_match` and is not assumed for other formats.
+Consequences: this is the first translated frame Vultra presents through its
+own Vulkan presenter, but it is still the standalone app's one synthetic scene.
+The presenter creates a visible Win32 window. `--translation-shader` opens no
+presenter window, but the standalone app it captures still shows its own
+window; it is not fully headless. This is not a game presentation loop, not
+distributed and not an in-process replacement of the D3D11 draw.
 
 ## ADR-036 - Real-game DXBC is captured at Create*Shader
-Status: experimental (T-079); review pending (T-081)
+Status: experimental; T-081 conditional, fixes applied, follow-up verification pending
 
 The staged `d3d11.dll` proxy wraps the base `ID3D11Device` returned by
 `D3D11CreateDevice`, `D3D11CreateDeviceAndSwapChain` and
@@ -338,11 +342,20 @@ The staged `d3d11.dll` proxy wraps the base `ID3D11Device` returned by
 `CreateVertexShader`/`CreatePixelShader`/... calls write their bytecode and a
 manifest to that directory, then forward unchanged. Consequences: this yields
 a real game's D3D11 shader inventory without decompilation or translation; the
-manifest counts creation calls, so duplicates appear (110 calls, 77 distinct in
-R.E.P.O.). The wrapper implements only the base interface: a game that queries
-`ID3D11Device1`+ and uses that pointer bypasses capture. D3D12/OpenGL games
-produce no DXBC. The proxy remains app-local, opt-in and removable; no shader
-is installed, replaced or executed on Vulkan.
+manifest counts creation calls, so duplicates appear. R.E.P.O. produced 110
+calls / 77 distinct blobs / 164108 call-summed / 135496 unique bytes, and eight
+games across Unity, GameMaker and Source 2 produced complete inventories. The
+harness validates every manifest entry against the file size and recomputed
+hash, reports `shader_inventory_complete`, and treats shader extraction as
+successful even when `frame_capture_ok=false` (static loading screen or no
+wrapped presentation). Capture write failures and the 4096-call cap are
+reported as incomplete. The wrapper implements only the base interface: a game
+that queries `ID3D11Device1`+ and uses that pointer bypasses capture, as do
+`IDXGISwapChain::GetDevice` and the real immediate context's `GetDevice`.
+D3D12/OpenGL games produce no DXBC. The proxy remains app-local, opt-in and
+removable; no shader is installed, replaced or executed on Vulkan. A post-run
+sweep terminates same-directory processes created by the run so a
+Steam/launcher relaunch cannot outlive the harness.
 
 ## ADR-035 - Translated SPIR-V render is compared to the D3D11 reference
 Status: experimental; accepted after T-078, no Critical/High/Medium findings

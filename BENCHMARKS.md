@@ -966,40 +966,63 @@ result.
 | Pixel comparison | match, `max_delta=0` |
 
 Report: `docs/benchmarks/2026-12-07-translation-shader.json`, build
-`2026-12-07T14:15:27Z 22186aa5f654` (validation enabled). This is a prototype
+`2026-12-07T14:59:53Z db36ead58038` (validation enabled). This is a prototype
 for one VS/PS pair and one offscreen scene, not game shader translation or an
-in-process replacement render path (K-043).
+in-process replacement render path (K-043). `--translation-shader` does not
+open the Vulkan presenter window, but the standalone app it captures still
+creates and shows its own D3D11 window.
 
-## Real-game shader extraction (T-079)
+## Real-game shader extraction (T-079/T-083)
 
-Command:
+Command (one line; the PowerShell line continuation is omitted):
 
 ```powershell
-vultra_bench.exe --translation-game-shaders --game-exe <REPO.exe> \
-  --game-args "-force-d3d11 -screen-fullscreen 0 -screen-width 1280 -screen-height 720"
+vultra_bench.exe --translation-game-shaders --game-exe <game.exe> --game-args "<args>" --json <path>
 ```
 
 The staged `d3d11.dll` proxy wraps the game's `ID3D11Device`; successful
 `CreateVertexShader`/`CreatePixelShader`/... calls are written as DXBC when
-`VULTRA_DXBC_CAPTURE_DIR` is set, then forwarded unchanged. The harness reads
-the manifest, removes the capture directory and the staged proxies.
+`VULTRA_DXBC_CAPTURE_DIR` is set, then forwarded unchanged. The harness parses
+the manifest, verifies every entry against the actual file size and recomputed
+FNV-1a hash, removes the capture directory and staged proxies, and sweeps
+same-directory processes created after launch so a Steam/launcher relaunch
+cannot outlive the run. `shader_bytes` is the sum over creation calls;
+`distinct_shader_bytes` counts each distinct blob once. `frame_capture_ok` is
+reported separately; shader mode succeeds on a validated inventory even when
+the game renders a static loading screen or does not present through the
+wrapped swapchain.
 
-| Field | Value |
-|---|---|
-| Game | R.E.P.O. (Unity, forced D3D11) |
-| Outcome | `game-shaders-extracted` |
-| Shader creation calls | 110 |
-| VS / PS / CS | 55 / 55 / 0 |
-| Distinct DXBC hashes | 77 |
-| DXBC bytes | 164108 |
-| Inventory checksum | `0x8ac3bf566e8afe07` |
-| Frames captured | 24 this run (>=10 required; varies) |
-| Proxies / temp cleanup | removed / clean |
+Eight games produced complete inventories:
 
-Report: `docs/benchmarks/2026-12-07-translation-game-shaders-repo.json`, build
-`2026-12-07T14:15:27Z 22186aa5f654`. The
-inventory is extraction evidence only: no game DXBC was decompiled, translated
-to SPIR-V, or rendered through Vulkan (K-044).
+| Game | Engine | Calls | Distinct | Call bytes | Unique bytes | Inventory checksum | Frame capture |
+|---|---|---|---|---|---|---|---|
+| R.E.P.O. | Unity | 110 | 77 | 164108 | 135496 | `0x8ac3bf566e8afe07` | yes (16 frames) |
+| 20 Minutes Till Dawn | Unity | 12 | 12 | 7868 | 7868 | `0xed6d27dab27a8f83` | yes (20) |
+| ENA: Dream BBQ | Unity | 12 | 12 | 6840 | 6840 | `0x1f7404b769a9aaa2` | yes (38) |
+| Schedule I | Unity IL2CPP | 8 | 8 | 4624 | 4624 | `0x4e8150f34fd6be20` | yes (16) |
+| Subnautica | Unity | 8 | 8 | 5624 | 5624 | `0xa75363c8c824063c` | no (static, 38) |
+| Subnautica: Below Zero | Unity | 6 | 6 | 4540 | 4540 | `0xe8e85524d87ec6a0` | no (static, 10) |
+| DELTARUNE | GameMaker | 8 | 6 | 18088 | 14824 | `0x1e65de9cbea3e26b` | no (0 frames) |
+| Aperture Desk Job | Source 2 | 6 | 6 | 7552 | 7552 | `0x6cc0755b20ace094` | no (capture error, 0) |
+
+All eight: `success=true`, `outcome=game-shaders-extracted`,
+`shader_inventory_complete=true`, `invalid_shader_entries=0`, `cleanup_ok=true`.
+Reports use the prefix
+`docs/benchmarks/2026-12-07-translation-game-shaders-<slug>.json`, build
+`2026-12-07T14:59:53Z db36ead58038`.
+
+Direct launch failed for four additional titles (archived as
+`*-blocked.json`; no shader inventory, no compatibility claim):
+
+| Game | Exit code | Result |
+|---|---|---|
+| Fallout 4 | 53 | no frames/shaders; direct launch refused, likely Steam DRM |
+| Dying Light | 53 | no frames/shaders; direct launch refused, likely Steam DRM |
+| Generation Zero | 1 | no frames/shaders; launcher exited without capture |
+| Turbo Overkill | `0xC0000005` | crashed with the staged proxies; no inventory |
+
+This is extraction evidence only: no game DXBC was decompiled, translated to
+SPIR-V, or rendered through Vulkan (K-044).
 
 ## Translated render presentation (T-080)
 
@@ -1008,24 +1031,29 @@ Command: `vultra_bench.exe --translation-render-present --validation`
 The T-077 chain (captured HLSL -> dxc -> spirv-val -> Vulkan offscreen render
 -> D3D11 reference comparison) now hands the translated RGBA frame to Vultra's
 existing Vulkan presenter. The presenter swizzles to the BGRA swapchain,
-presents, reads the presented image back and compares it to the composed frame.
-The readback checksum also equals the D3D11 reference checksum because both are
-BGRA over the same scene.
+presents in a window titled "Vultra translated frame", reads the presented
+image back and compares it to the composed frame. When the chosen swapchain is
+`B8G8R8A8_UNORM`, the readback checksum also equals the D3D11 BGRA reference
+checksum; `present_reference_checksum_match` reports this explicitly and is not
+a success condition for other swapchain formats.
 
 | Field | Value |
 |---|---|
 | Outcome | `translated-render-presented` |
+| Tool | `vultra_translation_render_present` |
 | D3D11 reference checksum | `0x3e909f32e8ba2325` |
 | Vulkan offscreen RGBA checksum | `0x0cdfd7858b7a2325` |
 | Pixel comparison | match, `max_delta=0` |
 | Presented | yes |
 | Present format / mode | `B8G8R8A8_UNORM` / `mailbox` |
-| Swapchain readback match | yes |
+| Swapchain readback match / supported | yes / yes |
+| Present validation attempted / validated | yes / yes |
+| Reference checksum match | yes (BGRA swapchain) |
 | Present readback checksum | `0x3e909f32e8ba2325` |
 | Vulkan validation | requested/enabled, clean |
 
 Report: `docs/benchmarks/2026-12-07-translation-render-present.json`, build
-`2026-12-07T14:15:27Z 22186aa5f654`. The
+`2026-12-07T14:59:53Z db36ead58038`. The
 presented scene and shaders are still the standalone synthetic app's; no game
 shader is translated, the D3D11 draw is not replaced in-process, and this is
 not a game presentation loop (K-045).

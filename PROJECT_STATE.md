@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-07, after real-game shader extraction and translated-frame presentation (T-079/T-080).
+Last updated: 2026-12-07, after the T-081/T-082 review fixes and the eight-game shader inventory (T-083).
 
 ## Summary
 
@@ -67,7 +67,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 59/59 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 60/60 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -117,13 +117,15 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Standalone app capture | Standalone D3D11 test app (loads `d3dcompiler_47.dll` by name) run with staged proxies; 5/5 256x256 BGRA frames captured, checksum `0x3e909f32e8ba2325`, both runs exit 0 | `docs/benchmarks/2026-12-07-translation-app-capture.json`; `--translation-app-capture` |
 | Real-game capture | R.E.P.O. launched unmodified with staged proxies; 39 distinct 1280x720 frames captured, no capture errors, proxies removed; structural validation only | `docs/benchmarks/2026-12-07-translation-game-capture-repo.json`; `--translation-game-capture` |
 | Shader extraction / SPIR-V | D3DCompiler proxy captured the app's HLSL/DXBC; dxc produced SPIR-V, spirv-val passed, and the Vulkan translated render matched the raw D3D11 reference frame exactly (`max_delta=0`) | `docs/benchmarks/2026-12-07-translation-shader.json`; `--translation-shader` |
-| Real-game shader extraction | R.E.P.O. run through the `ID3D11Device` wrapper; 110 successful `Create*Shader` calls (55 VS, 55 PS), 77 distinct DXBC blobs, 164108 bytes; game rendered normally; proxies/temp files removed; inventory only, no game shader translated | `docs/benchmarks/2026-12-07-translation-game-shaders-repo.json`; `--translation-game-shaders` |
-| Translated render presentation | Translated SPIR-V frame presented through Vultra's Vulkan presenter; swapchain readback equal to the D3D11 reference checksum `0x3e909f32e8ba2325`; one synthetic scene only | `docs/benchmarks/2026-12-07-translation-render-present.json`; `--translation-render-present` |
+| Real-game shader extraction | Eight games produced complete hash-validated DXBC inventories: R.E.P.O., 20 Minutes Till Dawn, ENA: Dream BBQ, Schedule I, Subnautica, Subnautica: Below Zero, DELTARUNE, Aperture Desk Job. R.E.P.O.: 110 calls, 77 distinct, 164108 call-summed / 135496 unique bytes, inventory `0x8ac3bf566e8afe07`. `frame_capture_ok` separate; no game shader translated | `docs/benchmarks/2026-12-07-translation-game-shaders-*.json`; `--translation-game-shaders` |
+| Translated render presentation | Translated SPIR-V frame presented through Vultra's Vulkan presenter; swapchain readback validated; BGRA readback checksum equals the D3D11 reference `0x3e909f32e8ba2325` (`present_reference_checksum_match=true`); one synthetic scene only | `docs/benchmarks/2026-12-07-translation-render-present.json`; `--translation-render-present` |
 | DXGI factory review | Accepted as experimental after T-070; no Critical/High/Medium findings; M1/L1-L4 fixed | `docs/reviews/2026-12-07-agent-10-dxgi-factory.md` |
 | App capture review | Accepted as experimental after T-072; no Critical/High/Medium findings; M1/M2 and Low fixes applied | `docs/reviews/2026-12-07-agent-10-app-capture.md` |
 | Real-game capture review | Accepted as experimental after T-074; no Critical/High/Medium findings; M1/L1-L6 and final Low fixes applied | `docs/reviews/2026-12-07-agent-10-game-capture.md` |
 | Shader extraction/SPIR-V review | Accepted as experimental after T-076; no Critical/High/Medium findings; M1-M4 and Low fixes applied | `docs/reviews/2026-12-07-agent-10-shader-extraction.md` |
 | Translated render comparison | Accepted as experimental after T-078; SPIR-V Vulkan render compared against the raw D3D11 reference frame; exact match, `max_delta=0` | `docs/benchmarks/2026-12-07-translation-shader.json`; `--translation-shader` |
+| Game shader/presentation review | Conditionally accepted after T-081/T-082; M1 (inventory completeness) and M2 (parser coverage) and Low honesty/diagnostic items fixed; follow-up verification requested | `docs/reviews/2026-12-07-agent-10-game-shaders-presentation.md` |
+| Multi-game shader inventory | Eight titles across Unity, GameMaker and Source 2; all inventories complete/invalid=0; four direct-launch refusals/crashes documented; no translation or compatibility claim | `docs/benchmarks/2026-12-07-translation-game-shaders-*.json`; `BENCHMARKS.md` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |
@@ -146,8 +148,8 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 59 cases; CTest integration; still thin around CLI/launcher parsing |
-| Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path; `--translation-sample` validates runtime HLSL compile, a vertex/pixel pipeline, a fullscreen draw, readback within one UNORM step and present through direct and proxied paths; `--translation-swapchain` validates that the proxy wraps the D3D11 swapchain and counts presents and resizes; `--translation-present1` validates the same sequence through `IDXGISwapChain1::Present1`; `--translation-dxgi-factory` validates `CreateSwapChainForHwnd` through the staged DXGI factory proxy; `--translation-app-capture` runs a separate standalone D3D11 app with the staged proxies and validates its captured Present frames; `--translation-game-capture` does the same for an unmodified game executable supplied with `--game-exe`; R.E.P.O. was captured. `--translation-game-shaders` wraps the game's `ID3D11Device` and inventories successful `Create*Shader` DXBC; `--translation-shader` compiles the synthetic app's captured HLSL to SPIR-V and compares it to the D3D11 reference; `--translation-render-present` presents that translated frame and validates the swapchain readback. The proxy uses `InitOnce` init, exclusive staging and static CRT. No game shader translation, command interception or DLL installation; one real game has been captured/inventoried, but no game translation or compatibility claim |
+| Unit tests | Working | 60 cases; CTest integration; still thin around CLI/launcher parsing |
+| Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path; `--translation-sample` validates runtime HLSL compile, a vertex/pixel pipeline, a fullscreen draw, readback within one UNORM step and present through direct and proxied paths; `--translation-swapchain` validates that the proxy wraps the D3D11 swapchain and counts presents and resizes; `--translation-present1` validates the same sequence through `IDXGISwapChain1::Present1`; `--translation-dxgi-factory` validates `CreateSwapChainForHwnd` through the staged DXGI factory proxy; `--translation-app-capture` runs a separate standalone D3D11 app with the staged proxies and validates its captured Present frames; `--translation-game-capture` does the same for an unmodified game executable supplied with `--game-exe`; R.E.P.O. was captured. `--translation-game-shaders` wraps the game's `ID3D11Device` and inventories successful `Create*Shader` DXBC (eight games across Unity, GameMaker and Source 2); `--translation-shader` compiles the synthetic app's captured HLSL to SPIR-V and compares it to the D3D11 reference; `--translation-render-present` presents that translated frame and validates the swapchain readback. The proxy uses `InitOnce` init, exclusive staging and static CRT. No game shader translation, command interception or DLL installation; games have been captured/inventoried, but no game translation or compatibility claim |
 | Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host staging; `--bridge-host-memory` measures shared host memory; `--bridge-peer-d3d12` measures D3D12 cross-adapter sharing; `--bridge-peer-vram` reports CUDA peer access. No true peer-VRAM path or production Bridge. |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
 
@@ -223,15 +225,26 @@ recorded without adjustment in `BENCHMARKS.md`.
 - T-079 adds a game-only `ID3D11Device` wrapper in the staged `d3d11.dll`
   proxy. It records successful `CreateVertexShader`/`CreatePixelShader`/...
   bytecode when `VULTRA_DXBC_CAPTURE_DIR` is set, then forwards the original
-  call. R.E.P.O. produced 110 creations / 77 distinct DXBC blobs. This is an
-  inventory, not translation: no game DXBC was decompiled, recompiled or
-  rendered through Vulkan. A game that queries `ID3D11Device1`+ after creation
-  and uses that interface bypasses the wrapper.
+  call. Eight games produced complete hash-validated inventories; R.E.P.O.
+  alone produced 110 creations / 77 distinct DXBC blobs (164108 call-summed /
+  135496 unique bytes). This is an inventory, not translation: no game DXBC was
+  decompiled, recompiled or rendered through Vulkan. A game that queries
+  `ID3D11Device1`+ after creation and uses that interface bypasses the wrapper;
+  `IDXGISwapChain::GetDevice` and the real immediate context's `GetDevice` also
+  hand out the real device.
 - T-080 adds `--translation-render-present`: the one synthetic scene's SPIR-V
   render is presented through the existing Vulkan presenter and the swapchain
   readback is compared to the D3D11 reference. The scene and shaders are still
   the standalone app's, not a game's, and the D3D11 draw is not replaced
-  in-process.
+  in-process. The BGRA readback checksum equality is reported by
+  `present_reference_checksum_match`; other swapchain formats do not have that
+  equality.
+- T-083 validates every DXBC manifest entry against the file size and recomputed
+  hash, reports call-summed versus unique bytes, and lets shader mode succeed on
+  a complete inventory even when the game renders a static loading screen or
+  never presents through the wrapped swapchain (`frame_capture_ok` is separate).
+  A post-run sweep terminates same-directory processes created by the run so a
+  Steam/launcher relaunch cannot outlive the harness.
 - Swapchain interception is limited to the `IDXGISwapChain` returned by
   `D3D11CreateDeviceAndSwapChain` through the staged proxy. The wrapper
   implements `IDXGISwapChain` and `IDXGISwapChain1`, so `Present` and `Present1`
@@ -241,11 +254,14 @@ recorded without adjustment in `BENCHMARKS.md`.
   different COM identity. Swapchains created directly through `dxgi.dll`
   factories are not intercepted, and the proxy must stay loaded while a wrapper
   exists. The probes validate the D3D11 path only.
-- One real game (R.E.P.O.) has been run through the opt-in capture probe with
-  app-local proxies; the launcher itself still adds profiles and launches
-  executables unmodified, with no injection, hooking or translation. The
-  capture is structural, not a translation or compatibility result, and no
-  DRM/anti-cheat bypass is involved.
+- Eight games have been run through the opt-in shader-inventory probe with
+  app-local proxies (R.E.P.O., 20 Minutes Till Dawn, ENA: Dream BBQ, Schedule I,
+  Subnautica, Subnautica: Below Zero, DELTARUNE, Aperture Desk Job); the launcher
+  itself still adds profiles and launches executables unmodified, with no
+  injection, hooking or translation. The capture is structural/inventory only,
+  not a translation or compatibility result, and no DRM/anti-cheat bypass is
+  involved. Fallout 4, Dying Light, Generation Zero and Turbo Overkill produced
+  no inventory under direct launch.
 - The read-only translation probe reports DLL availability/versions/entry
   points; `--translation-adapters` separately enumerates DXGI adapters without
   device creation; `--translation-features` is the separate opt-in mode that

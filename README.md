@@ -13,10 +13,11 @@ same-device Win32 export/import probe, a host-staged benchmark, a
 shared-host-memory benchmark, a D3D12 cross-adapter probe and a CUDA peer-VRAM
 capability probe exist. `OPAQUE_WIN32` cannot be
 imported across physical devices; host staging is the validated fallback and
-shared host memory is an alternative direct shared-host path. One real game
-(R.E.P.O.) has been run through the opt-in capture probe and its D3D11 shader
-bytecode inventoried; no game shader has been translated and game compatibility
-remains unimplemented.
+shared host memory is an alternative direct shared-host path. Eight games
+(R.E.P.O. and seven others) have been run through the opt-in capture probe and
+their D3D11 shader bytecode inventoried across Unity, GameMaker and Source 2;
+no game shader has been translated and game compatibility remains
+unimplemented.
 
 ![Vultra launcher dashboard](docs/evidence/launcher-dashboard-2026-12-06.png)
 
@@ -109,22 +110,31 @@ remains unimplemented.
   comparison. No DRM or anti-cheat bypass is involved.
 - Real-game shader extraction: `--translation-game-shaders --game-exe <path>`
   stages the `d3d11.dll` proxy, wraps the game's `ID3D11Device` and captures
-  successful `Create*Shader` DXBC blobs. R.E.P.O. produced 110 shader-creation
-  calls (55 VS, 55 PS; 77 distinct blobs, 164108 bytes) while the game rendered
-  normally; the proxies and temporary directory are removed afterwards. The
-  captured game DXBC is inventoried only; it is not translated or compiled to
-  SPIR-V.
+  successful `Create*Shader` DXBC blobs. Eight titles produced complete,
+  hash-validated inventories: R.E.P.O. (Unity; 110 calls, 77 distinct blobs,
+  164108 call-summed / 135496 unique bytes), 20 Minutes Till Dawn, ENA: Dream
+  BBQ, Schedule I, Subnautica, Subnautica: Below Zero (Unity), DELTARUNE
+  (GameMaker) and Aperture Desk Job (Source 2). Shader mode succeeds on a
+  validated inventory even when frame capture is static or unsupported;
+  `frame_capture_ok` records that separately. The proxies and temporary
+  directory are removed afterwards; a post-run sweep stops same-directory
+  launcher processes created by the run. Fallout 4, Dying Light, Generation
+  Zero and Turbo Overkill refused or crashed under direct launch, so they
+  produced no inventory. The captured game DXBC is inventoried only; it is not
+  translated or compiled to SPIR-V.
 - Shader extraction / SPIR-V prototype: `--translation-shader` stages a
   `d3dcompiler_47.dll` proxy that captures the standalone app's HLSL source and
   DXBC blobs, compiles the captured HLSL to SPIR-V with `dxc`, validates it
   with `spirv-val` (required, Vulkan 1.0 target), and renders it offscreen on
   Vulkan with optional `--validation`. The translated Vulkan render is compared
   pixel-by-pixel against the raw D3D11 reference frame captured by the proxy;
-  the archived scene matches exactly (`max_delta=0`). `--translation-render-present`
-  performs the same chain and then presents the translated frame through
-  Vultra's Vulkan presenter; the swapchain readback matches the D3D11 reference
-  checksum. This is a prototype for one synthetic scene, not a game translation
-  path.
+  the archived scene matches exactly (`max_delta=0`). `--translation-shader`
+  does not open the Vulkan presenter, but the captured standalone app still
+  shows its own window. `--translation-render-present` performs the same chain
+  and then presents the translated frame through Vultra's Vulkan presenter; the
+  swapchain readback is validated, and when the swapchain is BGRA its checksum
+  also matches the D3D11 reference (`present_reference_checksum_match`). This is
+  a prototype for one synthetic scene, not a game translation path.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
   with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
   D3D device or swapchain.
@@ -146,15 +156,15 @@ remains unimplemented.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 59 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 60 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed
   present JSON, shader sample JSON, swapchain probe JSON, Present1 probe JSON,
   DXGI factory probe JSON, app capture JSON, game capture JSON, real-game shader
-  inventory JSON, shader extraction/SPIR-V JSON, translated-render presentation
-  JSON, DXGI adapter JSON, feature-level JSON, presentation JSON, presentation
-  loop JSON and staging JSON.
+  inventory/manifest JSON, shader extraction/SPIR-V JSON, translated-render
+  presentation JSON, DXGI adapter JSON, feature-level JSON, presentation JSON,
+  presentation loop JSON and staging JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial

@@ -306,26 +306,41 @@
   D3D11 reference for one 256x256 scene; it does not replace the D3D11 draw
   in-process and does not cover a game or distributed rendering. Presentation
   of this one frame is available only through the separate opt-in
-  `--translation-render-present` probe. Shader model 6 features, resource
+  `--translation-render-present` probe. `--translation-shader` opens no
+  presenter window, but the captured standalone app still shows its own
+  window, so the probe is not fully headless. Shader model 6 features, resource
   binding translation, root signatures and pipeline-state translation are not
   covered.
 
 - **K-044** Real-game shader extraction is inventory-only. The staged
   `d3d11.dll` proxy wraps the base `ID3D11Device` and records successful
   `Create*Shader` bytecode when `VULTRA_DXBC_CAPTURE_DIR` is set. It counts
-  creation calls, not unique shaders (R.E.P.O.: 110 calls, 77 distinct
-  blobs), and records only DXBC passed directly to the device; it does not
-  decompile, reflect, translate, recompile or execute the bytecode. A game
-  that queries `ID3D11Device1`+ and uses that interface bypasses the wrapper;
+  creation calls, not unique shaders (R.E.P.O.: 110 calls, 77 distinct blobs,
+  164108 call-summed / 135496 unique bytes), and records only DXBC passed
+  directly to the device; it does not decompile, reflect, translate, recompile
+  or execute the bytecode. Eight titles across Unity, GameMaker and Source 2
+  produced complete inventories; every manifest entry is checked against the
+  file size and recomputed hash. Shader mode can succeed with
+  `frame_capture_ok=false` when the game shows a static loading screen or does
+  not present through the wrapped swapchain. A game that queries
+  `ID3D11Device1`+ and uses that interface bypasses the wrapper, as do
+  `IDXGISwapChain::GetDevice` and the real immediate context's `GetDevice`;
   `D3D11On12CreateDevice` is wrapped but untested; D3D12/OpenGL games produce
-  no DXBC. Only R.E.P.O. has been tested, with `-force-d3d11`. The proxy is
-  app-local and removed after the capture. No game compatibility, translation
-  or performance claim is made.
+  no DXBC. Fallout 4, Dying Light, Generation Zero and Turbo Overkill produced
+  no inventory under direct launch (exit 53 / no capture / access violation),
+  which is a launch-path limitation, not a compatibility result. The proxy is
+  app-local and removed after the capture; a post-run sweep terminates
+  same-directory processes created by the run. It could stop a user-launched
+  process in the same game directory if one starts during the short capture
+  window. No game compatibility, translation or performance claim is made.
 
 - **K-045** Translated-frame presentation is a one-scene synthetic probe.
   `--translation-render-present` presents the standalone app's translated
-  256x256 frame through a visible Win32 Vulkan window and validates the
-  swapchain readback. It is not headless, not a continuous loop, not
+  256x256 frame through a visible Win32 Vulkan window titled "Vultra translated
+  frame" and validates the swapchain readback. The BGRA readback checksum equals
+  the D3D11 reference checksum only when the chosen swapchain format is
+  `B8G8R8A8_UNORM`; `present_reference_checksum_match` records this and it is
+  not a success gate for RGBA swapchains. It is not a continuous loop, not
   distributed and not an in-process replacement of the D3D11 draw. It does not
   present a game frame or use a game shader; the scene is a hardcoded
   fullscreen triangle/constant color. The presenter's swapchain format is

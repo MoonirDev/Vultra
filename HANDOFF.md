@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 59 unit tests passing; child-process benchmark isolation.
+6. 60 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -152,20 +152,33 @@ but it is still an experimental milestone pending a fresh independent review:
     the shader prototype; T-078 accepted the translated-render comparison after
     exact-match and capture-hardening fixes. Still a one-scene offscreen
     prototype, not an in-process replacement or a game translation path.
-28. T-079 adds `--translation-game-shaders`: the staged `d3d11.dll` proxy wraps
-    the game's base `ID3D11Device` and records successful `Create*Shader` DXBC
-    when `VULTRA_DXBC_CAPTURE_DIR` is set. R.E.P.O. yielded 110 creation calls
-    (55 VS, 55 PS), 77 distinct blobs and 164108 bytes while rendering
-    normally; the inventory checksum is `0x8ac3bf566e8afe07`, proxies and temp
-    files were removed. Inventory only: no game shader was translated or
-    rendered. A game that queries `ID3D11Device1`+ bypasses the wrapper.
-    Independent review is T-081.
+28. T-079/T-083 add `--translation-game-shaders`: the staged `d3d11.dll` proxy
+    wraps the game's base `ID3D11Device` and records successful `Create*Shader`
+    DXBC when `VULTRA_DXBC_CAPTURE_DIR` is set. Eight titles produced complete
+    hash-validated inventories (Unity, GameMaker, Source 2); R.E.P.O. yielded
+    110 creation calls, 77 distinct blobs, 164108 call-summed / 135496 unique
+    bytes, inventory `0x8ac3bf566e8afe07`. Shader mode succeeds on the
+    validated inventory even when `frame_capture_ok=false`. Inventory only: no
+    game shader was translated or rendered. `ID3D11Device1`+,
+    `IDXGISwapChain::GetDevice` and the real context's `GetDevice` bypass the
+    wrapper. T-081 conditional review fixed inventory completeness/parser
+    coverage and Low honesty items.
 29. T-080 adds `--translation-render-present`: the T-077 synthetic scene is
     presented through Vultra's Vulkan presenter after the exact D3D11
-    comparison. The swapchain readback matches the D3D11 reference checksum
-    `0x3e909f32e8ba2325`. Presentation is opt-in, so `--translation-shader`
-    remains headless; this is still one synthetic scene, not a game or
-    distributed presentation path. Independent review is T-082.
+    comparison. The swapchain readback is validated; with a BGRA swapchain its
+    checksum equals the D3D11 reference `0x3e909f32e8ba2325`
+    (`present_reference_checksum_match=true`). The window is titled "Vultra
+    translated frame". Presentation is opt-in, so `--translation-shader` opens
+    no presenter window (the captured app still shows its own); this is still
+    one synthetic scene, not a game or distributed presentation path. T-082
+    conditional review fixed the format-dependent checksum wording and
+    diagnostics.
+30. T-083's multi-game run: 8/12 direct-launch attempts yielded complete
+    inventories; Fallout 4 and Dying Light exited 53, Generation Zero exited
+    without capture, and Turbo Overkill crashed with the staged proxies. The
+    harness now terminates same-directory processes created by the run (with a
+    five-second sweep when no output appears) so Steam/launcher relaunches do
+    not outlive it. No compatibility claim is made.
 
 ## How to resume
 

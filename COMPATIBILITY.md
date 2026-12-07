@@ -38,8 +38,8 @@
 | DXGI factory interception | Validated in a probe process | Staged `dxgi.dll` proxy forwards `CreateDXGIFactory*`; `CreateSwapChainForHwnd` returns a wrapped swapchain; 5 `Present1` calls and 1 resize counted, first/resized checksums match; `IDXGIFactory3`+ bypass and no system-wide replacement |
 | Standalone app capture | Validated in a child process | Standalone D3D11 test app (loads `d3dcompiler_47.dll` by name for capture) run with staged `d3d11.dll`/`dxgi.dll`; proxy captured 5/5 256x256 BGRA frames, checksum `0x3e909f32e8ba2325`, both direct and proxy runs exit 0; synthetic app, not a game |
 | Real-game capture | Validated with R.E.P.O. | Unmodified game executable launched with staged proxies and `-force-d3d11`; 39 distinct 1280x720 frames captured, no capture errors, proxies removed after run; structural validation only, no reference-image comparison, game compatibility or DRM/anti-cheat bypass claim |
-| Shader extraction / SPIR-V | Validated in a probe process | Staged `d3dcompiler_47.dll` proxy captured the app's HLSL and DXBC; captured HLSL compiled to SPIR-V with dxc, passed required spirv-val (Vulkan 1.0), and the Vulkan translated render matched the raw D3D11 reference frame exactly (`max_delta=0`); validation-layer run clear; `--translation-render-present` then presented the translated frame and the swapchain readback matched `0x3e909f32e8ba2325`; one synthetic scene only |
-| Real-game shader extraction | Validated with R.E.P.O. | Staged `d3d11.dll` proxy wrapped the game's `ID3D11Device` and captured successful `Create*Shader` DXBC calls: 110 calls (55 VS, 55 PS), 77 distinct blobs, 164108 bytes, 0 compute shaders; the game rendered normally and all proxies/temp files were removed. Inventory only: no game shader was translated, compiled to SPIR-V or executed through Vulkan |
+| Shader extraction / SPIR-V | Validated in a probe process | Staged `d3dcompiler_47.dll` proxy captured the app's HLSL and DXBC; captured HLSL compiled to SPIR-V with dxc, passed required spirv-val (Vulkan 1.0), and the Vulkan translated render matched the raw D3D11 reference frame exactly (`max_delta=0`); validation-layer run clear; `--translation-render-present` then presented the translated frame, the swapchain readback matched, and the BGRA readback checksum matched `0x3e909f32e8ba2325` (`present_reference_checksum_match=true`); one synthetic scene only |
+| Real-game shader extraction | Validated with eight games | Staged `d3d11.dll` proxy wrapped each game's `ID3D11Device` and captured successful `Create*Shader` DXBC. Complete hash-validated inventories: R.E.P.O., 20 Minutes Till Dawn, ENA: Dream BBQ, Schedule I, Subnautica and Subnautica: Below Zero (Unity), DELTARUNE (GameMaker), Aperture Desk Job (Source 2). R.E.P.O.: 110 calls/77 distinct/164108 call-summed/135496 unique bytes; inventory `0x8ac3bf566e8afe07`. Shader mode records `frame_capture_ok` separately; four titles refused/crashed under direct launch and yielded no inventory. Inventory only: no game shader was translated, compiled to SPIR-V or executed through Vulkan |
 | DXGI adapter enumeration | Validated read-only | Four adapters (3 hardware + Basic Render Driver) with vendor/device IDs, LUIDs and VRAM; no D3D device or swapchain |
 | D3D11/D3D12/OpenGL feature levels | Validated opt-in | D3D11 hardware 11_1; D3D12 max 12_2; OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; devices/context released; no rendering |
 | Distributed presentation | Validated on this machine | One distributed frame composed on the host, uploaded to a Win32 Vulkan swapchain on the RTX 5060, read back exactly and presented; single-GPU fallback validated. One-shot probe, not a game loop |
@@ -58,11 +58,14 @@ adding an executable; the launcher launches it unmodified with no injection,
 hooking, DLL replacement or translation layer. The separate opt-in
 `--translation-game-capture` probe does stage app-local proxy DLLs beside a
 game executable and removes them afterwards; it is not used by the launcher and
-does not provide translation. The shader-extraction probe can inventory a
-game's D3D11 DXBC, but none of that bytecode has been translated or rendered by
-Vultra. Automatic Steam/GOG/Epic library scanning is not implemented. Games
-therefore run with their native graphics stack and are outside Vultra's
-distributed-rendering path.
+does not provide translation. The shader-extraction probe has inventoried
+D3D11 DXBC from eight titles across Unity, GameMaker and Source 2, but none of
+that bytecode has been translated or rendered by Vultra. Direct launch was
+refused by Fallout 4 and Dying Light (exit 53), and Generation Zero/Turbo
+Overkill produced no inventory; this is a launch-path limitation, not a
+compatibility result. Automatic Steam/GOG/Epic library scanning is not
+implemented. Games therefore run with their native graphics stack and are
+outside Vultra's distributed-rendering path.
 
 ## Runtime requirements
 
