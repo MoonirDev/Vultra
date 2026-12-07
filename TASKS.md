@@ -72,7 +72,8 @@ translate a real game shader, or replace a real draw in-process.
 | T-080 | Present translated SPIR-V frame through Vultra | `--translation-render-present`; presented, swapchain readback match, BGRA checksum `0x3e909f32e8ba2325`, `present_reference_checksum_match=true`, `max_delta=0`; one synthetic scene |
 | T-081 | Independent review of real-game shader extraction | `docs/reviews/2026-12-07-agent-10-game-shaders-presentation.md`; accepted as experimental after follow-up; M1/M2 + Low fixes verified; remaining Low capture-scope/cleanup items documented |
 | T-082 | Independent review of translated-frame presentation | Same review; accepted as experimental after the checksum-format caveat, window title and readback diagnostics fixes |
-| T-083 | Multi-game DXBC inventory | Eight complete hash-validated inventories across Unity/GameMaker/Source 2; four direct-launch refusals/crashes archived; relaunch cleanup sweep; 60 tests |
+| T-083 | Multi-game DXBC inventory | Eight validated hash-checked inventories across Unity/GameMaker/Source 2; four direct-launch failures archived; relaunch cleanup sweep; 60 tests |
+| T-085 | Secondary-display placement for probe launches | Presenter/app start on the largest non-primary display; game windows moved best-effort; reports record rectangles; verified on secondary 1280x800 |
 | T-049 | Independent review of the D3D11 pass-through probes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; conditional acceptance, M1/M2 and Low fixes verified by T-055 |
 | T-055 | Follow-up verification of T-049 fixes | `docs/reviews/2026-12-06-agent-10-pass-through.md`; verified `InitOnce`, exclusive staging, strict present, static CRT, checked cleanup and regenerated reports; Low residuals documented |
 | T-021 | Manual launcher verification | Start -> GPU scan -> quick and full-suite runs -> report load -> clean exit; legacy report probe; screenshots captured |

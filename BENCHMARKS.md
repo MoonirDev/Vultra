@@ -897,7 +897,7 @@ checksum. The app uses standard D3D11/DXGI/Win32 APIs and loads
 | Cleanup | ok | ok |
 
 Report: `docs/benchmarks/2026-12-07-translation-app-capture.json`, build
-`2026-12-07T02:13:13Z 93f09b3c8037`. Capture adds staging readback and file I/O
+`2026-12-07T15:47:51Z a921156884c0`. Capture adds staging readback and file I/O
 per `Present1`, so this is a correctness probe, not a performance measurement
 (K-041).
 
@@ -966,7 +966,7 @@ result.
 | Pixel comparison | match, `max_delta=0` |
 
 Report: `docs/benchmarks/2026-12-07-translation-shader.json`, build
-`2026-12-07T14:59:53Z db36ead58038` (validation enabled). This is a prototype
+`2026-12-07T15:47:51Z a921156884c0` (validation enabled). This is a prototype
 for one VS/PS pair and one offscreen scene, not game shader translation or an
 in-process replacement render path (K-043). `--translation-shader` does not
 open the Vulkan presenter window, but the standalone app it captures still
@@ -1048,6 +1048,7 @@ a success condition for other swapchain formats.
 | Pixel comparison | match, `max_delta=0` |
 | Presented | yes |
 | Present format / mode | `B8G8R8A8_UNORM` / `mailbox` |
+| Window | `(512,1328)` 272x295 on the secondary 1280x800 display |
 | Swapchain readback match / supported | yes / yes |
 | Present validation attempted / validated | yes / yes |
 | Reference checksum match | yes (BGRA swapchain) |
@@ -1055,7 +1056,10 @@ a success condition for other swapchain formats.
 | Vulkan validation | requested/enabled, clean |
 
 Report: `docs/benchmarks/2026-12-07-translation-render-present.json`, build
-`2026-12-07T14:59:53Z db36ead58038`. The
+`2026-12-07T15:47:51Z a921156884c0`. The presenter and standalone-app windows
+were placed on the secondary display; their reports record the rectangles. The
+multi-game inventory reports above predate this placement change and remain
+valid for build `db36ead58038`. The
 presented scene and shaders are still the standalone synthetic app's; no game
 shader is translated, the D3D11 draw is not replaced in-process, and this is
 not a game presentation loop (K-045).

@@ -119,6 +119,11 @@
   manifest parser tests, capture write markers, shader-mode success independent
   of frame animation, DXBC capture only in shader mode, same-directory relaunch
   cleanup, and Low documentation/UX/diagnostic fixes. 60 tests.
+- Secondary-display placement: presenter and standalone-app windows start on the
+  largest non-primary display; game top-level windows are moved there best-effort
+  without resizing (preserving frame extent); reports record the rectangle and
+  distinguish confirmed placement. Verified on the 1280x800 secondary at
+  (0,1080).
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,
