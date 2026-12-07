@@ -433,6 +433,20 @@
   D3D11 state translation and a Vultra-presented game frame remain
   unimplemented. The game's own draw still runs in the non-replacement path.
 
+- **K-050** Live in-process Vulkan replacement loads `vultra_live_render.dll`
+  into the game process (`VULTRA_LIVE_RENDER=1`, `VULTRA_LIVE_RENDERER=<path>`),
+  renders the captured draw on a Vulkan device created inside that process, and
+  returns pixels for a CPU-write staging upload to the D3D11 RTV. The normal
+  live checksum exactly matches the offline Vulkan replay; a magenta-texture
+  live control matches the offline modified render and changes the next Present.
+  It is live Vulkan, but not shared-texture/GPU interop, not zero-copy, not
+  multi-frame and not a Vultra-presented frame. The helper DLL is built with the
+  dynamic CRT while the proxy is static CRT; they only exchange a caller-owned
+  byte buffer. A replacement creates a Vulkan device and blocks the render
+  thread with file I/O, GPU work and readback, so it is a diagnostic one-draw
+  path, not a frame-loop design. Depth/MSAA/BC/mips, MRT, instancing, indirect
+  draws, other games and zero-readback interop remain unimplemented (T-101).
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

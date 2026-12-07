@@ -254,6 +254,17 @@ but it is still an experimental milestone pending a fresh independent review:
     were fixed. Remaining Low items are T-099; live Vulkan/shared texture is
     T-098. Review: `docs/reviews/2026-12-07-agent-10-game-draw-replacement.md`;
     follow-up: `...-replacement-followup.md`.
+38. T-098 adds live in-process Vulkan replacement. With `VULTRA_LIVE_RENDER=1`
+    and `VULTRA_LIVE_RENDERER=<build>\vultra_live_render.dll`, the proxy loads
+    the helper into the game process; it renders the captured draw on Vulkan
+    and returns pixels, which the proxy uploads via D3D11 staging + CopyResource
+    and then skips the draw. Normal live checksum `0xd3bee66eb0f86325` matches
+    the offline Vulkan result; a magenta-texture live control
+    `0x7da76a5755f46b25` matches the offline modified render and changes Present
+    samples from (35,31,32) to (35,0,32), 2,074,176 channel bytes differ/max 31.
+    CPU readback + upload, not shared-texture/GPU interop; one draw; review
+    T-100. Evidence: `docs/benchmarks/2026-12-07-translation-game-live-render.*`;
+    K-050.
 
 ## How to resume
 

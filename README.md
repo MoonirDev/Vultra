@@ -165,6 +165,15 @@ draw is replaced. Game compatibility remains unimplemented.
   normal-file probe prove the upload reaches the Present. This is
   precomputed-output substitution, not live in-game Vulkan, D3D11 state
   translation or GPU interop; one single-sample full-target draw only.
+- Live in-process Vulkan replacement: set `VULTRA_LIVE_RENDER=1` and
+  `VULTRA_LIVE_RENDERER=<build>\vultra_live_render.dll` in addition to the
+  replacement variables. The helper DLL creates a Vulkan device inside the game
+  process, renders the captured draw, and returns pixels; the proxy uploads
+  them through a D3D11 staging texture and skips the draw. The normal live
+  checksum matches the offline Vulkan replay (`0xd3bee66eb0f86325`), and a
+  magenta-texture live control changes the Present from `(35,31,32)` to
+  `(35,0,32)`. This is live Vulkan but CPU-readback + D3D11 upload, not shared
+  texture/GPU interop; one draw only.
 - Real-game shader translation: `--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>`
   loads captured game DXBC shaders into the D3D11 reference app and renders the
   same fullscreen triangle on Vulkan with hand-written GLSL/SPIR-V translations.

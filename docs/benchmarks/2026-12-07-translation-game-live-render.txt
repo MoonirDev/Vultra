@@ -1,0 +1,84 @@
+Live in-process Vulkan draw replacement -- 20 Minutes Till Dawn
+==============================================================
+
+Date: 2026-12-07
+Game: 20 Minutes Till Dawn (MinutesTillDawn.exe), 1920x1080 first Present
+Draw: ordinal 1, DrawIndexed, 6 indices
+Capture: %TEMP%\vultra-20mtd-draw1-final (external, not tracked)
+Live renderer: build\bin\vultra_live_render.dll, loaded into the game process
+Output path: Vulkan render -> CPU readback -> D3D11 staging texture -> CopyResource -> bound RTV
+No shared D3D11/Vulkan texture and no precomputed rtv_after upload.
+
+What ran
+--------
+The proxy was configured with:
+
+  VULTRA_LIVE_RENDER=1
+  VULTRA_LIVE_RENDERER=<build>\vultra_live_render.dll
+  VULTRA_DRAW_REPLACE_DIR=%TEMP%\vultra-20mtd-draw1-final
+  VULTRA_DRAW_REPLACE_INDEX=1
+  VULTRA_DXBC_CAPTURE_DIR=<shader hash capture dir>
+  VULTRA_PROXY_CAPTURE_RAW=<first Present-call backbuffer>
+  VULTRA_DRAW_CAPTURE=<draw log>
+
+The proxy loaded vultra_live_render.dll into the game process, which created a
+Vulkan instance/device, read the captured VB/IB/UBOs/texture/sampler and
+RTV-before, ran the hand-written Unity sprite shaders, and returned the rendered
+pixels. The proxy logged:
+
+  live-render-checksum=0xd3bee66eb0f86325 size=8294400
+  replace-upload
+  replace-skip
+
+The live checksum is identical to the validated offline Vulkan replay
+(`0xd3bee66eb0f86325`, 0 mismatched pixels). The real D3D11 DrawIndexed was
+skipped after the live result was uploaded.
+
+Live distinct-texture control
+-----------------------------
+A temporary capture copy changed the 4x4 white texture to magenta. The same
+live path logged:
+
+  live-render-checksum=0x7da76a5755f46b25 size=8294400
+  replace-upload
+  replace-skip
+
+That checksum is identical to the offline Vulkan render of the modified capture
+(`0x7da76a5755f46b25`). The next Present changed accordingly:
+
+| Sample | Normal live Present | Magenta-texture live Present |
+|---|---|---|
+| (10,10) | 35,31,32 | 35,0,32 |
+| (100,500) | 35,31,32 | 35,0,32 |
+| (10,1070) | 35,31,32 | 35,0,32 |
+
+The two raw Presents differ in 2,074,176 channel bytes, max channel delta 31.
+This proves the live Vulkan output, not a precomputed file, reached the Present.
+The normal Present comparison remains non-diagnostic because the game's own fade
+is the same uniform color; the distinct-texture control is the diagnostic test.
+
+Cleanup
+-------
+The app-local proxies were removed after each run. The final
+`scripts/verify-cleanup.ps1` check reported:
+
+  cleanup-check=ok
+    staged-proxies=0
+    game-processes=0
+    tracked-dxbc=0
+    temp-bgra=0
+
+Scope and honesty
+-----------------
+- This is live Vulkan rendering inside the game process for one captured
+  immediate-context draw, with CPU readback and D3D11 upload. It is not
+  shared-texture/GPU interop, not D3D11 state translation, not multi-frame, and
+  not a game frame presented through Vultra.
+- Only one single-sample, full-target RGBA8 draw with the captured Unity
+  POSITION/COLOR/TEXCOORD0 layout, one texture/sampler and three VS constant
+  buffers is covered. Depth/MSAA/BC/mips, multiple render targets, instancing,
+  indirect draws, non-full-target scissors and other games remain
+  unimplemented.
+- The game's own draw still runs in non-replacement runs. The offline replay and
+  the live renderer share the same hand-written SPIR-V; captured DXBC remains
+  external and is not embedded.

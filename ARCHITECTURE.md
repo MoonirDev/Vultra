@@ -335,6 +335,17 @@ translation or GPU interop. Depth/MSAA/BC/mip/multi-target/instanced/indirect
 captures, non-full-target scissors, multi-frame replacement and a
 Vultra-presented game frame are future work (T-094/T-098).
 
+With `VULTRA_LIVE_RENDER=1`, the proxy loads `vultra_live_render.dll` from
+`VULTRA_LIVE_RENDERER` and calls `VultraLiveRender` inside the game process. The
+helper creates a Vulkan instance/device, renders the captured draw live with the
+same SPIR-V as the offline replay, and returns pixels through a caller-owned
+buffer. The proxy uploads them via a D3D11 staging texture and skips the draw.
+The normal live checksum matches the offline Vulkan result; a magenta-texture
+live control changes the next Present. This is live Vulkan, but CPU readback +
+staging upload, not shared-texture/GPU interop. It creates a Vulkan device and
+blocks the render thread, so it is a one-draw diagnostic path, not a frame-loop
+design. Shared-texture/zero-readback interop is T-101.
+
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain
 (`DXGI_FORMAT_B8G8R8A8_UNORM`, discard model), clears the backbuffer to a known

@@ -314,6 +314,24 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-042 - Live in-process Vulkan rendering uses a helper DLL and readback
+Status: experimental (T-098); one draw, review T-100 pending
+
+The proxy loads `vultra_live_render.dll` into the game process when
+`VULTRA_LIVE_RENDER=1`. The helper creates its own Vulkan instance/device, reads
+the captured draw directory, renders the draw live with the same hand-written
+SPIR-V as the offline replay, and returns the pixels through a caller-owned
+buffer. The proxy uploads them via a D3D11 staging texture and skips the draw.
+The normal live checksum exactly matches the offline Vulkan checksum; a
+magenta-texture live control matches the offline modified render and changes the
+Present samples, proving the live output reaches the frame. This avoids
+cross-API texture sharing and CRT coupling (the proxy is static CRT, the helper
+dynamic CRT; only a byte buffer crosses). Consequences: it is CPU-readback,
+one-draw, blocking on the render thread and not a frame-loop architecture.
+Shared D3D11/Vulkan texture or external-memory zero-readback interop remains
+T-101; depth/MSAA/BC/mips, MRT, instancing, indirect draws and general game
+compatibility remain out of scope.
+
 ## ADR-041 - First in-process draw replacement uses precomputed Vulkan RTV output
 Status: experimental (T-092); accepted one-draw scoped result after T-097 review; Low items T-099
 

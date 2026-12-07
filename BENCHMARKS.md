@@ -1123,6 +1123,48 @@ build `2026-12-07T17:28:32Z c645f860833a`. Scope: one real VS/PS pair with
 identity matrices and a synthetic draw; no resources, pipeline state or game
 draw (K-046).
 
+## Live in-process Vulkan draw replacement (T-098)
+
+The proxy can render the captured draw on a Vulkan device created **inside the
+game process**:
+
+```powershell
+$env:VULTRA_LIVE_RENDER = "1"
+$env:VULTRA_LIVE_RENDERER = (Resolve-Path .\build\bin\vultra_live_render.dll).Path
+$env:VULTRA_DRAW_REPLACE_DIR = "$env:TEMP\vultra-20mtd-draw1-final"
+$env:VULTRA_DRAW_REPLACE_INDEX = "1"
+$env:VULTRA_DXBC_CAPTURE_DIR = "$env:TEMP\vultra-live-dxbc"
+$env:VULTRA_PROXY_CAPTURE = "$env:TEMP\frames.log"
+$env:VULTRA_PROXY_CAPTURE_RAW = "$env:TEMP\present.bgra"
+# launch the game through the staged proxies for 10-12 s
+```
+
+`vultra_live_render.dll` creates a Vulkan instance/device, loads the captured
+VB/IB/UBOs/texture/sampler/RTV-before, runs the hand-written Unity sprite
+shaders and returns the rendered pixels. The proxy uploads them through a
+CPU-write staging texture and `CopyResource`, then skips the draw. Log:
+
+```
+live-render-checksum=0xd3bee66eb0f86325 size=8294400
+replace-upload
+replace-skip
+```
+
+The live checksum is identical to the validated offline Vulkan replay
+(`0xd3bee66eb0f86325`, 0 mismatched pixels). The normal Present is the same
+uniform fade, so this comparison alone is non-diagnostic. A **live
+distinct-texture control** changed the captured 4x4 texture to magenta; the live
+path logged `0x7da76a5755f46b25`, exactly the offline modified-capture render,
+and the next Present changed from `(35,31,32)` to `(35,0,32)` at sampled pixels.
+The two raw Presents differ in 2,074,176 channel bytes, max delta 31.
+
+Evidence: `docs/benchmarks/2026-12-07-translation-game-live-render.json` and
+`.txt`. This is live Vulkan in the game process, but the output path is CPU
+readback + D3D11 staging upload: not shared-texture/GPU interop, not zero-copy,
+not multi-frame and not a Vultra-presented frame. One immediate single-sample
+full-target RGBA8 draw is covered; depth/MSAA/BC/mips, MRT, instancing, indirect
+draws, non-full-target scissors and other games remain unimplemented.
+
 ## In-process draw replacement (T-092)
 
 The staged proxy can substitute the validated offline Vulkan result for one
