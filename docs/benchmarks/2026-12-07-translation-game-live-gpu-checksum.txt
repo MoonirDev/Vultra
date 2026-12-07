@@ -1,0 +1,113 @@
+# GPU-side checksum reduction for the live shared path (T-105)
+
+Date: 2026-12-07
+Build: `4bb7ac934e96` (Release, MSVC, warnings-as-errors)
+Game: 20 Minutes Till Dawn, captured `DrawIndexed` ordinal 1 (1920x1080 RGBA8)
+
+## Path
+
+1. Helper ABI 3 renders the captured draw into its internal color image.
+2. The image is copied to a device-local `checksum_source` buffer.
+3. `shaders/image_checksum.comp` computes four independent 32-bit sums over
+   per-pixel hashes; each workgroup reduces in shared memory and atomically adds
+   four values.
+4. The helper copies only 16 bytes to a host-visible buffer and returns them.
+5. The proxy computes the same reduction over `rtv_after.bin` with
+   `ComputeGpuChecksum()` and compares it before the same keyed-mutex
+   `CopyResource` path used by T-103.
+
+The source and CPU reduction must remain bit-identical. The CPU unit test checks
+determinism, mismatch and invalid-size handling.
+
+## Commands
+
+```powershell
+$env:VULTRA_LIVE_RENDER = "1"
+$env:VULTRA_LIVE_RENDER_SHARED = "1"
+$env:VULTRA_LIVE_RENDERER = (Resolve-Path .\build\bin\vultra_live_render.dll).Path
+$env:VULTRA_DRAW_REPLACE_DIR = "$env:TEMP\vultra-20mtd-draw1-final"
+$env:VULTRA_DRAW_REPLACE_INDEX = "1"
+$env:VULTRA_DXBC_CAPTURE_DIR = "$env:TEMP\vultra-gpu-dxbc"
+$env:VULTRA_DRAW_CAPTURE = "$env:TEMP\vultra-gpu.log"
+$env:VULTRA_PROXY_CAPTURE = "$env:TEMP\vultra-gpu.log"
+$env:VULTRA_PROXY_CAPTURE_RAW = "$env:TEMP\vultra-gpu.bgra"
+powershell -ExecutionPolicy Bypass -File .\scripts\run-with-proxies.ps1 `
+  -GameDir "G:\SteamLibrary\steamapps\common\20MinuteTillDawn" `
+  -Exe "MinutesTillDawn.exe" -Seconds 8 -KeepRawCapture
+```
+
+## Normal run
+
+```
+live-render-abi=3
+live-render-shared-mode=gpu-checksum
+live-render-shared-gpu-checksum=253801eb904e01153e44ac6396e10102
+live-render-shared-helper-ms=156
+live-render-shared-status=ok luid=00000000000104dc keyed_mutex=used
+replace-shared-upload
+replace-skip
+```
+
+The GPU checksum equals the CPU reduction of `rtv_after.bin` exactly:
+`253801eb904e01153e44ac6396e10102`. Present samples at `(40,40)`,
+`(960,540)` and `(1880,1040)` were all `(35,31,32,255)`; Present SHA-256
+`0E22E856F07D396AFF9F5360AC5A9B78F0BA2DA1D34B3F94510176748B992C32`
+(run-specific spinner phase).
+
+## Magenta-texture control
+
+`VULTRA_LIVE_RENDER_CONTROL=1`:
+
+```
+live-render-shared-mode=gpu-checksum
+live-render-shared-gpu-checksum=0a4179920aa445ddfc11de1171c3b61d
+live-render-shared-helper-ms=156
+live-render-shared-status=control luid=00000000000104dc keyed_mutex=used
+replace-shared-upload
+replace-skip
+```
+
+Present samples changed to `(35,0,32,255)`. Present SHA-256
+`9D468874498C193A02889E35EDD8A23EC975AA162E7410146CF740268ED84701`
+(run-specific). The normal/control raw frames differ in 2,090,936 channel bytes,
+max delta 31.
+
+## Gate fallback
+
+Magenta capture **without** control:
+
+```
+live-render-shared-mode=gpu-checksum
+live-render-shared-gpu-checksum=0a4179920aa445ddfc11de1171c3b61d
+live-render-shared-mismatch
+live-render-shared-status=mismatch
+live-render-shared-helper-ms=156
+live-render-shared-fallback
+live-render-checksum=0x7da76a5755f46b25
+live-render-mismatch
+live-render-status=fallback
+```
+
+No `replace-shared-upload` or `replace-skip`; the CPU live path then mismatched
+and the real draw ran.
+
+## Validation run
+
+`VULTRA_LIVE_RENDER_VALIDATION=1` with the normal capture produced the same GPU
+checksum `253801eb...`, `status=ok`, and `replace-shared-upload`/`replace-skip`.
+No Vulkan validation messages appeared in the capture log.
+
+## Scope and limitations
+
+- **No full-frame CPU readback.** The helper copies the image only into a
+  device-local buffer and reads back 16 checksum bytes. This removes the previous
+  8,294,400-byte host readback.
+- The 16-byte gate readback and captured VB/IB/UBO/texture/RTV-before host
+  uploads remain, so this is not literal zero-readback. T-107 tracks that.
+- The GPU checksum is a four-sum 32-bit hash, not a byte-exact encrypted digest;
+  it is validated against the CPU reference and the magenta control. A collision
+  is possible in principle but four independent 32-bit sums make an accidental
+  one negligible.
+- Same-adapter/same-driver, one 1920x1080 RGBA8 draw, RTX 5060 in-game only.
+- Raw BGRA frames were hashed and deleted; cleanup reports
+  `staged-proxies=0`, `game-processes=0`, `tracked-dxbc=0`, `temp-bgra=0`.

@@ -1,0 +1,103 @@
+{
+  "tool": "vultra_translation_game_live_gpu_checksum",
+  "schema": 1,
+  "date": "2026-12-07",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-07T22:46:23Z 4bb7ac934e96)",
+  "mechanism": "helper ABI 3 + image_checksum.comp GPU reduction + D3D11 shared texture",
+  "scope": "One captured 20 Minutes Till Dawn DrawIndexed (1920x1080 RGBA8, one immediate draw, same adapter). The helper renders into its internal image, copies it to a device-local buffer, runs a four-sum 32-bit GPU reduction, and reads back only 16 checksum bytes. The proxy computes the same reduction over rtv_after.bin and gates the shared CopyResource. No full-frame CPU readback remains; captured VB/IB/UBOs/texture/RTV-before are still uploaded through host-visible buffers, and the 16-byte gate readback remains, so this is not literal zero-readback (T-107). The in-game path is validated on the RTX 5060 only.",
+  "normal": {
+    "capture_dir": "vultra-20mtd-draw1-final",
+    "markers": [
+      "live-render-abi=3",
+      "live-render-shared-mode=gpu-checksum",
+      "live-render-shared-gpu-checksum=253801eb904e01153e44ac6396e10102",
+      "live-render-shared-helper-ms=156",
+      "live-render-shared-status=ok luid=00000000000104dc keyed_mutex=used",
+      "replace-shared-upload",
+      "replace-skip"
+    ],
+    "gpu_checksum": "253801eb904e01153e44ac6396e10102",
+    "cpu_reference_checksum": "253801eb904e01153e44ac6396e10102",
+    "checksum_match": true,
+    "helper_ms": 156,
+    "present_samples_rgba": {
+      "(40,40)": [35, 31, 32, 255],
+      "(960,540)": [35, 31, 32, 255],
+      "(1880,1040)": [35, 31, 32, 255]
+    },
+    "present_sha256": "0E22E856F07D396AFF9F5360AC5A9B78F0BA2DA1D34B3F94510176748B992C32",
+    "present_sha256_note": "run-specific spinner phase"
+  },
+  "live_distinct_texture_control": {
+    "capture_dir": "vultra-20mtd-live-magenta",
+    "env": "VULTRA_LIVE_RENDER_CONTROL=1",
+    "markers": [
+      "live-render-shared-mode=gpu-checksum",
+      "live-render-shared-gpu-checksum=0a4179920aa445ddfc11de1171c3b61d",
+      "live-render-shared-helper-ms=156",
+      "live-render-shared-status=control luid=00000000000104dc keyed_mutex=used",
+      "replace-shared-upload",
+      "replace-skip"
+    ],
+    "gpu_checksum": "0a4179920aa445ddfc11de1171c3b61d",
+    "present_samples_rgba": {
+      "(40,40)": [35, 0, 32, 255],
+      "(960,540)": [35, 0, 32, 255],
+      "(1880,1040)": [35, 0, 32, 255]
+    },
+    "present_sha256": "9D468874498C193A02889E35EDD8A23EC975AA162E7410146CF740268ED84701",
+    "present_sha256_note": "run-specific spinner phase"
+  },
+  "present_comparison": {
+    "width": 1920,
+    "height": 1080,
+    "frame_bytes": 8294400,
+    "channel_bytes_differ": 2090936,
+    "max_channel_delta": 31,
+    "note": "Normal Present is the game's uniform fade plus spinner; the magenta control is diagnostic. The count and hashes are run-specific (spinner phase), but the sampled color change is deterministic."
+  },
+  "gate_fallback_test": {
+    "setup": "magenta capture without VULTRA_LIVE_RENDER_CONTROL",
+    "markers": [
+      "live-render-shared-mode=gpu-checksum",
+      "live-render-shared-gpu-checksum=0a4179920aa445ddfc11de1171c3b61d",
+      "live-render-shared-mismatch",
+      "live-render-shared-status=mismatch",
+      "live-render-shared-helper-ms=156",
+      "live-render-shared-fallback",
+      "live-render-checksum=0x7da76a5755f46b25",
+      "live-render-mismatch",
+      "live-render-status=fallback"
+    ],
+    "replace_shared_upload_or_skip": false,
+    "meaning": "the GPU checksum gate rejected the mismatched output and fell back to the CPU live path; the CPU path also mismatched, so the real draw ran instead of skipping"
+  },
+  "validation_run": {
+    "env": "VULTRA_LIVE_RENDER_VALIDATION=1",
+    "gpu_checksum": "253801eb904e01153e44ac6396e10102",
+    "helper_ms": 235,
+    "markers": [
+      "live-render-abi=3",
+      "live-render-shared-mode=gpu-checksum",
+      "live-render-shared-status=ok luid=00000000000104dc keyed_mutex=used",
+      "replace-shared-upload",
+      "replace-skip"
+    ],
+    "note": "Vulkan validation layer enabled; no validation messages in the capture log and the checksum still matched."
+  },
+  "common": {
+    "helper_abi": 3,
+    "gpu_checksum_shader": "shaders/image_checksum.comp",
+    "gpu_checksum_cpu_header": "src/include/vultra/translate/gpu_checksum.hpp",
+    "shared_texture": true,
+    "game_target_format": "DXGI_FORMAT_R8G8B8A8_TYPELESS (27); RTV view R8G8B8A8_UNORM (28)",
+    "keyed_mutex": true,
+    "cpu_full_frame_readback": false,
+    "gpu_checksum_readback_bytes": 16,
+    "captured_resource_host_uploads": true,
+    "zero_readback": false,
+    "game_processes": 4,
+    "cleanup": "cleanup-check=ok; staged-proxies=0; game-processes=0; tracked-dxbc=0; temp-bgra=0"
+  },
+  "note": "The full-frame CPU checksum readback is gone; only 16 bytes are read back for the gate. Literal zero-readback requires T-107, and captured inputs are still host-uploaded. The in-game path remains one same-adapter 1920x1080 RGBA8 draw on the RTX 5060. Raw BGRA frames were hashed and deleted, not committed."
+}
