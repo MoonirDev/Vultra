@@ -884,8 +884,8 @@ with only the app, one with the app plus `vultra_d3d11_proxy.dll` staged as
 `d3d11.dll` and `vultra_dxgi_proxy.dll` staged as `dxgi.dll`. It runs both
 copies. The proxy copy captures the current backbuffer checksum at each
 `Present1` into a file; the harness validates count, extent, format and
-checksum. The app uses standard D3D11/DXGI/Win32 APIs and dynamically loaded
-D3DCompiler; it contains no Vultra code.
+checksum. The app uses standard D3D11/DXGI/Win32 APIs and loads
+`d3dcompiler_47.dll` by name for capture; it contains no Vultra code.
 
 | Field | Direct | Proxy |
 |---|---|---|
@@ -954,7 +954,9 @@ compares the readback.
 | Captured shaders | 2 (VS + PS) |
 | VS / PS DXBC bytes | 512 / 660 |
 | VS / PS SPIR-V bytes | 448 / 540 |
-| dxc / spirv-val | found / passed |
+| dxc | found |
+| spirv-val | found, Vulkan 1.0 target, passed |
+| Vulkan validation | requested/enabled, clean |
 | Vulkan pipeline | created |
 | Render / pixels | ok / match |
 | Rendered checksum | `0x0cdfd7858b7a2325` |

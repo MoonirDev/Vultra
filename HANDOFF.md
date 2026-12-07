@@ -145,10 +145,12 @@ but it is still an experimental milestone pending a fresh independent review:
     stale-proxy recovery, termination and reporting fixes.
 27. T-075 adds `--translation-shader`: a staged `d3dcompiler_47.dll` proxy
     captures the standalone app's HLSL source and DXBC blobs. The probe
-    compiles the captured HLSL to SPIR-V with dxc, validates it with spirv-val,
-    and renders it offscreen on Vulkan; the render matches the app's
-    constant-color output. Prototype only; no game shader translation or
-    translated render path yet. Independent review is pending (T-076).
+    compiles the captured HLSL to SPIR-V with dxc, validates it with required
+    spirv-val (Vulkan 1.0 target), and renders it offscreen on Vulkan with
+    optional `--validation`; the render matches the app's constant-color
+    output. Prototype only; no game shader translation or translated render
+    path yet. T-076 review conditionally accepted it; M1-M4/Low fixes applied
+    and final verification pending.
 
 ## How to resume
 

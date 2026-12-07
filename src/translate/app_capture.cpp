@@ -188,8 +188,13 @@ void LoadShaders(const std::filesystem::path& directory,
             } else if (const auto bytecode_value = TokenValue(token, "bytecode="); !bytecode_value.empty()) { shader.bytecode_name = bytecode_value;
             }
         }
+        const auto unsafe_name = [](const std::string& name) {
+            return name.empty() || name.find("..") != std::string::npos ||
+                   name.find('/') != std::string::npos || name.find('\\') != std::string::npos;
+        };
         if (shader.stage.empty() || shader.entry.empty() || shader.target.empty() ||
-            shader.bytecode_name.empty()) {
+            shader.bytecode_name.empty() || unsafe_name(shader.source_name) ||
+            unsafe_name(shader.bytecode_name)) {
             continue;
         }
         if (!shader.source_name.empty()) {
@@ -440,8 +445,9 @@ json::Value AppCaptureToJson(const AppCaptureResult& result, const std::string& 
              "no Vultra code is copied twice: once alone and once with the staged D3D11/DXGI "
              "proxies named d3d11.dll/dxgi.dll. Both copies run; the proxy copy writes one line "
              "per Present1 with the backbuffer checksum. The harness requires five 256x256 "
-             "B8G8R8A8 frames with checksum 0x3e909f32e8ba2325 and clean exit codes. No game "
-             "process is involved.");
+             "B8G8R8A8 frames with checksum 0x3e909f32e8ba2325 and clean exit codes. When the "
+             "staged d3dcompiler proxy is present, it also collects the captured HLSL/DXBC "
+             "shaders. No game process is involved.");
     return root;
 }
 

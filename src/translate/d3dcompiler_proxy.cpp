@@ -10,6 +10,8 @@
 #include <d3dcompiler.h>
 
 #include <atomic>
+#include <cctype>
+#include <mutex>
 #include <string>
 
 namespace {
@@ -22,6 +24,25 @@ struct RealCompilerState {
 RealCompilerState g_state;
 INIT_ONCE g_init_once = INIT_ONCE_STATIC_INIT;
 std::atomic<uint32_t> g_shader_index{0};
+std::mutex g_manifest_mutex;
+
+std::string SanitizeName(const char* value, const char* fallback) {
+    std::string result;
+    if (value != nullptr) {
+        for (const char character : std::string(value)) {
+            const auto uch = static_cast<unsigned char>(character);
+            if (std::isalnum(uch) != 0 || character == '_' || character == '-' ||
+                character == '.') {
+                result.push_back(character);
+            } else {
+                result.push_back('_');
+            }
+            if (result.size() >= 64) break;
+        }
+    }
+    if (result.empty() || result == "." || result == "..") result = fallback;
+    return result;
+}
 
 BOOL CALLBACK InitRealCompiler(PINIT_ONCE, PVOID, PVOID*) {
     wchar_t directory[MAX_PATH] = {};
@@ -84,7 +105,9 @@ bool WriteAll(const std::wstring& path, const void* data, size_t size) {
 }
 
 void AppendManifest(const std::wstring& path, const std::string& line) {
-    HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS,
+    std::lock_guard<std::mutex> lock(g_manifest_mutex);
+    HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
                               FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) return;
     DWORD written = 0;
@@ -107,10 +130,13 @@ void CaptureShader(LPCVOID source, SIZE_T source_size, LPCSTR entry, LPCSTR targ
                    ID3DBlob* blob) {
     const std::wstring directory = CaptureDirectory();
     if (directory.empty()) return;
-    CreateDirectoryW(directory.c_str(), nullptr);
+    if (!CreateDirectoryW(directory.c_str(), nullptr) &&
+        GetLastError() != ERROR_ALREADY_EXISTS) {
+        return;
+    }
     const uint32_t index = g_shader_index.fetch_add(1, std::memory_order_relaxed);
-    const std::string entry_text = entry != nullptr ? entry : "main";
-    const std::string target_text = target != nullptr ? target : "unknown";
+    const std::string entry_text = SanitizeName(entry, "main");
+    const std::string target_text = SanitizeName(target, "unknown");
     const std::string base = "shader_" + std::to_string(index) + "_" + entry_text + "_" +
                              target_text;
     const std::wstring base_path = directory + L"\\" + std::wstring(base.begin(), base.end());

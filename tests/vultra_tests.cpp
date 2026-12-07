@@ -2003,9 +2003,14 @@ VULTRA_TEST(translation_shader_json) {
     result.vs_spirv_hash = "0x3333333333333333";
     result.ps_spirv_hash = "0x4444444444444444";
     result.dxc_found = true;
+    result.spirv_val_found = true;
+    result.spirv_val_path = "C:\\VulkanSDK\\Bin\\spirv-val.exe";
     result.vs_compile_ok = true;
     result.ps_compile_ok = true;
     result.spirv_val_ok = true;
+    result.validation_requested = true;
+    result.validation_enabled = true;
+    result.validation_note = "validation layer enabled";
     result.pipeline_created = true;
     result.render_ok = true;
     result.pixels_match = true;
@@ -2022,7 +2027,12 @@ VULTRA_TEST(translation_shader_json) {
     CHECK_EQ(report.Find("shaders_captured")->AsUInt32(), 2u);
     CHECK_EQ(report.Find("vs_dxbc_bytes")->AsUInt32(), 512u);
     CHECK_EQ(report.Find("ps_spirv_bytes")->AsUInt32(), 540u);
+    CHECK(report.Find("spirv_val_found")->AsBool());
     CHECK(report.Find("spirv_val_ok")->AsBool());
+    CHECK_EQ(report.Find("spirv_val_path")->AsString(),
+             "C:\\VulkanSDK\\Bin\\spirv-val.exe");
+    CHECK(report.Find("validation_requested")->AsBool());
+    CHECK(report.Find("validation_enabled")->AsBool());
     CHECK(report.Find("pipeline_created")->AsBool());
     CHECK(report.Find("pixels_match")->AsBool());
     CHECK_EQ(report.Find("rendered_checksum")->AsString(), "0x0cdfd7858b7a2325");
@@ -2043,6 +2053,7 @@ VULTRA_TEST(translation_shader_failure_json) {
     CHECK_EQ(report.Find("outcome")->AsString(), "failed");
     CHECK_EQ(report.Find("error")->AsString(), "dxc pixel compilation failed");
     CHECK(!report.Find("ps_compile_ok")->AsBool());
+    CHECK(!report.Find("spirv_val_found")->AsBool());
 }
 
 VULTRA_TEST(report_selection_ignores_host_bridge) {

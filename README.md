@@ -97,8 +97,9 @@ compatibility remain unimplemented.
   `vultra_d3d11_app.exe` twice, once alone and once with the staged proxies
   named `d3d11.dll`/`dxgi.dll`, runs both, and reads the proxy's per-Present1
   capture file. It requires five 256x256 BGRA frames with checksum
-  `0x3e909f32e8ba2325` and clean exit codes. The app contains no Vultra code;
-  it is still a synthetic test app, not a game.
+  `0x3e909f32e8ba2325` and clean exit codes. The app contains no Vultra code
+  and loads `d3dcompiler_47.dll` by name for capture; it is still a synthetic
+  test app, not a game.
 - Real-game capture: `--translation-game-capture --game-exe <path> [--game-args <args>]`
   stages the proxies beside an unmodified game executable, launches it, captures Present
   frames, terminates it and removes the proxies. R.E.P.O. was captured at
@@ -108,9 +109,9 @@ compatibility remain unimplemented.
 - Shader extraction / SPIR-V prototype: `--translation-shader` stages a
   `d3dcompiler_47.dll` proxy that captures the standalone app's HLSL source and
   DXBC blobs, compiles the captured HLSL to SPIR-V with `dxc`, validates it
-  with `spirv-val`, and renders it offscreen on Vulkan. The render must match
-  the app's constant-color output. This is a prototype, not a game translation
-  path.
+  with `spirv-val` (required, Vulkan 1.0 target), and renders it offscreen on
+  Vulkan with optional `--validation`. The render must match the app's
+  constant-color output. This is a prototype, not a game translation path.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
   with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
   D3D device or swapchain.

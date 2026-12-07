@@ -133,12 +133,15 @@ struct VulkanRenderResult {
     bool pipeline_created = false;
     bool render_ok = false;
     bool pixels_match = false;
+    bool validation_enabled = false;
     uint64_t checksum = 0;
+    std::string validation_note;
     std::string error;
 };
 
 VulkanRenderResult RenderSpirv(const std::vector<uint8_t>& vs_spirv,
-                               const std::vector<uint8_t>& ps_spirv, bool validation) {
+                               const std::vector<uint8_t>& ps_spirv, const std::string& vs_entry,
+                               const std::string& ps_entry, bool validation) {
     VulkanRenderResult result;
     vk::Loader loader;
     std::string error;
@@ -146,11 +149,16 @@ VulkanRenderResult RenderSpirv(const std::vector<uint8_t>& vs_spirv,
         result.error = error;
         return result;
     }
-    auto instance = vk::Instance::Create(loader, vk::Instance::Options{}, &error);
+    vk::Instance::Options instance_options;
+    instance_options.enable_validation = validation;
+    instance_options.enable_debug_messages = validation;
+    auto instance = vk::Instance::Create(loader, instance_options, &error);
     if (!instance) {
         result.error = error;
         return result;
     }
+    result.validation_enabled = instance->validation_enabled();
+    result.validation_note = std::string(instance->validation_note());
     const auto gpus = instance->EnumerateGpus(&error);
     const gpu::GpuInfo* selected = nullptr;
     for (const auto& gpu : gpus) {
@@ -306,11 +314,11 @@ VulkanRenderResult RenderSpirv(const std::vector<uint8_t>& vs_spirv,
     stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
     stages[0].module = vs;
-    stages[0].pName = "VSMain";
+    stages[0].pName = vs_entry.c_str();
     stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     stages[1].module = ps;
-    stages[1].pName = "PSMain";
+    stages[1].pName = ps_entry.c_str();
     VkVertexInputBindingDescription vertex_binding{0, sizeof(float) * 3,
                                                    VK_VERTEX_INPUT_RATE_VERTEX};
     VkVertexInputAttributeDescription vertex_attribute{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0};
@@ -401,11 +409,14 @@ VulkanRenderResult RenderSpirv(const std::vector<uint8_t>& vs_spirv,
         fn.vkUpdateDescriptorSets(handle, 1, &write, 0, nullptr);
 
         VkCommandBuffer command_buffer = device->AllocateCommandBuffer(&error);
-        VkFence fence = device->CreateFence(false, &error);
+        VkFence fence = command_buffer ? device->CreateFence(false, &error) : VK_NULL_HANDLE;
         if (!command_buffer || !fence) {
+            if (command_buffer) device->FreeCommandBuffer(command_buffer);
+            if (fence) fn.vkDestroyFence(handle, fence, nullptr);
             fn.vkDestroyDescriptorPool(handle, pool, nullptr);
             result.error = error.empty() ? "Vulkan command buffer/fence creation failed" : error;
-            destroy(); return result;
+            destroy();
+            return result;
         }
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -431,6 +442,12 @@ VulkanRenderResult RenderSpirv(const std::vector<uint8_t>& vs_spirv,
         fn.vkCmdSetScissor(command_buffer, 0, 1, &scissor);
         fn.vkCmdDraw(command_buffer, 3, 1, 0, 0);
         fn.vkCmdEndRenderPass(command_buffer);
+        VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+        barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &barrier, 0, nullptr, 0,
+                                nullptr);
         VkBufferImageCopy copy{};
         copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         copy.imageSubresource.layerCount = 1;
@@ -518,9 +535,13 @@ ShaderProbeResult RunShaderProbe(bool validation) {
     const std::filesystem::path spirv_val = FindTool(L"spirv-val.exe");
     result.dxc_found = !dxc.empty();
     result.dxc_path = dxc.empty() ? "" : platform::Utf8FromWide(dxc.wstring());
-    if (dxc.empty()) {
+    result.spirv_val_found = !spirv_val.empty();
+    result.spirv_val_path =
+        spirv_val.empty() ? "" : platform::Utf8FromWide(spirv_val.wstring());
+    if (dxc.empty() || spirv_val.empty()) {
         result.outcome = "setup-failed";
-        result.error = "dxc.exe was not found (Vulkan SDK or PATH)";
+        result.error = dxc.empty() ? "dxc.exe was not found (Vulkan SDK or PATH)"
+                                   : "spirv-val.exe was not found (Vulkan SDK or PATH)";
         return result;
     }
 
@@ -531,22 +552,23 @@ ShaderProbeResult RunShaderProbe(bool validation) {
         result.error = temp_error;
         return result;
     }
-    const auto source_path = temp_guard.path / L"shader.hlsl";
+    const auto vs_source_path = temp_guard.path / L"vs.hlsl";
+    const auto ps_source_path = temp_guard.path / L"ps.hlsl";
     const auto vs_path = temp_guard.path / L"vs.spv";
     const auto ps_path = temp_guard.path / L"ps.spv";
-    if (!WriteFile(source_path, vs->source)) {
+    if (!WriteFile(vs_source_path, vs->source) || !WriteFile(ps_source_path, ps->source)) {
         result.outcome = "setup-failed";
         result.error = "failed to write the captured HLSL source";
         return result;
     }
 
     int32_t exit_code = 1;
-    const std::string vs_args = "-spirv -T vs_6_0 -E " + vs->entry + " -Fo \"" +
+    const std::string vs_args = "-spirv -T vs_6_0 -E \"" + vs->entry + "\" -Fo \"" +
                                 platform::Utf8FromWide(vs_path.wstring()) + "\" \"" +
-                                platform::Utf8FromWide(source_path.wstring()) + "\"";
-    const std::string ps_args = "-spirv -T ps_6_0 -E " + ps->entry + " -Fo \"" +
+                                platform::Utf8FromWide(vs_source_path.wstring()) + "\"";
+    const std::string ps_args = "-spirv -T ps_6_0 -E \"" + ps->entry + "\" -Fo \"" +
                                 platform::Utf8FromWide(ps_path.wstring()) + "\" \"" +
-                                platform::Utf8FromWide(source_path.wstring()) + "\"";
+                                platform::Utf8FromWide(ps_source_path.wstring()) + "\"";
     if (!RunTool(dxc, vs_args, temp_guard.path, &exit_code, &result.error_detail) ||
         exit_code != 0) {
         result.outcome = "failed";
@@ -582,12 +604,16 @@ ShaderProbeResult RunShaderProbe(bool validation) {
         result.error = "SPIR-V magic is invalid";
         return result;
     }
-    if (!spirv_val.empty()) {
+    {
         int32_t val_code = 1;
-        if (!RunTool(spirv_val, "\"" + platform::Utf8FromWide(vs_path.wstring()) + "\"",
+        if (!RunTool(spirv_val,
+                     "--target-env vulkan1.0 \"" +
+                         platform::Utf8FromWide(vs_path.wstring()) + "\"",
                      temp_guard.path, &val_code, &result.error_detail) ||
             val_code != 0 ||
-            !RunTool(spirv_val, "\"" + platform::Utf8FromWide(ps_path.wstring()) + "\"",
+            !RunTool(spirv_val,
+                     "--target-env vulkan1.0 \"" +
+                         platform::Utf8FromWide(ps_path.wstring()) + "\"",
                      temp_guard.path, &val_code, &result.error_detail) ||
             val_code != 0) {
             result.outcome = "failed";
@@ -596,8 +622,12 @@ ShaderProbeResult RunShaderProbe(bool validation) {
         }
     }
     result.spirv_val_ok = true;
+    result.validation_requested = validation;
 
-    const VulkanRenderResult render = RenderSpirv(vs_spirv, ps_spirv, validation);
+    const VulkanRenderResult render =
+        RenderSpirv(vs_spirv, ps_spirv, vs->entry, ps->entry, validation);
+    result.validation_enabled = render.validation_enabled;
+    result.validation_note = render.validation_note;
     result.pipeline_created = render.pipeline_created;
     result.render_ok = render.render_ok;
     result.pixels_match = render.pixels_match;
@@ -646,7 +676,12 @@ json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string
     root.Set("dxc_path", result.dxc_path);
     root.Set("vs_compile_ok", result.vs_compile_ok);
     root.Set("ps_compile_ok", result.ps_compile_ok);
+    root.Set("spirv_val_found", result.spirv_val_found);
     root.Set("spirv_val_ok", result.spirv_val_ok);
+    root.Set("spirv_val_path", result.spirv_val_path);
+    root.Set("validation_requested", result.validation_requested);
+    root.Set("validation_enabled", result.validation_enabled);
+    root.Set("validation_note", result.validation_note);
     root.Set("pipeline_created", result.pipeline_created);
     root.Set("render_ok", result.render_ok);
     root.Set("pixels_match", result.pixels_match);

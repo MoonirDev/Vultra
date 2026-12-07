@@ -92,8 +92,9 @@
 - Shader extraction / SPIR-V prototype (`--translation-shader`): a staged
   `d3dcompiler_47.dll` proxy captures the standalone app's HLSL source and DXBC
   blobs; the captured HLSL is compiled to SPIR-V with dxc, validated with
-  spirv-val and rendered offscreen on Vulkan. The render matches the app's
-  constant-color output. Prototype only; no game shader translation.
+  required spirv-val (Vulkan 1.0 target) and rendered offscreen on Vulkan with
+  optional validation layers. The render matches the app's constant-color
+  output. Prototype only; no game shader translation.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,

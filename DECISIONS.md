@@ -319,8 +319,9 @@ Status: experimental (T-075); review pending (T-076)
 
 A staged `d3dcompiler_47.dll` proxy captures the HLSL source and DXBC blob at
 the `D3DCompile` call, then forwards to System32. The shader probe compiles the
-captured HLSL to SPIR-V with `dxc`, validates it with `spirv-val`, creates a
-Vulkan graphics pipeline and renders offscreen for a pixel comparison against
+captured HLSL to SPIR-V with `dxc`, validates it with required `spirv-val`
+(Vulkan 1.0 target), creates a Vulkan graphics pipeline (with optional
+validation layers) and renders offscreen for a pixel comparison against
 the standalone app's constant-color output. Consequences: this proves shader
 capture and HLSL→SPIR-V compilation without a game or a translated render path.
 It is not shader decompilation or semantic translation: the probe uses the
@@ -351,7 +352,8 @@ byte-match the current proxy binaries.
 Status: experimental; accepted after T-072, no Critical/High/Medium findings
 
 A separate executable, `vultra_d3d11_app.exe`, uses standard D3D11/DXGI/Win32
-APIs plus dynamically loaded D3DCompiler and contains no Vultra code. The harness copies it into two
+APIs, loads `d3dcompiler_47.dll` by name for capture, and contains no Vultra
+code. The harness copies it into two
 temporary directories: one containing only the app and one containing the app
 plus the staged proxies named `d3d11.dll`/`dxgi.dll`. Both copies run; the proxy
 copy writes one line per `Present1` with the current backbuffer checksum to the

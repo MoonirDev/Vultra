@@ -1,8 +1,10 @@
 // Standalone D3D11 test application.
 //
-// This executable deliberately contains no Vultra code or knowledge of the
-// proxies. It uses the normal D3D11/DXGI APIs; when launched with the staged
-// proxy DLLs in its application directory, the loader substitutes them. It
+// This executable contains no Vultra code. It uses the normal D3D11/DXGI APIs;
+// when launched with the staged proxy DLLs in its application directory, the
+// loader substitutes them. It deliberately loads d3dcompiler_47.dll by name
+// (not by an absolute System32 path) so an app-local compiler proxy is used
+// for shader capture. It
 // draws a deterministic fullscreen triangle and presents five frames.
 
 #include <windows.h>

@@ -24,7 +24,11 @@ struct ShaderProbeResult {
     bool dxc_found = false;
     bool vs_compile_ok = false;
     bool ps_compile_ok = false;
+    bool spirv_val_found = false;
     bool spirv_val_ok = false;
+    bool validation_requested = false;
+    bool validation_enabled = false;
+    std::string validation_note;
     bool pipeline_created = false;
     bool render_ok = false;
     bool pixels_match = false;
@@ -33,6 +37,7 @@ struct ShaderProbeResult {
     uint32_t height = 0;
     std::string format;
     std::string dxc_path;
+    std::string spirv_val_path;
     std::string error_detail;
 };
 

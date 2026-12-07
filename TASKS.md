@@ -5,8 +5,8 @@ Updated: 2026-12-07, after the shader extraction/SPIR-V prototype (T-075).
 ## In progress
 | ID | Task | Owner | Dependencies | Notes |
 |----|------|-------|--------------|-------|
-| T-075 | D3D11 shader extraction + HLSL→SPIR-V prototype | Agent 4 | T-071 | Implemented: D3DCompiler proxy captures HLSL/DXBC; dxc/SPIR-V/Vulkan render validated. Review pending (T-076) |
-| T-076 | Independent review of shader extraction/SPIR-V | Agent 10 | T-075 | Verify capture, dxc/SPIR-V, Vulkan render, scope and docs |
+| T-075 | D3D11 shader extraction + HLSL→SPIR-V prototype | Agent 4 | T-071 | Implemented: D3DCompiler proxy captures HLSL/DXBC; dxc/SPIR-V/Vulkan render validated. T-076 findings fixed; final verification pending |
+| T-076 | Independent review of shader extraction/SPIR-V | Agent 10 | T-075 | Conditional acceptance; M1-M4 and Low fixes applied; final verification pending |
 
 ## Completed
 | ID | Task | Evidence |

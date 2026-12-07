@@ -299,8 +299,11 @@
   SPIR-V, and renders a constant-color triangle on Vulkan; it does not
   translate a game's shaders or replace its render path. The staged
   `d3dcompiler_47.dll` proxy exports only `D3DCompile` and is never installed
-  system-wide. Shader model 6 features, resource binding translation, root
-  signatures and pipeline-state translation are not covered.
+  system-wide. It captures only the standalone app's by-name load; an absolute
+  System32 load or `D3DCompileFromFile` would bypass it. Captured DXBC is
+  recorded by size/hash but not validated or translated, and macros/includes
+  are not captured. Shader model 6 features, resource binding translation,
+  root signatures and pipeline-state translation are not covered.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
