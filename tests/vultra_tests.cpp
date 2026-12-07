@@ -1971,7 +1971,7 @@ VULTRA_TEST(translation_game_capture_json) {
 
     const auto report = vultra::translate::GameCaptureToJson(result, "test build",
                                                              "2026-01-01T00:00:00Z");
-    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_game_capture");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_game_shaders");
     CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
     CHECK(report.Find("success")->AsBool());
     CHECK_EQ(report.Find("outcome")->AsString(), "game-capture-validated");
@@ -2044,6 +2044,8 @@ VULTRA_TEST(translation_shader_json) {
     result.presented = true;
     result.present_readback_match = true;
     result.present_checksum = 0x3e909f32e8ba2325ull;
+    result.present_format = "B8G8R8A8_UNORM";
+    result.present_mode = "fifo";
     result.pixels_match = true;
     result.reference_available = true;
     result.comparison_ran = true;
@@ -2076,6 +2078,8 @@ VULTRA_TEST(translation_shader_json) {
     CHECK(report.Find("presented")->AsBool());
     CHECK(report.Find("present_readback_match")->AsBool());
     CHECK_EQ(report.Find("present_checksum")->AsString(), "0x3e909f32e8ba2325");
+    CHECK_EQ(report.Find("present_format")->AsString(), "B8G8R8A8_UNORM");
+    CHECK_EQ(report.Find("present_mode")->AsString(), "fifo");
     CHECK(report.Find("pixels_match")->AsBool());
     CHECK(report.Find("reference_available")->AsBool());
     CHECK(report.Find("comparison_ran")->AsBool());

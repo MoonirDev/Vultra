@@ -716,6 +716,8 @@ ShaderProbeResult RunShaderProbe(bool validation, bool present) {
                     result.presented = present_result.presented;
                     result.present_readback_match = present_result.readback_match;
                     result.present_checksum = present_result.readback_checksum;
+                    result.present_format = present_result.format;
+                    result.present_mode = present_result.present_mode;
                     result.present_error = present_result.error;
                 }
             }
@@ -788,6 +790,8 @@ json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string
     root.Set("presented", result.presented);
     root.Set("present_readback_match", result.present_readback_match);
     root.Set("present_checksum", json::HexU64(result.present_checksum));
+    root.Set("present_format", result.present_format);
+    root.Set("present_mode", result.present_mode);
     root.Set("present_error", result.present_error);
     root.Set("pixels_match", result.pixels_match);
     root.Set("max_delta", result.max_delta);
@@ -801,13 +805,23 @@ json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string
     root.Set("height", result.height);
     root.Set("format", result.format);
     root.Set("note",
-             "Opt-in shader extraction/translation prototype. The standalone D3D11 app runs "
-             "through staged d3d11/dxgi/d3dcompiler proxies; the compiler proxy captures the "
-             "HLSL source and DXBC blob. The captured HLSL is compiled to SPIR-V with dxc, "
-             "validated with spirv-val, and rendered offscreen on Vulkan; the translated "
-             "render is compared pixel-by-pixel against the raw D3D11 reference frame captured "
-             "by the proxy. This is a prototype for one VS/PS pair and one offscreen scene, "
-             "not a game translation path.");
+             result.present_requested
+                 ? "Opt-in shader extraction/translation prototype. The standalone D3D11 app "
+                   "runs through staged d3d11/dxgi/d3dcompiler proxies; the compiler proxy "
+                   "captures the HLSL source and DXBC blob. The captured HLSL is compiled to "
+                   "SPIR-V with dxc, validated with spirv-val, rendered offscreen on Vulkan and "
+                   "compared pixel-by-pixel against the raw D3D11 reference frame. The translated "
+                   "frame is then presented through Vultra's Vulkan presenter and the swapchain "
+                   "readback is compared to the composed frame. This is a prototype for one "
+                   "synthetic VS/PS pair and scene, not a game translation or game presentation "
+                   "path."
+                 : "Opt-in shader extraction/translation prototype. The standalone D3D11 app "
+                   "runs through staged d3d11/dxgi/d3dcompiler proxies; the compiler proxy "
+                   "captures the HLSL source and DXBC blob. The captured HLSL is compiled to "
+                   "SPIR-V with dxc, validated with spirv-val, and rendered offscreen on Vulkan; "
+                   "the translated render is compared pixel-by-pixel against the raw D3D11 "
+                   "reference frame captured by the proxy. This is a prototype for one VS/PS pair "
+                   "and one offscreen scene, not a game translation path.");
     return root;
 }
 

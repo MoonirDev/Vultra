@@ -637,7 +637,8 @@ GameCaptureResult RunGameCapture(const std::string& game_exe, const std::string&
 json::Value GameCaptureToJson(const GameCaptureResult& result, const std::string& build,
                               const std::string& timestamp) {
     json::Value root = json::Value::Object{};
-    root.Set("tool", "vultra_translation_game_capture");
+    root.Set("tool", result.require_shaders ? "vultra_translation_game_shaders"
+                                            : "vultra_translation_game_capture");
     root.Set("schema", 1);
     root.Set("build", build);
     root.Set("timestamp", timestamp);
@@ -685,9 +686,11 @@ json::Value GameCaptureToJson(const GameCaptureResult& result, const std::string
              "unmodified game executable with the supplied arguments under a kill-on-close job "
              "object, waits for the proxy capture file to accumulate frames, terminates the "
              "game, removes the proxies and validates frame count, consistent extent/format, at "
-             "least two distinct checksums and no capture errors. Stale proxies from a previous "
-             "interrupted run are removed only when they match the current proxy binaries. It "
-             "does not bypass DRM or anti-cheat and does not compare against a reference frame.");
+             "least two distinct checksums and no capture errors. In shader mode, successful "
+             "Create*Shader bytecode is also inventoried; it is not decompiled, translated or "
+             "rendered. Stale proxies from a previous interrupted run are removed only when they "
+             "match the current proxy binaries. It does not bypass DRM or anti-cheat and does not "
+             "compare against a reference frame.");
     return root;
 }
 
