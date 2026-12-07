@@ -278,6 +278,17 @@
   temporary directory with the proxies named `d3d11.dll`/`dxgi.dll`; nothing is
   installed system-wide. No game process has been tested.
 
+- **K-042** Real-game capture is a structural probe, not a compatibility
+  result. The harness copies the two proxies into the game directory and
+  removes them afterwards; it does not modify the game binary and does not
+  bypass DRM or anti-cheat. Validation requires at least ten captured frames,
+  a consistent extent/format, at least two distinct checksums and no capture
+  errors; it does not compare against a reference image or verify rendering
+  correctness. Only R.E.P.O. has been captured, with `-force-d3d11` at
+  1280x720. Games that use D3D12, `IDXGISwapChain2`+ presentation paths, or
+  refuse to launch with app-local proxies are not covered. The game is
+  terminated by the harness after capture.
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

@@ -98,6 +98,12 @@ run through Vultra.
   capture file. It requires five 256x256 BGRA frames with checksum
   `0x3e909f32e8ba2325` and clean exit codes. The app contains no Vultra code;
   it is still a synthetic test app, not a game.
+- Real-game capture: `--translation-game-capture --game-exe <path> [--game-args <args>]`
+  stages the proxies beside an unmodified game, launches it, captures Present
+  frames, terminates it and removes the proxies. R.E.P.O. was captured at
+  1280x720 with 24 distinct frames; validation is structural (count, extent,
+  format, distinct checksums, no capture errors), not a reference-image
+  comparison. No DRM or anti-cheat bypass is involved.
 - Read-only DXGI adapter probe: `--translation-adapters` enumerates adapters
   with vendor/device IDs, LUIDs, VRAM and software/remote flags. It creates no
   D3D device or swapchain.
@@ -119,13 +125,14 @@ run through Vultra.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 55 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 57 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed
   present JSON, shader sample JSON, swapchain probe JSON, Present1 probe JSON,
-  DXGI factory probe JSON, app capture JSON, DXGI adapter JSON, feature-level
-  JSON, presentation JSON, presentation loop JSON and staging JSON.
+  DXGI factory probe JSON, app capture JSON, game capture JSON, DXGI adapter
+  JSON, feature-level JSON, presentation JSON, presentation loop JSON and
+  staging JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial

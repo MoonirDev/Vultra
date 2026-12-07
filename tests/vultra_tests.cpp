@@ -17,6 +17,7 @@
 #include "vultra/translate/sample_probe.hpp"
 #include "vultra/translate/swapchain_probe.hpp"
 #include "vultra/translate/app_capture.hpp"
+#include "vultra/translate/game_capture.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/present/present_loop.hpp"
 #include "translate/proxy_staging.hpp"
@@ -1922,6 +1923,64 @@ VULTRA_TEST(translation_app_capture_failure_json) {
     CHECK(!report.Find("checksums_match")->AsBool());
 }
 
+VULTRA_TEST(translation_game_capture_json) {
+    vultra::translate::GameCaptureResult result;
+    result.success = true;
+    result.outcome = "game-capture-validated";
+    result.game_path = "D:\\Games\\REPO.exe";
+    result.game_dir = "D:\\Games";
+    result.game_args = "-force-d3d11 -screen-fullscreen 0";
+    result.capture_path = "C:\\temp\\capture.txt";
+    result.proxies_staged = true;
+    result.process_started = true;
+    result.terminated = true;
+    result.exit_code = 1;
+    result.frames_captured = 24;
+    result.distinct_checksums = 24;
+    result.capture_errors = 0;
+    result.width = 1280;
+    result.height = 720;
+    result.format = 28;
+    result.first_checksum = "0x26553d972f7c1775";
+    result.last_checksum = "0x328a5dc013f796e0";
+    result.min_frames = 10;
+    result.timeout_seconds = 30;
+    result.cleanup_ok = true;
+
+    const auto report = vultra::translate::GameCaptureToJson(result, "test build",
+                                                             "2026-01-01T00:00:00Z");
+    CHECK_EQ(report.Find("tool")->AsString(), "vultra_translation_game_capture");
+    CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
+    CHECK(report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "game-capture-validated");
+    CHECK_EQ(report.Find("frames_captured")->AsUInt32(), 24u);
+    CHECK_EQ(report.Find("distinct_checksums")->AsUInt32(), 24u);
+    CHECK_EQ(report.Find("width")->AsUInt32(), 1280u);
+    CHECK_EQ(report.Find("height")->AsUInt32(), 720u);
+    CHECK_EQ(report.Find("format")->AsUInt32(), 28u);
+    CHECK_EQ(report.Find("first_checksum")->AsString(), "0x26553d972f7c1775");
+    CHECK(report.Find("cleanup_ok")->AsBool());
+}
+
+VULTRA_TEST(translation_game_capture_failure_json) {
+    vultra::translate::GameCaptureResult result;
+    result.outcome = "failed";
+    result.error = "not enough frames were captured";
+    result.process_started = true;
+    result.proxies_staged = true;
+    result.frames_captured = 2;
+    result.min_frames = 10;
+    result.capture_errors = 0;
+    result.cleanup_ok = true;
+
+    const auto report = vultra::translate::GameCaptureToJson(result, "test build",
+                                                             "2026-01-01T00:00:00Z");
+    CHECK(!report.Find("success")->AsBool());
+    CHECK_EQ(report.Find("outcome")->AsString(), "failed");
+    CHECK_EQ(report.Find("error")->AsString(), "not enough frames were captured");
+    CHECK_EQ(report.Find("frames_captured")->AsUInt32(), 2u);
+}
+
 VULTRA_TEST(report_selection_ignores_host_bridge) {
     namespace fs = std::filesystem;
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::GpuList)), std::string("gpus-"));
@@ -1943,6 +2002,8 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("translation-dxgi-factory-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationAppCapture)),
              std::string("translation-app-capture-"));
+    CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationGameCapture)),
+             std::string("translation-game-capture-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::PeerVram)),
              std::string("peer-vram-"));
     CHECK_EQ(std::string(vultra::reports::Prefix(vultra::reports::Kind::TranslationProbe)),

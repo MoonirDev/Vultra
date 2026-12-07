@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-07, after the standalone app capture probe (T-071).
+Last updated: 2026-12-07, after the real-game capture probe (T-073).
 
 ## Summary
 
@@ -67,7 +67,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 55/55 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 57/57 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -115,8 +115,10 @@ recorded without adjustment in `BENCHMARKS.md`.
 | D3D11 Present1 interception | Proxy-wrapped `IDXGISwapChain1::Present1` counted 5 calls/5 `S_OK`, 1 resize; first/resized checksums match; `GetLastPresentCount=5` | `docs/benchmarks/2026-12-07-translation-present1.json`; `--translation-present1` |
 | DXGI factory interception | Staged `dxgi.dll` proxy forwarded `CreateDXGIFactory2`; `CreateSwapChainForHwnd` returned a wrapped swapchain; 5 `Present1`/5 `S_OK`, 1 resize, matching checksums | `docs/benchmarks/2026-12-07-translation-dxgi-factory.json`; `--translation-dxgi-factory` |
 | Standalone app capture | Unmodified D3D11 test app run with staged proxies; 5/5 256x256 BGRA frames captured, checksum `0x3e909f32e8ba2325`, both runs exit 0 | `docs/benchmarks/2026-12-07-translation-app-capture.json`; `--translation-app-capture` |
+| Real-game capture | R.E.P.O. launched unmodified with staged proxies; 24 distinct 1280x720 frames captured, no capture errors, proxies removed; structural validation only | `docs/benchmarks/2026-12-07-translation-game-capture-repo.json`; `--translation-game-capture` |
 | DXGI factory review | Accepted as experimental after T-070; no Critical/High/Medium findings; M1/L1-L4 fixed | `docs/reviews/2026-12-07-agent-10-dxgi-factory.md` |
 | App capture review | Accepted as experimental after T-072; no Critical/High/Medium findings; M1/M2 and Low fixes applied | `docs/reviews/2026-12-07-agent-10-app-capture.md` |
+| Real-game capture review | Implemented; independent review pending (T-074) | `docs/reviews/2026-12-07-agent-10-game-capture.md` |
 | DXGI adapter enumeration | Four adapters enumerated with vendor/device IDs, LUIDs, VRAM and software/remote flags; no device creation | `docs/benchmarks/2026-12-06-translation-adapters.json`; `--translation-adapters` |
 | Pass-through review fixes | `InitOnce` proxy init, exclusive/reparse-checked staging, checked cleanup, strict `S_OK` present, static-CRT proxy, actual System32 path | `docs/reviews/2026-12-06-agent-10-pass-through.md` |
 | Feature-level probe | D3D11 hardware 11_1, D3D12 max 12_2, OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; contexts/devices released; no rendering | `docs/benchmarks/2026-12-06-translation-features.json`; `--translation-features` |
@@ -139,8 +141,8 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 55 cases; CTest integration; still thin around CLI/launcher parsing |
-| Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path; `--translation-sample` validates runtime HLSL compile, a vertex/pixel pipeline, a fullscreen draw, readback within one UNORM step and present through direct and proxied paths; `--translation-swapchain` validates that the proxy wraps the D3D11 swapchain and counts presents and resizes; `--translation-present1` validates the same sequence through `IDXGISwapChain1::Present1`; `--translation-dxgi-factory` validates `CreateSwapChainForHwnd` through the staged DXGI factory proxy; `--translation-app-capture` runs a separate standalone D3D11 app with the staged proxies and validates its captured Present frames. The proxy uses `InitOnce` init, exclusive staging and static CRT. No shader translation, command interception, DLL installation or game tested |
+| Unit tests | Working | 57 cases; CTest integration; still thin around CLI/launcher parsing |
+| Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path; `--translation-sample` validates runtime HLSL compile, a vertex/pixel pipeline, a fullscreen draw, readback within one UNORM step and present through direct and proxied paths; `--translation-swapchain` validates that the proxy wraps the D3D11 swapchain and counts presents and resizes; `--translation-present1` validates the same sequence through `IDXGISwapChain1::Present1`; `--translation-dxgi-factory` validates `CreateSwapChainForHwnd` through the staged DXGI factory proxy; `--translation-app-capture` runs a separate standalone D3D11 app with the staged proxies and validates its captured Present frames; `--translation-game-capture` does the same for an unmodified real game supplied with `--game-exe`. The proxy uses `InitOnce` init, exclusive staging and static CRT. No shader translation, command interception, DLL installation or game tested |
 | Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host staging; `--bridge-host-memory` measures shared host memory; `--bridge-peer-d3d12` measures D3D12 cross-adapter sharing; `--bridge-peer-vram` reports CUDA peer access. No true peer-VRAM path or production Bridge. |
 | VGIR/compiler/overlay/SDK | Not implemented | Not surfaced as working features |
 

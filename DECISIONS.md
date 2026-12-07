@@ -314,6 +314,22 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-033 - Real-game capture is structural and temporary
+Status: experimental (T-073); review pending (T-074)
+
+`--translation-game-capture` stages `vultra_d3d11_proxy.dll` as `d3d11.dll`
+and `vultra_dxgi_proxy.dll` as `dxgi.dll` in the game directory, launches the
+game with caller-supplied arguments, waits for the proxy capture file to reach
+a frame threshold, terminates the game, removes the proxies and validates the
+capture. Validation is structural: at least ten frames, consistent
+extent/format, at least two distinct checksums, no capture errors and clean
+cleanup. It is not a reference-image comparison and does not establish game
+compatibility. The game binary is unmodified; the only added files are the
+proxies, which are removed after the run. No DRM or anti-cheat bypass is
+attempted; games that refuse to launch under these conditions are out of
+scope. R.E.P.O. was captured at 1280x720 with 24 distinct frames using
+`-force-d3d11`.
+
 ## ADR-032 - Standalone app capture validates proxy interception
 Status: experimental; accepted after T-072, no Critical/High/Medium findings
 

@@ -35,7 +35,7 @@
   host-staged bridge JSON, shared-host-memory JSON, D3D12 peer JSON,
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
   JSON, shader sample JSON, DXGI adapter JSON, feature-level JSON, presentation
-  JSON, presentation loop JSON and staging JSON (55 cases).
+  JSON, presentation loop JSON and staging JSON (57 cases).
 - Shader-driven D3D11 pass-through sample (`--translation-sample`): runtime HLSL
   compilation via `D3DCompile`, vertex/pixel pipeline, fullscreen triangle draw,
   backbuffer readback within one UNORM step and one present, executed through System32
@@ -83,6 +83,12 @@
 - T-072 accepted the standalone app capture as an experimental probe after
   fixing Present1-failure exit propagation, non-ASCII paths, temp-dir
   hardening and documentation.
+- Real-game capture (`--translation-game-capture`): stages the proxies beside
+  an unmodified game, launches it with caller arguments, captures Present
+  frames, terminates it, removes the proxies and validates count, consistent
+  extent/format, distinct checksums and no capture errors. R.E.P.O. produced
+  24 distinct 1280x720 frames with `-force-d3d11`. Structural validation only;
+  no DRM/anti-cheat bypass and no game compatibility claim.
 - Manual validation-layer smoke run (layer enabled, no validation errors,
   exact outputs) archived in `docs/benchmarks/`.
 - Launcher Dashboard button exercised end-to-end: spawned the benchmark child,

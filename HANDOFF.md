@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 55 unit tests passing; child-process benchmark isolation.
+6. 57 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -134,6 +134,14 @@ but it is still an experimental milestone pending a fresh independent review:
     is a synthetic test app, not a game. T-072 review accepted it as an
     experimental probe after the Present1-failure exit code, non-ASCII path and
     documentation fixes.
+26. T-073 adds `--translation-game-capture --game-exe <path> [--game-args]`.
+    It stages the proxies beside a real game, launches it, waits for captured
+    frames, terminates it, removes the proxies and validates frame count,
+    consistent extent/format, distinct checksums and no capture errors. R.E.P.O.
+    was captured at 1280x720 with 24 distinct frames using `-force-d3d11`; the
+    proxies were removed afterwards. Validation is structural, not a
+    reference-image comparison; no DRM/anti-cheat bypass is involved.
+    Independent review is pending (T-074).
 
 ## How to resume
 

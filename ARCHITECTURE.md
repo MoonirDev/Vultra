@@ -242,6 +242,15 @@ records its checksum when `VULTRA_PROXY_CAPTURE` is set. The harness requires
 five 256x256 BGRA frames with the expected checksum and clean exits. This is a
 synthetic app, not a game.
 
+`vultra_bench --translation-game-capture` stages the two proxies beside a real
+game executable, launches the game with caller arguments, waits for the proxy
+capture file to accumulate frames, terminates the game and removes the
+proxies. It validates frame count, consistent extent/format, distinct
+checksums and capture errors; it does not compare against a reference image or
+claim compatibility. R.E.P.O. was captured at 1280x720 with 24 distinct frames
+using `-force-d3d11`. The game binary is unmodified; no DRM/anti-cheat bypass
+is attempted.
+
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain
 (`DXGI_FORMAT_B8G8R8A8_UNORM`, discard model), clears the backbuffer to a known

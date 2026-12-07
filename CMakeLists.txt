@@ -125,6 +125,7 @@ set(VULTRA_CORE_SOURCES
   src/translate/sample_probe.cpp
   src/translate/swapchain_probe.cpp
   src/translate/app_capture.cpp
+  src/translate/game_capture.cpp
   src/present/presenter.cpp
   src/present/present_loop.cpp
 )
