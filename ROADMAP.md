@@ -46,6 +46,7 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] Capture and inventory D3D11 DXBC from eight real games across Unity, GameMaker and Source 2 at `Create*Shader` (T-079/T-083; inventory only).
 - [x] Compile one captured synthetic HLSL VS/PS pair to SPIR-V and validate it against the D3D11 reference (T-075/T-077).
 - [x] Present that one translated synthetic frame through Vultra's Vulkan presenter (T-080; opt-in, not a game loop).
+- [x] Manually translate one captured game DXBC pixel shader to GLSL/SPIR-V and validate it against the DXBC D3D11 reference (T-086; one PS, harness VS).
 - [ ] Licensing decision for shipping translation DLLs (ADR required before any binary is added).
 - [ ] Integrate DirectX 11 translation path for non-protected samples.
 - [ ] Per-game runtime activation with rollback.
@@ -60,6 +61,7 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 ## Phase 5 — Shader compiler
 - [ ] Shader ingestion (SPIR-V embedded; DXBC/DXIL/GLSL/HLSL pipeline).
 - [x] Prototype HLSL→SPIR-V compilation with required `spirv-val` for one synthetic VS/PS pair (T-075); game DXBC ingestion remains unimplemented.
+- [x] Hand-translate one captured game DXBC PS and validate it against the original DXBC reference (T-086); automatic DXBC ingestion/decompilation remains unimplemented.
 - [ ] SPIR-V optimization integration (SPIRV-Tools available in SDK).
 - [ ] Shader cache and pipeline cache.
 - [ ] Optimized vs reference correctness comparison.

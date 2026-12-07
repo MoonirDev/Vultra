@@ -40,6 +40,7 @@
 | Real-game capture | Validated with R.E.P.O. | Unmodified game executable launched with staged proxies and `-force-d3d11`; 39 distinct 1280x720 frames captured, no capture errors, proxies removed after run; structural validation only, no reference-image comparison, game compatibility or DRM/anti-cheat bypass claim |
 | Shader extraction / SPIR-V | Validated in a probe process | Staged `d3dcompiler_47.dll` proxy captured the app's HLSL and DXBC; captured HLSL compiled to SPIR-V with dxc, passed required spirv-val (Vulkan 1.0), and the Vulkan translated render matched the raw D3D11 reference frame exactly (`max_delta=0`); validation-layer run clear; `--translation-render-present` then presented the translated frame, the swapchain readback matched, and the BGRA readback checksum matched `0x3e909f32e8ba2325` (`present_reference_checksum_match=true`); one synthetic scene only |
 | Real-game shader extraction | Validated with eight games | Staged `d3d11.dll` proxy wrapped each game's `ID3D11Device` and captured successful `Create*Shader` DXBC. Validated hash-checked inventories: R.E.P.O., 20 Minutes Till Dawn, ENA: Dream BBQ, Schedule I, Subnautica and Subnautica: Below Zero (Unity), DELTARUNE (GameMaker), Aperture Desk Job (Source 2). R.E.P.O.: 110 calls/77 distinct/164108 call-summed/135496 unique bytes; inventory `0x8ac3bf566e8afe07`. Inventories are scoped to the capture window, not exhaustive. Shader mode records `frame_capture_ok` separately; four titles produced no inventory under direct launch. Inventory only: no game shader was translated, compiled to SPIR-V or executed through Vulkan |
+| Real-game pixel-shader translation | Validated with one shader | Captured 20 Minutes Till Dawn `shader_3_ps.dxbc` (244 bytes, `0x391092b7a0b9817f`) is used unchanged in the D3D11 reference; hand-written GLSL/SPIR-V renders the same triangle on Vulkan and matches exactly (`max_delta=0`, reference `0x3e909f32e8ba2325`). One pixel shader only, harness vertex shader, no game draw replaced |
 | DXGI adapter enumeration | Validated read-only | Four adapters (3 hardware + Basic Render Driver) with vendor/device IDs, LUIDs and VRAM; no D3D device or swapchain |
 | D3D11/D3D12/OpenGL feature levels | Validated opt-in | D3D11 hardware 11_1; D3D12 max 12_2; OpenGL 4.6.0 NVIDIA 621.47 on RTX 5060; devices/context released; no rendering |
 | Distributed presentation | Validated on this machine | One distributed frame composed on the host, uploaded to a Win32 Vulkan swapchain on the RTX 5060, read back exactly and presented; single-GPU fallback validated. One-shot probe, not a game loop |
@@ -59,8 +60,10 @@ hooking, DLL replacement or translation layer. The separate opt-in
 `--translation-game-capture` probe does stage app-local proxy DLLs beside a
 game executable and removes them afterwards; it is not used by the launcher and
 does not provide translation. The shader-extraction probe has inventoried
-D3D11 DXBC from eight titles across Unity, GameMaker and Source 2, but none of
-that bytecode has been translated or rendered by Vultra. Direct launch was
+D3D11 DXBC from eight titles across Unity, GameMaker and Source 2. One captured
+pixel shader from 20 Minutes Till Dawn has been hand-translated and validated
+against its DXBC reference; the rest of the bytecode has not been translated or
+rendered by Vultra. Direct launch was
 refused by Fallout 4 and Dying Light (exit 53), and Generation Zero/Turbo
 Overkill produced no inventory; this is a launch-path limitation, not a
 compatibility result. Automatic Steam/GOG/Epic library scanning is not

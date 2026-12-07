@@ -13,7 +13,7 @@ but it is still an experimental milestone pending a fresh independent review:
    cross-vendor quick run (2 NVIDIA + AMD integrated) also validates exactly.
 5. Native Win32/Direct2D launcher MVP: GPU dashboard, benchmark runner, manual
    game profiles, settings, activity log.
-6. 60 unit tests passing; child-process benchmark isolation.
+6. 61 unit tests passing; child-process benchmark isolation.
 7. Agent 10 completed five review passes. The first gave conditional approval;
    the follow-up found one High and several Medium issues; later passes reduced
    the findings to Low/documentation items. The fifth pass found no
@@ -190,6 +190,15 @@ but it is still an experimental milestone pending a fresh independent review:
     `window_on_secondary` and the window rectangle. The current secondary is
     1280x800 at (0,1080); if its mode changes, the same non-primary selection
     follows it.
+32. T-086 translates one real game pixel shader. A staged proxy capture of
+    20 Minutes Till Dawn yielded `shader_3_ps.dxbc` (`ps_4_0`, 244 bytes,
+    `0x391092b7a0b9817f`), a pass-through. The D3D11 reference app loads that
+    DXBC unchanged and draws a 256x256 fullscreen triangle with a harness VS;
+    Vulkan renders the same triangle with the hand-written
+    `shaders/game_passthrough.frag`/`.vert` translation. Output matches exactly
+    (`max_delta=0`, reference `0x3e909f32e8ba2325`). One PS only: no game draw
+    replacement, no game frame, and the captured DXBC is not embedded. T-087
+    independent review is pending.
 
 ## How to resume
 
@@ -217,6 +226,7 @@ but it is still an experimental milestone pending a fresh independent review:
    .\build\bin\vultra_bench.exe --translation-passthrough
    .\build\bin\vultra_bench.exe --translation-present
    .\build\bin\vultra_bench.exe --translation-shader --validation
+   .\build\bin\vultra_bench.exe --translation-game-shader --game-ps-dxbc <captured.dxbc> --validation
    .\build\bin\vultra_bench.exe --translation-render-present --validation
    .\build\bin\vultra_bench.exe --translation-game-shaders --game-exe <REPO.exe> --game-args "-force-d3d11"
    .\build\bin\vultra_bench.exe --translation-adapters

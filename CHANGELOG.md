@@ -36,7 +36,8 @@
   peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed present
   JSON, shader sample JSON, real-game shader inventory/manifest JSON,
   translated-render presentation JSON, DXGI adapter JSON, feature-level JSON,
-  presentation JSON, presentation loop JSON and staging JSON (60 cases).
+  presentation JSON, presentation loop JSON, real-game shader translation JSON
+  and staging JSON (61 cases).
 - Shader-driven D3D11 pass-through sample (`--translation-sample`): runtime HLSL
   compilation via `D3DCompile`, vertex/pixel pipeline, fullscreen triangle draw,
   backbuffer readback within one UNORM step and one present, executed through System32
@@ -118,7 +119,13 @@
 - T-081/T-082 review follow-up: inventory completeness/provenance checks,
   manifest parser tests, capture write markers, shader-mode success independent
   of frame animation, DXBC capture only in shader mode, same-directory relaunch
-  cleanup, and Low documentation/UX/diagnostic fixes. 60 tests.
+  cleanup, and Low documentation/UX/diagnostic fixes. 61 tests.
+- Real-game pixel-shader translation (`--translation-game-shader`): the D3D11
+  reference app loads a captured DXBC PS and draws a fullscreen triangle with a
+  harness VS; Vulkan uses a hand-written GLSL/SPIR-V translation. 20 Minutes
+  Till Dawn `shader_3_ps.dxbc` (244 bytes, `0x391092b7a0b9817f`) matches exactly
+  (`max_delta=0`, reference `0x3e909f32e8ba2325`). One PS only; no game draw,
+  vertex shader, resources or pipeline state translated; DXBC not embedded.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

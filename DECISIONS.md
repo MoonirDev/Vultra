@@ -314,6 +314,23 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-038 - Real-game pixel shader is manually translated and validated
+Status: experimental (T-086); review pending (T-087)
+
+`--translation-game-shader --game-ps-dxbc <path>` loads a captured game DXBC
+pixel shader into the D3D11 reference app and draws a 256x256 fullscreen
+triangle with a harness vertex shader that emits a constant color. Vulkan
+renders the same triangle with a hand-written GLSL/SPIR-V pixel shader. The
+first shader is 20 Minutes Till Dawn `shader_3_ps.dxbc` (244 bytes,
+`0x391092b7a0b9817f`), a pass-through (`mov o0.xyzw, v1.xyzw`); the compared
+output is exact (`max_delta=0`). Consequences: this is the first game-authored
+shader translated and executed through Vultra, but only one pixel shader, with a
+synthetic vertex shader and a synthetic draw. It is not a DXBC decompiler, does
+not translate the game's vertex shader or pipeline state, does not replace the
+game's draw in-process, and does not render a game frame. The captured DXBC is
+supplied externally and is not embedded or redistributed; the checked-in GLSL is
+a generic pass-through equivalent.
+
 ## ADR-037 - Translated frame presentation is opt-in and readback-validated
 Status: experimental; accepted after T-082, no Critical/High/Medium findings
 

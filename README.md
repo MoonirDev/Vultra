@@ -15,9 +15,11 @@ capability probe exist. `OPAQUE_WIN32` cannot be
 imported across physical devices; host staging is the validated fallback and
 shared host memory is an alternative direct shared-host path. Eight games
 (R.E.P.O. and seven others) have been run through the opt-in capture probe and
-their D3D11 shader bytecode inventoried across Unity, GameMaker and Source 2;
-no game shader has been translated and game compatibility remains
-unimplemented.
+their D3D11 shader bytecode inventoried across Unity, GameMaker and Source 2.
+One captured 20 Minutes Till Dawn pixel shader has been hand-translated to
+GLSL/SPIR-V and matches its original DXBC D3D11 reference exactly
+(`max_delta=0`); the vertex shader is a harness shader and no game draw is
+replaced. Game compatibility remains unimplemented.
 
 ![Vultra launcher dashboard](docs/evidence/launcher-dashboard-2026-12-06.png)
 
@@ -132,6 +134,15 @@ unimplemented.
   game DXBC is inventoried only; it is not translated or compiled to SPIR-V.
   Inventories are scoped to the capture window, not every shader the game can
   create.
+- Real-game pixel-shader translation: `--translation-game-shader --game-ps-dxbc <path>`
+  loads a captured game DXBC pixel shader into the D3D11 reference app and
+  renders the same fullscreen triangle on Vulkan with a hand-written
+  GLSL/SPIR-V translation. The first pair is 20 Minutes Till Dawn
+  `shader_3_ps.dxbc` (244 bytes, hash `0x391092b7a0b9817f`); the archived
+  256x256 comparison is exact (`max_delta=0`, reference
+  `0x3e909f32e8ba2325`). This translates one real pixel shader only; the vertex
+  shader is a harness shader, the game's draw is not replaced in-process, and
+  the captured DXBC is supplied externally, never embedded.
 - Shader extraction / SPIR-V prototype: `--translation-shader` stages a
   `d3dcompiler_47.dll` proxy that captures the standalone app's HLSL source and
   DXBC blobs, compiles the captured HLSL to SPIR-V with `dxc`, validates it
@@ -166,15 +177,16 @@ unimplemented.
 - Three-GPU cross-vendor quick validation: two NVIDIA GPUs plus an AMD
   integrated GPU produce exact compute/render output. 4K cross-vendor and
   discrete AMD/Intel remain untested.
-- 60 unit tests covering JSON, checksums, scheduling, config/profiles, platform
+- 61 unit tests covering JSON, checksums, scheduling, config/profiles, platform
   helpers, report shape, PCI-order determinism, bridge capability JSON, bridge
   transfer JSON, host-staged bridge JSON, shared-host-memory JSON, D3D12 peer
   JSON, peer-VRAM JSON, translation-probe JSON, pass-through JSON, windowed
   present JSON, shader sample JSON, swapchain probe JSON, Present1 probe JSON,
   DXGI factory probe JSON, app capture JSON, game capture JSON, real-game shader
-  inventory/manifest JSON, shader extraction/SPIR-V JSON, translated-render
-  presentation JSON, DXGI adapter JSON, feature-level JSON, presentation JSON,
-  presentation loop JSON and staging JSON.
+  inventory/manifest JSON, shader extraction/SPIR-V JSON, real-game shader
+  translation JSON, translated-render presentation JSON, DXGI adapter JSON,
+  feature-level JSON, presentation JSON, presentation loop JSON and staging
+  JSON.
 
 The benchmark/launcher milestone completed five independent review passes and
 is accepted as experimental. The Bridge transfer probe had a separate initial
@@ -223,6 +235,7 @@ Outputs go to `build\bin\`:
 .\build\bin\vultra_bench.exe --translation-passthrough
 .\build\bin\vultra_bench.exe --translation-present
 .\build\bin\vultra_bench.exe --translation-shader --validation
+.\build\bin\vultra_bench.exe --translation-game-shader --game-ps-dxbc <captured.dxbc> --validation
 .\build\bin\vultra_bench.exe --translation-render-present --validation
 .\build\bin\vultra_bench.exe --translation-game-shaders --game-exe "C:\Games\REPO\REPO.exe" --game-args "-force-d3d11"
 .\build\bin\vultra_bench.exe --translation-adapters

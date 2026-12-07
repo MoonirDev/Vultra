@@ -1026,6 +1026,44 @@ Direct launch failed for four additional titles (archived as
 This is extraction evidence only: no game DXBC was decompiled, translated to
 SPIR-V, or rendered through Vulkan (K-044).
 
+## Real-game pixel-shader translation (T-086)
+
+Command:
+
+```powershell
+vultra_bench.exe --translation-game-shader --game-ps-dxbc <captured_ps.dxbc> --validation
+```
+
+Provenance: a staged `d3d11.dll`/`dxgi.dll` proxy captured 16 DXBC blobs from
+20 Minutes Till Dawn (Unity, D3D11) while the game ran unmodified. The selected
+pixel shader is `shader_3_ps.dxbc` (`ps_4_0`, 244 bytes,
+`0x391092b7a0b9817f`); its assembly is a single pass-through
+(`mov o0.xyzw, v1.xyzw`). The captured DXBC is kept outside the repository and
+is not embedded or redistributed. Reprocessing requires recapturing it with the
+opt-in proxy.
+
+The D3D11 reference app loads the captured DXBC pixel shader and draws a
+256x256 fullscreen triangle with a harness vertex shader that emits a constant
+color. The Vulkan path uses the hand-written `game_passthrough.vert/.frag`
+translation (the pixel stage is a direct `v_color` pass-through) and the same
+triangle. The D3D11 BGRA reference is compared channel-wise to the Vulkan RGBA
+readback.
+
+| Field | Value |
+|---|---|
+| Outcome | `game-shader-translated` |
+| Captured PS | 20 Minutes Till Dawn `shader_3_ps.dxbc` |
+| PS bytes / hash | 244 / `0x391092b7a0b9817f` |
+| D3D11 reference checksum | `0x3e909f32e8ba2325` |
+| Vulkan rendered checksum | `0x0cdfd7858b7a2325` |
+| Pixel comparison | match, `max_delta=0` |
+| Vulkan validation | requested/enabled, clean |
+
+Report: `docs/benchmarks/2026-12-07-translation-game-shader.json`, build
+`2026-12-07T15:57:53Z 603bda2ee5cd`. Scope: one real pixel shader, one
+fullscreen triangle, synthetic vertex shader, no game draw replaced and no game
+frame rendered (K-046).
+
 ## Translated render presentation (T-080)
 
 Command: `vultra_bench.exe --translation-render-present --validation`
