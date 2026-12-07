@@ -23,6 +23,7 @@ struct LiveSharedHarnessResult {
     std::string error;
     uint32_t gpu_index = UINT32_MAX;
     std::string gpu_name;
+    std::string vulkan_gpu;
     std::string luid;
     std::string capture_dir;
     uint32_t width = 0;
@@ -34,6 +35,9 @@ struct LiveSharedHarnessResult {
     bool checksum_match = false;
     bool reference_match = false;
     bool keyed_mutex = false;
+    bool keyed_mutex_release_ok = true;
+    bool validation_requested = false;
+    bool validation_enabled = false;
     uint64_t mismatched_bytes = 0;
     uint32_t max_delta = 0;
     std::vector<LiveSharedCase> negative_cases;
@@ -46,7 +50,8 @@ struct LiveSharedHarnessResult {
 // invalid format/extent/LUID/handle inputs. The harness does not replace the
 // in-game evidence; it is a reproducible correctness/fault-injection base.
 LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
-                                             uint32_t gpu_index);
+                                             uint32_t gpu_index,
+                                             bool validation = false);
 
 json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
                                     const std::string& build,

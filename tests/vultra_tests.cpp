@@ -2454,6 +2454,7 @@ VULTRA_TEST(live_shared_harness_report) {
     result.success = true;
     result.outcome = "validated";
     result.gpu_name = "Test GPU";
+    result.vulkan_gpu = "Test Vulkan GPU";
     result.luid = "00000000000104DC";
     result.capture_dir = "C:/capture";
     result.width = 1920;
@@ -2468,6 +2469,9 @@ VULTRA_TEST(live_shared_harness_report) {
     result.checksum_match = true;
     result.reference_match = true;
     result.keyed_mutex = true;
+    result.keyed_mutex_release_ok = true;
+    result.validation_requested = true;
+    result.validation_enabled = true;
     result.negative_cases.push_back({"bad-format", true, ""});
     const auto json = vultra::bench::LiveSharedHarnessToJson(
         result, "build", "timestamp");
@@ -2477,6 +2481,9 @@ VULTRA_TEST(live_shared_harness_report) {
           std::string::npos);
     CHECK(text.find("\"checksum_match\": true") != std::string::npos);
     CHECK(text.find("\"reference_match\": true") != std::string::npos);
+    CHECK(text.find("\"vulkan_gpu\": \"Test Vulkan GPU\"") != std::string::npos);
+    CHECK(text.find("\"validation_enabled\": true") != std::string::npos);
+    CHECK(text.find("\"keyed_mutex_release_ok\": true") != std::string::npos);
     CHECK(text.find("\"mismatched_bytes\": 0") != std::string::npos);
     CHECK(text.find("\"bad-format\"") != std::string::npos);
 }

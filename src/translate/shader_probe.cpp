@@ -33,6 +33,7 @@ namespace vultra::translate {
 namespace {
 
 std::atomic<int> g_last_validation_enabled{-1};
+std::string g_last_gpu_name;
 
 void InitializeLiveRenderLog() {
     static std::once_flag once;
@@ -1059,6 +1060,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                                          : "no usable Vulkan GPU found";
         return result;
     }
+    g_last_gpu_name = result.gpu_name;
     auto device = vk::Device::Create(loader, *selected, validation, &error,
                                      shared_texture != nullptr);
     if (!device) {
@@ -1919,11 +1921,23 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         submit.pNext = &keyed;
     }
     const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
-    if (submit_result != VK_SUCCESS ||
-        fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
+    if (submit_result != VK_SUCCESS) {
+        result.error = "Vulkan submit failed";
+        fn.vkDeviceWaitIdle(handle);
         fn.vkDestroyFence(handle, fence, nullptr);
         device->FreeCommandBuffer(command_buffer);
-        result.error = "Vulkan submit/wait failed";
+        cleanup();
+        return result;
+    }
+    if (fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, 5000000000ull) != VK_SUCCESS) {
+        // The submission may still be in flight (for example a keyed-mutex
+        // timeout or device loss). Wait for the queue before reclaiming the
+        // fence/command buffer; if the wait also fails, the device is treated
+        // as lost and its objects are destroyed explicitly.
+        result.error = "Vulkan fence wait failed";
+        fn.vkDeviceWaitIdle(handle);
+        fn.vkDestroyFence(handle, fence, nullptr);
+        device->FreeCommandBuffer(command_buffer);
         cleanup();
         return result;
     }
@@ -2760,6 +2774,10 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
 
 bool LiveRenderLastValidationEnabled() {
     return g_last_validation_enabled.load() == 1;
+}
+
+const char* LiveRenderLastGpuName() {
+    return g_last_gpu_name.c_str();
 }
 
 bool RenderCapturedDrawPixels(const std::string& capture_dir, std::vector<uint8_t>* pixels,

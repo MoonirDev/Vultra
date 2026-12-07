@@ -9,13 +9,16 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace vultra::bench {
@@ -43,6 +46,13 @@ std::string LuidString(uint64_t luid) {
                   static_cast<unsigned long long>(luid));
     return buffer;
 }
+
+struct HandleGuard {
+    HANDLE handle = nullptr;
+    ~HandleGuard() {
+        if (handle != nullptr) CloseHandle(handle);
+    }
+};
 
 bool ReadBinary(const std::filesystem::path& path, std::vector<uint8_t>* data,
                 std::string* error) {
@@ -124,8 +134,12 @@ struct LiveHelper {
     using VersionFn = unsigned (*)();
     using SharedGpuFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
                                 unsigned long long, int, int, unsigned*, char*, size_t);
+    using ValidationFn = int (*)();
+    using GpuNameFn = const char* (*)();
     VersionFn version = nullptr;
     SharedGpuFn shared_gpu = nullptr;
+    ValidationFn validation = nullptr;
+    GpuNameFn gpu_name = nullptr;
 
     ~LiveHelper() {
         if (module != nullptr) FreeLibrary(module);
@@ -134,7 +148,16 @@ struct LiveHelper {
     bool Load(std::string* error) {
         wchar_t path[MAX_PATH] = {};
         DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDERER", path, MAX_PATH);
-        if (length == 0 || length >= MAX_PATH) {
+        if (length > 0 && length < MAX_PATH) {
+            const bool absolute =
+                (length >= 3 && path[1] == L':' &&
+                 (path[2] == L'\\' || path[2] == L'/')) ||
+                (length >= 2 && path[0] == L'\\' && path[1] == L'\\');
+            if (!absolute) {
+                if (error) *error = "VULTRA_LIVE_RENDERER must be an absolute path";
+                return false;
+            }
+        } else {
             wchar_t executable[MAX_PATH] = {};
             const DWORD executable_length =
                 GetModuleFileNameW(nullptr, executable, MAX_PATH);
@@ -161,12 +184,16 @@ struct LiveHelper {
             GetProcAddress(module, "VultraLiveRenderAbiVersion"));
         shared_gpu = reinterpret_cast<SharedGpuFn>(
             GetProcAddress(module, "VultraLiveRenderSharedGpu"));
+        validation = reinterpret_cast<ValidationFn>(
+            GetProcAddress(module, "VultraLiveRenderLastValidationEnabled"));
+        gpu_name = reinterpret_cast<GpuNameFn>(
+            GetProcAddress(module, "VultraLiveRenderLastGpuName"));
         if (version == nullptr || shared_gpu == nullptr) {
             if (error) *error = "helper is missing ABI-3 shared-GPU exports";
             return false;
         }
-        if (version() < 3) {
-            if (error) *error = "helper ABI is older than 3";
+        if (version() != 3) {
+            if (error) *error = "helper ABI is not exactly 3";
             return false;
         }
         return true;
@@ -198,24 +225,31 @@ bool CompareReference(const D3D11_MAPPED_SUBRESOURCE& mapped,
 
 bool RunNegativeCase(const char* name, LiveHelper& helper, const char* capture,
                      void* handle, uint32_t width, uint32_t height, uint32_t format,
-                     uint64_t luid, LiveSharedCase* result) {
-    unsigned checksum[4] = {};
+                     uint64_t luid, const char* expected_error,
+                     LiveSharedCase* result) {    unsigned checksum[4] = {};
     char error[256] = {};
     const int status = helper.shared_gpu(capture, handle, width, height, format,
                                          luid, 1, 1, checksum, error, sizeof(error));
     result->name = name;
-    result->passed = status == 0;
     result->error = error;
+    const bool error_matches =
+        expected_error == nullptr || expected_error[0] == '\0' ||
+        result->error.find(expected_error) != std::string::npos;
+    result->passed = status == 0 && error_matches;
     return result->passed;
 }
 
 } // namespace
 
 LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
-                                             uint32_t gpu_index) {
+                                             uint32_t gpu_index, bool validation) {
     LiveSharedHarnessResult result;
     result.capture_dir = capture_dir;
     result.gpu_index = gpu_index;
+    result.validation_requested = validation;
+    if (validation) {
+        SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", L"1");
+    }
     std::string error;
     const std::filesystem::path capture = platform::WideFromUtf8(capture_dir);
     if (!ParseManifest(capture / "manifest.txt", &result.width, &result.height,
@@ -331,6 +365,44 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         result.error = error.empty() ? "CreateSharedHandle returned null" : error;
         return result;
     }
+    HandleGuard handle_guard{handle};
+
+    // Poison the shared texture so a helper that returns success without
+    // writing cannot accidentally match the reference.
+    D3D11_RENDER_TARGET_VIEW_DESC rtv_desc{};
+    rtv_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    rtv_desc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+    ComPtr<ID3D11RenderTargetView> poison_rtv;
+    hr = device->CreateRenderTargetView(shared_texture.Get(), &rtv_desc,
+                                        poison_rtv.GetAddressOf());
+    if (!Check(hr, "CreateRenderTargetView (poison)", &error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    const float poison_color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+    context->ClearRenderTargetView(poison_rtv.Get(), poison_color);
+    context->Flush();
+    D3D11_QUERY_DESC poison_query_desc{};
+    poison_query_desc.Query = D3D11_QUERY_EVENT;
+    ComPtr<ID3D11Query> poison_query;
+    hr = device->CreateQuery(&poison_query_desc, poison_query.GetAddressOf());
+    if (!Check(hr, "CreateQuery (poison)", &error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    context->End(poison_query.Get());
+    HRESULT poison_wait = S_FALSE;
+    for (int i = 0; i < 5000 && poison_wait == S_FALSE; ++i) {
+        poison_wait = context->GetData(poison_query.Get(), nullptr, 0, 0);
+        if (poison_wait == S_FALSE) Sleep(1);
+    }
+    if (poison_wait != S_OK) {
+        result.outcome = "setup-failed";
+        result.error = "poison clear did not complete";
+        return result;
+    }
 
     unsigned checksum[4] = {};
     char message[512] = {};
@@ -341,6 +413,13 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         result.outcome = "failed";
         result.error = message[0] != '\0' ? message : "helper GPU round trip failed";
         return result;
+    }
+    if (helper.gpu_name != nullptr) {
+        const char* gpu = helper.gpu_name();
+        if (gpu != nullptr) result.vulkan_gpu = gpu;
+    }
+    if (helper.validation != nullptr) {
+        result.validation_enabled = helper.validation() != 0;
     }
     std::memcpy(result.helper_checksum.values, checksum, sizeof(checksum));
     result.cpu_checksum =
@@ -355,7 +434,7 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         return result;
     }
     hr = mutex->AcquireSync(1, 5000);
-    if (hr != S_OK) {
+    if (hr != S_OK && hr != WAIT_ABANDONED) {
         result.outcome = "failed";
         result.error = "AcquireSync failed (" + HrString(hr) + ")";
         return result;
@@ -382,49 +461,106 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
             context->Unmap(staging.Get(), 0);
         }
     }
-    mutex->ReleaseSync(0);
+    result.keyed_mutex_release_ok = SUCCEEDED(mutex->ReleaseSync(0));
     if (!read_ok) {
         result.outcome = "failed";
         result.error = error;
         return result;
     }
 
-    result.negative_cases.reserve(6);
+    result.negative_cases.reserve(9);
     LiveSharedCase test_case;
     RunNegativeCase("null-capture", helper, nullptr, handle, result.width,
-                    result.height, result.dxgi_format, luid, &test_case);
+                    result.height, result.dxgi_format, luid,
+                    "invalid live GPU-checksum arguments", &test_case);
     result.negative_cases.push_back(test_case);
     RunNegativeCase("missing-capture", helper, "Z:\\vultra-missing-capture", handle,
-                    result.width, result.height, result.dxgi_format, luid, &test_case);
+                    result.width, result.height, result.dxgi_format, luid,
+                    "manifest.txt is missing", &test_case);
     result.negative_cases.push_back(test_case);
     RunNegativeCase("bad-format", helper, capture_dir.c_str(), handle, result.width,
-                    result.height, 99, luid, &test_case);
+                    result.height, 99, luid, "DXGI_FORMAT_R8G8B8A8_UNORM", &test_case);
     result.negative_cases.push_back(test_case);
     RunNegativeCase("bad-extent", helper, capture_dir.c_str(), handle, result.width + 1,
-                    result.height, result.dxgi_format, luid, &test_case);
+                    result.height, result.dxgi_format, luid,
+                    "extent does not match", &test_case);
     result.negative_cases.push_back(test_case);
     RunNegativeCase("null-handle", helper, capture_dir.c_str(), nullptr, result.width,
-                    result.height, result.dxgi_format, luid, &test_case);
+                    result.height, result.dxgi_format, luid,
+                    "invalid live GPU-checksum arguments", &test_case);
     result.negative_cases.push_back(test_case);
     if (luid != 0) {
         RunNegativeCase("wrong-luid", helper, capture_dir.c_str(), handle, result.width,
-                        result.height, result.dxgi_format, luid ^ 0xFFFFFFFFFFFFFFFFull,
+                        result.height, result.dxgi_format,
+                        luid ^ 0xFFFFFFFFFFFFFFFFull,
+                        "no usable Vulkan GPU matches", &test_case);
+        result.negative_cases.push_back(test_case);
+    }
+
+    // Fault injection: hold key 0 so the helper's Vulkan keyed-mutex acquire
+    // times out and the render must fail rather than upload.
+    ComPtr<IDXGIKeyedMutex> inject_mutex;
+    bool timeout_case_ran = false;
+    if (SUCCEEDED(shared_texture.As(&inject_mutex)) && inject_mutex != nullptr &&
+        inject_mutex->AcquireSync(0, 0) == S_OK) {
+        std::atomic<bool> released{false};
+        std::thread releaser([&] {
+            Sleep(6000);
+            if (!released.exchange(true)) inject_mutex->ReleaseSync(0);
+        });
+        RunNegativeCase("keyed-mutex-timeout", helper, capture_dir.c_str(), handle,
+                        result.width, result.height, result.dxgi_format, luid, nullptr,
                         &test_case);
+        result.negative_cases.push_back(test_case);
+        if (!released.exchange(true)) inject_mutex->ReleaseSync(0);
+        releaser.join();
+        timeout_case_ran = true;
+    }
+
+    // A valid LUID for a different adapter: the D3D11 NT handle is same-device,
+    // so import/render must fail rather than silently use the wrong GPU.
+    uint64_t other_luid = 0;
+    for (UINT i = 0;; ++i) {
+        ComPtr<IDXGIAdapter1> other;
+        if (factory->EnumAdapters1(i, &other) == DXGI_ERROR_NOT_FOUND) break;
+        if (other == nullptr) continue;
+        DXGI_ADAPTER_DESC1 other_desc{};
+        if (FAILED(other->GetDesc1(&other_desc))) continue;
+        uint64_t candidate = 0;
+        std::memcpy(&candidate, &other_desc.AdapterLuid, sizeof(candidate));
+        if (candidate != 0 && candidate != luid) {
+            other_luid = candidate;
+            break;
+        }
+    }
+    if (other_luid != 0) {
+        RunNegativeCase("cross-adapter-luid", helper, capture_dir.c_str(), handle,
+                        result.width, result.height, result.dxgi_format, other_luid,
+                        nullptr, &test_case);
         result.negative_cases.push_back(test_case);
     }
 
     const bool negatives_ok = std::all_of(
         result.negative_cases.begin(), result.negative_cases.end(),
         [](const LiveSharedCase& item) { return item.passed; });
-    result.success = result.checksum_match && result.reference_match && negatives_ok;
+    const size_t expected_cases =
+        5 + (luid != 0 ? 1 : 0) + (timeout_case_ran ? 1 : 0) +
+        (other_luid != 0 ? 1 : 0);
+    const bool case_count_ok = result.negative_cases.size() == expected_cases;
+    result.success = result.checksum_match && result.reference_match &&
+                     result.keyed_mutex_release_ok && negatives_ok && case_count_ok;
     result.outcome = result.success ? "validated" : "failed";
     if (!result.success && result.error.empty()) {
         if (!result.checksum_match) {
             result.error = "helper GPU checksum does not match the CPU reduction";
         } else if (!result.reference_match) {
             result.error = "shared texture readback does not match rtv_after.bin";
-        } else {
+        } else if (!result.keyed_mutex_release_ok) {
+            result.error = "keyed-mutex release failed";
+        } else if (!negatives_ok) {
             result.error = "one or more negative helper cases were not rejected";
+        } else {
+            result.error = "negative-case count was unexpected";
         }
     }
     return result;
@@ -443,6 +579,7 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("error", result.error);
     root.Set("gpu_index", result.gpu_index);
     root.Set("gpu_name", result.gpu_name);
+    root.Set("vulkan_gpu", result.vulkan_gpu);
     root.Set("luid", result.luid);
     root.Set("capture_dir", result.capture_dir);
     root.Set("width", result.width);
@@ -460,6 +597,9 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("checksum_match", result.checksum_match);
     root.Set("reference_match", result.reference_match);
     root.Set("keyed_mutex", result.keyed_mutex);
+    root.Set("keyed_mutex_release_ok", result.keyed_mutex_release_ok);
+    root.Set("validation_requested", result.validation_requested);
+    root.Set("validation_enabled", result.validation_enabled);
     root.Set("mismatched_bytes", static_cast<double>(result.mismatched_bytes));
     root.Set("max_delta", result.max_delta);
     json::Value cases = json::Value::Array{};

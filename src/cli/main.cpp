@@ -134,7 +134,8 @@ void PrintUsage() {
         "  --resize-width <n>     Diagnostic resize width (default: base width)\n"
         "  --resize-height <n>    Diagnostic resize height (default: base height)\n"
         "  --gpus <a,b>           GPU indices for bridge modes (default: first two usable;\n"
-        "                         --bridge-d3d11-texture accepts one index, default 0)\n"
+        "                         --bridge-d3d11-texture accepts one index, default 0;\n"
+        "                         --translation-live-shared uses one DXGI adapter index, default 0)\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Vulkan validation / D3D12 debug layer when available\n"
         "  --json <path>          Write the JSON report to this path\n"
@@ -901,7 +902,7 @@ int wmain(int argc, wchar_t** argv) {
         const uint32_t gpu_index =
             options.gpu_indices.empty() ? 0u : options.gpu_indices.front();
         const auto result =
-            vultra::bench::RunLiveSharedHarness(draw_capture_dir, gpu_index);
+            vultra::bench::RunLiveSharedHarness(draw_capture_dir, gpu_index, validation);
         const std::string serialized = vultra::json::Serialize(
             vultra::bench::LiveSharedHarnessToJson(result, vultra::BuildInfoSummary(),
                                                   vultra::bench::UtcTimestamp()),

@@ -22,6 +22,10 @@ extern "C" __declspec(dllexport) int VultraLiveRenderLastValidationEnabled() {
     return vultra::translate::LiveRenderLastValidationEnabled() ? 1 : 0;
 }
 
+extern "C" __declspec(dllexport) const char* VultraLiveRenderLastGpuName() {
+    return vultra::translate::LiveRenderLastGpuName();
+}
+
 extern "C" __declspec(dllexport) int VultraLiveRender(const char* capture_dir,
                                                       unsigned char* pixels,
                                                       size_t pixel_buffer_size,

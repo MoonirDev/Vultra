@@ -1319,18 +1319,22 @@ The harness is out-of-game: it creates a 1920x1080
 ABI-3 `VultraLiveRenderSharedGpu`, acquires key 1, reads the shared allocation
 back through staging, and compares it byte-for-byte with `rtv_after.bin`. It
 also recomputes `ComputeGpuChecksum()` over `rtv_after.bin` and compares it with
-the helper result. Negative cases exercise null/missing capture, bad format,
-bad extent, null handle and wrong LUID.
+the helper result. Negative/fault cases exercise null/missing capture, bad
+format, bad extent, null handle, wrong LUID, a real keyed-mutex timeout (the
+harness holds key 0 while the helper tries to acquire it) and a valid
+cross-adapter LUID. The JSON records the helper-selected Vulkan GPU and effective
+validation state; `--validation` is propagated to the helper.
 
-| GPU | Helper checksum | CPU checksum | Mismatched bytes | Max delta | Negative cases |
+| GPU | Helper checksum | CPU checksum | Mismatched bytes | Max delta | Negative/fault cases |
 |---|---|---|---:|---:|---|
-| RTX 5060 | `253801eb...` | same | 0 | 0 | 6/6 rejected |
-| RTX 3050 | `253801eb...` | same | 0 | 0 | 6/6 rejected |
-| AMD iGPU | `253801eb...` | same | 0 | 0 | 6/6 rejected |
+| RTX 5060 | `253801eb...` | same | 0 | 0 | 8/8 rejected |
+| RTX 3050 | `253801eb...` | same | 0 | 0 | 8/8 rejected |
+| AMD iGPU | `253801eb...` | same | 0 | 0 | 8/8 rejected |
 
 The magenta capture is correctly detected as a mismatch (`0a417992...` vs the
-normal `rtv_after.bin`, all pixels differ). This is a reproducibility and
-fault-injection base, not a replacement for the in-game Present evidence.
+normal `rtv_after.bin`, all pixels differ). Query-timeout and device-loss
+injection remain out of scope. This is a reproducibility and fault-injection
+base, not a replacement for the in-game Present evidence.
 Evidence: `docs/benchmarks/2026-12-07-live-shared-harness.{json,txt}`.
 
 ## In-process draw replacement (T-092)

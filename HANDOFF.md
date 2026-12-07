@@ -301,9 +301,11 @@ but it is still an experimental milestone pending a fresh independent review:
     keyed-mutex D3D11 texture, loads the helper, calls ABI 3, reads the shared
     allocation back, compares it byte-for-byte with `rtv_after.bin`, checks the
     GPU checksum against the CPU reduction, and rejects invalid
-    capture/format/extent/handle/LUID inputs. Exact on RTX 5060, RTX 3050 and
-    AMD iGPU; magenta mismatch detected. Evidence:
-    `docs/benchmarks/2026-12-07-live-shared-harness.*`.
+    capture/format/extent/handle/LUID inputs plus a real keyed-mutex timeout and
+    a valid cross-adapter LUID. It records the Vulkan GPU/validation state and
+    propagates `--validation`. Exact on RTX 5060, RTX 3050 and AMD iGPU; magenta
+    mismatch detected; query/device-loss injection remains out of scope.
+    Evidence: `docs/benchmarks/2026-12-07-live-shared-harness.*`.
 
 ## How to resume
 

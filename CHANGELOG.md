@@ -233,8 +233,10 @@
   --gpus <dxgi-index>`. It creates a typeless keyed-mutex D3D11 texture, calls
   ABI 3, reads the shared allocation back and compares it with `rtv_after.bin`,
   checks the GPU/CPU checksums, and rejects invalid capture/format/extent/handle/
-  LUID inputs. Exact on RTX 5060, RTX 3050 and AMD iGPU; magenta mismatch
-  detected.
+  LUID inputs plus a real keyed-mutex timeout and a valid cross-adapter LUID.
+  It records the Vulkan GPU/validation state and propagates `--validation`.
+  Exact on RTX 5060, RTX 3050 and AMD iGPU; magenta mismatch detected;
+  query-timeout/device-loss injection remains out of scope.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

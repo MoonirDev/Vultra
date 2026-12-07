@@ -213,6 +213,8 @@ bool RenderCapturedDrawToSharedGpuChecksum(
 
 // Effective validation-layer state from the last captured-draw Vulkan instance.
 bool LiveRenderLastValidationEnabled();
+// GPU name selected by the last captured-draw Vulkan render (empty before one).
+const char* LiveRenderLastGpuName();
 
 json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
                                      const std::string& build, const std::string& timestamp);

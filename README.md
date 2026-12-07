@@ -167,8 +167,9 @@ draw is replaced. Game compatibility remains unimplemented.
   keyed-mutex D3D11 texture, calls ABI-3 `VultraLiveRenderSharedGpu`, reads the
   shared allocation back through staging, compares it byte-for-byte with
   `rtv_after.bin`, compares the GPU checksum with the CPU reduction, and checks
-  invalid capture/format/extent/handle/LUID inputs. It is an out-of-game
-  correctness harness, not a replacement for the in-game Present evidence.
+  invalid capture/format/extent/handle/LUID inputs plus a real keyed-mutex
+  timeout and a valid cross-adapter LUID. It is an out-of-game correctness/
+  fault-injection harness, not a replacement for the in-game Present evidence.
 - In-process replacement: set `VULTRA_DRAW_REPLACE_DIR=<capture dir>`,
   `VULTRA_DRAW_REPLACE_INDEX=<n>` and `VULTRA_DXBC_CAPTURE_DIR` while the proxy
   is staged. The proxy verifies the draw signature and a single full-target
