@@ -13,13 +13,15 @@ The staged proxy was configured with:
 
   VULTRA_DRAW_REPLACE_DIR=%TEMP%\vultra-20mtd-draw1-final
   VULTRA_DRAW_REPLACE_INDEX=1
+  VULTRA_DXBC_CAPTURE_DIR=<shader hash capture dir>
   VULTRA_PROXY_CAPTURE=<frame log>
   VULTRA_PROXY_CAPTURE_RAW=<first-Present raw path>
 
-At draw ordinal 1 it read the offline Vulkan `rtv_after.bin`, uploaded those
-pixels into the currently bound D3D11 render target through a staging texture
-(CPU write map + CopyResource), and skipped the real `DrawIndexed`. The draw log
-contains:
+At draw ordinal 1 it read the offline Vulkan `rtv_after.bin`, verified the draw
+signature (index count/start/base vertex and captured VS/PS hashes), uploaded
+those pixels into the currently bound D3D11 render target through a staging
+texture (CPU write map + CopyResource), and skipped the real `DrawIndexed`. On
+load/signature/upload failure the real draw runs. The draw log contains:
 
   replace-upload
   replace-skip
@@ -43,29 +45,27 @@ The proxy captured the first Presented backbuffer after each run. SHA-256 of the
 
 | Run | SHA-256 |
 |---|---|
-| reference 1 | `3FF6B6FB74F2880CDB0D1F27D27E657A108446786361F4BAD6D4BAE935B06AE7` |
-| reference 2 | `AE9916AC5135BB9D17BBD53C0E74743A749B336B3C906FDC39C6674E458FDDF9` |
-| replacement 1 | `2B3E2CDB152A6696169D66365A5F0EEDBD85E64CD2106E94291D1DF4E5A13B16` |
-| replacement 2 | `B6155B29B1BA468821918C504F9858B92E00E8A95F5727AC8A86E2BF150E1C49` |
-| wrong replacement | `72E0CAAE721520986789830BA588C0E4D58AE70549723E8F493B1CEBA7248714` |
+| reference 1 | `E4424BB32118EF60119B952A4F0B22C185B4D98639C2192243FEDC5C7B5E9A67` |
+| reference 2 | `85B96BC7C75C9F82EA38FAC6714CD3EF6AE10D6287EEB6CBF2565794A1090AFF` |
+| replacement 1 | `9D7AA37D2D6C5FE2F4640BE1083BFFCAF45614C28BCDE2837519229002D5CF93` |
+| wrong replacement | `92975651A511C324D6CE830CA3FD0E30F256E80D9B8AD4E2461C151CE852B62A` |
 
 Byte/channel differences:
 
 | Comparison | Bytes differing | Max channel delta |
 |---|---:|---:|
-| reference 1 vs reference 2 (no replacement) | 32,484 | 3 |
-| replacement 1 vs reference 2 | 78 | 1 |
-| replacement 2 vs reference 2 | 378 | 1 |
-| replacement 1 vs replacement 2 | 456 | 1 |
+| reference 1 vs reference 2 (no replacement) | 25,713 | 1 |
+| reference 1 vs replacement 1 | 24,933 | 1 |
+| reference 2 vs replacement 1 | 780 | 1 |
 | wrong replacement vs reference 2 | 6,220,800 | 223 |
 
 The first Present samples a startup fade/animation, so two unmodified reference
-runs already differ by 32,484 bytes (max delta 3). Both normal replacement runs
-are closer to the nearest reference (78 and 378 bytes, max delta 1) than the two
-references are to each other, and the replacement runs differ from each other by
-only 456 bytes (max delta 1). The wrong replacement changes 75% of the bytes
-with max delta 223, proving the uploaded pixels reach the Presented frame rather
-than the game falling back to its normal draw.
+runs differ by 25,713 bytes. The normal replacement is 780 bytes (max delta 1)
+from the nearest reference and within the observed phase variation; the wrong
+replacement changes 75% of the bytes with max delta 223, proving the uploaded
+pixels reach the Presented frame rather than the game falling back to its normal
+draw. Replacement requires `VULTRA_DXBC_CAPTURE_DIR` so the VS/PS hashes are
+captured and the draw signature can be verified.
 
 Scope and honesty
 -----------------

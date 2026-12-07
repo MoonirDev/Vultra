@@ -1131,15 +1131,18 @@ immediate-context draw:
 ```powershell
 $env:VULTRA_DRAW_REPLACE_DIR = "$env:TEMP\vultra-20mtd-draw1-final"
 $env:VULTRA_DRAW_REPLACE_INDEX = "1"
+$env:VULTRA_DXBC_CAPTURE_DIR = "$env:TEMP\vultra-replace-dxbc"
 $env:VULTRA_PROXY_CAPTURE = "$env:TEMP\frames.log"
 $env:VULTRA_PROXY_CAPTURE_RAW = "$env:TEMP\present.bgra"
-# launch the game through the staged proxies for 12 s
+# launch the game through the staged proxies for 10-12 s
 ```
 
-At draw ordinal 1 the proxy uploads `rtv_after.bin` to the bound D3D11 render
-target via a CPU-write staging texture and `CopyResource`, then skips the real
-`DrawIndexed` (`replace-upload`, `replace-skip`). If the upload fails, the real
-draw still runs.
+At draw ordinal 1 the proxy verifies the draw signature (index count/start/base
+vertex and captured VS/PS hashes), uploads `rtv_after.bin` to the bound D3D11
+render target via a CPU-write staging texture and `CopyResource`, then skips the
+real `DrawIndexed` (`replace-upload`, `replace-skip`). If load, signature or
+upload fails, the real draw still runs. `VULTRA_DXBC_CAPTURE_DIR` is required so
+the shader hashes are available.
 
 The next Present is not byte-identical across runs because it samples a startup
 fade/animation. Raw first-Present differences (1920×1080 RGBA8, 8,294,400
@@ -1147,16 +1150,14 @@ bytes):
 
 | Comparison | Bytes differing | Max channel delta |
 |---|---:|---:|
-| reference 1 vs reference 2 (no replacement) | 32,484 | 3 |
-| replacement 1 vs reference 2 | 78 | 1 |
-| replacement 2 vs reference 2 | 378 | 1 |
-| replacement 1 vs replacement 2 | 456 | 1 |
+| reference 1 vs reference 2 (no replacement) | 25,713 | 1 |
+| reference 1 vs replacement | 24,933 | 1 |
+| reference 2 vs replacement | 780 | 1 |
 | wrong replacement (magenta) vs reference 2 | 6,220,800 | 223 |
 
-Two normal replacements are closer to the nearest reference than two
-unmodified references are to each other, and the wrong replacement proves the
-uploaded pixels reach the Presented frame. The raw capture supports both RGBA8
-and BGRA8 swapchains; this run is RGBA8. Evidence:
+The normal replacement is 780 bytes/max delta 1 from the nearest reference and
+within the observed startup phase variation; the wrong replacement proves the
+uploaded pixels reach the Presented frame. Evidence:
 `docs/benchmarks/2026-12-07-translation-game-draw-replacement.txt`. Cleanup was
 verified immediately after each run with `scripts/verify-cleanup.ps1`;
 `scripts/compare-raw.ps1` reproduces the byte comparison.

@@ -1,8 +1,8 @@
 {
   "tool": "vultra_translation_game_draw_replacement",
   "schema": 1,
-  "build": "Vultra 0.1.0 (Release, build 2026-12-07T19:30:33Z 880004b3e257)",
-  "timestamp": "2026-12-07T19:30:33Z",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-07T19:42:07Z 0151a029e721)",
+  "timestamp": "2026-12-07T19:42:07Z",
   "success": true,
   "outcome": "precomputed-draw-substituted",
   "game": "20 Minutes Till Dawn",
@@ -21,33 +21,35 @@
     "upload": "CPU-write staging texture + CopyResource into the bound D3D11 RTV",
     "skip_marker": "replace-skip",
     "upload_marker": "replace-upload",
-    "failure_fallback": "real draw still runs if upload fails",
+    "failure_fallback": "real draw still runs if load/signature/upload fails",
+    "signature_check": "index count, start index, base vertex, VS/PS DXBC hashes",
+    "requires": [
+      "VULTRA_DRAW_REPLACE_DIR",
+      "VULTRA_DRAW_REPLACE_INDEX",
+      "VULTRA_DXBC_CAPTURE_DIR (for shader hashes)"
+    ],
     "live_vulkan_in_game": false
   },
   "reference_runs": [
     {
       "name": "reference 1",
-      "sha256": "3FF6B6FB74F2880CDB0D1F27D27E657A108446786361F4BAD6D4BAE935B06AE7"
+      "sha256": "E4424BB32118EF60119B952A4F0B22C185B4D98639C2192243FEDC5C7B5E9A67"
     },
     {
       "name": "reference 2",
-      "sha256": "AE9916AC5135BB9D17BBD53C0E74743A749B336B3C906FDC39C6674E458FDDF9"
+      "sha256": "85B96BC7C75C9F82EA38FAC6714CD3EF6AE10D6287EEB6CBF2565794A1090AFF"
     }
   ],
   "replacement_runs": [
     {
       "name": "replacement 1",
-      "sha256": "2B3E2CDB152A6696169D66365A5F0EEDBD85E64CD2106E94291D1DF4E5A13B16"
-    },
-    {
-      "name": "replacement 2",
-      "sha256": "B6155B29B1BA468821918C504F9858B92E00E8A95F5727AC8A86E2BF150E1C49"
+      "sha256": "9D7AA37D2D6C5FE2F4640BE1083BFFCAF45614C28BCDE2837519229002D5CF93"
     }
   ],
   "control_runs": [
     {
       "name": "wrong magenta replacement",
-      "sha256": "72E0CAAE721520986789830BA588C0E4D58AE70549723E8F493B1CEBA7248714",
+      "sha256": "92975651A511C324D6CE830CA3FD0E30F256E80D9B8AD4E2461C151CE852B62A",
       "marker": "replace-control"
     }
   ],
@@ -55,26 +57,20 @@
     {
       "reference": "reference 1",
       "candidate": "reference 2",
-      "byte_differences": 32484,
-      "max_channel_delta": 3,
+      "byte_differences": 25713,
+      "max_channel_delta": 1,
       "note": "unmodified run-to-run startup variation"
+    },
+    {
+      "reference": "reference 1",
+      "candidate": "replacement 1",
+      "byte_differences": 24933,
+      "max_channel_delta": 1
     },
     {
       "reference": "reference 2",
       "candidate": "replacement 1",
-      "byte_differences": 78,
-      "max_channel_delta": 1
-    },
-    {
-      "reference": "reference 2",
-      "candidate": "replacement 2",
-      "byte_differences": 378,
-      "max_channel_delta": 1
-    },
-    {
-      "reference": "replacement 1",
-      "candidate": "replacement 2",
-      "byte_differences": 456,
+      "byte_differences": 780,
       "max_channel_delta": 1
     },
     {
@@ -84,7 +80,7 @@
       "max_channel_delta": 223
     }
   ],
-  "interpretation": "Two unmodified references differ by 32,484 bytes/max delta 3 because the first Present samples a startup fade/animation. Normal replacement runs are closer to the nearest reference (78/378 bytes, max delta 1) than the references are to each other, and differ from each other by 456 bytes/max delta 1. The wrong magenta upload changes 6,220,800 bytes/max delta 223, proving the uploaded pixels reach the Presented frame rather than the real draw being silently used.",
+  "interpretation": "Two unmodified references differ by 25,713 bytes/max delta 1 because the first Present samples a startup fade/animation. The normal replacement is 780 bytes/max delta 1 from the nearest reference and 24,933 bytes from the other phase, i.e. within the observed reference phase variation. The wrong magenta upload changes 6,220,800 bytes/max delta 223, proving the uploaded pixels reach the Presented frame rather than the real draw being silently used.",
   "scope": "In-process substitution of a precomputed Vulkan replay result for one immediate-context, single-sample, full-target RGBA8 draw. Not live in-game Vulkan, not D3D11 state translation, not GPU interop, not general game compatibility. Depth/MSAA/BC/mips, multiple render targets, instancing, indirect draws, multi-frame replacement and a Vultra-presented game frame are unimplemented. The first Present is not byte-identical across runs due to startup animation; no exact Present checksum is claimed.",
   "evidence": [
     "docs/benchmarks/2026-12-07-translation-game-draw-replacement.txt",

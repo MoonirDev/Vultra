@@ -323,13 +323,15 @@ hand-written translation, and compares the result with the captured RTV-after.
 The accepted 20MTD menu draw matches exactly; a magenta pixel-shader control
 mismatches every pixel. The replay path itself is offline and does not modify
 D3D11. A separate replacement mode
-(`VULTRA_DRAW_REPLACE_DIR`/`VULTRA_DRAW_REPLACE_INDEX`) uploads the validated
-`rtv_after.bin` into the bound single-sample D3D11 RTV and skips that immediate
-draw; the next Present was compared against reference runs and a deliberately
-wrong magenta upload. This is precomputed-output substitution, not live in-game
-Vulkan, D3D11 state translation or GPU interop. Depth/MSAA/BC/mip/multi-target/
-instanced/indirect captures, multi-frame replacement and a Vultra-presented
-game frame are future work (T-094).
+(`VULTRA_DRAW_REPLACE_DIR`/`VULTRA_DRAW_REPLACE_INDEX`) verifies the draw's
+index arguments and VS/PS hashes (requires `VULTRA_DXBC_CAPTURE_DIR`), uploads
+the validated `rtv_after.bin` into the bound single-sample D3D11 RTV and skips
+that immediate draw; on failure the real draw runs. The next Present was
+compared against reference runs and a deliberately wrong magenta upload. This
+is precomputed-output substitution, not live in-game Vulkan, D3D11 state
+translation or GPU interop. Depth/MSAA/BC/mip/multi-target/instanced/indirect
+captures, multi-frame replacement and a Vultra-presented game frame are future
+work (T-094).
 
 `vultra_bench --translation-present` extends the probe to a windowed path. It
 creates a 256x256 `WS_OVERLAPPEDWINDOW`, a D3D11 swapchain

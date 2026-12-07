@@ -236,12 +236,13 @@ but it is still an experimental milestone pending a fresh independent review:
 36. T-092 adds precomputed-output in-process replacement:
     `VULTRA_DRAW_REPLACE_DIR/INDEX` uploads the validated `rtv_after.bin` into
     the bound D3D11 RTV and skips one immediate `DrawIndexed`
-    (`replace-upload`, `replace-skip`). First-Present raw comparison: two
-    references differ 32,484 bytes/max 3; normal replacements differ 78/378
-    bytes/max 1 from the nearest reference and 456 bytes/max 1 from each other;
-    wrong magenta replacement differs 6,220,800 bytes/max 223. This is not live
-    in-game Vulkan and covers one single-sample full-target draw. Evidence:
-    `docs/benchmarks/2026-12-07-translation-game-draw-replacement.txt`; review
+    (`replace-upload`, `replace-skip`), after verifying draw args and VS/PS
+    hashes (`VULTRA_DXBC_CAPTURE_DIR` required). First-Present raw comparison:
+    two references differ 25,713 bytes/max 1; replacement vs nearest reference
+    780 bytes/max 1; wrong magenta replacement differs 6,220,800 bytes/max 223.
+    This is not live in-game Vulkan and covers one single-sample full-target
+    draw. Evidence:
+    `docs/benchmarks/2026-12-07-translation-game-draw-replacement.*`; review
     T-097 pending (K-049).
 
 ## How to resume

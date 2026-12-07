@@ -156,11 +156,12 @@ draw is replaced. Game compatibility remains unimplemented.
   texture and vertex constants are used. This replay path itself does not
   write back to D3D11.
 - In-process replacement: set `VULTRA_DRAW_REPLACE_DIR=<capture dir>` and
-  `VULTRA_DRAW_REPLACE_INDEX=<n>` while the proxy is staged. The proxy uploads
-  the validated `rtv_after.bin` into the bound D3D11 render target and skips that
-  immediate draw (`replace-upload`, `replace-skip`). The 20MTD next-Present
-  comparison is within startup run-to-run variance; a magenta replacement
-  control differs by 6.2M channel bytes. This is precomputed-output
+  `VULTRA_DRAW_REPLACE_INDEX=<n>` (plus `VULTRA_DXBC_CAPTURE_DIR` for the shader
+  hashes) while the proxy is staged. The proxy verifies the draw signature,
+  uploads the validated `rtv_after.bin` into the bound D3D11 render target and
+  skips that immediate draw (`replace-upload`, `replace-skip`). The 20MTD
+  next-Present comparison is within startup run-to-run variance; a magenta
+  replacement control differs by 6.2M channel bytes. This is precomputed-output
   substitution, not live in-game Vulkan, D3D11 state translation or GPU
   interop; one single-sample full-target draw only.
 - Real-game shader translation: `--translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path>`

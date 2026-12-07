@@ -321,15 +321,16 @@ The proxy reads the offline replay's `rtv_after.bin`, uploads it to the
 currently bound D3D11 render target through a CPU-write staging texture and
 `CopyResource`, and skips the matching immediate-context `DrawIndexed`. A
 reference run without replacement and replacement runs both captured the first
-Present. Two unmodified references differed by 32,484 bytes (max delta 3);
-normal replacements were 78/378 bytes (max delta 1) from the nearest reference
-and 456 bytes from each other; a deliberately wrong magenta upload differed by
-6,220,800 bytes (max delta 223). This is in-process substitution of
-Vulkan-produced pixels, not live Vulkan rendering inside the game, not D3D11
-state translation and not a general replacement path. It is limited to the
-single-sample RGBA8 full-target draw already captured. Depth/MSAA/multi-target
-draws, shared-texture interop, live in-process Vulkan submission and a
-presented Vultra frame remain future work.
+Present. Two unmodified references differed by 25,713 bytes (max delta 1); the
+normal replacement was 780 bytes (max delta 1) from the nearest reference; a
+deliberately wrong magenta upload differed by 6,220,800 bytes (max delta 223).
+The proxy verifies index count/start/base vertex and captured VS/PS hashes
+before uploading and falls back to the real draw on failure. This is in-process
+substitution of Vulkan-produced pixels, not live Vulkan rendering inside the
+game, not D3D11 state translation and not a general replacement path. It is
+limited to the single-sample RGBA8 full-target draw already captured.
+Depth/MSAA/multi-target draws, shared-texture interop, live in-process Vulkan
+submission and a presented Vultra frame remain future work.
 
 ## ADR-040 - Real-game draw replay is offline first
 Status: experimental (T-091); one accepted draw
