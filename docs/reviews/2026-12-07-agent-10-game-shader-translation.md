@@ -3,8 +3,8 @@
 Date: 2026-12-07
 Reviewer: Agent 10 (independent)
 Scope: `603bda2`/`5cba972`/`de5f35e` (T-086), fixes in `60ec2ec`.
-Verdict: **conditional acceptance (experimental)**; High/Medium findings fixed,
-follow-up verification requested.
+Verdict: **accepted (experimental)** after follow-up; High/Medium findings
+closed, remaining items are Low/process notes.
 
 ## Verified genuine
 
@@ -59,10 +59,33 @@ follow-up verification requested.
   setup-failure and negative-control behavior were verified manually and the red
   control is archived.
 
+## Follow-up verification
+
+The same reviewer independently confirmed all eight conditions:
+
+- Both proxy DLLs were removed from the 20MTD install and all Steam/common
+  roots were searched; no Vultra proxy remains. No game/harness process left.
+- Relative `--game-ps-dxbc` succeeds from `%TEMP%` and reports an absolute path.
+- Zero `%TEMP%\vultra-game-shader-*.bgra` files remain after success, negative
+  control, and every setup-failure path.
+- The docs correct the inventory/translation scope and distinct-color wording.
+- The red negative control reproduces exit 3, `max_delta=230`.
+- Missing/empty/garbage input, missing app, launch failure and raw-read/size
+  failures report `setup-failed` and exit 2; mismatch stays exit 3.
+- The positive report includes SPIR-V hashes, adapter/feature level, Vulkan GPU
+  and format.
+- 61/61 tests, CTest 1/1, positive probe twice, app capture, synthetic shader
+  path and quick benchmark pass; no `.dxbc` tracked.
+
+Remaining Low items are provenance/test-isolation nits: clean rebuild is needed
+so the archived build string matches the current binary; the diagnostic-field
+test fixture was corrected to production value format; concurrent test runs
+could collide on a temp report directory (now given a PID suffix); identity
+fields are diagnostic-only and do not gate success.
+
 ## Assessment
 
 The translated real-game pixel shader is genuine and exactly validated. The
 scope is one pixel shader with a synthetic vertex shader/triangle; no game draw,
 vertex shader, resource binding, pipeline state or game frame is translated.
-The captured DXBC is not embedded or redistributed. Follow-up verification of
-the fixes is required before T-087 is marked accepted.
+The captured DXBC is not embedded or redistributed. Accepted as experimental.

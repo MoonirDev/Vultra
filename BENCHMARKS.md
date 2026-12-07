@@ -1073,6 +1073,9 @@ reused. The captured-PS selection is verified by code inspection and a negative
 control: a red-output `ps_4_0` produced reference `0x4b04d96d514c2325`, rendered
 `0xca838611e1922325`, `max_delta=230`, exit 3 (archived as
 `docs/benchmarks/2026-12-07-translation-game-shader-negative-control.json`).
+The adapter/feature/GPU/format/SPIR-V hashes are diagnostic identity fields;
+success is gated on the reference, pipeline, render and per-pixel comparison,
+not on those strings.
 Report: `docs/benchmarks/2026-12-07-translation-game-shader.json`, build
 `2026-12-07T16:32:57Z 60ec2ec46c96`. Scope: one real pixel shader, one
 fullscreen triangle, synthetic vertex shader, no game draw replaced and no game

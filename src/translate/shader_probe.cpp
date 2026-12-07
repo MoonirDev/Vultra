@@ -875,13 +875,13 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& ps_dxbc_path, bool v
     std::error_code ec;
     const auto input_path =
         std::filesystem::absolute(platform::WideFromUtf8(ps_dxbc_path), ec);
+    result.ps_dxbc_path =
+        ec ? ps_dxbc_path : platform::Utf8FromWide(input_path.wstring());
     if (ec || !std::filesystem::is_regular_file(input_path, ec)) {
         result.outcome = "setup-failed";
         result.error = "captured game pixel shader could not be opened";
-        result.ps_dxbc_path = ps_dxbc_path;
         return result;
     }
-    result.ps_dxbc_path = platform::Utf8FromWide(input_path.wstring());
 
     std::ifstream shader_input(input_path, std::ios::binary);
     if (!shader_input) {

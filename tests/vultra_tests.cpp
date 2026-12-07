@@ -2242,8 +2242,8 @@ VULTRA_TEST(translation_game_shader_json) {
     result.ps_spirv_hash = "0xbbbbbbbbbbbbbbbb";
     result.format = "R8G8B8A8_UNORM";
     result.vulkan_gpu = "NVIDIA RTX 5060";
-    result.d3d11_adapter = "adapter=NVIDIA RTX 5060";
-    result.d3d11_feature_level = "feature=0xB100";
+    result.d3d11_adapter = "NVIDIA GeForce RTX 5060";
+    result.d3d11_feature_level = "0xB100";
     result.reference_available = true;
     result.width = 256;
     result.height = 256;
@@ -2270,7 +2270,8 @@ VULTRA_TEST(translation_game_shader_json) {
     CHECK_EQ(report.Find("ps_spirv_hash")->AsString(), "0xbbbbbbbbbbbbbbbb");
     CHECK_EQ(report.Find("format")->AsString(), "R8G8B8A8_UNORM");
     CHECK_EQ(report.Find("vulkan_gpu")->AsString(), "NVIDIA RTX 5060");
-    CHECK_EQ(report.Find("d3d11_adapter")->AsString(), "adapter=NVIDIA RTX 5060");
+    CHECK_EQ(report.Find("d3d11_adapter")->AsString(), "NVIDIA GeForce RTX 5060");
+    CHECK_EQ(report.Find("d3d11_feature_level")->AsString(), "0xB100");
     CHECK(report.Find("reference_available")->AsBool());
     CHECK(report.Find("comparison_ran")->AsBool());
     CHECK(report.Find("pixels_match")->AsBool());
@@ -2337,7 +2338,9 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
              std::string("gpus-"));
 
     const auto directory =
-        fs::temp_directory_path() / ("vultra-report-selection-" + vultra::paths::TimestampForFilename());
+        fs::temp_directory_path() /
+        ("vultra-report-selection-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
     std::error_code ec;
     fs::remove_all(directory, ec);
     fs::create_directories(directory, ec);

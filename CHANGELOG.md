@@ -97,7 +97,9 @@
   required spirv-val (Vulkan 1.0 target) and rendered offscreen on Vulkan with
   optional validation layers. The translated Vulkan render is compared
   pixel-by-pixel against the raw D3D11 reference frame and matches exactly
-  (`max_delta=0`). Prototype for one scene only; no game shader translation.
+  (`max_delta=0`). Prototype for that synthetic scene only; no game shader was
+  translated by that probe. The separate T-086 path later translated one real
+  game PS.
 - Real-game shader extraction (`--translation-game-shaders`): the staged
   `d3d11.dll` proxy now wraps the game's base `ID3D11Device` and records
   successful `Create*Shader` DXBC when `VULTRA_DXBC_CAPTURE_DIR` is set. Eight
@@ -127,6 +129,10 @@
   (`max_delta=0`, reference `0x7e74e026bf3a2325`, rendered
   `0xca838611e1922325`). One PS only; no game draw,
   vertex shader, resources or pipeline state translated; DXBC not embedded.
+- T-087 review accepted the real-game pixel-shader translation as experimental
+  after proxy cleanup, absolute-path handling, RAII temp-file cleanup,
+  setup-failure exit codes, SPIR-V/adapter identity fields, a red-PS negative
+  control (`max_delta=230`) and documentation-scope fixes. 61 tests.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

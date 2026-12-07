@@ -315,7 +315,7 @@ validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
 ## ADR-038 - Real-game pixel shader is manually translated and validated
-Status: experimental (T-086); T-087 conditional, fixes applied, follow-up pending
+Status: experimental; accepted after T-087, no Critical/High/Medium findings
 
 `--translation-game-shader --game-ps-dxbc <path>` loads a captured game DXBC
 pixel shader into the D3D11 reference app and draws a 256x256 fullscreen
