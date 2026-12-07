@@ -169,6 +169,7 @@ bool WriteRawBackbuffer(ID3D11Device* device, ID3D11DeviceContext* context,
 int main(int argc, char** argv) {
     int window_x = CW_USEDEFAULT;
     int window_y = CW_USEDEFAULT;
+    std::string dxbc_vs_path;
     std::string dxbc_ps_path;
     std::string raw_output_path;
     for (int i = 1; i + 1 < argc; ++i) {
@@ -176,6 +177,8 @@ int main(int argc, char** argv) {
             window_x = std::atoi(argv[++i]);
         } else if (std::strcmp(argv[i], "--window-y") == 0) {
             window_y = std::atoi(argv[++i]);
+        } else if (std::strcmp(argv[i], "--dxbc-vs") == 0) {
+            dxbc_vs_path = argv[++i];
         } else if (std::strcmp(argv[i], "--dxbc-ps") == 0) {
             dxbc_ps_path = argv[++i];
         } else if (std::strcmp(argv[i], "--raw-output") == 0) {
@@ -283,8 +286,20 @@ int main(int argc, char** argv) {
 
     ID3DBlob* vs_blob = nullptr;
     ID3DBlob* ps_blob = nullptr;
+    std::vector<uint8_t> vs_bytecode;
     std::vector<uint8_t> ps_bytecode;
-    if (!Compile(compile, "VSMain", "vs_5_0", &vs_blob)) {
+    if (!dxbc_vs_path.empty()) {
+        if (!ReadFileBytes(dxbc_vs_path, &vs_bytecode)) {
+            std::fprintf(stderr, "could not read DXBC vertex shader: %s\n",
+                         dxbc_vs_path.c_str());
+            swapchain->Release();
+            factory->Release();
+            context->Release();
+            device->Release();
+            FreeLibrary(compiler_module);
+            return 1;
+        }
+    } else if (!Compile(compile, "VSMain", "vs_5_0", &vs_blob)) {
         if (vs_blob) vs_blob->Release();
         swapchain->Release();
         factory->Release();
@@ -297,7 +312,7 @@ int main(int argc, char** argv) {
         if (!ReadFileBytes(dxbc_ps_path, &ps_bytecode)) {
             std::fprintf(stderr, "could not read DXBC pixel shader: %s\n",
                          dxbc_ps_path.c_str());
-            vs_blob->Release();
+            if (vs_blob) vs_blob->Release();
             swapchain->Release();
             factory->Release();
             context->Release();
@@ -307,7 +322,7 @@ int main(int argc, char** argv) {
         }
     } else if (!Compile(compile, "PSMain", "ps_5_0", &ps_blob)) {
         if (ps_blob) ps_blob->Release();
-        vs_blob->Release();
+        if (vs_blob) vs_blob->Release();
         swapchain->Release();
         factory->Release();
         context->Release();
@@ -321,12 +336,18 @@ int main(int argc, char** argv) {
     ID3D11InputLayout* input_layout = nullptr;
     ID3D11Buffer* vertex_buffer = nullptr;
     ID3D11Buffer* constant_buffer = nullptr;
+    ID3D11Buffer* constant_buffer_b1 = nullptr;
     ID3D11RasterizerState* rasterizer = nullptr;
     ID3D11Texture2D* backbuffer = nullptr;
     ID3D11RenderTargetView* rtv = nullptr;
+    const bool game_vertex_shader = !vs_bytecode.empty();
 
-    hr = device->CreateVertexShader(vs_blob->GetBufferPointer(), vs_blob->GetBufferSize(), nullptr,
-                                    &vs);
+    if (!game_vertex_shader) {
+        hr = device->CreateVertexShader(vs_blob->GetBufferPointer(), vs_blob->GetBufferSize(),
+                                        nullptr, &vs);
+    } else {
+        hr = device->CreateVertexShader(vs_bytecode.data(), vs_bytecode.size(), nullptr, &vs);
+    }
     if (SUCCEEDED(hr)) {
         if (!ps_bytecode.empty()) {
             hr = device->CreatePixelShader(ps_bytecode.data(), ps_bytecode.size(), nullptr, &ps);
@@ -337,32 +358,79 @@ int main(int argc, char** argv) {
     }
     const D3D11_INPUT_ELEMENT_DESC layout[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, sizeof(float) * 3,
+         D3D11_INPUT_PER_VERTEX_DATA, 0},
     };
+    const void* vs_bytecode_data =
+        game_vertex_shader ? static_cast<const void*>(vs_bytecode.data())
+                           : vs_blob->GetBufferPointer();
+    const SIZE_T vs_bytecode_size =
+        game_vertex_shader ? vs_bytecode.size() : vs_blob->GetBufferSize();
     if (SUCCEEDED(hr)) {
-        hr = device->CreateInputLayout(layout, 1, vs_blob->GetBufferPointer(),
-                                       vs_blob->GetBufferSize(), &input_layout);
-    }
-
-    const float vertices[9] = {-1.0f, -1.0f, 0.0f, 3.0f, -1.0f, 0.0f, -1.0f, 3.0f, 0.0f};
-    D3D11_BUFFER_DESC buffer_desc{};
-    buffer_desc.ByteWidth = sizeof(vertices);
-    buffer_desc.Usage = D3D11_USAGE_DEFAULT;
-    buffer_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-    D3D11_SUBRESOURCE_DATA vertex_data{};
-    vertex_data.pSysMem = vertices;
-    if (SUCCEEDED(hr)) {
-        hr = device->CreateBuffer(&buffer_desc, &vertex_data, &vertex_buffer);
+        hr = device->CreateInputLayout(layout, game_vertex_shader ? 2 : 1, vs_bytecode_data,
+                                       vs_bytecode_size, &input_layout);
     }
 
     const float synthetic_color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
     const float game_shader_color[4] = {0.1f, 0.2f, 0.3f, 1.0f};
-    const float* color = dxbc_ps_path.empty() ? synthetic_color : game_shader_color;
-    buffer_desc.ByteWidth = sizeof(game_shader_color);
-    buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-    D3D11_SUBRESOURCE_DATA color_data{};
-    color_data.pSysMem = color;
+    const float* color =
+        (!dxbc_vs_path.empty() || !dxbc_ps_path.empty()) ? game_shader_color : synthetic_color;
+    std::vector<float> vertices = {-1.0f, -1.0f, 0.0f, 3.0f, -1.0f, 0.0f,
+                                   -1.0f, 3.0f, 0.0f};
+    if (game_vertex_shader) {
+        vertices.clear();
+        const float positions[3][3] = {{-1.0f, -1.0f, 0.0f},
+                                       {3.0f, -1.0f, 0.0f},
+                                       {-1.0f, 3.0f, 0.0f}};
+        for (const auto& position : positions) {
+            vertices.push_back(position[0]);
+            vertices.push_back(position[1]);
+            vertices.push_back(position[2]);
+            vertices.push_back(color[0]);
+            vertices.push_back(color[1]);
+            vertices.push_back(color[2]);
+            vertices.push_back(color[3]);
+        }
+    }
+    D3D11_BUFFER_DESC buffer_desc{};
+    buffer_desc.ByteWidth = static_cast<UINT>(vertices.size() * sizeof(float));
+    buffer_desc.Usage = D3D11_USAGE_DEFAULT;
+    buffer_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+    D3D11_SUBRESOURCE_DATA vertex_data{};
+    vertex_data.pSysMem = vertices.data();
     if (SUCCEEDED(hr)) {
-        hr = device->CreateBuffer(&buffer_desc, &color_data, &constant_buffer);
+        hr = device->CreateBuffer(&buffer_desc, &vertex_data, &vertex_buffer);
+    }
+
+    if (game_vertex_shader) {
+        float cb0[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
+                         0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
+        float cb1[21 * 4] = {};
+        cb1[17 * 4 + 0] = 1.0f;
+        cb1[18 * 4 + 1] = 1.0f;
+        cb1[19 * 4 + 2] = 1.0f;
+        cb1[20 * 4 + 3] = 1.0f;
+        buffer_desc.ByteWidth = sizeof(cb0);
+        buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        D3D11_SUBRESOURCE_DATA cb0_data{};
+        cb0_data.pSysMem = cb0;
+        if (SUCCEEDED(hr)) {
+            hr = device->CreateBuffer(&buffer_desc, &cb0_data, &constant_buffer);
+        }
+        buffer_desc.ByteWidth = sizeof(cb1);
+        D3D11_SUBRESOURCE_DATA cb1_data{};
+        cb1_data.pSysMem = cb1;
+        if (SUCCEEDED(hr)) {
+            hr = device->CreateBuffer(&buffer_desc, &cb1_data, &constant_buffer_b1);
+        }
+    } else {
+        buffer_desc.ByteWidth = sizeof(game_shader_color);
+        buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        D3D11_SUBRESOURCE_DATA color_data{};
+        color_data.pSysMem = color;
+        if (SUCCEEDED(hr)) {
+            hr = device->CreateBuffer(&buffer_desc, &color_data, &constant_buffer);
+        }
     }
 
     D3D11_RASTERIZER_DESC rasterizer_desc{};
@@ -383,6 +451,7 @@ int main(int argc, char** argv) {
         if (rtv) rtv->Release();
         if (backbuffer) backbuffer->Release();
         if (rasterizer) rasterizer->Release();
+        if (constant_buffer_b1) constant_buffer_b1->Release();
         if (constant_buffer) constant_buffer->Release();
         if (vertex_buffer) vertex_buffer->Release();
         if (input_layout) input_layout->Release();
@@ -407,13 +476,14 @@ int main(int argc, char** argv) {
         context->RSSetViewports(1, &viewport);
         context->RSSetState(rasterizer);
         context->OMSetRenderTargets(1, &rtv, nullptr);
-        const UINT stride = sizeof(float) * 3;
+        const UINT stride = game_vertex_shader ? sizeof(float) * 7 : sizeof(float) * 3;
         const UINT offset = 0;
         context->IASetInputLayout(input_layout);
         context->IASetVertexBuffers(0, 1, &vertex_buffer, &stride, &offset);
         context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         context->VSSetShader(vs, nullptr, 0);
         context->VSSetConstantBuffers(0, 1, &constant_buffer);
+        if (constant_buffer_b1) context->VSSetConstantBuffers(1, 1, &constant_buffer_b1);
         context->PSSetConstantBuffers(0, 1, &constant_buffer);
         context->PSSetShader(ps, nullptr, 0);
         context->Draw(3, 0);
@@ -439,6 +509,7 @@ int main(int argc, char** argv) {
     if (rtv) rtv->Release();
     if (backbuffer) backbuffer->Release();
     if (rasterizer) rasterizer->Release();
+    if (constant_buffer_b1) constant_buffer_b1->Release();
     if (constant_buffer) constant_buffer->Release();
     if (vertex_buffer) vertex_buffer->Release();
     if (input_layout) input_layout->Release();

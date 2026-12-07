@@ -64,7 +64,7 @@ void PrintUsage() {
         "  vultra_bench --translation-game-capture --game-exe <path> [--game-args <args>] [--json <path>]\n"
         "  vultra_bench --translation-game-shaders --game-exe <path> [--game-args <args>] [--json <path>]\n"
         "  vultra_bench --translation-shader [--json <path>]\n"
-        "  vultra_bench --translation-game-shader --game-ps-dxbc <path> [--json <path>]\n"
+        "  vultra_bench --translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path> [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
         "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --present-loop [--frames n] [--fps n] [--recreate-every n] [--json <path>]\n"
@@ -102,6 +102,7 @@ void PrintUsage() {
         "  --translation-game-shader   Use a captured game DXBC PS as the D3D11 reference; render translated SPIR-V\n"
         "  --translation-render-present  Same, then present the translated frame and validate readback\n"
         "  --game-exe <path>           Game executable for capture or shader extraction\n"
+        "  --game-vs-dxbc <path>       Optional captured game DXBC vertex shader for translation\n"
         "  --game-ps-dxbc <path>       Captured game DXBC pixel shader for translation\n"
         "  --game-args <args>          Optional game args (capture/shader modes)\n"
         "      The game capture stages proxies into the game directory and force-terminates\n"
@@ -274,6 +275,7 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_shader = false;
     bool translation_game_shader = false;
     bool translation_render_present = false;
+    std::string game_vs_dxbc;
     std::string game_ps_dxbc;
     std::string game_exe;
     std::string game_args;
@@ -349,6 +351,10 @@ int wmain(int argc, wchar_t** argv) {
             translation_shader = true;
         } else if (arg == "--translation-game-shader") {
             translation_game_shader = true;
+        } else if (arg == "--game-vs-dxbc") {
+            const auto v = value("game-vs-dxbc");
+            if (!v) { std::cerr << "--game-vs-dxbc requires a path\n"; return 2; }
+            game_vs_dxbc = *v;
         } else if (arg == "--game-ps-dxbc") {
             const auto v = value("game-ps-dxbc");
             if (!v) { std::cerr << "--game-ps-dxbc requires a path\n"; return 2; }
@@ -488,8 +494,8 @@ int wmain(int argc, wchar_t** argv) {
                      "--translation-game-shaders\n";
         return 2;
     }
-    if (!translation_game_shader && !game_ps_dxbc.empty()) {
-        std::cerr << "--game-ps-dxbc requires --translation-game-shader\n";
+    if (!translation_game_shader && (!game_vs_dxbc.empty() || !game_ps_dxbc.empty())) {
+        std::cerr << "--game-vs-dxbc/--game-ps-dxbc require --translation-game-shader\n";
         return 2;
     }
 
@@ -813,7 +819,8 @@ int wmain(int argc, wchar_t** argv) {
             std::cerr << "--translation-game-shader requires --game-ps-dxbc <path>\n";
             return 2;
         }
-        const auto result = vultra::translate::RunGameShaderProbe(game_ps_dxbc, validation);
+        const auto result =
+            vultra::translate::RunGameShaderProbe(game_vs_dxbc, game_ps_dxbc, validation);
         const std::string serialized = vultra::json::Serialize(
             vultra::translate::GameShaderProbeToJson(result, vultra::BuildInfoSummary(),
                                                      vultra::bench::UtcTimestamp()),

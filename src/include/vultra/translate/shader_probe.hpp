@@ -82,6 +82,10 @@ struct GameShaderProbeResult {
     std::string outcome;
     std::string error;
     std::string error_detail;
+    std::string vs_dxbc_path;
+    uint32_t vs_dxbc_bytes = 0;
+    std::string vs_dxbc_hash;
+    std::string translated_vs;
     std::string ps_dxbc_path;
     uint32_t ps_dxbc_bytes = 0;
     std::string ps_dxbc_hash;
@@ -106,7 +110,8 @@ struct GameShaderProbeResult {
     std::string validation_note;
 };
 
-GameShaderProbeResult RunGameShaderProbe(const std::string& ps_dxbc_path, bool validation);
+GameShaderProbeResult RunGameShaderProbe(const std::string& vs_dxbc_path,
+                                         const std::string& ps_dxbc_path, bool validation);
 
 json::Value GameShaderProbeToJson(const GameShaderProbeResult& result, const std::string& build,
                                   const std::string& timestamp);

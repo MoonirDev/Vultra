@@ -158,7 +158,9 @@ struct VulkanRenderResult {
 VulkanRenderResult RenderSpirv(
     const std::vector<uint8_t>& vs_spirv, const std::vector<uint8_t>& ps_spirv,
     const std::string& vs_entry, const std::string& ps_entry, bool validation,
-    const std::array<float, 4>& color = {0.25f, 0.5f, 0.75f, 1.0f}) {
+    const std::array<float, 4>& color = {0.25f, 0.5f, 0.75f, 1.0f},
+    const std::vector<uint8_t>& uniform_data = {}) {
+    const bool game_vertex_shader = !uniform_data.empty();
     VulkanRenderResult result;
     vk::Loader loader;
     std::string error;
@@ -218,12 +220,34 @@ VulkanRenderResult RenderSpirv(
     auto staging = device->CreateBuffer(
         static_cast<VkDeviceSize>(kWidth) * kHeight * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    const float vertices[9] = {-1.0f, -1.0f, 0.0f, 3.0f, -1.0f, 0.0f, -1.0f, 3.0f, 0.0f};
+    std::vector<float> vertices = {-1.0f, -1.0f, 0.0f, 3.0f, -1.0f, 0.0f, -1.0f, 3.0f, 0.0f};
+    if (game_vertex_shader) {
+        vertices.clear();
+        const float positions[3][3] = {{-1.0f, -1.0f, 0.0f},
+                                       {3.0f, -1.0f, 0.0f},
+                                       {-1.0f, 3.0f, 0.0f}};
+        for (const auto& position : positions) {
+            vertices.push_back(position[0]);
+            vertices.push_back(position[1]);
+            vertices.push_back(position[2]);
+            vertices.push_back(color[0]);
+            vertices.push_back(color[1]);
+            vertices.push_back(color[2]);
+            vertices.push_back(color[3]);
+        }
+    }
+    std::vector<uint8_t> uniform_bytes;
+    if (game_vertex_shader) {
+        uniform_bytes = uniform_data;
+    } else {
+        uniform_bytes.resize(sizeof(float) * color.size());
+        std::memcpy(uniform_bytes.data(), color.data(), uniform_bytes.size());
+    }
     auto vertex_buffer = device->CreateBuffer(
-        sizeof(vertices), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+        vertices.size() * sizeof(float), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
     auto uniform_buffer = device->CreateBuffer(
-        sizeof(float) * color.size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+        uniform_bytes.size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
     if (!image.image || !staging.buffer || !vertex_buffer.buffer || !uniform_buffer.buffer) {
         result.error = error.empty() ? "Vulkan buffer/image creation failed" : error;
@@ -235,8 +259,8 @@ VulkanRenderResult RenderSpirv(
         fn.vkDestroyShaderModule(handle, ps, nullptr);
         return result;
     }
-    std::memcpy(vertex_buffer.mapped, vertices, sizeof(vertices));
-    std::memcpy(uniform_buffer.mapped, color.data(), sizeof(float) * color.size());
+    std::memcpy(vertex_buffer.mapped, vertices.data(), vertices.size() * sizeof(float));
+    std::memcpy(uniform_buffer.mapped, uniform_bytes.data(), uniform_bytes.size());
 
     const auto destroy = [&]() {
         if (pipeline != VK_NULL_HANDLE) fn.vkDestroyPipeline(handle, pipeline, nullptr);
@@ -336,15 +360,18 @@ VulkanRenderResult RenderSpirv(
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     stages[1].module = ps;
     stages[1].pName = ps_entry.c_str();
-    VkVertexInputBindingDescription vertex_binding{0, sizeof(float) * 3,
-                                                   VK_VERTEX_INPUT_RATE_VERTEX};
-    VkVertexInputAttributeDescription vertex_attribute{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0};
+    VkVertexInputBindingDescription vertex_binding{
+        0, game_vertex_shader ? sizeof(float) * 7 : sizeof(float) * 3,
+        VK_VERTEX_INPUT_RATE_VERTEX};
+    VkVertexInputAttributeDescription vertex_attributes[2] = {
+        {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+        {1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, sizeof(float) * 3}};
     VkPipelineVertexInputStateCreateInfo vertex_input{
         VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
     vertex_input.vertexBindingDescriptionCount = 1;
     vertex_input.pVertexBindingDescriptions = &vertex_binding;
-    vertex_input.vertexAttributeDescriptionCount = 1;
-    vertex_input.pVertexAttributeDescriptions = &vertex_attribute;
+    vertex_input.vertexAttributeDescriptionCount = game_vertex_shader ? 2 : 1;
+    vertex_input.pVertexAttributeDescriptions = vertex_attributes;
     VkPipelineInputAssemblyStateCreateInfo input_assembly{
         VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
     input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -416,8 +443,7 @@ VulkanRenderResult RenderSpirv(
             result.error = "vkAllocateDescriptorSets failed";
             destroy(); return result;
         }
-        VkDescriptorBufferInfo buffer_info{uniform_buffer.buffer, 0,
-                                           sizeof(float) * color.size()};
+        VkDescriptorBufferInfo buffer_info{uniform_buffer.buffer, 0, uniform_bytes.size()};
         VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         write.dstSet = descriptor_set;
         write.dstBinding = 0;
@@ -867,12 +893,42 @@ json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string
     return root;
 }
 
-GameShaderProbeResult RunGameShaderProbe(const std::string& ps_dxbc_path, bool validation) {
+GameShaderProbeResult RunGameShaderProbe(const std::string& vs_dxbc_path,
+                                         const std::string& ps_dxbc_path, bool validation) {
     GameShaderProbeResult result;
     result.outcome = "game-shader-probe";
     result.validation_requested = validation;
+    result.translated_vs = vs_dxbc_path.empty() ? "harness-vs" : "captured-vs";
 
     std::error_code ec;
+    std::filesystem::path vs_input_path;
+    std::vector<uint8_t> vs_bytes;
+    if (!vs_dxbc_path.empty()) {
+        vs_input_path = std::filesystem::absolute(platform::WideFromUtf8(vs_dxbc_path), ec);
+        result.vs_dxbc_path =
+            ec ? vs_dxbc_path : platform::Utf8FromWide(vs_input_path.wstring());
+        if (ec || !std::filesystem::is_regular_file(vs_input_path, ec)) {
+            result.outcome = "setup-failed";
+            result.error = "captured game vertex shader could not be opened";
+            return result;
+        }
+        std::ifstream vs_input(vs_input_path, std::ios::binary);
+        if (!vs_input) {
+            result.outcome = "setup-failed";
+            result.error = "captured game vertex shader could not be opened";
+            return result;
+        }
+        vs_bytes.assign(std::istreambuf_iterator<char>(vs_input),
+                        std::istreambuf_iterator<char>());
+        if (vs_bytes.empty()) {
+            result.outcome = "setup-failed";
+            result.error = "captured game vertex shader is empty";
+            return result;
+        }
+        result.vs_dxbc_bytes = static_cast<uint32_t>(vs_bytes.size());
+        result.vs_dxbc_hash = HexHash(checksum::Fnv1a64(vs_bytes.data(), vs_bytes.size()));
+    }
+
     const auto input_path =
         std::filesystem::absolute(platform::WideFromUtf8(ps_dxbc_path), ec);
     result.ps_dxbc_path =
@@ -911,8 +967,15 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& ps_dxbc_path, bool v
                           ("vultra-game-shader-" + paths::TimestampForFilename() + ".bgra");
     TempFileGuard raw_guard{raw_path};
     std::filesystem::remove(raw_path, ec);
-    std::vector<std::wstring> arguments = {
-        L"--dxbc-ps", input_path.wstring(), L"--raw-output", raw_path.wstring()};
+    std::vector<std::wstring> arguments;
+    if (!vs_input_path.empty()) {
+        arguments.push_back(L"--dxbc-vs");
+        arguments.push_back(vs_input_path.wstring());
+    }
+    arguments.push_back(L"--dxbc-ps");
+    arguments.push_back(input_path.wstring());
+    arguments.push_back(L"--raw-output");
+    arguments.push_back(raw_path.wstring());
     platform::DisplayRect secondary_area;
     if (platform::SecondaryWorkArea(&secondary_area)) {
         const int x = secondary_area.x + static_cast<int>((secondary_area.width - kWidth) / 2);
@@ -975,14 +1038,27 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& ps_dxbc_path, bool v
     result.d3d11_adapter = extract_line("adapter=");
     result.d3d11_feature_level = extract_line("feature=");
 
-    const std::vector<uint8_t> vs_spirv(vultra::shaders::game_passthrough_vert.begin(),
-                                        vultra::shaders::game_passthrough_vert.end());
+    std::vector<uint8_t> vs_spirv;
+    std::vector<uint8_t> uniform_data;
+    if (!vs_bytes.empty()) {
+        vs_spirv.assign(vultra::shaders::game_matrix_vert.begin(),
+                        vultra::shaders::game_matrix_vert.end());
+        uniform_data.resize(sizeof(float) * 25 * 4, 0);
+        auto* matrices = reinterpret_cast<float*>(uniform_data.data());
+        for (int row = 0; row < 4; ++row) matrices[row * 4 + row] = 1.0f;
+        // cb1 starts after the four cb0 vec4s; row 17 of cb1 is matrix row 0.
+        for (int row = 0; row < 4; ++row) matrices[16 + (17 + row) * 4 + row] = 1.0f;
+    } else {
+        vs_spirv.assign(vultra::shaders::game_passthrough_vert.begin(),
+                        vultra::shaders::game_passthrough_vert.end());
+    }
     const std::vector<uint8_t> ps_spirv(vultra::shaders::game_passthrough_frag.begin(),
                                         vultra::shaders::game_passthrough_frag.end());
     result.vs_spirv_hash = HexHash(checksum::Fnv1a64(vs_spirv.data(), vs_spirv.size()));
     result.ps_spirv_hash = HexHash(checksum::Fnv1a64(ps_spirv.data(), ps_spirv.size()));
     const VulkanRenderResult render =
-        RenderSpirv(vs_spirv, ps_spirv, "main", "main", validation, {0.1f, 0.2f, 0.3f, 1.0f});
+        RenderSpirv(vs_spirv, ps_spirv, "main", "main", validation,
+                    {0.1f, 0.2f, 0.3f, 1.0f}, uniform_data);
     result.vulkan_gpu = render.gpu_name;
     result.validation_enabled = render.validation_enabled;
     result.validation_note = render.validation_note;
@@ -1044,6 +1120,10 @@ json::Value GameShaderProbeToJson(const GameShaderProbeResult& result, const std
     root.Set("outcome", result.outcome);
     root.Set("error", result.error);
     root.Set("error_detail", result.error_detail);
+    root.Set("translated_vs", result.translated_vs);
+    root.Set("vs_dxbc_path", result.vs_dxbc_path);
+    root.Set("vs_dxbc_bytes", result.vs_dxbc_bytes);
+    root.Set("vs_dxbc_hash", result.vs_dxbc_hash);
     root.Set("ps_dxbc_path", result.ps_dxbc_path);
     root.Set("ps_dxbc_bytes", result.ps_dxbc_bytes);
     root.Set("ps_dxbc_hash", result.ps_dxbc_hash);

@@ -2235,6 +2235,10 @@ VULTRA_TEST(translation_game_shader_json) {
     vultra::translate::GameShaderProbeResult result;
     result.success = true;
     result.outcome = "game-shader-translated";
+    result.translated_vs = "captured-vs";
+    result.vs_dxbc_path = "C:\\capture\\shader_2_vs.dxbc";
+    result.vs_dxbc_bytes = 636;
+    result.vs_dxbc_hash = "0x9a2a922d7dd90590";
     result.ps_dxbc_path = "C:\\capture\\shader_3_ps.dxbc";
     result.ps_dxbc_bytes = 244;
     result.ps_dxbc_hash = "0x391092b7a0b9817f";
@@ -2264,6 +2268,9 @@ VULTRA_TEST(translation_game_shader_json) {
     CHECK_EQ(report.Find("schema")->AsUInt32(), 1u);
     CHECK(report.Find("success")->AsBool());
     CHECK_EQ(report.Find("outcome")->AsString(), "game-shader-translated");
+    CHECK_EQ(report.Find("translated_vs")->AsString(), "captured-vs");
+    CHECK_EQ(report.Find("vs_dxbc_bytes")->AsUInt32(), 636u);
+    CHECK_EQ(report.Find("vs_dxbc_hash")->AsString(), "0x9a2a922d7dd90590");
     CHECK_EQ(report.Find("ps_dxbc_bytes")->AsUInt32(), 244u);
     CHECK_EQ(report.Find("ps_dxbc_hash")->AsString(), "0x391092b7a0b9817f");
     CHECK_EQ(report.Find("vs_spirv_hash")->AsString(), "0xaaaaaaaaaaaaaaaa");
