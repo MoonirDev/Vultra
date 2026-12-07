@@ -966,7 +966,7 @@ result.
 | Pixel comparison | match, `max_delta=0` |
 
 Report: `docs/benchmarks/2026-12-07-translation-shader.json`, build
-`2026-12-07T13:29:46Z 70ae63df7703` (validation enabled). This is a prototype
+`2026-12-07T13:50:16Z 3ebff89298df` (validation enabled). This is a prototype
 for one VS/PS pair and one offscreen scene, not game shader translation or an
 in-process replacement render path (K-043).
 
