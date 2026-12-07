@@ -348,9 +348,9 @@ CPU paths both fail. A copy that is issued but cannot be confirmed is an
 explicit safe skip (`replace-shared-unverified`) rather than a fallback over a
 possibly modified target. This removes the full-frame
 CPU **upload** and the staging texture from the live path while preserving the
-byte-exact gate. Consequences: the helper still performs a full-frame readback
-to compute the checksum, so this is not yet zero-readback; replacing that with a
-GPU-side reduction is T-105. The path is same-adapter/same-driver, one
+byte-exact gate. Consequences: ABI 2 still performs a full-frame readback to
+compute the checksum; ABI 3 replaces it with the GPU reduction in ADR-045. The
+path is same-adapter/same-driver, one
 1920x1080 RGBA8 draw, and requires `VK_KHR_external_memory_win32` and
 `VK_KHR_win32_keyed_mutex`. Normal and magenta-control runs reached Present; the
 control changed samples from (35,31,32) to (35,0,32) with 2,074,042 channel

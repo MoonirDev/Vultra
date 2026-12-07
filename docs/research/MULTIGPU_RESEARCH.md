@@ -155,16 +155,29 @@ image into the shared image under `VK_KHR_win32_keyed_mutex`. The proxy gates
 the returned checksum, then `CopyResource`s the shared texture to the game RTV
 and waits for a D3D11 event query before releasing the key.
 
-This removes the CPU staging upload from the live path, but the helper still
-reads the full frame back to compute the checksum. It is therefore **shared
-upload, not zero-readback** (T-105), and it remains same-adapter/same-driver,
-one 1920x1080 RGBA8 draw. Normal checksum matched the offline replay; a magenta
-control reached Present and changed samples from (35,31,32) to (35,0,32). The
+This removes the CPU staging upload from the live path. ABI 2 still reads the
+full frame back to compute the FNV checksum; ABI 3 replaces that with the GPU
+reduction in section 4.6. It remains same-adapter/same-driver, one 1920x1080
+RGBA8 draw. Normal checksum matched the offline replay; a magenta control
+reached Present and changed samples from (35,31,32) to (35,0,32). The
 typeless-27/UNORM-28 import used by the live target is exact on the RTX 5060,
 RTX 3050 and AMD iGPU in the standalone probe; the in-game path is currently
 RTX 5060 only.
 
-### 4.6 CPU-staged fallback
+### 4.6 GPU-side reduction for the live checksum
+
+**[Measured, T-105]** The ABI-3 shared path copies the rendered internal image to
+a device-local buffer, runs a compute shader that hashes each pixel into four
+independent 32-bit sums, and reads back only 16 bytes. The CPU computes the same
+reduction over `rtv_after.bin`; normal and control checksums matched exactly, and
+the magenta control reached Present. This removes the 8,294,400-byte host
+readback from the shared path. It is not literal zero-readback: the 16-byte gate
+readback remains and the captured VB/IB/UBO/texture/RTV-before inputs are still
+host-uploaded (T-107). The four-sum hash is a correctness gate, not a
+cryptographic digest; four independent 32-bit sums make an accidental collision
+negligible for rendered-frame validation.
+
+### 4.7 CPU-staged fallback
 
 The portable path is:
 
