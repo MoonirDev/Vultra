@@ -1,7 +1,7 @@
-# Automated live-shared round-trip harness (T-106)
+# Automated live-shared round-trip/fault-injection harness (T-106)
 
 Date: 2026-12-07
-Build: `6f5d6e96eb0a` (Release, MSVC, warnings-as-errors)
+Build: `5e01a6270e22` (Release, MSVC, warnings-as-errors)
 Capture: 20 Minutes Till Dawn, captured DrawIndexed ordinal 1, 1920x1080 RGBA8
 
 ## Command
@@ -10,7 +10,7 @@ Capture: 20 Minutes Till Dawn, captured DrawIndexed ordinal 1, 1920x1080 RGBA8
 foreach ($gpu in 0, 1, 2) {
   .\build\bin\vultra_bench.exe --translation-live-shared `
     --draw-capture-dir "$env:TEMP\vultra-20mtd-draw1-final" --gpus $gpu `
-    --json "$env:TEMP\vultra-live-shared-final-$gpu.json"
+    --json "$env:TEMP\vultra-live-shared-final2-$gpu.json"
 }
 ```
 
@@ -19,44 +19,53 @@ foreach ($gpu in 0, 1, 2) {
 1. Parses the capture manifest and reads `rtv_after.bin`.
 2. Creates a 1920x1080 `DXGI_FORMAT_R8G8B8A8_TYPELESS` D3D11 texture with
    `SHARED_NTHANDLE | SHARED_KEYEDMUTEX` and exports its NT handle.
-3. Loads `vultra_live_render.dll` and checks ABI 3.
-4. Calls `VultraLiveRenderSharedGpu` with the capture directory, handle, extent,
-   format, adapter LUID and keyed-mutex flag.
-5. Acquires key 1, copies the shared allocation to a staging texture, maps it and
-   compares every byte with `rtv_after.bin`.
-6. Computes the CPU GPU-checksum reduction over `rtv_after.bin` and compares it
-   with the helper result.
-7. Runs negative cases: null capture, missing capture, bad format, wrong extent,
-   null handle and wrong LUID.
+3. Poisons the shared texture with a known clear color and waits for completion.
+4. Loads `vultra_live_render.dll`, requires ABI exactly 3, and calls
+   `VultraLiveRenderSharedGpu` with the capture directory, handle, extent,
+   format and adapter LUID.
+5. Acquires key 1, reads the shared allocation through staging, and compares it
+   byte-for-byte with `rtv_after.bin`.
+6. Recomputes the CPU GPU-checksum reduction and compares it with the helper
+   result. It records the helper-selected Vulkan GPU and effective validation
+   state.
+7. Runs negative/fault cases: null/missing capture, bad format, bad extent, null
+   handle, wrong LUID, a real keyed-mutex timeout (holds key 0 while the helper
+   tries to acquire it) and a valid cross-adapter LUID.
+8. Cleans up the NT handle, keyed mutex, textures and helper DLL.
 
 ## Positive results
 
-| GPU | LUID | Helper checksum | CPU checksum | Mismatched bytes | Max delta | Keyed mutex |
+| GPU | Vulkan GPU | Helper checksum | CPU checksum | Mismatched bytes | Max delta | Keyed release |
 |---|---|---|---|---:|---:|---|
-| RTX 5060 | `00000000000104DC` | `253801eb904e01153e44ac6396e10102` | same | 0 | 0 | yes |
-| RTX 3050 | `0000000000013D75` | `253801eb904e01153e44ac6396e10102` | same | 0 | 0 | yes |
-| AMD iGPU | `0000000000016617` | `253801eb904e01153e44ac6396e10102` | same | 0 | 0 | yes |
+| RTX 5060 | RTX 5060 | `253801eb...e10102` | same | 0 | 0 | ok |
+| RTX 3050 | RTX 3050 | `253801eb...e10102` | same | 0 | 0 | ok |
+| AMD iGPU | AMD iGPU | `253801eb...e10102` | same | 0 | 0 | ok |
 
 All three runs reported `outcome=validated`, `checksum_match=true`,
-`reference_match=true`, `success=true` and exit code 0. All six negative cases
-were rejected.
+`reference_match=true`, `keyed_mutex_release_ok=true`, `success=true` and exit
+code 0. All eight negative/fault cases were rejected.
 
 ## Mismatch control
 
 The magenta capture (`texture.bin` modified, `rtv_after.bin` unchanged) returned
 helper checksum `0a4179920aa445ddfc11de1171c3b61d` versus CPU/normal
 `253801eb...`, `mismatched_bytes=2073600`, `max_delta=31`; the harness reported
-`success=false`, `outcome=failed` and exit code 3. This proves the harness
-detects a wrong shared render.
+`success=false`, `outcome=failed` and exit code 3.
+
+## Validation run
+
+`--validation` sets `VULTRA_LIVE_RENDER_VALIDATION=1` for the helper. The report
+recorded `validation_requested=true`, `validation_enabled=true`, and the same GPU
+checksum. With `VULTRA_LIVE_RENDER_LOG` set, the helper log contained 26 lines
+and 0 VUID/ERROR lines across the positive/negative/fault calls.
 
 ## Scope
 
 - Out-of-game correctness/fault-injection base; it does not replace the in-game
   Present evidence.
 - Same-adapter, one 1920x1080 typeless RGBA8 capture.
+- Query-timeout and device-loss injection remain out of scope.
 - The ABI-3 path has no full-frame CPU readback; the 16-byte checksum-gate
   readback and captured-resource host uploads remain (T-107).
-- It does not force keyed-mutex/query/device-loss failures; those remain
-  code-inspected and can be added to this harness later.
 - Cleanup was verified after the runs (`staged-proxies=0`, `game-processes=0`,
   `tracked-dxbc=0`, `temp-bgra=0`).

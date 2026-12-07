@@ -1,26 +1,30 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:24:56Z 6f5d6e96eb0a)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:47:56Z 5e01a6270e22)",
   "common": {
-    "all_negative_cases_rejected": true,
+    "all_cases_rejected": true,
+    "device_loss_injection": false,
     "dxgi_texture_format": "R8G8B8A8_TYPELESS",
     "height": 1080,
     "helper_abi": 3,
     "keyed_mutex": true,
-    "negative_cases": [
+    "negative_and_fault_cases": [
       "null-capture",
       "missing-capture",
       "bad-format",
       "bad-extent",
       "null-handle",
-      "wrong-luid"
+      "wrong-luid",
+      "keyed-mutex-timeout",
+      "cross-adapter-luid"
     ],
+    "query_timeout_injection": false,
     "vulkan_format": "R8G8B8A8_UNORM",
     "width": 1920,
     "zero_readback": false
   },
   "date": "2026-12-07",
   "magenta_mismatch_run": {
-    "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:24:56Z 6f5d6e96eb0a)",
+    "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:47:56Z 5e01a6270e22)",
     "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-live-magenta",
     "checksum_match": false,
     "cpu_checksum": "253801eb904e01153e44ac6396e10102",
@@ -32,6 +36,7 @@
     "helper_abi": 3,
     "helper_checksum": "0a4179920aa445ddfc11de1171c3b61d",
     "keyed_mutex": true,
+    "keyed_mutex_release_ok": true,
     "luid": "00000000000104DC",
     "max_delta": 31,
     "mismatched_bytes": 2073600,
@@ -65,6 +70,16 @@
         "error": "no usable Vulkan GPU matches the D3D11 adapter LUID",
         "name": "wrong-luid",
         "passed": true
+      },
+      {
+        "error": "Vulkan submit failed",
+        "name": "keyed-mutex-timeout",
+        "passed": true
+      },
+      {
+        "error": "vkGetMemoryWin32HandlePropertiesKHR failed (VkResult -3)",
+        "name": "cross-adapter-luid",
+        "passed": true
       }
     ],
     "note": "Out-of-game ABI-3 round trip. The shared texture readback is compared byte-for-byte with rtv_after.bin and the helper GPU checksum is compared with the CPU reduction. This does not replace the in-game evidence and does not remove the 16-byte gate readback or captured-resource host uploads (T-107).",
@@ -72,18 +87,21 @@
     "reference_match": false,
     "schema": 1,
     "success": false,
-    "timestamp": "2026-12-07T23:25:16Z",
+    "timestamp": "2026-12-07T23:48:48Z",
     "tool": "vultra_live_shared_harness",
+    "validation_enabled": false,
+    "validation_requested": false,
+    "vulkan_gpu": "NVIDIA GeForce RTX 5060",
     "width": 1920
   },
-  "note": "All three GPUs returned the exact CPU checksum and a byte-exact shared allocation (mismatched_bytes=0, max_delta=0). The magenta capture was correctly detected as a mismatch and the harness exited 3. The 16-byte gate readback and captured-resource host uploads remain (T-107).",
+  "note": "All three GPUs returned the exact CPU checksum and a byte-exact shared allocation (mismatched_bytes=0, max_delta=0); 8/8 negative/fault cases were rejected. The magenta capture was correctly detected as a mismatch and the harness exited 3. The validation-enabled run reported enabled, 26 helper-log lines and 0 VUID/ERROR. Query-timeout and device-loss injection remain out of scope. The 16-byte gate readback and captured-resource host uploads remain (T-107).",
   "outcome": "validated-all-three-gpus",
   "schema": 1,
-  "scope": "Out-of-game ABI-3 round trip. Each run creates a 1920x1080 R8G8B8A8_TYPELESS keyed-mutex D3D11 texture, calls the helper, reads the shared allocation back through staging, compares it byte-for-byte with rtv_after.bin, compares the helper GPU checksum with the CPU reduction, and checks invalid capture/format/extent/handle/LUID rejection. This is a reproducibility/fault-injection base, not the in-game Present evidence. The ABI-3 path has no full-frame CPU readback; the 16-byte gate readback and captured-resource host uploads remain (T-107).",
+  "scope": "Out-of-game ABI-3 round trip. Each run creates a 1920x1080 R8G8B8A8_TYPELESS keyed-mutex D3D11 texture, calls the helper, reads the shared allocation back through staging, compares it byte-for-byte with rtv_after.bin, compares the helper GPU checksum with the CPU reduction, and checks invalid inputs plus real keyed-mutex-timeout and cross-adapter-LUID failures. This is a reproducibility/fault-injection base, not the in-game Present evidence. The ABI-3 path has no full-frame CPU readback; the 16-byte gate readback and captured-resource host uploads remain (T-107).",
   "tool": "vultra_live_shared_harness",
   "validated_runs": [
     {
-      "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:24:56Z 6f5d6e96eb0a)",
+      "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:47:56Z 5e01a6270e22)",
       "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-draw1-final",
       "checksum_match": true,
       "cpu_checksum": "253801eb904e01153e44ac6396e10102",
@@ -95,6 +113,7 @@
       "helper_abi": 3,
       "helper_checksum": "253801eb904e01153e44ac6396e10102",
       "keyed_mutex": true,
+      "keyed_mutex_release_ok": true,
       "luid": "00000000000104DC",
       "max_delta": 0,
       "mismatched_bytes": 0,
@@ -128,6 +147,16 @@
           "error": "no usable Vulkan GPU matches the D3D11 adapter LUID",
           "name": "wrong-luid",
           "passed": true
+        },
+        {
+          "error": "Vulkan submit failed",
+          "name": "keyed-mutex-timeout",
+          "passed": true
+        },
+        {
+          "error": "vkGetMemoryWin32HandlePropertiesKHR failed (VkResult -3)",
+          "name": "cross-adapter-luid",
+          "passed": true
         }
       ],
       "note": "Out-of-game ABI-3 round trip. The shared texture readback is compared byte-for-byte with rtv_after.bin and the helper GPU checksum is compared with the CPU reduction. This does not replace the in-game evidence and does not remove the 16-byte gate readback or captured-resource host uploads (T-107).",
@@ -135,12 +164,15 @@
       "reference_match": true,
       "schema": 1,
       "success": true,
-      "timestamp": "2026-12-07T23:25:15Z",
+      "timestamp": "2026-12-07T23:48:29Z",
       "tool": "vultra_live_shared_harness",
+      "validation_enabled": false,
+      "validation_requested": false,
+      "vulkan_gpu": "NVIDIA GeForce RTX 5060",
       "width": 1920
     },
     {
-      "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:24:56Z 6f5d6e96eb0a)",
+      "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:47:56Z 5e01a6270e22)",
       "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-draw1-final",
       "checksum_match": true,
       "cpu_checksum": "253801eb904e01153e44ac6396e10102",
@@ -152,6 +184,7 @@
       "helper_abi": 3,
       "helper_checksum": "253801eb904e01153e44ac6396e10102",
       "keyed_mutex": true,
+      "keyed_mutex_release_ok": true,
       "luid": "0000000000013D75",
       "max_delta": 0,
       "mismatched_bytes": 0,
@@ -185,6 +218,16 @@
           "error": "no usable Vulkan GPU matches the D3D11 adapter LUID",
           "name": "wrong-luid",
           "passed": true
+        },
+        {
+          "error": "Vulkan submit failed",
+          "name": "keyed-mutex-timeout",
+          "passed": true
+        },
+        {
+          "error": "vkGetMemoryWin32HandlePropertiesKHR failed (VkResult -3)",
+          "name": "cross-adapter-luid",
+          "passed": true
         }
       ],
       "note": "Out-of-game ABI-3 round trip. The shared texture readback is compared byte-for-byte with rtv_after.bin and the helper GPU checksum is compared with the CPU reduction. This does not replace the in-game evidence and does not remove the 16-byte gate readback or captured-resource host uploads (T-107).",
@@ -192,12 +235,15 @@
       "reference_match": true,
       "schema": 1,
       "success": true,
-      "timestamp": "2026-12-07T23:25:15Z",
+      "timestamp": "2026-12-07T23:48:35Z",
       "tool": "vultra_live_shared_harness",
+      "validation_enabled": false,
+      "validation_requested": false,
+      "vulkan_gpu": "NVIDIA GeForce RTX 3050",
       "width": 1920
     },
     {
-      "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:24:56Z 6f5d6e96eb0a)",
+      "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:47:56Z 5e01a6270e22)",
       "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-draw1-final",
       "checksum_match": true,
       "cpu_checksum": "253801eb904e01153e44ac6396e10102",
@@ -209,6 +255,7 @@
       "helper_abi": 3,
       "helper_checksum": "253801eb904e01153e44ac6396e10102",
       "keyed_mutex": true,
+      "keyed_mutex_release_ok": true,
       "luid": "0000000000016617",
       "max_delta": 0,
       "mismatched_bytes": 0,
@@ -242,6 +289,16 @@
           "error": "no usable Vulkan GPU matches the D3D11 adapter LUID",
           "name": "wrong-luid",
           "passed": true
+        },
+        {
+          "error": "Vulkan submit failed",
+          "name": "keyed-mutex-timeout",
+          "passed": true
+        },
+        {
+          "error": "vkGetMemoryWin32HandlePropertiesKHR failed (VkResult -3)",
+          "name": "cross-adapter-luid",
+          "passed": true
         }
       ],
       "note": "Out-of-game ABI-3 round trip. The shared texture readback is compared byte-for-byte with rtv_after.bin and the helper GPU checksum is compared with the CPU reduction. This does not replace the in-game evidence and does not remove the 16-byte gate readback or captured-resource host uploads (T-107).",
@@ -249,9 +306,83 @@
       "reference_match": true,
       "schema": 1,
       "success": true,
-      "timestamp": "2026-12-07T23:25:16Z",
+      "timestamp": "2026-12-07T23:48:42Z",
       "tool": "vultra_live_shared_harness",
+      "validation_enabled": false,
+      "validation_requested": false,
+      "vulkan_gpu": "AMD Radeon(TM) Graphics",
       "width": 1920
     }
-  ]
+  ],
+  "validation_run": {
+    "build": "Vultra 0.1.0 (Release, build 2026-12-07T23:47:56Z 5e01a6270e22)",
+    "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-draw1-final",
+    "checksum_match": true,
+    "cpu_checksum": "253801eb904e01153e44ac6396e10102",
+    "dxgi_format": 28,
+    "error": "",
+    "gpu_index": 0,
+    "gpu_name": "NVIDIA GeForce RTX 5060",
+    "height": 1080,
+    "helper_abi": 3,
+    "helper_checksum": "253801eb904e01153e44ac6396e10102",
+    "keyed_mutex": true,
+    "keyed_mutex_release_ok": true,
+    "luid": "00000000000104DC",
+    "max_delta": 0,
+    "mismatched_bytes": 0,
+    "negative_cases": [
+      {
+        "error": "invalid live GPU-checksum arguments",
+        "name": "null-capture",
+        "passed": true
+      },
+      {
+        "error": "manifest.txt is missing",
+        "name": "missing-capture",
+        "passed": true
+      },
+      {
+        "error": "the GPU-checksum shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM",
+        "name": "bad-format",
+        "passed": true
+      },
+      {
+        "error": "the shared texture extent does not match the captured draw",
+        "name": "bad-extent",
+        "passed": true
+      },
+      {
+        "error": "invalid live GPU-checksum arguments",
+        "name": "null-handle",
+        "passed": true
+      },
+      {
+        "error": "no usable Vulkan GPU matches the D3D11 adapter LUID",
+        "name": "wrong-luid",
+        "passed": true
+      },
+      {
+        "error": "Vulkan submit failed",
+        "name": "keyed-mutex-timeout",
+        "passed": true
+      },
+      {
+        "error": "vkGetMemoryWin32HandlePropertiesKHR failed (VkResult -3)",
+        "name": "cross-adapter-luid",
+        "passed": true
+      }
+    ],
+    "note": "Out-of-game ABI-3 round trip. The shared texture readback is compared byte-for-byte with rtv_after.bin and the helper GPU checksum is compared with the CPU reduction. This does not replace the in-game evidence and does not remove the 16-byte gate readback or captured-resource host uploads (T-107).",
+    "outcome": "validated",
+    "reference_match": true,
+    "schema": 1,
+    "success": true,
+    "timestamp": "2026-12-07T23:49:00Z",
+    "tool": "vultra_live_shared_harness",
+    "validation_enabled": true,
+    "validation_requested": true,
+    "vulkan_gpu": "NVIDIA GeForce RTX 5060",
+    "width": 1920
+  }
 }
