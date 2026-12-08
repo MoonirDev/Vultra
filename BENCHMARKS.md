@@ -2402,6 +2402,32 @@ automatic profile regeneration and launcher UI automation remain T-014a. The
 executable heuristic can still import a non-game application that ships a
 plausible `.exe`; users can remove or edit profiles.
 
+### T-124: Instanced draw capture and replay
+
+The immediate `DrawInstanced` hook captures a full draw. The manifest records
+`type=DrawInstanced`, `vertex_count=6`, `instances=3`, `start_instance=0` and a
+640x360 RGBA8 RTV. The synthetic app draws three non-overlapping quads with
+`SV_InstanceID` offsets and flat red/green/blue output; no vertex/index buffer,
+constant buffer, texture, depth or blending is involved.
+`VULTRA_DRAW_FULL_MIN_INSTANCES` filters captures by instance count.
+
+`--translation-instanced-replay` maps the capture directly to
+`vkCmdDraw(6, 3, 0, 0)` with `gl_InstanceIndex`. It is byte-exact:
+
+| Replay GPU | Checksum | Mismatched pixels | Max delta |
+|---|---|---:|---:|
+| RTX 5060 | `0xb4475d7c25a9e625` | 0 / 230,400 | 0 |
+| RTX 3050 | `0xb4475d7c25a9e625` | 0 / 230,400 | 0 |
+| AMD iGPU | `0xb4475d7c25a9e625` | 0 / 230,400 | 0 |
+
+Controls: overriding the instance count to 2 mismatches 43,200 pixels (max 255,
+exit 3); starting at instance 1 mismatches 56,160 pixels (max 255, exit 3).
+Evidence: `docs/benchmarks/2026-12-08-instanced-replay-{5060,3050,amd,control-instances2,control-start1}.json`
+and the synthetic manifest `...-manifest.txt`. Design `docs/INSTANCED_REPLAY.md`.
+Scope: synthetic and non-indexed only. Indexed instancing is captured but has no
+replay path; indirect draws, per-instance buffers, depth/blend/MSAA and real-game
+captures remain open (T-094/T-095).
+
 ## How to reproduce
 
 ```powershell

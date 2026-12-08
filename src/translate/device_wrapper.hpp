@@ -216,6 +216,9 @@ struct FullDrawState {
     INT base_vertex = 0;
     UINT vertex_count = 0;
     UINT start_vertex = 0;
+    UINT instance_count = 1;
+    UINT start_instance = 0;
+    bool instanced = false;
     UINT stride = 0;
     UINT vb_offset = 0;
     DXGI_FORMAT ib_format = DXGI_FORMAT_UNKNOWN;
@@ -940,7 +943,9 @@ inline void WriteConstantBufferList(const FullDrawState& state) {
 }
 
 inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal, bool indexed,
-                                 UINT count, UINT start, INT base_vertex) {
+                                 UINT count, UINT start, INT base_vertex,
+                                 UINT instance_count = 1, UINT start_instance = 0,
+                                 bool instanced = false) {
     wchar_t directory[MAX_PATH] = {};
     const DWORD length = GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_DIR", directory, MAX_PATH);
     if (length == 0 || length >= MAX_PATH) return false;
@@ -1255,6 +1260,12 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         const uint32_t match_index = matched.fetch_add(1);
         if (match_index != skip) return false;
     }
+    wchar_t min_instances_text[16] = {};
+    if (GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_MIN_INSTANCES",
+                                min_instances_text, 16) > 0) {
+        const unsigned long minimum = wcstoul(min_instances_text, nullptr, 10);
+        if (instanced && instance_count < minimum) return false;
+    }
     static std::atomic<bool> captured{false};
     if (captured.exchange(true)) return false;
     if (!CreateDirectoryW(directory, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
@@ -1269,6 +1280,9 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     g_full_draw.base_vertex = indexed ? base_vertex : 0;
     g_full_draw.vertex_count = indexed ? 0 : count;
     g_full_draw.start_vertex = indexed ? 0 : start;
+    g_full_draw.instance_count = instance_count;
+    g_full_draw.start_instance = start_instance;
+    g_full_draw.instanced = instanced;
     g_full_draw.active = true;
 
     ID3D11Buffer* vertex_buffers[16] = {};
@@ -1432,7 +1446,7 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
     std::snprintf(
         text, sizeof(text),
         "draw_index=%u type=%s index_count=%u start_index=%u base_vertex=%d vertex_count=%u "
-        "start_vertex=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
+        "start_vertex=%u instances=%u start_instance=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
         "ib_bytes=%llu input_elements=%u viewport=%.0f,%.0f,%.0fx%.0f topology=%u "
         "rtv_format=%u rtv_width=%u rtv_height=%u rtv_samples=%u rtv_ok=%d "
         "rtv_count=%u rtv1_format=%u rtv1_width=%u rtv1_height=%u rtv1_samples=%u rtv1_ok=%d "
@@ -1453,9 +1467,14 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         "texture_srv_mips=%u sampler_ok=%d sampler_filter=%u "
         "address_u=%u address_v=%u address_w=%u max_aniso=%u min_lod=%.3f max_lod=%.3f "
         "vs=0x%016llx ps=0x%016llx\n",
-        g_full_draw.ordinal, g_full_draw.indexed ? "DrawIndexed" : "Draw",
-        g_full_draw.index_count, g_full_draw.start_index, g_full_draw.base_vertex,
-        g_full_draw.vertex_count, g_full_draw.start_vertex, g_full_draw.stride,
+        g_full_draw.ordinal,
+        g_full_draw.instanced
+            ? (g_full_draw.indexed ? "DrawIndexedInstanced" : "DrawInstanced")
+            : (g_full_draw.indexed ? "DrawIndexed" : "Draw"),
+        g_full_draw.index_count, g_full_draw.start_index,
+        g_full_draw.base_vertex, g_full_draw.vertex_count,
+        g_full_draw.start_vertex, g_full_draw.instance_count,
+        g_full_draw.start_instance, g_full_draw.stride,
         g_full_draw.vb_offset, static_cast<unsigned long long>(g_full_draw.vb_bytes),
         static_cast<unsigned>(g_full_draw.ib_format), g_full_draw.ib_offset,
         static_cast<unsigned long long>(g_full_draw.ib_bytes),
@@ -1730,7 +1749,7 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
     std::snprintf(
         text, sizeof(text),
         "draw_index=%u type=%s index_count=%u start_index=%u base_vertex=%d vertex_count=%u "
-        "start_vertex=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
+        "start_vertex=%u instances=%u start_instance=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
         "ib_bytes=%llu input_elements=%u viewport=%.0f,%.0f,%.0fx%.0f topology=%u "
         "rtv_format=%u rtv_width=%u rtv_height=%u rtv_ok=%d blend=%d write_mask=%u "
         "src_blend=%u dest_blend=%u blend_op=%u src_blend_alpha=%u dest_blend_alpha=%u "
@@ -1745,9 +1764,14 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
         "texture_srv_mips=%u sampler_ok=%d sampler_filter=%u "
         "address_u=%u address_v=%u address_w=%u max_aniso=%u min_lod=%.3f max_lod=%.3f "
         "vs=0x%016llx ps=0x%016llx\n",
-        state.ordinal, state.indexed ? "DrawIndexed" : "Draw", state.index_count,
+        state.ordinal,
+        state.instanced
+            ? (state.indexed ? "DrawIndexedInstanced" : "DrawInstanced")
+            : (state.indexed ? "DrawIndexed" : "Draw"),
+        state.index_count,
         state.start_index, state.base_vertex, state.vertex_count, state.start_vertex,
-        state.stride, state.vb_offset, static_cast<unsigned long long>(state.vb_bytes),
+        state.instance_count, state.start_instance, state.stride, state.vb_offset,
+        static_cast<unsigned long long>(state.vb_bytes),
         static_cast<unsigned>(state.ib_format), state.ib_offset,
         static_cast<unsigned long long>(state.ib_bytes),
         static_cast<unsigned>(state.input_elements.size()), state.viewport.TopLeftX,
@@ -2338,10 +2362,14 @@ inline void STDMETHODCALLTYPE HookDrawIndexedInstanced(ID3D11DeviceContext* cont
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawIndexedInstanced", index_count, start_index, base_vertex,
             instance_count);
+    const bool full = BeginFullDrawCapture(
+        context, ordinal, true, index_count, start_index, base_vertex,
+        instance_count, start_instance, true);
     if (g_draw_indexed_instanced != nullptr) {
         g_draw_indexed_instanced(context, index_count, instance_count, start_index, base_vertex,
                                  start_instance);
     }
+    if (full) EndFullDrawCapture(context);
 }
 
 inline void STDMETHODCALLTYPE HookDrawInstanced(ID3D11DeviceContext* context,
@@ -2349,9 +2377,13 @@ inline void STDMETHODCALLTYPE HookDrawInstanced(ID3D11DeviceContext* context,
                                                 UINT start_vertex, UINT start_instance) {
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawInstanced", vertex_count, start_vertex, 0, instance_count);
+    const bool full = BeginFullDrawCapture(
+        context, ordinal, false, vertex_count, start_vertex, 0, instance_count,
+        start_instance, true);
     if (g_draw_instanced != nullptr) {
         g_draw_instanced(context, vertex_count, instance_count, start_vertex, start_instance);
     }
+    if (full) EndFullDrawCapture(context);
 }
 
 inline void STDMETHODCALLTYPE HookDrawAuto(ID3D11DeviceContext* context) {

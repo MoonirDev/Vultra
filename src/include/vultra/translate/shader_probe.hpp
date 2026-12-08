@@ -137,6 +137,8 @@ struct CapturedDrawReplayResult {
     std::string draw_type;
     uint32_t index_count = 0;
     uint32_t vertex_count = 0;
+    uint32_t instance_count = 1;
+    uint32_t start_instance = 0;
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t rtv_samples = 1;
@@ -303,6 +305,15 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
                                               bool validation,
                                               bool control = false,
                                               int gpu_index = -1);
+
+// Replays the synthetic DrawInstanced probe (six vertices, three instances by
+// default). The capture must contain instances/start_instance and a 640x360
+// RGBA8 rtv_after.bin. instance_override/start_override >= 0 replace the
+// captured values and are used as mismatch controls.
+CapturedDrawReplayResult RunCapturedInstancedReplay(
+    const std::string& capture_dir, bool validation,
+    int instance_override = -1, int start_override = -1,
+    int gpu_index = -1);
 
 // Renders the captured draw through Vulkan and returns the pixels without
 // comparing them. Used by the in-process live renderer DLL.

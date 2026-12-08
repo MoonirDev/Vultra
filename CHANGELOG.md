@@ -810,6 +810,19 @@
   concurrent GPU submission or zero-copy presentation. SFR remains the
   synthetic distributed-render benchmark.
 
+### Instanced draw capture and replay (T-124)
+- Immediate `DrawInstanced`/`DrawIndexedInstanced` hooks now capture full draws;
+  manifests record `instances`, `start_instance` and the instanced draw type, and
+  `VULTRA_DRAW_FULL_MIN_INSTANCES` filters captures.
+- Added `vultra_d3d11_app --instanced` (six vertices, three instances,
+  `SV_InstanceID`) and `vultra_bench --translation-instanced-replay` using
+  `gl_InstanceIndex` and `vkCmdDraw(6,3,0,0)`.
+- Exact `0xb4475d7c25a9e625`, 0/230,400 pixels on RTX 5060, RTX 3050 and AMD
+  iGPU; instance-count/start-instance controls mismatch and exit 3. 106 tests.
+- Design `docs/INSTANCED_REPLAY.md`. Synthetic non-indexed probe only; indexed
+  replay, indirect draws, per-instance buffers, depth/blend/MSAA, real-game
+  capture and deferred contexts remain open (T-094/T-095).
+
 ### Steam library discovery (T-014)
 - Added `DiscoverSteamLibrary`/`DiscoverSteamLibraryFromRegistry`: Steam root via
   HKCU/HKLM, `libraryfolders.vdf` and `appmanifest_*.acf` parsing, installed-state

@@ -75,6 +75,8 @@ set(STENCIL_EMPTY_FRAG_SPV "${SHADER_GEN_DIR}/stencil_empty.frag.spv")
 set(MRT_PROBE_VERT_SPV "${SHADER_GEN_DIR}/mrt_probe.vert.spv")
 set(MRT_PROBE_FRAG_SPV "${SHADER_GEN_DIR}/mrt_probe.frag.spv")
 set(MRT_PROBE_CONTROL_FRAG_SPV "${SHADER_GEN_DIR}/mrt_probe_control.frag.spv")
+set(INSTANCED_PROBE_VERT_SPV "${SHADER_GEN_DIR}/instanced_probe.vert.spv")
+set(INSTANCED_PROBE_FRAG_SPV "${SHADER_GEN_DIR}/instanced_probe.frag.spv")
 set(IMAGE_CHECKSUM_SPV "${SHADER_GEN_DIR}/image_checksum.comp.spv")
 set(SHADERS_HEADER "${SHADER_GEN_DIR}/vultra_shaders_embedded.hpp")
 
@@ -287,6 +289,22 @@ add_custom_command(
   COMMENT "Compiling MRT probe negative-control pixel stage")
 
 add_custom_command(
+  OUTPUT "${INSTANCED_PROBE_VERT_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=vertex "${CMAKE_SOURCE_DIR}/shaders/instanced_probe.vert"
+          -o "${INSTANCED_PROBE_VERT_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/instanced_probe.vert"
+  COMMENT "Compiling instanced probe vertex stage")
+
+add_custom_command(
+  OUTPUT "${INSTANCED_PROBE_FRAG_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=fragment "${CMAKE_SOURCE_DIR}/shaders/instanced_probe.frag"
+          -o "${INSTANCED_PROBE_FRAG_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/instanced_probe.frag"
+  COMMENT "Compiling instanced probe pixel stage")
+
+add_custom_command(
   OUTPUT "${IMAGE_CHECKSUM_SPV}"
   COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
           -fshader-stage=compute "${CMAKE_SOURCE_DIR}/shaders/image_checksum.comp"
@@ -324,6 +342,8 @@ add_custom_command(
           --shader mrt_probe_vert="${MRT_PROBE_VERT_SPV}"
           --shader mrt_probe_frag="${MRT_PROBE_FRAG_SPV}"
           --shader mrt_probe_control_frag="${MRT_PROBE_CONTROL_FRAG_SPV}"
+          --shader instanced_probe_vert="${INSTANCED_PROBE_VERT_SPV}"
+          --shader instanced_probe_frag="${INSTANCED_PROBE_FRAG_SPV}"
           --shader image_checksum="${IMAGE_CHECKSUM_SPV}"
   DEPENDS "${COMPUTE_SPV}" "${RENDER_VERT_SPV}" "${RENDER_FRAG_SPV}"
           "${GAME_PASSTHROUGH_VERT_SPV}" "${GAME_MATRIX_VERT_SPV}"
@@ -337,6 +357,7 @@ add_custom_command(
           "${ATLYSS_PREVIEW_CONTROL_FRAG_SPV}" "${STENCIL_FULLSCREEN_VERT_SPV}"
           "${STENCIL_EMPTY_FRAG_SPV}" "${MRT_PROBE_VERT_SPV}"
           "${MRT_PROBE_FRAG_SPV}" "${MRT_PROBE_CONTROL_FRAG_SPV}"
+          "${INSTANCED_PROBE_VERT_SPV}" "${INSTANCED_PROBE_FRAG_SPV}"
           "${IMAGE_CHECKSUM_SPV}"
           "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
   COMMENT "Embedding SPIR-V shaders")

@@ -88,6 +88,7 @@ void PrintUsage() {
         "  vultra_bench --translation-stencil-replay --draw-capture-dir <dir> [--stencil-replay-seed] [--stencil-replay-force-fail] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-stencil-replay-gate --draw-capture-dir <dir> [--stencil-replay-seed] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-mrt-replay --draw-capture-dir <dir> [--draw-replay-control] [--gpus n] [--json <path>]\n"
+        "  vultra_bench --translation-instanced-replay --draw-capture-dir <dir> [--instanced-replay-instances n] [--instanced-replay-start n] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-mrt-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --stencil-readback-probe [--stencil-readback-value 0x5A] [--stencil-readback-warp] [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --translation-vgir --draw-capture-dir <dir> [--json <path>]\n"
@@ -144,6 +145,7 @@ void PrintUsage() {
         "  --stencil-replay-seed       Accept a static captured stencil and validate the captured state with 16/17/1 bands\n"
         "  --stencil-replay-force-fail Force NEVER comparison (negative control; replay mode only)\n"
         "  --translation-mrt-replay    Replay the synthetic two-target MRT capture and compare both targets\n"
+        "  --translation-instanced-replay  Replay the synthetic DrawInstanced capture and compare the RTV\n"
         "  --translation-mrt-replay-gate  Require an exact two-target MRT replay with zero validation errors\n"
         "  --stencil-readback-probe    Clear a synthetic D32S8 texture and verify the proxy readback sees nonzero stencil\n"
         "  --stencil-readback-value <n> Stencil clear value for the probe (0-255, default 0x5A)\n"
@@ -763,6 +765,11 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_stencil_replay_gate = false;
     bool translation_mrt_replay = false;
     bool translation_mrt_replay_gate = false;
+    bool translation_instanced_replay = false;
+    bool instanced_replay_instances_set = false;
+    bool instanced_replay_start_set = false;
+    int instanced_replay_instances = -1;
+    int instanced_replay_start = -1;
     bool stencil_replay_force_fail = false;
     bool stencil_replay_seed = false;
     bool stencil_readback_probe = false;
@@ -913,6 +920,26 @@ int wmain(int argc, wchar_t** argv) {
             translation_stencil_replay_gate = true;
         } else if (arg == "--translation-mrt-replay") {
             translation_mrt_replay = true;
+        } else if (arg == "--translation-instanced-replay") {
+            translation_instanced_replay = true;
+        } else if (arg == "--instanced-replay-instances") {
+            const auto v = value("instanced-replay-instances");
+            const auto parsed = v ? ParseU32(*v, 1024) : std::nullopt;
+            if (!parsed || *parsed == 0) {
+                std::cerr << "invalid --instanced-replay-instances\n";
+                return 2;
+            }
+            instanced_replay_instances = static_cast<int>(*parsed);
+            instanced_replay_instances_set = true;
+        } else if (arg == "--instanced-replay-start") {
+            const auto v = value("instanced-replay-start");
+            const auto parsed = v ? ParseU32(*v, 1024) : std::nullopt;
+            if (!parsed) {
+                std::cerr << "invalid --instanced-replay-start\n";
+                return 2;
+            }
+            instanced_replay_start = static_cast<int>(*parsed);
+            instanced_replay_start_set = true;
         } else if (arg == "--translation-mrt-replay-gate") {
             translation_mrt_replay_gate = true;
         } else if (arg == "--stencil-replay-force-fail") {
@@ -1288,7 +1315,7 @@ int wmain(int argc, wchar_t** argv) {
             translation_depth_replay_gate || translation_atlas_replay ||
             translation_atlas_replay_gate || translation_atlyss_preview ||
             translation_atlyss_preview_gate || translation_stencil_replay ||
-            translation_stencil_replay_gate || translation_mrt_replay ||
+            translation_stencil_replay_gate || translation_mrt_replay || translation_instanced_replay ||
             translation_mrt_replay_gate || stencil_readback_probe ||
             translation_vgir || translation_live_shared ||
             translation_render_present || validation ||
@@ -1316,6 +1343,7 @@ int wmain(int argc, wchar_t** argv) {
         !translation_atlyss_preview && !translation_atlyss_preview_gate &&
         !translation_stencil_replay && !translation_stencil_replay_gate &&
         !translation_mrt_replay && !translation_mrt_replay_gate &&
+        !translation_instanced_replay &&
         !draw_capture_dir.empty()) {
         std::cerr << "--draw-capture-dir requires --translation-draw-replay, "
                      "--translation-depth-replay, --translation-depth-replay-gate, "
@@ -1323,7 +1351,18 @@ int wmain(int argc, wchar_t** argv) {
                      "--translation-atlyss-preview, --translation-atlyss-preview-gate, "
                      "--translation-stencil-replay, --translation-stencil-replay-gate, "
                      "--translation-mrt-replay, --translation-mrt-replay-gate, "
+                     "--translation-instanced-replay, "
                      "--translation-vgir or --translation-live-shared\n";
+        return 2;
+    }
+    if (translation_instanced_replay && draw_capture_dir.empty()) {
+        std::cerr << "--translation-instanced-replay requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (!translation_instanced_replay &&
+        (instanced_replay_instances_set || instanced_replay_start_set)) {
+        std::cerr << "--instanced-replay-instances/--instanced-replay-start require "
+                     "--translation-instanced-replay\n";
         return 2;
     }
     if (translation_draw_replay && draw_capture_dir.empty()) {
@@ -1483,7 +1522,7 @@ int wmain(int argc, wchar_t** argv) {
                                   translation_atlyss_preview_gate ||
                                   translation_stencil_replay ||
                                   translation_stencil_replay_gate ||
-                                  translation_mrt_replay ||
+                                  translation_mrt_replay || translation_instanced_replay ||
                                   translation_mrt_replay_gate ||
                                   stencil_readback_probe || translation_vgir ||
                                   translation_live_shared ||
@@ -1521,6 +1560,7 @@ int wmain(int argc, wchar_t** argv) {
                                        static_cast<int>(translation_stencil_replay_gate) +
                                        static_cast<int>(translation_mrt_replay) +
                                        static_cast<int>(translation_mrt_replay_gate) +
+                                       static_cast<int>(translation_instanced_replay) +
                                        static_cast<int>(stencil_readback_probe) +
                                        static_cast<int>(translation_vgir) +
                                        static_cast<int>(translation_live_shared) +
@@ -1977,6 +2017,40 @@ int wmain(int argc, wchar_t** argv) {
         }
         return gate.passed ? 0 : 3;
     }
+    if (translation_instanced_replay) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--translation-instanced-replay accepts at most one --gpus index\n";
+            return 2;
+        }
+        const int replay_gpu =
+            options.gpu_indices.empty()
+                ? -1
+                : static_cast<int>(options.gpu_indices.front());
+        const auto result = vultra::translate::RunCapturedInstancedReplay(
+            draw_capture_dir, validation, instanced_replay_instances,
+            instanced_replay_start, replay_gpu);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::CapturedDrawReplayToJson(
+                result, vultra::BuildInfoSummary(),
+                vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra instanced replay\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("instanced-replay-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write instanced replay report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Instanced replay report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        if (result.outcome == "unsupported-instanced-capture") return 2;
+        return result.success ? 0 : 3;
+    }
     if (translation_mrt_replay) {
         if (options.gpu_indices.size() > 1) {
             std::cerr << "--translation-mrt-replay accepts at most one --gpus index\n";
@@ -2366,7 +2440,7 @@ int wmain(int argc, wchar_t** argv) {
         translation_depth_replay_gate || translation_atlas_replay ||
         translation_atlas_replay_gate || translation_atlyss_preview ||
         translation_atlyss_preview_gate || translation_stencil_replay ||
-        translation_stencil_replay_gate || translation_mrt_replay ||
+        translation_stencil_replay_gate || translation_mrt_replay || translation_instanced_replay ||
         translation_mrt_replay_gate || stencil_readback_probe ||
         translation_vgir || translation_live_shared ||
         translation_render_present || list_gpus || benchmark_requested;

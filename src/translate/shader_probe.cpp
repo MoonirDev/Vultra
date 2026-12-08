@@ -188,7 +188,10 @@ VulkanRenderResult RenderSpirv(
     const std::vector<uint8_t>& vs_spirv, const std::vector<uint8_t>& ps_spirv,
     const std::string& vs_entry, const std::string& ps_entry, bool validation,
     const std::array<float, 4>& color = {0.25f, 0.5f, 0.75f, 1.0f},
-    const std::vector<uint8_t>& uniform_data = {}) {
+    const std::vector<uint8_t>& uniform_data = {}, uint32_t width = kWidth,
+    uint32_t height = kHeight, uint32_t vertex_count = 3,
+    uint32_t instance_count = 1, uint32_t first_instance = 0,
+    int gpu_index = -1) {
     const bool game_vertex_shader = !uniform_data.empty();
     VulkanRenderResult result;
     vk::Loader loader;
@@ -210,11 +213,13 @@ VulkanRenderResult RenderSpirv(
     const auto gpus = instance->EnumerateGpus(&error);
     const gpu::GpuInfo* selected = nullptr;
     for (const auto& gpu : gpus) {
-        if (gpu.usable_for_benchmark()) {
-            selected = &gpu;
-            result.gpu_name = gpu.name;
-            break;
+        if (!gpu.usable_for_benchmark()) continue;
+        if (gpu_index >= 0 && gpu.index != static_cast<uint32_t>(gpu_index)) {
+            continue;
         }
+        selected = &gpu;
+        result.gpu_name = gpu.name;
+        break;
     }
     if (selected == nullptr) {
         result.error = "no usable Vulkan GPU found";
@@ -243,11 +248,11 @@ VulkanRenderResult RenderSpirv(
     }
 
     auto image = device->CreateImage2D(
-        kWidth, kHeight, kFormat,
+        width, height, kFormat,
         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
         VK_IMAGE_ASPECT_COLOR_BIT, &error);
     auto staging = device->CreateBuffer(
-        static_cast<VkDeviceSize>(kWidth) * kHeight * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        static_cast<VkDeviceSize>(width) * height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
     std::vector<float> vertices = {-1.0f, -1.0f, 0.0f, 3.0f, -1.0f, 0.0f, -1.0f, 3.0f, 0.0f};
     if (game_vertex_shader) {
@@ -348,8 +353,8 @@ VulkanRenderResult RenderSpirv(
     framebuffer_info.renderPass = render_pass;
     framebuffer_info.attachmentCount = 1;
     framebuffer_info.pAttachments = &image.view;
-    framebuffer_info.width = kWidth;
-    framebuffer_info.height = kHeight;
+    framebuffer_info.width = width;
+    framebuffer_info.height = height;
     framebuffer_info.layers = 1;
     vk = fn.vkCreateFramebuffer(handle, &framebuffer_info, nullptr, &framebuffer);
     if (vk != VK_SUCCESS) {
@@ -499,7 +504,7 @@ VulkanRenderResult RenderSpirv(
         VkRenderPassBeginInfo render_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
         render_begin.renderPass = render_pass;
         render_begin.framebuffer = framebuffer;
-        render_begin.renderArea.extent = {kWidth, kHeight};
+        render_begin.renderArea.extent = {width, height};
         render_begin.clearValueCount = 1;
         render_begin.pClearValues = &clear;
         fn.vkCmdBeginRenderPass(command_buffer, &render_begin, VK_SUBPASS_CONTENTS_INLINE);
@@ -508,12 +513,12 @@ VulkanRenderResult RenderSpirv(
                                    0, 1, &descriptor_set, 0, nullptr);
         const VkDeviceSize offset = 0;
         fn.vkCmdBindVertexBuffers(command_buffer, 0, 1, &vertex_buffer.buffer, &offset);
-        VkViewport viewport{0.0f, 0.0f, static_cast<float>(kWidth),
-                            static_cast<float>(kHeight), 0.0f, 1.0f};
-        VkRect2D scissor{{0, 0}, {kWidth, kHeight}};
+        VkViewport viewport{0.0f, 0.0f, static_cast<float>(width),
+                            static_cast<float>(height), 0.0f, 1.0f};
+        VkRect2D scissor{{0, 0}, {width, height}};
         fn.vkCmdSetViewport(command_buffer, 0, 1, &viewport);
         fn.vkCmdSetScissor(command_buffer, 0, 1, &scissor);
-        fn.vkCmdDraw(command_buffer, 3, 1, 0, 0);
+        fn.vkCmdDraw(command_buffer, vertex_count, instance_count, 0, first_instance);
         fn.vkCmdEndRenderPass(command_buffer);
         VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
@@ -524,7 +529,7 @@ VulkanRenderResult RenderSpirv(
         VkBufferImageCopy copy{};
         copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         copy.imageSubresource.layerCount = 1;
-        copy.imageExtent = {kWidth, kHeight, 1};
+        copy.imageExtent = {width, height, 1};
         fn.vkCmdCopyImageToBuffer(command_buffer, image.image,
                                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, staging.buffer, 1, &copy);
         fn.vkEndCommandBuffer(command_buffer);
@@ -545,9 +550,9 @@ VulkanRenderResult RenderSpirv(
         if (pixels != nullptr) {
             bool match = true;
             uint64_t hash = 14695981039346656037ull;
-            for (uint32_t y = 0; y < kHeight; ++y) {
-                for (uint32_t x = 0; x < kWidth; ++x) {
-                    const uint8_t* pixel = pixels + (static_cast<size_t>(y) * kWidth + x) * 4;
+            for (uint32_t y = 0; y < height; ++y) {
+                for (uint32_t x = 0; x < width; ++x) {
+                    const uint8_t* pixel = pixels + (static_cast<size_t>(y) * width + x) * 4;
                     for (size_t channel = 0; channel < 4; ++channel) {
                         const int difference =
                             static_cast<int>(pixel[channel]) - kExpectedRgba[channel];
@@ -555,12 +560,12 @@ VulkanRenderResult RenderSpirv(
                     }
                 }
             }
-            hash = checksum::Fnv1a64(pixels, static_cast<size_t>(kWidth) * kHeight * 4, hash);
+            hash = checksum::Fnv1a64(pixels, static_cast<size_t>(width) * height * 4, hash);
             result.checksum = hash;
             result.pixels_match = match;
-            result.width = kWidth;
-            result.height = kHeight;
-            result.pixels.assign(pixels, pixels + static_cast<size_t>(kWidth) * kHeight * 4);
+            result.width = width;
+            result.height = height;
+            result.pixels.assign(pixels, pixels + static_cast<size_t>(width) * height * 4);
         } else {
             result.error = "staging buffer was not mapped";
         }
@@ -9343,6 +9348,141 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
     return result;
 }
 
+CapturedDrawReplayResult RunCapturedInstancedReplay(
+    const std::string& capture_dir, bool validation, int instance_override,
+    int start_override, int gpu_index) {
+    CapturedDrawReplayResult result;
+    result.capture_dir = capture_dir;
+    result.draw_type = "DrawInstanced";
+    result.validation_requested = validation;
+
+    const std::filesystem::path root = platform::WideFromUtf8(capture_dir);
+    std::string manifest;
+    if (!ReadText(root / "manifest.txt", &manifest)) {
+        result.error = "manifest.txt is missing";
+        result.outcome = "unsupported-instanced-capture";
+        return result;
+    }
+    const auto values = ParseTokens(manifest);
+    const auto type = values.find("type");
+    if (type == values.end() || type->second != "DrawInstanced") {
+        result.error = "capture is not a DrawInstanced capture";
+        result.outcome = "unsupported-instanced-capture";
+        return result;
+    }
+    uint32_t instances = 0;
+    uint32_t start_instance = 0;
+    uint32_t rtv_format = 0;
+    if (!ParseU32(values, "draw_index", &result.draw_index) ||
+        !ParseU32(values, "vertex_count", &result.vertex_count) ||
+        !ParseU32(values, "instances", &instances) ||
+        !ParseU32(values, "start_instance", &start_instance) ||
+        !ParseU32(values, "rtv_format", &rtv_format) ||
+        !ParseU32(values, "rtv_width", &result.width) ||
+        !ParseU32(values, "rtv_height", &result.height)) {
+        result.error = "instanced capture is missing required fields";
+        result.outcome = "unsupported-instanced-capture";
+        return result;
+    }
+    if (result.vertex_count != 6) {
+        result.error = "instanced probe requires exactly six vertices";
+        result.outcome = "unsupported-instanced-capture";
+        return result;
+    }
+    if (rtv_format != 28) {
+        result.error = "instanced probe requires an RGBA8_UNORM target";
+        result.outcome = "unsupported-instanced-capture";
+        return result;
+    }
+    if (instances == 0 || result.width == 0 || result.height == 0) {
+        result.error = "instanced capture has an invalid extent or count";
+        result.outcome = "unsupported-instanced-capture";
+        return result;
+    }
+    const uint32_t instance_count =
+        instance_override >= 0 ? static_cast<uint32_t>(instance_override)
+                               : instances;
+    const uint32_t first_instance =
+        start_override >= 0 ? static_cast<uint32_t>(start_override)
+                            : start_instance;
+    if (instance_count == 0 || instance_count > 1024) {
+        result.error = "instanced replay instance count is out of range";
+        result.outcome = "instanced-replay-failed";
+        return result;
+    }
+    result.instance_count = instance_count;
+    result.start_instance = first_instance;
+
+    const size_t expected =
+        static_cast<size_t>(result.width) * result.height * 4;
+    std::vector<uint8_t> reference;
+    if (!ReadFile(root / "rtv_after.bin", &reference) ||
+        reference.size() != expected) {
+        result.error = "rtv_after.bin is missing or has the wrong size";
+        result.outcome = "unsupported-instanced-capture";
+        return result;
+    }
+    result.reference_available = true;
+    result.reference_checksum =
+        checksum::Fnv1a64(reference.data(), reference.size());
+    bool changed = false;
+    for (size_t i = 0; i + 3 < reference.size(); i += 4) {
+        if (reference[i] != 0 || reference[i + 1] != 0 ||
+            reference[i + 2] != 0 || reference[i + 3] != 255) {
+            changed = true;
+            break;
+        }
+    }
+    result.rtv_changed = changed;
+
+    const std::vector<uint8_t> vs(
+        vultra::shaders::instanced_probe_vert.begin(),
+        vultra::shaders::instanced_probe_vert.end());
+    const std::vector<uint8_t> ps(
+        vultra::shaders::instanced_probe_frag.begin(),
+        vultra::shaders::instanced_probe_frag.end());
+    const auto render = RenderSpirv(vs, ps, "main", "main", validation,
+                                    {0.0f, 0.0f, 0.0f, 1.0f}, {},
+                                    result.width, result.height,
+                                    result.vertex_count, instance_count,
+                                    first_instance, gpu_index);
+    result.vulkan_gpu = render.gpu_name;
+    result.validation_enabled = render.validation_enabled;
+    result.validation_note = render.validation_note;
+    if (!render.error.empty() || render.pixels.size() != expected) {
+        result.error = render.error.empty() ? "instanced Vulkan render failed"
+                                            : render.error;
+        result.outcome = "instanced-replay-failed";
+        return result;
+    }
+    result.pipeline_created = true;
+    result.render_ok = true;
+    result.comparison_ran = true;
+    uint32_t mismatched = 0;
+    uint32_t max_delta = 0;
+    for (size_t i = 0; i + 3 < reference.size(); i += 4) {
+        bool differs = false;
+        for (size_t c = 0; c < 4; ++c) {
+            const uint32_t a = reference[i + c];
+            const uint32_t b = render.pixels[i + c];
+            const uint32_t delta = a > b ? a - b : b - a;
+            max_delta = std::max(max_delta, delta);
+            if (delta != 0) differs = true;
+        }
+        if (differs) ++mismatched;
+    }
+    result.mismatched_pixels = mismatched;
+    result.max_delta = max_delta;
+    result.rendered_checksum =
+        checksum::Fnv1a64(render.pixels.data(), render.pixels.size());
+    result.pixels_match =
+        mismatched == 0 && result.reference_checksum == result.rendered_checksum;
+    result.success = result.pixels_match;
+    result.outcome = result.success ? "instanced-replay-validated"
+                                    : "instanced-replay-mismatch";
+    return result;
+}
+
 bool RenderCapturedDrawPixels(const std::string& capture_dir, std::vector<uint8_t>* pixels,
                               std::string* error) {
     if (pixels == nullptr) {
@@ -9501,6 +9641,9 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("draw_index", result.draw_index);
     root.Set("draw_type", result.draw_type);
     root.Set("index_count", result.index_count);
+    root.Set("vertex_count", result.vertex_count);
+    root.Set("instance_count", result.instance_count);
+    root.Set("start_instance", result.start_instance);
     root.Set("width", result.width);
     root.Set("height", result.height);
     root.Set("rtv_samples", result.rtv_samples);

@@ -1149,6 +1149,37 @@ VULTRA_TEST(cli_rejects_out_of_range_scheduler_gpu) {
           std::string::npos);
 }
 
+VULTRA_TEST(instanced_replay_report_shape) {
+    vultra::translate::CapturedDrawReplayResult result;
+    result.success = true;
+    result.outcome = "instanced-replay-validated";
+    result.draw_type = "DrawInstanced";
+    result.vertex_count = 6;
+    result.instance_count = 3;
+    result.start_instance = 0;
+    result.width = 640;
+    result.height = 360;
+    result.pixels_match = true;
+    result.max_delta = 0;
+    result.mismatched_pixels = 0;
+    result.reference_checksum = 0xb4475d7c25a9e625ull;
+    result.rendered_checksum = result.reference_checksum;
+
+    const auto json = vultra::translate::CapturedDrawReplayToJson(
+        result, "test build", "2026-01-01T00:00:00Z");
+    const auto text = vultra::json::Serialize(json, true);
+    std::string error;
+    const auto parsed = vultra::json::Parse(text, &error);
+    CHECK(parsed.has_value());
+    CHECK_EQ(parsed->Find("draw_type")->AsString(), "DrawInstanced");
+    CHECK_EQ(parsed->Find("vertex_count")->AsUInt32(), 6u);
+    CHECK_EQ(parsed->Find("instance_count")->AsUInt32(), 3u);
+    CHECK_EQ(parsed->Find("start_instance")->AsUInt32(), 0u);
+    CHECK_EQ(parsed->Find("outcome")->AsString(),
+             "instanced-replay-validated");
+    CHECK(parsed->Find("pixels_match")->AsBool());
+}
+
 VULTRA_TEST(gpu_sort_prefers_stable_pci_order) {
     std::vector<vultra::gpu::GpuInfo> gpus(2);
     gpus[0].index = 0;

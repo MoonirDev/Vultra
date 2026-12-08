@@ -473,6 +473,8 @@ docs/research research database (citations)
 - `vultra::translate::RunPassthroughProbe()` — stages the proxy DLL in a
   temporary directory, compares direct and forwarded D3D11 device creation, and
   returns a JSON-serializable result.
+- `vultra::translate::RunCapturedInstancedReplay()` — replays a synthetic
+  `DrawInstanced` capture with `gl_InstanceIndex` and compares the RTV exactly.
 - `vultra_d3d11_proxy.dll` — original proxy that forwards D3D11 device-creation
   exports to `System32\d3d11.dll`; never installed over the system DLL.
 - `vultra_dxgi_proxy.dll` — original proxy that forwards DXGI factory-creation

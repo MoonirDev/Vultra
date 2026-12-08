@@ -26,7 +26,7 @@ status index, not a claim of completeness.
 | Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 105 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, scheduler-plan evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Benchmarks, correctness, regression tests | Partial | 106 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, scheduler-plan evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
 | Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
 
 ## Current experimental milestones
@@ -132,14 +132,15 @@ status index, not a claim of completeness.
    uploads needs live GPU resource residency (T-109). See
    `docs/T107_ZERO_READBACK.md`.
 2. Broader captured state/geometry: real-game MRT/G-buffer
-   (`docs/MRT_REPLAY.md`), instancing, indirect draws, scissor rects, a
-   game-authored stencil change and varied nonzero D32 depth (T-094). Resolved
-   4x MSAA POSITION/COLOR, visible BC1/MSAA sprite, depth-tested background,
-   additional-SRV UI text replay, the six-VS/three-PS-CB preview, seeded
-   non-trivial stencil state (T-118), the stencil readback/capture-state checks
-   (T-119/T-120) and a synthetic two-target MRT capture/replay (T-121) are
-   complete. Four games are represented by specialized paths, not a shared
-   translator; more than six VS or three PS CBs is untested.
+   (`docs/MRT_REPLAY.md`), indexed/indirect instancing, indirect draws, scissor
+   rects, a game-authored stencil change and varied nonzero D32 depth (T-094).
+   Resolved 4x MSAA POSITION/COLOR, visible BC1/MSAA sprite, depth-tested
+   background, additional-SRV UI text replay, the six-VS/three-PS-CB preview,
+   seeded non-trivial stencil state (T-118), the stencil readback/capture-state
+   checks (T-119/T-120), a synthetic two-target MRT capture/replay (T-121) and a
+   synthetic non-indexed instanced capture/replay (T-124). Four games are
+   represented by specialized paths, not a shared translator; more than six VS
+   or three PS CBs is untested.
 3. Deferred-context capture with per-vtable original functions (T-095).
 4. VGIR and command/dependency analysis: the single-captured-draw graph is an
    MVP; frame ordering, queues, barriers, aliasing and multi-pass are pending.

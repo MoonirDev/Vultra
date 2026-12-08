@@ -72,6 +72,31 @@ PSOutput PSMain(VSOutput input) {
 }
 )";
 
+const char* kInstancedHlsl = R"(
+struct VSOutput {
+    float4 position : SV_POSITION;
+    nointerpolation float3 color : COLOR0;
+};
+VSOutput VSMain(uint id : SV_VertexID, uint instance : SV_InstanceID) {
+    static const float2 corners[6] = {
+        float2(-1.0, -1.0), float2(1.0, -1.0), float2(-1.0, 1.0),
+        float2(-1.0, 1.0), float2(1.0, -1.0), float2(1.0, 1.0)
+    };
+    float2 p = corners[id % 6];
+    float x = p.x * 0.25 + (float(instance) - 1.0) * 0.55;
+    VSOutput output;
+    output.position = float4(x, p.y * 0.75, 0.0, 1.0);
+    float3 colors[3] = {
+        float3(1.0, 0.0, 0.0), float3(0.0, 1.0, 0.0), float3(0.0, 0.0, 1.0)
+    };
+    output.color = colors[min(instance, 2)];
+    return output;
+}
+float4 PSMain(VSOutput input) : SV_TARGET {
+    return float4(input.color, 1.0);
+}
+)";
+
 using D3DCompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*,
                                       LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**, ID3DBlob**);
 
@@ -318,6 +343,83 @@ bool RunMrtProbe(D3DCompileFn compile, ID3D11Device* device,
     return ok;
 }
 
+bool RunInstancedProbe(D3DCompileFn compile, ID3D11Device* device,
+                       ID3D11DeviceContext* context,
+                       const std::string& output_dir) {
+    constexpr UINT kProbeWidth = 640;
+    constexpr UINT kProbeHeight = 360;
+    ID3DBlob* vs_blob = nullptr;
+    ID3DBlob* ps_blob = nullptr;
+    ID3D11VertexShader* vs = nullptr;
+    ID3D11PixelShader* ps = nullptr;
+    ID3D11RasterizerState* rasterizer = nullptr;
+    ID3D11Texture2D* target = nullptr;
+    ID3D11RenderTargetView* rtv = nullptr;
+
+    bool ok = CompileSource(compile, kInstancedHlsl, "instanced_probe.hlsl",
+                            "VSMain", "vs_5_0", &vs_blob) &&
+              CompileSource(compile, kInstancedHlsl, "instanced_probe.hlsl",
+                            "PSMain", "ps_5_0", &ps_blob);
+    if (ok) {
+        ok = SUCCEEDED(device->CreateVertexShader(vs_blob->GetBufferPointer(),
+                                                  vs_blob->GetBufferSize(),
+                                                  nullptr, &vs)) &&
+             SUCCEEDED(device->CreatePixelShader(ps_blob->GetBufferPointer(),
+                                                 ps_blob->GetBufferSize(),
+                                                 nullptr, &ps));
+    }
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = kProbeWidth;
+    desc.Height = kProbeHeight;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    if (ok) {
+        ok = SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &target)) &&
+             target != nullptr &&
+             SUCCEEDED(device->CreateRenderTargetView(target, nullptr, &rtv)) &&
+             rtv != nullptr;
+    }
+    D3D11_RASTERIZER_DESC rasterizer_desc{};
+    rasterizer_desc.FillMode = D3D11_FILL_SOLID;
+    rasterizer_desc.CullMode = D3D11_CULL_NONE;
+    rasterizer_desc.DepthClipEnable = TRUE;
+    if (ok) {
+        ok = SUCCEEDED(device->CreateRasterizerState(&rasterizer_desc,
+                                                     &rasterizer));
+    }
+    if (ok) {
+        const float clear[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        context->ClearRenderTargetView(rtv, clear);
+        D3D11_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(kProbeWidth),
+                                static_cast<float>(kProbeHeight), 0.0f, 1.0f};
+        context->RSSetViewports(1, &viewport);
+        context->RSSetState(rasterizer);
+        context->OMSetRenderTargets(1, &rtv, nullptr);
+        context->IASetInputLayout(nullptr);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(vs, nullptr, 0);
+        context->PSSetShader(ps, nullptr, 0);
+        context->DrawInstanced(6, 3, 0, 0);
+        if (!output_dir.empty()) {
+            CreateDirectoryA(output_dir.c_str(), nullptr);
+            ok = WriteTextureBytes(device, context, target,
+                                   output_dir + "\\instanced.bin");
+        }
+    }
+    if (rtv) rtv->Release();
+    if (target) target->Release();
+    if (rasterizer) rasterizer->Release();
+    if (ps) ps->Release();
+    if (vs) vs->Release();
+    if (ps_blob) ps_blob->Release();
+    if (vs_blob) vs_blob->Release();
+    return ok;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -329,6 +431,8 @@ int main(int argc, char** argv) {
     bool mrt_mode = false;
     bool mrt_extra_target = false;
     std::string mrt_output_dir;
+    bool instanced_mode = false;
+    std::string instanced_output_dir;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--mrt") == 0) {
             mrt_mode = true;
@@ -337,6 +441,11 @@ int main(int argc, char** argv) {
         } else if (std::strcmp(argv[i], "--mrt-output-dir") == 0 &&
                    i + 1 < argc) {
             mrt_output_dir = argv[++i];
+        } else if (std::strcmp(argv[i], "--instanced") == 0) {
+            instanced_mode = true;
+        } else if (std::strcmp(argv[i], "--instanced-output-dir") == 0 &&
+                   i + 1 < argc) {
+            instanced_output_dir = argv[++i];
         }
     }
     for (int i = 1; i + 1 < argc; ++i) {
@@ -451,6 +560,16 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    if (instanced_mode) {
+        const bool ok = RunInstancedProbe(compile, device, context,
+                                          instanced_output_dir);
+        swapchain->Release();
+        factory->Release();
+        context->Release();
+        device->Release();
+        FreeLibrary(compiler_module);
+        return ok ? 0 : 1;
+    }
     if (mrt_mode) {
         const bool ok = RunMrtProbe(compile, device, context, mrt_output_dir,
                                     mrt_extra_target);
