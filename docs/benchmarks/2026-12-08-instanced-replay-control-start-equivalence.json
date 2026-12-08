@@ -1,7 +1,7 @@
 {
   "base_vertex": 0,
-  "build": "Vultra 0.1.0 (Release, build 2026-12-08T23:43:38Z 371a50c7a929)",
-  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-inst-clean",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-08T23:53:45Z d40314cc8294)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-inst-final",
   "comparison_ran": true,
   "control": false,
   "control_detected": false,
@@ -70,7 +70,7 @@
   "stencil_topology": 0,
   "stencil_write_mask": 0,
   "success": true,
-  "timestamp": "2026-12-08T23:44:16Z",
+  "timestamp": "2026-12-08T23:54:21Z",
   "tool": "vultra_translation_game_draw_replay",
   "ubo_perturbation_detected": false,
   "validation_enabled": false,
