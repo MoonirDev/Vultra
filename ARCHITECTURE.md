@@ -459,6 +459,9 @@ docs/research research database (citations)
 - `vultra::gpu::Device` — owns `VkDevice`, queue, command pool; RAII.
 - `vultra::bench::BenchmarkHarness` — `RunCompute(...)`, `RunRender(...)`.
 - `vultra::sched::PartitionPlan` — weighted, validated row splits.
+- `vultra::sched::EvaluateSchedule` — transfer-aware single/distributed cost
+  estimate with target policies.
+- `vultra::sched::UpdateAdaptiveSchedule` — confirmation/cooldown hysteresis.
 - `vultra::json::Value` — minimal JSON DOM used for reports/config.
 - `vultra::paths` / `vultra::config::ConfigStore` — per-user data directories,
   settings and game profiles.

@@ -35,6 +35,7 @@
 #include "vultra/core/platform.hpp"
 #include "vultra/core/report_names.hpp"
 #include "vultra/core/version.hpp"
+#include "vultra/scheduler/cost_model.hpp"
 #include "vultra/scheduler/partition.hpp"
 
 #include <windows.h>
@@ -205,6 +206,234 @@ VULTRA_TEST(weights_from_throughput) {
     CHECK_EQ(floored.size(), static_cast<size_t>(2));
     CHECK(floored[1] > 0.0);
     CHECK_NEAR(floored[0] + floored[1], 1.0, 1e-9);
+}
+
+VULTRA_TEST(scheduler_transfer_aware_weights) {
+    vultra::sched::GpuCalibration gpus[2];
+    gpus[0] = {0, 1000.0, 10000.0, 0.1};
+    gpus[1] = {1, 1000.0, 100.0, 0.1};
+    vultra::sched::FrameWorkload workload;
+    workload.total_rows = 100;
+    workload.work_units_per_row = 1000.0;
+    workload.output_mib_per_row = 1.0;
+
+    const auto weights =
+        vultra::sched::TransferAwareWeights(gpus, workload);
+    CHECK_EQ(weights.size(), static_cast<size_t>(2));
+    CHECK_NEAR(weights[0] + weights[1], 1.0, 1e-9);
+    CHECK(weights[0] > weights[1] * 5.0);
+
+    // Unknown links disable the transfer term instead of inventing one.
+    gpus[0].link_mib_per_s = 0.0;
+    gpus[1].link_mib_per_s = 0.0;
+    const auto equal_links =
+        vultra::sched::TransferAwareWeights(gpus, workload);
+    CHECK_NEAR(equal_links[0], equal_links[1], 1e-9);
+}
+
+VULTRA_TEST(scheduler_cost_model_distributes_compute_bound) {
+    vultra::sched::GpuCalibration gpus[2];
+    gpus[0] = {0, 1000.0, 10000.0, 0.1};
+    gpus[1] = {1, 1000.0, 10000.0, 0.1};
+    vultra::sched::FrameWorkload workload;
+    workload.total_rows = 1000;
+    workload.work_units_per_row = 1000.0;
+    workload.output_mib_per_row = 0.01;
+    workload.sync_ms = 0.1;
+    workload.compose_ms = 0.3;
+
+    vultra::sched::CostModelConfig config;
+    const auto evaluation =
+        vultra::sched::EvaluateSchedule(gpus, workload, config);
+    CHECK(evaluation.valid);
+    CHECK(evaluation.distributed);
+    CHECK(evaluation.plan.valid);
+    CHECK_EQ(evaluation.costs.size(), static_cast<size_t>(2));
+    CHECK(evaluation.distributed_ms < evaluation.single_gpu_ms);
+    CHECK(evaluation.improvement > 0.4);
+    CHECK_NEAR(evaluation.selected_ms, evaluation.distributed_ms, 1e-9);
+}
+
+VULTRA_TEST(scheduler_cost_model_transfer_bound_single_gpu) {
+    vultra::sched::GpuCalibration gpus[2];
+    gpus[0] = {0, 1000.0, 10000.0, 0.1};
+    gpus[1] = {1, 1000.0, 10.0, 0.1};
+    vultra::sched::FrameWorkload workload;
+    workload.total_rows = 100;
+    workload.work_units_per_row = 1000.0;
+    workload.output_mib_per_row = 10.0;
+    workload.sync_ms = 0.1;
+    workload.compose_ms = 0.3;
+
+    vultra::sched::CostModelConfig config;
+    const auto evaluation =
+        vultra::sched::EvaluateSchedule(gpus, workload, config);
+    CHECK(evaluation.valid);
+    CHECK(!evaluation.distributed);
+    CHECK(evaluation.improvement < 0.0);
+    CHECK_NEAR(evaluation.selected_ms, evaluation.single_gpu_ms, 1e-9);
+    CHECK(evaluation.reason.find("slower") != std::string::npos);
+}
+
+VULTRA_TEST(scheduler_targets_change_threshold) {
+    vultra::sched::GpuCalibration gpus[2];
+    gpus[0] = {0, 1000.0, 10000.0, 0.0};
+    gpus[1] = {1, 1000.0, 10000.0, 0.0};
+    vultra::sched::FrameWorkload workload;
+    workload.total_rows = 100;
+    workload.work_units_per_row = 1000.0;
+    workload.compose_ms = 45.0;
+
+    vultra::sched::CostModelConfig config;
+    config.target = vultra::sched::Target::Balanced;
+    const auto balanced =
+        vultra::sched::EvaluateSchedule(gpus, workload, config);
+    CHECK(balanced.valid);
+    CHECK(balanced.distributed);
+    CHECK_NEAR(balanced.improvement, 0.05, 1e-9);
+
+    config.target = vultra::sched::Target::MaxFps;
+    CHECK(vultra::sched::EvaluateSchedule(gpus, workload, config).distributed);
+
+    config.target = vultra::sched::Target::MaxUtilization;
+    CHECK(vultra::sched::EvaluateSchedule(gpus, workload, config).distributed);
+
+    config.target = vultra::sched::Target::LowestLatency;
+    CHECK(!vultra::sched::EvaluateSchedule(gpus, workload, config).distributed);
+
+    config.target = vultra::sched::Target::LowPower;
+    CHECK(!vultra::sched::EvaluateSchedule(gpus, workload, config).distributed);
+}
+
+VULTRA_TEST(scheduler_adaptive_hysteresis_and_cooldown) {
+    vultra::sched::AdaptiveConfig config;
+    config.confirm_frames = 3;
+    config.cooldown_frames = 2;
+    config.switch_margin = 0.08;
+    vultra::sched::AdaptiveState state;
+
+    vultra::sched::ScheduleEvaluation evaluation;
+    evaluation.valid = true;
+    evaluation.distributed = true;
+    evaluation.single_gpu_ms = 100.0;
+    evaluation.distributed_ms = 92.0;
+    evaluation.improvement = 0.08;
+
+    auto decision =
+        vultra::sched::UpdateAdaptiveSchedule(&state, evaluation, config);
+    CHECK(decision.held);
+    CHECK(!decision.switched);
+    CHECK(decision.strategy == vultra::sched::Strategy::SingleGpu);
+    CHECK(decision.reason.find("confirming") != std::string::npos);
+
+    decision = vultra::sched::UpdateAdaptiveSchedule(&state, evaluation, config);
+    CHECK(decision.held);
+    CHECK(!decision.switched);
+
+    decision = vultra::sched::UpdateAdaptiveSchedule(&state, evaluation, config);
+    CHECK(decision.switched);
+    CHECK(decision.strategy == vultra::sched::Strategy::Distributed);
+    CHECK_EQ(state.cooldown_remaining, 2u);
+
+    evaluation.distributed = false;
+    evaluation.single_gpu_ms = 100.0;
+    evaluation.distributed_ms = 120.0;
+    evaluation.improvement = -0.20;
+
+    decision = vultra::sched::UpdateAdaptiveSchedule(&state, evaluation, config);
+    CHECK(decision.held);
+    CHECK(decision.strategy == vultra::sched::Strategy::Distributed);
+    CHECK(decision.reason.find("cooldown") != std::string::npos);
+
+    uint32_t switches = 0;
+    for (int i = 0; i < 8 && state.strategy != vultra::sched::Strategy::SingleGpu;
+         ++i) {
+        decision =
+            vultra::sched::UpdateAdaptiveSchedule(&state, evaluation, config);
+        if (decision.switched) ++switches;
+    }
+    CHECK_EQ(switches, 1u);
+    CHECK(state.strategy == vultra::sched::Strategy::SingleGpu);
+
+    // A candidate below the switch margin must not accumulate confirmations.
+    state.cooldown_remaining = 0;
+    state.confirm_streak = 0;
+    evaluation.distributed = true;
+    evaluation.distributed_ms = 95.0;
+    evaluation.improvement = 0.05;
+    decision = vultra::sched::UpdateAdaptiveSchedule(&state, evaluation, config);
+    CHECK(decision.held);
+    CHECK(!decision.switched);
+    CHECK_EQ(state.confirm_streak, 0u);
+}
+
+VULTRA_TEST(scheduler_cost_model_rejects_invalid) {
+    vultra::sched::FrameWorkload workload;
+    workload.total_rows = 100;
+    workload.work_units_per_row = 1000.0;
+    vultra::sched::CostModelConfig config;
+
+    CHECK(!vultra::sched::EvaluateSchedule(
+               std::span<const vultra::sched::GpuCalibration>{}, workload,
+               config)
+               .valid);
+
+    vultra::sched::GpuCalibration gpus[1];
+    gpus[0] = {0, 1000.0, 10000.0, 0.0};
+    workload.total_rows = 0;
+    CHECK(!vultra::sched::EvaluateSchedule(gpus, workload, config).valid);
+    workload.total_rows = 100;
+
+    gpus[0].compute_units_per_ms = 0.0;
+    CHECK(!vultra::sched::EvaluateSchedule(gpus, workload, config).valid);
+    gpus[0].compute_units_per_ms = 1000.0;
+
+    gpus[0].link_mib_per_s = -1.0;
+    CHECK(!vultra::sched::EvaluateSchedule(gpus, workload, config).valid);
+}
+
+VULTRA_TEST(scheduler_plan_is_deterministic) {
+    vultra::sched::GpuCalibration gpus[3];
+    gpus[0] = {0, 1200.0, 15000.0, 0.1};
+    gpus[1] = {1, 700.0, 5400.0, 0.2};
+    gpus[2] = {2, 300.0, 5400.0, 0.3};
+    vultra::sched::FrameWorkload workload;
+    workload.total_rows = 1080;
+    workload.work_units_per_row = 100000.0;
+    workload.output_mib_per_row = 0.007;
+    workload.sync_ms = 0.05;
+    workload.compose_ms = 0.3;
+    vultra::sched::CostModelConfig config;
+    config.target = vultra::sched::Target::Balanced;
+
+    const auto first = vultra::sched::EvaluateSchedule(gpus, workload, config);
+    const auto second = vultra::sched::EvaluateSchedule(gpus, workload, config);
+    CHECK(first.valid);
+    CHECK(second.valid);
+    CHECK_EQ(first.plan.tiles.size(), second.plan.tiles.size());
+    CHECK_EQ(first.costs.size(), second.costs.size());
+    CHECK_NEAR(first.selected_ms, second.selected_ms, 1e-12);
+    for (size_t i = 0; i < first.plan.tiles.size(); ++i) {
+        CHECK_EQ(first.plan.tiles[i].gpu_index,
+                 second.plan.tiles[i].gpu_index);
+        CHECK_EQ(first.plan.tiles[i].row_count,
+                 second.plan.tiles[i].row_count);
+    }
+}
+
+VULTRA_TEST(scheduler_target_names) {
+    using vultra::sched::Target;
+    const Target targets[] = {Target::Balanced, Target::MaxFps,
+                              Target::LowestLatency, Target::LowPower,
+                              Target::MaxUtilization};
+    for (const Target target : targets) {
+        Target parsed = Target::MaxFps;
+        CHECK(vultra::sched::ParseTarget(vultra::sched::TargetName(target),
+                                         &parsed));
+        CHECK(parsed == target);
+    }
+    Target invalid = Target::Balanced;
+    CHECK(!vultra::sched::ParseTarget("fastest", &invalid));
 }
 
 VULTRA_TEST(config_roundtrip) {

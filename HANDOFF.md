@@ -404,8 +404,11 @@ Next steps for presentation:
    next Present against a reference run. Do not skip depth/state-dependent draws
    without a dependency check. No anti-cheat bypass.
 3. Keep T-028/T-024 automated coverage on the backlog.
-4. Add transfer cost to scheduler weights (T-016) so a slow link receives less
-   work instead of only being reported.
+4. T-016 adds the transfer-aware cost model, target policies and
+   confirmation/cooldown hysteresis with a measured-calibration CLI and
+   evidence. The remaining step is T-016a: wire it into the distributed
+   benchmark planner and then the runtime, using measured per-GPU transfer
+   calibration.
 5. T-011/T-060 present one frame and a continuous synthetic loop through a
    Vulkan swapchain. Review the loop fixes (T-062), then move toward game
    swapchain interception and direct GPU composition.

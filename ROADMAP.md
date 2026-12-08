@@ -79,8 +79,9 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 ## Phase 6 — Adaptive scheduler
 - [x] Calibration-based device weighting (MVP, compute throughput).
 - [x] Partition planning with minimum tile size and validation.
-- [ ] Cost model including transfer/sync overhead (T-016).
-- [ ] Hysteresis/cooldown-based adaptive mode selection.
+- [x] Cost model including transfer/sync overhead (T-016; model and CLI only,
+  benchmark/runtime wiring is T-016a).
+- [x] Hysteresis/cooldown-based adaptive mode selection (model-level, T-016).
 - [ ] Automatic single-GPU fallback in the runtime.
 
 ## Phase 7 — Advanced multi-GPU rendering
@@ -137,7 +138,8 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
    host staging, shared host memory, D3D12 cross-adapter, CUDA peer-VRAM
    capability, T-010/T-037/T-040/T-042/T-045). **Done; true peer VRAM is
    unavailable on this hardware.**
-3. Add transfer-aware weighting to the scheduler (T-016) so slow links receive less work.
+3. Wire the T-016 cost model into the benchmark planner and runtime (T-016a)
+   so slow links receive less work automatically.
 4. Present a distributed frame to a window (T-011).
 5. Build the opt-in pass-through D3D11 proxy skeleton (T-048), then decide the
    translation-DLL distribution policy (ADR) before writing the Phase 3 path.

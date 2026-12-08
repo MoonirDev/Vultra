@@ -29,10 +29,12 @@
 #include "vultra/core/version.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/present/present_loop.hpp"
+#include "vultra/scheduler/cost_model.hpp"
 #include "vultra/vulkan/instance.hpp"
 #include "vultra/vulkan/loader.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <iostream>
 #include <optional>
@@ -92,6 +94,7 @@ void PrintUsage() {
         "  vultra_bench --present-loop [--frames n] [--fps n] [--recreate-every n] [--json <path>]\n"
         "  vultra_bench --present-afr [--gpus 0,1] [--afr-unique-frames n] [--frames n] [--fps n] [--json <path>]\n"
         "  vultra_bench --present-captured-afr --frame-capture-dir <dir> [--gpus 0,1] [--frames n] [--fps n] [--json <path>]\n"
+        "  vultra_bench --scheduler-plan --scheduler-throughput a,b [--scheduler-link a,b] [--scheduler-latency a,b] [--gpus 0,1] [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
         "\n"
         "Options:\n"
@@ -170,6 +173,21 @@ void PrintUsage() {
         "  --captured-afr-max-delta <n>  Temporal channel-delta threshold (default 192)\n"
         "  --afr-unique-frames <n> Unique AFR frames to render before the paced presentation (default 8)\n"
         "  --afr-force-fallback   Corrupt secondary frames to exercise the primary-reference fallback path\n"
+        "  --scheduler-plan       Evaluate the transfer-aware cost model and hysteresis (no GPU work)\n"
+        "  --scheduler-throughput a,b  Measured per-GPU workload units/ms (required)\n"
+        "  --scheduler-link a,b   Measured per-GPU host transfer MiB/s (0 = unknown)\n"
+        "  --scheduler-latency a,b  Per-GPU fixed link latency in ms (default 0)\n"
+        "  --scheduler-target <t> balanced|max-fps|lowest-latency|low-power|max-utilization\n"
+        "  --scheduler-total-rows <n>  Frame rows to partition (default 2160)\n"
+        "  --scheduler-frames <n> Simulated frames for hysteresis (default 60)\n"
+        "  --scheduler-work-per-row <n>  Work units per row (default 1; use the same unit as throughput)\n"
+        "  --scheduler-output-mib-per-row <n>  Output MiB per row (default width*4/1MiB)\n"
+        "  --scheduler-sync-ms <n>  Fixed per-GPU synchronization cost (default 0.05)\n"
+        "  --scheduler-compose-ms <n>  Distributed composition cost (default 0.3)\n"
+        "  --scheduler-work-variation <f>  Simulated work variation, 0..5 (default 0.25)\n"
+        "  --scheduler-switch-margin <f>  Required predicted gain to switch (default 0.08)\n"
+        "  --scheduler-confirm-frames <n>  Consecutive confirmations before switching (default 3)\n"
+        "  --scheduler-cooldown <n>  Frames to hold after a switch (default 30)\n"
         "  --frames <n>           Presentation loop frames (default 120)\n"
         "  --fps <n>              Presentation loop target FPS (default 60)\n"
         "  --recreate-every <n>   Recreate the loop swapchain every n frames (default 0)\n"
@@ -205,6 +223,36 @@ std::optional<uint32_t> ParseU32(const std::string& text, uint32_t maximum) {
     } catch (...) {
         return std::nullopt;
     }
+}
+
+std::optional<double> ParseDouble(const std::string& text) {
+    try {
+        size_t consumed = 0;
+        const double value = std::stod(text, &consumed);
+        if (consumed != text.size() || !std::isfinite(value)) return std::nullopt;
+        return value;
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+bool ParseDoubleList(const std::string& text, std::vector<double>* result) {
+    if (result == nullptr || text.empty()) return false;
+    result->clear();
+    size_t start = 0;
+    while (start <= text.size()) {
+        const size_t comma = text.find(',', start);
+        const std::string token =
+            text.substr(start, comma == std::string::npos ? std::string::npos
+                                                          : comma - start);
+        if (token.empty()) return false;
+        const auto value = ParseDouble(token);
+        if (!value) return false;
+        result->push_back(*value);
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    return !result->empty();
 }
 
 std::filesystem::path UniqueReportPath(const std::string& prefix) {
@@ -307,6 +355,248 @@ void PrintResult(const BenchmarkResult& result) {
     std::printf("\n");
 }
 
+struct SchedulerPlanOptions {
+    std::vector<double> throughput;
+    std::vector<double> link;
+    std::vector<double> latency;
+    std::vector<uint32_t> gpu_indices;
+    uint32_t total_rows = 2160;
+    uint32_t frames = 60;
+    double work_per_row = 0.0;
+    double output_per_row = -1.0;
+    double sync_ms = 0.05;
+    double compose_ms = 0.3;
+    double variation = 0.25;
+    double switch_margin = 0.08;
+    uint32_t confirm_frames = 3;
+    uint32_t cooldown = 30;
+    vultra::sched::Target target = vultra::sched::Target::Balanced;
+    std::string json_path;
+};
+
+int RunSchedulerPlan(const std::vector<vultra::gpu::GpuInfo>& gpu_list,
+                     const SchedulerPlanOptions& options) {
+    std::vector<uint32_t> selected = options.gpu_indices;
+    if (selected.empty()) {
+        for (uint32_t i = 0; i < gpu_list.size(); ++i) selected.push_back(i);
+    }
+    for (const uint32_t index : selected) {
+        if (index >= gpu_list.size()) {
+            std::cerr << "requested GPU index " << index << " is not usable\n";
+            return 2;
+        }
+    }
+    if (options.throughput.size() != selected.size()) {
+        std::cerr << "--scheduler-throughput needs one value per selected GPU\n";
+        return 2;
+    }
+    if (!options.link.empty() && options.link.size() != selected.size()) {
+        std::cerr << "--scheduler-link needs one value per selected GPU\n";
+        return 2;
+    }
+    if (!options.latency.empty() &&
+        options.latency.size() != selected.size()) {
+        std::cerr << "--scheduler-latency needs one value per selected GPU\n";
+        return 2;
+    }
+
+    std::vector<vultra::sched::GpuCalibration> calibration;
+    calibration.reserve(selected.size());
+    for (size_t i = 0; i < selected.size(); ++i) {
+        if (!(options.throughput[i] > 0.0)) {
+            std::cerr << "--scheduler-throughput values must be positive\n";
+            return 2;
+        }
+        vultra::sched::GpuCalibration gpu;
+        gpu.gpu_index = selected[i];
+        gpu.compute_units_per_ms = options.throughput[i];
+        gpu.link_mib_per_s =
+            options.link.empty() ? 0.0 : options.link[i];
+        gpu.link_latency_ms =
+            options.latency.empty() ? 0.0 : options.latency[i];
+        if (gpu.link_mib_per_s < 0.0 || gpu.link_latency_ms < 0.0) {
+            std::cerr << "link calibration must not be negative\n";
+            return 2;
+        }
+        calibration.push_back(gpu);
+    }
+
+    vultra::sched::FrameWorkload workload;
+    workload.total_rows = options.total_rows;
+    workload.minimum_rows = 16;
+    workload.work_units_per_row = options.work_per_row;
+    workload.output_mib_per_row = options.output_per_row;
+    workload.sync_ms = options.sync_ms;
+    workload.compose_ms = options.compose_ms;
+
+    vultra::sched::CostModelConfig model;
+    model.target = options.target;
+    const auto initial =
+        vultra::sched::EvaluateSchedule(calibration, workload, model);
+
+    vultra::sched::AdaptiveConfig adaptive;
+    adaptive.confirm_frames = options.confirm_frames;
+    adaptive.cooldown_frames = options.cooldown;
+    adaptive.switch_margin = options.switch_margin;
+    vultra::sched::AdaptiveState state;
+
+    vultra::json::Value decisions(vultra::json::Value::Array{});
+    uint32_t switch_count = 0;
+    double minimum_predicted = 0.0;
+    double maximum_predicted = 0.0;
+    bool simulation_ok = initial.valid;
+    for (uint32_t frame = 0; frame < options.frames; ++frame) {
+        const double period =
+            options.frames > 1 ? options.frames / 2.0 : 1.0;
+        const double phase =
+            2.0 * 3.14159265358979323846 *
+            static_cast<double>(frame) / period;
+        const double scale =
+            std::max(0.01, 1.0 + options.variation * std::sin(phase));
+        workload.work_units_per_row = options.work_per_row * scale;
+        const auto evaluation =
+            vultra::sched::EvaluateSchedule(calibration, workload, model);
+        simulation_ok = simulation_ok && evaluation.valid;
+        const auto decision = vultra::sched::UpdateAdaptiveSchedule(
+            &state, evaluation, adaptive);
+        if (decision.switched) ++switch_count;
+        if (frame == 0) {
+            minimum_predicted = decision.predicted_ms;
+            maximum_predicted = decision.predicted_ms;
+        } else {
+            minimum_predicted =
+                std::min(minimum_predicted, decision.predicted_ms);
+            maximum_predicted =
+                std::max(maximum_predicted, decision.predicted_ms);
+        }
+
+        vultra::json::Value entry;
+        entry.MakeObject();
+        entry.Set("frame", frame);
+        entry.Set("work_scale", scale);
+        entry.Set("candidate",
+                  vultra::sched::StrategyName(
+                      evaluation.distributed
+                          ? vultra::sched::Strategy::Distributed
+                          : vultra::sched::Strategy::SingleGpu));
+        entry.Set("strategy", vultra::sched::StrategyName(decision.strategy));
+        entry.Set("switched", decision.switched);
+        entry.Set("held", decision.held);
+        entry.Set("predicted_ms", decision.predicted_ms);
+        entry.Set("single_gpu_ms", evaluation.single_gpu_ms);
+        entry.Set("distributed_ms", evaluation.distributed_ms);
+        entry.Set("improvement", evaluation.improvement);
+        entry.Set("reason", decision.reason);
+        decisions.Push(entry);
+    }
+
+    const auto strategy_of = [](bool distributed) {
+        return distributed ? vultra::sched::Strategy::Distributed
+                           : vultra::sched::Strategy::SingleGpu;
+    };
+
+    vultra::json::Value report;
+    report.MakeObject();
+    report.Set("schema", 1);
+    report.Set("tool", "vultra_scheduler_plan");
+    report.Set("success", simulation_ok && initial.valid);
+    report.Set("build", vultra::BuildInfoSummary());
+    report.Set("timestamp", vultra::bench::UtcTimestamp());
+    report.Set("target", vultra::sched::TargetName(options.target));
+    report.Set("primary_gpu", initial.primary_gpu);
+    report.Set("gpu_count", static_cast<uint32_t>(selected.size()));
+    report.Set("total_rows", options.total_rows);
+    report.Set("frames", options.frames);
+    report.Set("work_per_row", options.work_per_row);
+    report.Set("output_mib_per_row", options.output_per_row);
+    report.Set("sync_ms", options.sync_ms);
+    report.Set("compose_ms", options.compose_ms);
+    report.Set("work_variation", options.variation);
+    report.Set("switch_margin", options.switch_margin);
+    report.Set("confirm_frames", options.confirm_frames);
+    report.Set("cooldown", options.cooldown);
+    report.Set("single_gpu_ms", initial.single_gpu_ms);
+    report.Set("distributed_ms", initial.distributed_ms);
+    report.Set("selected_ms", initial.selected_ms);
+    report.Set("improvement", initial.improvement);
+    report.Set("initial_strategy",
+               vultra::sched::StrategyName(strategy_of(initial.distributed)));
+    report.Set("final_strategy",
+               vultra::sched::StrategyName(state.strategy));
+    report.Set("switch_count", switch_count);
+    report.Set("minimum_predicted_ms", minimum_predicted);
+    report.Set("maximum_predicted_ms", maximum_predicted);
+    report.Set("plan_valid", initial.plan.valid);
+    report.Set("reason", initial.reason);
+    report.Set("error", initial.error);
+
+    vultra::json::Value gpu_indices(vultra::json::Value::Array{});
+    vultra::json::Value gpu_names(vultra::json::Value::Array{});
+    vultra::json::Value throughputs(vultra::json::Value::Array{});
+    vultra::json::Value links(vultra::json::Value::Array{});
+    vultra::json::Value latencies(vultra::json::Value::Array{});
+    for (size_t i = 0; i < selected.size(); ++i) {
+        gpu_indices.Push(selected[i]);
+        gpu_names.Push(gpu_list[selected[i]].name);
+        throughputs.Push(calibration[i].compute_units_per_ms);
+        links.Push(calibration[i].link_mib_per_s);
+        latencies.Push(calibration[i].link_latency_ms);
+    }
+    report.Set("gpu_indices", gpu_indices);
+    report.Set("gpu_names", gpu_names);
+    report.Set("throughput", throughputs);
+    report.Set("link_mib_per_s", links);
+    report.Set("link_latency_ms", latencies);
+
+    vultra::json::Value costs(vultra::json::Value::Array{});
+    for (const auto& cost : initial.costs) {
+        vultra::json::Value entry;
+        entry.MakeObject();
+        entry.Set("gpu_index", cost.gpu_index);
+        entry.Set("rows", cost.row_count);
+        entry.Set("compute_ms", cost.compute_ms);
+        entry.Set("transfer_ms", cost.transfer_ms);
+        entry.Set("sync_ms", cost.sync_ms);
+        entry.Set("total_ms", cost.total_ms);
+        costs.Push(entry);
+    }
+    report.Set("costs", costs);
+    report.Set("decisions", decisions);
+    report.Set("note",
+               "Deterministic cost-model evaluation from supplied calibration. "
+               "No GPU work is executed; link and throughput values must be "
+               "measured separately.");
+    const std::string serialized = vultra::json::Serialize(report, true);
+
+    const auto path = options.json_path.empty()
+                          ? UniqueReportPath("scheduler-plan-")
+                          : std::filesystem::path(
+                                vultra::platform::WideFromUtf8(options.json_path));
+    if (!vultra::platform::WriteTextFile(path, serialized)) {
+        std::cerr << "Failed to write scheduler plan report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        return 2;
+    }
+
+    std::printf("Scheduler plan: target=%s gpus=%u\n",
+                vultra::sched::TargetName(options.target),
+                static_cast<unsigned>(selected.size()));
+    std::printf("  single %.3f ms; distributed %.3f ms; improvement %.1f%%\n",
+                initial.single_gpu_ms, initial.distributed_ms,
+                initial.improvement * 100.0);
+    std::printf("  initial=%s final=%s switches=%u\n",
+                vultra::sched::StrategyName(
+                    strategy_of(initial.distributed)),
+                vultra::sched::StrategyName(state.strategy), switch_count);
+    std::printf("  reason: %s\n", initial.reason.c_str());
+    if (!simulation_ok || !initial.valid) {
+        std::printf("  error: %s\n", initial.error.c_str());
+    }
+    std::printf("Scheduler report: %s\n",
+                vultra::platform::Utf8FromWide(path.wstring()).c_str());
+    return simulation_ok && initial.valid ? 0 : 3;
+}
+
 } // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -379,6 +669,23 @@ int wmain(int argc, wchar_t** argv) {
     bool captured_afr_options_set = false;
     uint32_t captured_afr_max_changed = 25;
     uint32_t captured_afr_max_delta = 192;
+    bool scheduler_plan = false;
+    bool scheduler_options_set = false;
+    std::vector<double> scheduler_throughput;
+    std::vector<double> scheduler_link;
+    std::vector<double> scheduler_latency;
+    uint32_t scheduler_total_rows = 2160;
+    uint32_t scheduler_frames = 60;
+    double scheduler_work_per_row = 1.0; // workload units per row
+    double scheduler_output_per_row = -1.0; // default derived from width
+    double scheduler_sync_ms = 0.05;
+    double scheduler_compose_ms = 0.3;
+    double scheduler_variation = 0.25;
+    double scheduler_switch_margin = 0.08;
+    uint32_t scheduler_confirm_frames = 3;
+    uint32_t scheduler_cooldown = 30;
+    vultra::sched::Target scheduler_target =
+        vultra::sched::Target::Balanced;
     bool loop_frames_set = false;
     uint32_t loop_frames = 120;
     uint32_t loop_fps = 60;
@@ -565,6 +872,126 @@ int wmain(int argc, wchar_t** argv) {
             }
             captured_afr_max_delta = *parsed;
             captured_afr_options_set = true;
+        } else if (arg == "--scheduler-plan") {
+            scheduler_plan = true;
+        } else if (arg == "--scheduler-throughput") {
+            const auto v = value("scheduler-throughput");
+            if (!v || !ParseDoubleList(*v, &scheduler_throughput)) {
+                std::cerr << "invalid --scheduler-throughput\n";
+                return 2;
+            }
+            scheduler_options_set = true;
+        } else if (arg == "--scheduler-link") {
+            const auto v = value("scheduler-link");
+            if (!v || !ParseDoubleList(*v, &scheduler_link)) {
+                std::cerr << "invalid --scheduler-link\n";
+                return 2;
+            }
+            scheduler_options_set = true;
+        } else if (arg == "--scheduler-latency") {
+            const auto v = value("scheduler-latency");
+            if (!v || !ParseDoubleList(*v, &scheduler_latency)) {
+                std::cerr << "invalid --scheduler-latency\n";
+                return 2;
+            }
+            scheduler_options_set = true;
+        } else if (arg == "--scheduler-target") {
+            const auto v = value("scheduler-target");
+            if (!v || !vultra::sched::ParseTarget(*v, &scheduler_target)) {
+                std::cerr << "invalid --scheduler-target\n";
+                return 2;
+            }
+            scheduler_options_set = true;
+        } else if (arg == "--scheduler-total-rows") {
+            const auto v = value("scheduler-total-rows");
+            const auto parsed = v ? ParseU32(*v, 1000000) : std::nullopt;
+            if (!parsed || *parsed == 0) {
+                std::cerr << "invalid --scheduler-total-rows\n";
+                return 2;
+            }
+            scheduler_total_rows = *parsed;
+            scheduler_options_set = true;
+        } else if (arg == "--scheduler-frames") {
+            const auto v = value("scheduler-frames");
+            const auto parsed = v ? ParseU32(*v, 100000) : std::nullopt;
+            if (!parsed || *parsed == 0) {
+                std::cerr << "invalid --scheduler-frames\n";
+                return 2;
+            }
+            scheduler_frames = *parsed;
+            scheduler_options_set = true;
+        } else if (arg == "--scheduler-work-per-row") {
+            const auto v = value("scheduler-work-per-row");
+            const auto parsed = v ? ParseDouble(*v) : std::nullopt;
+            if (!parsed || *parsed <= 0.0) {
+                std::cerr << "invalid --scheduler-work-per-row\n";
+                return 2;
+            }
+            scheduler_work_per_row = *parsed;
+            scheduler_options_set = true;
+        } else if (arg == "--scheduler-output-mib-per-row") {
+            const auto v = value("scheduler-output-mib-per-row");
+            const auto parsed = v ? ParseDouble(*v) : std::nullopt;
+            if (!parsed || *parsed < 0.0) {
+                std::cerr << "invalid --scheduler-output-mib-per-row\n";
+                return 2;
+            }
+            scheduler_output_per_row = *parsed;
+            scheduler_options_set = true;
+        } else if (arg == "--scheduler-sync-ms") {
+            const auto v = value("scheduler-sync-ms");
+            const auto parsed = v ? ParseDouble(*v) : std::nullopt;
+            if (!parsed || *parsed < 0.0) {
+                std::cerr << "invalid --scheduler-sync-ms\n";
+                return 2;
+            }
+            scheduler_sync_ms = *parsed;
+            scheduler_options_set = true;
+        } else if (arg == "--scheduler-compose-ms") {
+            const auto v = value("scheduler-compose-ms");
+            const auto parsed = v ? ParseDouble(*v) : std::nullopt;
+            if (!parsed || *parsed < 0.0) {
+                std::cerr << "invalid --scheduler-compose-ms\n";
+                return 2;
+            }
+            scheduler_compose_ms = *parsed;
+            scheduler_options_set = true;
+        } else if (arg == "--scheduler-work-variation") {
+            const auto v = value("scheduler-work-variation");
+            const auto parsed = v ? ParseDouble(*v) : std::nullopt;
+            if (!parsed || *parsed < 0.0 || *parsed > 5.0) {
+                std::cerr << "invalid --scheduler-work-variation\n";
+                return 2;
+            }
+            scheduler_variation = *parsed;
+            scheduler_options_set = true;
+        } else if (arg == "--scheduler-switch-margin") {
+            const auto v = value("scheduler-switch-margin");
+            const auto parsed = v ? ParseDouble(*v) : std::nullopt;
+            if (!parsed || *parsed < 0.0 || *parsed > 1.0) {
+                std::cerr << "invalid --scheduler-switch-margin\n";
+                return 2;
+            }
+            scheduler_switch_margin = *parsed;
+            scheduler_options_set = true;
+        } else if (arg == "--scheduler-confirm-frames") {
+            const auto v = value("scheduler-confirm-frames");
+            const auto parsed = v ? ParseU32(*v, 10000) : std::nullopt;
+            if (!parsed || *parsed == 0) {
+                std::cerr << "invalid --scheduler-confirm-frames\n";
+                return 2;
+            }
+            scheduler_confirm_frames = *parsed;
+            scheduler_options_set = true;
+        } else if (arg == "--scheduler-cooldown") {
+            const auto v = value("scheduler-cooldown");
+            const auto parsed = v ? ParseU32(*v, 1000000) : std::nullopt;
+            if (!parsed) {
+                std::cerr << "invalid --scheduler-cooldown\n";
+                return 2;
+            }
+            scheduler_cooldown = *parsed;
+            scheduler_options_set = true;
         } else if (arg == "--afr-force-fallback") {
             afr_force_fallback = true;
         } else if (arg == "--afr-unique-frames") {
@@ -1741,6 +2168,58 @@ int wmain(int argc, wchar_t** argv) {
     if (gpu_list.empty()) {
         std::cerr << "No Vulkan GPUs found: " << enumerate_error << "\n";
         return 2;
+    }
+
+    const bool scheduler_other_mode =
+        present_distributed || present_loop || present_afr ||
+        present_captured_afr || bridge_capabilities || bridge_transfer ||
+        bridge_host || bridge_host_memory || bridge_peer_d3d12 ||
+        bridge_d3d11_texture || bridge_peer_vram || bridge_same_device ||
+        translation_probe || translation_passthrough || translation_present ||
+        translation_adapters || translation_features || translation_sample ||
+        translation_swapchain || translation_present1 ||
+        translation_dxgi_factory || translation_app_capture ||
+        translation_game_capture || translation_game_shaders ||
+        translation_shader || translation_game_shader ||
+        translation_draw_replay || translation_depth_replay ||
+        translation_depth_replay_gate || translation_atlas_replay ||
+        translation_atlas_replay_gate || translation_atlyss_preview ||
+        translation_atlyss_preview_gate || translation_stencil_replay ||
+        translation_stencil_replay_gate || translation_mrt_replay ||
+        translation_mrt_replay_gate || stencil_readback_probe ||
+        translation_vgir || translation_live_shared ||
+        translation_render_present || list_gpus || benchmark_requested;
+    if (scheduler_plan && scheduler_other_mode) {
+        std::cerr << "--scheduler-plan cannot be combined with other modes\n";
+        return 2;
+    }
+    if (!scheduler_plan && scheduler_options_set) {
+        std::cerr << "scheduler options require --scheduler-plan\n";
+        return 2;
+    }
+    if (scheduler_plan) {
+        SchedulerPlanOptions plan;
+        plan.throughput = scheduler_throughput;
+        plan.link = scheduler_link;
+        plan.latency = scheduler_latency;
+        plan.gpu_indices = options.gpu_indices;
+        plan.total_rows = scheduler_total_rows;
+        plan.frames = scheduler_frames;
+        plan.work_per_row =
+            scheduler_work_per_row > 0.0 ? scheduler_work_per_row : 1.0;
+        plan.output_per_row =
+            scheduler_output_per_row >= 0.0
+                ? scheduler_output_per_row
+                : static_cast<double>(options.width) * 4.0 / (1024.0 * 1024.0);
+        plan.sync_ms = scheduler_sync_ms;
+        plan.compose_ms = scheduler_compose_ms;
+        plan.variation = scheduler_variation;
+        plan.switch_margin = scheduler_switch_margin;
+        plan.confirm_frames = scheduler_confirm_frames;
+        plan.cooldown = scheduler_cooldown;
+        plan.target = scheduler_target;
+        plan.json_path = json_path;
+        return RunSchedulerPlan(gpu_list, plan);
     }
 
     if ((present_distributed || present_loop || present_afr ||

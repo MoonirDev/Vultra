@@ -354,6 +354,7 @@ set(VULTRA_CORE_SOURCES
   src/core/config.cpp
   src/core/checksum.cpp
   src/scheduler/partition.cpp
+  src/scheduler/cost_model.cpp
   src/vulkan/loader.cpp
   src/vulkan/instance.cpp
   src/vulkan/device.cpp

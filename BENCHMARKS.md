@@ -2260,6 +2260,44 @@ temporal guard is a pixel-change heuristic, not TAA/motion-vector or game-state
 analysis. It is not live in-game AFR and does not cover concurrent submission or
 zero-copy interop.
 
+### T-016: Scheduler cost model and hysteresis
+
+`vultra_bench --scheduler-plan` evaluates the transfer-aware model without
+executing GPU work. Calibration comes from the archived 1080p render benchmark
+and Bridge host-transfer reports: RTX 5060 1065 rows/ms and 15031 MiB/s
+readback; RTX 3050 419 rows/ms and 5425 MiB/s readback. Link latency is
+0.15/0.25 ms and distributed composition is 0.33 ms.
+
+| Case | Target | Single (ms) | Distributed (ms) | Improvement | Selected |
+|---|---|---:|---:|---:|---|
+| 1080p, 1080 rows | balanced | 1.740 | 1.773 | -1.9% | single GPU |
+| 4K-scale, 2160 rows, 2x work | max-fps | 5.798 | 4.674 | +19.4% | distributed |
+| 4K-scale, 2160 rows, 2x work | low-power | 6.361 | 5.144 | +19.1% | single GPU |
+| 4K-scale, RTX 5060 + AMD iGPU | balanced | 6.382 | 5.446 | +14.7% | distributed |
+
+The 1080p result matches the measured distributed render benchmark, which was
+slower than single GPU (0.88x): the model predicts a small loss and keeps the
+single-GPU plan. The low-power target rejects the same 19.1% gain because its
+policy threshold is 25%.
+
+A 120-frame simulated workload trace with +/-90% work variation, a 25-frame
+cooldown and a 3-frame confirmation requirement switches four times (frames 4,
+37, 64, 97), always after three confirmations, and records explicit
+`cooldown 4..1` holds before the next candidate can win.
+
+Evidence: `docs/benchmarks/2026-12-08-scheduler-plan-{1080p-measured,4k-max-fps,4k-low-power,4k-rtx5060-amd,hysteresis}.json`.
+Design: `docs/SCHEDULER_COST_MODEL.md`. New tests
+`scheduler_transfer_aware_weights`, `scheduler_cost_model_distributes_compute_bound`,
+`scheduler_cost_model_transfer_bound_single_gpu`, `scheduler_targets_change_threshold`,
+`scheduler_adaptive_hysteresis_and_cooldown`, `scheduler_cost_model_rejects_invalid`,
+`scheduler_plan_is_deterministic` and `scheduler_target_names` (97 tests).
+
+Scope: deterministic planning only. Throughput and link rates are supplied
+inputs; no GPU work is executed. The simulator uses a sine workload, not a game
+trace. The model is not yet wired into the benchmark partitioner or the runtime
+(T-016a); it does not consume live frame times, deadlines, utilization, VRAM,
+queue availability, power or temperature.
+
 ## How to reproduce
 
 ```powershell
