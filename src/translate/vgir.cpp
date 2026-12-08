@@ -329,8 +329,8 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
                 return graph;
             }
             ParseU32(entry, "stride", &slot_stride);
-            VgirResource vb = AddResource(graph.resources, "vb" + std::to_string(slot),
-                                          "buffer", "vertex");
+            VgirResource& vb = AddResource(graph.resources, "vb" + std::to_string(slot),
+                                           "buffer", "vertex");
             vb.stride = slot_stride;
             vb.bytes = FileSize(root / file->second);
             add_read(vb.id);
