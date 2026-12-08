@@ -80,8 +80,10 @@ struct BenchmarkResult {
     double scheduler_improvement = 0.0;
     std::string scheduler_target;
     std::string scheduler_reason;
+    uint32_t scheduler_primary_gpu = 0;
     std::vector<uint32_t> scheduler_gpu_indices;
     std::vector<double> scheduler_link_mib_s;
+    std::vector<double> scheduler_latency_ms;
 
     json::Value ToJson() const;
     const RunSide& BestSide() const { return distributed ? multi : single; }

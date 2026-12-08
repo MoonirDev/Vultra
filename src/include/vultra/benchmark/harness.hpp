@@ -24,8 +24,8 @@ struct BenchmarkOptions {
     bool multi_gpu = true;
     bool validation = false;
     std::vector<uint32_t> gpu_indices; // empty = all usable
-    // Opt-in transfer-aware planning for the render benchmark. Link calibration
-    // is keyed by GPU index and must be measured separately (Bridge/replay).
+    // Opt-in transfer-aware planning for the render benchmark. Link rates are
+    // measured per run; the maps below override them when non-empty.
     bool scheduler_cost_model = false;
     bool scheduler_enforce = false;
     vultra::sched::Target scheduler_target =

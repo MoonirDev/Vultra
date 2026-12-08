@@ -2321,7 +2321,7 @@ Design: `docs/SCHEDULER_COST_MODEL.md`. New tests
 `scheduler_target_scales`, `scheduler_zero_output_charges_latency`,
 `scheduler_adaptive_hysteresis_and_cooldown`,
 `scheduler_cost_model_rejects_invalid`, `scheduler_plan_is_deterministic` and
-`scheduler_target_names` (101 tests).
+`scheduler_target_names` and `report_scheduler_json_and_enforced_skip` (102 tests).
 
 Scope: deterministic planning only. Throughput and link rates are supplied
 inputs; no GPU work is executed. The simulator uses a sine workload, not a game
@@ -2336,8 +2336,8 @@ layer/pass depth, measures each GPU's GPU-to-host-visible copy rate for the
 calibration tile, and evaluates the scheduler before distributing. `--scheduler-link`
 can override the measured rates; `--scheduler-enforce` skips distribution when
 the model selects single. The render JSON records a `scheduler` object with the
-predicted single/distributed times, improvement, reason, GPU indices and link
-rates.
+predicted single/distributed times, improvement, reason, primary GPU, GPU
+indices, link rates and measured latencies.
 
 | Case | Model single | Model distributed | Predicted | Actual single | Actual multi | Speedup | Result |
 |---|---:|---:|---:|---:|---:|---:|---|

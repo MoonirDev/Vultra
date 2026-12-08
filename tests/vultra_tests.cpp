@@ -874,6 +874,68 @@ VULTRA_TEST(report_json_shape) {
     CHECK(!single_suite.distributed_validated());
 }
 
+VULTRA_TEST(report_scheduler_json_and_enforced_skip) {
+    vultra::bench::BenchmarkResult result;
+    result.kind = "render";
+    result.success = true;
+    result.status = "distributed-skipped-scheduler";
+    result.message = "scheduler selected the single-GPU plan";
+    result.single.executed = true;
+    result.single.median_wall_ms = 5.0;
+    result.single.checksum = 0x42;
+    result.distributed = false;
+    result.distributed_validated = false;
+    result.scheduler_used = true;
+    result.scheduler_target = "balanced";
+    result.scheduler_selected_distributed = false;
+    result.scheduler_skipped = true;
+    result.scheduler_single_ms = 5.5;
+    result.scheduler_distributed_ms = 8.0;
+    result.scheduler_improvement = -0.3125;
+    result.scheduler_reason = "single GPU: distributed is slower";
+    result.scheduler_primary_gpu = 0;
+    result.scheduler_gpu_indices = {0, 2};
+    result.scheduler_link_mib_s = {15031.0, 50.0};
+    result.scheduler_latency_ms = {0.15, 0.25};
+
+    vultra::bench::SuiteResult suite;
+    suite.multi_gpu_requested = true;
+    suite.benchmarks.push_back(result);
+    CHECK(suite.all_valid());
+    CHECK(!suite.distributed_validated());
+
+    const std::string text = vultra::json::Serialize(suite.ToJson(), true);
+    std::string error;
+    const auto parsed = vultra::json::Parse(text, &error);
+    CHECK(parsed.has_value());
+    const auto* scheduler =
+        parsed->Find("benchmarks")->AsArray().front().Find("scheduler");
+    CHECK(scheduler != nullptr);
+    CHECK_EQ(scheduler->Find("target")->AsString(), "balanced");
+    CHECK_EQ(scheduler->Find("primary_gpu")->AsUInt32(), 0u);
+    CHECK(!scheduler->Find("selected_distributed")->AsBool());
+    CHECK(scheduler->Find("skipped")->AsBool());
+    CHECK_EQ(scheduler->Find("gpu_indices")->AsArray().size(),
+             static_cast<size_t>(2));
+    CHECK_EQ(scheduler->Find("link_mib_per_s")->AsArray().size(),
+             static_cast<size_t>(2));
+    CHECK_EQ(scheduler->Find("latency_ms")->AsArray().size(),
+             static_cast<size_t>(2));
+
+    vultra::bench::BenchmarkResult plain = result;
+    plain.scheduler_used = false;
+    vultra::bench::SuiteResult plain_suite;
+    plain_suite.multi_gpu_requested = false;
+    plain_suite.benchmarks.push_back(plain);
+    const auto plain_json = vultra::json::Parse(
+        vultra::json::Serialize(plain_suite.ToJson(), true), &error);
+    CHECK(plain_json.has_value());
+    CHECK(plain_json->Find("benchmarks")
+              ->AsArray()
+              .front()
+              .Find("scheduler") == nullptr);
+}
+
 VULTRA_TEST(gpu_sort_prefers_stable_pci_order) {
     std::vector<vultra::gpu::GpuInfo> gpus(2);
     gpus[0].index = 0;

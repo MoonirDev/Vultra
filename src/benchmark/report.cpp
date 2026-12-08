@@ -215,6 +215,7 @@ json::Value BenchmarkResult::ToJson() const {
     if (scheduler_used) {
         json::Value scheduler = json::Value::Object{};
         scheduler.Set("target", scheduler_target);
+        scheduler.Set("primary_gpu", scheduler_primary_gpu);
         scheduler.Set("selected_distributed",
                       scheduler_selected_distributed);
         scheduler.Set("skipped", scheduler_skipped);
@@ -228,6 +229,11 @@ json::Value BenchmarkResult::ToJson() const {
         json::Value links = json::Value::Array{};
         for (const double link : scheduler_link_mib_s) links.Push(link);
         scheduler.Set("link_mib_per_s", std::move(links));
+        json::Value latencies = json::Value::Array{};
+        for (const double latency : scheduler_latency_ms) {
+            latencies.Push(latency);
+        }
+        scheduler.Set("latency_ms", std::move(latencies));
         value.Set("scheduler", std::move(scheduler));
     }
     return value;

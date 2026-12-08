@@ -514,11 +514,17 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
         report_progress("calibrating per-GPU throughput");
         for (auto& entry : workers) {
             const uint32_t calibration_rows = std::min<uint32_t>(options.height, 384);
-            // Calibrate at the actual workload depth. Reduced layers/passes
-            // do not scale linearly on every GPU and made the cost model
-            // overestimate secondary compute time.
-            const uint32_t calibration_layers = options.render_layers;
-            const uint32_t calibration_passes = options.render_passes;
+            // Full-depth calibration is only needed by the scheduler cost
+            // model; the default benchmark keeps the reduced calibration so
+            // its historical weights and tiles stay stable.
+            const uint32_t calibration_layers =
+                options.scheduler_cost_model
+                    ? options.render_layers
+                    : std::min<uint32_t>(options.render_layers, 8);
+            const uint32_t calibration_passes =
+                options.scheduler_cost_model
+                    ? options.render_passes
+                    : std::min<uint32_t>(options.render_passes, 8);
             if (!entry.worker->AllocateTile(calibration_rows, 0, &error)) {
                 log::Write(log::Level::Warn, "bench", "calibration allocation failed: " + error);
                 continue;
@@ -632,6 +638,8 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
     std::vector<double> weights;
     sched::PartitionPlan plan;
     if (options.scheduler_cost_model) {
+        result.scheduler_used = true;
+        result.scheduler_target = sched::TargetName(options.scheduler_target);
         std::vector<sched::GpuCalibration> calibration;
         calibration.reserve(calibrated.size());
         for (auto* entry : calibrated) {
@@ -654,13 +662,16 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
                 result.message =
                     "scheduler cost model has no measured link rate for GPU " +
                     std::to_string(gpu_index);
+                result.scheduler_reason = result.message;
                 return result;
             }
             calibration.push_back(sched::GpuCalibration{
                 gpu_index, entry->throughput, link_mib_s, latency});
             result.scheduler_gpu_indices.push_back(gpu_index);
             result.scheduler_link_mib_s.push_back(link_mib_s);
+            result.scheduler_latency_ms.push_back(latency);
         }
+        result.scheduler_primary_gpu = calibration.front().gpu_index;
         if (options.scheduler_primary_gpu != sched::kAutoPrimaryGpu &&
             options.scheduler_primary_gpu !=
                 calibration.front().gpu_index) {
@@ -669,6 +680,7 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
             result.distributed = false;
             result.message =
                 "benchmark scheduler primary must be the first calibrated GPU";
+            result.scheduler_reason = result.message;
             return result;
         }
 
@@ -694,9 +706,9 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
             result.distributed = false;
             result.message =
                 "scheduler cost model failed: " + evaluation.error;
+            result.scheduler_reason = result.message;
             return result;
         }
-        result.scheduler_used = true;
         result.scheduler_target = sched::TargetName(config.target);
         result.scheduler_selected_distributed = evaluation.distributed;
         result.scheduler_single_ms = evaluation.single_gpu_ms;

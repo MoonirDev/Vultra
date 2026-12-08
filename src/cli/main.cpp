@@ -5,6 +5,7 @@
 #include "vultra/benchmark/harness.hpp"
 #include "vultra/benchmark/captured_afr.hpp"
 #include "benchmark/internal.hpp"
+#include "benchmark/common.hpp"
 #include "vultra/benchmark/peer_vram.hpp"
 #include "vultra/benchmark/host_bridge.hpp"
 #include "vultra/benchmark/host_memory_bridge.hpp"
@@ -2280,6 +2281,10 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--scheduler-enforce requires --scheduler-cost-model\n";
         return 2;
     }
+    if (scheduler_cost_model && !options.multi_gpu) {
+        std::cerr << "--scheduler-cost-model cannot be combined with --single-only\n";
+        return 2;
+    }
     if (scheduler_cost_model && !scheduler_throughput.empty()) {
         std::cerr << "--scheduler-throughput is not used by --benchmark; throughput is measured\n";
         return 2;
@@ -2315,11 +2320,23 @@ int wmain(int argc, wchar_t** argv) {
             options.scheduler_link_mib_s[selected[i]] = scheduler_link[i];
         }
         for (size_t i = 0; i < scheduler_latency.size(); ++i) {
+            if (scheduler_latency[i] < 0.0) {
+                std::cerr << "--scheduler-latency values must not be negative\n";
+                return 2;
+            }
             options.scheduler_latency_ms[selected[i]] = scheduler_latency[i];
         }
+        std::vector<vultra::gpu::GpuInfo> selected_infos;
+        selected_infos.reserve(selected.size());
+        for (const uint32_t index : selected) {
+            selected_infos.push_back(gpu_list[index]);
+        }
+        vultra::bench::SortGpusForBenchmark(selected_infos);
+        const uint32_t reference_index = selected_infos.front().index;
         if (scheduler_primary != vultra::sched::kAutoPrimaryGpu &&
-            scheduler_primary != selected.front()) {
-            std::cerr << "benchmark scheduler primary must be the first selected GPU\n";
+            scheduler_primary != reference_index) {
+            std::cerr << "benchmark scheduler primary must be the first selected GPU after the benchmark PCI sort (GPU "
+                      << reference_index << ")\n";
             return 2;
         }
         options.scheduler_cost_model = true;
