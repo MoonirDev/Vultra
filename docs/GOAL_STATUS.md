@@ -100,9 +100,9 @@ status index, not a claim of completeness.
   the new `--stencil-replay-seed` path runs the captured state with 16/17/1
   bands and expects 0/1/1, plus an internal NEVER control that must preserve the
   seed. The loader pins triangle-list topology, no scissor, the exact
-  full-target viewport, the Lethal Company VS/PS pair and read/write mask
-  0x12/reference 16; mutated captures are rejected, and the JSON emits the
-  captured state. It matches exactly (`0x5b9d714f89dab325`, 0/2,304,000 bytes,
+  full-target viewport, the Lethal Company VS/PS pair, read/write mask
+  0x12/reference 16, writable stencil and the full sample mask; mutated captures
+  are rejected, and the JSON emits the captured state. It matches exactly (`0x5b9d714f89dab325`, 0/2,304,000 bytes,
   `seeded_control_match=true`, `validation_error_count=0`) on RTX 5060, RTX 3050
   and the AMD iGPU; the gate passes. T-119 adds
   `--stencil-readback-probe`, which clears a synthetic D32S8 texture to a

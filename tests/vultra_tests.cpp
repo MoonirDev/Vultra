@@ -2598,6 +2598,8 @@ VULTRA_TEST(captured_draw_replay_report) {
     result.stencil_read_mask = 0x12;
     result.stencil_write_mask = 0x12;
     result.stencil_reference = 16;
+    result.stencil_read_only = 0;
+    result.stencil_sample_mask = 0xFFFFFFFFu;
     result.stencil_topology = 4;
     result.stencil_scissor = 0;
     result.viewport_width = 1920.0f;
@@ -2616,6 +2618,8 @@ VULTRA_TEST(captured_draw_replay_report) {
     CHECK(text.find("\"seeded_control_match\": true") != std::string::npos);
     CHECK(text.find("\"stencil_read_mask\": 18") != std::string::npos);
     CHECK(text.find("\"stencil_reference\": 16") != std::string::npos);
+    CHECK(text.find("\"stencil_read_only\": 0") != std::string::npos);
+    CHECK(text.find("\"stencil_sample_mask\": 4294967295") != std::string::npos);
     CHECK(text.find("\"stencil_topology\": 4") != std::string::npos);
     CHECK(text.find("0x0000000000001234") != std::string::npos);
     CHECK(text.find("0x0000000000005678") != std::string::npos);
@@ -2784,7 +2788,8 @@ VULTRA_TEST(stencil_replay_rejects_unsupported_capture) {
         "blend_factor=1.000,1.000,1.000,1.000 depth=1 depth_write=0 depth_func=8 "
         "dsv_ok=1 depth_format=20 depth_width=1920 depth_height=1200 depth_samples=1 "
         "depth_read_only=0 depth_mip_slice=0 stencil=1 stencil_read=18 "
-        "stencil_write=18 stencil_ref=16 front_func=3 front_pass=2 front_fail=1 "
+        "stencil_write=18 stencil_ref=16 stencil_read_only=0 "
+        "sample_mask=4294967295 front_func=3 front_pass=2 front_fail=1 "
         "front_zfail=1 back_func=3 back_pass=2 back_fail=1 back_zfail=1 fill=3 "
         "cull=1 front_ccw=1 depth_bias=0 slope_bias=-0.000000 bias_clamp=0.000000 "
         "scissor=0 texture_ok=0 texture_format=0 texture_width=0 texture_height=0 "
@@ -2833,6 +2838,10 @@ VULTRA_TEST(stencil_replay_rejects_unsupported_capture) {
         "read/write mask 0x12");
     run(replace(manifest, "stencil_ref=16", "stencil_ref=15"),
         "reference 16");
+    run(replace(manifest, "stencil_read_only=0", "stencil_read_only=1"),
+        "writable stencil");
+    run(replace(manifest, "sample_mask=4294967295", "sample_mask=0"),
+        "full sample mask");
     run(replace(replace(manifest, "depth_width=1920", "depth_width=2"),
                 "depth_height=1200", "depth_height=2"),
         "1920x1200 target");

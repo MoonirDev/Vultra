@@ -1948,13 +1948,16 @@ the gate.
 
 The loader pins the captured state: the 1920x1200 target, triangle-list
 topology, no scissor, the exact full-target viewport, the Lethal Company VS/PS
-hashes, and read/write mask `0x12` with reference 16. Mutating any of these in
-a copy of the manifest is rejected as `unsupported-capture` (exit 2): a 2x2
-target, topology 5, scissor 1, a 100x100 viewport, a foreign VS hash, read mask
-0x13 and reference 15 all fail with a specific reason. The JSON records the
-captured masks, reference, comparison/ops, topology, scissor flag and viewport,
-and the note is generated from those values rather than hard-coded. Follow-up
-review: `docs/reviews/2026-12-08-agent-10-stencil-state-followup.md`.
+hashes, read/write mask `0x12` with reference 16, writable stencil
+(`stencil_read_only=0`) and the full sample mask (`0xFFFFFFFF`). Mutating any
+of these in a copy of the manifest is rejected as `unsupported-capture`
+(exit 2): a 2x2 target, topology 5, scissor 1, a 100x100 viewport, a foreign VS
+hash, read mask 0x13, reference 15, read-only stencil and a zero sample mask
+all fail with a specific reason. The JSON records the captured masks,
+reference, comparison/ops, topology, scissor flag, read-only flag, sample mask
+and viewport, and the note is generated from those values rather than
+hard-coded. Follow-up review:
+`docs/reviews/2026-12-08-agent-10-stencil-state-followup.md`.
 
 Replay commands:
 
@@ -1977,7 +1980,8 @@ Synthetic changing capture, unseeded: 100 bytes, max delta 16, exit 3
 Synthetic changing capture, forced NEVER: 100 bytes, max delta 16,
   control-detected, exit 0
 Mutated captures (2x2 target, topology 5, scissor 1, 100x100 viewport,
-  foreign VS, read mask 0x13, reference 15): unsupported-capture, exit 2
+  foreign VS, read mask 0x13, reference 15, read-only stencil, zero
+  sample mask): unsupported-capture, exit 2
 ```
 
 The result is exact on all three GPUs because the seeded bands exercise only
@@ -2005,7 +2009,9 @@ with `VULTRA_DRAW_FULL_REQUIRE_STENCIL=1` and
 non-ALWAYS compare on at least one face). `VULTRA_DRAW_FULL_MATCH_SKIP` selects
 a later matching draw. The captured draw index is recorded in the manifest; it
 varied between runs (e.g. 908/966/1243) because the terminal animation is not
-deterministic. The original DXBC files remain external and are not archived.
+deterministic. The refreshed capture used draw 837 and records
+`stencil_read_only=0 sample_mask=4294967295`; the original DXBC files remain
+external and are not archived.
 
 ### T-119: D3D11 stencil readback self-test
 
@@ -2040,6 +2046,24 @@ a game remains the open T-094 gap. Archived reports:
 `docs/benchmarks/2026-12-08-stencil-readback-5a.json`,
 `...-stencil-readback-a5.json`, `...-stencil-readback-warp.json`,
 `...-stencil-readback-640x360.json`.
+
+### T-120: DSV read-only-stencil and sample-mask capture
+
+The T-118 follow-up noted that the proxy recorded the depth read-only flag but
+not `D3D11_DSV_READ_ONLY_STENCIL` or the OM sample mask. A read-only stencil
+capture would otherwise be replayed as if writes were enabled. The full-draw
+manifest and `depth_probe.txt` now record both; `CaptureDepthStencil` reads the
+DSV flags and the existing full-draw blend query provides `OMGetBlendState`'s
+sample mask. The stencil loader requires `stencil_read_only=0` and
+`sample_mask=0xFFFFFFFF`, and the JSON reports both.
+
+A fresh Lethal Company capture (draw 837) records
+`read_only_stencil=0 sample_mask=4294967295`; the stencil planes remain
+identical and all-zero, and the seeded replay/gate is unchanged. Mutating
+`stencil_read_only=1` or `sample_mask=0` is rejected with a specific reason by
+`stencil_replay_rejects_unsupported_capture`; 84 tests. This closes the capture
+gap for this draw. A multi-sample target or a real game draw with a partial
+stencil write is still untested.
 
 ## How to reproduce
 

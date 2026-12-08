@@ -849,6 +849,8 @@ struct CapturedStencilClearDraw {
     uint32_t stencil_read_mask = 0;
     uint32_t stencil_write_mask = 0;
     uint32_t stencil_ref = 0;
+    uint32_t stencil_read_only = 0;
+    uint32_t sample_mask = 0;
     uint32_t front_func = 0;
     uint32_t front_pass = 0;
     uint32_t front_fail = 0;
@@ -2907,6 +2909,8 @@ bool LoadCapturedStencilClearDraw(const std::string& directory,
         !ParseU32(values, "stencil_read", &draw->stencil_read_mask) ||
         !ParseU32(values, "stencil_write", &draw->stencil_write_mask) ||
         !ParseU32(values, "stencil_ref", &draw->stencil_ref) ||
+        !ParseU32(values, "stencil_read_only", &draw->stencil_read_only) ||
+        !ParseU32(values, "sample_mask", &draw->sample_mask) ||
         !ParseU32(values, "front_func", &draw->front_func) ||
         !ParseU32(values, "front_pass", &draw->front_pass) ||
         !ParseU32(values, "front_fail", &draw->front_fail) ||
@@ -2952,6 +2956,14 @@ bool LoadCapturedStencilClearDraw(const std::string& directory,
     }
     if (draw->stencil_ref != 16) {
         *error = "stencil replay requires reference 16";
+        return false;
+    }
+    if (draw->stencil_read_only != 0) {
+        *error = "stencil replay requires writable stencil";
+        return false;
+    }
+    if (draw->sample_mask != 0xFFFFFFFFu) {
+        *error = "stencil replay requires the full sample mask";
         return false;
     }
     draw->topology = topology;
@@ -8455,6 +8467,8 @@ CapturedDrawReplayResult RunCapturedStencilClearReplay(const std::string& captur
     result.stencil_read_mask = draw.stencil_read_mask;
     result.stencil_write_mask = draw.stencil_write_mask;
     result.stencil_reference = draw.stencil_ref;
+    result.stencil_read_only = draw.stencil_read_only;
+    result.stencil_sample_mask = draw.sample_mask;
     result.stencil_front_func = draw.front_func;
     result.stencil_front_pass = draw.front_pass;
     result.stencil_front_fail = draw.front_fail;
@@ -8911,6 +8925,8 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("stencil_read_mask", result.stencil_read_mask);
     root.Set("stencil_write_mask", result.stencil_write_mask);
     root.Set("stencil_reference", result.stencil_reference);
+    root.Set("stencil_read_only", result.stencil_read_only);
+    root.Set("stencil_sample_mask", result.stencil_sample_mask);
     root.Set("stencil_front_func", result.stencil_front_func);
     root.Set("stencil_front_pass", result.stencil_front_pass);
     root.Set("stencil_front_fail", result.stencil_front_fail);

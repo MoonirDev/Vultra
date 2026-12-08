@@ -178,6 +178,8 @@ struct CapturedDrawReplayResult {
     uint32_t stencil_read_mask = 0;
     uint32_t stencil_write_mask = 0;
     uint32_t stencil_reference = 0;
+    uint32_t stencil_read_only = 0;
+    uint32_t stencil_sample_mask = 0;
     uint32_t stencil_front_func = 0;
     uint32_t stencil_front_pass = 0;
     uint32_t stencil_front_fail = 0;

@@ -749,6 +749,17 @@
   report zero mismatched texels and exit 0. This closes the uniform-clear
   readback doubt; a game-authored partial stencil change remains unobserved.
 
+### DSV read-only-stencil and sample-mask capture (T-120)
+- The full-draw manifest and `depth_probe.txt` now record
+  `D3D11_DSV_READ_ONLY_STENCIL` and the OM sample mask obtained from
+  `OMGetBlendState`.
+- The stencil loader requires `stencil_read_only=0` and
+  `sample_mask=0xFFFFFFFF`; the JSON reports both. A fresh Lethal Company
+  capture (draw 837) records `read_only_stencil=0 sample_mask=4294967295` and
+  the seeded replay/gate is unchanged.
+- Mutating either field is rejected by
+  `stencil_replay_rejects_unsupported_capture`; 84 tests.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

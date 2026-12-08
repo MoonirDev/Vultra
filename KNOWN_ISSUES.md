@@ -510,9 +510,11 @@
   buffer at the captured draw. T-119's `--stencil-readback-probe` verifies that
   the proxy's `CaptureDepthStencil` copy/staging path sees a synthetic nonzero
   uniform stencil (0x5A/0xA5 on hardware, 0x3C on WARP, 0x7E at 640x360) and the
-  1.0 depth word. A nonzero game-authored stencil value and partial stencil
-  writes are still unobserved. The replay also has no color attachment and
-  cannot validate pixel-shader or color output for this draw.
+  1.0 depth word. T-120 records and checks the DSV read-only-stencil flag and
+  the OM sample mask; the refreshed capture has writable stencil and the full
+  mask. A nonzero game-authored stencil value and partial stencil writes are
+  still unobserved. The replay also has no color attachment and cannot validate
+  pixel-shader or color output for this draw.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

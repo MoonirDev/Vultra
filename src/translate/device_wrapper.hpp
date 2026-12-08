@@ -232,6 +232,7 @@ struct FullDrawState {
     D3D11_BLEND dest_blend_alpha = D3D11_BLEND_ZERO;
     D3D11_BLEND_OP blend_op_alpha = D3D11_BLEND_OP_ADD;
     FLOAT blend_factor[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    uint32_t om_sample_mask = 0xFFFFFFFFu;
     bool depth_enable = false;
     bool depth_write = false;
     D3D11_COMPARISON_FUNC depth_func = D3D11_COMPARISON_ALWAYS;
@@ -241,6 +242,7 @@ struct FullDrawState {
     uint32_t depth_height = 0;
     uint32_t depth_samples = 0;
     bool depth_read_only = false;
+    bool stencil_read_only = false;
     uint32_t depth_mip_slice = 0;
     bool stencil_enable = false;
     uint32_t stencil_read_mask = 0xFF;
@@ -426,14 +428,17 @@ inline bool CaptureDepthStencil(ID3D11DeviceContext* context, const std::wstring
         state->depth_samples = desc.SampleDesc.Count;
         state->depth_read_only =
             (dsv_desc.Flags & D3D11_DSV_READ_ONLY_DEPTH) != 0;
+        state->stencil_read_only =
+            (dsv_desc.Flags & D3D11_DSV_READ_ONLY_STENCIL) != 0;
         state->depth_mip_slice = dsv_desc.Texture2D.MipSlice;
         char probe[256] = {};
         std::snprintf(probe, sizeof(probe),
                       "format=%u width=%u height=%u samples=%u array=%u "
-                      "read_only_depth=%d mip_slice=%u\n",
+                      "read_only_depth=%d read_only_stencil=%d mip_slice=%u\n",
                       static_cast<unsigned>(format), desc.Width, desc.Height,
                       desc.SampleDesc.Count, desc.ArraySize,
-                      state->depth_read_only ? 1 : 0, state->depth_mip_slice);
+                      state->depth_read_only ? 1 : 0,
+                      state->stencil_read_only ? 1 : 0, state->depth_mip_slice);
         WriteRawFile(state->directory + L"\\depth_probe.txt", probe, std::strlen(probe));
     }
     if (staging) staging->Release();
@@ -1234,6 +1239,7 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     FLOAT factor[4] = {};
     UINT sample_mask = 0;
     context->OMGetBlendState(&blend, factor, &sample_mask);
+    g_full_draw.om_sample_mask = sample_mask;
     if (blend != nullptr) {
         D3D11_BLEND_DESC desc{};
         blend->GetDesc(&desc);
@@ -1308,7 +1314,8 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         "blend_op_alpha=%u blend_factor=%.3f,%.3f,%.3f,%.3f "
         "depth=%d depth_write=%d depth_func=%u dsv_ok=%d depth_format=%u depth_width=%u "
         "depth_height=%u depth_samples=%u depth_read_only=%d depth_mip_slice=%u stencil=%d "
-        "stencil_read=%u stencil_write=%u stencil_ref=%u front_func=%u front_pass=%u "
+        "stencil_read=%u stencil_write=%u stencil_ref=%u stencil_read_only=%d sample_mask=%u "
+        "front_func=%u front_pass=%u "
         "front_fail=%u front_zfail=%u back_func=%u back_pass=%u back_fail=%u back_zfail=%u "
         "fill=%u cull=%u front_ccw=%d depth_bias=%d slope_bias=%.6f bias_clamp=%.6f "
         "scissor=%d texture_ok=%d texture_format=%u "
@@ -1344,6 +1351,7 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         g_full_draw.depth_read_only ? 1 : 0, g_full_draw.depth_mip_slice,
         g_full_draw.stencil_enable ? 1 : 0, g_full_draw.stencil_read_mask,
         g_full_draw.stencil_write_mask, g_full_draw.stencil_ref,
+        g_full_draw.stencil_read_only ? 1 : 0, g_full_draw.om_sample_mask,
         static_cast<unsigned>(g_full_draw.front_stencil_func),
         static_cast<unsigned>(g_full_draw.front_stencil_pass_op),
         static_cast<unsigned>(g_full_draw.front_stencil_fail_op),
