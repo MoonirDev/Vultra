@@ -2,7 +2,7 @@
     "schema":  1,
     "tool":  "vultra_steam_scan_summary",
     "date":  "2026-12-08",
-    "build":  "Vultra 0.1.0 (Release, build 2026-12-08T22:43:48Z f85eee525b23)",
+    "build":  "Vultra 0.1.0 (Release, build 2026-12-08T22:48:01Z fea1ce1e9cc7)",
     "steam_found":  true,
     "library_count":  3,
     "manifest_count":  66,
