@@ -782,7 +782,11 @@
   capture filter, `IndependentBlendEnable` inheritance, pinned
   scissor/sample-mask/rasterizer state, distinct-target rejection, viewport
   JSON and a capture-vs-app SHA-256 check. Review:
-  `docs/reviews/2026-12-08-agent-10-mrt-replay.md`.
+  `docs/reviews/2026-12-08-agent-10-mrt-replay.md`; follow-up
+  `...-mrt-replay-followup.md` closed both Mediums.
+- Expanded `mrt_replay_rejects_unsupported_capture` with scissor, sample-mask,
+  fill, cull, independent-blend and identical-target mutations. Archived the
+  three-target no-capture report and the synthetic DXBC pair (our own HLSL).
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

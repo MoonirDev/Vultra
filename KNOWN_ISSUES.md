@@ -521,7 +521,10 @@
   VS/PS pair. It validates slot-aware capture, per-slot metadata,
   two-attachment Vulkan rendering and independent comparison. It does not
   cover real G-buffer shaders, encoded outputs, per-slot blending, MSAA or
-  variable attachment formats.
+  variable attachment formats. The constant fullscreen output overwrites every
+  pixel, so the before-image `loadOp=LOAD` path and UV orientation are not
+  observable in the evidence; the barrier is code-verified. A partial-coverage
+  probe is future work.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

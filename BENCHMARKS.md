@@ -2115,10 +2115,15 @@ Archived reports: `docs/benchmarks/2026-12-08-mrt-replay-rtx5060.json`,
 `...-mrt-gate-rtx5060.json`, `...-mrt-gate-rtx3050.json`,
 `...-mrt-gate-amd.json`, `...-mrt-replay-control.json`,
 `...-mrt-gate-badref-fail.json`, `...-mrt-gate-missing-slot-fail.json`,
-`...-mrt-capture-manifest.txt`, the two slot probe texts and
-`...-mrt-direct-check.txt` (capture-vs-app SHA-256 for both slots). New tests
+`...-mrt-capture-manifest.txt`, the two slot probe texts,
+`...-mrt-direct-check.txt` (capture-vs-app SHA-256 for both slots),
+`...-mrt-extra-target-reject.txt` (three-target draw not captured),
+`...-mrt-synthetic-vs.dxbc`, `...-mrt-synthetic-ps.dxbc` and
+`...-mrt-synthetic-dxbc-manifest.txt`. The synthetic DXBC is generated from the
+in-repo HLSL and its manifest hashes match the pinned loader pair. New tests
 `mrt_replay_gate_policy` and `mrt_replay_rejects_unsupported_capture` (86
-tests).
+tests; the latter also covers scissor, sample mask, fill, cull,
+independent-blend and identical-target mutations).
 
 Review fixes: the before-image transition now includes
 `VK_ACCESS_COLOR_ATTACHMENT_READ_BIT`, the proxy filter requires exactly two

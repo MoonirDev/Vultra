@@ -2984,6 +2984,16 @@ VULTRA_TEST(mrt_replay_rejects_unsupported_capture) {
         "640x360 two-target Draw");
     run(replace(manifest, "vs=0xc24cda9fb6e606e2", "vs=0x1111111111111111"),
         "synthetic probe VS/PS pair");
+    run(replace(manifest, "scissor=0", "scissor=1"),
+        "640x360 two-target Draw");
+    run(replace(manifest, "sample_mask=4294967295", "sample_mask=0"),
+        "640x360 two-target Draw");
+    run(replace(manifest, "fill=3", "fill=1"),
+        "640x360 two-target Draw");
+    run(replace(manifest, "cull=1", "cull=3"),
+        "640x360 two-target Draw");
+    run(replace(manifest, "independent_blend=0", "independent_blend=1"),
+        "640x360 two-target Draw");
     CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
     fs::remove(directory / "rtv1_after.bin", ec);
     auto result = vultra::translate::RunCapturedMrtReplay(directory.string(),
@@ -2999,6 +3009,15 @@ VULTRA_TEST(mrt_replay_rejects_unsupported_capture) {
                                                      false, -1);
     CHECK(result.outcome == "unsupported-capture");
     CHECK(result.error.find("did not change both targets") != std::string::npos);
+    write_bytes("rtv1_after.bin", 0x7f);
+    std::filesystem::copy_file(directory / "rtv_after.bin",
+                               directory / "rtv1_after.bin",
+                               fs::copy_options::overwrite_existing, ec);
+    CHECK(!ec);
+    result = vultra::translate::RunCapturedMrtReplay(directory.string(), false,
+                                                     false, -1);
+    CHECK(result.outcome == "unsupported-capture");
+    CHECK(result.error.find("targets are identical") != std::string::npos);
     fs::remove_all(directory, ec);
 }
 
