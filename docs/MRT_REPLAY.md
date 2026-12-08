@@ -1,0 +1,127 @@
+# MRT Capture and Replay — Design (T-121)
+
+Status: design only; no MRT replay is implemented.
+
+## Scope
+
+Capture a draw bound to at least two color render targets, replay both through
+Vulkan, and compare each captured target byte-for-byte. The first milestone is a
+controlled synthetic probe; a real-game G-buffer draw follows only after the
+capture and comparison mechanics are exact.
+
+This is one draw and one shader pair, not a general deferred-renderer
+translator. A real-game MRT draw will be accepted only if its pixel shader
+outputs can be translated and validated.
+
+## Capture schema
+
+The existing slot-0 fields remain unchanged:
+
+```
+rtv_format, rtv_width, rtv_height, rtv_samples, rtv_ok
+rtv_before.bin, rtv_after.bin, rtv_probe.txt
+```
+
+Add:
+
+```
+rtv_count=N
+rtv1_format, rtv1_width, rtv1_height, rtv1_samples, rtv1_ok
+rtv1_before.bin, rtv1_after.bin
+```
+
+for slot 1 (and slot 2/3 if needed). Slot 0 keeps the existing filenames so the
+single-RTV paths continue to load unchanged. The manifest also needs per-slot
+blend state because D3D11 blend state is indexed per render target:
+
+```
+blend1, write_mask1, src_blend1, dest_blend1, blend_op1, ...
+```
+
+The first implementation supports two single-sample RGBA8 targets and rejects
+other formats, extents that differ from slot 0, and MSAA. A later step can
+resolve each MSAA target independently.
+
+## Proxy changes
+
+1. Refactor `CaptureRTV` into a view-level helper that takes an
+   `ID3D11RenderTargetView*`, the output path, and a per-slot state struct. The
+   current function performs the resolve, staging copy and readback; those steps
+   are slot-independent.
+2. Add `CaptureRTVSlot(context, slot, path, state)` using
+   `OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, views, &dsv)` and
+   selecting `views[slot]`. Release every view and the DSV.
+3. Add `VULTRA_DRAW_FULL_MRT=1` as a capture filter requiring `rtv_count >= 2`.
+   `VULTRA_DRAW_FULL_MRT_COUNT` can cap the captured slots.
+4. In the full-draw capture, loop slots for the before pass and again for the
+   after pass. Write `rtv_before.bin`/`rtv_after.bin` for slot 0 and
+   `rtvN_before.bin`/`rtvN_after.bin` for the others.
+5. Extend `manifest.txt` with the per-slot fields. Keep the writer's
+   format/argument count audited; the existing 2048-byte buffer may need to grow.
+
+## Synthetic probe
+
+Extend `vultra_d3d11_app` with an `--mrt` mode:
+
+- Create two 640x360 `R8G8B8A8_UNORM` offscreen textures and RTVs.
+- Compile a fullscreen VS and a PS with two outputs:
+  - `SV_Target0 = float4(uv.x, uv.y, 0, 1)`
+  - `SV_Target1 = float4(1 - uv.x, 0.5, uv.y, 1)`
+- Clear both targets to a known value, set the viewport, bind both RTVs, draw
+  three vertices, and copy both targets to staging for app-side reference
+  checksums.
+- Present the slot-0 target or exit without presenting; the proxy capture is
+  the deliverable.
+
+Capture through the staged proxy with `VULTRA_DRAW_FULL_MRT=1`, then assert that
+both `rtv*_before.bin`/`rtv*_after.bin` pairs exist, have the expected extent,
+and that each after image differs from its before image.
+
+## Replay path
+
+Add `RunCapturedMrtReplay` and `--translation-mrt-replay[-gate]`:
+
+- Load both slot states and before/after vectors; require identical extents and
+  single-sample RGBA8 formats for the first version.
+- Create two `VkImage`s and views, one render pass with two color attachments,
+  and one framebuffer. Upload each before image; render one fullscreen triangle
+  with a dedicated `mrt_probe.vert/frag` pair that reproduces the synthetic PS.
+- Apply per-slot blend state and write masks; the synthetic probe uses blending
+  disabled and write mask 15.
+- Copy each color attachment to its own readback buffer and compare against the
+  captured after image. Report per-slot mismatch counts, max deltas and
+  checksums.
+- The gate requires both targets exact, both before/after changed, and zero
+  validation errors. Controls: magenta slot 0, inverted slot 1, and swapped
+  outputs; each must change the corresponding target.
+
+## Real-game follow-up
+
+After the synthetic path is exact:
+
+1. Find a game draw with two or more color RTVs and a simple pixel shader (for
+   example a deferred G-buffer pass with position/normal outputs).
+2. Capture with `VULTRA_DRAW_FULL_MRT=1` and hand-translate the PS outputs.
+3. Validate each target independently. If one target is an encoded format or
+   depends on state that is not captured, stop and document the gap rather than
+   claiming MRT coverage.
+
+## Risks
+
+- Per-RTV blend and write-mask state is easy to miss.
+- sRGB vs linear formats can differ per attachment.
+- MSAA resolve is per target and may need separate resolved textures.
+- Shader output indices (`SV_TargetN`) must map to the captured slot order.
+- Real-game G-buffer shaders are usually complex; the synthetic probe is the
+  correctness gate before attempting one.
+
+## Acceptance criteria
+
+1. Synthetic MRT capture produces two independent before/after pairs.
+2. Vulkan replay matches both captured after images byte-for-byte on RTX 5060,
+   RTX 3050 and the AMD iGPU.
+3. Controls change exactly one target and the gate fails on a one-byte
+   alteration.
+4. Zero validation errors; the gate exits 0 only for an exact two-target match.
+5. Documentation states the synthetic scope and lists the remaining real-game
+   work.

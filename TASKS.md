@@ -7,13 +7,15 @@ Updated: 2026-12-08, after the seeded stencil-state replay (T-118), its readback
 readback while preserving an exact real-draw fallback requires a post-draw
 conditional overwrite; removing captured-resource host uploads requires live GPU
 resource residency. See `docs/T107_ZERO_READBACK.md` for options A/B/C.
-T-094 remains partial for a real-game draw whose stencil contents change,
-multiple render targets, instancing/indirect draws and additional PS constant
-buffers; resolved MSAA POSITION/COLOR, visible BC1/MSAA sprite (T-110),
-depth-tested background (T-112), the additional-SRV two-texture UI text draw
-(T-116), the six-VS-CB ATLYSS character preview (T-117) and seeded stencil-state
-translation (T-118). The single-draw VGIR parser (T-013) is an MVP, not a frame
-graph.
+T-094 remains partial for multiple render targets, instanced/indirect draws, a
+real-game draw whose stencil contents change and varied nonzero D32 depth.
+Resolved MSAA POSITION/COLOR, visible BC1/MSAA sprite (T-110), depth-tested
+background (T-112), the additional-SRV two-texture UI text draw (T-116), the
+six-VS-CB/three-PS-CB ATLYSS character preview (T-117), seeded stencil-state
+translation (T-118), stencil readback (T-119) and DSV capture state (T-120).
+Four games are represented by specialized paths, not a shared translator. More
+than six VS or three PS constant buffers are untested. The single-draw VGIR
+parser (T-013) is an MVP, not a frame graph.
 Other candidates: T-104, T-102, T-095.
 
 ## Completed
@@ -135,7 +137,7 @@ Other candidates: T-104, T-102, T-095.
 | T-028 | Automated CLI and report-compatibility tests | Agent 9 | Covers malformed `--gpus`, pass options, skipped-distributed exit codes, legacy reports, launcher parsing and job-attach failure |
 | T-035 | 4K/full-suite cross-vendor validation | Agent 5/7 | Three-GPU quick run is exact; 4K and discrete AMD/Intel untested |
 | T-084 | Steam-launched capture for DRM/relaunch titles | Agent 3/9 | Direct launch refused by Fallout 4/Dying Light; need process discovery and cleanup without bypassing DRM |
-| T-094 | Expand draw replay coverage (remaining) | Agent 3/4 | Resolved MSAA POSITION/COLOR, visible BC1/MSAA sprite, depth-tested background and the two-SRV UI text draw are complete (T-110/T-112/T-116); remaining: a real-game draw whose stencil contents change, multiple render targets, additional PS constant buffers, instanced and indirect draws, multiple games; validate each against a captured RTV. Six VS CBs are covered by T-117; non-trivial stencil state is covered by T-118 with seeded contents |
+| T-094 | Expand draw replay coverage (remaining) | Agent 3/4 | Resolved MSAA POSITION/COLOR, visible BC1/MSAA sprite, depth-tested background, the two-SRV UI text draw and the six-VS/three-PS-CB preview are complete (T-110/T-112/T-116/T-117); non-trivial stencil state is covered by T-118 with seeded contents and T-119/T-120 close the readback/capture-state gaps. Four games are represented by specialized paths; a shared translator is not. Remaining: multiple render targets (design in `docs/MRT_REPLAY.md`), instanced/indirect draws, varied nonzero D32 depth and a game-authored stencil change; more than six VS or three PS CBs is untested |
 | T-095 | Re-enable deferred-context draw capture safely | Agent 3/4 | T-091 review H1 | Add per-vtable/per-context original function tables for draw/state/command-list entries; capture constant buffers and full blend state; validate FinishCommandList/ExecuteCommandList association end-to-end. The current deferred staging code is uninstalled and not accepted |
 | T-099 | Address remaining T-097 Low items | Agent 3/4 | T-097 | Automated replacement-loader/fallback tests; fuller draw signature; raw format metadata; shader-hash lifetime; preload/off-thread I/O; scissor capture |
 | T-101 | Shared D3D11/Vulkan texture / zero-readback interop | Agent 3/4/7 | T-098 | Shared-texture import/round-trip probe is validated (T-101 completed); the remaining work is integrating it into the live renderer without CPU readback (T-103) |
@@ -147,6 +149,7 @@ Other candidates: T-104, T-102, T-095.
 | T-108 | Post-draw conditional overwrite (T-107a) | Agent 3/4/7 | T-107 | Always run the real draw, write a 1-bit GPU pass/fail flag to a shared 1x1 texture, and conditionally overwrite the RTV with a D3D11 pixel shader. Removes the 16-byte readback; keeps exact fallback; captured-resource uploads remain |
 | T-113 | Cross-vendor replay differences | Agent 3/4/9 | T-110/T-112 | The BC1 sprite and depth-tested background are byte-exact on RTX 5060 and RTX 3050, but the AMD iGPU differs by 2,568 pixels/max 4 and 5,731 pixels/max 1 respectively. Determine whether the cause is BC1 sRGB/mip filtering, depth compare precision or upload layout; decide whether exact cross-vendor is required or a documented tolerance is acceptable. |
 | T-109 | Live GPU resource residency (T-107b) | Agent 3/7 | T-107/T-095 | Capture or share the game's VB/IB/UBOs/texture as GPU resources so the live path does not upload the snapshot from disk; dependent on live state capture/shared resources |
+| T-121 | MRT capture and replay | Agent 3/4 | T-094 | Design in `docs/MRT_REPLAY.md`. Capture 2+ RTV before/after pairs with per-slot format/extent and blend state, filter with `VULTRA_DRAW_FULL_MRT`, then replay both attachments through Vulkan. Synthetic MRT probe first; real-game GBuffer draw after. |
 
 
 

@@ -126,12 +126,14 @@ status index, not a claim of completeness.
    conditional GPU overwrite (T-108), and removing captured-resource host
    uploads needs live GPU resource residency (T-109). See
    `docs/T107_ZERO_READBACK.md`.
-2. Broader captured state/geometry: a stencil-changing game draw, MRT,
-   additional PS constant buffers, instancing, indirect draws, scissor and
-   multiple games (T-094). Resolved 4x MSAA POSITION/COLOR, visible BC1/MSAA
-   sprite, depth-tested background, additional-SRV UI text replay, the
-   six-VS-CB preview and seeded non-trivial stencil state (T-118) are complete;
-   the remaining state classes are not.
+2. Broader captured state/geometry: MRT (design `docs/MRT_REPLAY.md`),
+   instancing, indirect draws, scissor rects, a game-authored stencil change
+   and varied nonzero D32 depth (T-094). Resolved 4x MSAA POSITION/COLOR,
+   visible BC1/MSAA sprite, depth-tested background, additional-SRV UI text
+   replay, the six-VS/three-PS-CB preview, seeded non-trivial stencil state
+   (T-118) and the stencil readback/capture-state checks (T-119/T-120) are
+   complete. Four games are represented by specialized paths, not a shared
+   translator; more than six VS or three PS CBs is untested.
 3. Deferred-context capture with per-vtable original functions (T-095).
 4. VGIR and command/dependency analysis: the single-captured-draw graph is an
    MVP; frame ordering, queues, barriers, aliasing and multi-pass are pending.
