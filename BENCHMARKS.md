@@ -1832,8 +1832,8 @@ not a general six-CB translator. Archived reports:
 `docs/benchmarks/2026-12-08-atlyss-preview.json`,
 `...-atlyss-preview-control.json`, `...-atlyss-preview-cb5.json`,
 `...-atlyss-preview-rtx3050.json`, `...-atlyss-preview-amd.json`,
-`...-atlyss-preview-gate-pass.json` and `...-atlyss-preview-gate-fail.json`.
-The fail-closed loader test is
+`...-atlyss-preview-gate-pass.json` and `...-atlyss-preview-gate-fail.json`,
+build `2026-12-08T14:04:24Z da2e8ea25832`. The fail-closed loader test is
 `atlyss_preview_replay_rejects_missing_sixth_cb` (81 tests).
 
 ### T-116: Additional-SRV two-texture UI text replay
