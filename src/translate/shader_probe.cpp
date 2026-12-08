@@ -5718,4 +5718,45 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     return root;
 }
 
+CapturedDrawGateResult CheckCapturedDrawReplayGate(const CapturedDrawReplayResult& result) {
+    CapturedDrawGateResult gate;
+    if (!result.validation_requested) {
+        gate.reason = "validation was not requested";
+        return gate;
+    }
+    if (!result.validation_enabled) {
+        gate.reason = "validation layer is not enabled";
+        return gate;
+    }
+    if (result.validation_error_count != 0) {
+        gate.reason = "Vulkan validation errors: " +
+                      std::to_string(result.validation_error_count);
+        return gate;
+    }
+    if (!result.pipeline_created) {
+        gate.reason = "pipeline was not created";
+        return gate;
+    }
+    if (!result.render_ok) {
+        gate.reason = "replay did not render";
+        return gate;
+    }
+    if (!result.comparison_ran) {
+        gate.reason = "RTV comparison did not run";
+        return gate;
+    }
+    if (result.control) {
+        gate.reason = "control replay is not a passing gate";
+        return gate;
+    }
+    if (!result.pixels_match) {
+        gate.reason = "RTV mismatch: " + std::to_string(result.mismatched_pixels) +
+                      " pixels, max delta " + std::to_string(result.max_delta);
+        return gate;
+    }
+    gate.passed = true;
+    gate.reason = "exact RTV match with zero validation errors";
+    return gate;
+}
+
 } // namespace vultra::translate

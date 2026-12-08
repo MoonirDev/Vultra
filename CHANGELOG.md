@@ -253,7 +253,7 @@
   `rtv_changed=true`, validation enabled). Controls: magenta PS mismatches all
   921,600 pixels; zeroed texture chain 11,607; altered PS CB0 32,123; top-mip-only
   chain 6,430; missing chain rejected. The proxy now writes
-  `texture_chain.bin` alongside top-mip `texture.bin`. 77 tests.
+  `texture_chain.bin` alongside top-mip `texture.bin`. 79 tests.
 - T-112 adds depth-stencil and multi-stream vertex capture. The proxy writes
   `depth_before.bin`/`depth_after.bin`/`depth_probe.txt` and
   `vb_slots.txt`/`vb0..N.bin`. A 20MTD draw 2 replay uploads the depth aspect of
@@ -262,16 +262,24 @@
   the captured RTV exactly (`0xf2c6d30f04050f96`, 0/2,073,600,
   `rtv_changed=true`, validation enabled, `validation_error_count=0`). A
   forced-depth-fail capture changes 4,911 pixels; a magenta PS control changes
-  91,592. VGIR emits `depth0` and records the no-write depth state. 77 tests. The
+  91,592. VGIR emits `depth0` and records the no-write depth state. 79 tests. The
   sprite and depth paths are exact on RTX 5060 and RTX 3050; the AMD iGPU differs
   by 2,568 pixels/max 4 and 5,731 pixels/max 1 (T-113).
+- T-114 validates every VGIR `vb_slots.txt` entry: slot/stride/declared bytes/
+  safe file name, exact file size, and emits `vb0..N`. Missing/truncated
+  `vb1`/`vb2` makes the graph invalid.
+- T-115 adds `vultra_bench --translation-depth-replay-gate`: validation is
+  forced on, `validation_error_count` is recorded, exact RTV match and zero
+  validation errors are required for exit 0, mismatch exits 3 and unsupported
+  capture exits 2. The gate policy and per-slot VGIR validation are unit-tested.
+  79 tests.
 - T-013 MVP adds `vultra_bench --translation-vgir --draw-capture-dir <dir>`,
   parsing a captured draw into a single-pass dependency graph: `pass0` state
   (including blend factors/ops), typed resources (`vb0..N`, `ib0`, `cb_*`,
   `srv0`, `depth0`, `rtv0`), conservative read/write edges and JSON output,
   including `samples`, `resolved_on_capture` and `changed`. Frame ordering,
   queues, barriers, aliasing and multi-pass dependencies are not modelled.
-  77 tests.
+  79 tests.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

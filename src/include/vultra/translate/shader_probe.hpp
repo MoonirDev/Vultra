@@ -250,4 +250,14 @@ const char* LiveRenderLastGpuName();
 json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
                                      const std::string& build, const std::string& timestamp);
 
+// Gate used by --translation-depth-replay-gate: requires validation to be
+// requested and enabled, zero Vulkan validation errors, a completed render and
+// an exact byte comparison.
+struct CapturedDrawGateResult {
+    bool passed = false;
+    std::string reason;
+};
+
+CapturedDrawGateResult CheckCapturedDrawReplayGate(const CapturedDrawReplayResult& result);
+
 } // namespace vultra::translate

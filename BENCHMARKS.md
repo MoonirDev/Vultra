@@ -1713,6 +1713,32 @@ pixels/max delta 1 (T-113).
 `depth0` (`D32_FLOAT_S8X24_UINT`, 1920x1080, 16,588,800 bytes) and lists it as a
 read.
 
+### T-114/T-115: VGIR per-slot validation and automated depth gate
+
+VGIR now requires every `vb_slots.txt` entry to provide `slot`, `stride`,
+`bytes` and a safe `file`, and requires the referenced file to exist at exactly
+the declared size; missing/truncated `vb1`/`vb2` makes `valid=false`. The
+79-test suite includes `vgir_validates_each_vertex_slot_size` and
+`captured_draw_gate_policy`.
+
+The automated depth gate is:
+
+```powershell
+.\build\bin\vultra_bench.exe --translation-depth-replay-gate `
+  --draw-capture-dir <capture> [--gpus n] [--json <report>]
+```
+
+It runs the depth replay with validation forced on and exits 0 only when the
+RTV matches exactly and `validation_error_count == 0`; mismatch exits 3 and an
+unsupported capture exits 2. Current evidence:
+
+```
+PASS: 0xf2c6d30f04050f96, 0/2,073,600, validation_error_count=0, exit 0
+FAIL: 4,911 pixels, max delta 2, validation_error_count=0, exit 3
+```
+
+Archived reports: `docs/benchmarks/2026-12-08-depth-replay-gate-*.json`.
+
 The new VGIR MVP parses the draw 10 capture into a single-pass dependency
 graph:
 
@@ -1740,6 +1766,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Configuration Rele
 .\build\bin\vultra_tests.exe
 .\build\bin\vultra_bench.exe --list-gpus
 .\build\bin\vultra_bench.exe --translation-draw-replay --draw-capture-dir <capture> --validation
+.\build\bin\vultra_bench.exe --translation-depth-replay-gate --draw-capture-dir <capture>
 .\build\bin\vultra_bench.exe --translation-vgir --draw-capture-dir <capture>
 .\build\bin\vultra_bench.exe --benchmark all --width 1920 --height 1080 --iterations 5
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5

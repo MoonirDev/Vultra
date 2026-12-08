@@ -356,18 +356,29 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
             const Tokens entry = ParseTokens(line);
             uint32_t slot = 0;
             uint32_t slot_stride = 0;
+            uint32_t expected_bytes = 0;
             const auto file = entry.find("file");
-            if (!ParseU32(entry, "slot", &slot) || file == entry.end()) continue;
+            if (!ParseU32(entry, "slot", &slot) || file == entry.end() ||
+                !ParseU32(entry, "stride", &slot_stride) ||
+                !ParseU32(entry, "bytes", &expected_bytes)) {
+                graph.valid = false;
+                graph.error = "vb_slots.txt is missing required fields";
+                return graph;
+            }
             if (!SafeCaptureFile(file->second, "vb")) {
                 graph.valid = false;
                 graph.error = "vb_slots.txt contains an unsafe file name";
                 return graph;
             }
-            ParseU32(entry, "stride", &slot_stride);
+            if (expected_bytes == 0 || FileSize(root / file->second) != expected_bytes) {
+                graph.valid = false;
+                graph.error = "vb_slots.txt references a missing or truncated file";
+                return graph;
+            }
             VgirResource& vb = AddResource(graph.resources, "vb" + std::to_string(slot),
                                            "buffer", "vertex");
             vb.stride = slot_stride;
-            vb.bytes = FileSize(root / file->second);
+            vb.bytes = expected_bytes;
             add_read(vb.id);
         }
     } else {

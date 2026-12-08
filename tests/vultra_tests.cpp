@@ -2601,6 +2601,38 @@ VULTRA_TEST(captured_draw_replay_report) {
     CHECK(text.find("0x0000000000001234") != std::string::npos);
 }
 
+VULTRA_TEST(captured_draw_gate_policy) {
+    vultra::translate::CapturedDrawReplayResult result;
+    result.validation_requested = true;
+    result.validation_enabled = true;
+    result.pipeline_created = true;
+    result.render_ok = true;
+    result.comparison_ran = true;
+    result.pixels_match = true;
+    auto gate = vultra::translate::CheckCapturedDrawReplayGate(result);
+    CHECK(gate.passed);
+    CHECK(gate.reason.find("exact") != std::string::npos);
+
+    result.validation_error_count = 1;
+    gate = vultra::translate::CheckCapturedDrawReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("validation") != std::string::npos);
+    result.validation_error_count = 0;
+
+    result.pixels_match = false;
+    result.mismatched_pixels = 7;
+    gate = vultra::translate::CheckCapturedDrawReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("mismatch") != std::string::npos);
+
+    result.pixels_match = true;
+    result.mismatched_pixels = 0;
+    result.validation_enabled = false;
+    gate = vultra::translate::CheckCapturedDrawReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("not enabled") != std::string::npos);
+}
+
 VULTRA_TEST(captured_draw_replay_rejects_unsupported_state) {
     namespace fs = std::filesystem;
     const auto directory =
@@ -2928,6 +2960,53 @@ VULTRA_TEST(vgir_rejects_truncated_rtv) {
     const auto graph = vultra::translate::BuildVgirFromCapture(directory.string());
     CHECK(!graph.valid);
     CHECK(graph.error.find("rtv_before.bin") != std::string::npos);
+    fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(vgir_validates_each_vertex_slot_size) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-vgir-vbslots-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "draw_index=1 type=DrawIndexed index_count=3 start_index=0 base_vertex=0 "
+        "stride=24 vb_bytes=64 ib_format=57 ib_bytes=6 viewport=0,0,8x4 topology=4 "
+        "rtv_format=28 rtv_width=8 rtv_height=4 rtv_ok=1 depth=0 depth_write=0 "
+        "texture_ok=0 write_mask=15 vs=0x1 ps=0x2\n"));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "vb_slots.txt",
+        "slot=0 stride=24 offset=0 bytes=64 file=vb0.bin\n"
+        "slot=1 stride=8 offset=0 bytes=32 file=vb1.bin\n"));
+    const auto write_bytes = [&directory](const char* name, size_t size, char fill) {
+        std::ofstream out(directory / name, std::ios::binary);
+        std::vector<char> bytes(size, fill);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        return out.good();
+    };
+    CHECK(write_bytes("vb.bin", 64, 0x00));
+    CHECK(write_bytes("vb0.bin", 64, 0x00));
+    CHECK(write_bytes("vb1.bin", 32, 0x00));
+    CHECK(write_bytes("ib.bin", 6, 0x00));
+    CHECK(write_bytes("rtv_before.bin", 8 * 4 * 4, 0x00));
+    CHECK(write_bytes("rtv_after.bin", 8 * 4 * 4, 0x00));
+    const auto valid = vultra::translate::BuildVgirFromCapture(directory.string());
+    CHECK(valid.valid);
+    CHECK(std::any_of(valid.resources.begin(), valid.resources.end(),
+                      [](const vultra::translate::VgirResource& resource) {
+                          return resource.id == "vb1" && resource.stride == 8 &&
+                                 resource.bytes == 32;
+                      }));
+    fs::remove(directory / "vb1.bin", ec);
+    CHECK(!ec);
+    const auto missing = vultra::translate::BuildVgirFromCapture(directory.string());
+    CHECK(!missing.valid);
+    CHECK(missing.error.find("truncated") != std::string::npos);
     fs::remove_all(directory, ec);
 }
 

@@ -9,18 +9,19 @@
 namespace vultra::vk {
 namespace {
 
-std::atomic<uint32_t> g_validation_error_count{0};
-
 VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
                                              VkDebugUtilsMessageTypeFlagsEXT types,
                                              const VkDebugUtilsMessengerCallbackDataEXT* data,
-                                             void*) {
+                                             void* user_data) {
     const char* type_label = "general";
     if (types & VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT) type_label = "validation";
     else if (types & VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT) type_label = "performance";
 
     const bool is_error = (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0;
-    if (is_error) g_validation_error_count.fetch_add(1, std::memory_order_relaxed);
+    if (is_error && user_data != nullptr) {
+        static_cast<std::atomic<uint32_t>*>(user_data)
+            ->fetch_add(1, std::memory_order_relaxed);
+    }
     const auto level = is_error ? log::Level::Error : log::Level::Warn;
     const std::string message = std::string("[Vulkan ") + type_label + "] " +
                                 (data && data->pMessage ? data->pMessage : "(no message)");
@@ -140,6 +141,7 @@ std::unique_ptr<Instance> Instance::Create(Loader& loader, const Options& option
                                      VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
                                      VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
         messenger_info.pfnUserCallback = DebugCallback;
+        messenger_info.pUserData = &result->validation_error_count_;
         const VkResult messenger_result =
             loader.functions().vkCreateDebugUtilsMessengerEXT(result->instance_, &messenger_info, nullptr,
                                                               &result->messenger_);
@@ -165,7 +167,7 @@ Instance::~Instance() {
 }
 
 uint32_t Instance::validation_error_count() const {
-    return g_validation_error_count.load(std::memory_order_relaxed);
+    return validation_error_count_.load(std::memory_order_relaxed);
 }
 
 std::vector<gpu::GpuInfo> Instance::EnumerateGpus(std::string* error) {

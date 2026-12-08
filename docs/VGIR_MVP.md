@@ -57,7 +57,8 @@ Dependencies are deliberately conservative:
 ## Next steps
 
 1. Add stencil/scissor state and explicit per-resource presence flags; exact
-   binary sizes and blend factors/ops are now emitted.
+   binary sizes (including each `vb_slots.txt` entry) and blend factors/ops are
+   now emitted.
 2. Represent sampled subresource ranges and arrays; the BC1/BC3 mip-chain
    capture is already emitted as one `srv0` resource.
 3. Merge multiple captured draws into a pass/frame graph with ordered edges.

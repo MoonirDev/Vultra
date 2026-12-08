@@ -71,6 +71,7 @@ void PrintUsage() {
         "  vultra_bench --translation-shader [--json <path>]\n"
         "  vultra_bench --translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path> [--json <path>]\n"
         "  vultra_bench --translation-draw-replay --draw-capture-dir <dir> [--draw-replay-control] [--draw-replay-perturb-texture] [--draw-replay-perturb-ubo] [--gpus n] [--json <path>]\n"
+        "  vultra_bench --translation-depth-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-vgir --draw-capture-dir <dir> [--json <path>]\n"
         "  vultra_bench --translation-live-shared --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
@@ -111,6 +112,7 @@ void PrintUsage() {
         "  --translation-shader        Capture the standalone app's HLSL/DXBC, compile SPIR-V and render it\n"
         "  --translation-game-shader   Use captured game DXBC VS/PS as the D3D11 reference; render translated SPIR-V\n"
         "  --translation-draw-replay   Replay a captured real-game D3D11 draw through Vulkan and compare RTVs\n"
+        "  --translation-depth-replay-gate  Require an exact depth replay with zero Vulkan validation errors\n"
         "  --translation-vgir          Build a single-draw VGIR dependency graph from a captured draw\n"
         "  --translation-live-shared  ABI-3 live-shared round trip and negative-input harness (one DXGI adapter)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX\n"
@@ -297,6 +299,7 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_shader = false;
     bool translation_game_shader = false;
     bool translation_draw_replay = false;
+    bool translation_depth_replay_gate = false;
     bool translation_vgir = false;
     bool translation_live_shared = false;
     bool draw_replay_control = false;
@@ -387,6 +390,8 @@ int wmain(int argc, wchar_t** argv) {
             translation_game_shader = true;
         } else if (arg == "--translation-draw-replay") {
             translation_draw_replay = true;
+        } else if (arg == "--translation-depth-replay-gate") {
+            translation_depth_replay_gate = true;
         } else if (arg == "--translation-vgir") {
             translation_vgir = true;
         } else if (arg == "--translation-live-shared") {
@@ -549,13 +554,18 @@ int wmain(int argc, wchar_t** argv) {
         return 2;
     }
     if (!translation_draw_replay && !translation_live_shared && !translation_vgir &&
-        !draw_capture_dir.empty()) {
+        !translation_depth_replay_gate && !draw_capture_dir.empty()) {
         std::cerr << "--draw-capture-dir requires --translation-draw-replay, "
-                     "--translation-vgir or --translation-live-shared\n";
+                     "--translation-depth-replay-gate, --translation-vgir or "
+                     "--translation-live-shared\n";
         return 2;
     }
     if (translation_draw_replay && draw_capture_dir.empty()) {
         std::cerr << "--translation-draw-replay requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (translation_depth_replay_gate && draw_capture_dir.empty()) {
+        std::cerr << "--translation-depth-replay-gate requires --draw-capture-dir <dir>\n";
         return 2;
     }
     if (translation_vgir && draw_capture_dir.empty()) {
@@ -616,7 +626,8 @@ int wmain(int argc, wchar_t** argv) {
                                   translation_dxgi_factory || translation_app_capture ||
                                   translation_game_capture || translation_game_shaders ||
                                   translation_shader || translation_game_shader ||
-                                  translation_draw_replay || translation_vgir ||
+                                  translation_draw_replay || translation_depth_replay_gate ||
+                                  translation_vgir ||
                                   translation_live_shared ||
                                   translation_render_present;
     if (translation_mode &&
@@ -641,6 +652,7 @@ int wmain(int argc, wchar_t** argv) {
                                        static_cast<int>(translation_shader) +
                                        static_cast<int>(translation_game_shader) +
                                        static_cast<int>(translation_draw_replay) +
+                                       static_cast<int>(translation_depth_replay_gate) +
                                        static_cast<int>(translation_vgir) +
                                        static_cast<int>(translation_live_shared) +
                                        static_cast<int>(translation_render_present);
@@ -962,6 +974,43 @@ int wmain(int argc, wchar_t** argv) {
             return 2;
         }
         return 0;
+    }
+    if (translation_depth_replay_gate) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--translation-depth-replay-gate accepts at most one --gpus index\n";
+            return 2;
+        }
+        const int gate_gpu =
+            options.gpu_indices.empty() ? -1
+                                        : static_cast<int>(options.gpu_indices.front());
+        const auto result = vultra::translate::RunCapturedDepthBackgroundReplay(
+            draw_capture_dir, true, false, gate_gpu);
+        const auto gate = vultra::translate::CheckCapturedDrawReplayGate(result);
+        auto report = vultra::translate::CapturedDrawReplayToJson(
+            result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp());
+        report.Set("gate_passed", gate.passed);
+        report.Set("gate_reason", gate.reason);
+        const std::string serialized = vultra::json::Serialize(report, true);
+        std::cout << "\nVultra depth replay validation gate\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("depth-replay-gate-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write depth replay gate report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Depth replay gate report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        std::cout << (gate.passed ? "GATE PASS: " : "GATE FAIL: ") << gate.reason << "\n";
+        if (result.outcome == "unsupported-capture" ||
+            result.outcome == "unsupported-shaders") {
+            return 2;
+        }
+        return gate.passed ? 0 : 3;
     }
     if (translation_draw_replay) {
         if (options.gpu_indices.size() > 1) {

@@ -3,6 +3,7 @@
 #include "vultra/gpu/gpu_info.hpp"
 #include "vultra/vulkan/loader.hpp"
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -46,6 +47,7 @@ private:
     bool validation_enabled_ = false;
     bool surface_enabled_ = false;
     std::string validation_note_;
+    std::atomic<uint32_t> validation_error_count_{0};
 };
 
 } // namespace vultra::vk
