@@ -1,0 +1,250 @@
+﻿{
+    "schema":  1,
+    "tool":  "vultra_steam_scan_summary",
+    "date":  "2026-12-08",
+    "build":  "Vultra 0.1.0 (Release, build 2026-12-08T22:04:07Z 906d77d846e1)",
+    "steam_found":  true,
+    "library_count":  3,
+    "game_count":  58,
+    "warning_count":  3,
+    "raw_paths_omitted":  true,
+    "checks":  {
+                   "minutes_till_dawn":  true,
+                   "atlyss":  true,
+                   "aperture_desk_job":  true
+               },
+    "games":  [
+                  {
+                      "app_id":  "1966900",
+                      "name":  "20 Minutes Till Dawn"
+                  },
+                  {
+                      "app_id":  "1902490",
+                      "name":  "Aperture Desk Job"
+                  },
+                  {
+                      "app_id":  "2768430",
+                      "name":  "ATLYSS"
+                  },
+                  {
+                      "app_id":  "2888120",
+                      "name":  "Auto Clicker"
+                  },
+                  {
+                      "app_id":  "362890",
+                      "name":  "Black Mesa"
+                  },
+                  {
+                      "app_id":  "365670",
+                      "name":  "Blender"
+                  },
+                  {
+                      "app_id":  "2422870",
+                      "name":  "Bronzebeard\u0027s Tavern"
+                  },
+                  {
+                      "app_id":  "1454400",
+                      "name":  "Cookie Clicker"
+                  },
+                  {
+                      "app_id":  "1091500",
+                      "name":  "Cyberpunk 2077"
+                  },
+                  {
+                      "app_id":  "1850570",
+                      "name":  "DEATH STRANDING DIRECTOR\u0027S CUT"
+                  },
+                  {
+                      "app_id":  "548430",
+                      "name":  "Deep Rock Galactic"
+                  },
+                  {
+                      "app_id":  "1671210",
+                      "name":  "DELTARUNE"
+                  },
+                  {
+                      "app_id":  "379720",
+                      "name":  "DOOM"
+                  },
+                  {
+                      "app_id":  "1148590",
+                      "name":  "DOOM 64"
+                  },
+                  {
+                      "app_id":  "782330",
+                      "name":  "DOOM Eternal"
+                  },
+                  {
+                      "app_id":  "239140",
+                      "name":  "Dying Light"
+                  },
+                  {
+                      "app_id":  "2134320",
+                      "name":  "ENA: Dream BBQ"
+                  },
+                  {
+                      "app_id":  "377160",
+                      "name":  "Fallout 4"
+                  },
+                  {
+                      "app_id":  "588430",
+                      "name":  "Fallout Shelter"
+                  },
+                  {
+                      "app_id":  "22380",
+                      "name":  "Fallout: New Vegas"
+                  },
+                  {
+                      "app_id":  "704270",
+                      "name":  "Generation ZeroÂ®"
+                  },
+                  {
+                      "app_id":  "220",
+                      "name":  "Half-Life 2"
+                  },
+                  {
+                      "app_id":  "2177750",
+                      "name":  "Half-Life 2: VR Mod - Episode One"
+                  },
+                  {
+                      "app_id":  "553850",
+                      "name":  "HELLDIVERSâ„¢ 2"
+                  },
+                  {
+                      "app_id":  "550",
+                      "name":  "Left 4 Dead 2"
+                  },
+                  {
+                      "app_id":  "1966720",
+                      "name":  "Lethal Company"
+                  },
+                  {
+                      "app_id":  "235460",
+                      "name":  "METAL GEAR RISING: REVENGEANCE"
+                  },
+                  {
+                      "app_id":  "218620",
+                      "name":  "PAYDAY 2"
+                  },
+                  {
+                      "app_id":  "3527290",
+                      "name":  "PEAK"
+                  },
+                  {
+                      "app_id":  "1922560",
+                      "name":  "Plants vs. Zombiesâ„¢ Garden Warfare 2: Deluxe Edition"
+                  },
+                  {
+                      "app_id":  "400",
+                      "name":  "Portal"
+                  },
+                  {
+                      "app_id":  "620",
+                      "name":  "Portal 2"
+                  },
+                  {
+                      "app_id":  "440000",
+                      "name":  "Portal 2: Community Edition"
+                  },
+                  {
+                      "app_id":  "1255980",
+                      "name":  "Portal Reloaded"
+                  },
+                  {
+                      "app_id":  "601360",
+                      "name":  "Portal: Revolution"
+                  },
+                  {
+                      "app_id":  "108600",
+                      "name":  "Project Zomboid"
+                  },
+                  {
+                      "app_id":  "1363430",
+                      "name":  "Propagation VR"
+                  },
+                  {
+                      "app_id":  "3241660",
+                      "name":  "R.E.P.O."
+                  },
+                  {
+                      "app_id":  "428080",
+                      "name":  "Racket: Nx"
+                  },
+                  {
+                      "app_id":  "1144200",
+                      "name":  "Ready or Not"
+                  },
+                  {
+                      "app_id":  "526870",
+                      "name":  "Satisfactory"
+                  },
+                  {
+                      "app_id":  "3164500",
+                      "name":  "Schedule I"
+                  },
+                  {
+                      "app_id":  "1133870",
+                      "name":  "Space Engineers 2"
+                  },
+                  {
+                      "app_id":  "2381620",
+                      "name":  "Steam Engine Simulator"
+                  },
+                  {
+                      "app_id":  "250820",
+                      "name":  "SteamVR"
+                  },
+                  {
+                      "app_id":  "228980",
+                      "name":  "Steamworks Common Redistributables"
+                  },
+                  {
+                      "app_id":  "264710",
+                      "name":  "Subnautica"
+                  },
+                  {
+                      "app_id":  "1962700",
+                      "name":  "Subnautica 2"
+                  },
+                  {
+                      "app_id":  "848450",
+                      "name":  "Subnautica: Below Zero"
+                  },
+                  {
+                      "app_id":  "440",
+                      "name":  "Team Fortress 2"
+                  },
+                  {
+                      "app_id":  "105600",
+                      "name":  "Terraria"
+                  },
+                  {
+                      "app_id":  "1237970",
+                      "name":  "TitanfallÂ® 2"
+                  },
+                  {
+                      "app_id":  "1281930",
+                      "name":  "tModLoader"
+                  },
+                  {
+                      "app_id":  "1328350",
+                      "name":  "Turbo Overkill"
+                  },
+                  {
+                      "app_id":  "2441700",
+                      "name":  "UNDERDOGS"
+                  },
+                  {
+                      "app_id":  "3329480",
+                      "name":  "VRCFaceTracking"
+                  },
+                  {
+                      "app_id":  "438100",
+                      "name":  "VRChat"
+                  },
+                  {
+                      "app_id":  "431960",
+                      "name":  "Wallpaper Engine"
+                  }
+              ]
+}
