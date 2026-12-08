@@ -420,6 +420,28 @@ draw already captured. Depth/MSAA/multi-target draws, shared-texture interop,
 live in-process Vulkan submission and a presented Vultra frame remain future
 work.
 
+## ADR-041 - Multi-SRV and stencil state are captured explicitly, replay stays per-shader
+
+Status: experimental (T-116); one additional-SRV draw
+
+The full-draw capture records every capturable PS SRV slot 0-3 in
+`texture_slots.txt` and the stencil comparison/mask/op state in `manifest.txt`.
+The replay consumes the metadata rather than inferring it from the shader: it
+rejects missing/truncated slots, unsafe file names, metadata that disagrees with
+the manifest, and unsupported state. A8_UNORM is mapped to Vulkan R8_UNORM and
+the hand translation reads the single channel as alpha; this is correct for the
+captured draw but is not a general A8 semantic mapping. The stencil buffer
+contents are not captured, so exact replay is only claimed when the captured
+stencil state does not discriminate (the current draw is ALWAYS/KEEP). Capture
+filters (stencil/SRV/hash/match-skip/trigger) are read-only research selectors;
+they do not modify game state. The atlas shaders are one hand translation of one
+shader pair, not a two-texture translator; t1 is solid white, so its content is
+exercised by the zeroed-t1 control rather than by varied texel data. Consequences: the observed exactness
+on RTX 5060, RTX 3050 and the AMD iGPU is evidence for this state/resource
+combination, not a cross-vendor or general translation claim. Non-trivial
+stencil comparisons, additional constant buffers, MRT, instancing and indirect
+draws remain open (T-094).
+
 ## ADR-040 - Real-game draw replay is offline first
 Status: experimental (T-091); one accepted draw
 

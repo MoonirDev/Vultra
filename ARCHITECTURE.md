@@ -331,7 +331,14 @@ loads that directory, starts Vulkan from the captured RTV-before, runs the
 hand-written translation, and compares the result with the captured RTV-after.
 The accepted 20MTD menu draw matches exactly; a magenta pixel-shader control
 mismatches every pixel. The replay path itself is offline and does not modify
-D3D11. A separate replacement mode
+D3D11. The same capture path records every capturable PS SRV in
+`texture_slots.txt` (slot, format, extent, mips, SRV range, file/chain) and the
+stencil comparison/pass/fail/depth-fail state in `manifest.txt`; the
+`--translation-atlas-replay` path consumes two captured SRVs (A8 atlas + RGBA8
+texture), four VS CBs and a D32_FLOAT_S8X24 depth target, and a gate requires
+an exact RTV with zero validation errors. Research-only capture filters select
+a draw by stencil state, minimum SRV count, shader hash pair, match skip or a
+trigger file; they read D3D state and never alter it. A separate replacement mode
 (`VULTRA_DRAW_REPLACE_DIR`/`VULTRA_DRAW_REPLACE_INDEX`) verifies the draw's
 index arguments, VS/PS hashes and a single full-target mip-0/slice-0 RTV
 (requires `VULTRA_DXBC_CAPTURE_DIR`), uploads the validated `rtv_after.bin` and
@@ -340,9 +347,10 @@ comparison is non-diagnostic because the game's own fade is identical; a
 deliberately wrong magenta upload and a distinct-image (cyan top/magenta bottom)
 normal-file probe prove the upload reaches the Present. This is
 precomputed-output substitution, not live in-game Vulkan, D3D11 state
-translation or GPU interop. Depth/MSAA/BC/mip/multi-target/instanced/indirect
-captures, non-full-target scissors, multi-frame replacement and a
-Vultra-presented game frame are future work (T-094/T-098).
+translation or GPU interop. Non-trivial stencil comparisons/ops, multiple render
+targets, constant buffers beyond four VS CBs, instanced/indirect captures,
+non-full-target scissors, multi-frame replacement and a Vultra-presented game
+frame are future work (T-094/T-098).
 
 With `VULTRA_LIVE_RENDER=1`, the proxy loads `vultra_live_render.dll` from
 `VULTRA_LIVE_RENDERER` and calls `VultraLiveRender` inside the game process. The

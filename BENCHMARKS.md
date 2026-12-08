@@ -1819,9 +1819,10 @@ Gate fail (one altered reference byte): 1 pixel, max delta 1, exit 3
 Unlike the earlier UI text captures, this draw changes the captured RTV
 (`rtv_changed=true`) and the control covers 2,008 pixels, so the comparison
 observes a visible draw. It remains one draw from one game with a hand-written
-shader pair; it is not a general two-texture translator, and the stencil
-comparison in this draw is ALWAYS/KEEP, so non-trivial stencil comparisons are
-still open. Archived reports:
+shader pair; it is not a general two-texture translator. Because t1 is solid
+white, the zeroed-t1 control is what proves its content is consumed; arbitrary
+t1 texel data is not exercised. The stencil comparison in this draw is
+ALWAYS/KEEP, so non-trivial stencil comparisons are still open. Archived reports:
 `docs/benchmarks/2026-12-08-atlas-text-replay.json`,
 `...-atlas-text-replay-rtx3050.json`, `...-atlas-text-replay-amd.json`,
 `...-atlas-text-replay-control.json`,
