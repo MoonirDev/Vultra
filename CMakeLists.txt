@@ -520,7 +520,9 @@ endif()
 # ---------------------------------------------------------------------------
 # CLI benchmark harness
 # ---------------------------------------------------------------------------
-add_executable(vultra_bench src/cli/main.cpp src/translate/d3d11_stencil_probe.cpp)
+add_executable(vultra_bench src/cli/main.cpp src/translate/d3d11_stencil_probe.cpp
+  src/launcher/library.cpp
+  src/launcher/library_discovery.cpp)
 target_link_libraries(vultra_bench PRIVATE vultra_core d3d11)
 add_dependencies(vultra_bench vultra_d3d11_proxy vultra_dxgi_proxy vultra_d3dcompiler_proxy vultra_d3d11_app)
 target_compile_options(vultra_bench PRIVATE /W4 /permissive- /utf-8 /EHsc)
@@ -536,6 +538,7 @@ add_executable(Vultra WIN32
   src/launcher/app.cpp
   src/launcher/ui.cpp
   src/launcher/library.cpp
+  src/launcher/library_discovery.cpp
   src/launcher/benchmark_client.cpp)
 target_link_libraries(Vultra PRIVATE
   vultra_core

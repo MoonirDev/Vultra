@@ -23,6 +23,7 @@ struct UiAction {
         RunHostMemoryBridge,
         OpenReports,
         AddGame,
+        ScanSteamLibrary,
         RemoveProfile,
         LaunchProfile,
         SaveSettings,

@@ -559,6 +559,14 @@
   slower plan. The compute benchmark and runtime are not integrated; do not
   enable enforcement automatically (T-016b).
 
+- **K-058** T-014 Steam discovery is heuristic and Steam-only. Executable search
+  is limited to four path components below the install directory, accepts the
+  shallowest name-matching executable and excludes common setup/crash helpers;
+  it can still import non-game applications that ship an `.exe` (for example
+  Blender). GOG/Epic manifests, storefront launch URIs, artwork and automatic
+  profile regeneration are not implemented (T-014a). The launcher scan button is
+  covered by the discovery/import tests, not an automated UI test.
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

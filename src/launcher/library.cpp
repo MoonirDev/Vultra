@@ -68,19 +68,35 @@ bool AddProfileFromExecutable(config::ConfigStore& store, const std::filesystem:
         if (error) *error = "the selected executable does not exist";
         return false;
     }
+    std::string name = platform::Utf8FromWide(executable.stem().wstring());
+    if (name.empty()) name = "Game";
+    const bool ok = AddProfileFromGame(
+        store, name, executable,
+        "Added from the launcher; runtime injection is not implemented in this build.",
+        error);
+    if (ok && profile_name) *profile_name = name;
+    return ok;
+}
+
+bool AddProfileFromGame(config::ConfigStore& store, const std::string& name,
+                        const std::filesystem::path& executable,
+                        const std::string& notes, std::string* error) {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(executable, ec)) {
+        if (error) *error = "the selected executable does not exist";
+        return false;
+    }
     config::GameProfile profile;
-    profile.name = platform::Utf8FromWide(executable.stem().wstring());
-    if (profile.name.empty()) profile.name = "Game";
+    profile.name = name.empty() ? "Game" : name;
     profile.executable = platform::Utf8FromWide(executable.wstring());
     profile.id = MakeProfileId(profile.name, store);
     profile.api = "auto";
     profile.strategy = "auto";
     profile.multi_gpu = store.config().rendering.multi_gpu;
     profile.enabled = true;
-    profile.notes = "Added from the launcher; runtime injection is not implemented in this build.";
+    profile.notes = notes;
     if (!store.SaveProfile(profile, error)) return false;
     log::Write(log::Level::Info, "launcher", "added profile " + profile.id);
-    if (profile_name) *profile_name = profile.name;
     return true;
 }
 

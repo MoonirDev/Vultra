@@ -810,6 +810,18 @@
   concurrent GPU submission or zero-copy presentation. SFR remains the
   synthetic distributed-render benchmark.
 
+### Steam library discovery (T-014)
+- Added `DiscoverSteamLibrary`/`DiscoverSteamLibraryFromRegistry`: Steam root via
+  HKCU/HKLM, `libraryfolders.vdf` and `appmanifest_*.acf` parsing, installed-state
+  filtering, four-level executable resolution and warning collection.
+- Added idempotent `ImportDiscoveredGames` profile creation and a launcher
+  "Scan Steam library" action.
+- Added `vultra_bench --scan-steam` for headless validation. Real scan: 3
+  libraries, 58 installed apps with executables, 3 warnings; 20MTD, ATLYSS and
+  Aperture resolved. Synthetic VDF/ACF tests cover malformed input and repeated
+  import; 105 tests.
+- Steam only; GOG/Epic, launch URIs and UI automation remain T-014a.
+
 ### Scheduler cost model and hysteresis (T-016)
 - Added `vultra::sched` transfer-aware planning: measured per-GPU throughput and
   link rate produce partition weights, per-GPU compute/transfer/sync estimates,

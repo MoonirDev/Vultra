@@ -2364,6 +2364,35 @@ Render only; the compute benchmark and runtime do not use the model. The
 enforced single result is `distributed-skipped-scheduler` with exact single-GPU
 output validation and exit 0.
 
+### T-014: Steam library discovery
+
+`vultra_bench --scan-steam` reads the Steam root from
+`HKCU\Software\Valve\Steam\SteamPath` (HKLM fallback), parses
+`steamapps/libraryfolders.vdf`, and enumerates `appmanifest_*.acf` entries. It
+skips manifests without `appid`/`name`/`installdir`, entries whose `StateFlags`
+does not include installed (4), missing install directories and installs without
+a launchable executable. Executable search is limited to four path components
+below the install directory and excludes uninstall/crash/setup helpers; the
+shallowest name-matching executable wins.
+
+Real scan on this machine: **3 libraries, 58 installed apps with executables, 3
+warnings**. 20 Minutes Till Dawn (`MinutesTillDawn.exe`), ATLYSS (`ATLYSS.exe`)
+and Aperture Desk Job (`game/bin/win64/deskjob.exe`, depth 3) resolved correctly.
+Warnings were the Steamworks redistributable, a bonus-content directory and a
+soundtrack; no game executable was missed after raising the depth limit to 4.
+
+The launcher adds a "Scan Steam library" button that discovers, imports as
+profiles idempotently, refreshes the library and reports the count. The raw scan
+report is written to `%TEMP%`; the archived
+`docs/benchmarks/2026-12-08-steam-library-scan-summary.json` omits local paths.
+
+Synthetic tests cover two library roots, installed/uninstalled manifests, missing
+executables, malformed VDF and repeated import; 105 tests.
+
+Scope: Steam only. GOG/Epic manifests, storefront launch URIs, artwork,
+automatic profile regeneration and launcher UI automation remain T-014a. The
+executable heuristic can import non-game applications that ship an `.exe`.
+
 ## How to reproduce
 
 ```powershell

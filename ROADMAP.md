@@ -98,7 +98,8 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] GPU view with capability/memory/PCIe/group information.
 - [x] Benchmark runner with JSON reports, validation and speedup display.
 - [x] Per-game profile schema, manual add/remove via file picker, launch unmodified.
-- [~] Game library discovery (manual only; Steam/GOG/Epic scanners pending, T-014).
+- [x] Steam library discovery and profile import (T-014); GOG/Epic
+  discovery, storefront launch URIs and UI automation remain T-014a.
 - [ ] Runtime version management and rollback UI.
 
 ## Phase 9 — Advanced compatibility

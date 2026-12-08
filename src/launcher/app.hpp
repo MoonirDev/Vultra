@@ -42,6 +42,7 @@ private:
     void LoadLatestHostMemoryBridge();
     void RefreshLibrary();
     void AddGame();
+    void ScanSteamLibrary();
     void RemoveProfile(const std::string& id);
     void LaunchGame(const std::string& id);
     void SaveSettings();

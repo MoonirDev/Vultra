@@ -462,6 +462,9 @@ docs/research research database (citations)
 - `vultra::sched::EvaluateSchedule` — transfer-aware single/distributed cost
   estimate with target policies.
 - `vultra::sched::UpdateAdaptiveSchedule` — confirmation/cooldown hysteresis.
+- `vultra::launcher::DiscoverSteamLibrary` — Steam root/library VDF/ACF parsing
+  and installed-game executable resolution.
+- `vultra::launcher::ImportDiscoveredGames` — idempotent profile import.
 - `vultra::json::Value` — minimal JSON DOM used for reports/config.
 - `vultra::paths` / `vultra::config::ConfigStore` — per-user data directories,
   settings and game profiles.

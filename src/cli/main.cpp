@@ -28,6 +28,7 @@
 #include "vultra/core/report_names.hpp"
 #include "vultra/core/platform.hpp"
 #include "vultra/core/version.hpp"
+#include "launcher/library_discovery.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/present/present_loop.hpp"
 #include "vultra/scheduler/cost_model.hpp"
@@ -54,6 +55,7 @@ void PrintUsage() {
         "\n"
         "Usage:\n"
         "  vultra_bench --list-gpus [--validation]\n"
+        "  vultra_bench --scan-steam [--json <path>]\n"
         "  vultra_bench --bridge-capabilities [--json <path>]\n"
         "  vultra_bench --bridge-transfer --bridge-same-device [--gpus n] [--iterations n] [--json <path>]\n"
         "  vultra_bench --bridge-host [--gpus a,b] [--iterations n] [--json <path>]\n"
@@ -645,6 +647,74 @@ int RunSchedulerPlan(const std::vector<vultra::gpu::GpuInfo>& gpu_list,
     return simulation_ok && initial.valid ? 0 : 3;
 }
 
+int RunSteamScan(const std::string& json_path) {
+    const auto discovery =
+        vultra::launcher::DiscoverSteamLibraryFromRegistry();
+    vultra::json::Value report;
+    report.MakeObject();
+    report.Set("schema", 1);
+    report.Set("tool", "vultra_steam_scan");
+    report.Set("success", discovery.steam_found);
+    report.Set("build", vultra::BuildInfoSummary());
+    report.Set("timestamp", vultra::bench::UtcTimestamp());
+    report.Set("steam_found", discovery.steam_found);
+    report.Set("steam_root",
+               vultra::platform::Utf8FromWide(discovery.steam_root.wstring()));
+    vultra::json::Value roots(vultra::json::Value::Array{});
+    for (const auto& root : discovery.library_roots) {
+        roots.Push(vultra::platform::Utf8FromWide(root.wstring()));
+    }
+    report.Set("library_roots", roots);
+    vultra::json::Value games(vultra::json::Value::Array{});
+    for (const auto& game : discovery.games) {
+        vultra::json::Value entry;
+        entry.MakeObject();
+        entry.Set("app_id", game.app_id);
+        entry.Set("name", game.name);
+        entry.Set("executable",
+                  vultra::platform::Utf8FromWide(game.executable.wstring()));
+        entry.Set("install_dir",
+                  vultra::platform::Utf8FromWide(game.install_dir.wstring()));
+        games.Push(entry);
+    }
+    report.Set("games", games);
+    vultra::json::Value warnings(vultra::json::Value::Array{});
+    for (const auto& warning : discovery.warnings) warnings.Push(warning);
+    report.Set("warnings", warnings);
+
+    std::printf("Steam scan: %s\n",
+                discovery.steam_found ? "found" : "not found");
+    if (discovery.steam_found) {
+        std::printf("  root: %s\n",
+                    vultra::platform::Utf8FromWide(
+                        discovery.steam_root.wstring())
+                        .c_str());
+        std::printf("  libraries: %u; games: %u; warnings: %u\n",
+                    static_cast<unsigned>(discovery.library_roots.size()),
+                    static_cast<unsigned>(discovery.games.size()),
+                    static_cast<unsigned>(discovery.warnings.size()));
+        for (const auto& game : discovery.games) {
+            std::printf("  [%s] %s\n", game.app_id.c_str(),
+                        game.name.c_str());
+        }
+        for (const auto& warning : discovery.warnings) {
+            std::printf("  warning: %s\n", warning.c_str());
+        }
+    }
+    const auto path = json_path.empty()
+                          ? UniqueReportPath("steam-scan-")
+                          : std::filesystem::path(
+                                vultra::platform::WideFromUtf8(json_path));
+    if (!vultra::platform::WriteTextFile(
+            path, vultra::json::Serialize(report, true))) {
+        std::cerr << "Failed to write Steam scan report\n";
+        return 2;
+    }
+    std::printf("Steam scan report: %s\n",
+                vultra::platform::Utf8FromWide(path.wstring()).c_str());
+    return discovery.steam_found ? 0 : 3;
+}
+
 } // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -653,6 +723,7 @@ int wmain(int argc, wchar_t** argv) {
     for (int i = 1; i < argc; ++i) args.push_back(vultra::platform::Utf8FromWide(argv[i]));
 
     bool list_gpus = false;
+    bool scan_steam = false;
     bool bridge_capabilities = false;
     bool bridge_transfer = false;
     bool bridge_host = false;
@@ -769,6 +840,8 @@ int wmain(int argc, wchar_t** argv) {
             return 0;
         } else if (arg == "--list-gpus") {
             list_gpus = true;
+        } else if (arg == "--scan-steam") {
+            scan_steam = true;
         } else if (arg == "--bridge-capabilities") {
             bridge_capabilities = true;
         } else if (arg == "--bridge-transfer") {
@@ -1189,6 +1262,32 @@ int wmain(int argc, wchar_t** argv) {
             PrintUsage();
             return 2;
         }
+    }
+
+    if (scan_steam) {
+        const bool scan_conflict =
+            benchmark_requested || list_gpus || scheduler_plan ||
+            scheduler_cost_model || present_distributed || present_loop ||
+            present_afr || present_captured_afr || bridge_capabilities ||
+            bridge_transfer || bridge_host || bridge_host_memory ||
+            bridge_peer_d3d12 || bridge_d3d11_texture || bridge_peer_vram ||
+            translation_probe || translation_passthrough ||
+            translation_present || translation_adapters ||
+            translation_features || translation_sample ||
+            translation_swapchain || translation_present1 ||
+            translation_dxgi_factory || translation_app_capture ||
+            translation_game_capture || translation_game_shaders ||
+            translation_shader || translation_game_shader ||
+            translation_draw_replay || translation_depth_replay ||
+            translation_atlas_replay || translation_atlyss_preview ||
+            translation_stencil_replay || translation_mrt_replay ||
+            stencil_readback_probe || translation_vgir ||
+            translation_live_shared || translation_render_present;
+        if (scan_conflict) {
+            std::cerr << "--scan-steam cannot be combined with other modes\n";
+            return 2;
+        }
+        return RunSteamScan(json_path);
     }
 
     if (!translation_game_capture && !translation_game_shaders &&

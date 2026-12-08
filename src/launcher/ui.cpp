@@ -823,7 +823,9 @@ void Ui::DrawBenchmarkPage(const ViewModel& vm, float x, float y, float width) {
 void Ui::DrawLibraryPage(const ViewModel& vm, float x, float y, float width) {
     Button(D2D1::RectF(x, y, x + 172.0f, y + 36.0f), "Add game executable", true, true,
            UiAction{UiAction::Kind::AddGame, 0, {}});
-    Text("Profiles are stored as JSON under the Vultra data directory.", D2D1::RectF(x + 190.0f, y + 8.0f,
+    Button(D2D1::RectF(x + 184.0f, y, x + 348.0f, y + 36.0f), "Scan Steam library", false,
+           !vm.busy, UiAction{UiAction::Kind::ScanSteamLibrary, 0, {}});
+    Text("Profiles are stored as JSON under the Vultra data directory.", D2D1::RectF(x + 364.0f, y + 8.0f,
                                                                                      x + width, y + 30.0f),
          small_format_.Get(), kDim);
     y += 52.0f;

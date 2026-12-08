@@ -21,12 +21,12 @@ status index, not a claim of completeness.
 | Inter-GPU communication/compression | Probes and baselines | Same-device external memory, host-staged, shared-host-memory, D3D12 cross-adapter and same-adapter D3D11/Vulkan Texture2D import probes validated; true peer VRAM unavailable on this hardware (no CUDA peer access/NVLink); no adaptive compression. |
 | Distributed VRAM management | Not implemented | No general per-GPU residency, migration, eviction or unified pool claims. |
 | Advanced rendering compatibility | Not implemented | No TAA/temporal history, motion vectors, depth distribution, ray tracing, mesh shaders, bindless, GPU-driven rendering, VRS, HDR or VRR handling. |
-| Launcher and game library | MVP | Native Win32/D2D launcher, manual profiles, benchmark runner and report loading. No automatic Steam/Epic/GOG/console library discovery, runtime version management or safe rollback. |
+| Launcher and game library | MVP + Steam discovery | Native Win32/D2D launcher, manual profiles, Steam library scan/import, benchmark runner and report loading. GOG/Epic/console discovery, launch URIs, runtime version management and safe rollback are not implemented. |
 | UI tabs and per-game profiles | Partial | Dashboard/benchmark/settings/profile surfaces exist; compiler, overlay, addon and compatibility-management surfaces are not implemented. |
 | Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 104 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, scheduler-plan evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Benchmarks, correctness, regression tests | Partial | 105 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, scheduler-plan evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
 | Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
 
 ## Current experimental milestones

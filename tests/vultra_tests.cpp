@@ -4,6 +4,7 @@
 #include "benchmark/internal.hpp"
 #include "vultra/benchmark/captured_afr.hpp"
 #include "launcher/benchmark_client.hpp"
+#include "launcher/library_discovery.hpp"
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
 #include "vultra/benchmark/d3d11_texture_share.hpp"
@@ -750,6 +751,106 @@ VULTRA_TEST(profile_delete_uses_sanitized_filename) {
     CHECK_EQ(count_files(), static_cast<size_t>(0));
     std::filesystem::remove_all(temp_profiles, ec);
     std::filesystem::remove(temp_config, ec);
+}
+
+VULTRA_TEST(steam_library_discovery_and_import) {
+    namespace fs = std::filesystem;
+    const auto unique = std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    const fs::path root =
+        fs::temp_directory_path() / ("vultra-steam-" + unique);
+    const fs::path steam = root / "steam";
+    const fs::path second_library = root / "library2";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+
+    const auto write = [](const fs::path& path, const std::string& text) {
+        std::error_code error;
+        std::filesystem::create_directories(path.parent_path(), error);
+        std::ofstream out(path, std::ios::binary);
+        out << text;
+        return out.good();
+    };
+    const auto vdf_path = [](const fs::path& path) {
+        std::string text = path.string();
+        std::string escaped;
+        for (const char c : text) {
+            if (c == '\\') escaped += "\\\\";
+            else escaped += c;
+        }
+        return escaped;
+    };
+
+    const std::string folders =
+        "\"libraryfolders\"\n{\n  \"0\"\n  {\n    \"path\" \"" +
+        vdf_path(steam) +
+        "\"\n  }\n  \"1\"\n  {\n    \"path\" \"" +
+        vdf_path(second_library) + "\"\n  }\n}\n";
+    CHECK(write(steam / "steamapps" / "libraryfolders.vdf", folders));
+
+    CHECK(write(steam / "steamapps" / "common" / "TestGame" / "TestGame.exe",
+                ""));
+    CHECK(write(steam / "steamapps" / "appmanifest_100.acf",
+                "\"AppState\"\n{\n \"appid\" \"100\"\n \"name\" \"Test Game\"\n"
+                " \"StateFlags\" \"4\"\n \"installdir\" \"TestGame\"\n}\n"));
+    CHECK(write(steam / "steamapps" / "common" / "Uninstalled" /
+                    "Uninstalled.exe",
+                ""));
+    CHECK(write(steam / "steamapps" / "appmanifest_300.acf",
+                "\"AppState\"\n{\n \"appid\" \"300\"\n \"name\" \"Uninstalled\"\n"
+                " \"StateFlags\" \"2\"\n \"installdir\" \"Uninstalled\"\n}\n"));
+
+    CHECK(write(second_library / "steamapps" / "common" / "SecondGame" / "bin" /
+                    "win64" / "SecondGame.exe",
+                ""));
+    CHECK(write(second_library / "steamapps" / "appmanifest_200.acf",
+                "\"AppState\"\n{\n \"appid\" \"200\"\n \"name\" \"Second Game\"\n"
+                " \"StateFlags\" \"4\"\n \"installdir\" \"SecondGame\"\n}\n"));
+
+    const auto discovery = vultra::launcher::DiscoverSteamLibrary(steam);
+    CHECK(discovery.steam_found);
+    CHECK_EQ(discovery.library_roots.size(), static_cast<size_t>(2));
+    CHECK_EQ(discovery.games.size(), static_cast<size_t>(2));
+
+    const auto find_game = [&](const std::string& name)
+        -> const vultra::launcher::DiscoveredGame* {
+        for (const auto& game : discovery.games) {
+            if (game.name == name) return &game;
+        }
+        return nullptr;
+    };
+    const auto* test_game = find_game("Test Game");
+    const auto* second_game = find_game("Second Game");
+    CHECK(test_game != nullptr);
+    CHECK(second_game != nullptr);
+    CHECK_EQ(test_game->app_id, "100");
+    CHECK_EQ(test_game->executable.filename().string(), "TestGame.exe");
+    CHECK_EQ(second_game->app_id, "200");
+    CHECK_EQ(second_game->executable.filename().string(), "SecondGame.exe");
+
+    vultra::config::ConfigStore store(root / "config.json", root / "profiles");
+    const auto first = vultra::launcher::ImportDiscoveredGames(store, discovery);
+    CHECK_EQ(first.imported, 2u);
+    CHECK_EQ(first.skipped, 0u);
+    CHECK(first.errors.empty());
+    CHECK_EQ(store.profiles().size(), static_cast<size_t>(2));
+    for (const auto& profile : store.profiles()) {
+        CHECK(profile.notes.find("Steam app") != std::string::npos);
+    }
+    const auto second = vultra::launcher::ImportDiscoveredGames(store, discovery);
+    CHECK_EQ(second.imported, 0u);
+    CHECK_EQ(second.skipped, 2u);
+    CHECK_EQ(store.profiles().size(), static_cast<size_t>(2));
+
+    const fs::path malformed = root / "malformed";
+    CHECK(write(malformed / "steamapps" / "libraryfolders.vdf",
+                "\"libraryfolders\" { \"path\""));
+    const auto bad = vultra::launcher::DiscoverSteamLibrary(malformed);
+    CHECK(bad.steam_found);
+    CHECK(bad.games.empty());
+    CHECK(!bad.warnings.empty());
+
+    fs::remove_all(root, ec);
 }
 
 VULTRA_TEST(platform_utf8_roundtrip_and_files) {

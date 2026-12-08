@@ -1,6 +1,7 @@
 #include "launcher/app.hpp"
 
 #include "launcher/library.hpp"
+#include "launcher/library_discovery.hpp"
 
 #include "vultra/core/json.hpp"
 #include "vultra/core/logging.hpp"
@@ -358,6 +359,9 @@ void App::OnAction(const UiAction& action) {
         break;
     case UiAction::Kind::AddGame:
         AddGame();
+        break;
+    case UiAction::Kind::ScanSteamLibrary:
+        ScanSteamLibrary();
         break;
     case UiAction::Kind::RemoveProfile:
         RemoveProfile(action.text);
@@ -794,6 +798,40 @@ void App::AddGame() {
     RefreshLibrary();
     vm_.SetStatus("Added '" + name + "' to the library. It will launch unmodified.");
     vm_.AddActivity(LocalTimeString() + "  profile added: " + name);
+    Invalidate();
+}
+
+void App::ScanSteamLibrary() {
+    const auto discovery = DiscoverSteamLibraryFromRegistry();
+    if (!discovery.steam_found) {
+        vm_.SetStatus(discovery.warnings.empty()
+                          ? "Steam was not found; no library was imported."
+                          : discovery.warnings.front(),
+                      true);
+        Invalidate();
+        return;
+    }
+    const auto summary = ImportDiscoveredGames(store_, discovery);
+    RefreshLibrary();
+    std::string status =
+        "Steam: " + std::to_string(discovery.games.size()) +
+        " installed game(s) discovered; " + std::to_string(summary.imported) +
+        " imported, " + std::to_string(summary.skipped) + " already present.";
+    if (!summary.errors.empty()) {
+        status += " " + summary.errors.front();
+        vm_.SetStatus(status, true);
+    } else if (discovery.games.empty()) {
+        status = "Steam was found, but no installed game with a launchable "
+                 "executable was discovered.";
+        if (!discovery.warnings.empty()) {
+            status += " " + discovery.warnings.front();
+        }
+        vm_.SetStatus(status, true);
+    } else {
+        vm_.SetStatus(status);
+    }
+    vm_.AddActivity(LocalTimeString() + "  Steam scan: " +
+                    std::to_string(summary.imported) + " imported");
     Invalidate();
 }
 
