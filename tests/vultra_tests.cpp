@@ -921,7 +921,10 @@ VULTRA_TEST(steam_library_discovery_and_import) {
 
     const fs::path malformed = root / "malformed";
     CHECK(write(malformed / "steamapps" / "libraryfolders.vdf",
-                "\"libraryfolders\" { \"path\""));
+                "\"libraryfolders\"\n{\n  \"0\"\n  {\n    \"path\" \"" +
+                    vdf_path(malformed) + "\"\n  }\n}\n"));
+    CHECK(write(malformed / "steamapps" / "appmanifest_999.acf",
+                "\"AppState\" { \"appid\" \"999\""));
     const auto bad = vultra::launcher::DiscoverSteamLibrary(malformed);
     CHECK(bad.steam_found);
     CHECK(bad.games.empty());

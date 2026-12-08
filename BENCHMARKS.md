@@ -2377,7 +2377,7 @@ selection combines game-name/substring/acronym matching, Windows version
 helpers and installers are rejected when no plausible game binary remains.
 
 Real scan on this machine: **3 libraries, 66 manifests, 61 apps with an
-executable, 56 unique launchable games, 5 shared executables and 10 warnings**.
+executable, 56 unique executable candidates, 5 shared executables and 10 warnings**.
 20 Minutes Till Dawn, ATLYSS and Aperture (`game/bin/win64/deskjob.exe`, depth 3)
 resolved correctly, as did the previously wrong Black Mesa (`bms.exe`), Portal 2
 Community Edition (`p2ce.exe`), Subnautica: Below Zero (`SubnauticaZero.exe`),
