@@ -248,6 +248,8 @@ struct FullDrawState {
     UINT texture_height = 0;
     DXGI_FORMAT texture_format = DXGI_FORMAT_UNKNOWN;
     UINT texture_mips = 0;
+    UINT texture_srv_most_detailed_mip = 0;
+    UINT texture_srv_mips = 0;
     bool sampler_ok = false;
     D3D11_FILTER sampler_filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
     D3D11_TEXTURE_ADDRESS_MODE sampler_address_u = D3D11_TEXTURE_ADDRESS_CLAMP;
@@ -663,6 +665,8 @@ inline bool CaptureTexture(ID3D11DeviceContext* context, ID3D11ShaderResourceVie
         state->texture_height = desc.Height;
         state->texture_format = srv_format;
         state->texture_mips = desc.MipLevels;
+        state->texture_srv_most_detailed_mip = srv_desc.Texture2D.MostDetailedMip;
+        state->texture_srv_mips = srv_desc.Texture2D.MipLevels;
     }
     if (staging) staging->Release();
     device->Release();
@@ -877,7 +881,8 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         "blend_op_alpha=%u blend_factor=%.3f,%.3f,%.3f,%.3f "
         "depth=%d depth_write=%d depth_func=%u dsv_ok=%d depth_format=%u depth_width=%u "
         "depth_height=%u depth_samples=%u stencil=%d fill=%u cull=%u texture_ok=%d texture_format=%u "
-        "texture_width=%u texture_height=%u texture_mips=%u sampler_ok=%d sampler_filter=%u "
+        "texture_width=%u texture_height=%u texture_mips=%u texture_srv_most=%u "
+        "texture_srv_mips=%u sampler_ok=%d sampler_filter=%u "
         "address_u=%u address_v=%u address_w=%u max_aniso=%u min_lod=%.3f max_lod=%.3f "
         "vs=0x%016llx ps=0x%016llx\n",
         g_full_draw.ordinal, g_full_draw.indexed ? "DrawIndexed" : "Draw",
@@ -909,7 +914,9 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         static_cast<unsigned>(g_full_draw.fill_mode),
         static_cast<unsigned>(g_full_draw.cull_mode), g_full_draw.texture_ok ? 1 : 0,
         static_cast<unsigned>(g_full_draw.texture_format), g_full_draw.texture_width,
-        g_full_draw.texture_height, g_full_draw.texture_mips, g_full_draw.sampler_ok ? 1 : 0,
+        g_full_draw.texture_height, g_full_draw.texture_mips,
+        g_full_draw.texture_srv_most_detailed_mip, g_full_draw.texture_srv_mips,
+        g_full_draw.sampler_ok ? 1 : 0,
         static_cast<unsigned>(g_full_draw.sampler_filter),
         static_cast<unsigned>(g_full_draw.sampler_address_u),
         static_cast<unsigned>(g_full_draw.sampler_address_v),
@@ -1137,7 +1144,8 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
         "blend_op_alpha=%u blend_factor=%.3f,%.3f,%.3f,%.3f "
         "depth=%d depth_write=%d depth_func=%u dsv_ok=%d depth_format=%u depth_width=%u "
         "depth_height=%u depth_samples=%u stencil=%d fill=%u cull=%u texture_ok=%d texture_format=%u "
-        "texture_width=%u texture_height=%u texture_mips=%u sampler_ok=%d sampler_filter=%u "
+        "texture_width=%u texture_height=%u texture_mips=%u texture_srv_most=%u "
+        "texture_srv_mips=%u sampler_ok=%d sampler_filter=%u "
         "address_u=%u address_v=%u address_w=%u max_aniso=%u min_lod=%.3f max_lod=%.3f "
         "vs=0x%016llx ps=0x%016llx\n",
         state.ordinal, state.indexed ? "DrawIndexed" : "Draw", state.index_count,
@@ -1163,7 +1171,8 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
         static_cast<unsigned>(state.fill_mode),
         static_cast<unsigned>(state.cull_mode), state.texture_ok ? 1 : 0,
         static_cast<unsigned>(state.texture_format), state.texture_width, state.texture_height,
-        state.texture_mips, state.sampler_ok ? 1 : 0,
+        state.texture_mips, state.texture_srv_most_detailed_mip, state.texture_srv_mips,
+        state.sampler_ok ? 1 : 0,
         static_cast<unsigned>(state.sampler_filter),
         static_cast<unsigned>(state.sampler_address_u),
         static_cast<unsigned>(state.sampler_address_v),

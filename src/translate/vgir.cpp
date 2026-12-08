@@ -4,6 +4,7 @@
 #include "vultra/core/platform.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -74,10 +75,19 @@ uint64_t FileSize(const fs::path& path) {
 }
 
 std::string ChecksumFile(const fs::path& path) {
-    std::string bytes;
-    if (!ReadText(path, &bytes)) return {};
-    return json::HexU64(
-        checksum::Fnv1a64(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()));
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) return {};
+    std::array<uint8_t, 64 * 1024> buffer{};
+    uint64_t hash = 14695981039346656037ull;
+    while (stream) {
+        stream.read(reinterpret_cast<char*>(buffer.data()),
+                    static_cast<std::streamsize>(buffer.size()));
+        const std::streamsize count = stream.gcount();
+        if (count > 0) {
+            hash = checksum::Fnv1a64(buffer.data(), static_cast<size_t>(count), hash);
+        }
+    }
+    return json::HexU64(hash);
 }
 
 std::string DxgiFormatName(uint32_t format) {
@@ -342,8 +352,8 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
         srv.width = texture_width;
         srv.height = texture_height;
         srv.mips = texture_mips;
-        srv.bytes = FileSize(root / "texture_chain.bin");
-        if (srv.bytes == 0) srv.bytes = FileSize(root / "texture.bin");
+        srv.bytes = texture_mips > 1 ? FileSize(root / "texture_chain.bin")
+                                     : FileSize(root / "texture.bin");
         add_read("srv0");
     }
 
@@ -379,6 +389,33 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
     pass.writes.push_back("rtv0");
 
     graph.passes.push_back(std::move(pass));
+    const auto require_file = [&](const fs::path& path, const char* label,
+                                  std::string* missing) {
+        if (FileSize(path) != 0) return true;
+        if (missing->empty()) *missing = label;
+        return false;
+    };
+    std::string missing;
+    bool complete = true;
+    complete &= require_file(root / "vb.bin", "vb.bin", &missing);
+    complete &= require_file(root / "ib.bin", "ib.bin", &missing);
+    complete &= require_file(root / "rtv_before.bin", "rtv_before.bin", &missing);
+    complete &= require_file(root / "rtv_after.bin", "rtv_after.bin", &missing);
+    if (texture_ok != 0) {
+        complete &= require_file(texture_mips > 1 ? root / "texture_chain.bin"
+                                                  : root / "texture.bin",
+                                 texture_mips > 1 ? "texture_chain.bin" : "texture.bin",
+                                 &missing);
+    }
+    if (dsv_ok != 0) {
+        complete &= require_file(root / "depth_before.bin", "depth_before.bin", &missing);
+    }
+    if (!complete) {
+        graph.valid = false;
+        graph.error = std::string("incomplete capture: missing ") + missing;
+        graph.notes.push_back(graph.error);
+        return graph;
+    }
     graph.valid = true;
     graph.notes.push_back(
         "Single captured draw. Frame ordering, queue submission, resource aliasing, "

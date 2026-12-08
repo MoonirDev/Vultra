@@ -673,6 +673,9 @@ struct CapturedApertureSpriteDraw {
     uint32_t src_blend_alpha = 0;
     uint32_t dest_blend_alpha = 0;
     uint32_t blend_op_alpha = 0;
+    uint32_t address_u = 0;
+    uint32_t address_v = 0;
+    uint32_t address_w = 0;
     float viewport_x = 0.0f;
     float viewport_y = 0.0f;
     float viewport_width = 0.0f;
@@ -1165,6 +1168,25 @@ bool LoadCapturedColorDraw(const std::string& directory, CapturedColorDraw* draw
         *error = "manifest.txt is missing required color-draw fields";
         return false;
     }
+    uint32_t ib_format = 0;
+    uint32_t vb_offset = 0;
+    uint32_t ib_offset = 0;
+    uint32_t topology = 0;
+    uint32_t fill = 0;
+    uint32_t rtv_ok = 0;
+    if (!ParseU32(values, "ib_format", &ib_format) ||
+        !ParseU32(values, "vb_offset", &vb_offset) ||
+        !ParseU32(values, "ib_offset", &ib_offset) ||
+        !ParseU32(values, "topology", &topology) || !ParseU32(values, "fill", &fill) ||
+        !ParseU32(values, "rtv_ok", &rtv_ok)) {
+        *error = "manifest.txt is missing color-draw buffer/raster metadata";
+        return false;
+    }
+    if (ib_format != 57 || vb_offset != 0 || ib_offset != 0 || topology != 4 ||
+        fill != 3 || rtv_ok != 1) {
+        *error = "color-draw buffer/raster state is not supported";
+        return false;
+    }
     ParseU32(values, "rtv_samples", &draw->rtv_samples);
     ParseU32(values, "cull", &draw->cull);
     ParseU32(values, "blend", &draw->blend);
@@ -1238,6 +1260,17 @@ bool LoadCapturedColorDraw(const std::string& directory, CapturedColorDraw* draw
     if (draw->attributes.size() != 2) {
         *error = "color capture requires exactly POSITION0 and COLOR0";
         return false;
+    }
+    for (const auto& attribute : draw->attributes) {
+        const uint64_t size = attribute.format == 6 ? 12u : 16u;
+        if (attribute.format != 6 && attribute.format != 2) {
+            *error = "color capture has an unsupported vertex format";
+            return false;
+        }
+        if (static_cast<uint64_t>(attribute.offset) + size > draw->stride) {
+            *error = "color capture attribute exceeds the vertex stride";
+            return false;
+        }
     }
     if (draw->index_count == 0 || draw->stride == 0 ||
         !ReadFile(root / "vb.bin", &draw->vertex_data) ||
@@ -1319,9 +1352,12 @@ bool LoadCapturedApertureSpriteDraw(const std::string& directory,
     uint32_t texture_ok = 0;
     uint32_t sampler_ok = 0;
     uint32_t sampler_filter = 0;
-    uint32_t address_u = 0;
-    uint32_t address_v = 0;
-    uint32_t address_w = 0;
+    uint32_t ib_format = 0;
+    uint32_t vb_offset = 0;
+    uint32_t ib_offset = 0;
+    uint32_t rtv_ok = 0;
+    uint32_t srv_most = 0;
+    uint32_t srv_mips = 0;
     if (!ParseU32(values, "draw_index", &draw->draw_index) ||
         !ParseU32(values, "index_count", &draw->index_count) ||
         !ParseU32(values, "start_index", &draw->start_index) ||
@@ -1330,11 +1366,17 @@ bool LoadCapturedApertureSpriteDraw(const std::string& directory,
         !ParseU32(values, "rtv_format", &draw->rtv_format) ||
         !ParseU32(values, "rtv_width", &draw->width) ||
         !ParseU32(values, "rtv_height", &draw->height) ||
+        !ParseU32(values, "rtv_ok", &rtv_ok) ||
+        !ParseU32(values, "ib_format", &ib_format) ||
+        !ParseU32(values, "vb_offset", &vb_offset) ||
+        !ParseU32(values, "ib_offset", &ib_offset) ||
         !ParseU32(values, "texture_ok", &texture_ok) ||
         !ParseU32(values, "texture_format", &draw->texture_format) ||
         !ParseU32(values, "texture_width", &draw->texture_width) ||
         !ParseU32(values, "texture_height", &draw->texture_height) ||
         !ParseU32(values, "texture_mips", &draw->texture_mips) ||
+        !ParseU32(values, "texture_srv_most", &srv_most) ||
+        !ParseU32(values, "texture_srv_mips", &srv_mips) ||
         !ParseU32(values, "write_mask", &draw->write_mask) ||
         !ParseU32(values, "src_blend", &draw->src_blend) ||
         !ParseU32(values, "dest_blend", &draw->dest_blend) ||
@@ -1349,9 +1391,9 @@ bool LoadCapturedApertureSpriteDraw(const std::string& directory,
         !ParseU32(values, "blend", &blend) ||
         !ParseU32(values, "sampler_ok", &sampler_ok) ||
         !ParseU32(values, "sampler_filter", &sampler_filter) ||
-        !ParseU32(values, "address_u", &address_u) ||
-        !ParseU32(values, "address_v", &address_v) ||
-        !ParseU32(values, "address_w", &address_w)) {
+        !ParseU32(values, "address_u", &draw->address_u) ||
+        !ParseU32(values, "address_v", &draw->address_v) ||
+        !ParseU32(values, "address_w", &draw->address_w)) {
         *error = "manifest.txt is missing Aperture sprite state";
         return false;
     }
@@ -1365,6 +1407,14 @@ bool LoadCapturedApertureSpriteDraw(const std::string& directory,
         *error = "Aperture sprite dimensions are invalid";
         return false;
     }
+    if (ib_format != 57 || vb_offset != 0 || ib_offset != 0 || rtv_ok != 1) {
+        *error = "Aperture sprite buffer/RTV metadata is not supported";
+        return false;
+    }
+    if (srv_most != 0 || srv_mips != draw->texture_mips) {
+        *error = "Aperture sprite SRV does not cover the full captured mip chain";
+        return false;
+    }
     if (topology != 4 || fill != 3 || cull != 1 || depth != 0 || blend != 1 ||
         draw->write_mask != 7 || draw->src_blend != 5 || draw->dest_blend != 6 ||
         draw->blend_op != 1 || draw->src_blend_alpha != 5 ||
@@ -1373,7 +1423,9 @@ bool LoadCapturedApertureSpriteDraw(const std::string& directory,
         return false;
     }
     if (texture_ok == 0 || sampler_ok == 0 || sampler_filter != 21 ||
-        address_u != 1 || address_v != 1 || address_w != 1) {
+        (draw->address_u != 1 && draw->address_u != 3) ||
+        (draw->address_v != 1 && draw->address_v != 3) ||
+        (draw->address_w != 1 && draw->address_w != 3)) {
         *error = "Aperture sprite sampler state is not supported";
         return false;
     }
@@ -1435,8 +1487,13 @@ bool LoadCapturedApertureSpriteDraw(const std::string& directory,
         } else {
             continue;
         }
-        if (slot != 0 || classification != 0 || offset + 4 > draw->stride) {
+        if (slot != 0 || classification != 0) {
             *error = "Aperture sprite input layout is not tightly packed per-vertex data";
+            return false;
+        }
+        const uint64_t attribute_size = location == 0 ? 12u : (location == 1 ? 4u : 8u);
+        if (static_cast<uint64_t>(offset) + attribute_size > draw->stride) {
+            *error = "Aperture sprite attribute exceeds the vertex stride";
             return false;
         }
         draw->attributes.push_back({location, offset, format});
@@ -1544,6 +1601,8 @@ bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
     uint32_t texture_ok = 0;
     uint32_t sampler_ok = 0;
     uint32_t sampler_filter = 0;
+    uint32_t srv_most = 0;
+    uint32_t srv_mips = 0;
     uint32_t address_u = 0;
     uint32_t address_v = 0;
     uint32_t address_w = 0;
@@ -1559,6 +1618,8 @@ bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
         !ParseU32(values, "texture_width", &draw->texture_width) ||
         !ParseU32(values, "texture_height", &draw->texture_height) ||
         !ParseU32(values, "texture_mips", &draw->texture_mips) ||
+        !ParseU32(values, "texture_srv_most", &srv_most) ||
+        !ParseU32(values, "texture_srv_mips", &srv_mips) ||
         !ParseU32(values, "depth_format", &draw->depth_format) ||
         !ParseU32(values, "depth_width", &draw->depth_width) ||
         !ParseU32(values, "depth_height", &draw->depth_height) ||
@@ -1595,6 +1656,10 @@ bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
         draw->depth_height != draw->height || draw->depth_samples != 1 ||
         draw->depth_format != 20) {
         *error = "depth background replay requires a matching D32_FLOAT_S8X24 depth target";
+        return false;
+    }
+    if (srv_most != 0 || srv_mips != draw->texture_mips) {
+        *error = "depth background SRV does not cover the full captured mip chain";
         return false;
     }
     if (topology != 4 || fill != 3 || cull != 1 || depth != 1 || depth_write != 0 ||
@@ -3723,6 +3788,12 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
                                                        : "R8G8B8A8_UNORM";
     result.vs_dxbc_hash = draw.vs_hash;
     result.ps_dxbc_hash = draw.ps_hash;
+    if (draw.vs_hash != "0xc20a3a62817c1aa5" ||
+        draw.ps_hash != "0x6da054399edfdc49") {
+        result.outcome = "unsupported-shaders";
+        result.error = "captured VS/PS hashes do not match the Aperture color pair";
+        return result;
+    }
     if (format == VK_FORMAT_UNDEFINED) {
         result.outcome = "unsupported-capture";
         result.error = "captured RTV format is not supported";
@@ -3847,7 +3918,7 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
     dependency.dstSubpass = 0;
     dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     VkRenderPassCreateInfo render_pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
     render_pass_info.attachmentCount = 1;
     render_pass_info.pAttachments = &attachment;
@@ -3978,6 +4049,8 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     fn.vkBeginCommandBuffer(command, &begin);
     VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     barrier.subresourceRange.levelCount = 1;
     barrier.subresourceRange.layerCount = 1;
@@ -3997,7 +4070,7 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
     barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr,
                             0, nullptr, 1, &barrier);
@@ -4280,9 +4353,9 @@ CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capt
     sampler_info.magFilter = VK_FILTER_LINEAR;
     sampler_info.minFilter = VK_FILTER_LINEAR;
     sampler_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-    sampler_info.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    sampler_info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sampler_info.addressModeU = ToVkAddress(draw.address_u);
+    sampler_info.addressModeV = ToVkAddress(draw.address_v);
+    sampler_info.addressModeW = ToVkAddress(draw.address_w);
     sampler_info.minLod = 0.0f;
     sampler_info.maxLod = static_cast<float>(draw.texture_mips - 1);
     if (fn.vkCreateSampler(handle, &sampler_info, nullptr, &sampler) != VK_SUCCESS) {
@@ -4389,7 +4462,7 @@ CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capt
     dependency.dstSubpass = 0;
     dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     VkRenderPassCreateInfo render_pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
     render_pass_info.attachmentCount = 1;
     render_pass_info.pAttachments = &attachment;
@@ -4521,6 +4594,8 @@ CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capt
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     fn.vkBeginCommandBuffer(command, &begin);
     VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     barrier.subresourceRange.levelCount = 1;
     barrier.subresourceRange.layerCount = 1;
@@ -4540,7 +4615,7 @@ CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capt
     barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0,
                             nullptr, 1, &barrier);
@@ -5047,7 +5122,7 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
         VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
     dependency.dstAccessMask =
-        VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+        VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
         VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
         VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
     VkRenderPassCreateInfo render_pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
@@ -5195,6 +5270,8 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     fn.vkBeginCommandBuffer(command, &begin);
     VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     barrier.subresourceRange.levelCount = 1;
     barrier.subresourceRange.layerCount = 1;
@@ -5214,7 +5291,7 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0,
                             nullptr, 1, &barrier);

@@ -2648,7 +2648,8 @@ VULTRA_TEST(aperture_sprite_replay_requires_mip_chain) {
         "write_mask=7 src_blend=5 dest_blend=6 blend_op=1 src_blend_alpha=5 "
         "dest_blend_alpha=6 blend_op_alpha=1 blend_factor=0.000,0.000,0.000,0.000 "
         "depth=0 depth_write=1 depth_func=2 fill=3 cull=1 texture_ok=1 texture_format=72 "
-        "texture_width=2048 texture_height=1024 texture_mips=9 sampler_ok=1 "
+        "texture_width=2048 texture_height=1024 texture_mips=9 texture_srv_most=0 "
+        "texture_srv_mips=9 sampler_ok=1 "
         "sampler_filter=21 address_u=1 address_v=1 address_w=1 max_aniso=0 min_lod=0.000 "
         "max_lod=15.000 vs=0x6fcd67ae46a8a71f ps=0x919ce09b6e36b718\n";
     CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
@@ -2685,6 +2686,7 @@ VULTRA_TEST(depth_background_replay_requires_captured_streams) {
         "depth=1 depth_write=0 depth_func=7 dsv_ok=1 depth_format=20 depth_width=1920 "
         "depth_height=1080 depth_samples=1 stencil=0 fill=3 cull=1 texture_ok=1 "
         "texture_format=77 texture_width=2048 texture_height=1024 texture_mips=12 "
+        "texture_srv_most=0 texture_srv_mips=12 "
         "sampler_ok=1 sampler_filter=21 address_u=3 address_v=3 address_w=3 max_aniso=0 "
         "min_lod=0.000 max_lod=15.000 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781\n";
     CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
@@ -2698,6 +2700,47 @@ VULTRA_TEST(depth_background_replay_requires_captured_streams) {
         vultra::translate::RunCapturedDrawReplay(directory.string(), false);
     CHECK_EQ(result.outcome, std::string("unsupported-capture"));
     CHECK(result.error.find("vb_slots.txt") != std::string::npos);
+    fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(color_replay_rejects_foreign_shaders) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-color-shaders-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    const std::string manifest =
+        "draw_index=0 type=DrawIndexed index_count=3 start_index=0 base_vertex=0 "
+        "stride=28 vb_offset=0 vb_bytes=56 ib_format=57 ib_offset=0 ib_bytes=6 "
+        "input_elements=2 viewport=0,0,4x2 topology=4 rtv_format=29 rtv_width=4 "
+        "rtv_height=2 rtv_samples=1 rtv_ok=1 blend=0 write_mask=15 src_blend=2 "
+        "dest_blend=1 blend_op=1 src_blend_alpha=2 dest_blend_alpha=1 blend_op_alpha=1 "
+        "depth=0 depth_write=1 depth_func=2 fill=3 cull=1 texture_ok=0 "
+        "vs=0x0000000000000011 ps=0x0000000000000022\n";
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "input_layout.txt",
+        "semantic=position semantic_index=0 format=6 slot=0 offset=0 classification=0 "
+        "step=0\nsemantic=color semantic_index=0 format=2 slot=0 offset=12 "
+        "classification=0 step=0\n"));
+    const auto write_bytes = [&directory](const char* name, size_t size, char fill) {
+        std::ofstream out(directory / name, std::ios::binary);
+        std::vector<char> bytes(size, fill);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        return out.good();
+    };
+    CHECK(write_bytes("vb.bin", 56, 0x00));
+    CHECK(write_bytes("ib.bin", 6, 0x00));
+    CHECK(write_bytes("rtv_before.bin", 4 * 2 * 4, 0x00));
+    CHECK(write_bytes("rtv_after.bin", 4 * 2 * 4, 0x00));
+    const auto result =
+        vultra::translate::RunCapturedDrawReplay(directory.string(), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-shaders"));
+    CHECK(result.error.find("hashes") != std::string::npos);
     fs::remove_all(directory, ec);
 }
 
@@ -2831,6 +2874,28 @@ VULTRA_TEST(vgir_rejects_missing_manifest) {
     CHECK(graph.error.find("manifest.txt") != std::string::npos);
     CHECK(graph.passes.empty());
     CHECK(graph.resources.empty());
+    fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(vgir_rejects_incomplete_capture) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-vgir-incomplete-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "draw_index=1 type=DrawIndexed index_count=6 start_index=0 base_vertex=0 "
+        "stride=24 vb_bytes=64 ib_format=57 ib_bytes=12 viewport=0,0,8x4 topology=4 "
+        "rtv_format=28 rtv_width=8 rtv_height=4 rtv_ok=1 depth=0 depth_write=0 "
+        "texture_ok=0 write_mask=15 vs=0x1 ps=0x2\n"));
+    const auto graph = vultra::translate::BuildVgirFromCapture(directory.string());
+    CHECK(!graph.valid);
+    CHECK(graph.error.find("missing") != std::string::npos);
     fs::remove_all(directory, ec);
 }
 
