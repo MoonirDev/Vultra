@@ -2341,15 +2341,15 @@ indices, link rates and measured latencies.
 
 | Case | Model single | Model distributed | Predicted | Actual single | Actual multi | Speedup | Result |
 |---|---:|---:|---:|---:|---:|---:|---|
-| 1080p, measured links | 6.776 ms | 6.486 ms | +4.3% | 7.363 ms | 7.995 ms | 0.92x | distributed selected, measured slower |
-| 4K, measured links | 23.854 ms | 18.552 ms | +22.2% | 26.363 ms | 31.044 ms | 0.85x | distributed selected, measured slower |
-| 1080p, forced 50 MiB/s link | 6.359 ms | 8.845 ms | -39.1% | 6.542 ms | skipped | 1.00x | enforced single, exit 0 |
+| 1080p, measured links | 6.205 ms | 5.010 ms | +19.3% | 6.528 ms | 15.914 ms | 0.41x | distributed selected, measured much slower |
+| 4K, measured links | 26.815 ms | 19.306 ms | +28.0% | 26.998 ms | 25.305 ms | 1.07x | distributed selected and slightly faster; gain over-predicted |
+| 1080p, forced 50 MiB/s link | 6.361 ms | 8.899 ms | -39.9% | 6.591 ms | skipped | 1.00x | enforced single, exit 0 |
 
-Single-GPU predictions were low by 8.0% (1080p) and 9.5% (4K); distributed
-predictions were low by 18.9% and 40.2%, so the model overstated the benefit and
-selected distribution in both cases even though the measured runs were slower.
-Earlier runs varied with the measured link state (a previous 4K run measured
-1.15x), which is exactly why enforcement stays opt-in. The default is **off**;
+Single-GPU predictions were close (1080p -4.9%, 4K -0.7%); distributed estimates
+were low by 68.5% and 23.7%, so the model overstated the benefit. The 1080p
+decision was wrong for this degraded-link run; the 4K decision agreed in
+direction but over-predicted the gain. Earlier runs varied with the measured link
+state, which is exactly why enforcement stays opt-in. The default is **off**;
 `--scheduler-enforce` is an explicit experiment. Composition/serialization is a
 fixed 0.33 ms input and is not yet calibrated (T-016b).
 
