@@ -831,7 +831,7 @@
   gain; the AMD iGPU at an inferred 27.4 rows/ms selects single (-20.6%): its
   93-row tile takes 7.340 ms, already slower than the 6.361 ms single plan;
   a 120-frame trace makes four confirmed switches with 25-evaluation cooldowns.
-- Design `docs/SCHEDULER_COST_MODEL.md`; fourteen new tests (103 total). The model
+- Design `docs/SCHEDULER_COST_MODEL.md`; fifteen new tests (104 total). The model
   executes no GPU work and is not yet wired into the benchmark planner or
   runtime (T-016a). The report schema is 2 after removing the redundant
   `initial_strategy` field and adding primary/assignment fields.

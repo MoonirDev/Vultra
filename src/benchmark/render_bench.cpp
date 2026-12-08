@@ -639,8 +639,12 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
         result.success = false;
         result.status = "failed";
         result.distributed = false;
+        result.scheduler_used = true;
+        result.scheduler_target =
+            sched::TargetName(options.scheduler_target);
         result.message =
             "scheduler primary GPU did not create and calibrate first";
+        result.scheduler_reason = result.message;
         return result;
     }
 

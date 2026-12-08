@@ -2300,13 +2300,22 @@ int wmain(int argc, wchar_t** argv) {
     if (scheduler_cost_model) {
         std::vector<uint32_t> selected = options.gpu_indices;
         if (selected.empty()) {
-            for (uint32_t i = 0; i < gpu_list.size(); ++i) selected.push_back(i);
+            for (uint32_t i = 0; i < gpu_list.size(); ++i) {
+                if (gpu_list[i].usable_for_benchmark()) selected.push_back(i);
+            }
         }
         std::string selection_error;
         if (!vultra::bench::ValidateGpuIndices(
                 selected, gpu_list.size(), &selection_error)) {
             std::cerr << selection_error << "\n";
             return 2;
+        }
+        for (const uint32_t index : selected) {
+            if (!gpu_list[index].usable_for_benchmark()) {
+                std::cerr << "requested GPU index " << index
+                          << " is not usable for the benchmark\n";
+                return 2;
+            }
         }
         if (!scheduler_link.empty() &&
             scheduler_link.size() != selected.size()) {

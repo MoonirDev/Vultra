@@ -946,6 +946,21 @@ VULTRA_TEST(benchmark_gpu_index_validation) {
     CHECK(!vultra::bench::ValidateGpuIndices(valid, 2, &error));
 }
 
+VULTRA_TEST(cli_rejects_out_of_range_scheduler_gpu) {
+    const auto executable = vultra::paths::BenchmarkExecutable();
+    CHECK(vultra::platform::FileExists(executable));
+    const auto result = vultra::platform::RunProcess(
+        executable,
+        {L"--benchmark", L"render", L"--width", L"640", L"--height", L"360",
+         L"--gpus", L"9", L"--scheduler-cost-model"},
+        120000, vultra::paths::ExecutableDir());
+    CHECK(result.launched);
+    CHECK(!result.timed_out);
+    CHECK_EQ(result.exit_code, 2);
+    CHECK(result.stderr_text.find("requested GPU index 9 is not usable") !=
+          std::string::npos);
+}
+
 VULTRA_TEST(gpu_sort_prefers_stable_pci_order) {
     std::vector<vultra::gpu::GpuInfo> gpus(2);
     gpus[0].index = 0;

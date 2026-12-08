@@ -2321,7 +2321,7 @@ Design: `docs/SCHEDULER_COST_MODEL.md`. New tests
 `scheduler_target_scales`, `scheduler_zero_output_charges_latency`,
 `scheduler_adaptive_hysteresis_and_cooldown`,
 `scheduler_cost_model_rejects_invalid`, `scheduler_plan_is_deterministic` and
-`scheduler_target_names`, `report_scheduler_json_and_enforced_skip` and `benchmark_gpu_index_validation` (103 tests).
+`scheduler_target_names`, `report_scheduler_json_and_enforced_skip`, `benchmark_gpu_index_validation` and `cli_rejects_out_of_range_scheduler_gpu` (104 tests).
 
 Scope: deterministic planning only. Throughput and link rates are supplied
 inputs; no GPU work is executed. The simulator uses a sine workload, not a game

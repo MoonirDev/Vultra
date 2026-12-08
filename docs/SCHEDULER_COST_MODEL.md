@@ -149,7 +149,7 @@ hysteresis but is not a game workload trace.
 - accepts `--scheduler-link` / `--scheduler-latency` overrides per selected GPU;
 - evaluates the model before distribution and writes a `scheduler` object into
   the render report (predicted single/distributed milliseconds, improvement,
-  reason, GPU indices and link rates);
+  reason, primary GPU, GPU indices, link rates and measured latencies);
 - with `--scheduler-enforce`, returns `distributed-skipped-scheduler` and exits 0
   with exact single-GPU output when the model selects single.
 
