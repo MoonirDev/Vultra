@@ -32,7 +32,8 @@ start_instance=...
 
 `VULTRA_DRAW_FULL_MIN_INSTANCES=<n>` filters out draws below the requested
 instance count. The existing `VULTRA_DRAW_FULL_INDEX` still selects the draw
-ordinal. Shader hashes are not required by this synthetic path.
+ordinal. Shader hashes are captured as zero and the loader requires both to be
+zero for this synthetic path; it does not pin real shader hashes.
 
 ## Replay
 
@@ -83,4 +84,5 @@ the synthetic capture manifest is archived as
   current probe has no per-instance inputs, so start=1 is an equivalence control.
 - Immediate context only; the deferred-context path remains uninstalled (T-095).
 - No real-game instanced draw has been captured or replayed.
-- Shader hashes are zero in this synthetic capture; the replay does not pin them.
+- The loader requires both synthetic shader hashes to be zero; it does not pin
+  real shader hashes.

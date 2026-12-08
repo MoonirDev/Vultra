@@ -584,8 +584,9 @@
   indirect draws, `DrawAuto`, instance step-rate semantics, real-game instanced
   draws and deferred-context capture remain open (T-094/T-095). `StartInstance`
   is zero-based in the shader (push-constant base); with no per-instance inputs,
-  start=1 is an equivalence control rather than a data-fetch test. The synthetic
-  shader hashes are zero and the replay does not pin them.
+  start=1 is an equivalence control rather than a data-fetch test. The loader
+  requires both synthetic shader hashes to be zero; it does not pin real shader
+  hashes.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
