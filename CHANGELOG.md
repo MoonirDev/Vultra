@@ -810,6 +810,27 @@
   concurrent GPU submission or zero-copy presentation. SFR remains the
   synthetic distributed-render benchmark.
 
+### Captured-frame AFR with a temporal guard (T-123)
+- The DXGI swapchain proxy can write a bounded consecutive-frame sequence at
+  Present (`VULTRA_PROXY_CAPTURE_DIR`, `VULTRA_PROXY_CAPTURE_FRAMES`) while
+  keeping the existing per-Present checksum log. Raw game frames stay external.
+- Added an RGBA/BGRA frame-sequence loader, conservative inter-frame
+  changed-pixel/delta temporal analysis, and `--present-captured-afr`.
+- Each captured frame is executed through an upload/copy/readback round-trip on
+  its assigned GPU; incompatible or forced sequences use the primary GPU only.
+  The paced presentation loop readback-validates every frame.
+- Evidence from 16 real 20MTD 1920x1080 frames (max 0.68% pixels changed, max
+  delta 178): 16/16 validated, alternating RTX 5060/3050, 0 mismatches, 30.00
+  fps, p95 38.403 ms; 16/16 on RTX 5060+AMD. Forced and max-delta-100 controls
+  select the primary-only fallback with 16/16 validated. New tests
+  `captured_frame_temporal_metrics` and `captured_frame_sequence_load`; 89
+  tests.
+- Offline captured-frame AFR only: the temporal guard is a pixel-change
+  heuristic, not TAA/motion-vector detection; GPU execution is a copy
+  round-trip, and there is no live in-game AFR, concurrent submit or zero-copy.
+- The cleanup guard now explicitly allows the two synthetic MRT DXBC files,
+  which are compiled from in-repo HLSL and contain no game data.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

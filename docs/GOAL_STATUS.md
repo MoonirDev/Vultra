@@ -16,7 +16,7 @@ status index, not a claim of completeness.
 | API translation: D3D8/9/10/11/12, OpenGL, native Vulkan | Very partial | D3D11 app-local proxy pass-through, DXBC capture and one-draw replay/substitution; DXGI swapchain/Present interception. No D3D8/9/10/12, OpenGL or native Vulkan translation; no general DXVK/VKD3D integration. |
 | Automatic pipeline recompilation and VGIR | VGIR MVP only | `--translation-vgir` parses one captured draw into a single-pass graph (resources, state, read/write edges). No frame graph, queue/barrier model, aliasing, automatic pipeline recompilation or multi-pass dependency analysis. |
 | Shader compiler/optimizer | Experimental prototype only | One captured Unity VS/PS pair (`shader_4_vs`/`shader_5_ps`) manually translated to GLSL/SPIR-V and replayed exactly; earlier 20MTD pair also translated. No automatic DXBC decompiler, SPIR-V optimizer, pipeline cache or general shader compiler. |
-| Multi-GPU rendering: AFR/SFR/RPD/AMGR/HDR | Partial, experimental | Deterministic compute/render distribution, weighted render tiles and distributed presentation validate exactly. T-122 adds a deterministic precomputed AFR probe with primary-reference validation, fallback, pacing and per-frame readback. No live game AFR, temporal compatibility, RPD/AMGR/HDR or concurrent/zero-copy submission. |
+| Multi-GPU rendering: AFR/SFR/RPD/AMGR/HDR | Partial, experimental | Deterministic compute/render distribution, weighted render tiles and distributed presentation validate exactly. T-122 adds synthetic precomputed AFR; T-123 adds real captured consecutive frames with a conservative inter-frame temporal guard, per-assigned-GPU round-trip validation, primary-only fallback, pacing and per-frame readback. No live in-game AFR, TAA/motion-vector analysis, RPD/AMGR/HDR or concurrent/zero-copy submission. |
 | Adaptive scheduler / cost model | Prototype | Weighted row-tile scheduler and synthetic benchmark weights; no game render-graph cost model, transfer-aware scheduling or adaptive in-game tuning. |
 | Inter-GPU communication/compression | Probes and baselines | Same-device external memory, host-staged, shared-host-memory, D3D12 cross-adapter and same-adapter D3D11/Vulkan Texture2D import probes validated; true peer VRAM unavailable on this hardware (no CUDA peer access/NVLink); no adaptive compression. |
 | Distributed VRAM management | Not implemented | No general per-GPU residency, migration, eviction or unified pool claims. |
@@ -26,7 +26,7 @@ status index, not a claim of completeness.
 | Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 87 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Benchmarks, correctness, regression tests | Partial | 89 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
 | Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
 
 ## Current experimental milestones
@@ -147,8 +147,9 @@ status index, not a claim of completeness.
    cache and fallback validation.
 6. Game-scale multi-GPU modes (AFR/SFR/RPD/AMGR/HDR) with temporal/dependency
    safety and measured frame pacing. T-122 is a deterministic precomputed AFR
-   probe with fallback/pacing/readback, not live game AFR; SFR is the existing
-   synthetic distributed-render benchmark.
+   probe; T-123 adds offline captured real frames with a pixel-change temporal
+   guard and primary-only fallback. Neither is live in-game AFR; SFR is the
+   existing synthetic distributed-render benchmark.
 7. Transfer-aware adaptive scheduler, distributed VRAM management and
    compression.
 8. Game library discovery, runtime management, rollback and compatibility

@@ -11,7 +11,9 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <new>
+#include <string>
 #include <vector>
 
 namespace vultra::translate::detail {
@@ -324,6 +326,66 @@ private:
                 }
                 if (!written_ok) {
                     counters_->raw_capture_written.store(0, std::memory_order_relaxed);
+                }
+            }
+            wchar_t capture_dir[MAX_PATH] = {};
+            const DWORD capture_dir_length = GetEnvironmentVariableW(
+                L"VULTRA_PROXY_CAPTURE_DIR", capture_dir, MAX_PATH);
+            wchar_t frame_limit_text[16] = {};
+            uint32_t frame_limit = 8;
+            if (GetEnvironmentVariableW(L"VULTRA_PROXY_CAPTURE_FRAMES",
+                                        frame_limit_text, 16) > 0) {
+                const unsigned long parsed = wcstoul(frame_limit_text, nullptr, 10);
+                if (parsed > 0 && parsed <= 256) {
+                    frame_limit = static_cast<uint32_t>(parsed);
+                }
+            }
+            if (capture_dir_length > 0 && capture_dir_length < MAX_PATH &&
+                (desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM ||
+                 desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM)) {
+                static std::atomic<uint32_t> sequence_index{0};
+                static std::mutex sequence_mutex;
+                std::lock_guard<std::mutex> lock(sequence_mutex);
+                const uint32_t sequence_slot = sequence_index.fetch_add(1);
+                if (sequence_slot < frame_limit) {
+                    CreateDirectoryW(capture_dir, nullptr);
+                    std::vector<uint8_t> pixels(static_cast<size_t>(desc.Width) *
+                                                desc.Height * 4);
+                    for (UINT y = 0; y < desc.Height; ++y) {
+                        const auto* row = static_cast<const uint8_t*>(mapped.pData) +
+                                          static_cast<size_t>(y) * mapped.RowPitch;
+                        std::memcpy(pixels.data() + static_cast<size_t>(y) * desc.Width * 4,
+                                    row, static_cast<size_t>(desc.Width) * 4);
+                    }
+                    wchar_t file_name[64] = {};
+                    swprintf(file_name, 64, L"frame_%04u.bin", sequence_slot);
+                    const std::wstring file_path =
+                        std::wstring(capture_dir) + L"\\" + file_name;
+                    bool written = false;
+                    HANDLE file = CreateFileW(file_path.c_str(), GENERIC_WRITE, 0, nullptr,
+                                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                    if (file != INVALID_HANDLE_VALUE) {
+                        DWORD written_bytes = 0;
+                        written =
+                            ::WriteFile(file, pixels.data(),
+                                        static_cast<DWORD>(pixels.size()),
+                                        &written_bytes, nullptr) != FALSE &&
+                            written_bytes == static_cast<DWORD>(pixels.size());
+                        CloseHandle(file);
+                    }
+                    if (written) {
+                        char manifest_line[320] = {};
+                        std::snprintf(
+                            manifest_line, sizeof(manifest_line),
+                            "frame=%u width=%u height=%u format=%u checksum=0x%016llx "
+                            "file=frame_%04u.bin\n",
+                            sequence_slot, desc.Width, desc.Height,
+                            static_cast<unsigned>(desc.Format),
+                            static_cast<unsigned long long>(hash), sequence_slot);
+                        const std::wstring manifest_path =
+                            std::wstring(capture_dir) + L"\\manifest.txt";
+                        AppendCaptureLine(manifest_path.c_str(), manifest_line);
+                    }
                 }
             }
             counters_->captured_frames.fetch_add(1, std::memory_order_relaxed);

@@ -2,6 +2,7 @@
 // dependency-free; failures abort the current case and are reported by name.
 #include "benchmark/common.hpp"
 #include "benchmark/internal.hpp"
+#include "vultra/benchmark/captured_afr.hpp"
 #include "launcher/benchmark_client.hpp"
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
@@ -2624,6 +2625,85 @@ VULTRA_TEST(captured_draw_replay_report) {
     CHECK(text.find("\"stencil_topology\": 4") != std::string::npos);
     CHECK(text.find("0x0000000000001234") != std::string::npos);
     CHECK(text.find("0x0000000000005678") != std::string::npos);
+}
+
+VULTRA_TEST(captured_frame_temporal_metrics) {
+    std::vector<uint32_t> a(16, 0x11223344u);
+    std::vector<uint32_t> b = a;
+    auto metrics = vultra::bench::AnalyzeCapturedFrames({a, b}, 25, 192);
+    CHECK(metrics.compatible);
+    CHECK_EQ(metrics.max_changed_pixels, static_cast<uint32_t>(0));
+
+    b[0] = 0x11223345u;
+    metrics = vultra::bench::AnalyzeCapturedFrames({a, b}, 25, 192);
+    CHECK(metrics.compatible);
+    CHECK_EQ(metrics.max_changed_pixels, static_cast<uint32_t>(1));
+    CHECK_EQ(metrics.max_delta, static_cast<uint32_t>(1));
+
+    std::vector<uint32_t> cut = a;
+    for (size_t i = 0; i < 8; ++i) cut[i] = 0xFFFFFFFFu;
+    metrics = vultra::bench::AnalyzeCapturedFrames({a, cut}, 25, 192);
+    CHECK(!metrics.compatible);
+    CHECK(metrics.max_changed_fraction >= 0.5);
+
+    std::vector<uint32_t> black(16, 0);
+    std::vector<uint32_t> white = black;
+    white[0] = 0xFFFFFFFFu;
+    metrics = vultra::bench::AnalyzeCapturedFrames({black, white}, 25, 192);
+    CHECK(!metrics.compatible);
+    CHECK_EQ(metrics.max_delta, static_cast<uint32_t>(255));
+}
+
+VULTRA_TEST(captured_frame_sequence_load) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-captured-frames-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    const auto write_frame = [&](const char* name, uint32_t value) {
+        std::ofstream out(directory / name, std::ios::binary);
+        for (int i = 0; i < 16; ++i) {
+            out.write(reinterpret_cast<const char*>(&value), sizeof(value));
+        }
+        CHECK(out.good());
+    };
+    write_frame("frame_0000.bin", 0x11223344u);
+    write_frame("frame_0001.bin", 0x11223345u);
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "frame=0 width=4 height=4 format=28 checksum=0x0 file=frame_0000.bin\n"
+        "frame=1 width=4 height=4 format=28 checksum=0x0 file=frame_0001.bin\n"));
+    std::string error;
+    const auto sequence = vultra::bench::LoadCapturedFrameSequence(
+        directory.string(), 0, &error);
+    CHECK(sequence.frames.size() == 2);
+    CHECK_EQ(sequence.width, static_cast<uint32_t>(4));
+    CHECK_EQ(sequence.height, static_cast<uint32_t>(4));
+    CHECK_EQ(sequence.frames[0][0], static_cast<uint32_t>(0x11223344));
+    CHECK_EQ(sequence.frames[1][0], static_cast<uint32_t>(0x11223345));
+
+    write_frame("frame_bgra.bin", 0x40102030u);
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "frame=0 width=4 height=4 format=87 checksum=0x0 file=frame_bgra.bin\n"));
+    const auto bgra = vultra::bench::LoadCapturedFrameSequence(
+        directory.string(), 0, &error);
+    CHECK(bgra.frames.size() == 1);
+    // BGRA bytes 30 20 10 40 become RGBA bytes 10 20 30 40.
+    CHECK_EQ(bgra.frames[0][0], static_cast<uint32_t>(0x40302010));
+
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "frame=0 width=4 height=2 format=28 checksum=0x0 file=frame_0000.bin\n"));
+    const auto bad_size = vultra::bench::LoadCapturedFrameSequence(
+        directory.string(), 0, &error);
+    CHECK(bad_size.frames.empty());
+    CHECK(error.find("does not match") != std::string::npos);
+    fs::remove_all(directory, ec);
 }
 
 VULTRA_TEST(afr_frame_assignment) {

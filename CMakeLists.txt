@@ -360,6 +360,7 @@ set(VULTRA_CORE_SOURCES
   src/gpu/gpu_info.cpp
   src/benchmark/compute_bench.cpp
   src/benchmark/render_bench.cpp
+  src/benchmark/captured_afr.cpp
   src/benchmark/harness.cpp
   src/benchmark/report.cpp
   src/benchmark/bridge_probe.cpp

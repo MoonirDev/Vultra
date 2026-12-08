@@ -3,6 +3,7 @@
 #include "vultra/benchmark/d3d11_texture_share.hpp"
 #include "vultra/benchmark/d3d12_peer.hpp"
 #include "vultra/benchmark/harness.hpp"
+#include "vultra/benchmark/captured_afr.hpp"
 #include "benchmark/internal.hpp"
 #include "vultra/benchmark/peer_vram.hpp"
 #include "vultra/benchmark/host_bridge.hpp"
@@ -90,6 +91,7 @@ void PrintUsage() {
         "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --present-loop [--frames n] [--fps n] [--recreate-every n] [--json <path>]\n"
         "  vultra_bench --present-afr [--gpus 0,1] [--afr-unique-frames n] [--frames n] [--fps n] [--json <path>]\n"
+        "  vultra_bench --present-captured-afr --frame-capture-dir <dir> [--gpus 0,1] [--frames n] [--fps n] [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
         "\n"
         "Options:\n"
@@ -160,6 +162,11 @@ void PrintUsage() {
         "  --present-distributed  Compose one distributed frame and present it in a Vulkan window\n"
         "  --present-loop         Continuous paced presentation of a distributed frame\n"
         "  --present-afr          Alternate deterministic frames across two GPUs, validate and present\n"
+        "  --present-captured-afr Present real consecutive captured frames across two GPUs\n"
+        "  --frame-capture-dir <dir> Directory written by VULTRA_PROXY_CAPTURE_DIR\n"
+        "  --captured-afr-force-fallback  Force the temporal single-GPU fallback path\n"
+        "  --captured-afr-max-changed <pct> Temporal changed-pixel threshold (default 25)\n"
+        "  --captured-afr-max-delta <n>  Temporal channel-delta threshold (default 192)\n"
         "  --afr-unique-frames <n> Unique AFR frames to render before the paced presentation (default 8)\n"
         "  --afr-force-fallback   Corrupt secondary frames to exercise the primary-reference fallback path\n"
         "  --frames <n>           Presentation loop frames (default 120)\n"
@@ -361,9 +368,15 @@ int wmain(int argc, wchar_t** argv) {
     bool present_distributed = false;
     bool present_loop = false;
     bool present_afr = false;
+    bool present_captured_afr = false;
     bool afr_force_fallback = false;
     bool afr_unique_frames_set = false;
     uint32_t afr_unique_frames = 8;
+    std::string frame_capture_dir;
+    bool captured_afr_force_fallback = false;
+    uint32_t captured_afr_max_changed = 25;
+    uint32_t captured_afr_max_delta = 192;
+    bool loop_frames_set = false;
     uint32_t loop_frames = 120;
     uint32_t loop_fps = 60;
     uint32_t loop_recreate_every = 0;
@@ -518,6 +531,33 @@ int wmain(int argc, wchar_t** argv) {
             present_loop = true;
         } else if (arg == "--present-afr") {
             present_afr = true;
+        } else if (arg == "--present-captured-afr") {
+            present_captured_afr = true;
+        } else if (arg == "--frame-capture-dir") {
+            const auto v = value("frame-capture-dir");
+            if (!v) {
+                std::cerr << "invalid --frame-capture-dir\n";
+                return 2;
+            }
+            frame_capture_dir = *v;
+        } else if (arg == "--captured-afr-force-fallback") {
+            captured_afr_force_fallback = true;
+        } else if (arg == "--captured-afr-max-changed") {
+            const auto v = value("captured-afr-max-changed");
+            const auto parsed = v ? ParseU32(*v, 100) : std::nullopt;
+            if (!parsed) {
+                std::cerr << "invalid --captured-afr-max-changed\n";
+                return 2;
+            }
+            captured_afr_max_changed = *parsed;
+        } else if (arg == "--captured-afr-max-delta") {
+            const auto v = value("captured-afr-max-delta");
+            const auto parsed = v ? ParseU32(*v, 255) : std::nullopt;
+            if (!parsed || *parsed == 0) {
+                std::cerr << "invalid --captured-afr-max-delta\n";
+                return 2;
+            }
+            captured_afr_max_delta = *parsed;
         } else if (arg == "--afr-force-fallback") {
             afr_force_fallback = true;
         } else if (arg == "--afr-unique-frames") {
@@ -534,6 +574,7 @@ int wmain(int argc, wchar_t** argv) {
             const auto parsed = v ? ParseU32(*v, 100000) : std::nullopt;
             if (!parsed || *parsed == 0) { std::cerr << "invalid --frames\n"; return 2; }
             loop_frames = *parsed;
+            loop_frames_set = true;
         } else if (arg == "--fps") {
             const auto v = value("fps");
             const auto parsed = v ? ParseU32(*v, 1000) : std::nullopt;
@@ -836,7 +877,7 @@ int wmain(int argc, wchar_t** argv) {
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
          bridge_host_memory || bridge_peer_d3d12 || bridge_d3d11_texture || bridge_peer_vram || list_gpus ||
          benchmark_requested || present_distributed || present_loop ||
-         present_afr)) {
+         present_afr || present_captured_afr)) {
         std::cerr << "translation modes cannot be combined with other modes\n";
         return 2;
     }
@@ -1675,7 +1716,8 @@ int wmain(int argc, wchar_t** argv) {
     instance_options.enable_validation = validation;
     instance_options.enable_debug_messages = validation;
     instance_options.enable_surface =
-        present_distributed || present_loop || present_afr;
+        present_distributed || present_loop || present_afr ||
+        present_captured_afr;
     auto instance = vultra::vk::Instance::Create(loader, instance_options, &error);
     if (!instance) {
         std::cerr << "Vulkan instance creation failed: " << error << "\n";
@@ -1694,7 +1736,8 @@ int wmain(int argc, wchar_t** argv) {
         return 2;
     }
 
-    if ((present_distributed || present_loop || present_afr) &&
+    if ((present_distributed || present_loop || present_afr ||
+         present_captured_afr) &&
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
          bridge_host_memory || bridge_peer_d3d12 || bridge_d3d11_texture || bridge_peer_vram || list_gpus ||
          benchmark_requested)) {
@@ -1705,8 +1748,23 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--present-distributed cannot be combined with --present-loop\n";
         return 2;
     }
-    if (present_afr && (present_distributed || present_loop)) {
+    if (present_afr && (present_distributed || present_loop || present_captured_afr)) {
         std::cerr << "--present-afr cannot be combined with the other presentation modes\n";
+        return 2;
+    }
+    if (present_captured_afr &&
+        (present_distributed || present_loop || present_afr)) {
+        std::cerr << "--present-captured-afr cannot be combined with the other presentation modes\n";
+        return 2;
+    }
+    if (present_captured_afr && frame_capture_dir.empty()) {
+        std::cerr << "--present-captured-afr requires --frame-capture-dir <dir>\n";
+        return 2;
+    }
+    if (!present_captured_afr && (!frame_capture_dir.empty() ||
+                                  captured_afr_force_fallback)) {
+        std::cerr << "--frame-capture-dir/--captured-afr-force-fallback require "
+                     "--present-captured-afr\n";
         return 2;
     }
     if (!present_afr && (afr_force_fallback || afr_unique_frames_set)) {
@@ -1859,6 +1917,169 @@ int wmain(int argc, wchar_t** argv) {
         }
         std::cout << "Distributed presentation report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         return overall_success ? 0 : 3;
+    }
+
+    if (present_captured_afr) {
+        for (const uint32_t index : options.gpu_indices) {
+            if (index >= gpu_list.size()) {
+                std::cerr << "requested GPU index " << index << " is not usable\n";
+                return 2;
+            }
+        }
+        vultra::bench::CapturedAfrOptions captured_options;
+        captured_options.gpu_indices = options.gpu_indices;
+        captured_options.max_changed_percent = captured_afr_max_changed;
+        captured_options.max_delta_threshold = captured_afr_max_delta;
+        captured_options.force_temporal_fallback = captured_afr_force_fallback;
+        captured_options.validation = validation;
+        const auto captured = vultra::bench::RunCapturedAfr(
+            loader, gpu_list, frame_capture_dir, captured_options);
+        if (!captured.success || captured.sequence.frames.empty() ||
+            captured.gpu_indices.empty()) {
+            auto failure = vultra::bench::CapturedAfrToJson(
+                captured, vultra::BuildInfoSummary(),
+                vultra::bench::UtcTimestamp());
+            failure.Set("outcome", "captured-afr-failed");
+            const std::string serialized = vultra::json::Serialize(failure, true);
+            const auto path = json_path.empty()
+                                  ? UniqueReportPath("present-captured-afr-")
+                                  : std::filesystem::path(
+                                        vultra::platform::WideFromUtf8(json_path));
+            if (!vultra::platform::WriteTextFile(path, serialized)) {
+                std::cerr << "Failed to write captured-AFR failure report: "
+                          << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            }
+            std::cerr << "Captured-frame AFR failed: "
+                      << (captured.error.empty() ? "unknown error" : captured.error)
+                      << " (report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << ")\n";
+            return 3;
+        }
+        const uint32_t primary_index = captured.gpu_indices.front();
+        const vultra::gpu::GpuInfo* present_gpu = nullptr;
+        for (const auto& gpu : gpu_list) {
+            if (gpu.index == primary_index) {
+                present_gpu = &gpu;
+                break;
+            }
+        }
+        if (present_gpu == nullptr) {
+            std::cerr << "captured-AFR primary GPU is not in the enumerated list\n";
+            return 3;
+        }
+        vultra::present::LoopOptions loop_options;
+        loop_options.width = captured.sequence.width;
+        loop_options.height = captured.sequence.height;
+        loop_options.base_pixels = &captured.sequence.frames.front();
+        loop_options.frame_sequence = &captured.sequence.frames;
+        loop_options.frames = loop_frames_set
+                                  ? loop_frames
+                                  : static_cast<uint32_t>(
+                                        captured.sequence.frames.size());
+        loop_options.target_fps = loop_fps;
+        loop_options.recreate_every = loop_recreate_every;
+        loop_options.resize_at_frame = loop_resize_at;
+        loop_options.resize_back_at_frame = loop_resize_back_at;
+        if (loop_resize_at > 0) {
+            loop_options.resize_width =
+                loop_resize_width > 0 ? loop_resize_width : captured.sequence.width;
+            loop_options.resize_height =
+                loop_resize_height > 0 ? loop_resize_height : captured.sequence.height;
+        }
+        const auto loop = vultra::present::PresentLoop(
+            loader, *instance, *present_gpu, loop_options);
+        const bool success = loop.success;
+        auto report = vultra::present::LoopResultToJson(
+            loop, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp());
+        report.Set("success", success);
+        report.Set("captured_afr", true);
+        report.Set("captured_width", captured.sequence.width);
+        report.Set("captured_height", captured.sequence.height);
+        report.Set("captured_dxgi_format", captured.sequence.dxgi_format);
+        report.Set("captured_frame_count",
+                   static_cast<uint32_t>(captured.sequence.frames.size()));
+        report.Set("temporal_compatible", captured.temporal_compatible);
+        report.Set("temporal_reason", captured.temporal.reason);
+        report.Set("temporal_max_changed_pixels",
+                   captured.temporal.max_changed_pixels);
+        report.Set("temporal_max_changed_fraction",
+                   captured.temporal.max_changed_fraction);
+        report.Set("temporal_max_delta", captured.temporal.max_delta);
+        report.Set("temporal_mean_delta", captured.temporal.mean_delta);
+        report.Set("single_gpu_fallback", captured.single_gpu_fallback);
+        report.Set("fallback_reason", captured.fallback_reason);
+        report.Set("fallback_frames", captured.fallback_frames);
+        report.Set("afr_gpus", [&]() {
+            std::string text;
+            for (const auto& name : captured.gpu_names) {
+                if (!text.empty()) text += ",";
+                text += name;
+            }
+            return text;
+        }());
+        report.Set("afr_frame_assigned_gpu", [&]() {
+            std::string text;
+            for (const uint32_t value : captured.assigned_gpu_indices) {
+                if (!text.empty()) text += ",";
+                text += std::to_string(value);
+            }
+            return text;
+        }());
+        report.Set("afr_frame_effective_gpu", [&]() {
+            std::string text;
+            for (const uint32_t value : captured.effective_gpu_indices) {
+                if (!text.empty()) text += ",";
+                text += std::to_string(value);
+            }
+            return text;
+        }());
+        report.Set("afr_frame_fallback", [&]() {
+            std::string text;
+            for (const bool value : captured.fallback) {
+                if (!text.empty()) text += ",";
+                text += value ? "1" : "0";
+            }
+            return text;
+        }());
+        report.Set("afr_frame_checksums", [&]() {
+            std::string text;
+            for (const uint64_t value : captured.frame_checksums) {
+                if (!text.empty()) text += ",";
+                text += vultra::json::HexU64(value);
+            }
+            return text;
+        }());
+        report.Set("outcome",
+                   success ? (captured.single_gpu_fallback
+                                  ? (captured.temporal_compatible
+                                         ? "captured-afr-single-gpu"
+                                         : "captured-afr-temporal-fallback")
+                                  : "captured-afr-validated")
+                           : "captured-afr-failed");
+        report.Set("note",
+                   "Real consecutive Present frames captured by the DXGI swapchain "
+                   "proxy. A conservative inter-frame changed-pixel/delta check "
+                   "decides temporal compatibility; incompatible or forced "
+                   "sequences use the primary GPU for every frame. Each frame is "
+                   "executed through a GPU upload/copy/readback round-trip on its "
+                   "assigned GPU, then the sequence is presented with pacing and "
+                   "per-frame readback validation. Host-staged, offline capture; "
+                   "not live in-game AFR.");
+        const std::string serialized = vultra::json::Serialize(report, true);
+        std::cout << "\nVultra captured-frame AFR presentation\n";
+        std::cout << serialized << "\n";
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("present-captured-afr-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write captured-AFR report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Captured-AFR report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        return success ? 0 : 3;
     }
 
     if (present_afr) {

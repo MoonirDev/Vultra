@@ -2187,6 +2187,64 @@ frame checksums are in `afr_frame_checksums`, assigned GPUs in
 `docs/reviews/2026-12-08-agent-10-afr-probe.md`; the forced-fallback control
 closes its Medium.
 
+### T-123: Captured-frame AFR with a temporal guard
+
+T-123 moves AFR from synthetic frames to real consecutive Present frames. The
+DXGI swapchain proxy writes a bounded sequence when
+`VULTRA_PROXY_CAPTURE_DIR` is set (with `VULTRA_PROXY_CAPTURE_FRAMES`, default
+8) while preserving the existing per-Present checksum log. Frames are stored as
+packed RGBA8/BGRA8 and the original game frames remain external.
+
+Capture setup:
+
+```powershell
+$env:VULTRA_PROXY_CAPTURE_DIR = "$env:TEMP\vultra-frames-20mtd"
+$env:VULTRA_PROXY_CAPTURE_FRAMES = "16"
+# stage vultra_d3d11_proxy.dll as d3d11.dll and vultra_dxgi_proxy.dll as dxgi.dll,
+# launch the game, then remove the staged proxies
+```
+
+The 20MTD sequence used here is 16 frames of 1920x1080 RGBA8. Pairwise
+statistics: maximum 0.68% of pixels changed, maximum channel delta 178, mean
+channel delta 0.056. The conservative temporal guard (defaults: 25% changed
+pixels, 192 max delta) therefore accepts the sequence. A detector-triggering
+threshold (`--captured-afr-max-delta 100`) and a forced control both select the
+primary-only fallback.
+
+Replay commands:
+
+```powershell
+.\build\bin\vultra_bench.exe --present-captured-afr `
+  --frame-capture-dir <capture> --gpus 0,1 --frames 16 --fps 30 --json <report>
+.\build\bin\vultra_bench.exe --present-captured-afr `
+  --frame-capture-dir <capture> --gpus 0,1 --frames 16 --fps 30 `
+  --captured-afr-force-fallback --json <fallback-report>
+```
+
+Evidence:
+
+```
+RTX 5060 + RTX 3050: 16/16 presented and validated, alternating GPUs 0,1,
+  0 readback mismatches, 30.00 fps, p95 paced 38.403 ms
+RTX 5060 + AMD iGPU: 16/16, 0 mismatches, temporal-compatible
+Forced temporal fallback: 16/16, effective GPU 0 only, 0 mismatches
+Max-delta 100 threshold: 16/16, temporal fallback, 0 mismatches
+Single RTX 5060: 16/16, outcome captured-afr-single-gpu
+```
+
+`CapturedAfrToJson`/the loop report records the temporal metrics, single-GPU
+fallback reason, assigned and effective GPU per frame, fallback flags and frame
+checksums. The capture manifest (metadata and checksums only) is archived as
+`docs/benchmarks/2026-12-08-captured-afr-real-frames-manifest.txt`; the raw
+game frames are not committed. New tests `captured_frame_temporal_metrics` and
+`captured_frame_sequence_load` (89 tests).
+
+Scope: offline captured-frame AFR with host-staged uploads. The per-GPU
+"execution" is an upload/copy/readback round-trip, not a shader re-render; the
+temporal guard is a pixel-change heuristic, not TAA/motion-vector or game-state
+analysis. It is not live in-game AFR and does not cover concurrent submission or
+zero-copy interop.
+
 ## How to reproduce
 
 ```powershell
@@ -2229,9 +2287,10 @@ identity, GPU usability/participation and per-iteration samples.
   bands, not game-authored stencil contents. T-119 verifies the D3D11 readback
   sees a synthetic nonzero uniform stencil. Depth-write replay is exercised by
   T-117.
-- Live game AFR, temporal-effect detection, concurrent GPU submission and
-  zero-copy cross-GPU presentation. T-122 covers deterministic precomputed
-  frames only.
+- Live in-game AFR, TAA/motion-vector temporal detection, concurrent GPU
+  submission and zero-copy cross-GPU presentation. T-122 covers deterministic
+  synthetic frames; T-123 covers offline captured real frames with a
+  conservative pixel-change guard.
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Real-game MRT/G-buffer replay. T-121 covers only the synthetic two-target
   probe; per-slot blending, MSAA, depth, encoded outputs and game shaders are

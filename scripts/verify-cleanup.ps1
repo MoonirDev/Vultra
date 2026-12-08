@@ -67,7 +67,11 @@ if ($processes.Count -ne 0) {
     $failures += "processes remain: $names"
 }
 
-$trackedDxbc = @(git -C $repoRoot ls-files '*.dxbc')
+# The MRT probe DXBC is compiled from in-repo HLSL and contains no game data;
+# it is the only allowed tracked DXBC.
+$trackedDxbc = @(git -C $repoRoot ls-files '*.dxbc' | Where-Object {
+    $_ -notlike 'docs/benchmarks/2026-12-08-mrt-synthetic-*.dxbc'
+})
 if ($trackedDxbc.Count -ne 0) {
     $failures += "tracked DXBC files: $($trackedDxbc -join ', ')"
 }

@@ -314,6 +314,28 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-051 - Captured-frame AFR uses a conservative temporal guard
+Status: accepted as an experimental probe
+
+T-123 captures a bounded sequence of real Present backbuffers and replays them
+as an AFR sequence. The temporal guard is intentionally simple: for each
+consecutive pair it measures the changed-pixel fraction and maximum channel
+delta. A sequence outside the configured threshold (defaults 25% and 192) is
+treated as temporally incompatible and uses the primary GPU for every frame.
+`--captured-afr-force-fallback` and a lowered threshold provide archived
+fallback controls.
+
+Each frame is executed through a GPU upload/copy/readback round-trip on its
+assigned GPU before presentation. This validates device execution and transport
+of the captured frame, but it is not a shader re-render of the game. The paced
+loop still readback-validates every presented image.
+
+Consequences: the probe covers real consecutive frames, frame order, pacing,
+assigned/effective GPU reporting and primary-only fallback. It does not detect
+TAA/motion vectors or temporal history semantics, does not capture live game
+state, and is host-staged rather than zero-copy. It is not live in-game AFR;
+those remain T-015 follow-ups.
+
 ## ADR-050 - AFR probe uses precomputed frames and primary-reference validation
 Status: accepted as an experimental probe
 
