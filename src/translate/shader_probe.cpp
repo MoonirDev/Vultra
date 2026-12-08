@@ -2512,6 +2512,20 @@ bool LoadCapturedAtlyssPreviewDraw(const std::string& directory,
         *error = "ATLYSS preview state is not supported";
         return false;
     }
+    uint32_t front_ccw = 0, depth_bias = 0, scissor_enable = 0;
+    float slope_bias = 0.0f, bias_clamp = 0.0f;
+    const bool have_raster_fields =
+        ParseU32(values, "front_ccw", &front_ccw) &&
+        ParseU32(values, "depth_bias", &depth_bias) &&
+        ParseF32(values, "slope_bias", &slope_bias) &&
+        ParseF32(values, "bias_clamp", &bias_clamp) &&
+        ParseU32(values, "scissor", &scissor_enable);
+    if (have_raster_fields &&
+        (front_ccw != 0 || depth_bias != 0 || slope_bias != 0.0f ||
+         bias_clamp != 0.0f || scissor_enable != 0)) {
+        *error = "ATLYSS preview rasterizer state is not the captured default";
+        return false;
+    }
     const auto viewport = values.find("viewport");
     if (viewport == values.end() ||
         sscanf_s(viewport->second.c_str(), "%f,%f,%fx%f", &draw->viewport_x,

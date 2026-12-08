@@ -5,7 +5,7 @@
 // CB5 fog, CB2 spherical-harmonic ambient, CB1 fog scale and CB0 UV transform.
 layout(set = 0, binding = 0) uniform Cb0 { vec4 c[8]; } cb0;
 layout(set = 0, binding = 1) uniform Cb1 { vec4 c[6]; } cb1;
-layout(set = 0, binding = 2) uniform Cb2 { vec4 c[48]; } cb2;
+layout(set = 0, binding = 2) uniform Cb2 { vec4 c[46]; } cb2;
 layout(set = 0, binding = 3) uniform Cb3 { vec4 c[7]; } cb3;
 layout(set = 0, binding = 4) uniform Cb4 { vec4 c[21]; } cb4;
 layout(set = 0, binding = 5) uniform Cb5 { vec4 c[2]; } cb5;

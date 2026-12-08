@@ -1,8 +1,9 @@
 #version 450
 
 // Hand translation of ATLYSS character-preview PS 0xdf385a048ecae266.
-// Samples t0, rotates a tangent-space normal, applies desaturation/tint/emission
-// and blends the spherical-harmonic ambient term.
+// Samples t0, rotates the sampled color vector through a tangent-space basis,
+// applies desaturation/tint/emission and blends the spherical-harmonic ambient
+// term.
 layout(set = 0, binding = 6) uniform Cb0 { vec4 c[7]; } cb0;
 layout(set = 0, binding = 7) uniform Cb1 { vec4 c[1]; } cb1;
 layout(set = 0, binding = 8) uniform Cb2 { vec4 c[1]; } cb2;

@@ -313,10 +313,11 @@ recorded without adjustment in `BENCHMARKS.md`.
 - The replay now also covers a resolved 4x MSAA POSITION/COLOR draw, a visible
   BC1/sRGB sprite with a 9-mip chain and PS CB0, a depth-tested 20MTD draw
   with a D32_FLOAT_S8X24 attachment, a BC3 12-mip chain, four VS CBs and three
-  vertex streams, and an additional-SRV UI text draw sampling an A8 atlas plus
-  an RGBA8 texture. Still not covered: per-sample MSAA rasterization,
-  non-trivial stencil comparisons/ops, multiple render targets, constant buffers
-  beyond four VS CBs, instancing and indirect draws. A deferred-context staging
+  vertex streams, an additional-SRV UI text draw sampling an A8 atlas plus
+  an RGBA8 texture, and a six-VS-CB ATLYSS character preview with varied D16
+  depth. Still not covered: per-sample MSAA rasterization, non-trivial stencil
+  comparisons/ops, multiple render targets, additional PS CBs, instancing,
+  indirect draws and varied D32 depth. A deferred-context staging
   path exists only as an uninstalled prototype; it lacks constant-buffer/blend
   capture and is not hooked (T-095).
 - The proxy re-patches `Draw`/`DrawIndexed` vtable entries at state-binding

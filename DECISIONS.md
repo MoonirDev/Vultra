@@ -420,7 +420,7 @@ draw already captured. Depth/MSAA/multi-target draws, shared-texture interop,
 live in-process Vulkan submission and a presented Vultra frame remain future
 work.
 
-## ADR-042 - More than four constant buffers are captured as explicit slots
+## ADR-047 - More than four constant buffers are captured as explicit slots
 
 Status: experimental (T-117); one six-VS-CB draw
 
@@ -433,13 +433,16 @@ sixth buffer is consumed rather than merely bound. D16 depth is supported as a
 tight 2-byte plane, and a D3D stride-0 per-vertex color stream is expanded to
 one RGBA value per vertex for Vulkan. Culling exposed a coordinate-system
 detail: with the negative-height viewport used to match D3D's screen Y, a
-D3D clockwise front face maps to Vulkan `VK_FRONT_FACE_COUNTER_CLOCKWISE`.
+D3D clockwise front face maps to Vulkan `VK_FRONT_FACE_COUNTER_CLOCKWISE`. The
+capture now records `FrontCounterClockwise`, depth-bias values and
+`ScissorEnable`; the preview loader rejects non-default values when those fields
+are present. The archived T-117 capture predates them and used D3D defaults.
 Consequences: the exactness on RTX 5060/3050 is evidence for this one draw and
 shader pair; the AMD iGPU differs by 8 pixels/max 1. Additional PS CBs beyond
 three, non-trivial stencil, MRT, instancing and indirect draws remain open
 (T-094).
 
-## ADR-041 - Multi-SRV and stencil state are captured explicitly, replay stays per-shader
+## ADR-046 - Multi-SRV and stencil state are captured explicitly, replay stays per-shader
 
 Status: experimental (T-116); one additional-SRV draw
 

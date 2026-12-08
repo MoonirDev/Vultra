@@ -256,6 +256,11 @@ struct FullDrawState {
     D3D11_STENCIL_OP back_stencil_depth_fail_op = D3D11_STENCIL_OP_KEEP;
     D3D11_FILL_MODE fill_mode = D3D11_FILL_SOLID;
     D3D11_CULL_MODE cull_mode = D3D11_CULL_NONE;
+    bool front_counter_clockwise = false;
+    int32_t depth_bias = 0;
+    float slope_scaled_depth_bias = 0.0f;
+    float depth_bias_clamp = 0.0f;
+    bool scissor_enable = false;
     bool texture_ok = false;
     UINT texture_width = 0;
     UINT texture_height = 0;
@@ -1225,6 +1230,11 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         raster->GetDesc(&desc);
         g_full_draw.fill_mode = desc.FillMode;
         g_full_draw.cull_mode = desc.CullMode;
+        g_full_draw.front_counter_clockwise = desc.FrontCounterClockwise != FALSE;
+        g_full_draw.depth_bias = desc.DepthBias;
+        g_full_draw.slope_scaled_depth_bias = desc.SlopeScaledDepthBias;
+        g_full_draw.depth_bias_clamp = desc.DepthBiasClamp;
+        g_full_draw.scissor_enable = desc.ScissorEnable != FALSE;
         raster->Release();
     }
 
@@ -1252,7 +1262,8 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         "depth_height=%u depth_samples=%u depth_read_only=%d depth_mip_slice=%u stencil=%d "
         "stencil_read=%u stencil_write=%u stencil_ref=%u front_func=%u front_pass=%u "
         "front_fail=%u front_zfail=%u back_func=%u back_pass=%u back_fail=%u back_zfail=%u "
-        "fill=%u cull=%u texture_ok=%d texture_format=%u "
+        "fill=%u cull=%u front_ccw=%d depth_bias=%d slope_bias=%.6f bias_clamp=%.6f "
+        "scissor=%d texture_ok=%d texture_format=%u "
         "texture_width=%u texture_height=%u texture_mips=%u texture_srv_most=%u "
         "texture_srv_mips=%u sampler_ok=%d sampler_filter=%u "
         "address_u=%u address_v=%u address_w=%u max_aniso=%u min_lod=%.3f max_lod=%.3f "
@@ -1294,7 +1305,10 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         static_cast<unsigned>(g_full_draw.back_stencil_fail_op),
         static_cast<unsigned>(g_full_draw.back_stencil_depth_fail_op),
         static_cast<unsigned>(g_full_draw.fill_mode),
-        static_cast<unsigned>(g_full_draw.cull_mode), g_full_draw.texture_ok ? 1 : 0,
+        static_cast<unsigned>(g_full_draw.cull_mode),
+        g_full_draw.front_counter_clockwise ? 1 : 0, g_full_draw.depth_bias,
+        g_full_draw.slope_scaled_depth_bias, g_full_draw.depth_bias_clamp,
+        g_full_draw.scissor_enable ? 1 : 0, g_full_draw.texture_ok ? 1 : 0,
         static_cast<unsigned>(g_full_draw.texture_format), g_full_draw.texture_width,
         g_full_draw.texture_height, g_full_draw.texture_mips,
         g_full_draw.texture_srv_most_detailed_mip, g_full_draw.texture_srv_mips,
@@ -1528,7 +1542,8 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
         "depth_height=%u depth_samples=%u depth_read_only=%d depth_mip_slice=%u stencil=%d "
         "stencil_read=%u stencil_write=%u stencil_ref=%u front_func=%u front_pass=%u "
         "front_fail=%u front_zfail=%u back_func=%u back_pass=%u back_fail=%u back_zfail=%u "
-        "fill=%u cull=%u texture_ok=%d texture_format=%u "
+        "fill=%u cull=%u front_ccw=%d depth_bias=%d slope_bias=%.6f bias_clamp=%.6f "
+        "scissor=%d texture_ok=%d texture_format=%u "
         "texture_width=%u texture_height=%u texture_mips=%u texture_srv_most=%u "
         "texture_srv_mips=%u sampler_ok=%d sampler_filter=%u "
         "address_u=%u address_v=%u address_w=%u max_aniso=%u min_lod=%.3f max_lod=%.3f "
@@ -1563,7 +1578,10 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
         static_cast<unsigned>(state.back_stencil_fail_op),
         static_cast<unsigned>(state.back_stencil_depth_fail_op),
         static_cast<unsigned>(state.fill_mode),
-        static_cast<unsigned>(state.cull_mode), state.texture_ok ? 1 : 0,
+        static_cast<unsigned>(state.cull_mode),
+        state.front_counter_clockwise ? 1 : 0, state.depth_bias,
+        state.slope_scaled_depth_bias, state.depth_bias_clamp,
+        state.scissor_enable ? 1 : 0, state.texture_ok ? 1 : 0,
         static_cast<unsigned>(state.texture_format), state.texture_width, state.texture_height,
         state.texture_mips, state.texture_srv_most_detailed_mip, state.texture_srv_mips,
         state.sampler_ok ? 1 : 0,

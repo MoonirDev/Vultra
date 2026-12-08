@@ -352,10 +352,11 @@ comparison is non-diagnostic because the game's own fade is identical; a
 deliberately wrong magenta upload and a distinct-image (cyan top/magenta bottom)
 normal-file probe prove the upload reaches the Present. This is
 precomputed-output substitution, not live in-game Vulkan, D3D11 state
-translation or GPU interop. Non-trivial stencil comparisons/ops, multiple render
-targets, constant buffers beyond four VS CBs, instanced/indirect captures,
-non-full-target scissors, multi-frame replacement and a Vultra-presented game
-frame are future work (T-094/T-098).
+translation or GPU interop. Six VS constant buffers are covered for one ATLYSS
+preview (T-117); non-trivial stencil comparisons/ops, multiple render targets,
+additional PS CBs, instanced/indirect captures, non-full-target scissors,
+multi-frame replacement and a Vultra-presented game frame are future work
+(T-094/T-098).
 
 With `VULTRA_LIVE_RENDER=1`, the proxy loads `vultra_live_render.dll` from
 `VULTRA_LIVE_RENDERER` and calls `VultraLiveRender` inside the game process. The

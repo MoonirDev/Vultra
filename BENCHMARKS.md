@@ -1795,7 +1795,10 @@ constant buffers**. ATLYSS renders a 400x400 character preview with:
 | Texture / sampler | 4x4 `R8G8B8A8_UNORM`; MIN_MAG_LINEAR_MIP_POINT, wrap |
 | Raster / blend | triangle list, cull back, no blending |
 
-The VS really reads six constant buffers: CB3 is the world matrix, CB4 the
+Capture selectors `VULTRA_DRAW_FULL_MIN_VS_CBS` / `MIN_PS_CBS` count **bound**
+constant-buffer slots, not shader-consumed buffers; disassemble the DXBC or use a
+CB perturbation control to prove consumption. `VULTRA_DRAW_CAPTURE_LIMIT` raises
+the draw-log cap for scanning. The VS really reads six constant buffers: CB3 is the world matrix, CB4 the
 view-projection matrix, CB5 the fog density, CB2 spherical-harmonic ambient,
 CB1 the fog scale and CB0 the UV transform. The PS reads CB0-CB2 and t0. The
 proxy captured all six VS CB files, all three PS CB files, both vertex streams,

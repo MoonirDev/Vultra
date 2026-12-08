@@ -92,13 +92,15 @@ status index, not a claim of completeness.
   `validation_error_count=0`) on RTX 5060/3050; the AMD iGPU differs by 8
   pixels/max 1. Zeroing CB5 changes 777 pixels and fails the gate, proving the
   sixth CB is consumed. The D16 depth plane has 307 distinct values and depth
-  writes change 2,171 bytes; forcing depth 1.0 rejects all 1,086 shard pixels. The depth, atlas and preview gates
-  require an exact RTV and zero validation errors; VGIR validates per-slot VB
-  sizes. Independent reviews T-111/T-112 accepted these one-draw scopes as
+  writes change 2,171 bytes; forcing depth 1.0 rejects all 1,086 shard pixels.
+  The depth, atlas and preview gates require an exact RTV and zero validation
+  errors; VGIR validates per-slot VB sizes. Independent reviews T-111/T-112 accepted these one-draw scopes as
   experimental. The T-116 atlas review initially rejected the depth import; the
   4-byte depth repack fixed it and follow-up verification accepted T-116 as
-  experimental for the one-draw scope. T-117 adds varied nonzero D16 depth for
-  one draw; non-trivial stencil and varied D32 depth remain open.
+  experimental for the one-draw scope. The T-117 review accepted the six-CB
+  preview as experimental after ADR/coverage/rasterizer-state fixes. T-117 adds
+  varied nonzero D16 depth for one draw; non-trivial stencil and varied D32
+  depth remain open.
 
 ## Remaining high-level milestones
 
