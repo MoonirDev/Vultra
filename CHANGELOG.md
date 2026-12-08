@@ -245,14 +245,21 @@
   (`max_delta=0`, 0/921,600 mismatched, reference/rendered
   `0xd395e456e4e72325`, validation enabled), and the magenta control mismatches
   all 921,600 pixels. The captured draw is a transparent fullscreen quad
-  (`rtv_changed=false`), so this is not a visible MSAA scene draw; T-110 captures
-  a visible one (draw 10, 11,144 differing bytes) but has not replayed it.
+  (`rtv_changed=false`), so this is not a visible MSAA scene draw by itself.
+- T-110 adds the visible Aperture sprite replay: BC1_UNORM_SRGB sampling from
+  the full captured 9-mip chain, PS CB0, source-alpha/inv-source-alpha RGB
+  blending and the captured `vs_4_0`/`ps_4_0` translation. The 1280x720 resolved
+  4x MSAA RTV matches exactly (`0x3f6f41105ca8d063`, `max_delta=0`,
+  `rtv_changed=true`, validation enabled). Controls: magenta PS mismatches all
+  921,600 pixels; zeroed texture chain 11,607; altered PS CB0 18,606; top-mip-only
+  chain 6,430; missing chain rejected. The proxy now writes
+  `texture_chain.bin` alongside top-mip `texture.bin`. 73 tests.
 - T-013 MVP adds `vultra_bench --translation-vgir --draw-capture-dir <dir>`,
   parsing a captured draw into a single-pass dependency graph: `pass0` state,
   typed resources (`vb0`, `ib0`, `cb_*`, `srv0`, `rtv0`), conservative
   read/write edges and JSON output, including `samples`, `resolved_on_capture`
   and `changed`. Frame ordering, queues, barriers, aliasing and multi-pass
-  dependencies are not modelled. 72 tests.
+  dependencies are not modelled. 73 tests.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

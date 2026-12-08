@@ -8,6 +8,7 @@
 #include "vultra/translate/gpu_checksum.hpp"
 
 #include <atomic>
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
@@ -397,6 +398,65 @@ inline bool CaptureRTV(ID3D11DeviceContext* context, const std::wstring& path,
     return ok;
 }
 
+inline bool TextureMipLayout(DXGI_FORMAT format, uint32_t width, uint32_t height,
+                             uint32_t* row_bytes, uint32_t* rows) {
+    if (width == 0 || height == 0) return false;
+    switch (format) {
+    case DXGI_FORMAT_BC1_UNORM:
+    case DXGI_FORMAT_BC1_UNORM_SRGB:
+    case DXGI_FORMAT_BC4_UNORM:
+    case DXGI_FORMAT_BC4_SNORM:
+        *row_bytes = ((width + 3) / 4) * 8;
+        *rows = (height + 3) / 4;
+        return true;
+    case DXGI_FORMAT_BC2_UNORM:
+    case DXGI_FORMAT_BC2_UNORM_SRGB:
+    case DXGI_FORMAT_BC3_UNORM:
+    case DXGI_FORMAT_BC3_UNORM_SRGB:
+    case DXGI_FORMAT_BC5_UNORM:
+    case DXGI_FORMAT_BC5_SNORM:
+    case DXGI_FORMAT_BC6H_UF16:
+    case DXGI_FORMAT_BC6H_SF16:
+    case DXGI_FORMAT_BC7_UNORM:
+    case DXGI_FORMAT_BC7_UNORM_SRGB:
+        *row_bytes = ((width + 3) / 4) * 16;
+        *rows = (height + 3) / 4;
+        return true;
+    case DXGI_FORMAT_R8_UNORM:
+    case DXGI_FORMAT_R8_UINT:
+        *row_bytes = width;
+        *rows = height;
+        return true;
+    case DXGI_FORMAT_R8G8_UNORM:
+    case DXGI_FORMAT_R8G8_UINT:
+        *row_bytes = width * 2;
+        *rows = height;
+        return true;
+    case DXGI_FORMAT_R8G8B8A8_UNORM:
+    case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
+    case DXGI_FORMAT_B8G8R8A8_UNORM:
+    case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
+    case DXGI_FORMAT_R10G10B10A2_UNORM:
+    case DXGI_FORMAT_R11G11B10_FLOAT:
+    case DXGI_FORMAT_R16G16_FLOAT:
+    case DXGI_FORMAT_R16G16_UINT:
+        *row_bytes = width * 4;
+        *rows = height;
+        return true;
+    case DXGI_FORMAT_R16G16B16A16_FLOAT:
+    case DXGI_FORMAT_R16G16B16A16_UNORM:
+        *row_bytes = width * 8;
+        *rows = height;
+        return true;
+    case DXGI_FORMAT_R32G32B32A32_FLOAT:
+        *row_bytes = width * 16;
+        *rows = height;
+        return true;
+    default:
+        return false;
+    }
+}
+
 inline bool CaptureTexture(ID3D11DeviceContext* context, ID3D11ShaderResourceView* srv,
                            const std::wstring& path, FullDrawState* state) {
     if (srv == nullptr || context == nullptr) return false;
@@ -415,58 +475,14 @@ inline bool CaptureTexture(ID3D11DeviceContext* context, ID3D11ShaderResourceVie
     texture->GetDesc(&desc);
     const DXGI_FORMAT srv_format = srv_desc.Format;
     uint32_t row_bytes = 0;
-    uint32_t rows = desc.Height;
-    switch (srv_format) {
-    case DXGI_FORMAT_BC1_UNORM:
-    case DXGI_FORMAT_BC1_UNORM_SRGB:
-    case DXGI_FORMAT_BC4_UNORM:
-    case DXGI_FORMAT_BC4_SNORM:
-        row_bytes = ((desc.Width + 3) / 4) * 8;
-        rows = (desc.Height + 3) / 4;
-        break;
-    case DXGI_FORMAT_BC2_UNORM:
-    case DXGI_FORMAT_BC2_UNORM_SRGB:
-    case DXGI_FORMAT_BC3_UNORM:
-    case DXGI_FORMAT_BC3_UNORM_SRGB:
-    case DXGI_FORMAT_BC5_UNORM:
-    case DXGI_FORMAT_BC5_SNORM:
-    case DXGI_FORMAT_BC6H_UF16:
-    case DXGI_FORMAT_BC6H_SF16:
-    case DXGI_FORMAT_BC7_UNORM:
-    case DXGI_FORMAT_BC7_UNORM_SRGB:
-        row_bytes = ((desc.Width + 3) / 4) * 16;
-        rows = (desc.Height + 3) / 4;
-        break;
-    case DXGI_FORMAT_R8_UNORM:
-    case DXGI_FORMAT_R8_UINT:
-        row_bytes = desc.Width;
-        break;
-    case DXGI_FORMAT_R8G8_UNORM:
-    case DXGI_FORMAT_R8G8_UINT:
-        row_bytes = desc.Width * 2;
-        break;
-    case DXGI_FORMAT_R8G8B8A8_UNORM:
-    case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
-    case DXGI_FORMAT_B8G8R8A8_UNORM:
-    case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
-    case DXGI_FORMAT_R10G10B10A2_UNORM:
-    case DXGI_FORMAT_R11G11B10_FLOAT:
-    case DXGI_FORMAT_R16G16_FLOAT:
-    case DXGI_FORMAT_R16G16_UINT:
-        row_bytes = desc.Width * 4;
-        break;
-    case DXGI_FORMAT_R16G16B16A16_FLOAT:
-    case DXGI_FORMAT_R16G16B16A16_UNORM:
-        row_bytes = desc.Width * 8;
-        break;
-    case DXGI_FORMAT_R32G32B32A32_FLOAT:
-        row_bytes = desc.Width * 16;
-        break;
-    default:
-        break;
+    uint32_t rows = 0;
+    if (!TextureMipLayout(srv_format, desc.Width, desc.Height, &row_bytes, &rows)) {
+        texture->Release();
+        resource->Release();
+        return false;
     }
-    if (row_bytes == 0 || desc.Width == 0 || desc.Height == 0 || desc.SampleDesc.Count > 1 ||
-        desc.Width > 8192 || desc.Height > 8192) {
+    if (desc.SampleDesc.Count > 1 || desc.Width > 8192 || desc.Height > 8192 ||
+        desc.ArraySize != 1 || desc.MipLevels == 0) {
         texture->Release();
         resource->Release();
         return false;
@@ -487,19 +503,44 @@ inline bool CaptureTexture(ID3D11DeviceContext* context, ID3D11ShaderResourceVie
     bool ok = SUCCEEDED(device->CreateTexture2D(&staging_desc, nullptr, &staging)) &&
               staging != nullptr;
     std::vector<uint8_t> pixels;
+    std::vector<uint8_t> chain;
     if (ok) {
         context->CopyResource(staging, texture);
-        D3D11_MAPPED_SUBRESOURCE mapped{};
-        ok = SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped));
-        if (ok) {
-            pixels.resize(static_cast<size_t>(row_bytes) * rows);
-            for (uint32_t y = 0; y < rows; ++y) {
+        for (UINT mip = 0; mip < desc.MipLevels; ++mip) {
+            const uint32_t mip_width = (std::max)(1u, desc.Width >> mip);
+            const uint32_t mip_height = (std::max)(1u, desc.Height >> mip);
+            uint32_t mip_row_bytes = 0;
+            uint32_t mip_rows = 0;
+            if (!TextureMipLayout(srv_format, mip_width, mip_height, &mip_row_bytes,
+                                  &mip_rows)) {
+                ok = false;
+                break;
+            }
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            if (FAILED(context->Map(staging, mip, D3D11_MAP_READ, 0, &mapped))) {
+                ok = false;
+                break;
+            }
+            std::vector<uint8_t> mip_pixels(
+                static_cast<size_t>(mip_row_bytes) * mip_rows);
+            for (uint32_t y = 0; y < mip_rows; ++y) {
                 const auto* row = static_cast<const uint8_t*>(mapped.pData) +
                                   static_cast<size_t>(y) * mapped.RowPitch;
-                std::memcpy(pixels.data() + static_cast<size_t>(y) * row_bytes, row, row_bytes);
+                std::memcpy(mip_pixels.data() + static_cast<size_t>(y) * mip_row_bytes,
+                            row, mip_row_bytes);
             }
-            context->Unmap(staging, 0);
-            ok = WriteRawFile(path, pixels.data(), pixels.size());
+            context->Unmap(staging, mip);
+            if (mip == 0) pixels = mip_pixels;
+            if (chain.size() + mip_pixels.size() > 64u * 1024u * 1024u) {
+                ok = false;
+                break;
+            }
+            chain.insert(chain.end(), mip_pixels.begin(), mip_pixels.end());
+        }
+        if (ok) {
+            ok = WriteRawFile(path, pixels.data(), pixels.size()) &&
+                 WriteRawFile(state->directory + L"\\texture_chain.bin", chain.data(),
+                              chain.size());
         }
     }
     if (ok) {

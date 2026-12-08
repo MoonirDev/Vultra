@@ -1645,9 +1645,36 @@ control proves the comparison observes output. **It is not a visible scene
 draw:** `rtv_before.bin` and `rtv_after.bin` are identical (all-zero resolved
 pixels) because the captured draw is a transparent fullscreen quad. A visible
 MSAA draw from the same game (draw 10) is captured with 11,144 differing bytes
-and BC1 sRGB/PS-CB state, but its replay is not implemented (T-110). The 20MTD
-depth-always draw still replays exactly (`rtv_changed=true`), so the existing
-visible-draw evidence is unchanged.
+and BC1 sRGB/PS-CB state; T-110 below replays it exactly.
+
+### T-110: visible BC1/MSAA sprite replay
+
+Captured Aperture Desk Job draw 10 with `VULTRA_DRAW_FULL_INDEX=10`. The draw is
+a 1280x720 4x MSAA target (resolved before capture), a 2048x1024
+`BC1_UNORM_SRGB` texture with 9 mips, PS CB0 (32 bytes), source-alpha blending
+and `vs`/`ps` `0x6fcd67ae46a8a71f`/`0x919ce09b6e36b718`. The proxy now writes
+`texture_chain.bin` (1,398,096 bytes, all 9 mips) next to the top-mip
+`texture.bin`; `shaders/aperture_sprite.vert/frag` are instruction-level
+translations of the captured DXBC.
+
+Archived reports: `docs/benchmarks/2026-12-08-aperture-sprite-*.json`, build
+`<BUILD>`.
+
+| Case | Reference | Rendered | Mismatched / max delta | Outcome |
+|---|---|---:|---:|---|
+| Normal | `0x3f6f41105ca8d063` | `0x3f6f41105ca8d063` | 0 / 0 | `game-aperture-sprite-replayed` |
+| Magenta PS | `0x3f6f41105ca8d063` | `0x1c29c60d1c2fa325` | 921,600 / 255 | `control-detected` |
+| Texture chain zeroed | `0x3f6f41105ca8d063` | `0xd395e456e4e72325` | 11,607 / 255 | `failed` (expected) |
+| PS CB0 aspect changed | `0x3f6f41105ca8d063` | `0xb1e39cad8ba5c6cb` | 18,606 / 255 | `failed` (expected) |
+| Top mip only (`texture_mips=1`) | `0x3f6f41105ca8d063` | `0xc4f4d6976b27e260` | 6,430 / 102 | `failed` (expected) |
+| Missing `texture_chain.bin` | — | — | — | `unsupported-capture` |
+
+The normal replay matches the resolved 4x MSAA RTV byte-for-byte with
+`rtv_changed=true` and validation enabled. The controls prove that the captured
+texture, the full mip chain and PS CB0 affect the output; the missing-chain
+capture is rejected rather than silently replayed with the top mip. The 20MTD
+depth-always draw still replays exactly (`0xd3bee66eb0f86325`,
+`rtv_changed=true`).
 
 The new VGIR MVP parses the same capture into a single-pass dependency graph:
 
@@ -1657,10 +1684,11 @@ The new VGIR MVP parses the same capture into a single-pass dependency graph:
 ```
 
 The report lists `pass0` (draw type, topology, shader hashes, blend/cull/depth
-state, input layout, reads/writes) and resources `vb0`, `ib0`, `rtv0` (with
-format, dimensions, sample count, resolved flag, before/after checksums and
-`changed`). Edges are conservative (`pass0` reads and writes `rtv0`; buffers are
-read-only). It does not yet model frame order, queues, barriers, aliasing or
+state, input layout, reads/writes) and resources `vb0`, `ib0`, `cb_ps_0`,
+`srv0` (1,398,096-byte 9-mip BC1 chain) and `rtv0` (format, dimensions, sample
+count, resolved flag, before/after checksums and `changed`). Edges are
+conservative (`pass0` reads `cb_ps_0`/`srv0`/`rtv0` and writes `rtv0`; buffers
+are read-only). It does not yet model frame order, queues, barriers, aliasing or
 multiple passes.
 
 ## How to reproduce

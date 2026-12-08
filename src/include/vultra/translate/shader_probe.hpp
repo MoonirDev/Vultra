@@ -192,6 +192,14 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
                                                     bool validation,
                                                     bool control = false);
 
+// Replays the captured Aperture Desk Job BC1 sRGB sprite draw (ps/vs hashes
+// 0x919ce09b6e36b718 / 0x6fcd67ae46a8a71f) using the captured mip chain,
+// PS CB0 and source-alpha blending. The captured 4x MSAA RTV is resolved by
+// the proxy before capture; this validates the resolved output.
+CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capture_dir,
+                                                         bool validation,
+                                                         bool control = false);
+
 // Renders the captured draw through Vulkan and returns the pixels without
 // comparing them. Used by the in-process live renderer DLL.
 bool RenderCapturedDrawPixels(const std::string& capture_dir,

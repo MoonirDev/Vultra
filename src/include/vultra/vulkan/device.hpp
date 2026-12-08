@@ -52,7 +52,7 @@ public:
     void DestroyBuffer(BufferAllocation& buffer);
     ImageAllocation CreateImage2D(uint32_t width, uint32_t height, VkFormat format, VkImageUsageFlags usage,
                                   VkImageAspectFlags aspect, std::string* error,
-                                  bool create_view = true);
+                                  bool create_view = true, uint32_t mip_levels = 1);
     void DestroyImage(ImageAllocation& image);
     VkShaderModule CreateShaderModule(const void* data, size_t size, std::string* error);
     VkCommandBuffer AllocateCommandBuffer(std::string* error);

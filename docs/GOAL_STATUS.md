@@ -26,7 +26,7 @@ status index, not a claim of completeness.
 | Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 72 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Benchmarks, correctness, regression tests | Partial | 73 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
 | Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
 
 ## Current experimental milestones
@@ -60,14 +60,16 @@ status index, not a claim of completeness.
   not confirmed is a safe skip (`replace-shared-unverified`). A literal
   zero-readback gate still needs T-107. The typeless-27 import is exact on all
   three GPUs; the in-game path is RTX 5060 only.
-- **T-094/T-013 (partial):** a second real-game draw (Aperture Desk Job) was
-  captured from a 1280x720 4x MSAA resolved `R8G8B8A8_UNORM_SRGB` target and
-  replayed exactly (`max_delta=0`, `0xd395e456e4e72325`, 0/921,600 mismatched
-  pixels; magenta control mismatches all). The captured draw is a transparent
-  fullscreen quad (`rtv_changed=false`), so this is resolved-MSAA mechanics, not
-  a visible MSAA scene draw. The new `--translation-vgir` mode builds a
-  single-pass dependency graph from the capture. Visible MSAA sprite replay is
-  T-110.
+- **T-094/T-110/T-013 (partial):** two Aperture Desk Job draws were captured
+  from 1280x720 4x MSAA resolved `R8G8B8A8_UNORM_SRGB` targets. The first is a
+  POSITION/COLOR pass-through that matches exactly (`max_delta=0`,
+  `0xd395e456e4e72325`) but is a transparent fullscreen quad
+  (`rtv_changed=false`). The second is a visible BC1 sRGB sprite with a 9-mip
+  chain, PS CB0 and source-alpha blending; it matches exactly
+  (`0x3f6f41105ca8d063`, `rtv_changed=true`), with texture/CB/top-mip controls
+  proving the captured resources are used. The new `--translation-vgir` mode
+  builds a single-pass dependency graph from either capture. Independent review
+  is T-111.
 
 ## Remaining high-level milestones
 
@@ -76,10 +78,10 @@ status index, not a claim of completeness.
    conditional GPU overwrite (T-108), and removing captured-resource host
    uploads needs live GPU resource residency (T-109). See
    `docs/T107_ZERO_READBACK.md`.
-2. Broader captured state/geometry: a visible MSAA draw (T-110), depth-stencil
-   attachments, BC/mips, MRT, instancing, indirect draws, scissor and multiple
-   games (T-094). The resolved 4x MSAA POSITION/COLOR replay is complete but the
-   captured draw is a no-op.
+2. Broader captured state/geometry: depth-stencil attachments, multiple
+   SRVs/CBs, MRT, instancing, indirect draws, scissor and multiple games
+   (T-094). Resolved 4x MSAA POSITION/COLOR and visible BC1/MSAA sprite replay
+   are complete; the remaining state classes are not.
 3. Deferred-context capture with per-vtable original functions (T-095).
 4. VGIR and command/dependency analysis: the single-captured-draw graph is an
    MVP; frame ordering, queues, barriers, aliasing and multi-pass are pending.

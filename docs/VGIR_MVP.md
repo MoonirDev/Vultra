@@ -14,7 +14,9 @@ directory produced by `VULTRA_DRAW_FULL_DIR` / `VULTRA_DRAW_FULL_INDEX`:
   texture metadata;
 - `input_layout.txt` — input elements and offsets;
 - `constant_buffers.txt` — VS/PS constant-buffer sizes and files;
-- `vb.bin`, `ib.bin`, `texture.bin`, `rtv_before.bin`, `rtv_after.bin`.
+- `vb.bin`, `ib.bin`, `texture.bin`, `texture_chain.bin`, `rtv_before.bin`,
+  `rtv_after.bin`. When present, `texture_chain.bin` supplies the full mip chain
+  size for `srv0`; `texture.bin` remains the top mip for older replay paths.
 
 The output JSON contains:
 
@@ -51,7 +53,8 @@ Dependencies are deliberately conservative:
 ## Next steps
 
 1. Add a captured depth buffer and depth-attachment state to the graph.
-2. Capture mip chains and BC texture formats; represent sampled subresources.
+2. Capture and represent subresource-level texture state (the BC1 sprite path
+   now captures a full 9-mip chain; arrays and multiple SRVs are pending).
 3. Merge multiple captured draws into a pass/frame graph with ordered edges.
 4. Add queue/submit and barrier nodes; derive hazards conservatively.
 5. Feed the graph into scheduling and translation planning only after exact

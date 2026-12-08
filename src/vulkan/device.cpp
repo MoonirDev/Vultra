@@ -217,7 +217,7 @@ void Device::DestroyBuffer(BufferAllocation& buffer) {
 
 ImageAllocation Device::CreateImage2D(uint32_t width, uint32_t height, VkFormat format, VkImageUsageFlags usage,
                                       VkImageAspectFlags aspect, std::string* error,
-                                      bool create_view) {
+                                      bool create_view, uint32_t mip_levels) {
     ImageAllocation result;
     if (width == 0 || height == 0) {
         if (error) *error = "image dimensions must be non-zero";
@@ -227,7 +227,7 @@ ImageAllocation Device::CreateImage2D(uint32_t width, uint32_t height, VkFormat 
     VkImageCreateInfo image_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     image_info.imageType = VK_IMAGE_TYPE_2D;
     image_info.extent = {width, height, 1};
-    image_info.mipLevels = 1;
+    image_info.mipLevels = mip_levels == 0 ? 1 : mip_levels;
     image_info.arrayLayers = 1;
     image_info.format = format;
     image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -275,7 +275,7 @@ ImageAllocation Device::CreateImage2D(uint32_t width, uint32_t height, VkFormat 
         view_info.format = format;
         view_info.subresourceRange.aspectMask = aspect;
         view_info.subresourceRange.baseMipLevel = 0;
-        view_info.subresourceRange.levelCount = 1;
+        view_info.subresourceRange.levelCount = image_info.mipLevels;
         view_info.subresourceRange.baseArrayLayer = 0;
         view_info.subresourceRange.layerCount = 1;
         vk = functions_.vkCreateImageView(device_, &view_info, nullptr, &result.view);

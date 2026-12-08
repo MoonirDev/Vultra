@@ -328,7 +328,8 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
         srv.width = texture_width;
         srv.height = texture_height;
         srv.mips = texture_mips;
-        srv.bytes = FileSize(root / "texture.bin");
+        srv.bytes = FileSize(root / "texture_chain.bin");
+        if (srv.bytes == 0) srv.bytes = FileSize(root / "texture.bin");
         add_read("srv0");
     }
 
@@ -381,6 +382,10 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
     }
     if (texture_ok == 0) {
         graph.notes.push_back("This capture has no SRV texture.");
+    } else if (texture_mips > 1) {
+        graph.notes.push_back(
+            "srv0 records the full captured mip-chain size when texture_chain.bin is "
+            "present; texture.bin remains the top mip for older replay paths.");
     }
     graph.notes.push_back(
         "Captured DXBC is external; this graph stores shader hashes only and embeds no "

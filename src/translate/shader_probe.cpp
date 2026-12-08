@@ -652,6 +652,42 @@ struct CapturedColorDraw {
     std::vector<uint8_t> after;
 };
 
+struct CapturedApertureSpriteDraw {
+    uint32_t draw_index = 0;
+    uint32_t index_count = 0;
+    uint32_t start_index = 0;
+    int32_t base_vertex = 0;
+    uint32_t stride = 0;
+    uint32_t rtv_format = 0;
+    uint32_t rtv_samples = 1;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t texture_format = 0;
+    uint32_t texture_width = 0;
+    uint32_t texture_height = 0;
+    uint32_t texture_mips = 0;
+    uint32_t write_mask = 0;
+    uint32_t src_blend = 0;
+    uint32_t dest_blend = 0;
+    uint32_t blend_op = 0;
+    uint32_t src_blend_alpha = 0;
+    uint32_t dest_blend_alpha = 0;
+    uint32_t blend_op_alpha = 0;
+    float viewport_x = 0.0f;
+    float viewport_y = 0.0f;
+    float viewport_width = 0.0f;
+    float viewport_height = 0.0f;
+    std::string vs_hash;
+    std::string ps_hash;
+    std::vector<CapturedVertexAttribute> attributes;
+    std::vector<uint8_t> vertex_data;
+    std::vector<uint8_t> index_data;
+    std::vector<uint8_t> texture_chain;
+    std::vector<uint8_t> ps_cb;
+    std::vector<uint8_t> before;
+    std::vector<uint8_t> after;
+};
+
 struct CapturedDrawRenderResult {
     bool pipeline_created = false;
     bool render_ok = false;
@@ -1189,6 +1225,227 @@ bool LoadCapturedColorDraw(const std::string& directory, CapturedColorDraw* draw
     bool srgb = false;
     if (ToVkFormat(draw->rtv_format, &srgb) == VK_FORMAT_UNDEFINED) {
         *error = "captured RTV format is not supported";
+        return false;
+    }
+    return true;
+}
+
+uint64_t Bc1MipSize(uint32_t width, uint32_t height) {
+    return (static_cast<uint64_t>((width + 3) / 4) * ((height + 3) / 4)) * 8;
+}
+
+uint64_t Bc1ChainSize(uint32_t width, uint32_t height, uint32_t mips) {
+    uint64_t total = 0;
+    for (uint32_t mip = 0; mip < mips; ++mip) {
+        total += Bc1MipSize((std::max)(1u, width >> mip), (std::max)(1u, height >> mip));
+    }
+    return total;
+}
+
+bool LoadCapturedApertureSpriteDraw(const std::string& directory,
+                                    CapturedApertureSpriteDraw* draw,
+                                    std::string* error) {
+    const std::filesystem::path root = platform::WideFromUtf8(directory);
+    std::string manifest;
+    if (!ReadText(root / "manifest.txt", &manifest)) {
+        *error = "manifest.txt is missing";
+        return false;
+    }
+    const auto values = ParseTokens(manifest);
+    const auto type = values.find("type");
+    if (type == values.end() || type->second != "DrawIndexed") {
+        *error = "Aperture sprite replay requires a DrawIndexed capture";
+        return false;
+    }
+    uint32_t topology = 0;
+    uint32_t fill = 0;
+    uint32_t cull = 1;
+    uint32_t depth = 0;
+    uint32_t blend = 0;
+    uint32_t texture_ok = 0;
+    uint32_t sampler_ok = 0;
+    uint32_t sampler_filter = 0;
+    uint32_t address_u = 0;
+    uint32_t address_v = 0;
+    uint32_t address_w = 0;
+    if (!ParseU32(values, "draw_index", &draw->draw_index) ||
+        !ParseU32(values, "index_count", &draw->index_count) ||
+        !ParseU32(values, "start_index", &draw->start_index) ||
+        !ParseI32(values, "base_vertex", &draw->base_vertex) ||
+        !ParseU32(values, "stride", &draw->stride) ||
+        !ParseU32(values, "rtv_format", &draw->rtv_format) ||
+        !ParseU32(values, "rtv_width", &draw->width) ||
+        !ParseU32(values, "rtv_height", &draw->height) ||
+        !ParseU32(values, "texture_ok", &texture_ok) ||
+        !ParseU32(values, "texture_format", &draw->texture_format) ||
+        !ParseU32(values, "texture_width", &draw->texture_width) ||
+        !ParseU32(values, "texture_height", &draw->texture_height) ||
+        !ParseU32(values, "texture_mips", &draw->texture_mips) ||
+        !ParseU32(values, "write_mask", &draw->write_mask) ||
+        !ParseU32(values, "src_blend", &draw->src_blend) ||
+        !ParseU32(values, "dest_blend", &draw->dest_blend) ||
+        !ParseU32(values, "blend_op", &draw->blend_op) ||
+        !ParseU32(values, "src_blend_alpha", &draw->src_blend_alpha) ||
+        !ParseU32(values, "dest_blend_alpha", &draw->dest_blend_alpha) ||
+        !ParseU32(values, "blend_op_alpha", &draw->blend_op_alpha) ||
+        !ParseU32(values, "topology", &topology) ||
+        !ParseU32(values, "fill", &fill) ||
+        !ParseU32(values, "cull", &cull) ||
+        !ParseU32(values, "depth", &depth) ||
+        !ParseU32(values, "blend", &blend) ||
+        !ParseU32(values, "sampler_ok", &sampler_ok) ||
+        !ParseU32(values, "sampler_filter", &sampler_filter) ||
+        !ParseU32(values, "address_u", &address_u) ||
+        !ParseU32(values, "address_v", &address_v) ||
+        !ParseU32(values, "address_w", &address_w)) {
+        *error = "manifest.txt is missing Aperture sprite state";
+        return false;
+    }
+    if (draw->rtv_format != 29 || draw->texture_format != 72) {
+        *error = "Aperture sprite replay requires an R8G8B8A8_SRGB RTV and BC1_SRGB texture";
+        return false;
+    }
+    if (draw->width == 0 || draw->height == 0 || draw->stride < 24 ||
+        draw->texture_width == 0 || draw->texture_height == 0 ||
+        draw->texture_mips == 0 || draw->texture_mips > 16) {
+        *error = "Aperture sprite dimensions are invalid";
+        return false;
+    }
+    if (topology != 4 || fill != 3 || cull != 1 || depth != 0 || blend != 1 ||
+        draw->write_mask != 7 || draw->src_blend != 5 || draw->dest_blend != 6 ||
+        draw->blend_op != 1 || draw->src_blend_alpha != 5 ||
+        draw->dest_blend_alpha != 6 || draw->blend_op_alpha != 1) {
+        *error = "Aperture sprite blend/raster state is not supported";
+        return false;
+    }
+    if (texture_ok == 0 || sampler_ok == 0 || sampler_filter != 21 ||
+        address_u != 1 || address_v != 1 || address_w != 1) {
+        *error = "Aperture sprite sampler state is not supported";
+        return false;
+    }
+    const auto viewport = values.find("viewport");
+    if (viewport == values.end() ||
+        sscanf_s(viewport->second.c_str(), "%f,%f,%fx%f", &draw->viewport_x,
+                 &draw->viewport_y, &draw->viewport_width,
+                 &draw->viewport_height) != 4 ||
+        draw->viewport_width <= 0.0f || draw->viewport_height <= 0.0f) {
+        *error = "manifest.txt has an invalid viewport";
+        return false;
+    }
+    if (!ParseHash(values, "vs", &draw->vs_hash) ||
+        !ParseHash(values, "ps", &draw->ps_hash)) {
+        *error = "manifest.txt is missing shader hashes";
+        return false;
+    }
+    if (!ParseU32(values, "rtv_samples", &draw->rtv_samples)) {
+        std::string probe;
+        if (ReadText(root / "rtv_probe.txt", &probe)) {
+            ParseU32(ParseTokens(probe), "samples", &draw->rtv_samples);
+        }
+    }
+
+    std::string layout_text;
+    if (!ReadText(root / "input_layout.txt", &layout_text)) {
+        *error = "input_layout.txt is missing";
+        return false;
+    }
+    std::istringstream layout_stream(layout_text);
+    std::string line;
+    bool have_position = false;
+    bool have_color = false;
+    bool have_texcoord = false;
+    while (std::getline(layout_stream, line)) {
+        const auto element = ParseTokens(line);
+        const auto semantic = element.find("semantic");
+        if (semantic == element.end()) continue;
+        uint32_t index = 0;
+        uint32_t format = 0;
+        uint32_t offset = 0;
+        uint32_t slot = 0;
+        uint32_t classification = 0;
+        ParseU32(element, "semantic_index", &index);
+        ParseU32(element, "format", &format);
+        ParseU32(element, "offset", &offset);
+        ParseU32(element, "slot", &slot);
+        ParseU32(element, "classification", &classification);
+        uint32_t location = 0xffffffffu;
+        if (SemanticIs(semantic->second, "POSITION") && index == 0) {
+            location = 0;
+            have_position = true;
+        } else if (SemanticIs(semantic->second, "COLOR") && index == 0) {
+            location = 1;
+            have_color = true;
+        } else if (SemanticIs(semantic->second, "TEXCOORD") && index == 0) {
+            location = 2;
+            have_texcoord = true;
+        } else {
+            continue;
+        }
+        if (slot != 0 || classification != 0 || offset + 4 > draw->stride) {
+            *error = "Aperture sprite input layout is not tightly packed per-vertex data";
+            return false;
+        }
+        draw->attributes.push_back({location, offset, format});
+    }
+    if (!have_position || !have_color || !have_texcoord || draw->attributes.size() != 3) {
+        *error = "Aperture sprite input layout requires POSITION0/COLOR0/TEXCOORD0";
+        return false;
+    }
+    std::sort(draw->attributes.begin(), draw->attributes.end(),
+              [](const CapturedVertexAttribute& a, const CapturedVertexAttribute& b) {
+                  return a.location < b.location;
+              });
+    if (draw->attributes[0].format != 6 || draw->attributes[1].format != 28 ||
+        draw->attributes[2].format != 16) {
+        *error = "Aperture sprite vertex formats are not supported";
+        return false;
+    }
+
+    if (!ReadFile(root / "vb.bin", &draw->vertex_data) ||
+        !ReadFile(root / "ib.bin", &draw->index_data) ||
+        !ReadFile(root / "texture_chain.bin", &draw->texture_chain) ||
+        !ReadFile(root / "ps_cb0.bin", &draw->ps_cb) ||
+        !ReadFile(root / "rtv_before.bin", &draw->before) ||
+        !ReadFile(root / "rtv_after.bin", &draw->after)) {
+        *error = "Aperture sprite capture binaries are missing";
+        return false;
+    }
+    const uint64_t chain_size =
+        Bc1ChainSize(draw->texture_width, draw->texture_height, draw->texture_mips);
+    if (draw->texture_chain.size() != chain_size) {
+        *error = "texture_chain.bin does not match the captured BC1 mip chain";
+        return false;
+    }
+    if (draw->ps_cb.size() != 32) {
+        *error = "ps_cb0.bin must contain the 32-byte captured PS constant buffer";
+        return false;
+    }
+    if (draw->index_count == 0 ||
+        draw->index_data.size() <
+            (static_cast<size_t>(draw->start_index) + draw->index_count) * 2) {
+        *error = "captured index data is shorter than the draw range";
+        return false;
+    }
+    uint32_t max_index = 0;
+    for (uint32_t i = 0; i < draw->index_count; ++i) {
+        uint16_t index = 0;
+        std::memcpy(&index,
+                    draw->index_data.data() +
+                        (static_cast<size_t>(draw->start_index) + i) * 2,
+                    sizeof(index));
+        if (index > max_index) max_index = index;
+    }
+    const int64_t highest_vertex =
+        static_cast<int64_t>(draw->base_vertex) + static_cast<int64_t>(max_index);
+    if (highest_vertex < 0 ||
+        (static_cast<uint64_t>(highest_vertex) + 1) * draw->stride >
+            draw->vertex_data.size()) {
+        *error = "captured vertex data does not cover the indexed draw";
+        return false;
+    }
+    const size_t rtv_bytes = static_cast<size_t>(draw->width) * draw->height * 4;
+    if (draw->before.size() != rtv_bytes || draw->after.size() != rtv_bytes) {
+        *error = "RTV dimensions do not match the captured buffers";
         return false;
     }
     return true;
@@ -2789,6 +3046,21 @@ CapturedDrawPixelComparison CompareCapturedDrawPixels(
     return comparison;
 }
 
+bool IsApertureSpriteCapture(const std::string& capture_dir) {
+    const std::filesystem::path root = platform::WideFromUtf8(capture_dir);
+    std::string manifest;
+    if (!ReadText(root / "manifest.txt", &manifest)) return false;
+    const auto values = ParseTokens(manifest);
+    const auto vs = values.find("vs");
+    const auto ps = values.find("ps");
+    const auto texture = values.find("texture_format");
+    const auto type = values.find("type");
+    return vs != values.end() && vs->second == "0x6fcd67ae46a8a71f" &&
+           ps != values.end() && ps->second == "0x919ce09b6e36b718" &&
+           texture != values.end() && texture->second == "72" &&
+           type != values.end() && type->second == "DrawIndexed";
+}
+
 bool IsColorDrawCapture(const std::string& capture_dir) {
     const std::filesystem::path root = platform::WideFromUtf8(capture_dir);
     std::string manifest;
@@ -2836,6 +3108,15 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.perturb_texture = perturb_texture;
     result.perturb_ubo = perturb_ubo;
 
+    if (IsApertureSpriteCapture(capture_dir)) {
+        if (perturb_texture || perturb_ubo) {
+            result.outcome = "unsupported-capture";
+            result.error =
+                "texture/UBO perturbations require the textured Unity draw replay";
+            return result;
+        }
+        return RunCapturedApertureSpriteReplay(capture_dir, validation, control);
+    }
     if (IsColorDrawCapture(capture_dir)) {
         if (perturb_texture || perturb_ubo) {
             result.outcome = "unsupported-capture";
@@ -3402,6 +3683,584 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
         result.note +=
             " Negative control: the pixel shader deliberately writes magenta; a nonzero "
             "delta against the captured RTV is the expected result.";
+    }
+    device->FreeCommandBuffer(command);
+    fn.vkDestroyFence(handle, fence, nullptr);
+    cleanup();
+    return result;
+}
+
+CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capture_dir,
+                                                         bool validation, bool control) {
+    CapturedDrawReplayResult result;
+    result.capture_dir = capture_dir;
+    result.outcome = "game-aperture-sprite-replay";
+    result.validation_requested = validation;
+    result.control = control;
+
+    CapturedApertureSpriteDraw draw;
+    std::string error;
+    if (!LoadCapturedApertureSpriteDraw(capture_dir, &draw, &error)) {
+        result.outcome = "unsupported-capture";
+        result.error = error;
+        return result;
+    }
+    result.draw_index = draw.draw_index;
+    result.draw_type = "DrawIndexed";
+    result.index_count = draw.index_count;
+    result.width = draw.width;
+    result.height = draw.height;
+    result.rtv_samples = draw.rtv_samples;
+    result.format = "R8G8B8A8_UNORM_SRGB";
+    result.vs_dxbc_hash = draw.vs_hash;
+    result.ps_dxbc_hash = draw.ps_hash;
+    if (draw.vs_hash != "0x6fcd67ae46a8a71f" ||
+        draw.ps_hash != "0x919ce09b6e36b718") {
+        result.outcome = "unsupported-shaders";
+        result.error = "captured VS/PS hashes do not match the Aperture sprite pair";
+        return result;
+    }
+
+    const std::vector<uint8_t> vs_spirv(vultra::shaders::aperture_sprite_vert.begin(),
+                                        vultra::shaders::aperture_sprite_vert.end());
+    const std::vector<uint8_t> ps_spirv =
+        control ? std::vector<uint8_t>(vultra::shaders::unity_sprite_control_frag.begin(),
+                                       vultra::shaders::unity_sprite_control_frag.end())
+                : std::vector<uint8_t>(vultra::shaders::aperture_sprite_frag.begin(),
+                                       vultra::shaders::aperture_sprite_frag.end());
+    result.vs_spirv_hash = HexHash(HashBytes(vs_spirv));
+    result.ps_spirv_hash = HexHash(HashBytes(ps_spirv));
+
+    vk::Loader loader;
+    if (!loader.Initialize(&error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    vk::Instance::Options options;
+    options.enable_validation = validation;
+    options.enable_debug_messages = validation;
+    auto instance = vk::Instance::Create(loader, options, &error);
+    if (!instance) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    result.validation_enabled = instance->validation_enabled();
+    result.validation_note = std::string(instance->validation_note());
+    const auto gpus = instance->EnumerateGpus(&error);
+    const gpu::GpuInfo* selected = nullptr;
+    for (const auto& gpu : gpus) {
+        if (gpu.usable_for_benchmark()) {
+            selected = &gpu;
+            result.vulkan_gpu = gpu.name;
+            break;
+        }
+    }
+    if (selected == nullptr) {
+        result.outcome = "setup-failed";
+        result.error = "no usable Vulkan GPU found";
+        return result;
+    }
+    auto device = vk::Device::Create(loader, *selected, validation, &error);
+    if (!device) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    const auto& fn = device->fn();
+    const VkDevice handle = device->handle();
+
+    VkShaderModule vs = VK_NULL_HANDLE;
+    VkShaderModule ps = VK_NULL_HANDLE;
+    vk::ImageAllocation color_image;
+    vk::ImageAllocation texture_image;
+    vk::BufferAllocation color_upload;
+    vk::BufferAllocation texture_upload;
+    vk::BufferAllocation readback;
+    vk::BufferAllocation vertex_buffer;
+    vk::BufferAllocation index_buffer;
+    vk::BufferAllocation constant_buffer;
+    VkSampler sampler = VK_NULL_HANDLE;
+    VkDescriptorSetLayout descriptor_layout = VK_NULL_HANDLE;
+    VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
+    VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
+    VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
+    VkRenderPass render_pass = VK_NULL_HANDLE;
+    VkFramebuffer framebuffer = VK_NULL_HANDLE;
+    VkPipeline pipeline = VK_NULL_HANDLE;
+
+    const auto cleanup = [&]() {
+        if (pipeline != VK_NULL_HANDLE) fn.vkDestroyPipeline(handle, pipeline, nullptr);
+        if (framebuffer != VK_NULL_HANDLE) {
+            fn.vkDestroyFramebuffer(handle, framebuffer, nullptr);
+        }
+        if (render_pass != VK_NULL_HANDLE) {
+            fn.vkDestroyRenderPass(handle, render_pass, nullptr);
+        }
+        if (pipeline_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyPipelineLayout(handle, pipeline_layout, nullptr);
+        }
+        if (descriptor_pool != VK_NULL_HANDLE) {
+            fn.vkDestroyDescriptorPool(handle, descriptor_pool, nullptr);
+        }
+        if (descriptor_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyDescriptorSetLayout(handle, descriptor_layout, nullptr);
+        }
+        if (sampler != VK_NULL_HANDLE) fn.vkDestroySampler(handle, sampler, nullptr);
+        device->DestroyImage(color_image);
+        device->DestroyImage(texture_image);
+        device->DestroyBuffer(color_upload);
+        device->DestroyBuffer(texture_upload);
+        device->DestroyBuffer(readback);
+        device->DestroyBuffer(vertex_buffer);
+        device->DestroyBuffer(index_buffer);
+        device->DestroyBuffer(constant_buffer);
+        if (vs != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, vs, nullptr);
+        if (ps != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, ps, nullptr);
+    };
+
+    vs = device->CreateShaderModule(vs_spirv.data(), vs_spirv.size(), &error);
+    ps = device->CreateShaderModule(ps_spirv.data(), ps_spirv.size(), &error);
+    if (vs == VK_NULL_HANDLE || ps == VK_NULL_HANDLE) {
+        result.outcome = "setup-failed";
+        result.error = error.empty() ? "Aperture sprite shader module creation failed" : error;
+        cleanup();
+        return result;
+    }
+
+    color_image = device->CreateImage2D(
+        draw.width, draw.height, VK_FORMAT_R8G8B8A8_SRGB,
+        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+            VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        VK_IMAGE_ASPECT_COLOR_BIT, &error);
+    texture_image = device->CreateImage2D(
+        draw.texture_width, draw.texture_height, VK_FORMAT_BC1_RGBA_SRGB_BLOCK,
+        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        VK_IMAGE_ASPECT_COLOR_BIT, &error, true, draw.texture_mips);
+    color_upload = device->CreateBuffer(
+        draw.before.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    texture_upload = device->CreateBuffer(
+        draw.texture_chain.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    readback = device->CreateBuffer(
+        draw.after.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    vertex_buffer = device->CreateBuffer(
+        draw.vertex_data.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    index_buffer = device->CreateBuffer(
+        draw.index_data.size(), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    constant_buffer = device->CreateBuffer(
+        draw.ps_cb.size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    if (!color_image.image || !texture_image.image || !color_upload.buffer ||
+        !texture_upload.buffer || !readback.buffer || !vertex_buffer.buffer ||
+        !index_buffer.buffer || !constant_buffer.buffer) {
+        result.outcome = "setup-failed";
+        result.error = error.empty() ? "Aperture sprite resource creation failed" : error;
+        cleanup();
+        return result;
+    }
+    std::memcpy(color_upload.mapped, draw.before.data(), draw.before.size());
+    std::memcpy(texture_upload.mapped, draw.texture_chain.data(),
+                draw.texture_chain.size());
+    std::memcpy(vertex_buffer.mapped, draw.vertex_data.data(), draw.vertex_data.size());
+    std::memcpy(index_buffer.mapped, draw.index_data.data(), draw.index_data.size());
+    std::memcpy(constant_buffer.mapped, draw.ps_cb.data(), draw.ps_cb.size());
+
+    VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    sampler_info.magFilter = VK_FILTER_LINEAR;
+    sampler_info.minFilter = VK_FILTER_LINEAR;
+    sampler_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+    sampler_info.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sampler_info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sampler_info.minLod = 0.0f;
+    sampler_info.maxLod = static_cast<float>(draw.texture_mips - 1);
+    if (fn.vkCreateSampler(handle, &sampler_info, nullptr, &sampler) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateSampler failed";
+        cleanup();
+        return result;
+    }
+
+    VkDescriptorSetLayoutBinding bindings[2] = {};
+    bindings[0].binding = 0;
+    bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    bindings[0].descriptorCount = 1;
+    bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings[1].binding = 1;
+    bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    bindings[1].descriptorCount = 1;
+    bindings[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    VkDescriptorSetLayoutCreateInfo layout_info{
+        VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    layout_info.bindingCount = 2;
+    layout_info.pBindings = bindings;
+    if (fn.vkCreateDescriptorSetLayout(handle, &layout_info, nullptr, &descriptor_layout) !=
+        VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateDescriptorSetLayout failed";
+        cleanup();
+        return result;
+    }
+    VkDescriptorPoolSize pool_sizes[2] = {};
+    pool_sizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    pool_sizes[0].descriptorCount = 1;
+    pool_sizes[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    pool_sizes[1].descriptorCount = 1;
+    VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+    pool_info.maxSets = 1;
+    pool_info.poolSizeCount = 2;
+    pool_info.pPoolSizes = pool_sizes;
+    if (fn.vkCreateDescriptorPool(handle, &pool_info, nullptr, &descriptor_pool) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateDescriptorPool failed";
+        cleanup();
+        return result;
+    }
+    VkDescriptorSetAllocateInfo allocate_info{
+        VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+    allocate_info.descriptorPool = descriptor_pool;
+    allocate_info.descriptorSetCount = 1;
+    allocate_info.pSetLayouts = &descriptor_layout;
+    if (fn.vkAllocateDescriptorSets(handle, &allocate_info, &descriptor_set) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkAllocateDescriptorSets failed";
+        cleanup();
+        return result;
+    }
+    VkDescriptorImageInfo image_info{};
+    image_info.sampler = sampler;
+    image_info.imageView = texture_image.view;
+    image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    VkDescriptorBufferInfo buffer_info{constant_buffer.buffer, 0, draw.ps_cb.size()};
+    VkWriteDescriptorSet writes[2] = {};
+    writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    writes[0].dstSet = descriptor_set;
+    writes[0].dstBinding = 0;
+    writes[0].descriptorCount = 1;
+    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    writes[0].pImageInfo = &image_info;
+    writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    writes[1].dstSet = descriptor_set;
+    writes[1].dstBinding = 1;
+    writes[1].descriptorCount = 1;
+    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    writes[1].pBufferInfo = &buffer_info;
+    fn.vkUpdateDescriptorSets(handle, 2, writes, 0, nullptr);
+
+    VkPipelineLayoutCreateInfo pipeline_layout_info{
+        VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    pipeline_layout_info.setLayoutCount = 1;
+    pipeline_layout_info.pSetLayouts = &descriptor_layout;
+    if (fn.vkCreatePipelineLayout(handle, &pipeline_layout_info, nullptr, &pipeline_layout) !=
+        VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreatePipelineLayout failed";
+        cleanup();
+        return result;
+    }
+
+    VkAttachmentDescription attachment{};
+    attachment.format = VK_FORMAT_R8G8B8A8_SRGB;
+    attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachment.initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    attachment.finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    VkAttachmentReference color_reference{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    VkSubpassDescription subpass{};
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1;
+    subpass.pColorAttachments = &color_reference;
+    VkSubpassDependency dependency{};
+    dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
+    dependency.dstSubpass = 0;
+    dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    VkRenderPassCreateInfo render_pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+    render_pass_info.attachmentCount = 1;
+    render_pass_info.pAttachments = &attachment;
+    render_pass_info.subpassCount = 1;
+    render_pass_info.pSubpasses = &subpass;
+    render_pass_info.dependencyCount = 1;
+    render_pass_info.pDependencies = &dependency;
+    if (fn.vkCreateRenderPass(handle, &render_pass_info, nullptr, &render_pass) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateRenderPass failed";
+        cleanup();
+        return result;
+    }
+    VkFramebufferCreateInfo framebuffer_info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+    framebuffer_info.renderPass = render_pass;
+    framebuffer_info.attachmentCount = 1;
+    framebuffer_info.pAttachments = &color_image.view;
+    framebuffer_info.width = draw.width;
+    framebuffer_info.height = draw.height;
+    framebuffer_info.layers = 1;
+    if (fn.vkCreateFramebuffer(handle, &framebuffer_info, nullptr, &framebuffer) !=
+        VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateFramebuffer failed";
+        cleanup();
+        return result;
+    }
+
+    VkPipelineShaderStageCreateInfo stages[2] = {};
+    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vs;
+    stages[0].pName = "main";
+    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = ps;
+    stages[1].pName = "main";
+    VkVertexInputBindingDescription vertex_binding{0, draw.stride,
+                                                   VK_VERTEX_INPUT_RATE_VERTEX};
+    std::array<VkVertexInputAttributeDescription, 3> attributes{};
+    for (size_t i = 0; i < draw.attributes.size(); ++i) {
+        VkFormat attribute_format = VK_FORMAT_UNDEFINED;
+        if (!ToVkVertexFormat(draw.attributes[i].format, draw.attributes[i].location,
+                              &attribute_format)) {
+            result.outcome = "unsupported-capture";
+            result.error = "captured vertex format is not supported";
+            cleanup();
+            return result;
+        }
+        attributes[i] = {draw.attributes[i].location, 0, attribute_format,
+                         draw.attributes[i].offset};
+    }
+    VkPipelineVertexInputStateCreateInfo vertex_input{
+        VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    vertex_input.vertexBindingDescriptionCount = 1;
+    vertex_input.pVertexBindingDescriptions = &vertex_binding;
+    vertex_input.vertexAttributeDescriptionCount = 3;
+    vertex_input.pVertexAttributeDescriptions = attributes.data();
+    VkPipelineInputAssemblyStateCreateInfo input_assembly{
+        VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineViewportStateCreateInfo viewport_state{
+        VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewport_state.viewportCount = 1;
+    viewport_state.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo rasterizer{
+        VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterizer.cullMode = VK_CULL_MODE_NONE;
+    rasterizer.frontFace = VK_FRONT_FACE_CLOCKWISE;
+    rasterizer.lineWidth = 1.0f;
+    VkPipelineMultisampleStateCreateInfo multisample{
+        VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineColorBlendAttachmentState blend{};
+    blend.blendEnable = VK_TRUE;
+    blend.srcColorBlendFactor = ToVkBlend(draw.src_blend);
+    blend.dstColorBlendFactor = ToVkBlend(draw.dest_blend);
+    blend.colorBlendOp = ToVkBlendOp(draw.blend_op);
+    blend.srcAlphaBlendFactor = ToVkBlend(draw.src_blend_alpha);
+    blend.dstAlphaBlendFactor = ToVkBlend(draw.dest_blend_alpha);
+    blend.alphaBlendOp = ToVkBlendOp(draw.blend_op_alpha);
+    blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                           VK_COLOR_COMPONENT_B_BIT;
+    VkPipelineColorBlendStateCreateInfo color_blend{
+        VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    color_blend.attachmentCount = 1;
+    color_blend.pAttachments = &blend;
+    const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT,
+                                             VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamic{
+        VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = 2;
+    dynamic.pDynamicStates = dynamic_states;
+    VkGraphicsPipelineCreateInfo pipeline_info{
+        VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    pipeline_info.stageCount = 2;
+    pipeline_info.pStages = stages;
+    pipeline_info.pVertexInputState = &vertex_input;
+    pipeline_info.pInputAssemblyState = &input_assembly;
+    pipeline_info.pViewportState = &viewport_state;
+    pipeline_info.pRasterizationState = &rasterizer;
+    pipeline_info.pMultisampleState = &multisample;
+    pipeline_info.pColorBlendState = &color_blend;
+    pipeline_info.pDynamicState = &dynamic;
+    pipeline_info.layout = pipeline_layout;
+    pipeline_info.renderPass = render_pass;
+    if (fn.vkCreateGraphicsPipelines(handle, VK_NULL_HANDLE, 1, &pipeline_info, nullptr,
+                                     &pipeline) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateGraphicsPipelines failed";
+        cleanup();
+        return result;
+    }
+    result.pipeline_created = true;
+
+    VkCommandBuffer command = device->AllocateCommandBuffer(&error);
+    VkFence fence = command ? device->CreateFence(false, &error) : VK_NULL_HANDLE;
+    if (!command || !fence) {
+        if (command) device->FreeCommandBuffer(command);
+        if (fence) fn.vkDestroyFence(handle, fence, nullptr);
+        result.outcome = "setup-failed";
+        result.error = error.empty() ? "command buffer/fence creation failed" : error;
+        cleanup();
+        return result;
+    }
+
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    fn.vkBeginCommandBuffer(command, &begin);
+    VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.layerCount = 1;
+    barrier.image = color_image.image;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                            &barrier);
+    VkBufferImageCopy copy{};
+    copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    copy.imageSubresource.layerCount = 1;
+    copy.imageExtent = {draw.width, draw.height, 1};
+    fn.vkCmdCopyBufferToImage(command, color_upload.buffer, color_image.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0,
+                            nullptr, 1, &barrier);
+
+    barrier.image = texture_image.image;
+    barrier.subresourceRange.levelCount = draw.texture_mips;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.srcAccessMask = 0;
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                            &barrier);
+    VkDeviceSize texture_offset = 0;
+    for (uint32_t mip = 0; mip < draw.texture_mips; ++mip) {
+        const uint32_t mip_width = (std::max)(1u, draw.texture_width >> mip);
+        const uint32_t mip_height = (std::max)(1u, draw.texture_height >> mip);
+        VkBufferImageCopy mip_copy{};
+        mip_copy.bufferOffset = texture_offset;
+        mip_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        mip_copy.imageSubresource.mipLevel = mip;
+        mip_copy.imageSubresource.layerCount = 1;
+        mip_copy.imageExtent = {mip_width, mip_height, 1};
+        fn.vkCmdCopyBufferToImage(command, texture_upload.buffer, texture_image.image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &mip_copy);
+        texture_offset += Bc1MipSize(mip_width, mip_height);
+    }
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr,
+                            1, &barrier);
+
+    VkRenderPassBeginInfo render_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+    render_begin.renderPass = render_pass;
+    render_begin.framebuffer = framebuffer;
+    render_begin.renderArea.extent = {draw.width, draw.height};
+    fn.vkCmdBeginRenderPass(command, &render_begin, VK_SUBPASS_CONTENTS_INLINE);
+    fn.vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    fn.vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout, 0,
+                               1, &descriptor_set, 0, nullptr);
+    const VkDeviceSize vertex_offset = 0;
+    fn.vkCmdBindVertexBuffers(command, 0, 1, &vertex_buffer.buffer, &vertex_offset);
+    fn.vkCmdBindIndexBuffer(command, index_buffer.buffer, 0, VK_INDEX_TYPE_UINT16);
+    VkViewport viewport{draw.viewport_x, draw.viewport_y + draw.viewport_height,
+                        draw.viewport_width, -draw.viewport_height, 0.0f, 1.0f};
+    VkRect2D scissor{{0, 0}, {draw.width, draw.height}};
+    fn.vkCmdSetViewport(command, 0, 1, &viewport);
+    fn.vkCmdSetScissor(command, 0, 1, &scissor);
+    fn.vkCmdDrawIndexed(command, draw.index_count, 1, draw.start_index, draw.base_vertex, 0);
+    fn.vkCmdEndRenderPass(command);
+    VkMemoryBarrier to_transfer{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+    to_transfer.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    to_transfer.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &to_transfer, 0, nullptr,
+                            0, nullptr);
+    fn.vkCmdCopyImageToBuffer(command, color_image.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                              readback.buffer, 1, &copy);
+    fn.vkEndCommandBuffer(command);
+
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &command;
+    const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
+    if (submit_result != VK_SUCCESS ||
+        fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
+        fn.vkDestroyFence(handle, fence, nullptr);
+        device->FreeCommandBuffer(command);
+        result.outcome = "failed";
+        result.error = "Aperture sprite submit/wait failed";
+        cleanup();
+        return result;
+    }
+    result.render_ok = true;
+    result.reference_available = true;
+    result.rtv_changed = draw.before != draw.after;
+    result.comparison_ran = true;
+    result.reference_checksum = HashBytes(draw.after);
+    const std::vector<uint8_t> rendered(
+        static_cast<const uint8_t*>(readback.mapped),
+        static_cast<const uint8_t*>(readback.mapped) + draw.after.size());
+    result.rendered_checksum = HashBytes(rendered);
+    const CapturedDrawPixelComparison comparison =
+        CompareCapturedDrawPixels(draw.after, rendered);
+    result.max_delta = comparison.max_delta;
+    result.mismatched_pixels = comparison.mismatched_pixels;
+    result.pixels_match = comparison.exact;
+    result.control_detected = control && !comparison.exact;
+    result.negative_control_detected = control && !comparison.exact;
+    if (control) {
+        result.success = result.pipeline_created && result.render_ok &&
+                         result.comparison_ran && result.control_detected;
+        result.outcome = result.success ? "control-detected" : "control-failed";
+        if (!result.success) {
+            result.error = "Aperture sprite negative control did not change the output";
+        }
+    } else {
+        result.success = result.pipeline_created && result.render_ok &&
+                         result.pixels_match;
+        result.outcome = result.success ? "game-aperture-sprite-replayed" : "failed";
+        if (!result.success) {
+            result.error = "Aperture sprite replay did not match the captured RTV";
+        }
+    }
+    result.note =
+        "Aperture Desk Job BC1 sRGB sprite replay. The captured vs_4_0/ps_4_0 DXBC "
+        "were disassembled and hand-translated in aperture_sprite.vert/frag: position "
+        "Y is flipped, color/UV pass through, PS samples the BC1 sRGB texture, applies "
+        "the captured CB0 aspect arithmetic, multiplies by vertex color, and blends with "
+        "SRC_ALPHA/INV_SRC_ALPHA writing RGB. The full captured mip chain and PS CB0 are "
+        "uploaded; the proxy resolved the 4x MSAA target before capture, so this validates "
+        "the resolved RTV, not per-sample rasterization. One draw only.";
+    if (control) {
+        result.note +=
+            " Negative control: a magenta pixel shader replaces the captured PS; a nonzero "
+            "delta is expected.";
     }
     device->FreeCommandBuffer(command);
     fn.vkDestroyFence(handle, fence, nullptr);

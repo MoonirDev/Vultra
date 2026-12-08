@@ -2630,6 +2630,41 @@ VULTRA_TEST(captured_draw_replay_rejects_unsupported_state) {
     fs::remove_all(directory, ec);
 }
 
+VULTRA_TEST(aperture_sprite_replay_requires_mip_chain) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-aperture-reject-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    const std::string manifest =
+        "draw_index=10 type=DrawIndexed index_count=6 start_index=0 base_vertex=0 "
+        "vertex_count=0 start_vertex=0 stride=24 vb_offset=0 vb_bytes=65536 ib_format=57 "
+        "ib_offset=0 ib_bytes=12 input_elements=3 viewport=0,0,1280x720 topology=4 "
+        "rtv_format=29 rtv_width=1280 rtv_height=720 rtv_samples=4 rtv_ok=1 blend=1 "
+        "write_mask=7 src_blend=5 dest_blend=6 blend_op=1 src_blend_alpha=5 "
+        "dest_blend_alpha=6 blend_op_alpha=1 blend_factor=0.000,0.000,0.000,0.000 "
+        "depth=0 depth_write=1 depth_func=2 fill=3 cull=1 texture_ok=1 texture_format=72 "
+        "texture_width=2048 texture_height=1024 texture_mips=9 sampler_ok=1 "
+        "sampler_filter=21 address_u=1 address_v=1 address_w=1 max_aniso=0 min_lod=0.000 "
+        "max_lod=15.000 vs=0x6fcd67ae46a8a71f ps=0x919ce09b6e36b718\n";
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "input_layout.txt",
+        "semantic=position semantic_index=0 format=6 slot=0 offset=0 classification=0 "
+        "step=0\nsemantic=color semantic_index=0 format=28 slot=0 offset=12 "
+        "classification=0 step=0\nsemantic=texcoord semantic_index=0 format=16 slot=0 "
+        "offset=16 classification=0 step=0\n"));
+    const auto result =
+        vultra::translate::RunCapturedDrawReplay(directory.string(), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-capture"));
+    CHECK(result.error.find("binaries are missing") != std::string::npos);
+    fs::remove_all(directory, ec);
+}
+
 VULTRA_TEST(vgir_single_draw_dependency_graph) {
     namespace fs = std::filesystem;
     const auto directory =
