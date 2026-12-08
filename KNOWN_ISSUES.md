@@ -582,7 +582,9 @@
   buffer, constant buffer, texture, depth, blending, MSAA or per-instance
   vertex data. `DrawIndexedInstanced` capture is recorded but has no replay path;
   indirect draws, `DrawAuto`, instance step-rate semantics, real-game instanced
-  draws and deferred-context capture remain open (T-094/T-095). The synthetic
+  draws and deferred-context capture remain open (T-094/T-095). `StartInstance`
+  is zero-based in the shader (push-constant base); with no per-instance inputs,
+  start=1 is an equivalence control rather than a data-fetch test. The synthetic
   shader hashes are zero and the replay does not pin them.
 
 ## Open technical questions

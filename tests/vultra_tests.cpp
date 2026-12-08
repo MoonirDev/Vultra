@@ -1180,6 +1180,44 @@ VULTRA_TEST(instanced_replay_report_shape) {
     CHECK(parsed->Find("pixels_match")->AsBool());
 }
 
+VULTRA_TEST(instanced_replay_rejects_unsupported_capture) {
+    const auto directory =
+        std::filesystem::temp_directory_path() /
+        ("vultra-instanced-reject-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::error_code ec;
+    std::filesystem::create_directories(directory, ec);
+    CHECK(!ec);
+
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "draw_index=0 type=Draw vertex_count=6 instances=1 start_instance=0 "
+        "rtv_format=28 rtv_width=640 rtv_height=360\n"));
+    auto result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(!result.success);
+
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "draw_index=0 type=DrawInstanced vertex_count=6 instances=0 "
+        "start_instance=0 rtv_format=28 rtv_width=640 rtv_height=360\n"));
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("invalid extent or count") != std::string::npos);
+
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "draw_index=0 type=DrawInstanced vertex_count=6 instances=3 "
+        "start_instance=0 rtv_format=28 rtv_width=640 rtv_height=360\n"));
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("missing state fields") != std::string::npos);
+    std::filesystem::remove_all(directory, ec);
+}
+
 VULTRA_TEST(gpu_sort_prefers_stable_pci_order) {
     std::vector<vultra::gpu::GpuInfo> gpus(2);
     gpus[0].index = 0;

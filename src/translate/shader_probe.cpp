@@ -176,6 +176,7 @@ struct VulkanRenderResult {
     bool pixels_match = false;
     std::string gpu_name;
     bool validation_enabled = false;
+    uint32_t validation_error_count = 0;
     uint64_t checksum = 0;
     uint32_t width = 0;
     uint32_t height = 0;
@@ -210,6 +211,7 @@ VulkanRenderResult RenderSpirv(
     }
     result.validation_enabled = instance->validation_enabled();
     result.validation_note = std::string(instance->validation_note());
+    result.validation_error_count = instance->validation_error_count();
     const auto gpus = instance->EnumerateGpus(&error);
     const gpu::GpuInfo* selected = nullptr;
     for (const auto& gpu : gpus) {
@@ -379,6 +381,12 @@ VulkanRenderResult RenderSpirv(
     VkPipelineLayoutCreateInfo layout_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     layout_info.setLayoutCount = 1;
     layout_info.pSetLayouts = &set_layout;
+    VkPushConstantRange push_range{};
+    push_range.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    push_range.offset = 0;
+    push_range.size = sizeof(uint32_t);
+    layout_info.pushConstantRangeCount = 1;
+    layout_info.pPushConstantRanges = &push_range;
     vk = fn.vkCreatePipelineLayout(handle, &layout_info, nullptr, &pipeline_layout);
     if (vk != VK_SUCCESS) {
         result.error = "vkCreatePipelineLayout failed";
@@ -518,6 +526,10 @@ VulkanRenderResult RenderSpirv(
         VkRect2D scissor{{0, 0}, {width, height}};
         fn.vkCmdSetViewport(command_buffer, 0, 1, &viewport);
         fn.vkCmdSetScissor(command_buffer, 0, 1, &scissor);
+        const uint32_t base_instance = first_instance;
+        fn.vkCmdPushConstants(command_buffer, pipeline_layout,
+                              VK_SHADER_STAGE_VERTEX_BIT, 0,
+                              sizeof(base_instance), &base_instance);
         fn.vkCmdDraw(command_buffer, vertex_count, instance_count, 0, first_instance);
         fn.vkCmdEndRenderPass(command_buffer);
         VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
@@ -9399,6 +9411,58 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
         result.outcome = "unsupported-instanced-capture";
         return result;
     }
+    uint32_t rtv_samples = 0;
+    uint32_t rtv_count = 0;
+    uint32_t depth = 0;
+    uint32_t blend = 0;
+    uint32_t topology = 0;
+    uint32_t scissor = 0;
+    uint32_t vb_bytes = 0;
+    uint32_t ib_bytes = 0;
+    uint32_t input_elements = 0;
+    uint32_t texture_ok = 0;
+    uint32_t cull = 0;
+    uint32_t fill = 0;
+    if (!ParseU32(values, "rtv_samples", &rtv_samples) ||
+        !ParseU32(values, "rtv_count", &rtv_count) ||
+        !ParseU32(values, "depth", &depth) ||
+        !ParseU32(values, "blend", &blend) ||
+        !ParseU32(values, "topology", &topology) ||
+        !ParseU32(values, "scissor", &scissor) ||
+        !ParseU32(values, "vb_bytes", &vb_bytes) ||
+        !ParseU32(values, "ib_bytes", &ib_bytes) ||
+        !ParseU32(values, "input_elements", &input_elements) ||
+        !ParseU32(values, "texture_ok", &texture_ok) ||
+        !ParseU32(values, "cull", &cull) ||
+        !ParseU32(values, "fill", &fill)) {
+        result.error = "instanced capture is missing state fields";
+        result.outcome = "unsupported-instanced-capture";
+        return result;
+    }
+    float vx = 0.0f, vy = 0.0f, vw = 0.0f, vh = 0.0f;
+    const auto viewport = values.find("viewport");
+    if (viewport == values.end() ||
+        sscanf_s(viewport->second.c_str(), "%f,%f,%fx%f", &vx, &vy, &vw,
+                 &vh) != 4) {
+        result.error = "instanced capture has no valid viewport";
+        result.outcome = "unsupported-instanced-capture";
+        return result;
+    }
+    if (result.width != 640 || result.height != 360 || rtv_samples != 1 ||
+        rtv_count != 1 || depth != 0 || blend != 0 || topology != 4 ||
+        scissor != 0 || vb_bytes != 0 || ib_bytes != 0 ||
+        input_elements != 0 || texture_ok != 0 || cull != 1 || fill != 3 ||
+        vx != 0.0f || vy != 0.0f ||
+        vw != static_cast<float>(result.width) ||
+        vh != static_cast<float>(result.height)) {
+        result.error =
+            "instanced capture state is not the supported synthetic probe";
+        result.outcome = "unsupported-instanced-capture";
+        return result;
+    }
+    result.format = "R8G8B8A8_UNORM";
+    result.rtv_samples = rtv_samples;
+    result.index_count = 0;
     const uint32_t instance_count =
         instance_override >= 0 ? static_cast<uint32_t>(instance_override)
                                : instances;
@@ -9449,6 +9513,7 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
     result.vulkan_gpu = render.gpu_name;
     result.validation_enabled = render.validation_enabled;
     result.validation_note = render.validation_note;
+    result.validation_error_count = render.validation_error_count;
     if (!render.error.empty() || render.pixels.size() != expected) {
         result.error = render.error.empty() ? "instanced Vulkan render failed"
                                             : render.error;

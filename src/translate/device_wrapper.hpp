@@ -1263,7 +1263,10 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     wchar_t min_instances_text[16] = {};
     if (GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_MIN_INSTANCES",
                                 min_instances_text, 16) > 0) {
-        const unsigned long minimum = wcstoul(min_instances_text, nullptr, 10);
+        wchar_t* end = nullptr;
+        const unsigned long minimum =
+            wcstoul(min_instances_text, &end, 10);
+        if (end == min_instances_text || *end != 0) return false;
         if (instanced && instance_count < minimum) return false;
     }
     static std::atomic<bool> captured{false};

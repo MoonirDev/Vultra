@@ -2421,8 +2421,10 @@ constant buffer, texture, depth or blending is involved.
 | AMD iGPU | `0xb4475d7c25a9e625` | 0 / 230,400 | 0 |
 
 Controls: overriding the instance count to 2 mismatches 43,200 pixels (max 255,
-exit 3); starting at instance 1 mismatches 56,160 pixels (max 255, exit 3).
-Evidence: `docs/benchmarks/2026-12-08-instanced-replay-{5060,3050,amd,control-instances2,control-start1}.json`
+exit 3). Starting at instance 1 is an equivalence control (0 mismatches, exit 0):
+D3D `SV_InstanceID` is zero-based and the probe has no per-instance inputs, so
+the Vulkan shader subtracts a push-constant base from `gl_InstanceIndex`.
+Evidence: `docs/benchmarks/2026-12-08-instanced-replay-{5060,3050,amd,control-instances2,control-start-equivalence}.json`
 and the synthetic manifest `...-manifest.txt`. Design `docs/INSTANCED_REPLAY.md`.
 Scope: synthetic and non-indexed only. Indexed instancing is captured but has no
 replay path; indirect draws, per-instance buffers, depth/blend/MSAA and real-game

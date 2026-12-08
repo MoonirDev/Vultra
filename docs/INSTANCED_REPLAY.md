@@ -37,19 +37,24 @@ ordinal. Shader hashes are not required by this synthetic path.
 ## Replay
 
 `vultra_bench --translation-instanced-replay --draw-capture-dir <dir>` reads the
-manifest, requires `type=DrawInstanced`, six vertices, a 640x360 RGBA8 target and
-`instances >= 1`, then renders with the embedded `instanced_probe` SPIR-V pair.
-The draw maps directly:
+manifest, requires `type=DrawInstanced`, six vertices, a 640x360 RGBA8 target,
+no depth/blend/MSAA/VB/IB/texture/scissor and `instances >= 1`, then renders with
+the embedded `instanced_probe` SPIR-V pair. D3D `SV_InstanceID` is zero-based;
+Vulkan `gl_InstanceIndex` includes `firstInstance`, so the shader subtracts a
+push-constant `baseInstance`:
 
 ```
 D3D11:  DrawInstanced(vertex_count, instance_count, 0, start_instance)
 Vulkan: vkCmdDraw(vertex_count, instance_count, 0, start_instance)
+        shader instance = gl_InstanceIndex - push.baseInstance
 ```
 
 The rendered image is compared byte-for-byte with `rtv_after.bin`. Controls:
 
 - `--instanced-replay-instances 2` changes the instance count and must mismatch;
-- `--instanced-replay-start 1` shifts the first instance and must mismatch;
+- `--instanced-replay-start 1` is an equivalence control: the probe has no
+  per-instance vertex inputs, so a shifted StartInstance must produce the same
+  image under correct D3D `SV_InstanceID` semantics;
 - `--gpus n` selects a replay GPU.
 
 ## Evidence
@@ -62,7 +67,7 @@ Synthetic capture: `instances=3`, `start_instance=0`, 640x360 RGBA8.
 | RTX 3050 | validated | 0 | 0 | `0xb4475d7c25a9e625` |
 | AMD iGPU | validated | 0 | 0 | `0xb4475d7c25a9e625` |
 | instances=2 control | mismatch, exit 3 | 43,200 | 255 | n/a |
-| start=1 control | mismatch, exit 3 | 56,160 | 255 | n/a |
+| start=1 equivalence control | validated, exit 0 | 0 | 0 | `0xb4475d7c25a9e625` |
 
 Reports are archived under `docs/benchmarks/2026-12-08-instanced-replay-*.json`;
 the synthetic capture manifest is archived as
@@ -74,6 +79,8 @@ the synthetic capture manifest is archived as
   has no replay path yet.
 - No indirect draw arguments, `DrawAuto`, per-instance vertex buffers, instance
   step-rate semantics, MSAA, depth, blending or multiple render targets.
+- Nonzero `StartInstance` with per-instance vertex data is not exercised; the
+  current probe has no per-instance inputs, so start=1 is an equivalence control.
 - Immediate context only; the deferred-context path remains uninstalled (T-095).
 - No real-game instanced draw has been captured or replayed.
 - Shader hashes are zero in this synthetic capture; the replay does not pin them.
