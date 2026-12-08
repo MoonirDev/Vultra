@@ -587,6 +587,7 @@ VulkanRenderResult RenderSpirv(
     }
 
     destroy();
+    result.validation_error_count = instance->validation_error_count();
     return result;
 }
 
@@ -9423,6 +9424,10 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
     uint32_t texture_ok = 0;
     uint32_t cull = 0;
     uint32_t fill = 0;
+    uint32_t rtv_ok = 0;
+    uint32_t write_mask = 0;
+    uint32_t stencil = 0;
+    uint32_t sample_mask = 0;
     if (!ParseU32(values, "rtv_samples", &rtv_samples) ||
         !ParseU32(values, "rtv_count", &rtv_count) ||
         !ParseU32(values, "depth", &depth) ||
@@ -9434,8 +9439,26 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
         !ParseU32(values, "input_elements", &input_elements) ||
         !ParseU32(values, "texture_ok", &texture_ok) ||
         !ParseU32(values, "cull", &cull) ||
-        !ParseU32(values, "fill", &fill)) {
+        !ParseU32(values, "fill", &fill) ||
+        !ParseU32(values, "rtv_ok", &rtv_ok) ||
+        !ParseU32(values, "write_mask", &write_mask) ||
+        !ParseU32(values, "stencil", &stencil) ||
+        !ParseU32(values, "sample_mask", &sample_mask)) {
         result.error = "instanced capture is missing state fields";
+        result.outcome = "unsupported-instanced-capture";
+        return result;
+    }
+    const auto zero_hash = [&](const char* key) {
+        const auto it = values.find(key);
+        if (it == values.end()) return false;
+        try {
+            return std::stoull(it->second, nullptr, 0) == 0;
+        } catch (...) {
+            return false;
+        }
+    };
+    if (!zero_hash("vs") || !zero_hash("ps")) {
+        result.error = "instanced probe requires the synthetic shader pair";
         result.outcome = "unsupported-instanced-capture";
         return result;
     }
@@ -9452,7 +9475,8 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
         rtv_count != 1 || depth != 0 || blend != 0 || topology != 4 ||
         scissor != 0 || vb_bytes != 0 || ib_bytes != 0 ||
         input_elements != 0 || texture_ok != 0 || cull != 1 || fill != 3 ||
-        vx != 0.0f || vy != 0.0f ||
+        rtv_ok != 1 || write_mask != 15 || stencil != 0 ||
+        sample_mask != 0xFFFFFFFFu || vx != 0.0f || vy != 0.0f ||
         vw != static_cast<float>(result.width) ||
         vh != static_cast<float>(result.height)) {
         result.error =
@@ -9460,6 +9484,10 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
         result.outcome = "unsupported-instanced-capture";
         return result;
     }
+    result.viewport_x = vx;
+    result.viewport_y = vy;
+    result.viewport_width = vw;
+    result.viewport_height = vh;
     result.format = "R8G8B8A8_UNORM";
     result.rtv_samples = rtv_samples;
     result.index_count = 0;
@@ -9489,6 +9517,13 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
     result.reference_available = true;
     result.reference_checksum =
         checksum::Fnv1a64(reference.data(), reference.size());
+    std::vector<uint8_t> before;
+    if (!ReadFile(root / "rtv_before.bin", &before) ||
+        before.size() != expected) {
+        result.error = "rtv_before.bin is missing or has the wrong size";
+        result.outcome = "unsupported-instanced-capture";
+        return result;
+    }
     bool changed = false;
     for (size_t i = 0; i + 3 < reference.size(); i += 4) {
         if (reference[i] != 0 || reference[i + 1] != 0 ||

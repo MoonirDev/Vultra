@@ -1261,8 +1261,11 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         if (match_index != skip) return false;
     }
     wchar_t min_instances_text[16] = {};
-    if (GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_MIN_INSTANCES",
-                                min_instances_text, 16) > 0) {
+    const DWORD min_instances_length =
+        GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_MIN_INSTANCES",
+                                min_instances_text, 16);
+    if (min_instances_length >= 16) return false;
+    if (min_instances_length > 0) {
         wchar_t* end = nullptr;
         const unsigned long minimum =
             wcstoul(min_instances_text, &end, 10);
