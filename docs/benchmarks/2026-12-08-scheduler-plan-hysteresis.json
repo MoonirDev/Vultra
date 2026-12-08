@@ -14,7 +14,7 @@
       "row_start": 1544
     }
   ],
-  "build": "Vultra 0.1.0 (Release, build 2026-12-08T20:50:50Z c57ac00f29b6)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-08T21:02:48Z de0936799c10)",
   "compose_ms": 0.8,
   "confirm_frames": 3,
   "cooldown": 25,
@@ -1614,7 +1614,6 @@
     "NVIDIA GeForce RTX 3050"
   ],
   "improvement": 0.06092981504448536,
-  "initial_strategy": "distributed",
   "link_latency_ms": [
     0.15,
     0.25
@@ -1644,7 +1643,7 @@
     1065,
     419
   ],
-  "timestamp": "2026-12-08T20:51:23Z",
+  "timestamp": "2026-12-08T21:03:22Z",
   "tool": "vultra_scheduler_plan",
   "total_rows": 2160,
   "work_per_row": 2,
