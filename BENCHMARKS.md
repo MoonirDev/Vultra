@@ -2132,6 +2132,46 @@ loader pins scissor 0 / full sample mask / SOLID fill / no culling / distinct
 targets, and slot-1 blend state respects `IndependentBlendEnable`. Review:
 `docs/reviews/2026-12-08-agent-10-mrt-replay.md`.
 
+### T-122: Deterministic AFR presentation probe
+
+The first AFR mode is a precomputed, deterministic probe. `--present-afr`
+renders a small set of unique frames on alternating GPUs with the existing
+integer render shader and a frame-specific seed. Every frame assigned to a
+secondary GPU is compared byte-for-byte with the same seed rendered on the
+primary GPU; a mismatch or render failure substitutes the primary frame and
+counts a fallback. The frame sequence is then presented through the primary
+GPU's paced swapchain, and every presented image is read back and validated.
+With one usable GPU the probe explicitly reports `single_gpu_fallback=true`.
+
+Commands:
+
+```powershell
+.\build\bin\vultra_bench.exe --present-afr --gpus 0,1 `
+  --width 1280 --height 720 --frames 60 --fps 30 `
+  --afr-unique-frames 4 --json <report>
+```
+
+Evidence:
+
+```
+RTX 5060 + RTX 3050: 60/60 presented and validated, 0 readback mismatches,
+  unique frame GPUs 0,1,0,1, 0 fallbacks, 29.95 fps, p95 paced 33.075 ms
+RTX 5060 + AMD iGPU: 30/30, 0 mismatches, 0 fallbacks
+RTX 3050 + AMD iGPU: 30/30, 0 mismatches, 0 fallbacks
+Single RTX 5060: 30/30, single_gpu_fallback=true
+```
+
+The probe validates alternating-GPU execution, primary-reference equivalence,
+fallback substitution, frame ordering, paced presentation and per-frame
+readback validation. It is **not** live game AFR: frames are precomputed
+before presentation, cross-GPU output is host-staged through the primary
+swapchain, and there is no temporal-effect detection, concurrent submission,
+zero-copy interop or in-game integration. SFR remains the existing synthetic
+distributed-render benchmark. Archived reports:
+`docs/benchmarks/2026-12-08-afr-rtx5060-rtx3050.json`,
+`...-afr-rtx5060-amd.json`, `...-afr-rtx3050-amd.json` and
+`...-afr-single-gpu-fallback.json`. New test `afr_frame_assignment` (87 tests).
+
 ## How to reproduce
 
 ```powershell
@@ -2174,6 +2214,9 @@ identity, GPU usability/participation and per-iteration samples.
   bands, not game-authored stencil contents. T-119 verifies the D3D11 readback
   sees a synthetic nonzero uniform stencil. Depth-write replay is exercised by
   T-117.
+- Live game AFR, temporal-effect detection, concurrent GPU submission and
+  zero-copy cross-GPU presentation. T-122 covers deterministic precomputed
+  frames only.
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Real-game MRT/G-buffer replay. T-121 covers only the synthetic two-target
   probe; per-slot blending, MSAA, depth, encoded outputs and game shaders are

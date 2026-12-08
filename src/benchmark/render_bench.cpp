@@ -783,4 +783,114 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
     return result;
 }
 
+uint32_t AfrFrameGpu(uint32_t frame, uint32_t gpu_count) {
+    return gpu_count == 0 ? 0 : frame % gpu_count;
+}
+
+uint32_t AfrFrameSeed(uint32_t seed, uint32_t frame) {
+    return seed ^ (frame * 0x9E3779B9u);
+}
+
+AfrFrameSet RenderAfrFrames(vk::Loader& loader,
+                            const std::vector<gpu::GpuInfo>& gpus,
+                            const AfrRenderOptions& options) {
+    AfrFrameSet result;
+    if (options.width == 0 || options.height == 0 || options.unique_frames == 0) {
+        result.error = "invalid AFR dimensions or frame count";
+        return result;
+    }
+    std::vector<gpu::GpuInfo> selected;
+    for (const auto& gpu : gpus) {
+        if (!gpu.usable_for_benchmark()) continue;
+        if (!options.gpu_indices.empty() &&
+            std::find(options.gpu_indices.begin(), options.gpu_indices.end(),
+                      gpu.index) == options.gpu_indices.end()) {
+            continue;
+        }
+        selected.push_back(gpu);
+    }
+    if (selected.empty()) {
+        result.error = "no usable GPU for AFR";
+        return result;
+    }
+    SortGpusForBenchmark(selected);
+    result.single_gpu_fallback = selected.size() < 2;
+
+    std::string error;
+    std::vector<std::unique_ptr<RenderWorker>> workers;
+    for (const auto& gpu : selected) {
+        auto worker = RenderWorker::Create(loader, gpu, options.width, &error);
+        if (!worker || !worker->AllocateTile(options.height, 0, &error)) {
+            if (workers.empty()) {
+                result.error = "AFR device/full-frame allocation failed: " + error;
+                return result;
+            }
+            log::Write(log::Level::Warn, "bench",
+                       "AFR excluded " + gpu.name + ": " + error);
+            continue;
+        }
+        result.gpu_indices.push_back(gpu.index);
+        result.gpu_names.push_back(gpu.name);
+        workers.push_back(std::move(worker));
+    }
+    if (workers.size() < 2) result.single_gpu_fallback = true;
+
+    const auto render_frame = [&](RenderWorker& worker, uint32_t seed,
+                                  std::vector<uint32_t>* pixels,
+                                  std::string* error_text) {
+        std::vector<IterationSample> samples;
+        if (!RunSingleIterations(worker, 1, options.layers, options.passes, seed,
+                                 &samples, error_text)) {
+            return false;
+        }
+        pixels->resize(static_cast<size_t>(options.width) * options.height);
+        worker.ComposeInto(pixels->data(), options.width);
+        return true;
+    };
+
+    const uint32_t gpu_count = static_cast<uint32_t>(workers.size());
+    for (uint32_t frame = 0; frame < options.unique_frames; ++frame) {
+        const uint32_t slot = AfrFrameGpu(frame, gpu_count);
+        const uint32_t frame_seed = AfrFrameSeed(options.seed, frame);
+        std::vector<uint32_t> pixels;
+        bool ok = render_frame(*workers[slot], frame_seed, &pixels, &error);
+        bool fell_back = false;
+        if (!ok && slot != 0) {
+            log::Write(log::Level::Warn, "bench",
+                       "AFR frame " + std::to_string(frame) +
+                           " render failed; falling back to the primary GPU: " + error);
+            ok = render_frame(*workers[0], frame_seed, &pixels, &error);
+            fell_back = true;
+        }
+        if (!ok) {
+            result.error = "AFR frame render failed: " + error;
+            return result;
+        }
+        if (slot != 0 && !fell_back) {
+            std::vector<uint32_t> reference;
+            if (!render_frame(*workers[0], frame_seed, &reference, &error)) {
+                result.error = "AFR primary reference render failed: " + error;
+                return result;
+            }
+            if (pixels != reference) {
+                log::Write(log::Level::Warn, "bench",
+                           "AFR frame " + std::to_string(frame) +
+                               " differs from the primary reference; using fallback");
+                pixels = reference;
+                fell_back = true;
+            }
+        }
+        if (fell_back) ++result.fallback_frames;
+        result.frames.push_back(std::move(pixels));
+        result.frame_gpu_slots.push_back(slot);
+        result.frame_gpu_indices.push_back(result.gpu_indices[slot]);
+        result.fallback.push_back(fell_back);
+        result.checksums.push_back(checksum::Fnv1a64(
+            result.frames.back().data(),
+            result.frames.back().size() * sizeof(uint32_t)));
+    }
+    result.success = result.frames.size() == options.unique_frames;
+    return result;
+}
+
 } // namespace vultra::bench

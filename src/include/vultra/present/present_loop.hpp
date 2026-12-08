@@ -15,6 +15,10 @@ struct LoopOptions {
     uint32_t width = 1280;
     uint32_t height = 720;
     const std::vector<uint32_t>* base_pixels = nullptr;
+    // Optional precomputed frame sequence (for example AFR output). When set,
+    // each loop iteration presents frames[frame % frames->size()] instead of
+    // animating base_pixels. Every frame must be width*height uint32 pixels.
+    const std::vector<std::vector<uint32_t>>* frame_sequence = nullptr;
     uint32_t frames = 120;
     uint32_t target_fps = 60;
     uint32_t recreate_every = 0; // 0 = only on resize/out-of-date

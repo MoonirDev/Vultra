@@ -788,6 +788,21 @@
   fill, cull, independent-blend and identical-target mutations. Archived the
   three-target no-capture report and the synthetic DXBC pair (our own HLSL).
 
+### Deterministic AFR presentation probe (T-122)
+- Added `--present-afr` and `RenderAfrFrames`: unique frames are rendered on
+  alternating GPUs with frame-specific seeds, compared byte-for-byte with the
+  same seed on the primary GPU, and replaced by the primary frame on
+  mismatch/failure.
+- `PresentLoop` now accepts a precomputed frame sequence; the primary swapchain
+  uploads, presents and readback-validates every frame at a paced FPS.
+- RTX 5060 + RTX 3050: 60/60 presented/validated, 0 mismatches, 0 fallbacks,
+  frames on GPU 0,1,0,1, 29.95 fps, p95 33.075 ms. RTX 5060 + AMD and RTX 3050
+  + AMD: 30/30 each, 0 mismatches/fallbacks. Single RTX 5060: 30/30 with
+  `single_gpu_fallback=true`. New test `afr_frame_assignment`; 87 tests.
+- Precomputed and host-staged only: no live game AFR, temporal compatibility,
+  concurrent GPU submission or zero-copy presentation. SFR remains the
+  synthetic distributed-render benchmark.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

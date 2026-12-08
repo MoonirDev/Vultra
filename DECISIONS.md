@@ -314,6 +314,24 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-050 - AFR probe uses precomputed frames and primary-reference validation
+Status: accepted as an experimental probe
+
+The first AFR mode does not attempt live game frame alternation. A small set of
+unique frames is rendered before presentation, alternating across the selected
+GPUs with a frame-specific seed. Every frame assigned to a secondary GPU is
+rendered again with the same seed on the primary GPU and compared
+byte-for-byte. A mismatch or render failure substitutes the primary frame and is
+counted as a fallback; a single usable GPU is an explicit single-GPU fallback.
+
+`PresentLoop` accepts the precomputed sequence and presents it through the
+primary GPU's swapchain with frame pacing and per-frame readback validation.
+Consequences: the probe validates alternating-GPU execution, primary-reference
+equivalence, fallback behavior, frame ordering, pacing and presented-image
+correctness. It is not live AFR: frames are precomputed, cross-GPU output is
+host-staged, and there is no temporal-effect detection, concurrent submission,
+zero-copy interop or in-game integration. Those remain T-015 follow-ups.
+
 ## ADR-049 - MRT is validated with a synthetic two-target probe first
 Status: accepted as an experimental diagnostic
 

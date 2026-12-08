@@ -526,6 +526,14 @@
   observable in the evidence; the barrier is code-verified. A partial-coverage
   probe is future work.
 
+- **K-055** T-122 AFR is a precomputed, host-staged probe, not live game AFR.
+  Unique frames (default 8, capped by `--afr-unique-frames`) are rendered before
+  presentation; each secondary frame is compared with a primary-GPU reference
+  and falls back on mismatch/failure. Presentation runs through the primary
+  swapchain and every frame is read back and validated. There is no temporal
+  compatibility detection, concurrent GPU submission, zero-copy interop or
+  in-game integration; SFR remains the synthetic distributed-render benchmark.
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

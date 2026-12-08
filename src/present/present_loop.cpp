@@ -686,17 +686,29 @@ LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::Gp
     result.outcome = "present-loop";
     result.frames_requested = options.frames;
     result.target_fps = static_cast<double>(options.target_fps);
-    if (options.base_pixels == nullptr || options.width == 0 || options.height == 0 ||
-        options.frames == 0 || options.target_fps == 0) {
+    const bool has_sequence =
+        options.frame_sequence != nullptr && !options.frame_sequence->empty();
+    if ((!has_sequence && options.base_pixels == nullptr) || options.width == 0 ||
+        options.height == 0 || options.frames == 0 || options.target_fps == 0) {
         result.error = "invalid loop options";
         return result;
     }
-    if (options.base_pixels->size() < static_cast<size_t>(options.width) * options.height) {
+    const size_t required_pixels = static_cast<size_t>(options.width) * options.height;
+    if (has_sequence) {
+        for (const auto& frame : *options.frame_sequence) {
+            if (frame.size() < required_pixels) {
+                result.error = "precomputed frame is smaller than the requested extent";
+                return result;
+            }
+        }
+    } else if (options.base_pixels->size() < required_pixels) {
         result.error = "base frame is smaller than the requested extent";
         return result;
     }
+    const auto& checksum_frame = has_sequence ? options.frame_sequence->front()
+                                              : *options.base_pixels;
     result.base_checksum = vultra::checksum::Fnv1a64(
-        options.base_pixels->data(), static_cast<size_t>(options.width) * options.height * 4);
+        checksum_frame.data(), required_pixels * 4);
 
     LoopPresenter presenter(loader, instance, gpu, options.width, options.height);
     std::string error;
@@ -713,7 +725,13 @@ LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::Gp
     result.resize_width = options.resize_width;
     result.resize_height = options.resize_height;
 
-    std::vector<uint32_t> frame(options.base_pixels->begin(), options.base_pixels->end());
+    std::vector<uint32_t> frame =
+        has_sequence
+            ? std::vector<uint32_t>(options.frame_sequence->front().begin(),
+                                    options.frame_sequence->front().begin() +
+                                        required_pixels)
+            : std::vector<uint32_t>(options.base_pixels->begin(),
+                                    options.base_pixels->end());
     std::vector<double> paced_times;
     std::vector<double> work_times;
     paced_times.reserve(options.frames);
@@ -788,14 +806,22 @@ LoopResult PresentLoop(vk::Loader& loader, vk::Instance& instance, const gpu::Gp
             ++result.explicit_recreations;
         }
 
-        std::copy(options.base_pixels->begin(), options.base_pixels->end(), frame.begin());
-        const uint32_t bar_width = 8;
-        const uint32_t x0 = (frame_index * 4) % options.width;
-        const uint32_t y0 = options.height > 32 ? options.height / 2 - 16 : 0;
-        const uint32_t y1 = std::min(options.height, y0 + 32);
-        for (uint32_t y = y0; y < y1; ++y) {
-            for (uint32_t x = x0; x < std::min(options.width, x0 + bar_width); ++x) {
-                frame[static_cast<size_t>(y) * options.width + x] = 0xFFFFFFFFu;
+        if (has_sequence) {
+            const auto& source =
+                (*options.frame_sequence)[frame_index % options.frame_sequence->size()];
+            std::copy(source.begin(), source.begin() + required_pixels, frame.begin());
+        } else {
+            std::copy(options.base_pixels->begin(), options.base_pixels->end(),
+                      frame.begin());
+            const uint32_t bar_width = 8;
+            const uint32_t x0 = (frame_index * 4) % options.width;
+            const uint32_t y0 = options.height > 32 ? options.height / 2 - 16 : 0;
+            const uint32_t y1 = std::min(options.height, y0 + 32);
+            for (uint32_t y = y0; y < y1; ++y) {
+                for (uint32_t x = x0; x < std::min(options.width, x0 + bar_width);
+                     ++x) {
+                    frame[static_cast<size_t>(y) * options.width + x] = 0xFFFFFFFFu;
+                }
             }
         }
 

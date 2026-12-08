@@ -3,6 +3,7 @@
 #include "vultra/benchmark/d3d11_texture_share.hpp"
 #include "vultra/benchmark/d3d12_peer.hpp"
 #include "vultra/benchmark/harness.hpp"
+#include "benchmark/internal.hpp"
 #include "vultra/benchmark/peer_vram.hpp"
 #include "vultra/benchmark/host_bridge.hpp"
 #include "vultra/benchmark/host_memory_bridge.hpp"
@@ -88,6 +89,7 @@ void PrintUsage() {
         "  vultra_bench --translation-render-present [--json <path>]\n"
         "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --present-loop [--frames n] [--fps n] [--recreate-every n] [--json <path>]\n"
+        "  vultra_bench --present-afr [--gpus 0,1] [--afr-unique-frames n] [--frames n] [--fps n] [--json <path>]\n"
         "  vultra_bench --benchmark all|compute|render [options]\n"
         "\n"
         "Options:\n"
@@ -157,6 +159,8 @@ void PrintUsage() {
         "      match the Vultra proxy binaries.\n"
         "  --present-distributed  Compose one distributed frame and present it in a Vulkan window\n"
         "  --present-loop         Continuous paced presentation of a distributed frame\n"
+        "  --present-afr          Alternate deterministic frames across two GPUs, validate and present\n"
+        "  --afr-unique-frames <n> Unique AFR frames to render before the paced presentation (default 8)\n"
         "  --frames <n>           Presentation loop frames (default 120)\n"
         "  --fps <n>              Presentation loop target FPS (default 60)\n"
         "  --recreate-every <n>   Recreate the loop swapchain every n frames (default 0)\n"
@@ -355,6 +359,8 @@ int wmain(int argc, wchar_t** argv) {
     std::string game_args;
     bool present_distributed = false;
     bool present_loop = false;
+    bool present_afr = false;
+    uint32_t afr_unique_frames = 8;
     uint32_t loop_frames = 120;
     uint32_t loop_fps = 60;
     uint32_t loop_recreate_every = 0;
@@ -507,6 +513,16 @@ int wmain(int argc, wchar_t** argv) {
             present_distributed = true;
         } else if (arg == "--present-loop") {
             present_loop = true;
+        } else if (arg == "--present-afr") {
+            present_afr = true;
+        } else if (arg == "--afr-unique-frames") {
+            const auto v = value("afr-unique-frames");
+            const auto parsed = v ? ParseU32(*v, 64) : std::nullopt;
+            if (!parsed || *parsed == 0) {
+                std::cerr << "invalid --afr-unique-frames\n";
+                return 2;
+            }
+            afr_unique_frames = *parsed;
         } else if (arg == "--frames") {
             const auto v = value("frames");
             const auto parsed = v ? ParseU32(*v, 100000) : std::nullopt;
@@ -813,7 +829,8 @@ int wmain(int argc, wchar_t** argv) {
     if (translation_mode &&
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
          bridge_host_memory || bridge_peer_d3d12 || bridge_d3d11_texture || bridge_peer_vram || list_gpus ||
-         benchmark_requested || present_distributed || present_loop)) {
+         benchmark_requested || present_distributed || present_loop ||
+         present_afr)) {
         std::cerr << "translation modes cannot be combined with other modes\n";
         return 2;
     }
@@ -1651,7 +1668,8 @@ int wmain(int argc, wchar_t** argv) {
     vultra::vk::Instance::Options instance_options;
     instance_options.enable_validation = validation;
     instance_options.enable_debug_messages = validation;
-    instance_options.enable_surface = present_distributed || present_loop;
+    instance_options.enable_surface =
+        present_distributed || present_loop || present_afr;
     auto instance = vultra::vk::Instance::Create(loader, instance_options, &error);
     if (!instance) {
         std::cerr << "Vulkan instance creation failed: " << error << "\n";
@@ -1670,7 +1688,7 @@ int wmain(int argc, wchar_t** argv) {
         return 2;
     }
 
-    if ((present_distributed || present_loop) &&
+    if ((present_distributed || present_loop || present_afr) &&
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
          bridge_host_memory || bridge_peer_d3d12 || bridge_d3d11_texture || bridge_peer_vram || list_gpus ||
          benchmark_requested)) {
@@ -1679,6 +1697,10 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (present_distributed && present_loop) {
         std::cerr << "--present-distributed cannot be combined with --present-loop\n";
+        return 2;
+    }
+    if (present_afr && (present_distributed || present_loop)) {
+        std::cerr << "--present-afr cannot be combined with the other presentation modes\n";
         return 2;
     }
     if ((present_distributed || present_loop) && !options.multi_gpu) {
@@ -1827,6 +1849,139 @@ int wmain(int argc, wchar_t** argv) {
         }
         std::cout << "Distributed presentation report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         return overall_success ? 0 : 3;
+    }
+
+    if (present_afr) {
+        for (const uint32_t index : options.gpu_indices) {
+            if (index >= gpu_list.size()) {
+                std::cerr << "requested GPU index " << index << " is not usable\n";
+                return 2;
+            }
+        }
+        const bool explicit_width = width_set || quick;
+        const bool explicit_height = height_set || quick;
+        const uint32_t afr_width = explicit_width ? options.width : 1280;
+        const uint32_t afr_height = explicit_height ? options.height : 720;
+        if (afr_width == 0 || afr_height == 0) {
+            std::cerr << "invalid AFR dimensions\n";
+            return 2;
+        }
+        vultra::bench::AfrRenderOptions afr_options;
+        afr_options.width = afr_width;
+        afr_options.height = afr_height;
+        afr_options.unique_frames = (std::min)(afr_unique_frames, loop_frames);
+        afr_options.layers = (std::min<uint32_t>)(options.render_layers, 8);
+        afr_options.passes = (std::min<uint32_t>)(options.render_passes, 8);
+        afr_options.seed = options.seed;
+        afr_options.gpu_indices = options.gpu_indices;
+        const auto afr = vultra::bench::RenderAfrFrames(loader, gpu_list, afr_options);
+        if (!afr.success || afr.frames.empty() || afr.gpu_indices.empty()) {
+            std::cerr << "AFR render failed: "
+                      << (afr.error.empty() ? "no frames" : afr.error) << "\n";
+            return 3;
+        }
+        const uint32_t primary_index = afr.gpu_indices.front();
+        const vultra::gpu::GpuInfo* present_gpu = nullptr;
+        for (const auto& gpu : gpu_list) {
+            if (gpu.index == primary_index) {
+                present_gpu = &gpu;
+                break;
+            }
+        }
+        if (present_gpu == nullptr) {
+            std::cerr << "AFR primary GPU is not in the enumerated list\n";
+            return 3;
+        }
+
+        vultra::present::LoopOptions loop_options;
+        loop_options.width = afr_width;
+        loop_options.height = afr_height;
+        loop_options.base_pixels = &afr.frames.front();
+        loop_options.frame_sequence = &afr.frames;
+        loop_options.frames = loop_frames;
+        loop_options.target_fps = loop_fps;
+        loop_options.recreate_every = loop_recreate_every;
+        loop_options.resize_at_frame = loop_resize_at;
+        loop_options.resize_back_at_frame = loop_resize_back_at;
+        if (loop_resize_at > 0) {
+            loop_options.resize_width =
+                loop_resize_width > 0 ? loop_resize_width : afr_width;
+            loop_options.resize_height =
+                loop_resize_height > 0 ? loop_resize_height : afr_height;
+        }
+        const auto loop = vultra::present::PresentLoop(
+            loader, *instance, *present_gpu, loop_options);
+
+        const auto join_u32 = [](const std::vector<uint32_t>& values) {
+            std::string text;
+            for (const uint32_t value : values) {
+                if (!text.empty()) text += ",";
+                text += std::to_string(value);
+            }
+            return text;
+        };
+        const auto join_bool = [](const std::vector<bool>& values) {
+            std::string text;
+            for (const bool value : values) {
+                if (!text.empty()) text += ",";
+                text += value ? "1" : "0";
+            }
+            return text;
+        };
+        const auto join_hex = [](const std::vector<uint64_t>& values) {
+            std::string text;
+            for (const uint64_t value : values) {
+                if (!text.empty()) text += ",";
+                text += vultra::json::HexU64(value);
+            }
+            return text;
+        };
+        const auto join_names = [](const std::vector<std::string>& values) {
+            std::string text;
+            for (const auto& value : values) {
+                if (!text.empty()) text += ",";
+                text += value;
+            }
+            return text;
+        };
+
+        const bool success = loop.success;
+        auto report = vultra::present::LoopResultToJson(
+            loop, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp());
+        report.Set("success", success);
+        report.Set("afr", true);
+        report.Set("afr_primary_gpu", present_gpu->name);
+        report.Set("afr_gpus", join_names(afr.gpu_names));
+        report.Set("afr_unique_frames", static_cast<uint32_t>(afr.frames.size()));
+        report.Set("afr_fallback_frames", afr.fallback_frames);
+        report.Set("afr_single_gpu_fallback", afr.single_gpu_fallback);
+        report.Set("afr_frame_gpu", join_u32(afr.frame_gpu_indices));
+        report.Set("afr_frame_fallback", join_bool(afr.fallback));
+        report.Set("afr_frame_checksums", join_hex(afr.checksums));
+        report.Set("note",
+                   "Precomputed alternating-frame AFR probe. Each unique frame is "
+                   "rendered on its assigned GPU and validated against the same "
+                   "seed on the primary GPU; mismatches fall back to the primary. "
+                   "The paced loop then uploads, presents and readback-validates "
+                   "each frame on the primary swapchain. Host-staged, not "
+                   "zero-copy or a live game.");
+        report.Set("outcome", success ? "afr-loop-validated" : "afr-loop-failed");
+        const std::string serialized = vultra::json::Serialize(report, true);
+        std::cout << "\nVultra AFR presentation\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("present-afr-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write AFR report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "AFR report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        return success ? 0 : 3;
     }
 
     if (present_loop) {

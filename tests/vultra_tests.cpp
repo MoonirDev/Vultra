@@ -1,6 +1,7 @@
 // Vultra unit tests. A deliberately small custom harness keeps the build
 // dependency-free; failures abort the current case and are reported by name.
 #include "benchmark/common.hpp"
+#include "benchmark/internal.hpp"
 #include "launcher/benchmark_client.hpp"
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
@@ -2623,6 +2624,17 @@ VULTRA_TEST(captured_draw_replay_report) {
     CHECK(text.find("\"stencil_topology\": 4") != std::string::npos);
     CHECK(text.find("0x0000000000001234") != std::string::npos);
     CHECK(text.find("0x0000000000005678") != std::string::npos);
+}
+
+VULTRA_TEST(afr_frame_assignment) {
+    CHECK_EQ(vultra::bench::AfrFrameGpu(0, 2), static_cast<uint32_t>(0));
+    CHECK_EQ(vultra::bench::AfrFrameGpu(1, 2), static_cast<uint32_t>(1));
+    CHECK_EQ(vultra::bench::AfrFrameGpu(2, 2), static_cast<uint32_t>(0));
+    CHECK_EQ(vultra::bench::AfrFrameGpu(5, 0), static_cast<uint32_t>(0));
+    CHECK(vultra::bench::AfrFrameSeed(0x1337u, 0) !=
+          vultra::bench::AfrFrameSeed(0x1337u, 1));
+    CHECK_EQ(vultra::bench::AfrFrameSeed(0x1337u, 0),
+             static_cast<uint32_t>(0x1337));
 }
 
 VULTRA_TEST(captured_draw_gate_policy) {
