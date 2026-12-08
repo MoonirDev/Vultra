@@ -1,0 +1,20 @@
+{
+  "build": "Vultra 0.1.0 (Release, build 2026-12-08T16:11:33Z eedcf14b6332)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-stencil-readback-11820-20261208-101152",
+  "checksum": "0x129d5047b421cb25",
+  "depth_mismatched_texels": 0,
+  "device": "NVIDIA GeForce RTX 5060",
+  "distinct_stencil_values": 1,
+  "error": "",
+  "height": 360,
+  "mismatched_texels": 0,
+  "note": "Clears a synthetic D32_FLOAT_S8X24 texture to depth 1.0 and stencil 0x7E, then runs the proxy's CaptureDepthStencil copy/staging helper. Verifies the nonzero stencil byte at texel offset 4 and the float depth word. This is a capture-path self-test, not a game capture or Vulkan replay; the temporary capture directory is removed after readback.",
+  "observed_stencil": 126,
+  "requested_stencil": 126,
+  "schema": 1,
+  "success": true,
+  "timestamp": "2026-12-08T16:11:52Z",
+  "tool": "vultra_d3d11_stencil_readback_probe",
+  "warp": false,
+  "width": 640
+}

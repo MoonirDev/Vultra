@@ -1982,6 +1982,40 @@ Archived reports: `docs/benchmarks/2026-12-08-stencil-seeded-rtx5060.json`,
 `...-stencil-synthetic-mismatch.json`. The new gate test is
 `stencil_replay_gate_policy` (82 tests).
 
+### T-119: D3D11 stencil readback self-test
+
+T-118 left one doubt: the game captures were all-zero stencil, so the proxy's
+readback path had not been shown to expose a nonzero stencil byte. The new
+`--stencil-readback-probe` creates a synthetic `D32_FLOAT_S8X24` texture, clears
+depth to 1.0 and stencil to a chosen value, binds the DSV on an immediate
+context, and calls the same `CaptureDepthStencil` copy/staging helper used by
+the draw proxy. It then checks every texel's stencil byte (offset 4) and depth
+word.
+
+```powershell
+.\build\bin\vultra_bench.exe --stencil-readback-probe `
+  [--stencil-readback-value 0x5A] [--stencil-readback-warp] `
+  [--width 1920 --height 1080] [--json <report>]
+```
+
+Evidence:
+
+```
+0x5A, RTX 5060 hardware: 0 mismatched texels, 0 depth mismatches,
+  checksum 0x5488907c86ddc325
+0xA5, RTX 5060 hardware: 0 mismatched texels, 0 depth mismatches
+0x3C, WARP (Microsoft Basic Render Driver): 0 mismatched texels,
+  0 depth mismatches
+0x7E, 640x360, RTX 5060: 0 mismatched texels, 0 depth mismatches
+```
+
+The probe uses a uniform clear, so it validates the byte offset and the staging
+copy, not a game's partial stencil writes. A nonzero stencil change authored by
+a game remains the open T-094 gap. Archived reports:
+`docs/benchmarks/2026-12-08-stencil-readback-5a.json`,
+`...-stencil-readback-a5.json`, `...-stencil-readback-warp.json`,
+`...-stencil-readback-640x360.json`.
+
 ## How to reproduce
 
 ```powershell
@@ -1992,6 +2026,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Configuration Rele
 .\build\bin\vultra_bench.exe --translation-depth-replay-gate --draw-capture-dir <capture>
 .\build\bin\vultra_bench.exe --translation-stencil-replay --draw-capture-dir <capture> --stencil-replay-seed --validation
 .\build\bin\vultra_bench.exe --translation-stencil-replay-gate --draw-capture-dir <capture> --stencil-replay-seed
+.\build\bin\vultra_bench.exe --stencil-readback-probe --stencil-readback-value 0x5A
 .\build\bin\vultra_bench.exe --translation-vgir --draw-capture-dir <capture>
 .\build\bin\vultra_bench.exe --benchmark all --width 1920 --height 1080 --iterations 5
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
@@ -2020,7 +2055,8 @@ identity, GPU usability/participation and per-iteration samples.
   byte-exact on RTX 5060 and RTX 3050, but the AMD iGPU differs by 2,568
   pixels/max 4 and 5,731 pixels/max 1 (T-113). A real-game stencil change is
   still unobserved; T-118 validates the captured EQUAL/ZERO state with seeded
-  bands, not game-authored stencil contents. Depth-write replay is exercised by
+  bands, not game-authored stencil contents. T-119 verifies the D3D11 readback
+  sees a synthetic nonzero uniform stencil. Depth-write replay is exercised by
   T-117.
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Any game or translation layer.

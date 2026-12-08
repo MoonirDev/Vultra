@@ -486,8 +486,8 @@ endif()
 # ---------------------------------------------------------------------------
 # CLI benchmark harness
 # ---------------------------------------------------------------------------
-add_executable(vultra_bench src/cli/main.cpp)
-target_link_libraries(vultra_bench PRIVATE vultra_core)
+add_executable(vultra_bench src/cli/main.cpp src/translate/d3d11_stencil_probe.cpp)
+target_link_libraries(vultra_bench PRIVATE vultra_core d3d11)
 add_dependencies(vultra_bench vultra_d3d11_proxy vultra_dxgi_proxy vultra_d3dcompiler_proxy vultra_d3d11_app)
 target_compile_options(vultra_bench PRIVATE /W4 /permissive- /utf-8 /EHsc)
 if(VULTRA_WARNINGS_AS_ERRORS)

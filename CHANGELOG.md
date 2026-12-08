@@ -732,8 +732,16 @@
   unseeded static capture; a synthetic changing capture exercises the
   forced-fail control. New test `stencil_replay_gate_policy`; 82 tests.
 - This validates stencil state translation with seeded contents, not a
-  game-authored stencil change or color output. A D3D11 nonzero-stencil
-  readback self-test is tracked as T-119.
+  game-authored stencil change or color output.
+
+### D3D11 stencil readback self-test (T-119)
+- Added `--stencil-readback-probe`: clear a synthetic `D32_FLOAT_S8X24` texture
+  to depth 1.0 and a chosen stencil value, run the proxy's
+  `CaptureDepthStencil` copy/staging helper, and verify the stencil byte at
+  texel offset 4 and the 1.0 depth word.
+- Uniform clears 0x5A/0xA5 on the RTX 5060, 0x3C on WARP and 0x7E at 640x360
+  report zero mismatched texels and exit 0. This closes the uniform-clear
+  readback doubt; a game-authored partial stencil change remains unobserved.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

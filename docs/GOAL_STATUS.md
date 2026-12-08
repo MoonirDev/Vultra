@@ -101,7 +101,11 @@ status index, not a claim of completeness.
   bands and expects 0/1/1, plus an internal NEVER control that must preserve the
   seed. It matches exactly (`0x5b9d714f89dab325`, 0/2,304,000 bytes,
   `seeded_control_match=true`, `validation_error_count=0`) on RTX 5060, RTX 3050
-  and the AMD iGPU; the gate passes. The depth, atlas and preview gates require
+  and the AMD iGPU; the gate passes. T-119 adds
+  `--stencil-readback-probe`, which clears a synthetic D32S8 texture to a
+  nonzero stencil and verifies the proxy's `CaptureDepthStencil` readback byte
+  for 0x5A/0xA5 on hardware, 0x3C on WARP and 0x7E at 640x360; all report zero
+  mismatches. The depth, atlas and preview gates require
   an exact RTV and zero validation errors; VGIR validates per-slot VB sizes.
   Independent reviews T-111/T-112 accepted these one-draw scopes as
   experimental. The T-116 atlas review initially rejected the depth import; the

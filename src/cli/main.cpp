@@ -18,6 +18,7 @@
 #include "vultra/translate/app_capture.hpp"
 #include "vultra/translate/game_capture.hpp"
 #include "vultra/translate/shader_probe.hpp"
+#include "vultra/translate/d3d11_stencil_probe.hpp"
 #include "vultra/translate/vgir.hpp"
 #include "vultra/core/logging.hpp"
 #include "vultra/core/paths.hpp"
@@ -79,6 +80,7 @@ void PrintUsage() {
         "  vultra_bench --translation-atlyss-preview-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-stencil-replay --draw-capture-dir <dir> [--stencil-replay-seed] [--stencil-replay-force-fail] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-stencil-replay-gate --draw-capture-dir <dir> [--stencil-replay-seed] [--gpus n] [--json <path>]\n"
+        "  vultra_bench --stencil-readback-probe [--stencil-readback-value 0x5A] [--stencil-readback-warp] [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --translation-vgir --draw-capture-dir <dir> [--json <path>]\n"
         "  vultra_bench --translation-live-shared --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
@@ -129,6 +131,9 @@ void PrintUsage() {
         "  --translation-stencil-replay-gate  Require an exact stencil replay with zero validation errors\n"
         "  --stencil-replay-seed       Accept a static captured stencil and validate the captured state with 16/17/1 bands\n"
         "  --stencil-replay-force-fail Force NEVER comparison (negative control; replay mode only)\n"
+        "  --stencil-readback-probe    Clear a synthetic D32S8 texture and verify the proxy readback sees nonzero stencil\n"
+        "  --stencil-readback-value <n> Stencil clear value for the probe (0-255, default 0x5A)\n"
+        "  --stencil-readback-warp     Use the WARP D3D11 device for the probe\n"
         "  --translation-vgir          Build a single-draw VGIR dependency graph from a captured draw\n"
         "  --translation-live-shared  ABI-3 live-shared round trip and negative-input harness (one DXGI adapter)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX\n"
@@ -326,6 +331,10 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_stencil_replay_gate = false;
     bool stencil_replay_force_fail = false;
     bool stencil_replay_seed = false;
+    bool stencil_readback_probe = false;
+    bool stencil_readback_warp = false;
+    bool stencil_readback_value_set = false;
+    uint32_t stencil_readback_value = 0x5A;
     bool translation_vgir = false;
     bool translation_live_shared = false;
     bool draw_replay_control = false;
@@ -437,6 +446,19 @@ int wmain(int argc, wchar_t** argv) {
             stencil_replay_force_fail = true;
         } else if (arg == "--stencil-replay-seed") {
             stencil_replay_seed = true;
+        } else if (arg == "--stencil-readback-probe") {
+            stencil_readback_probe = true;
+        } else if (arg == "--stencil-readback-warp") {
+            stencil_readback_warp = true;
+        } else if (arg == "--stencil-readback-value") {
+            const auto v = value("stencil-readback-value");
+            const auto parsed = v ? ParseU32(*v, 255) : std::nullopt;
+            if (!parsed) {
+                std::cerr << "invalid --stencil-readback-value\n";
+                return 2;
+            }
+            stencil_readback_value = *parsed;
+            stencil_readback_value_set = true;
         } else if (arg == "--translation-vgir") {
             translation_vgir = true;
         } else if (arg == "--translation-live-shared") {
@@ -669,6 +691,14 @@ int wmain(int argc, wchar_t** argv) {
                      "--stencil-replay-force-fail\n";
         return 2;
     }
+    if (stencil_readback_value_set && !stencil_readback_probe) {
+        std::cerr << "--stencil-readback-value requires --stencil-readback-probe\n";
+        return 2;
+    }
+    if (stencil_readback_warp && !stencil_readback_probe) {
+        std::cerr << "--stencil-readback-warp requires --stencil-readback-probe\n";
+        return 2;
+    }
     if (translation_atlas_replay_gate && draw_replay_control) {
         std::cerr << "--draw-replay-control cannot be combined with the atlas replay gate\n";
         return 2;
@@ -743,8 +773,15 @@ int wmain(int argc, wchar_t** argv) {
                                   translation_dxgi_factory || translation_app_capture ||
                                   translation_game_capture || translation_game_shaders ||
                                   translation_shader || translation_game_shader ||
-                                  translation_draw_replay || translation_depth_replay_gate ||
-                                  translation_vgir ||
+                                  translation_draw_replay || translation_depth_replay ||
+                                  translation_depth_replay_gate ||
+                                  translation_atlas_replay ||
+                                  translation_atlas_replay_gate ||
+                                  translation_atlyss_preview ||
+                                  translation_atlyss_preview_gate ||
+                                  translation_stencil_replay ||
+                                  translation_stencil_replay_gate ||
+                                  stencil_readback_probe || translation_vgir ||
                                   translation_live_shared ||
                                   translation_render_present;
     if (translation_mode &&
@@ -769,13 +806,45 @@ int wmain(int argc, wchar_t** argv) {
                                        static_cast<int>(translation_shader) +
                                        static_cast<int>(translation_game_shader) +
                                        static_cast<int>(translation_draw_replay) +
+                                       static_cast<int>(translation_depth_replay) +
                                        static_cast<int>(translation_depth_replay_gate) +
+                                       static_cast<int>(translation_atlas_replay) +
+                                       static_cast<int>(translation_atlas_replay_gate) +
+                                       static_cast<int>(translation_atlyss_preview) +
+                                       static_cast<int>(translation_atlyss_preview_gate) +
+                                       static_cast<int>(translation_stencil_replay) +
+                                       static_cast<int>(translation_stencil_replay_gate) +
+                                       static_cast<int>(stencil_readback_probe) +
                                        static_cast<int>(translation_vgir) +
                                        static_cast<int>(translation_live_shared) +
                                        static_cast<int>(translation_render_present);
     if (translation_mode_count > 1) {
         std::cerr << "translation modes cannot be combined with each other\n";
         return 2;
+    }
+    if (stencil_readback_probe) {
+        const auto result = vultra::translate::RunD3D11StencilReadbackProbe(
+            options.width, options.height, stencil_readback_value,
+            stencil_readback_warp);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::StencilReadbackProbeToJson(
+                result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra D3D11 stencil readback probe\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("stencil-readback-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write stencil readback report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Stencil readback report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        return result.success ? 0 : 3;
     }
     if (translation_probe) {
         const auto result = vultra::bench::RunTranslationProbe();

@@ -332,8 +332,10 @@ and compared; an altered `stencil_after.bin` fails. Consequences: the mode
 validates the state translation (read mask, compare, ZERO pass, write mask and
 fullscreen coverage) without claiming a game-authored stencil change. It is
 opt-in, the JSON records `stencil_seeded` and `stencil_capture_changed`, and the
-gate requires both the captured comparison and the seeded control. A D3D11
-nonzero-stencil readback self-test remains open (T-119), and the replay still
+gate requires both the captured comparison and the seeded control. T-119 adds a
+synthetic nonzero-stencil readback probe that verifies the proxy's copy/staging
+helper observes 0x5A/0xA5 on hardware, 0x3C on WARP and 0x7E at 640x360; a
+game-authored partial stencil write is still unobserved. The replay still
 supports one captured draw/state pair, not a general stencil translator.
 
 ## ADR-045 - GPU-side checksum reduction replaces the full-frame readback
