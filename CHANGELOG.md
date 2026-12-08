@@ -262,7 +262,8 @@
   RTV exactly (`0x1411f27d726abbb9`, 0/2,073,600, `rtv_changed=true`, validation
   enabled). A forced-depth-fail capture changes 9,598 pixels; a magenta PS
   control changes 91,592. VGIR emits `depth0` and records the no-write depth
-  state. 74 tests.
+  state. 74 tests. The sprite and depth paths are exact on RTX 5060 and RTX 3050;
+  the AMD iGPU differs by 2,568 pixels/max 4 and 59 pixels/max 1 (T-113).
 - T-013 MVP adds `vultra_bench --translation-vgir --draw-capture-dir <dir>`,
   parsing a captured draw into a single-pass dependency graph: `pass0` state,
   typed resources (`vb0`, `ib0`, `cb_*`, `srv0`, `rtv0`), conservative

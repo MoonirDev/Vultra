@@ -70,7 +70,7 @@ void PrintUsage() {
         "  vultra_bench --translation-game-shaders --game-exe <path> [--game-args <args>] [--json <path>]\n"
         "  vultra_bench --translation-shader [--json <path>]\n"
         "  vultra_bench --translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path> [--json <path>]\n"
-        "  vultra_bench --translation-draw-replay --draw-capture-dir <dir> [--draw-replay-control] [--draw-replay-perturb-texture] [--draw-replay-perturb-ubo] [--json <path>]\n"
+        "  vultra_bench --translation-draw-replay --draw-capture-dir <dir> [--draw-replay-control] [--draw-replay-perturb-texture] [--draw-replay-perturb-ubo] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-vgir --draw-capture-dir <dir> [--json <path>]\n"
         "  vultra_bench --translation-live-shared --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
@@ -963,9 +963,16 @@ int wmain(int argc, wchar_t** argv) {
         return 0;
     }
     if (translation_draw_replay) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--translation-draw-replay accepts at most one --gpus index\n";
+            return 2;
+        }
+        const int replay_gpu =
+            options.gpu_indices.empty() ? -1
+                                        : static_cast<int>(options.gpu_indices.front());
         const auto result = vultra::translate::RunCapturedDrawReplay(
             draw_capture_dir, validation, draw_replay_control,
-            draw_replay_perturb_texture, draw_replay_perturb_ubo);
+            draw_replay_perturb_texture, draw_replay_perturb_ubo, replay_gpu);
         const std::string serialized = vultra::json::Serialize(
             vultra::translate::CapturedDrawReplayToJson(result, vultra::BuildInfoSummary(),
                                                         vultra::bench::UtcTimestamp()),

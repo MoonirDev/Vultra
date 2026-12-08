@@ -1674,7 +1674,8 @@ The normal replay matches the resolved 4x MSAA RTV byte-for-byte with
 texture, the full mip chain and PS CB0 affect the output; the missing-chain
 capture is rejected rather than silently replayed with the top mip. The 20MTD
 depth-always draw still replays exactly (`0xd3bee66eb0f86325`,
-`rtv_changed=true`).
+`rtv_changed=true`). Cross-vendor: byte-exact on RTX 5060 and RTX 3050; the AMD
+iGPU differs by 2,568 pixels/max delta 4 (T-113).
 
 ### T-112: depth-stencil capture and exact depth-tested replay
 
@@ -1705,6 +1706,8 @@ The normal replay matches the captured 1920x1080 RTV exactly with
 `rtv_changed=true` and validation enabled. Forcing every captured depth sample to
 1.0 makes the GREATER_EQUAL test reject the quad and reproduces
 `rtv_before`-equivalent output, proving the depth attachment participates.
+Cross-vendor: byte-exact on RTX 5060 and RTX 3050; the AMD iGPU differs by 59
+pixels/max delta 1 (T-113).
 `depth_before.bin` and `depth_after.bin` have identical checksums
 (`0xf4c173429798a325`), matching the captured no-depth-write state. VGIR emits
 `depth0` (`D32_FLOAT_S8X24_UINT`, 1920x1080, 16,588,800 bytes) and lists it as a
@@ -1759,8 +1762,10 @@ identity, GPU usability/participation and per-iteration samples.
   NVIDIA GPUs and there is no NVLink; D3D12 cross-adapter sharing is
   system-memory-backed. No peer-VRAM path is available on this machine (T-045).
 - Presenting translated game frames or intercepting a game's swapchain.
-- Cross-vendor replay of the visible BC1/MSAA sprite. The Aperture draw 10
-  replay is exact on the RTX 5060; RTX 3050 and the AMD iGPU are not yet tested.
+- Exact cross-vendor replay. The BC1 sprite and depth-tested background are
+  byte-exact on RTX 5060 and RTX 3050, but the AMD iGPU differs by 2,568
+  pixels/max 4 and 59 pixels/max 1 (T-113). Stencil testing and depth-write
+  replay are also untested.
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Any game or translation layer.
 - 4K/full-suite cross-vendor validation; only the quick 3-GPU run is measured.

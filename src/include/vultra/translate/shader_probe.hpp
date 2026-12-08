@@ -181,7 +181,8 @@ CapturedDrawPixelComparison CompareCapturedDrawPixels(
 CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, bool validation,
                                                bool control = false,
                                                bool perturb_texture = false,
-                                               bool perturb_ubo = false);
+                                               bool perturb_ubo = false,
+                                               int gpu_index = -1);
 
 // Replays a simple POSITION/COLOR DrawIndexed capture (for example the
 // Aperture Desk Job 4x MSAA target captured as a resolved RTV). The RTV is
@@ -190,7 +191,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
 // replaced by a deliberately wrong magenta shader and a mismatch is expected.
 CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_dir,
                                                     bool validation,
-                                                    bool control = false);
+                                                    bool control = false,
+                                                    int gpu_index = -1);
 
 // Replays the captured Aperture Desk Job BC1 sRGB sprite draw (ps/vs hashes
 // 0x919ce09b6e36b718 / 0x6fcd67ae46a8a71f) using the captured mip chain,
@@ -198,14 +200,16 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
 // the proxy before capture; this validates the resolved output.
 CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capture_dir,
                                                          bool validation,
-                                                         bool control = false);
+                                                         bool control = false,
+                                                         int gpu_index = -1);
 
 // Replays the captured 20 Minutes Till Dawn depth-tested background draw
 // (vs/ps 0x9d5a11256c26965a / 0xd8e97a3256713781) using the captured depth
 // buffer, BC3 mip chain, four VS CBs and ONE/INV_SRC_ALPHA blending.
 CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& capture_dir,
                                                           bool validation,
-                                                          bool control = false);
+                                                          bool control = false,
+                                                          int gpu_index = -1);
 
 // Renders the captured draw through Vulkan and returns the pixels without
 // comparing them. Used by the in-process live renderer DLL.

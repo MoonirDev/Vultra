@@ -3476,9 +3476,28 @@ bool IsColorDrawCapture(const std::string& capture_dir) {
     return position && color;
 }
 
+const gpu::GpuInfo* SelectReplayGpu(const std::vector<gpu::GpuInfo>& gpus, int gpu_index,
+                                    std::string* error) {
+    std::vector<const gpu::GpuInfo*> usable;
+    for (const auto& gpu : gpus) {
+        if (gpu.usable_for_benchmark()) usable.push_back(&gpu);
+    }
+    if (usable.empty()) {
+        *error = "no usable Vulkan GPU found";
+        return nullptr;
+    }
+    if (gpu_index < 0) return usable.front();
+    if (static_cast<size_t>(gpu_index) >= usable.size()) {
+        *error = "Vulkan GPU index " + std::to_string(gpu_index) + " is out of range (" +
+                 std::to_string(usable.size()) + " usable GPUs)";
+        return nullptr;
+    }
+    return usable[static_cast<size_t>(gpu_index)];
+}
+
 CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, bool validation,
                                                bool control, bool perturb_texture,
-                                               bool perturb_ubo) {
+                                               bool perturb_ubo, int gpu_index) {
     CapturedDrawReplayResult result;
     result.outcome = "game-draw-replay";
     result.capture_dir = capture_dir;
@@ -3494,7 +3513,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                 "texture/UBO perturbations require the textured Unity draw replay";
             return result;
         }
-        return RunCapturedDepthBackgroundReplay(capture_dir, validation, control);
+        return RunCapturedDepthBackgroundReplay(capture_dir, validation, control,
+                                                gpu_index);
     }
     if (IsApertureSpriteCapture(capture_dir)) {
         if (perturb_texture || perturb_ubo) {
@@ -3503,7 +3523,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                 "texture/UBO perturbations require the textured Unity draw replay";
             return result;
         }
-        return RunCapturedApertureSpriteReplay(capture_dir, validation, control);
+        return RunCapturedApertureSpriteReplay(capture_dir, validation, control,
+                                                gpu_index);
     }
     if (IsColorDrawCapture(capture_dir)) {
         if (perturb_texture || perturb_ubo) {
@@ -3511,7 +3532,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
             result.error = "texture/UBO perturbations require the textured Unity draw replay";
             return result;
         }
-        return RunCapturedColorDrawReplay(capture_dir, validation, control);
+        return RunCapturedColorDrawReplay(capture_dir, validation, control, gpu_index);
     }
 
     CapturedDrawData draw;
@@ -3676,7 +3697,8 @@ const char* LiveRenderLastGpuName() {
 }
 
 CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_dir,
-                                                    bool validation, bool control) {
+                                                    bool validation, bool control,
+                                                    int gpu_index) {
     CapturedDrawReplayResult result;
     result.capture_dir = capture_dir;
     result.outcome = "game-color-draw-replay";
@@ -3724,19 +3746,13 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
     result.validation_enabled = instance->validation_enabled();
     result.validation_note = std::string(instance->validation_note());
     const auto gpus = instance->EnumerateGpus(&error);
-    const gpu::GpuInfo* selected = nullptr;
-    for (const auto& gpu : gpus) {
-        if (gpu.usable_for_benchmark()) {
-            selected = &gpu;
-            result.vulkan_gpu = gpu.name;
-            break;
-        }
-    }
+    const gpu::GpuInfo* selected = SelectReplayGpu(gpus, gpu_index, &error);
     if (selected == nullptr) {
         result.outcome = "setup-failed";
-        result.error = "no usable Vulkan GPU found";
+        result.error = error;
         return result;
     }
+    result.vulkan_gpu = selected->name;
     auto device = vk::Device::Create(loader, *selected, validation, &error);
     if (!device) {
         result.outcome = "setup-failed";
@@ -4079,7 +4095,8 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
 }
 
 CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capture_dir,
-                                                         bool validation, bool control) {
+                                                         bool validation, bool control,
+                                                         int gpu_index) {
     CapturedDrawReplayResult result;
     result.capture_dir = capture_dir;
     result.outcome = "game-aperture-sprite-replay";
@@ -4137,19 +4154,13 @@ CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capt
     result.validation_enabled = instance->validation_enabled();
     result.validation_note = std::string(instance->validation_note());
     const auto gpus = instance->EnumerateGpus(&error);
-    const gpu::GpuInfo* selected = nullptr;
-    for (const auto& gpu : gpus) {
-        if (gpu.usable_for_benchmark()) {
-            selected = &gpu;
-            result.vulkan_gpu = gpu.name;
-            break;
-        }
-    }
+    const gpu::GpuInfo* selected = SelectReplayGpu(gpus, gpu_index, &error);
     if (selected == nullptr) {
         result.outcome = "setup-failed";
-        result.error = "no usable Vulkan GPU found";
+        result.error = error;
         return result;
     }
+    result.vulkan_gpu = selected->name;
     auto device = vk::Device::Create(loader, *selected, validation, &error);
     if (!device) {
         result.outcome = "setup-failed";
@@ -4657,7 +4668,8 @@ CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capt
 }
 
 CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& capture_dir,
-                                                          bool validation, bool control) {
+                                                          bool validation, bool control,
+                                                          int gpu_index) {
     CapturedDrawReplayResult result;
     result.capture_dir = capture_dir;
     result.outcome = "game-depth-background-replay";
@@ -4715,19 +4727,13 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     result.validation_enabled = instance->validation_enabled();
     result.validation_note = std::string(instance->validation_note());
     const auto gpus = instance->EnumerateGpus(&error);
-    const gpu::GpuInfo* selected = nullptr;
-    for (const auto& gpu : gpus) {
-        if (gpu.usable_for_benchmark()) {
-            selected = &gpu;
-            result.vulkan_gpu = gpu.name;
-            break;
-        }
-    }
+    const gpu::GpuInfo* selected = SelectReplayGpu(gpus, gpu_index, &error);
     if (selected == nullptr) {
         result.outcome = "setup-failed";
-        result.error = "no usable Vulkan GPU found";
+        result.error = error;
         return result;
     }
+    result.vulkan_gpu = selected->name;
     auto device = vk::Device::Create(loader, *selected, validation, &error);
     if (!device) {
         result.outcome = "setup-failed";

@@ -71,8 +71,10 @@ status index, not a claim of completeness.
   builds a single-pass dependency graph from either capture. A fourth path
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
   streams, and replays its GREATER_EQUAL depth test exactly (`0x1411f27d726abbb9`,
-  `rtv_changed=true`); a forced-depth-fail control changes 9,598 pixels.
-  Independent review is T-111.
+  `rtv_changed=true`); a forced-depth-fail control changes 9,598 pixels. Both
+  paths are exact on RTX 5060/3050; the AMD iGPU differs by small amounts
+  (sprite 2,568 pixels/max 4; depth 59 pixels/max 1, T-113). Independent review
+  is T-111.
 
 ## Remaining high-level milestones
 
