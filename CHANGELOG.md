@@ -839,10 +839,10 @@
   full-depth compute calibration, per-run GPU-to-host-visible link calibration,
   optional link/latency overrides, a `scheduler` report object, and
   `--scheduler-enforce` single-GPU skip (`distributed-skipped-scheduler`, exit
-  0). The archived run selected distribution for both cases but overstated the
-  benefit (1080p +17.1% predicted vs 0.94x measured; 4K +26.8% vs 1.15x), so it
-  remains off by default; composition/serialization calibration, compute
-  integration and runtime enforcement remain T-016b.
+  0). The archived run selected distribution for both cases but both measured
+  runs were slower (1080p +17.5% predicted vs 0.89x measured; 4K +26.0% vs
+  0.93x), so it remains off by default; composition/serialization calibration,
+  compute integration and runtime enforcement remain T-016b.
 
 ### Captured-frame AFR with a temporal guard (T-123)
 - The DXGI swapchain proxy can write a bounded consecutive-frame sequence at

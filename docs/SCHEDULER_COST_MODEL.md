@@ -154,9 +154,9 @@ hysteresis but is not a game workload trace.
   with exact single-GPU output when the model selects single.
 
 This is opt-in and not a validated automatic optimizer. In the archived run the
-model selected distribution for both cases. 1080p predicted +19.3% and measured
-0.41x (a degraded link); 4K predicted +28.0% and measured 1.07x, so the gain was
-over-predicted. Distributed times were under-predicted by 68.5% and 23.7%.
+model selected distribution for both cases but both measured runs were slower:
+1080p predicted +17.5% and measured 0.89x; 4K predicted +26.0% and measured
+0.93x. Distributed times were under-predicted by 30.1% and 32.8%.
 Earlier runs varied with the measured link state. Composition/serialization is a
 fixed 0.33 ms input, not a calibrated distributed cost. Enforcement is therefore
 a manual experiment (T-016b).

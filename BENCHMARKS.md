@@ -2341,17 +2341,17 @@ indices, link rates and measured latencies.
 
 | Case | Model single | Model distributed | Predicted | Actual single | Actual multi | Speedup | Result |
 |---|---:|---:|---:|---:|---:|---:|---|
-| 1080p, measured links | 6.205 ms | 5.010 ms | +19.3% | 6.528 ms | 15.914 ms | 0.41x | distributed selected, measured much slower |
-| 4K, measured links | 26.815 ms | 19.306 ms | +28.0% | 26.998 ms | 25.305 ms | 1.07x | distributed selected and slightly faster; gain over-predicted |
-| 1080p, forced 50 MiB/s link | 6.361 ms | 8.899 ms | -39.9% | 6.591 ms | skipped | 1.00x | enforced single, exit 0 |
+| 1080p, measured links | 6.138 ms | 5.067 ms | +17.5% | 6.453 ms | 7.251 ms | 0.89x | distributed selected, measured slower |
+| 4K, measured links | 25.084 ms | 18.563 ms | +26.0% | 25.662 ms | 27.610 ms | 0.93x | distributed selected, measured slower |
+| 1080p, forced 50 MiB/s link | 6.363 ms | 8.845 ms | -39.0% | 6.677 ms | skipped | 1.00x | enforced single, exit 0 |
 
-Single-GPU predictions were close (1080p -4.9%, 4K -0.7%); distributed estimates
-were low by 68.5% and 23.7%, so the model overstated the benefit. The 1080p
-decision was wrong for this degraded-link run; the 4K decision agreed in
-direction but over-predicted the gain. Earlier runs varied with the measured link
-state, which is exactly why enforcement stays opt-in. The default is **off**;
-`--scheduler-enforce` is an explicit experiment. Composition/serialization is a
-fixed 0.33 ms input and is not yet calibrated (T-016b).
+Single-GPU predictions were close (1080p -4.9%, 4K -2.3%); distributed estimates
+were low by 30.1% and 32.8%, so the model overstated the benefit and selected
+distribution in both cases even though both measured runs were slower. Earlier
+runs varied with the measured link state, which is exactly why enforcement stays
+opt-in. The default is **off**; `--scheduler-enforce` is an explicit experiment.
+Composition/serialization is a fixed 0.33 ms input and is not yet calibrated
+(T-016b).
 
 ```powershell
 .\build\bin\vultra_bench.exe --benchmark render --width 1920 --height 1080 --iterations 3 --gpus 0,1 --scheduler-cost-model --scheduler-target balanced --json "$env:TEMP\render-scheduler-1080p.json"
