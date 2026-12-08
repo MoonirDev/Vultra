@@ -1,5 +1,5 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-08T16:48:27Z 584e2e28556d)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-08T17:09:55Z 5391dbe97b04)",
   "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-stencil-lc-clear",
   "comparison_ran": false,
   "control": false,
@@ -54,7 +54,7 @@
   "stencil_topology": 0,
   "stencil_write_mask": 0,
   "success": false,
-  "timestamp": "2026-12-08T16:48:51Z",
+  "timestamp": "2026-12-08T17:10:14Z",
   "tool": "vultra_translation_game_draw_replay",
   "ubo_perturbation_detected": false,
   "validation_enabled": false,

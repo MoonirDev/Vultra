@@ -2934,13 +2934,24 @@ bool LoadCapturedStencilClearDraw(const std::string& directory,
         *error = "stencil-clear state is not supported";
         return false;
     }
-    if (topology != 4 || scissor_enable != 0) {
-        *error = "stencil replay requires triangle-list topology and no scissor";
+    if (draw->width != 1920 || draw->height != 1200) {
+        *error = "stencil replay requires the captured 1920x1200 target";
         return false;
     }
-    if (draw->stencil_read_mask != 0x12 || draw->stencil_write_mask != 0x12 ||
-        draw->stencil_ref != 16) {
-        *error = "stencil replay requires read/write mask 0x12 and reference 16";
+    if (topology != 4) {
+        *error = "stencil replay requires triangle-list topology";
+        return false;
+    }
+    if (scissor_enable != 0) {
+        *error = "stencil replay requires scissor disabled";
+        return false;
+    }
+    if (draw->stencil_read_mask != 0x12 || draw->stencil_write_mask != 0x12) {
+        *error = "stencil replay requires read/write mask 0x12";
+        return false;
+    }
+    if (draw->stencil_ref != 16) {
+        *error = "stencil replay requires reference 16";
         return false;
     }
     draw->topology = topology;
@@ -8667,19 +8678,35 @@ CapturedDrawReplayResult RunCapturedStencilClearReplay(const std::string& captur
             result.error = "NEVER control did not preserve the seeded stencil";
         }
     }
+    const bool identical_planes = draw.stencil_before == draw.stencil_after;
+    const bool before_all_zero =
+        std::all_of(draw.stencil_before.begin(), draw.stencil_before.end(),
+                    [](uint8_t value) { return value == 0; });
+    std::string capture_state;
+    if (identical_planes && before_all_zero) {
+        capture_state =
+            "The captured stencil-before and stencil-after planes are identical "
+            "(all zero), so the exact pass is non-diagnostic; ";
+    } else if (identical_planes) {
+        capture_state =
+            "The captured stencil-before and stencil-after planes are identical "
+            "(nonzero), so the exact pass cannot observe a change; ";
+    } else {
+        capture_state =
+            "The captured stencil-before and stencil-after planes differ, so the "
+            "exact pass validates the captured change; ";
+    }
     result.note =
         "Lethal Company stencil-only fullscreen pass. The captured draw has no color "
         "RTV and no vertex buffer; the replay uses a fullscreen SV_VertexID triangle "
         "and an empty pixel shader at the captured full-target viewport, uploads the "
         "captured D32_FLOAT_S8X24 depth plane and stencil plane, then runs the " +
-        std::string(stencil_state) +
-        ". The captured stencil-before and stencil-after planes are identical (all "
-        "zero), so the exact pass is non-diagnostic; the seeded pass writes 16/17/1 "
-        "bands, expects the EQUAL+ZERO path to clear the masked bits of the first two "
-        "bands (17 becomes 1 because bit 0 is outside the write mask) and preserve "
-        "the third, and the NEVER control must leave all bands unchanged. This "
-        "validates stencil state translation, not game-authored stencil content or "
-        "color output.";
+        std::string(stencil_state) + ". " + capture_state +
+        "the seeded pass writes 16/17/1 bands, expects the EQUAL+ZERO path to clear "
+        "the masked bits of the first two bands (17 becomes 1 because bit 0 is "
+        "outside the write mask) and preserve the third, and the NEVER control must "
+        "leave all bands unchanged. This validates stencil state translation, not "
+        "game-authored stencil content or color output.";
     result.validation_error_count = instance->validation_error_count();
     return result;
 }
@@ -8909,6 +8936,10 @@ CapturedDrawGateResult CheckCapturedDrawReplayGate(const CapturedDrawReplayResul
         gate.reason = result.error.empty() ? result.outcome : result.error;
         return gate;
     }
+    if (result.outcome == "setup-failed" && !result.error.empty()) {
+        gate.reason = result.error;
+        return gate;
+    }
     if (!result.validation_requested) {
         gate.reason = "validation was not requested";
         return gate;
@@ -8958,6 +8989,10 @@ CapturedDrawGateResult CheckCapturedStencilReplayGate(
     if (result.outcome == "unsupported-capture" ||
         result.outcome == "unsupported-shaders") {
         gate.reason = result.error.empty() ? result.outcome : result.error;
+        return gate;
+    }
+    if (result.outcome == "setup-failed" && !result.error.empty()) {
+        gate.reason = result.error;
         return gate;
     }
     if (!result.validation_requested) {

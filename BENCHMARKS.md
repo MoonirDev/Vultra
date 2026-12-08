@@ -1946,14 +1946,15 @@ The internal NEVER control must leave all three bands unchanged. The exact
 captured pass is still run and compared; an altered `stencil_after.bin` fails
 the gate.
 
-The loader pins the captured state: triangle-list topology, no scissor, the
-exact full-target viewport, the Lethal Company VS/PS hashes, and read/write
-mask `0x12` with reference 16. Mutating any of these in a copy of the manifest
-is rejected as `unsupported-capture` (exit 2): topology 5, scissor 1, a
-100x100 viewport, a foreign VS hash, read mask 0x13 and reference 15 all fail
-with a specific reason. The JSON records the captured masks, reference,
-comparison/ops, topology, scissor flag and viewport, and the note is generated
-from those values rather than hard-coded.
+The loader pins the captured state: the 1920x1200 target, triangle-list
+topology, no scissor, the exact full-target viewport, the Lethal Company VS/PS
+hashes, and read/write mask `0x12` with reference 16. Mutating any of these in
+a copy of the manifest is rejected as `unsupported-capture` (exit 2): a 2x2
+target, topology 5, scissor 1, a 100x100 viewport, a foreign VS hash, read mask
+0x13 and reference 15 all fail with a specific reason. The JSON records the
+captured masks, reference, comparison/ops, topology, scissor flag and viewport,
+and the note is generated from those values rather than hard-coded. Follow-up
+review: `docs/reviews/2026-12-08-agent-10-stencil-state-followup.md`.
 
 Replay commands:
 
@@ -1975,8 +1976,8 @@ Altered stencil_after byte: 1 byte, max delta 1, gate exit 3
 Synthetic changing capture, unseeded: 100 bytes, max delta 16, exit 3
 Synthetic changing capture, forced NEVER: 100 bytes, max delta 16,
   control-detected, exit 0
-Mutated captures (topology 5, scissor 1, 100x100 viewport, foreign VS,
-  read mask 0x13, reference 15): unsupported-capture, exit 2
+Mutated captures (2x2 target, topology 5, scissor 1, 100x100 viewport,
+  foreign VS, read mask 0x13, reference 15): unsupported-capture, exit 2
 ```
 
 The result is exact on all three GPUs because the seeded bands exercise only

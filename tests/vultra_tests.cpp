@@ -2778,11 +2778,11 @@ VULTRA_TEST(stencil_replay_rejects_unsupported_capture) {
         "draw_index=1 type=Draw index_count=0 start_index=0 base_vertex=0 "
         "vertex_count=3 start_vertex=0 stride=0 vb_offset=0 vb_bytes=0 "
         "ib_format=0 ib_offset=0 ib_bytes=0 input_elements=0 "
-        "viewport=0,0,2x2 topology=4 rtv_format=0 rtv_width=0 rtv_height=0 "
+        "viewport=0,0,1920x1200 topology=4 rtv_format=0 rtv_width=0 rtv_height=0 "
         "rtv_samples=0 rtv_ok=0 blend=0 write_mask=15 src_blend=2 dest_blend=1 "
         "blend_op=1 src_blend_alpha=2 dest_blend_alpha=1 blend_op_alpha=1 "
         "blend_factor=1.000,1.000,1.000,1.000 depth=1 depth_write=0 depth_func=8 "
-        "dsv_ok=1 depth_format=20 depth_width=2 depth_height=2 depth_samples=1 "
+        "dsv_ok=1 depth_format=20 depth_width=1920 depth_height=1200 depth_samples=1 "
         "depth_read_only=0 depth_mip_slice=0 stencil=1 stencil_read=18 "
         "stencil_write=18 stencil_ref=16 front_func=3 front_pass=2 front_fail=1 "
         "front_zfail=1 back_func=3 back_pass=2 back_fail=1 back_zfail=1 fill=3 "
@@ -2792,13 +2792,17 @@ VULTRA_TEST(stencil_replay_rejects_unsupported_capture) {
         "sampler_filter=20 address_u=3 address_v=3 address_w=3 max_aniso=0 "
         "min_lod=0.000 max_lod=0.000 vs=0x98109168e808bc85 "
         "ps=0x6d792fb83abb726c\n";
-    const auto write_case = [&](const std::string& text) {
-        CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", text));
-        std::vector<char> zeros(32, 0);
+    {
+        std::vector<char> zeros(static_cast<size_t>(1920) * 1200 * 8, 0);
         std::ofstream before(directory / "depth_before.bin", std::ios::binary);
         before.write(zeros.data(), static_cast<std::streamsize>(zeros.size()));
         std::ofstream after(directory / "depth_after.bin", std::ios::binary);
         after.write(zeros.data(), static_cast<std::streamsize>(zeros.size()));
+        CHECK(before.good());
+        CHECK(after.good());
+    }
+    const auto write_case = [&](const std::string& text) {
+        CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", text));
     };
     const auto replace = [](std::string text, const std::string& from,
                             const std::string& to) {
@@ -2818,17 +2822,20 @@ VULTRA_TEST(stencil_replay_rejects_unsupported_capture) {
     };
     run(replace(manifest, "topology=4", "topology=5"),
         "triangle-list topology");
-    run(replace(manifest, "scissor=0", "scissor=1"), "triangle-list topology");
-    run(replace(manifest, "viewport=0,0,2x2", "viewport=0,0,1x1"),
+    run(replace(manifest, "scissor=0", "scissor=1"), "scissor disabled");
+    run(replace(manifest, "viewport=0,0,1920x1200", "viewport=0,0,100x100"),
         "full-target viewport");
-    run(replace(manifest, "viewport=0,0,2x2", "viewport=0,0,99999x2"),
+    run(replace(manifest, "viewport=0,0,1920x1200", "viewport=0,0,99999x2"),
         "out-of-range viewport");
     run(replace(manifest, "vs=0x98109168e808bc85", "vs=0x1111111111111111"),
         "Lethal Company VS/PS");
     run(replace(manifest, "stencil_read=18", "stencil_read=19"),
         "read/write mask 0x12");
     run(replace(manifest, "stencil_ref=16", "stencil_ref=15"),
-        "read/write mask 0x12");
+        "reference 16");
+    run(replace(replace(manifest, "depth_width=1920", "depth_width=2"),
+                "depth_height=1200", "depth_height=2"),
+        "1920x1200 target");
     fs::remove_all(directory, ec);
 }
 

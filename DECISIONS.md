@@ -325,17 +325,20 @@ a forced-NEVER control would also leave it unchanged, so the exact path rejects
 this capture.
 
 The replay therefore has an explicit seeded mode. It runs the captured state and
-geometry against deterministic 16/17/1 bands and compares the result with an
-analytically derived expectation (0/1/1), then runs the same pass with a NEVER
-comparison that must preserve the seed. The captured contents are still replayed
-and compared; an altered `stencil_after.bin` fails. The loader also pins the
-triangle-list topology, no scissor, the full-target viewport, the captured
-Lethal Company VS/PS hashes and read/write mask `0x12`/reference 16, so a
-mutated capture cannot inherit the claim. Consequences: the mode
-validates the state translation (read mask, compare, ZERO pass, write mask and
-fullscreen coverage) without claiming a game-authored stencil change. It is
-opt-in, the JSON records `stencil_seeded` and `stencil_capture_changed`, and the
-gate requires both the captured comparison and the seeded control. T-119 adds a
+a synthetic fullscreen triangle at the captured full-target viewport against
+deterministic 16/17/1 bands and compares the result with an analytically
+derived expectation (0/1/1), then runs the same pass with a NEVER comparison
+that must preserve the seed. The captured contents are still replayed and
+compared; an altered `stencil_after.bin` fails. The loader also pins the
+1920x1200 target, triangle-list topology, no scissor, the full-target viewport,
+the captured Lethal Company VS/PS hashes and read/write mask
+`0x12`/reference 16, so a mutated capture cannot inherit the claim.
+Consequences: the mode validates the state translation (read mask, compare,
+ZERO pass, write mask and fullscreen coverage) without claiming a game-authored
+stencil change. It is opt-in, the JSON records the captured masks, reference,
+ops, topology, scissor flag and viewport in addition to `stencil_seeded` and
+`stencil_capture_changed`, and the gate requires both the captured comparison
+and the seeded control. T-119 adds a
 synthetic nonzero-stencil readback probe that verifies the proxy's copy/staging
 helper observes 0x5A/0xA5 on hardware, 0x3C on WARP and 0x7E at 640x360; a
 game-authored partial stencil write is still unobserved. The replay still
