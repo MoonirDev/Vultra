@@ -2633,6 +2633,79 @@ VULTRA_TEST(captured_draw_gate_policy) {
     CHECK(gate.reason.find("not enabled") != std::string::npos);
 }
 
+VULTRA_TEST(atlas_text_replay_rejects_missing_texture_slots) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-atlas-reject-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "draw_index=10558 type=DrawIndexed index_count=132 start_index=204 "
+        "base_vertex=136 vertex_count=0 start_vertex=0 stride=60 vb_offset=0 "
+        "vb_bytes=60 ib_format=57 ib_offset=0 ib_bytes=264 input_elements=14 "
+        "viewport=0,0,1600x900 topology=4 rtv_format=28 rtv_width=1600 "
+        "rtv_height=900 rtv_samples=1 rtv_ok=1 blend=1 write_mask=15 src_blend=5 "
+        "dest_blend=6 blend_op=1 src_blend_alpha=5 dest_blend_alpha=6 "
+        "blend_op_alpha=1 blend_factor=1.000,1.000,1.000,1.000 depth=1 "
+        "depth_write=0 depth_func=7 dsv_ok=1 depth_format=20 depth_width=1600 "
+        "depth_height=900 depth_samples=1 depth_read_only=0 depth_mip_slice=0 "
+        "stencil=1 stencil_read=255 stencil_write=255 stencil_ref=0 front_func=8 "
+        "front_pass=1 front_fail=1 front_zfail=1 back_func=8 back_pass=1 "
+        "back_fail=1 back_zfail=1 fill=3 cull=1 texture_ok=1 texture_format=65 "
+        "texture_width=1024 texture_height=1024 texture_mips=1 "
+        "texture_srv_most=0 texture_srv_mips=1 sampler_ok=1 sampler_filter=0 "
+        "address_u=1 address_v=1 address_w=1 max_aniso=0 min_lod=0.000 "
+        "max_lod=0.000 vs=0x330ecd09407e1d6d ps=0xc0e1e2447ccea77e\n"));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "input_layout.txt",
+        "semantic=POSITION semantic_index=0 format=6 slot=0 offset=0 "
+        "classification=0 step=0\n"
+        "semantic=COLOR semantic_index=0 format=28 slot=0 offset=40 "
+        "classification=0 step=0\n"
+        "semantic=TEXCOORD semantic_index=0 format=16 slot=0 offset=44 "
+        "classification=0 step=0\n"
+        "semantic=TEXCOORD semantic_index=1 format=16 slot=0 offset=52 "
+        "classification=0 step=0\n"));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "vb_slots.txt",
+        "slot=0 stride=60 offset=0 bytes=60 file=vb0.bin\n"));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "constant_buffers.txt",
+        "stage=vs slot=0 bytes=112 file=vs_cb0.bin\n"
+        "stage=vs slot=1 bytes=144 file=vs_cb1.bin\n"
+        "stage=vs slot=2 bytes=176 file=vs_cb2.bin\n"
+        "stage=vs slot=3 bytes=368 file=vs_cb3.bin\n"));
+    const auto write_bytes = [&directory](const char* name, size_t size, char fill) {
+        std::ofstream out(directory / name, std::ios::binary);
+        std::vector<char> bytes(size, fill);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        return out.good();
+    };
+    CHECK(write_bytes("vb0.bin", 60, 0x00));
+    CHECK(write_bytes("vs_cb0.bin", 112, 0x00));
+    CHECK(write_bytes("vs_cb1.bin", 144, 0x00));
+    CHECK(write_bytes("vs_cb2.bin", 176, 0x00));
+    CHECK(write_bytes("vs_cb3.bin", 368, 0x00));
+    const auto result =
+        vultra::translate::RunCapturedAtlasTextReplay(directory.string(), false);
+    CHECK(result.outcome == "unsupported-capture");
+    CHECK(result.error.find("texture_slots.txt") != std::string::npos);
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "texture_slots.txt",
+        "slot=0 ok=1 format=65 width=1024 height=1024 mips=1 srv_most=0 "
+        "srv_mips=1 file=../escape.bin chain=texture_slot0_chain.bin\n"));
+    const auto unsafe =
+        vultra::translate::RunCapturedAtlasTextReplay(directory.string(), false);
+    CHECK(unsafe.outcome == "unsupported-capture");
+    CHECK(unsafe.error.find("unsafe") != std::string::npos);
+    fs::remove_all(directory, ec);
+}
+
 VULTRA_TEST(captured_draw_replay_rejects_unsupported_state) {
     namespace fs = std::filesystem;
     const auto directory =

@@ -162,6 +162,15 @@ draw is replaced. Game compatibility remains unimplemented.
   mismatches exactly half the frame (`max_delta=255`), proving the captured
   texture and vertex constants are used. This replay path itself does not
   write back to D3D11.
+- Additional-SRV replay: the proxy records every capturable PS texture slot
+  (`texture_slots.txt`) and stencil comparison/op state. A 20MTD UI text draw
+  with an A8 font atlas at t0 and an RGBA8 texture at t1 replays exactly through
+  `ui_atlas.vert/frag` on RTX 5060, RTX 3050 and the AMD iGPU
+  (`0x3a89b85613395525`, 0/1,440,000, `rtv_changed=true`,
+  `validation_error_count=0`); a magenta control changes 2,008 pixels, and
+  zeroing the second SRV changes 656 pixels. `--translation-atlas-replay-gate`
+  requires the exact result and zero validation errors. This is one
+  hand-translated draw, not a general two-texture translator.
 - Automated live-shared harness: `vultra_bench --translation-live-shared
   --draw-capture-dir <dir> --gpus <dxgi-index>` creates a typeless
   keyed-mutex D3D11 texture, calls ABI-3 `VultraLiveRenderSharedGpu`, reads the

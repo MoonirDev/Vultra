@@ -72,6 +72,8 @@ void PrintUsage() {
         "  vultra_bench --translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path> [--json <path>]\n"
         "  vultra_bench --translation-draw-replay --draw-capture-dir <dir> [--draw-replay-control] [--draw-replay-perturb-texture] [--draw-replay-perturb-ubo] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-depth-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
+        "  vultra_bench --translation-atlas-replay --draw-capture-dir <dir> [--draw-replay-control|--atlas-perturb-srv1] [--gpus n] [--json <path>]\n"
+        "  vultra_bench --translation-atlas-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-vgir --draw-capture-dir <dir> [--json <path>]\n"
         "  vultra_bench --translation-live-shared --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
@@ -113,10 +115,13 @@ void PrintUsage() {
         "  --translation-game-shader   Use captured game DXBC VS/PS as the D3D11 reference; render translated SPIR-V\n"
         "  --translation-draw-replay   Replay a captured real-game D3D11 draw through Vulkan and compare RTVs\n"
         "  --translation-depth-replay-gate  Require an exact depth replay with zero Vulkan validation errors\n"
+        "  --translation-atlas-replay  Replay a captured two-SRV UI text draw through Vulkan and compare RTVs\n"
+        "  --translation-atlas-replay-gate  Require an exact two-SRV atlas replay with zero validation errors\n"
         "  --translation-vgir          Build a single-draw VGIR dependency graph from a captured draw\n"
         "  --translation-live-shared  ABI-3 live-shared round trip and negative-input harness (one DXGI adapter)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX\n"
         "  --draw-replay-control       Use the deliberately wrong control pixel shader (expected mismatch)\n"
+        "  --atlas-perturb-srv1        Zero the captured second PS SRV (expected mismatch)\n"
         "  --draw-replay-perturb-texture  Replace the captured texture with magenta (expected mismatch)\n"
         "  --draw-replay-perturb-ubo   Halve a captured VS matrix element (expected mismatch)\n"
         "  --translation-render-present  Same, then present the translated frame and validate readback\n"
@@ -300,9 +305,12 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_game_shader = false;
     bool translation_draw_replay = false;
     bool translation_depth_replay_gate = false;
+    bool translation_atlas_replay = false;
+    bool translation_atlas_replay_gate = false;
     bool translation_vgir = false;
     bool translation_live_shared = false;
     bool draw_replay_control = false;
+    bool atlas_perturb_srv1 = false;
     bool draw_replay_perturb_texture = false;
     bool draw_replay_perturb_ubo = false;
     bool translation_render_present = false;
@@ -392,12 +400,18 @@ int wmain(int argc, wchar_t** argv) {
             translation_draw_replay = true;
         } else if (arg == "--translation-depth-replay-gate") {
             translation_depth_replay_gate = true;
+        } else if (arg == "--translation-atlas-replay") {
+            translation_atlas_replay = true;
+        } else if (arg == "--translation-atlas-replay-gate") {
+            translation_atlas_replay_gate = true;
         } else if (arg == "--translation-vgir") {
             translation_vgir = true;
         } else if (arg == "--translation-live-shared") {
             translation_live_shared = true;
         } else if (arg == "--draw-replay-control") {
             draw_replay_control = true;
+        } else if (arg == "--atlas-perturb-srv1") {
+            atlas_perturb_srv1 = true;
         } else if (arg == "--draw-replay-perturb-texture") {
             draw_replay_perturb_texture = true;
         } else if (arg == "--draw-replay-perturb-ubo") {
@@ -554,9 +568,11 @@ int wmain(int argc, wchar_t** argv) {
         return 2;
     }
     if (!translation_draw_replay && !translation_live_shared && !translation_vgir &&
-        !translation_depth_replay_gate && !draw_capture_dir.empty()) {
+        !translation_depth_replay_gate && !translation_atlas_replay &&
+        !translation_atlas_replay_gate && !draw_capture_dir.empty()) {
         std::cerr << "--draw-capture-dir requires --translation-draw-replay, "
-                     "--translation-depth-replay-gate, --translation-vgir or "
+                     "--translation-depth-replay-gate, --translation-atlas-replay, "
+                     "--translation-atlas-replay-gate, --translation-vgir or "
                      "--translation-live-shared\n";
         return 2;
     }
@@ -568,6 +584,18 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--translation-depth-replay-gate requires --draw-capture-dir <dir>\n";
         return 2;
     }
+    if (translation_atlas_replay && draw_capture_dir.empty()) {
+        std::cerr << "--translation-atlas-replay requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (translation_atlas_replay_gate && draw_capture_dir.empty()) {
+        std::cerr << "--translation-atlas-replay-gate requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (translation_atlas_replay_gate && draw_replay_control) {
+        std::cerr << "--draw-replay-control cannot be combined with the atlas replay gate\n";
+        return 2;
+    }
     if (translation_vgir && draw_capture_dir.empty()) {
         std::cerr << "--translation-vgir requires --draw-capture-dir <dir>\n";
         return 2;
@@ -576,8 +604,17 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--translation-live-shared requires --draw-capture-dir <dir>\n";
         return 2;
     }
-    if (!translation_draw_replay && draw_replay_control) {
-        std::cerr << "--draw-replay-control requires --translation-draw-replay\n";
+    if (!translation_draw_replay && !translation_atlas_replay && draw_replay_control) {
+        std::cerr << "--draw-replay-control requires --translation-draw-replay or "
+                     "--translation-atlas-replay\n";
+        return 2;
+    }
+    if (!translation_atlas_replay && atlas_perturb_srv1) {
+        std::cerr << "--atlas-perturb-srv1 requires --translation-atlas-replay\n";
+        return 2;
+    }
+    if (atlas_perturb_srv1 && draw_replay_control) {
+        std::cerr << "--atlas-perturb-srv1 and --draw-replay-control are mutually exclusive\n";
         return 2;
     }
     if (!translation_draw_replay && draw_replay_perturb_texture) {
@@ -1011,6 +1048,78 @@ int wmain(int argc, wchar_t** argv) {
             return 2;
         }
         return gate.passed ? 0 : 3;
+    }
+    if (translation_atlas_replay_gate) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--translation-atlas-replay-gate accepts at most one --gpus index\n";
+            return 2;
+        }
+        const int gate_gpu =
+            options.gpu_indices.empty() ? -1
+                                        : static_cast<int>(options.gpu_indices.front());
+        const auto result = vultra::translate::RunCapturedAtlasTextReplay(
+            draw_capture_dir, true, false, gate_gpu);
+        const auto gate = vultra::translate::CheckCapturedDrawReplayGate(result);
+        auto report = vultra::translate::CapturedDrawReplayToJson(
+            result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp());
+        report.Set("gate_passed", gate.passed);
+        report.Set("gate_reason", gate.reason);
+        const std::string serialized = vultra::json::Serialize(report, true);
+        std::cout << "\nVultra two-SRV atlas replay validation gate\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("atlas-replay-gate-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write atlas replay gate report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Atlas replay gate report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        std::cout << (gate.passed ? "GATE PASS: " : "GATE FAIL: ") << gate.reason << "\n";
+        if (result.outcome == "unsupported-capture" ||
+            result.outcome == "unsupported-shaders") {
+            return 2;
+        }
+        return gate.passed ? 0 : 3;
+    }
+    if (translation_atlas_replay) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--translation-atlas-replay accepts at most one --gpus index\n";
+            return 2;
+        }
+        const int replay_gpu =
+            options.gpu_indices.empty() ? -1
+                                        : static_cast<int>(options.gpu_indices.front());
+        const auto result = vultra::translate::RunCapturedAtlasTextReplay(
+            draw_capture_dir, validation, draw_replay_control, replay_gpu,
+            atlas_perturb_srv1);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::CapturedDrawReplayToJson(result, vultra::BuildInfoSummary(),
+                                                        vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra two-SRV atlas text replay\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("atlas-replay-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write atlas replay report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Atlas replay report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        if (result.outcome == "unsupported-capture" ||
+            result.outcome == "unsupported-shaders") {
+            return 2;
+        }
+        return result.success ? 0 : 3;
     }
     if (translation_draw_replay) {
         if (options.gpu_indices.size() > 1) {

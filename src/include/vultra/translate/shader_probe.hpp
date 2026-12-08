@@ -212,6 +212,15 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
                                                           bool control = false,
                                                           int gpu_index = -1);
 
+// Replays the captured 20 Minutes Till Dawn two-SRV UI text draw
+// (vs/ps 0x330ecd09407e1d6d / 0xc0e1e2447ccea77e) using both captured PS
+// SRVs, four VS CBs, the 60-byte vertex stream and the captured depth target.
+CapturedDrawReplayResult RunCapturedAtlasTextReplay(const std::string& capture_dir,
+                                                    bool validation,
+                                                    bool control = false,
+                                                    int gpu_index = -1,
+                                                    bool perturb_srv1 = false);
+
 // Renders the captured draw through Vulkan and returns the pixels without
 // comparing them. Used by the in-process live renderer DLL.
 bool RenderCapturedDrawPixels(const std::string& capture_dir,

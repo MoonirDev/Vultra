@@ -745,6 +745,57 @@ struct CapturedDepthBackgroundDraw {
     std::vector<uint8_t> after;
 };
 
+struct CapturedAtlasTexture {
+    uint32_t format = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t mips = 0;
+    uint32_t srv_most = 0;
+    uint32_t srv_mips = 0;
+    std::vector<uint8_t> chain;
+};
+
+struct CapturedAtlasTextDraw {
+    uint32_t draw_index = 0;
+    uint32_t index_count = 0;
+    uint32_t start_index = 0;
+    int32_t base_vertex = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t rtv_format = 0;
+    uint32_t rtv_samples = 1;
+    uint32_t stride = 0;
+    uint32_t depth_format = 0;
+    uint32_t depth_width = 0;
+    uint32_t depth_height = 0;
+    uint32_t depth_samples = 0;
+    uint32_t depth_func = 0;
+    uint32_t stencil_read_mask = 0;
+    uint32_t stencil_write_mask = 0;
+    uint32_t stencil_ref = 0;
+    uint32_t write_mask = 0;
+    uint32_t src_blend = 0;
+    uint32_t dest_blend = 0;
+    uint32_t blend_op = 0;
+    uint32_t src_blend_alpha = 0;
+    uint32_t dest_blend_alpha = 0;
+    uint32_t blend_op_alpha = 0;
+    float viewport_x = 0.0f;
+    float viewport_y = 0.0f;
+    float viewport_width = 0.0f;
+    float viewport_height = 0.0f;
+    std::string vs_hash;
+    std::string ps_hash;
+    std::vector<CapturedDepthAttribute> attributes;
+    CapturedVertexBinding vertex_binding;
+    std::vector<uint8_t> index_data;
+    std::array<CapturedAtlasTexture, 2> textures;
+    std::vector<uint8_t> depth_before;
+    std::array<std::vector<uint8_t>, 4> constant_buffers;
+    std::vector<uint8_t> before;
+    std::vector<uint8_t> after;
+};
+
 struct CapturedDrawRenderResult {
     bool pipeline_created = false;
     bool render_ok = false;
@@ -1586,6 +1637,31 @@ uint64_t Bc3ChainSize(uint32_t width, uint32_t height, uint32_t mips) {
     return total;
 }
 
+uint64_t LinearMipSize(uint32_t format, uint32_t width, uint32_t height) {
+    switch (format) {
+    case 28:
+    case 29:
+    case 87:
+    case 91:
+        return static_cast<uint64_t>(width) * height * 4;
+    case 61:
+    case 65:
+        return static_cast<uint64_t>(width) * height;
+    default:
+        return 0;
+    }
+}
+
+uint64_t LinearChainSize(uint32_t format, uint32_t width, uint32_t height,
+                         uint32_t mips) {
+    uint64_t total = 0;
+    for (uint32_t mip = 0; mip < mips; ++mip) {
+        total += LinearMipSize(format, (std::max)(1u, width >> mip),
+                               (std::max)(1u, height >> mip));
+    }
+    return total;
+}
+
 bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
                                      CapturedDepthBackgroundDraw* draw,
                                      std::string* error) {
@@ -1937,6 +2013,340 @@ bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
     const size_t rtv_bytes = static_cast<size_t>(draw->width) * draw->height * 4;
     if (draw->before.size() != rtv_bytes || draw->after.size() != rtv_bytes) {
         *error = "RTV dimensions do not match the captured buffers";
+        return false;
+    }
+    return true;
+}
+
+bool LoadCapturedAtlasTextDraw(const std::string& directory, CapturedAtlasTextDraw* draw,
+                               std::string* error) {
+    const std::filesystem::path root = platform::WideFromUtf8(directory);
+    std::string manifest;
+    if (!ReadText(root / "manifest.txt", &manifest)) {
+        *error = "manifest.txt is missing";
+        return false;
+    }
+    const auto values = ParseTokens(manifest);
+    const auto type = values.find("type");
+    if (type == values.end() || type->second != "DrawIndexed") {
+        *error = "atlas text replay requires a DrawIndexed capture";
+        return false;
+    }
+    uint32_t topology = 0, fill = 0, cull = 0, depth = 0, depth_write = 0;
+    uint32_t dsv_ok = 0, stencil = 0, blend = 0, texture_ok = 0;
+    uint32_t sampler_ok = 0, sampler_filter = 0, address_u = 0, address_v = 0;
+    uint32_t address_w = 0, ib_format = 0, vb_offset = 0, ib_offset = 0, rtv_ok = 0;
+    uint32_t rtv_samples = 1, depth_read_only = 0, depth_mip_slice = 0;
+    uint32_t stencil_read = 0, stencil_write = 0, stencil_ref = 0;
+    uint32_t front_func = 0, front_pass = 0, front_fail = 0, front_zfail = 0;
+    uint32_t back_func = 0, back_pass = 0, back_fail = 0, back_zfail = 0;
+    uint32_t texture_format = 0, texture_width = 0, texture_height = 0;
+    uint32_t texture_mips = 0, srv_most = 0, srv_mips = 0;
+    if (!ParseU32(values, "draw_index", &draw->draw_index) ||
+        !ParseU32(values, "index_count", &draw->index_count) ||
+        !ParseU32(values, "start_index", &draw->start_index) ||
+        !ParseI32(values, "base_vertex", &draw->base_vertex) ||
+        !ParseU32(values, "stride", &draw->stride) ||
+        !ParseU32(values, "rtv_format", &draw->rtv_format) ||
+        !ParseU32(values, "rtv_width", &draw->width) ||
+        !ParseU32(values, "rtv_height", &draw->height) ||
+        !ParseU32(values, "rtv_ok", &rtv_ok) ||
+        !ParseU32(values, "rtv_samples", &rtv_samples) ||
+        !ParseU32(values, "ib_format", &ib_format) ||
+        !ParseU32(values, "vb_offset", &vb_offset) ||
+        !ParseU32(values, "ib_offset", &ib_offset) ||
+        !ParseU32(values, "topology", &topology) || !ParseU32(values, "fill", &fill) ||
+        !ParseU32(values, "cull", &cull) || !ParseU32(values, "depth", &depth) ||
+        !ParseU32(values, "depth_write", &depth_write) ||
+        !ParseU32(values, "depth_func", &draw->depth_func) ||
+        !ParseU32(values, "dsv_ok", &dsv_ok) || !ParseU32(values, "stencil", &stencil) ||
+        !ParseU32(values, "stencil_read", &stencil_read) ||
+        !ParseU32(values, "stencil_write", &stencil_write) ||
+        !ParseU32(values, "stencil_ref", &stencil_ref) ||
+        !ParseU32(values, "front_func", &front_func) ||
+        !ParseU32(values, "front_pass", &front_pass) ||
+        !ParseU32(values, "front_fail", &front_fail) ||
+        !ParseU32(values, "front_zfail", &front_zfail) ||
+        !ParseU32(values, "back_func", &back_func) ||
+        !ParseU32(values, "back_pass", &back_pass) ||
+        !ParseU32(values, "back_fail", &back_fail) ||
+        !ParseU32(values, "back_zfail", &back_zfail) ||
+        !ParseU32(values, "blend", &blend) ||
+        !ParseU32(values, "write_mask", &draw->write_mask) ||
+        !ParseU32(values, "src_blend", &draw->src_blend) ||
+        !ParseU32(values, "dest_blend", &draw->dest_blend) ||
+        !ParseU32(values, "blend_op", &draw->blend_op) ||
+        !ParseU32(values, "src_blend_alpha", &draw->src_blend_alpha) ||
+        !ParseU32(values, "dest_blend_alpha", &draw->dest_blend_alpha) ||
+        !ParseU32(values, "blend_op_alpha", &draw->blend_op_alpha) ||
+        !ParseU32(values, "texture_ok", &texture_ok) ||
+        !ParseU32(values, "texture_format", &texture_format) ||
+        !ParseU32(values, "texture_width", &texture_width) ||
+        !ParseU32(values, "texture_height", &texture_height) ||
+        !ParseU32(values, "texture_mips", &texture_mips) ||
+        !ParseU32(values, "texture_srv_most", &srv_most) ||
+        !ParseU32(values, "texture_srv_mips", &srv_mips) ||
+        !ParseU32(values, "depth_format", &draw->depth_format) ||
+        !ParseU32(values, "depth_width", &draw->depth_width) ||
+        !ParseU32(values, "depth_height", &draw->depth_height) ||
+        !ParseU32(values, "depth_samples", &draw->depth_samples) ||
+        !ParseU32(values, "depth_read_only", &depth_read_only) ||
+        !ParseU32(values, "depth_mip_slice", &depth_mip_slice) ||
+        !ParseU32(values, "sampler_ok", &sampler_ok) ||
+        !ParseU32(values, "sampler_filter", &sampler_filter) ||
+        !ParseU32(values, "address_u", &address_u) ||
+        !ParseU32(values, "address_v", &address_v) ||
+        !ParseU32(values, "address_w", &address_w)) {
+        *error = "manifest.txt is missing two-texture UI state";
+        return false;
+    }
+    if (draw->rtv_format != 28 || draw->width == 0 || draw->height == 0 ||
+        rtv_ok != 1 || rtv_samples != 1 || ib_format != 57 || vb_offset != 0 ||
+        ib_offset != 0 || topology != 4 || fill != 3 || cull != 1 || depth != 1 ||
+        depth_write != 0 || (draw->depth_func != 7 && draw->depth_func != 8) ||
+        dsv_ok != 1 || stencil != 1 ||
+        blend != 1 || draw->write_mask != 15 || draw->src_blend != 5 ||
+        draw->dest_blend != 6 || draw->blend_op != 1 ||
+        draw->src_blend_alpha != 5 || draw->dest_blend_alpha != 6 ||
+        draw->blend_op_alpha != 1 || draw->depth_format != 20 ||
+        draw->depth_width != draw->width || draw->depth_height != draw->height ||
+        draw->depth_samples != 1 || depth_read_only != 0 || depth_mip_slice != 0 ||
+        stencil_read != 255 || stencil_write != 255 || stencil_ref != 0 ||
+        front_func != 8 || front_pass != 1 || front_fail != 1 || front_zfail != 1 ||
+        back_func != 8 || back_pass != 1 || back_fail != 1 || back_zfail != 1 ||
+        texture_ok != 1 || (texture_format != 65 && texture_format != 61) ||
+        texture_width != 1024 ||
+        texture_height != 1024 || texture_mips != 1 || srv_most != 0 ||
+        srv_mips != 1 || sampler_ok != 1 || sampler_filter != 0 ||
+        address_u != 1 || address_v != 1 || address_w != 1) {
+        *error = "two-texture UI state is not supported";
+        return false;
+    }
+    draw->stencil_read_mask = stencil_read;
+    draw->stencil_write_mask = stencil_write;
+    draw->stencil_ref = stencil_ref;
+    const auto viewport = values.find("viewport");
+    if (viewport == values.end() ||
+        sscanf_s(viewport->second.c_str(), "%f,%f,%fx%f", &draw->viewport_x,
+                 &draw->viewport_y, &draw->viewport_width, &draw->viewport_height) != 4 ||
+        draw->viewport_width <= 0.0f || draw->viewport_height <= 0.0f) {
+        *error = "manifest.txt has an invalid viewport";
+        return false;
+    }
+    if (!ParseHash(values, "vs", &draw->vs_hash) ||
+        !ParseHash(values, "ps", &draw->ps_hash)) {
+        *error = "manifest.txt is missing shader hashes";
+        return false;
+    }
+
+    std::string layout;
+    if (!ReadText(root / "input_layout.txt", &layout)) {
+        *error = "input_layout.txt is missing";
+        return false;
+    }
+    const uint32_t expected_format[4] = {6, 28, 16, 16};
+    const uint32_t expected_offset[4] = {0, 40, 44, 52};
+    bool have_attribute[4] = {};
+    std::istringstream layout_stream(layout);
+    std::string line;
+    while (std::getline(layout_stream, line)) {
+        const auto element = ParseTokens(line);
+        const auto semantic = element.find("semantic");
+        if (semantic == element.end()) continue;
+        uint32_t index = 0, format = 0, offset = 0, slot = 0, classification = 0;
+        ParseU32(element, "semantic_index", &index);
+        ParseU32(element, "format", &format);
+        ParseU32(element, "offset", &offset);
+        ParseU32(element, "slot", &slot);
+        ParseU32(element, "classification", &classification);
+        uint32_t location = 0xffffffffu;
+        if (SemanticIs(semantic->second, "POSITION") && index == 0) location = 0;
+        if (SemanticIs(semantic->second, "COLOR") && index == 0) location = 1;
+        if (SemanticIs(semantic->second, "TEXCOORD") && index == 0) location = 2;
+        if (SemanticIs(semantic->second, "TEXCOORD") && index == 1) location = 3;
+        if (location == 0xffffffffu) continue;
+        if (slot != 0 || classification != 0 || format != expected_format[location] ||
+            offset != expected_offset[location]) {
+            *error = "two-texture UI input layout is not supported";
+            return false;
+        }
+        have_attribute[location] = true;
+    }
+    if (!have_attribute[0] || !have_attribute[1] || !have_attribute[2] ||
+        !have_attribute[3]) {
+        *error = "two-texture UI draw requires POSITION0/COLOR0/TEXCOORD0/TEXCOORD1";
+        return false;
+    }
+    for (uint32_t location = 0; location < 4; ++location) {
+        draw->attributes.push_back(
+            {location, 0, expected_offset[location], expected_format[location]});
+    }
+
+    std::string vb_text;
+    if (!ReadText(root / "vb_slots.txt", &vb_text)) {
+        *error = "vb_slots.txt is missing";
+        return false;
+    }
+    bool have_vertex = false;
+    std::istringstream vb_stream(vb_text);
+    while (std::getline(vb_stream, line)) {
+        const auto element = ParseTokens(line);
+        uint32_t slot = 0, stride = 0, offset = 0, bytes = 0;
+        const auto file = element.find("file");
+        if (!ParseU32(element, "slot", &slot) || file == element.end() ||
+            !ParseU32(element, "stride", &stride) || !ParseU32(element, "offset", &offset) ||
+            !ParseU32(element, "bytes", &bytes) || slot != 0) {
+            continue;
+        }
+        if (stride != 60 || offset != 0 || !SafeCaptureFile(file->second, "vb")) {
+            *error = "two-texture UI vertex stream is not supported";
+            return false;
+        }
+        draw->vertex_binding.slot = slot;
+        draw->vertex_binding.stride = stride;
+        draw->vertex_binding.offset = offset;
+        if (!ReadFile(root / file->second, &draw->vertex_binding.data) ||
+            draw->vertex_binding.data.size() != bytes) {
+            *error = "captured vertex buffer is missing or truncated";
+            return false;
+        }
+        have_vertex = true;
+    }
+    if (!have_vertex || draw->vertex_binding.stride != 60 ||
+        draw->vertex_binding.data.size() < 60) {
+        *error = "two-texture UI draw requires one 60-byte vertex stream";
+        return false;
+    }
+
+    std::string cb_text;
+    if (!ReadText(root / "constant_buffers.txt", &cb_text)) {
+        *error = "constant_buffers.txt is missing";
+        return false;
+    }
+    const uint64_t vs_sizes[4] = {112, 144, 176, 368};
+    bool have_cb[4] = {};
+    std::istringstream cb_stream(cb_text);
+    while (std::getline(cb_stream, line)) {
+        const auto element = ParseTokens(line);
+        const auto stage = element.find("stage");
+        const auto file = element.find("file");
+        uint32_t slot = 0, bytes = 0;
+        if (stage == element.end() || file == element.end() ||
+            !ParseU32(element, "slot", &slot) || !ParseU32(element, "bytes", &bytes)) {
+            continue;
+        }
+        if (stage->second != "vs" || slot >= 4 || bytes != vs_sizes[slot]) continue;
+        if (!SafeCaptureFile(file->second, "vs_cb")) {
+            *error = "constant_buffers.txt contains an unsafe file name";
+            return false;
+        }
+        if (!ReadFile(root / file->second, &draw->constant_buffers[slot]) ||
+            draw->constant_buffers[slot].size() != bytes) {
+            *error = "captured constant buffer is missing or truncated";
+            return false;
+        }
+        have_cb[slot] = true;
+    }
+    for (bool found : have_cb) {
+        if (!found) {
+            *error = "two-texture UI draw requires VS CB0-CB3";
+            return false;
+        }
+    }
+
+    std::string texture_text;
+    if (!ReadText(root / "texture_slots.txt", &texture_text)) {
+        *error = "texture_slots.txt is missing";
+        return false;
+    }
+    bool have_texture[2] = {};
+    std::istringstream texture_stream(texture_text);
+    while (std::getline(texture_stream, line)) {
+        const auto element = ParseTokens(line);
+        uint32_t slot = 0, ok = 0, format = 0, width = 0, height = 0, mips = 0;
+        uint32_t most = 0, count = 0;
+        const auto file = element.find("file");
+        if (!ParseU32(element, "slot", &slot) || slot >= 2 || file == element.end() ||
+            !ParseU32(element, "ok", &ok) || !ParseU32(element, "format", &format) ||
+            !ParseU32(element, "width", &width) || !ParseU32(element, "height", &height) ||
+            !ParseU32(element, "mips", &mips) || !ParseU32(element, "srv_most", &most) ||
+            !ParseU32(element, "srv_mips", &count)) {
+            continue;
+        }
+        if (ok != 1 || !SafeCaptureFile(file->second, "texture_slot")) {
+            *error = "captured texture slot is missing or unsafe";
+            return false;
+        }
+        auto& texture = draw->textures[slot];
+        texture.format = format;
+        texture.width = width;
+        texture.height = height;
+        texture.mips = mips;
+        texture.srv_most = most;
+        texture.srv_mips = count;
+        const uint64_t chain_size = LinearChainSize(format, width, height, mips);
+        if (chain_size == 0 || !ReadFile(root / file->second, &texture.chain) ||
+            texture.chain.size() != chain_size) {
+            *error = "captured texture chain is missing or truncated";
+            return false;
+        }
+        have_texture[slot] = true;
+    }
+    if (!have_texture[0] || !have_texture[1]) {
+        *error = "two-texture UI draw requires captured texture slots 0 and 1";
+        return false;
+    }
+    if (draw->textures[0].format != texture_format ||
+        draw->textures[0].width != texture_width ||
+        draw->textures[0].height != texture_height ||
+        draw->textures[0].mips != texture_mips ||
+        draw->textures[0].srv_most != srv_most ||
+        draw->textures[0].srv_mips != srv_mips) {
+        *error = "texture_slots.txt disagrees with the manifest texture metadata";
+        return false;
+    }
+    if ((draw->textures[0].format != 65 && draw->textures[0].format != 61) ||
+        draw->textures[0].width != 1024 || draw->textures[0].height != 1024 ||
+        draw->textures[0].mips != 1 || draw->textures[0].srv_most != 0 ||
+        draw->textures[0].srv_mips != 1 || draw->textures[1].format != 28 ||
+        draw->textures[1].width != 4 || draw->textures[1].height != 4 ||
+        draw->textures[1].mips != 1 || draw->textures[1].srv_most != 0 ||
+        draw->textures[1].srv_mips != 1) {
+        *error = "two-texture UI draw requires a 1024x1024 A8/R8 atlas and a 4x4 RGBA8 texture";
+        return false;
+    }
+
+    if (!ReadFile(root / "ib.bin", &draw->index_data) ||
+        !ReadFile(root / "depth_before.bin", &draw->depth_before) ||
+        !ReadFile(root / "rtv_before.bin", &draw->before) ||
+        !ReadFile(root / "rtv_after.bin", &draw->after)) {
+        *error = "two-texture UI capture binaries are missing";
+        return false;
+    }
+    const size_t rtv_bytes = static_cast<size_t>(draw->width) * draw->height * 4;
+    const size_t depth_bytes = static_cast<size_t>(draw->width) * draw->height * 8;
+    if (draw->before.size() != rtv_bytes || draw->after.size() != rtv_bytes ||
+        draw->depth_before.size() != depth_bytes ||
+        draw->index_data.size() <
+            (static_cast<size_t>(draw->start_index) + draw->index_count) * 2) {
+        *error = "two-texture UI RTV/depth/index sizes do not match";
+        return false;
+    }
+    uint32_t max_index = 0;
+    for (uint32_t i = 0; i < draw->index_count; ++i) {
+        uint16_t index = 0;
+        std::memcpy(&index,
+                    draw->index_data.data() +
+                        (static_cast<size_t>(draw->start_index) + i) * 2,
+                    sizeof(index));
+        if (index > max_index) max_index = index;
+    }
+    const int64_t highest_vertex =
+        static_cast<int64_t>(draw->base_vertex) + static_cast<int64_t>(max_index);
+    if (highest_vertex < 0 ||
+        (static_cast<uint64_t>(highest_vertex) + 1) * draw->stride >
+            draw->vertex_binding.data.size()) {
+        *error = "captured vertex data does not cover the indexed draw";
         return false;
     }
     return true;
@@ -5519,6 +5929,734 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         result.note +=
             " Negative control: a magenta pixel shader replaces the captured PS; a nonzero "
             "delta is expected.";
+    }
+    device->FreeCommandBuffer(command);
+    fn.vkDestroyFence(handle, fence, nullptr);
+    cleanup();
+    return result;
+}
+
+CapturedDrawReplayResult RunCapturedAtlasTextReplay(const std::string& capture_dir,
+                                                    bool validation, bool control,
+                                                    int gpu_index, bool perturb_srv1) {
+    CapturedDrawReplayResult result;
+    result.capture_dir = capture_dir;
+    result.outcome = "game-atlas-text-replay";
+    result.validation_requested = validation;
+    result.control = control;
+    result.perturb_texture = perturb_srv1;
+
+    CapturedAtlasTextDraw draw;
+    std::string error;
+    if (!LoadCapturedAtlasTextDraw(capture_dir, &draw, &error)) {
+        result.outcome = "unsupported-capture";
+        result.error = error;
+        return result;
+    }
+    result.draw_index = draw.draw_index;
+    result.draw_type = "DrawIndexed";
+    result.index_count = draw.index_count;
+    result.width = draw.width;
+    result.height = draw.height;
+    result.rtv_samples = draw.rtv_samples;
+    result.format = "R8G8B8A8_UNORM";
+    result.vs_dxbc_hash = draw.vs_hash;
+    result.ps_dxbc_hash = draw.ps_hash;
+    if (draw.vs_hash != "0x330ecd09407e1d6d" ||
+        draw.ps_hash != "0xc0e1e2447ccea77e") {
+        result.outcome = "unsupported-shaders";
+        result.error = "captured VS/PS hashes do not match the two-texture UI pair";
+        return result;
+    }
+    if (perturb_srv1) {
+        std::fill(draw.textures[1].chain.begin(), draw.textures[1].chain.end(),
+                  uint8_t{0});
+    }
+
+    const std::vector<uint8_t> vs_spirv(vultra::shaders::ui_atlas_vert.begin(),
+                                        vultra::shaders::ui_atlas_vert.end());
+    const std::vector<uint8_t> ps_spirv =
+        control ? std::vector<uint8_t>(vultra::shaders::ui_atlas_control_frag.begin(),
+                                       vultra::shaders::ui_atlas_control_frag.end())
+                : std::vector<uint8_t>(vultra::shaders::ui_atlas_frag.begin(),
+                                       vultra::shaders::ui_atlas_frag.end());
+    result.vs_spirv_hash = HexHash(HashBytes(vs_spirv));
+    result.ps_spirv_hash = HexHash(HashBytes(ps_spirv));
+
+    vk::Loader loader;
+    if (!loader.Initialize(&error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    vk::Instance::Options options;
+    options.enable_validation = validation;
+    options.enable_debug_messages = validation;
+    auto instance = vk::Instance::Create(loader, options, &error);
+    if (!instance) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    result.validation_enabled = instance->validation_enabled();
+    result.validation_error_count = instance->validation_error_count();
+    result.validation_note = std::string(instance->validation_note());
+    const auto gpus = instance->EnumerateGpus(&error);
+    const gpu::GpuInfo* selected = SelectReplayGpu(gpus, gpu_index, &error);
+    if (selected == nullptr) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    result.vulkan_gpu = selected->name;
+    auto device = vk::Device::Create(loader, *selected, validation, &error);
+    if (!device) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    const auto& fn = device->fn();
+    const VkDevice handle = device->handle();
+
+    VkShaderModule vs = VK_NULL_HANDLE;
+    VkShaderModule ps = VK_NULL_HANDLE;
+    vk::ImageAllocation color_image;
+    std::array<vk::ImageAllocation, 2> texture_images;
+    vk::ImageAllocation depth_image;
+    vk::BufferAllocation color_upload;
+    std::array<vk::BufferAllocation, 2> texture_uploads;
+    vk::BufferAllocation depth_upload;
+    vk::BufferAllocation readback;
+    vk::BufferAllocation vertex_buffer;
+    std::array<vk::BufferAllocation, 4> uniform_buffers;
+    vk::BufferAllocation index_buffer;
+    VkSampler sampler = VK_NULL_HANDLE;
+    VkDescriptorSetLayout ubo_layout = VK_NULL_HANDLE;
+    VkDescriptorSetLayout texture_layout = VK_NULL_HANDLE;
+    VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
+    VkDescriptorSet ubo_set = VK_NULL_HANDLE;
+    VkDescriptorSet texture_set = VK_NULL_HANDLE;
+    VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
+    VkRenderPass render_pass = VK_NULL_HANDLE;
+    VkFramebuffer framebuffer = VK_NULL_HANDLE;
+    VkPipeline pipeline = VK_NULL_HANDLE;
+
+    const auto cleanup = [&]() {
+        if (pipeline != VK_NULL_HANDLE) fn.vkDestroyPipeline(handle, pipeline, nullptr);
+        if (framebuffer != VK_NULL_HANDLE) {
+            fn.vkDestroyFramebuffer(handle, framebuffer, nullptr);
+        }
+        if (render_pass != VK_NULL_HANDLE) {
+            fn.vkDestroyRenderPass(handle, render_pass, nullptr);
+        }
+        if (pipeline_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyPipelineLayout(handle, pipeline_layout, nullptr);
+        }
+        if (descriptor_pool != VK_NULL_HANDLE) {
+            fn.vkDestroyDescriptorPool(handle, descriptor_pool, nullptr);
+        }
+        if (texture_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyDescriptorSetLayout(handle, texture_layout, nullptr);
+        }
+        if (ubo_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyDescriptorSetLayout(handle, ubo_layout, nullptr);
+        }
+        if (sampler != VK_NULL_HANDLE) fn.vkDestroySampler(handle, sampler, nullptr);
+        device->DestroyImage(color_image);
+        for (auto& image : texture_images) device->DestroyImage(image);
+        device->DestroyImage(depth_image);
+        device->DestroyBuffer(color_upload);
+        for (auto& buffer : texture_uploads) device->DestroyBuffer(buffer);
+        device->DestroyBuffer(depth_upload);
+        device->DestroyBuffer(readback);
+        device->DestroyBuffer(vertex_buffer);
+        for (auto& buffer : uniform_buffers) device->DestroyBuffer(buffer);
+        device->DestroyBuffer(index_buffer);
+        if (vs != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, vs, nullptr);
+        if (ps != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, ps, nullptr);
+    };
+
+    vs = device->CreateShaderModule(vs_spirv.data(), vs_spirv.size(), &error);
+    ps = device->CreateShaderModule(ps_spirv.data(), ps_spirv.size(), &error);
+    if (vs == VK_NULL_HANDLE || ps == VK_NULL_HANDLE) {
+        result.outcome = "setup-failed";
+        result.error = error.empty() ? "atlas text shader module creation failed" : error;
+        cleanup();
+        return result;
+    }
+
+    color_image = device->CreateImage2D(
+        draw.width, draw.height, VK_FORMAT_R8G8B8A8_UNORM,
+        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+            VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        VK_IMAGE_ASPECT_COLOR_BIT, &error);
+    texture_images[0] = device->CreateImage2D(
+        draw.textures[0].width, draw.textures[0].height, VK_FORMAT_R8_UNORM,
+        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        VK_IMAGE_ASPECT_COLOR_BIT, &error);
+    texture_images[1] = device->CreateImage2D(
+        draw.textures[1].width, draw.textures[1].height, VK_FORMAT_R8G8B8A8_UNORM,
+        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        VK_IMAGE_ASPECT_COLOR_BIT, &error);
+    depth_image = device->CreateImage2D(
+        draw.depth_width, draw.depth_height, VK_FORMAT_D32_SFLOAT_S8_UINT,
+        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, &error);
+    color_upload = device->CreateBuffer(
+        draw.before.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    for (size_t i = 0; i < 2; ++i) {
+        texture_uploads[i] = device->CreateBuffer(
+            draw.textures[i].chain.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+    }
+    depth_upload = device->CreateBuffer(
+        draw.depth_before.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    readback = device->CreateBuffer(
+        draw.after.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    vertex_buffer = device->CreateBuffer(
+        draw.vertex_binding.data.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    for (size_t i = 0; i < 4; ++i) {
+        uniform_buffers[i] = device->CreateBuffer(
+            draw.constant_buffers[i].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+    }
+    index_buffer = device->CreateBuffer(
+        draw.index_data.size(), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    bool resources_ok = color_image.image && depth_image.image && color_upload.buffer &&
+                        depth_upload.buffer && readback.buffer && vertex_buffer.buffer &&
+                        index_buffer.buffer;
+    for (const auto& image : texture_images) resources_ok = resources_ok && image.image;
+    for (const auto& buffer : texture_uploads) resources_ok = resources_ok && buffer.buffer;
+    for (const auto& buffer : uniform_buffers) resources_ok = resources_ok && buffer.buffer;
+    if (!resources_ok) {
+        result.outcome = "setup-failed";
+        result.error = error.empty() ? "atlas text resource creation failed" : error;
+        cleanup();
+        return result;
+    }
+    std::memcpy(color_upload.mapped, draw.before.data(), draw.before.size());
+    for (size_t i = 0; i < 2; ++i) {
+        std::memcpy(texture_uploads[i].mapped, draw.textures[i].chain.data(),
+                    draw.textures[i].chain.size());
+    }
+    std::memcpy(depth_upload.mapped, draw.depth_before.data(), draw.depth_before.size());
+    std::memcpy(vertex_buffer.mapped, draw.vertex_binding.data.data(),
+                draw.vertex_binding.data.size());
+    for (size_t i = 0; i < 4; ++i) {
+        std::memcpy(uniform_buffers[i].mapped, draw.constant_buffers[i].data(),
+                    draw.constant_buffers[i].size());
+    }
+    std::memcpy(index_buffer.mapped, draw.index_data.data(), draw.index_data.size());
+
+    VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    sampler_info.magFilter = VK_FILTER_NEAREST;
+    sampler_info.minFilter = VK_FILTER_NEAREST;
+    sampler_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    sampler_info.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sampler_info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sampler_info.minLod = 0.0f;
+    sampler_info.maxLod = 0.0f;
+    if (fn.vkCreateSampler(handle, &sampler_info, nullptr, &sampler) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateSampler failed";
+        cleanup();
+        return result;
+    }
+
+    VkDescriptorSetLayoutBinding ubo_bindings[4] = {};
+    for (uint32_t i = 0; i < 4; ++i) {
+        ubo_bindings[i].binding = i;
+        ubo_bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        ubo_bindings[i].descriptorCount = 1;
+        ubo_bindings[i].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo ubo_layout_info{
+        VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    ubo_layout_info.bindingCount = 4;
+    ubo_layout_info.pBindings = ubo_bindings;
+    if (fn.vkCreateDescriptorSetLayout(handle, &ubo_layout_info, nullptr, &ubo_layout) !=
+        VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateDescriptorSetLayout (UBO) failed";
+        cleanup();
+        return result;
+    }
+    VkDescriptorSetLayoutBinding texture_bindings[2] = {};
+    for (uint32_t i = 0; i < 2; ++i) {
+        texture_bindings[i].binding = i;
+        texture_bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        texture_bindings[i].descriptorCount = 1;
+        texture_bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo texture_layout_info{
+        VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    texture_layout_info.bindingCount = 2;
+    texture_layout_info.pBindings = texture_bindings;
+    if (fn.vkCreateDescriptorSetLayout(handle, &texture_layout_info, nullptr,
+                                       &texture_layout) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateDescriptorSetLayout (texture) failed";
+        cleanup();
+        return result;
+    }
+    const VkDescriptorSetLayout set_layouts[2] = {ubo_layout, texture_layout};
+    VkPipelineLayoutCreateInfo pipeline_layout_info{
+        VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    pipeline_layout_info.setLayoutCount = 2;
+    pipeline_layout_info.pSetLayouts = set_layouts;
+    if (fn.vkCreatePipelineLayout(handle, &pipeline_layout_info, nullptr, &pipeline_layout) !=
+        VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreatePipelineLayout failed";
+        cleanup();
+        return result;
+    }
+    VkDescriptorPoolSize pool_sizes[2] = {};
+    pool_sizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    pool_sizes[0].descriptorCount = 4;
+    pool_sizes[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    pool_sizes[1].descriptorCount = 2;
+    VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+    pool_info.maxSets = 2;
+    pool_info.poolSizeCount = 2;
+    pool_info.pPoolSizes = pool_sizes;
+    if (fn.vkCreateDescriptorPool(handle, &pool_info, nullptr, &descriptor_pool) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateDescriptorPool failed";
+        cleanup();
+        return result;
+    }
+    VkDescriptorSetAllocateInfo allocate_info{
+        VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+    allocate_info.descriptorPool = descriptor_pool;
+    allocate_info.descriptorSetCount = 2;
+    allocate_info.pSetLayouts = set_layouts;
+    VkDescriptorSet sets[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
+    if (fn.vkAllocateDescriptorSets(handle, &allocate_info, sets) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkAllocateDescriptorSets failed";
+        cleanup();
+        return result;
+    }
+    ubo_set = sets[0];
+    texture_set = sets[1];
+    VkDescriptorBufferInfo buffer_infos[4] = {};
+    VkWriteDescriptorSet writes[6] = {};
+    for (uint32_t i = 0; i < 4; ++i) {
+        buffer_infos[i] = {uniform_buffers[i].buffer, 0, draw.constant_buffers[i].size()};
+        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[i].dstSet = ubo_set;
+        writes[i].dstBinding = i;
+        writes[i].descriptorCount = 1;
+        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        writes[i].pBufferInfo = &buffer_infos[i];
+    }
+    VkDescriptorImageInfo image_infos[2] = {};
+    for (uint32_t i = 0; i < 2; ++i) {
+        image_infos[i].sampler = sampler;
+        image_infos[i].imageView = texture_images[i].view;
+        image_infos[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        writes[4 + i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[4 + i].dstSet = texture_set;
+        writes[4 + i].dstBinding = i;
+        writes[4 + i].descriptorCount = 1;
+        writes[4 + i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[4 + i].pImageInfo = &image_infos[i];
+    }
+    fn.vkUpdateDescriptorSets(handle, 6, writes, 0, nullptr);
+
+    VkAttachmentDescription attachments[2] = {};
+    attachments[0].format = VK_FORMAT_R8G8B8A8_UNORM;
+    attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
+    attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachments[0].initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    attachments[0].finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    attachments[1].format = VK_FORMAT_D32_SFLOAT_S8_UINT;
+    attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
+    attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachments[1].initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    VkAttachmentReference color_reference{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    VkAttachmentReference depth_reference{
+        1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+    VkSubpassDescription subpass{};
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1;
+    subpass.pColorAttachments = &color_reference;
+    subpass.pDepthStencilAttachment = &depth_reference;
+    VkSubpassDependency dependency{};
+    dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
+    dependency.dstSubpass = 0;
+    dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                              VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+    dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                              VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+                               VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                               VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    VkRenderPassCreateInfo render_pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+    render_pass_info.attachmentCount = 2;
+    render_pass_info.pAttachments = attachments;
+    render_pass_info.subpassCount = 1;
+    render_pass_info.pSubpasses = &subpass;
+    render_pass_info.dependencyCount = 1;
+    render_pass_info.pDependencies = &dependency;
+    if (fn.vkCreateRenderPass(handle, &render_pass_info, nullptr, &render_pass) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateRenderPass failed";
+        cleanup();
+        return result;
+    }
+    const VkImageView framebuffer_views[2] = {color_image.view, depth_image.view};
+    VkFramebufferCreateInfo framebuffer_info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+    framebuffer_info.renderPass = render_pass;
+    framebuffer_info.attachmentCount = 2;
+    framebuffer_info.pAttachments = framebuffer_views;
+    framebuffer_info.width = draw.width;
+    framebuffer_info.height = draw.height;
+    framebuffer_info.layers = 1;
+    if (fn.vkCreateFramebuffer(handle, &framebuffer_info, nullptr, &framebuffer) !=
+        VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateFramebuffer failed";
+        cleanup();
+        return result;
+    }
+
+    VkPipelineShaderStageCreateInfo stages[2] = {};
+    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vs;
+    stages[0].pName = "main";
+    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = ps;
+    stages[1].pName = "main";
+    VkVertexInputBindingDescription vertex_binding{draw.vertex_binding.slot,
+                                                   draw.vertex_binding.stride,
+                                                   VK_VERTEX_INPUT_RATE_VERTEX};
+    std::array<VkVertexInputAttributeDescription, 4> attributes{};
+    for (size_t i = 0; i < draw.attributes.size(); ++i) {
+        VkFormat attribute_format = VK_FORMAT_UNDEFINED;
+        if (!ToVkVertexFormat(draw.attributes[i].format, draw.attributes[i].location,
+                              &attribute_format)) {
+            result.outcome = "unsupported-capture";
+            result.error = "captured vertex format is not supported";
+            cleanup();
+            return result;
+        }
+        attributes[i] = {draw.attributes[i].location, draw.attributes[i].slot,
+                         attribute_format, draw.attributes[i].offset};
+    }
+    VkPipelineVertexInputStateCreateInfo vertex_input{
+        VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    vertex_input.vertexBindingDescriptionCount = 1;
+    vertex_input.pVertexBindingDescriptions = &vertex_binding;
+    vertex_input.vertexAttributeDescriptionCount =
+        static_cast<uint32_t>(draw.attributes.size());
+    vertex_input.pVertexAttributeDescriptions = attributes.data();
+    VkPipelineInputAssemblyStateCreateInfo input_assembly{
+        VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineViewportStateCreateInfo viewport_state{
+        VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewport_state.viewportCount = 1;
+    viewport_state.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo rasterizer{
+        VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterizer.cullMode = VK_CULL_MODE_NONE;
+    rasterizer.frontFace = VK_FRONT_FACE_CLOCKWISE;
+    rasterizer.lineWidth = 1.0f;
+    VkPipelineMultisampleStateCreateInfo multisample{
+        VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineDepthStencilStateCreateInfo depth_stencil{
+        VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    depth_stencil.depthTestEnable = VK_TRUE;
+    depth_stencil.depthWriteEnable = VK_FALSE;
+    depth_stencil.depthCompareOp = draw.depth_func == 8 ? VK_COMPARE_OP_ALWAYS
+                                                        : VK_COMPARE_OP_GREATER_OR_EQUAL;
+    depth_stencil.depthBoundsTestEnable = VK_FALSE;
+    depth_stencil.stencilTestEnable = VK_TRUE;
+    depth_stencil.front.failOp = VK_STENCIL_OP_KEEP;
+    depth_stencil.front.passOp = VK_STENCIL_OP_KEEP;
+    depth_stencil.front.depthFailOp = VK_STENCIL_OP_KEEP;
+    depth_stencil.front.compareOp = VK_COMPARE_OP_ALWAYS;
+    depth_stencil.front.compareMask = 0xFF;
+    depth_stencil.front.writeMask = 0xFF;
+    depth_stencil.front.reference = 0;
+    depth_stencil.back = depth_stencil.front;
+    VkPipelineColorBlendAttachmentState blend{};
+    blend.blendEnable = VK_TRUE;
+    blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    blend.colorBlendOp = VK_BLEND_OP_ADD;
+    blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    blend.alphaBlendOp = VK_BLEND_OP_ADD;
+    blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                           VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    VkPipelineColorBlendStateCreateInfo color_blend{
+        VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    color_blend.attachmentCount = 1;
+    color_blend.pAttachments = &blend;
+    const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT,
+                                             VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamic{
+        VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = 2;
+    dynamic.pDynamicStates = dynamic_states;
+    VkGraphicsPipelineCreateInfo pipeline_info{
+        VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    pipeline_info.stageCount = 2;
+    pipeline_info.pStages = stages;
+    pipeline_info.pVertexInputState = &vertex_input;
+    pipeline_info.pInputAssemblyState = &input_assembly;
+    pipeline_info.pViewportState = &viewport_state;
+    pipeline_info.pRasterizationState = &rasterizer;
+    pipeline_info.pMultisampleState = &multisample;
+    pipeline_info.pDepthStencilState = &depth_stencil;
+    pipeline_info.pColorBlendState = &color_blend;
+    pipeline_info.pDynamicState = &dynamic;
+    pipeline_info.layout = pipeline_layout;
+    pipeline_info.renderPass = render_pass;
+    if (fn.vkCreateGraphicsPipelines(handle, VK_NULL_HANDLE, 1, &pipeline_info, nullptr,
+                                     &pipeline) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateGraphicsPipelines failed";
+        cleanup();
+        return result;
+    }
+    result.pipeline_created = true;
+
+    VkCommandBuffer command = device->AllocateCommandBuffer(&error);
+    VkFence fence = command ? device->CreateFence(false, &error) : VK_NULL_HANDLE;
+    if (!command || !fence) {
+        if (command) device->FreeCommandBuffer(command);
+        if (fence) fn.vkDestroyFence(handle, fence, nullptr);
+        result.outcome = "setup-failed";
+        result.error = error.empty() ? "command buffer/fence creation failed" : error;
+        cleanup();
+        return result;
+    }
+
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    fn.vkBeginCommandBuffer(command, &begin);
+    VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.layerCount = 1;
+    barrier.image = color_image.image;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                            &barrier);
+    VkBufferImageCopy copy{};
+    copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    copy.imageSubresource.layerCount = 1;
+    copy.imageExtent = {draw.width, draw.height, 1};
+    fn.vkCmdCopyBufferToImage(command, color_upload.buffer, color_image.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                            VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr,
+                            0, nullptr, 1, &barrier);
+
+    for (uint32_t texture_index = 0; texture_index < 2; ++texture_index) {
+        const auto& texture = draw.textures[texture_index];
+        barrier.image = texture_images[texture_index].image;
+        barrier.subresourceRange.levelCount = texture.mips;
+        barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.srcAccessMask = 0;
+        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
+                                1, &barrier);
+        VkDeviceSize offset = 0;
+        for (uint32_t mip = 0; mip < texture.mips; ++mip) {
+            const uint32_t mip_width = (std::max)(1u, texture.width >> mip);
+            const uint32_t mip_height = (std::max)(1u, texture.height >> mip);
+            VkBufferImageCopy mip_copy{};
+            mip_copy.bufferOffset = offset;
+            mip_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            mip_copy.imageSubresource.mipLevel = mip;
+            mip_copy.imageSubresource.layerCount = 1;
+            mip_copy.imageExtent = {mip_width, mip_height, 1};
+            fn.vkCmdCopyBufferToImage(command, texture_uploads[texture_index].buffer,
+                                      texture_images[texture_index].image,
+                                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &mip_copy);
+            offset += LinearMipSize(texture.format, mip_width, mip_height);
+        }
+        barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &barrier);
+    }
+
+    barrier.image = depth_image.image;
+    barrier.subresourceRange.aspectMask =
+        VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+    barrier.subresourceRange.levelCount = 1;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.srcAccessMask = 0;
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                            &barrier);
+    VkBufferImageCopy depth_copy{};
+    depth_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+    depth_copy.imageSubresource.layerCount = 1;
+    depth_copy.bufferRowLength = draw.depth_width * 2;
+    depth_copy.imageExtent = {draw.depth_width, draw.depth_height, 1};
+    fn.vkCmdCopyBufferToImage(command, depth_upload.buffer, depth_image.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &depth_copy);
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT, 0, 0, nullptr, 0,
+                            nullptr, 1, &barrier);
+
+    VkRenderPassBeginInfo render_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+    render_begin.renderPass = render_pass;
+    render_begin.framebuffer = framebuffer;
+    render_begin.renderArea.extent = {draw.width, draw.height};
+    fn.vkCmdBeginRenderPass(command, &render_begin, VK_SUBPASS_CONTENTS_INLINE);
+    fn.vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    fn.vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout, 0,
+                               1, &ubo_set, 0, nullptr);
+    fn.vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout, 1,
+                               1, &texture_set, 0, nullptr);
+    VkDeviceSize vertex_offset = 0;
+    fn.vkCmdBindVertexBuffers(command, 0, 1, &vertex_buffer.buffer, &vertex_offset);
+    fn.vkCmdBindIndexBuffer(command, index_buffer.buffer, 0, VK_INDEX_TYPE_UINT16);
+    VkViewport viewport{draw.viewport_x, draw.viewport_y + draw.viewport_height,
+                        draw.viewport_width, -draw.viewport_height, 0.0f, 1.0f};
+    VkRect2D scissor{{0, 0}, {draw.width, draw.height}};
+    fn.vkCmdSetViewport(command, 0, 1, &viewport);
+    fn.vkCmdSetScissor(command, 0, 1, &scissor);
+    fn.vkCmdDrawIndexed(command, draw.index_count, 1, draw.start_index, draw.base_vertex, 0);
+    fn.vkCmdEndRenderPass(command);
+    VkMemoryBarrier to_transfer{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+    to_transfer.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    to_transfer.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &to_transfer, 0, nullptr,
+                            0, nullptr);
+    fn.vkCmdCopyImageToBuffer(command, color_image.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1,
+                              &copy);
+    fn.vkEndCommandBuffer(command);
+
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &command;
+    const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
+    if (submit_result != VK_SUCCESS ||
+        fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
+        fn.vkDestroyFence(handle, fence, nullptr);
+        device->FreeCommandBuffer(command);
+        result.outcome = "failed";
+        result.error = "atlas text submit/wait failed";
+        cleanup();
+        return result;
+    }
+    result.render_ok = true;
+    result.validation_error_count = instance->validation_error_count();
+    result.reference_available = true;
+    result.rtv_changed = draw.before != draw.after;
+    result.comparison_ran = true;
+    result.reference_checksum = HashBytes(draw.after);
+    const std::vector<uint8_t> rendered(
+        static_cast<const uint8_t*>(readback.mapped),
+        static_cast<const uint8_t*>(readback.mapped) + draw.after.size());
+    result.rendered_checksum = HashBytes(rendered);
+    const CapturedDrawPixelComparison comparison =
+        CompareCapturedDrawPixels(draw.after, rendered);
+    result.max_delta = comparison.max_delta;
+    result.mismatched_pixels = comparison.mismatched_pixels;
+    result.pixels_match = comparison.exact;
+    result.control_detected = control && !comparison.exact;
+    result.negative_control_detected = control && !comparison.exact;
+    if (control) {
+        result.success = result.pipeline_created && result.render_ok &&
+                         result.comparison_ran && result.control_detected;
+        result.outcome = result.success ? "control-detected" : "control-failed";
+        if (!result.success) {
+            result.error = "atlas text negative control did not change the output";
+        }
+    } else if (perturb_srv1) {
+        result.perturbation_detected = result.pipeline_created && result.render_ok &&
+                                       result.comparison_ran && !comparison.exact;
+        result.success = result.perturbation_detected;
+        result.outcome = result.success ? "perturbation-detected" : "perturbation-failed";
+        if (!result.success) {
+            result.error = "zeroing the second SRV did not change the output";
+        }
+    } else {
+        result.success = result.pipeline_created && result.render_ok &&
+                         result.pixels_match;
+        result.outcome = result.success ? "game-atlas-text-replayed" : "failed";
+        if (!result.success) {
+            result.error = "atlas text replay did not match the captured RTV";
+        }
+    }
+    result.note =
+        "20 Minutes Till Dawn two-SRV UI text replay. The captured vs_4_0/ps_4_0 "
+        "were hand-translated in ui_atlas.vert/frag; the replay uploads both captured "
+        "PS SRVs (1024x1024 A8 atlas at t0 and solid-white 4x4 RGBA8 texture at t1), "
+        "four VS CBs, the 60-byte vertex stream and the D32_FLOAT_S8X24 depth target, "
+        "using the captured slot-0 sampler for both textures, then runs "
+        "the draw with the captured depth compare, ALWAYS/KEEP stencil state, no depth "
+        "writes and SRC_ALPHA/INV_SRC_ALPHA blending. The single-sample RTV is compared with the "
+        "captured after image; this covers an additional-SRV draw, not a general "
+        "two-texture translator. One draw only.";
+    if (control) {
+        result.note +=
+            " Negative control: a magenta pixel shader replaces the captured PS; a "
+            "nonzero delta is expected.";
+    }
+    if (perturb_srv1) {
+        result.note +=
+            " SRV1 perturbation: the captured t1 chain is zeroed while the normal PS "
+            "runs; a nonzero delta proves the second SRV is consumed.";
     }
     device->FreeCommandBuffer(command);
     fn.vkDestroyFence(handle, fence, nullptr);

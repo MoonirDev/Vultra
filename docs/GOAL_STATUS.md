@@ -26,7 +26,7 @@ status index, not a claim of completeness.
 | Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 79 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Benchmarks, correctness, regression tests | Partial | 80 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
 | Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
 
 ## Current experimental milestones
@@ -73,10 +73,16 @@ status index, not a claim of completeness.
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,
   `rtv_changed=true`); a forced-depth-fail control changes 4,911 pixels. Both
   paths are exact on RTX 5060/3050; the AMD iGPU differs by small amounts
-  (sprite 2,568 pixels/max 4; depth 5,731 pixels/max 1, T-113). The depth gate
-  requires an exact RTV and zero validation errors; VGIR validates per-slot VB
+  (sprite 2,568 pixels/max 4; depth 5,731 pixels/max 1, T-113). A fifth path
+  (T-116) captures an additional-SRV 20MTD UI text draw: t0 is a 1024x1024 A8
+  atlas, t1 a 4x4 RGBA8 texture, and the translated `ui_atlas.vert/frag` pair
+  samples both. It matches exactly (`0x3a89b85613395525`, 0/1,440,000,
+  `rtv_changed=true`, `validation_error_count=0`) on RTX 5060, RTX 3050 and the
+  AMD iGPU; the magenta control changes 2,008 pixels and zeroing t1 changes 656,
+  proving the second SRV is consumed. The depth and atlas gates
+  require an exact RTV and zero validation errors; VGIR validates per-slot VB
   sizes. Independent reviews T-111/T-112 accepted these one-draw scopes as
-  experimental.
+  experimental; the atlas path still needs independent review.
 
 ## Remaining high-level milestones
 
@@ -85,10 +91,11 @@ status index, not a claim of completeness.
    conditional GPU overwrite (T-108), and removing captured-resource host
    uploads needs live GPU resource residency (T-109). See
    `docs/T107_ZERO_READBACK.md`.
-2. Broader captured state/geometry: additional SRVs/CBs, stencil tests, MRT,
-   instancing, indirect draws, scissor and multiple games (T-094). Resolved 4x
-   MSAA POSITION/COLOR, visible BC1/MSAA sprite and depth-tested background
-   replay are complete; the remaining state classes are not.
+2. Broader captured state/geometry: constant buffers beyond four VS CBs,
+   non-trivial stencil comparisons/ops, MRT, instancing, indirect draws, scissor
+   and multiple games (T-094). Resolved 4x MSAA POSITION/COLOR, visible BC1/MSAA
+   sprite, depth-tested background and additional-SRV UI text replay are
+   complete; the remaining state classes are not.
 3. Deferred-context capture with per-vtable original functions (T-095).
 4. VGIR and command/dependency analysis: the single-captured-draw graph is an
    MVP; frame ordering, queues, barriers, aliasing and multi-pass are pending.

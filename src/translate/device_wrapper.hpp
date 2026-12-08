@@ -243,6 +243,17 @@ struct FullDrawState {
     bool depth_read_only = false;
     uint32_t depth_mip_slice = 0;
     bool stencil_enable = false;
+    uint32_t stencil_read_mask = 0xFF;
+    uint32_t stencil_write_mask = 0xFF;
+    uint32_t stencil_ref = 0;
+    D3D11_COMPARISON_FUNC front_stencil_func = D3D11_COMPARISON_ALWAYS;
+    D3D11_STENCIL_OP front_stencil_pass_op = D3D11_STENCIL_OP_KEEP;
+    D3D11_STENCIL_OP front_stencil_fail_op = D3D11_STENCIL_OP_KEEP;
+    D3D11_STENCIL_OP front_stencil_depth_fail_op = D3D11_STENCIL_OP_KEEP;
+    D3D11_COMPARISON_FUNC back_stencil_func = D3D11_COMPARISON_ALWAYS;
+    D3D11_STENCIL_OP back_stencil_pass_op = D3D11_STENCIL_OP_KEEP;
+    D3D11_STENCIL_OP back_stencil_fail_op = D3D11_STENCIL_OP_KEEP;
+    D3D11_STENCIL_OP back_stencil_depth_fail_op = D3D11_STENCIL_OP_KEEP;
     D3D11_FILL_MODE fill_mode = D3D11_FILL_SOLID;
     D3D11_CULL_MODE cull_mode = D3D11_CULL_NONE;
     bool texture_ok = false;
@@ -547,6 +558,7 @@ inline bool TextureMipLayout(DXGI_FORMAT format, uint32_t width, uint32_t height
         return true;
     case DXGI_FORMAT_R8_UNORM:
     case DXGI_FORMAT_R8_UINT:
+    case DXGI_FORMAT_A8_UNORM:
         *row_bytes = width;
         *rows = height;
         return true;
@@ -580,9 +592,21 @@ inline bool TextureMipLayout(DXGI_FORMAT format, uint32_t width, uint32_t height
     }
 }
 
-inline bool CaptureTexture(ID3D11DeviceContext* context, ID3D11ShaderResourceView* srv,
-                           const std::wstring& path, FullDrawState* state) {
-    if (srv == nullptr || context == nullptr) return false;
+struct CapturedTextureData {
+    std::vector<uint8_t> pixels;
+    std::vector<uint8_t> chain;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t mips = 0;
+    uint32_t srv_most = 0;
+    uint32_t srv_mips = 0;
+    DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
+};
+
+inline bool ReadTextureData(ID3D11DeviceContext* context, ID3D11ShaderResourceView* srv,
+                            CapturedTextureData* out) {
+    if (srv == nullptr || context == nullptr || out == nullptr) return false;
+    *out = {};
     D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc{};
     srv->GetDesc(&srv_desc);
     if (srv_desc.ViewDimension != D3D11_SRV_DIMENSION_TEXTURE2D) return false;
@@ -660,26 +684,99 @@ inline bool CaptureTexture(ID3D11DeviceContext* context, ID3D11ShaderResourceVie
             }
             chain.insert(chain.end(), mip_pixels.begin(), mip_pixels.end());
         }
-        if (ok) {
-            ok = WriteRawFile(path, pixels.data(), pixels.size()) &&
-                 WriteRawFile(state->directory + L"\\texture_chain.bin", chain.data(),
-                              chain.size());
-        }
     }
     if (ok) {
-        state->texture_ok = true;
-        state->texture_width = desc.Width;
-        state->texture_height = desc.Height;
-        state->texture_format = srv_format;
-        state->texture_mips = desc.MipLevels;
-        state->texture_srv_most_detailed_mip = srv_desc.Texture2D.MostDetailedMip;
-        state->texture_srv_mips = srv_desc.Texture2D.MipLevels;
+        out->pixels = std::move(pixels);
+        out->chain = std::move(chain);
+        out->width = desc.Width;
+        out->height = desc.Height;
+        out->mips = desc.MipLevels;
+        out->srv_most = srv_desc.Texture2D.MostDetailedMip;
+        out->srv_mips = srv_desc.Texture2D.MipLevels;
+        out->format = srv_format;
     }
     if (staging) staging->Release();
     device->Release();
     texture->Release();
     resource->Release();
     return ok;
+}
+
+inline bool CaptureTexture(ID3D11DeviceContext* context, ID3D11ShaderResourceView* srv,
+                           const std::wstring& path, FullDrawState* state) {
+    if (state == nullptr) return false;
+    CapturedTextureData data;
+    if (!ReadTextureData(context, srv, &data)) return false;
+    if (!WriteRawFile(path, data.pixels.data(), data.pixels.size()) ||
+        !WriteRawFile(state->directory + L"\\texture_chain.bin", data.chain.data(),
+                      data.chain.size())) {
+        return false;
+    }
+    state->texture_ok = true;
+    state->texture_width = data.width;
+    state->texture_height = data.height;
+    state->texture_format = data.format;
+    state->texture_mips = data.mips;
+    state->texture_srv_most_detailed_mip = data.srv_most;
+    state->texture_srv_mips = data.srv_mips;
+    return true;
+}
+
+inline void CaptureTextureSlots(ID3D11DeviceContext* context, const std::wstring& directory) {
+    if (context == nullptr) return;
+    ID3D11ShaderResourceView* srvs[4] = {};
+    context->PSGetShaderResources(0, 4, srvs);
+    std::string text;
+    for (uint32_t slot = 0; slot < 4; ++slot) {
+        ID3D11ShaderResourceView* srv = srvs[slot];
+        if (srv == nullptr) continue;
+        D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc{};
+        srv->GetDesc(&srv_desc);
+        ID3D11Resource* resource = nullptr;
+        srv->GetResource(&resource);
+        ID3D11Texture2D* texture = nullptr;
+        if (resource != nullptr) resource->QueryInterface(IID_PPV_ARGS(&texture));
+        D3D11_TEXTURE2D_DESC desc{};
+        if (texture != nullptr) texture->GetDesc(&desc);
+        uint32_t srv_most = 0;
+        uint32_t srv_mips = 0;
+        if (srv_desc.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D) {
+            srv_most = srv_desc.Texture2D.MostDetailedMip;
+            srv_mips = srv_desc.Texture2D.MipLevels;
+        }
+        CapturedTextureData data;
+        const bool ok = ReadTextureData(context, srv, &data);
+        char line[320] = {};
+        std::snprintf(
+            line, sizeof(line),
+            "slot=%u ok=%d format=%u width=%u height=%u mips=%u srv_most=%u srv_mips=%u "
+            "dim=%u array=%u samples=%u",
+            slot, ok ? 1 : 0, static_cast<unsigned>(srv_desc.Format), desc.Width,
+            desc.Height, desc.MipLevels, srv_most, srv_mips,
+            static_cast<unsigned>(srv_desc.ViewDimension), desc.ArraySize,
+            desc.SampleDesc.Count);
+        text += line;
+        if (ok) {
+            wchar_t name[64] = {};
+            std::swprintf(name, 64, L"\\texture_slot%u.bin", slot);
+            wchar_t chain_name[64] = {};
+            std::swprintf(chain_name, 64, L"\\texture_slot%u_chain.bin", slot);
+            if (WriteRawFile(directory + name, data.pixels.data(), data.pixels.size()) &&
+                WriteRawFile(directory + chain_name, data.chain.data(),
+                             data.chain.size())) {
+                char names[128] = {};
+                std::snprintf(names, sizeof(names),
+                              " file=texture_slot%u.bin chain=texture_slot%u_chain.bin",
+                              slot, slot);
+                text += names;
+            }
+        }
+        text += "\n";
+        if (texture != nullptr) texture->Release();
+        if (resource != nullptr) resource->Release();
+        srv->Release();
+    }
+    WriteRawFile(directory + L"\\texture_slots.txt", text.data(), text.size());
 }
 
 inline void CaptureConstantBuffers(ID3D11DeviceContext* context, FullDrawState* state) {
@@ -736,7 +833,85 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     const uint32_t target = target_length > 0 && target_length < 16
                                 ? static_cast<uint32_t>(wcstoul(target_text, nullptr, 10))
                                 : 0u;
-    if (ordinal != target) return false;
+    // Research-only selectors for targeted captures. They are read from the
+    // game process environment and never change the game's D3D state.
+    wchar_t filter_text[16] = {};
+    const DWORD stencil_length =
+        GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_REQUIRE_STENCIL", filter_text, 16);
+    const bool require_stencil = stencil_length > 0 && stencil_length < 16 &&
+                                 wcstoul(filter_text, nullptr, 10) != 0;
+    const DWORD srv_length =
+        GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_MIN_SRVS", filter_text, 16);
+    const uint32_t min_srvs = srv_length > 0 && srv_length < 16
+                                  ? static_cast<uint32_t>(wcstoul(filter_text, nullptr, 10))
+                                  : 0u;
+    wchar_t hash_text[32] = {};
+    const DWORD vs_hash_length =
+        GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_VS_HASH", hash_text, 32);
+    const bool require_vs_hash = vs_hash_length > 0 && vs_hash_length < 32;
+    const uint64_t required_vs_hash =
+        require_vs_hash ? wcstoull(hash_text, nullptr, 16) : 0u;
+    const DWORD ps_hash_length =
+        GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_PS_HASH", hash_text, 32);
+    const bool require_ps_hash = ps_hash_length > 0 && ps_hash_length < 32;
+    const uint64_t required_ps_hash =
+        require_ps_hash ? wcstoull(hash_text, nullptr, 16) : 0u;
+    const bool filtered =
+        require_stencil || min_srvs > 0 || require_vs_hash || require_ps_hash;
+    if (!filtered && ordinal != target) return false;
+    wchar_t trigger_path[MAX_PATH] = {};
+    const DWORD trigger_length =
+        GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_TRIGGER", trigger_path, MAX_PATH);
+    if (trigger_length > 0 && trigger_length < MAX_PATH &&
+        GetFileAttributesW(trigger_path) == INVALID_FILE_ATTRIBUTES) {
+        return false;
+    }
+    if (filtered) {
+        if (require_stencil) {
+            ID3D11DepthStencilState* depth_state = nullptr;
+            UINT stencil_ref = 0;
+            context->OMGetDepthStencilState(&depth_state, &stencil_ref);
+            D3D11_DEPTH_STENCIL_DESC depth_desc{};
+            if (depth_state != nullptr) {
+                depth_state->GetDesc(&depth_desc);
+                depth_state->Release();
+            }
+            if (!depth_desc.StencilEnable) return false;
+        }
+        if (min_srvs > 0) {
+            ID3D11ShaderResourceView* srvs[4] = {};
+            context->PSGetShaderResources(0, 4, srvs);
+            uint32_t srv_count = 0;
+            for (auto* srv : srvs) {
+                if (srv != nullptr) ++srv_count;
+            }
+            for (auto* srv : srvs) {
+                if (srv != nullptr) srv->Release();
+            }
+            if (srv_count < min_srvs) return false;
+        }
+        if (require_vs_hash || require_ps_hash) {
+            ID3D11VertexShader* vs = nullptr;
+            ID3D11PixelShader* ps = nullptr;
+            context->VSGetShader(&vs, nullptr, nullptr);
+            context->PSGetShader(&ps, nullptr, nullptr);
+            const uint64_t vs_hash = LookupShaderHash(vs, true);
+            const uint64_t ps_hash = LookupShaderHash(ps, false);
+            if (vs != nullptr) vs->Release();
+            if (ps != nullptr) ps->Release();
+            if (require_vs_hash && vs_hash != required_vs_hash) return false;
+            if (require_ps_hash && ps_hash != required_ps_hash) return false;
+        }
+        wchar_t skip_text[16] = {};
+        const DWORD skip_length =
+            GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_MATCH_SKIP", skip_text, 16);
+        const uint32_t skip = skip_length > 0 && skip_length < 16
+                                  ? static_cast<uint32_t>(wcstoul(skip_text, nullptr, 10))
+                                  : 0u;
+        static std::atomic<uint32_t> matched{0};
+        const uint32_t match_index = matched.fetch_add(1);
+        if (match_index != skip) return false;
+    }
     static std::atomic<bool> captured{false};
     if (captured.exchange(true)) return false;
     if (!CreateDirectoryW(directory, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
@@ -807,6 +982,7 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         CaptureTexture(context, srv, g_full_draw.directory + L"\\texture.bin", &g_full_draw);
         srv->Release();
     }
+    CaptureTextureSlots(context, g_full_draw.directory);
     ID3D11SamplerState* sampler = nullptr;
     context->PSGetSamplers(0, 1, &sampler);
     if (sampler != nullptr) {
@@ -854,6 +1030,17 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         g_full_draw.depth_write = desc.DepthWriteMask == D3D11_DEPTH_WRITE_MASK_ALL;
         g_full_draw.depth_func = desc.DepthFunc;
         g_full_draw.stencil_enable = desc.StencilEnable != FALSE;
+        g_full_draw.stencil_read_mask = desc.StencilReadMask;
+        g_full_draw.stencil_write_mask = desc.StencilWriteMask;
+        g_full_draw.stencil_ref = stencil_ref;
+        g_full_draw.front_stencil_func = desc.FrontFace.StencilFunc;
+        g_full_draw.front_stencil_pass_op = desc.FrontFace.StencilPassOp;
+        g_full_draw.front_stencil_fail_op = desc.FrontFace.StencilFailOp;
+        g_full_draw.front_stencil_depth_fail_op = desc.FrontFace.StencilDepthFailOp;
+        g_full_draw.back_stencil_func = desc.BackFace.StencilFunc;
+        g_full_draw.back_stencil_pass_op = desc.BackFace.StencilPassOp;
+        g_full_draw.back_stencil_fail_op = desc.BackFace.StencilFailOp;
+        g_full_draw.back_stencil_depth_fail_op = desc.BackFace.StencilDepthFailOp;
         depth->Release();
     }
     ID3D11RasterizerState* raster = nullptr;
@@ -887,7 +1074,10 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         "src_blend=%u dest_blend=%u blend_op=%u src_blend_alpha=%u dest_blend_alpha=%u "
         "blend_op_alpha=%u blend_factor=%.3f,%.3f,%.3f,%.3f "
         "depth=%d depth_write=%d depth_func=%u dsv_ok=%d depth_format=%u depth_width=%u "
-        "depth_height=%u depth_samples=%u depth_read_only=%d depth_mip_slice=%u stencil=%d fill=%u cull=%u texture_ok=%d texture_format=%u "
+        "depth_height=%u depth_samples=%u depth_read_only=%d depth_mip_slice=%u stencil=%d "
+        "stencil_read=%u stencil_write=%u stencil_ref=%u front_func=%u front_pass=%u "
+        "front_fail=%u front_zfail=%u back_func=%u back_pass=%u back_fail=%u back_zfail=%u "
+        "fill=%u cull=%u texture_ok=%d texture_format=%u "
         "texture_width=%u texture_height=%u texture_mips=%u texture_srv_most=%u "
         "texture_srv_mips=%u sampler_ok=%d sampler_filter=%u "
         "address_u=%u address_v=%u address_w=%u max_aniso=%u min_lod=%.3f max_lod=%.3f "
@@ -918,7 +1108,16 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         static_cast<unsigned>(g_full_draw.depth_format), g_full_draw.depth_width,
         g_full_draw.depth_height, g_full_draw.depth_samples,
         g_full_draw.depth_read_only ? 1 : 0, g_full_draw.depth_mip_slice,
-        g_full_draw.stencil_enable ? 1 : 0,
+        g_full_draw.stencil_enable ? 1 : 0, g_full_draw.stencil_read_mask,
+        g_full_draw.stencil_write_mask, g_full_draw.stencil_ref,
+        static_cast<unsigned>(g_full_draw.front_stencil_func),
+        static_cast<unsigned>(g_full_draw.front_stencil_pass_op),
+        static_cast<unsigned>(g_full_draw.front_stencil_fail_op),
+        static_cast<unsigned>(g_full_draw.front_stencil_depth_fail_op),
+        static_cast<unsigned>(g_full_draw.back_stencil_func),
+        static_cast<unsigned>(g_full_draw.back_stencil_pass_op),
+        static_cast<unsigned>(g_full_draw.back_stencil_fail_op),
+        static_cast<unsigned>(g_full_draw.back_stencil_depth_fail_op),
         static_cast<unsigned>(g_full_draw.fill_mode),
         static_cast<unsigned>(g_full_draw.cull_mode), g_full_draw.texture_ok ? 1 : 0,
         static_cast<unsigned>(g_full_draw.texture_format), g_full_draw.texture_width,
@@ -1151,7 +1350,10 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
         "src_blend=%u dest_blend=%u blend_op=%u src_blend_alpha=%u dest_blend_alpha=%u "
         "blend_op_alpha=%u blend_factor=%.3f,%.3f,%.3f,%.3f "
         "depth=%d depth_write=%d depth_func=%u dsv_ok=%d depth_format=%u depth_width=%u "
-        "depth_height=%u depth_samples=%u depth_read_only=%d depth_mip_slice=%u stencil=%d fill=%u cull=%u texture_ok=%d texture_format=%u "
+        "depth_height=%u depth_samples=%u depth_read_only=%d depth_mip_slice=%u stencil=%d "
+        "stencil_read=%u stencil_write=%u stencil_ref=%u front_func=%u front_pass=%u "
+        "front_fail=%u front_zfail=%u back_func=%u back_pass=%u back_fail=%u back_zfail=%u "
+        "fill=%u cull=%u texture_ok=%d texture_format=%u "
         "texture_width=%u texture_height=%u texture_mips=%u texture_srv_most=%u "
         "texture_srv_mips=%u sampler_ok=%d sampler_filter=%u "
         "address_u=%u address_v=%u address_w=%u max_aniso=%u min_lod=%.3f max_lod=%.3f "
@@ -1176,7 +1378,15 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
         static_cast<unsigned>(state.depth_func), state.dsv_ok ? 1 : 0,
         static_cast<unsigned>(state.depth_format), state.depth_width, state.depth_height,
         state.depth_samples, state.depth_read_only ? 1 : 0, state.depth_mip_slice,
-        state.stencil_enable ? 1 : 0,
+        state.stencil_enable ? 1 : 0, state.stencil_read_mask, state.stencil_write_mask,
+        state.stencil_ref, static_cast<unsigned>(state.front_stencil_func),
+        static_cast<unsigned>(state.front_stencil_pass_op),
+        static_cast<unsigned>(state.front_stencil_fail_op),
+        static_cast<unsigned>(state.front_stencil_depth_fail_op),
+        static_cast<unsigned>(state.back_stencil_func),
+        static_cast<unsigned>(state.back_stencil_pass_op),
+        static_cast<unsigned>(state.back_stencil_fail_op),
+        static_cast<unsigned>(state.back_stencil_depth_fail_op),
         static_cast<unsigned>(state.fill_mode),
         static_cast<unsigned>(state.cull_mode), state.texture_ok ? 1 : 0,
         static_cast<unsigned>(state.texture_format), state.texture_width, state.texture_height,

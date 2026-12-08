@@ -64,6 +64,9 @@ set(DEPTH_BACKGROUND_FRAG_SPV "${SHADER_GEN_DIR}/depth_background.frag.spv")
 set(UNITY_SPRITE_VERT_SPV "${SHADER_GEN_DIR}/unity_sprite.vert.spv")
 set(UNITY_SPRITE_FRAG_SPV "${SHADER_GEN_DIR}/unity_sprite.frag.spv")
 set(UNITY_SPRITE_CONTROL_FRAG_SPV "${SHADER_GEN_DIR}/unity_sprite_control.frag.spv")
+set(UI_ATLAS_VERT_SPV "${SHADER_GEN_DIR}/ui_atlas.vert.spv")
+set(UI_ATLAS_FRAG_SPV "${SHADER_GEN_DIR}/ui_atlas.frag.spv")
+set(UI_ATLAS_CONTROL_FRAG_SPV "${SHADER_GEN_DIR}/ui_atlas_control.frag.spv")
 set(IMAGE_CHECKSUM_SPV "${SHADER_GEN_DIR}/image_checksum.comp.spv")
 set(SHADERS_HEADER "${SHADER_GEN_DIR}/vultra_shaders_embedded.hpp")
 
@@ -188,6 +191,30 @@ add_custom_command(
   COMMENT "Compiling Unity sprite replay negative-control pixel stage")
 
 add_custom_command(
+  OUTPUT "${UI_ATLAS_VERT_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=vertex "${CMAKE_SOURCE_DIR}/shaders/ui_atlas.vert"
+          -o "${UI_ATLAS_VERT_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/ui_atlas.vert"
+  COMMENT "Compiling two-texture UI text vertex stage")
+
+add_custom_command(
+  OUTPUT "${UI_ATLAS_FRAG_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=fragment "${CMAKE_SOURCE_DIR}/shaders/ui_atlas.frag"
+          -o "${UI_ATLAS_FRAG_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/ui_atlas.frag"
+  COMMENT "Compiling two-texture UI text pixel stage")
+
+add_custom_command(
+  OUTPUT "${UI_ATLAS_CONTROL_FRAG_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=fragment "${CMAKE_SOURCE_DIR}/shaders/ui_atlas_control.frag"
+          -o "${UI_ATLAS_CONTROL_FRAG_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/ui_atlas_control.frag"
+  COMMENT "Compiling two-texture UI text negative-control pixel stage")
+
+add_custom_command(
   OUTPUT "${IMAGE_CHECKSUM_SPV}"
   COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
           -fshader-stage=compute "${CMAKE_SOURCE_DIR}/shaders/image_checksum.comp"
@@ -214,6 +241,9 @@ add_custom_command(
           --shader unity_sprite_vert="${UNITY_SPRITE_VERT_SPV}"
           --shader unity_sprite_frag="${UNITY_SPRITE_FRAG_SPV}"
           --shader unity_sprite_control_frag="${UNITY_SPRITE_CONTROL_FRAG_SPV}"
+          --shader ui_atlas_vert="${UI_ATLAS_VERT_SPV}"
+          --shader ui_atlas_frag="${UI_ATLAS_FRAG_SPV}"
+          --shader ui_atlas_control_frag="${UI_ATLAS_CONTROL_FRAG_SPV}"
           --shader image_checksum="${IMAGE_CHECKSUM_SPV}"
   DEPENDS "${COMPUTE_SPV}" "${RENDER_VERT_SPV}" "${RENDER_FRAG_SPV}"
           "${GAME_PASSTHROUGH_VERT_SPV}" "${GAME_MATRIX_VERT_SPV}"
@@ -222,6 +252,7 @@ add_custom_command(
           "${APERTURE_SPRITE_VERT_SPV}" "${APERTURE_SPRITE_FRAG_SPV}"
           "${DEPTH_BACKGROUND_VERT_SPV}" "${DEPTH_BACKGROUND_FRAG_SPV}"
           "${UNITY_SPRITE_FRAG_SPV}" "${UNITY_SPRITE_CONTROL_FRAG_SPV}"
+          "${UI_ATLAS_VERT_SPV}" "${UI_ATLAS_FRAG_SPV}" "${UI_ATLAS_CONTROL_FRAG_SPV}"
           "${IMAGE_CHECKSUM_SPV}"
           "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
   COMMENT "Embedding SPIR-V shaders")

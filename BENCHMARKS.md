@@ -1762,6 +1762,74 @@ order, queues, barriers, aliasing or multiple passes. Archived draw-10 VGIR:
 `docs/benchmarks/2026-12-08-aperture-sprite-vgir.json`; depth VGIR:
 `docs/benchmarks/2026-12-08-depth-background-vgir.json`.
 
+### T-116: Additional-SRV two-texture UI text replay
+
+The next T-094 gap was an **additional SRV**: a real-game draw whose pixel
+shader samples more than one PS texture. The 20MTD menu UI text shader
+`ps_4_0 0xc0e1e2447ccea77e` samples two textures:
+
+| Resource | Captured value |
+|---|---|
+| t0 (alpha atlas) | 1024x1024 `A8_UNORM`, 1 mip, 1,048,576 bytes |
+| t1 (RGB texture) | 4x4 `R8G8B8A8_UNORM`, 1 mip, 64 bytes, all-white texels |
+| Draw | `DrawIndexed`, 132 indices, start 204, base 136, stride 60 |
+| Shaders | VS `0x330ecd09407e1d6d` (1,748 B), PS `0xc0e1e2447ccea77e` (520 B) |
+| RTV | 1600x900 `R8G8B8A8_UNORM`, 1 sample |
+| Depth / stencil | 1600x900 `D32_FLOAT_S8X24_UINT`; GREATER_EQUAL depth, no writes; stencil enabled ALWAYS/KEEP |
+| Blend | SRC_ALPHA / INV_SRC_ALPHA, ADD; write mask 15 |
+| Constant buffers | VS cb0 112 B, cb1 144 B, cb2 176 B, cb3 368 B |
+| Sample filter / address | MIN_MAG_MIP_POINT; clamp |
+
+The proxy now writes `texture_slots.txt` describing every capturable PS SRV
+(slot, format, extent, mip count, SRV mip range, file/chain) and records the
+stencil comparison and pass/fail/depth-fail operations in `manifest.txt`.
+Additional capture filters can select a draw by stencil state, minimum SRV
+count, exact VS/PS hash pair and a trigger file; `VULTRA_DRAW_FULL_MATCH_SKIP`
+selects a later match. The captured shaders were disassembled and translated in
+`ui_atlas.vert`/`ui_atlas.frag`: the VS snaps the transformed position to a
+half-pixel grid and computes the atlas UV from TEXCOORD1, the PS takes RGB from
+t1 and alpha from t0. The replay uses the captured slot-0 sampler
+(point/clamp) for both textures; t1 is solid white, so only t0's sampling is
+material to the result.
+
+Replay commands:
+
+```powershell
+.\build\bin\vultra_bench.exe --translation-atlas-replay `
+  --draw-capture-dir <capture> --validation [--draw-replay-control] [--gpus n]
+.\build\bin\vultra_bench.exe --translation-atlas-replay-gate `
+  --draw-capture-dir <capture> [--gpus n] [--json <report>]
+```
+
+The gate forces validation and exits 0 only for an exact RTV and
+`validation_error_count == 0`; mismatch exits 3, unsupported capture exits 2.
+
+Evidence:
+
+```
+RTX 5060: exact 0x3a89b85613395525, 0/1,440,000, rtv_changed=true, validation_error_count=0
+RTX 3050: exact 0x3a89b85613395525, 0/1,440,000, rtv_changed=true, validation_error_count=0
+AMD iGPU: exact 0x3a89b85613395525, 0/1,440,000, rtv_changed=true, validation_error_count=0
+Magenta PS control: 2,008 pixels, max delta 216, checksum 0xbe2125036dc6ff55
+Zeroed t1 (second SRV) control: 656 pixels, max delta 253, checksum 0x1fa6f48cb4700c85
+Gate pass: exact 0x3a89b85613395525, validation_error_count=0, exit 0
+Gate fail (one altered reference byte): 1 pixel, max delta 1, exit 3
+```
+
+Unlike the earlier UI text captures, this draw changes the captured RTV
+(`rtv_changed=true`) and the control covers 2,008 pixels, so the comparison
+observes a visible draw. It remains one draw from one game with a hand-written
+shader pair; it is not a general two-texture translator, and the stencil
+comparison in this draw is ALWAYS/KEEP, so non-trivial stencil comparisons are
+still open. Archived reports:
+`docs/benchmarks/2026-12-08-atlas-text-replay.json`,
+`...-atlas-text-replay-rtx3050.json`, `...-atlas-text-replay-amd.json`,
+`...-atlas-text-replay-control.json`,
+`...-atlas-text-replay-perturb-srv1.json`,
+`...-atlas-replay-gate-pass.json` and `...-atlas-replay-gate-fail.json`.
+The fail-closed loader test is
+`atlas_text_replay_rejects_missing_texture_slots` (80 tests).
+
 ## How to reproduce
 
 ```powershell

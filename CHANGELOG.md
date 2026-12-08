@@ -273,6 +273,18 @@
   validation errors are required for exit 0, mismatch exits 3 and unsupported
   capture exits 2. The gate policy and per-slot VGIR validation are unit-tested.
   79 tests.
+- T-116 adds the first additional-SRV real-game replay. The proxy captures every
+  PS texture slot into `texture_slots.txt` (t0 1024x1024 A8, t1 4x4 RGBA8 for
+  the captured 20MTD UI text draw), records stencil comparison/op state, and
+  supports hash/SRV/stencil/trigger capture filters. `ui_atlas.vert/frag`
+  translates the two-texture UI shaders; `--translation-atlas-replay` and
+  `--translation-atlas-replay-gate` replay it with four VS CBs, D32S8 depth,
+  GREATER_EQUAL/ALWAYS depth, ALWAYS/KEEP stencil and source-alpha blending.
+  Exact `0x3a89b85613395525`, 0/1,440,000 pixels, `rtv_changed=true`,
+  `validation_error_count=0` on RTX 5060, RTX 3050 and the AMD iGPU; magenta
+  control 2,008 pixels/max 216; zeroing the second SRV changes 656 pixels/max
+  253, proving t1 is consumed; an altered reference fails the gate with 1
+  pixel. The loader has a fail-closed texture-slot test; 80 tests.
 - T-013 MVP adds `vultra_bench --translation-vgir --draw-capture-dir <dir>`,
   parsing a captured draw into a single-pass dependency graph: `pass0` state
   (including blend factors/ops), typed resources (`vb0..N`, `ib0`, `cb_*`,

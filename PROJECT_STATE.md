@@ -68,7 +68,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 79/79 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 80/80 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -137,6 +137,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Aperture visible BC1/MSAA sprite replay | Aperture draw 10 (1280x720 4x MSAA resolved; BC1_UNORM_SRGB 2048x1024 9-mip chain; PS CB0; source-alpha RGB blending) replays exactly (`max_delta=0`, 0/921,600, `0x3f6f41105ca8d063`, `rtv_changed=true`, validation enabled). Controls: magenta PS 921,600 pixels, zeroed texture chain 11,607, altered PS CB0 32,123, top-mip-only chain 6,430; missing chain rejected. The proxy writes `texture_chain.bin` next to top-mip `texture.bin` | `docs/benchmarks/2026-12-08-aperture-sprite-*.json`; T-110 |
 | Depth-tested background replay | Proxy captures the bound DSV (`depth_before/after.bin`, `depth_probe.txt`) and IA vertex slots 0-15 (`vb_slots.txt`, `vb0..N.bin`). 20MTD draw 2 (1920x1080 D32_FLOAT_S8X24, BC3 12-mip chain, four VS CBs, three VB slots, GREATER_EQUAL, no depth writes, ONE/INV_SRC_ALPHA) matches exactly (`0/2,073,600`, `0xf2c6d30f04050f96`, `rtv_changed=true`, validation enabled). Magenta PS mismatch 91,592 pixels; forcing depth to 1.0 mismatch 4,911 pixels. VGIR emits `depth0`; depth before/after checksums identical. Exact on RTX 5060/3050; AMD iGPU differs by 5,731 pixels/max 1 (T-113) | `docs/benchmarks/2026-12-08-depth-background-*.json`; T-112 |
 | Depth replay gate | `--translation-depth-replay-gate` runs the depth replay with validation forced on and exits 0 only for exact RTV + zero validation errors; mismatch exits 3, unsupported capture 2. `validation_error_count` is per-instance and recorded in JSON. VGIR requires exact per-slot VB sizes. Gate pass/fail evidence archived | `docs/benchmarks/2026-12-08-depth-replay-gate-*.json`; T-114/T-115 |
+| Additional-SRV UI text replay | Proxy records every capturable PS SRV in `texture_slots.txt` and stencil compare/ops in the manifest. A 20MTD UI text draw samples t0 (1024x1024 A8 atlas) and t1 (4x4 RGBA8); `ui_atlas.vert/frag` replays both with four VS CBs, D32S8 depth, GREATER_EQUAL/ALWAYS depth, ALWAYS/KEEP stencil and source-alpha blending. Exact `0x3a89b85613395525`, 0/1,440,000, `rtv_changed=true`, `validation_error_count=0` on RTX 5060, RTX 3050 and AMD iGPU. Magenta control 2,008 pixels/max 216; zeroed t1 656 pixels/max 253; altered reference gate fail 1 pixel/exit 3 | `docs/benchmarks/2026-12-08-atlas-text-replay*.json`; `...-atlas-replay-gate-*.json`; T-116 |
 | VGIR single-draw MVP | `vultra_bench --translation-vgir --draw-capture-dir <dir>` parses a captured draw (manifest, input layout, CBs, SRV, RTV checksums) into a single-pass graph with `pass0`, typed resources (`vb0`, `ib0`, `cb_*`, `srv0`, `rtv0`) and conservative read/write edges; emits JSON. Tracks `samples`, `resolved_on_capture` and `changed`. Does not yet model frame order, queues, barriers, aliasing or multi-pass dependencies | `docs/benchmarks/2026-12-08-aperture-vgir.json`; T-013 |
 | Draw replay review | Accepted as experimental for the immediate-context 20MTD replay, no Critical. High H1 fixed by removing deferred/device hook installation; M1 cleanup script and fresh capture verification; M2 deferred path demoted; L1-L6 addressed | `docs/reviews/2026-12-07-agent-10-game-draw-replay.md`; follow-up `...-followup.md`; T-096 |
 | In-process draw replacement | Proxy verifies draw args/VS-PS hashes and a single Texture2D mip-0/slice-0 1-mip/1-array full-target RTV, uploads the validated 20MTD `rtv_after.bin` and skips draw ordinal 1 (`replace-upload`, `replace-skip`). Normal Present comparison is non-diagnostic (identical uniform fade + spinner phase); diagnostic evidence is the magenta control (6,220,800 bytes/max 223) and a distinct-image normal-file probe (top cyan/bottom magenta, 99.55% match, 9,373 spinner pixels). Precomputed output only, not live in-game Vulkan | `docs/benchmarks/2026-12-07-translation-game-draw-replacement.*`; T-092 |
@@ -169,7 +170,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
-| Unit tests | Working | 74 cases; CTest integration; still thin around CLI/launcher parsing |
+| Unit tests | Working | 80 cases; CTest integration; still thin around CLI/launcher parsing |
 | Translation layers | Research + read-only probes + hardened pass-through skeleton + opt-in feature levels | `--translation-probe` reports runtime availability; `--translation-adapters` enumerates DXGI adapters; `--translation-features` creates D3D11/D3D12/OpenGL devices and reports levels; `--translation-passthrough` validates opt-in D3D11 device forwarding; `--translation-present` validates a windowed clear/readback/present path; `--translation-sample` validates runtime HLSL compile, a vertex/pixel pipeline, a fullscreen draw, readback within one UNORM step and present through direct and proxied paths; `--translation-swapchain` validates that the proxy wraps the D3D11 swapchain and counts presents and resizes; `--translation-present1` validates the same sequence through `IDXGISwapChain1::Present1`; `--translation-dxgi-factory` validates `CreateSwapChainForHwnd` through the staged DXGI factory proxy; `--translation-app-capture` runs a separate standalone D3D11 app with the staged proxies and validates its captured Present frames; `--translation-game-capture` does the same for an unmodified game executable supplied with `--game-exe`; R.E.P.O. was captured. `--translation-game-shaders` wraps the game's `ID3D11Device` and inventories successful `Create*Shader` DXBC (eight games across Unity, GameMaker and Source 2); `--translation-game-shader` uses one captured game DXBC VS/PS pair as the D3D11 reference and renders hand-translated GLSL/SPIR-V versions on Vulkan; `--translation-shader` compiles the synthetic app's captured HLSL to SPIR-V and compares it to the D3D11 reference; `--translation-render-present` presents that translated frame and validates the swapchain readback. The proxy uses `InitOnce` init, exclusive staging and static CRT. No game draw replacement, command interception or DLL installation; one game VS/PS pair is translated with a harness draw, but no game frame or compatibility claim |
 | Vultra Bridge | Experimental probes only | `--bridge-transfer --bridge-same-device` validates same-device Win32 import; `--bridge-host` measures host staging; `--bridge-host-memory` measures shared host memory; `--bridge-peer-d3d12` measures D3D12 cross-adapter sharing; `--bridge-d3d11-texture` validates same-adapter D3D11/Vulkan Texture2D sharing; `--bridge-peer-vram` reports CUDA peer access. No true peer-VRAM path or production Bridge. |
 | VGIR/compiler/overlay/SDK | VGIR MVP only | `--translation-vgir` builds a single-captured-draw dependency graph; no frame graph, automatic pipeline recompilation, compiler pipeline, overlay or SDK |
@@ -309,12 +310,14 @@ recorded without adjustment in `BENCHMARKS.md`.
   and still covers one immediate single-sample full-target draw. The helper DLL
   uses the dynamic VC runtime (the proxy itself remains static CRT).
 - The replay now also covers a resolved 4x MSAA POSITION/COLOR draw, a visible
-  BC1/sRGB sprite with a 9-mip chain and PS CB0, and a depth-tested 20MTD draw
+  BC1/sRGB sprite with a 9-mip chain and PS CB0, a depth-tested 20MTD draw
   with a D32_FLOAT_S8X24 attachment, a BC3 12-mip chain, four VS CBs and three
-  vertex streams. Still not covered: per-sample MSAA rasterization, stencil
-  tests, multiple SRVs/render targets, instancing and indirect draws. A
-  deferred-context staging path exists only as an uninstalled prototype; it
-  lacks constant-buffer/blend capture and is not hooked (T-095).
+  vertex streams, and an additional-SRV UI text draw sampling an A8 atlas plus
+  an RGBA8 texture. Still not covered: per-sample MSAA rasterization,
+  non-trivial stencil comparisons/ops, multiple render targets, constant buffers
+  beyond four VS CBs, instancing and indirect draws. A deferred-context staging
+  path exists only as an uninstalled prototype; it lacks constant-buffer/blend
+  capture and is not hooked (T-095).
 - The proxy re-patches `Draw`/`DrawIndexed` vtable entries at state-binding
   calls because the D3D11 runtime or an overlay restores them after install.
   The re-patch chains to the current entry and is required for interception.
