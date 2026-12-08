@@ -1700,8 +1700,9 @@ Replay directly with:
   --draw-capture-dir <capture> [--draw-replay-control] [--gpus n] [--validation]
 ```
 
-Archived reports: `docs/benchmarks/2026-12-08-depth-background-*.json` (fresh
-reports recorded after the depth-plane repack).
+Archived reports: `docs/benchmarks/2026-12-08-depth-background-*.json`, build
+`2026-12-08T13:05:52Z a74001a40ffa` for the repacked controls and cross-GPU
+reports; the original exact replay was build `3711105f3435`.
 
 | Case | Reference | Rendered | Mismatched / max delta | Outcome |
 |---|---|---:|---:|---|
@@ -1717,7 +1718,10 @@ depth sample; the old 4,911-pixel forced-fail result came from that copy. After
 the repack, setting every stencil/padding byte to 0xFF leaves the replay exact,
 while forcing the actual depth plane to 1.0 makes the GREATER_EQUAL test reject
 the quad and reproduces `rtv_before`-equivalent output (9,901 pixels), proving
-the depth attachment participates without stencil leakage.
+the depth attachment participates without stencil leakage. The **captured depth
+plane itself is uniformly 0.0**, so the replay does not yet exercise varied
+nonzero game depth values; the 1.0 control validates the import and compare
+path, not a full scene depth distribution.
 Cross-vendor: byte-exact on RTX 5060 and RTX 3050; the AMD iGPU differs by 59
 pixels/max delta 1 (T-113).
 `depth_before.bin` and `depth_after.bin` have identical checksums
@@ -1750,8 +1754,8 @@ PASS: 0xf2c6d30f04050f96, 0/2,073,600, validation_error_count=0, exit 0
 FAIL: 9,901 pixels, max delta 2, validation_error_count=0, exit 3
 ```
 
-Archived reports: `docs/benchmarks/2026-12-08-depth-replay-gate-*.json`
-(build recorded after the depth-aspect repack fix). VGIR evidence for the earlier build:
+Archived reports: `docs/benchmarks/2026-12-08-depth-replay-gate-*.json`,
+build `2026-12-08T13:05:52Z a74001a40ffa`. VGIR evidence for the earlier build:
 `docs/benchmarks/2026-12-08-aperture-sprite-vgir.json` and
 `...-depth-background-vgir.json`.
 
@@ -1847,8 +1851,8 @@ ALWAYS/KEEP, so non-trivial stencil comparisons are still open. Archived reports
 `...-atlas-text-replay-perturb-srv1.json`,
 `...-atlas-text-replay-stencil-control.json`,
 `...-atlas-text-replay-depth-control.json`,
-`...-atlas-replay-gate-pass.json` and `...-atlas-replay-gate-fail.json`
-(build recorded after the depth-aspect repack fix). The fail-closed loader test is
+`...-atlas-replay-gate-pass.json` and `...-atlas-replay-gate-fail.json`,
+build `2026-12-08T13:05:52Z a74001a40ffa`. The fail-closed loader test is
 `atlas_text_replay_rejects_missing_texture_slots` (80 tests).
 
 ## How to reproduce

@@ -72,7 +72,9 @@ status index, not a claim of completeness.
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,
   `rtv_changed=true`); a forced-depth-fail control changes 9,901 pixels and a
-stencil/padding-byte control remains exact after the depth-plane repack. Both
+stencil/padding-byte control remains exact after the depth-plane repack. The
+captured depth plane is uniformly 0.0, so varied nonzero game depth content is
+not yet exercised. Both
   paths are exact on RTX 5060/3050; the AMD iGPU differs by small amounts
   (sprite 2,568 pixels/max 4; depth 5,731 pixels/max 1, T-113). A fifth path
   (T-116) captures an additional-SRV 20MTD UI text draw: t0 is a 1024x1024 A8
