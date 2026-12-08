@@ -1899,7 +1899,10 @@ int wmain(int argc, wchar_t** argv) {
                                   ? UniqueReportPath("present-afr-")
                                   : std::filesystem::path(
                                         vultra::platform::WideFromUtf8(json_path));
-            vultra::platform::WriteTextFile(path, serialized);
+            if (!vultra::platform::WriteTextFile(path, serialized)) {
+                std::cerr << "Failed to write AFR failure report: "
+                          << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            }
             std::cerr << "AFR render failed: "
                       << (afr.error.empty() ? "no frames" : afr.error)
                       << " (report: "
@@ -1984,7 +1987,10 @@ int wmain(int argc, wchar_t** argv) {
         report.Set("afr_force_fallback", afr_force_fallback);
         report.Set("afr_frame_assigned_gpu",
                    join_u32(afr.frame_assigned_gpu_indices));
-        report.Set("afr_frame_gpu", join_u32(afr.frame_gpu_indices));
+        // Keep afr_frame_gpu as the assigned GPU for schema-1 compatibility;
+        // afr_frame_effective_gpu reflects fallback substitution.
+        report.Set("afr_frame_gpu", join_u32(afr.frame_assigned_gpu_indices));
+        report.Set("afr_frame_effective_gpu", join_u32(afr.frame_gpu_indices));
         report.Set("afr_frame_fallback", join_bool(afr.fallback));
         report.Set("afr_frame_checksums", join_hex(afr.checksums));
         report.Set("note",
@@ -1995,9 +2001,11 @@ int wmain(int argc, wchar_t** argv) {
                    "each frame on the primary swapchain. Host-staged, not "
                    "zero-copy or a live game.");
         report.Set("outcome",
-                   success ? (afr.fallback_frames > 0
-                                  ? "afr-loop-validated-with-fallback"
-                                  : "afr-loop-validated")
+                   success ? (afr.single_gpu_fallback
+                                  ? "afr-loop-validated-single-gpu"
+                                  : afr.fallback_frames > 0
+                                        ? "afr-loop-validated-with-fallback"
+                                        : "afr-loop-validated")
                            : "afr-loop-failed");
         const std::string serialized = vultra::json::Serialize(report, true);
         std::cout << "\nVultra AFR presentation\n";

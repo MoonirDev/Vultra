@@ -2158,10 +2158,11 @@ Evidence:
 
 ```
 RTX 5060 + RTX 3050: 60/60 presented and validated, 0 readback mismatches,
-  unique frame GPUs 0,1,0,1, 0 fallbacks, 29.95 fps, p95 paced 33.075 ms
+  unique frame GPUs 0,1,0,1, 0 fallbacks, 30.00 fps, p95 paced 33.084 ms
 RTX 5060 + AMD iGPU: 30/30, 0 mismatches, 0 fallbacks
 RTX 3050 + AMD iGPU: 30/30, 0 mismatches, 0 fallbacks
-Single RTX 5060: 30/30, single_gpu_fallback=true
+Single RTX 5060: 30/30, single_gpu_fallback=true, outcome
+  afr-loop-validated-single-gpu
 Forced fallback, RTX 5060+3050: 15/15 validated, 1 fallback,
   assigned GPUs 0,1,0, effective GPUs 0,0,0, outcome
   afr-loop-validated-with-fallback
@@ -2178,9 +2179,13 @@ distributed-render benchmark. Archived reports:
 `...-afr-rtx5060-amd.json`, `...-afr-rtx3050-amd.json`,
 `...-afr-single-gpu-fallback.json` and `...-afr-forced-fallback.json`. The
 assignment is `frame % gpu_count`, so N GPUs are accepted by construction, but
-only two-GPU pairs are validated. New test `afr_frame_assignment` (87 tests).
-Review: `docs/reviews/2026-12-08-agent-10-afr-probe.md`; the forced-fallback
-control closes its Medium.
+only two-GPU pairs are validated. The forced control requires at least two GPUs
+and two unique frames. `base_checksum` is the first unique frame; all unique
+frame checksums are in `afr_frame_checksums`, assigned GPUs in
+`afr_frame_gpu`/`afr_frame_assigned_gpu`, and post-fallback GPUs in
+`afr_frame_effective_gpu`. New test `afr_frame_assignment` (87 tests). Review:
+`docs/reviews/2026-12-08-agent-10-afr-probe.md`; the forced-fallback control
+closes its Medium.
 
 ## How to reproduce
 

@@ -834,6 +834,12 @@ AfrFrameSet RenderAfrFrames(vk::Loader& loader,
         workers.push_back(std::move(worker));
     }
     if (workers.size() < 2) result.single_gpu_fallback = true;
+    if (options.force_secondary_mismatch &&
+        (workers.size() < 2 || options.unique_frames < 2)) {
+        result.error =
+            "forced AFR fallback requires at least two GPUs and two unique frames";
+        return result;
+    }
 
     const auto render_frame = [&](RenderWorker& worker, uint32_t seed,
                                   std::vector<uint32_t>* pixels,
