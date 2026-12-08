@@ -1818,13 +1818,18 @@ RTX 3050: exact 0xcdcefe6aae8ae64e, 0/160,000, rtv_changed=true, validation_erro
 AMD iGPU: 8 pixels, max delta 1 (T-113 cross-vendor difference)
 Magenta PS control: 1,086 pixels, max delta 248
 Zeroed CB5 (sixth VS CB): 777 pixels, max delta 1
+Forced D16 depth 1.0: 1,086 pixels, max delta 255 (all shard fragments rejected)
 Gate pass: exact 0xcdcefe6aae8ae64e, validation_error_count=0, exit 0
 Gate fail (zeroed CB5 capture): 777 pixels, max delta 1, exit 3
 ```
 
 The CB5 perturbation changes only a small part of the shard because the sixth
 buffer controls fog; the fact that it changes the exact reference at all proves
-CB5 is consumed, not merely bound. The purple regions in the captured RTV are
+CB5 is consumed, not merely bound. The captured D16 depth plane is not uniform:
+it contains 307 distinct values and the draw changes 2,171 depth bytes. Zeroing
+the depth plane leaves the color exact because every fragment still passes
+GREATER_EQUAL; forcing every D16 sample to 1.0 rejects all 1,086 shard pixels,
+proving the depth test and write path use varied nonzero depth. The purple regions in the captured RTV are
 pre-existing menu content; only the shard is produced by this draw. The replay
 expands the captured stride-0 constant-color stream into one RGBA value per
 vertex to satisfy Vulkan. One draw only, with a hand-written shader pair; it is
@@ -1832,6 +1837,7 @@ not a general six-CB translator. Archived reports:
 `docs/benchmarks/2026-12-08-atlyss-preview.json`,
 `...-atlyss-preview-control.json`, `...-atlyss-preview-cb5.json`,
 `...-atlyss-preview-rtx3050.json`, `...-atlyss-preview-amd.json`,
+`...-atlyss-preview-depth-control.json`,
 `...-atlyss-preview-gate-pass.json` and `...-atlyss-preview-gate-fail.json`,
 build `2026-12-08T14:04:24Z da2e8ea25832`. The fail-closed loader test is
 `atlyss_preview_replay_rejects_missing_sixth_cb` (81 tests).

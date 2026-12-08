@@ -180,7 +180,8 @@ draw is replaced. Game compatibility remains unimplemented.
   streams and a D16 depth target. `--translation-atlyss-preview` replays it
   exactly (`0xcdcefe6aae8ae64e`, 0/160,000, `rtv_changed=true`, validation errors
   0 on RTX 5060/3050); zeroing the sixth VS CB changes 777 pixels and the gate
-  rejects it. The AMD iGPU differs by 8 pixels/max 1.
+  rejects it. The captured D16 depth plane has 307 distinct values; forcing it
+  to 1.0 rejects all 1,086 shard pixels. The AMD iGPU differs by 8 pixels/max 1.
 - Automated live-shared harness: `vultra_bench --translation-live-shared
   --draw-capture-dir <dir> --gpus <dxgi-index>` creates a typeless
   keyed-mutex D3D11 texture, calls ABI-3 `VultraLiveRenderSharedGpu`, reads the

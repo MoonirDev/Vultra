@@ -284,7 +284,9 @@
   back-face culling and no blending. Exact `0xcdcefe6aae8ae64e`, 0/160,000,
   `rtv_changed=true`, `validation_error_count=0` on RTX 5060/3050; AMD differs
   8 pixels/max 1. Magenta control 1,086 pixels/max 248; zeroing CB5 changes 777
-  pixels/max 1 and fails the gate. Adds `--translation-atlyss-preview` and
+  pixels/max 1 and fails the gate. The captured D16 depth plane has 307 distinct
+  values and depth writes change 2,171 bytes; forcing it to 1.0 rejects all
+  1,086 shard pixels. Adds `--translation-atlyss-preview` and
   `--translation-atlyss-preview-gate`; 81 tests.
 - T-116 adds the first additional-SRV real-game replay. The proxy captures every
   PS texture slot into `texture_slots.txt` (t0 1024x1024 A8, t1 4x4 RGBA8 for
