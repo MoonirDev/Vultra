@@ -39,7 +39,7 @@ double PerRowLinkMs(const GpuCalibration& gpu, double output_mib_per_row) {
 double LinkMs(const GpuCalibration& gpu, double output_mib_per_row,
               double rows) {
     if (gpu.link_mib_per_s <= 0.0) return 0.0;
-    if (output_mib_per_row <= 0.0) return 0.0;
+    if (output_mib_per_row <= 0.0) return gpu.link_latency_ms;
     return rows * PerRowLinkMs(gpu, output_mib_per_row) +
            gpu.link_latency_ms;
 }

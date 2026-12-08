@@ -828,9 +828,9 @@
 - Measured calibration evidence: 1080p selects single GPU (-1.9%, the same
   direction as the measured 0.88x distributed render result); 4K-scale
   (synthetic scaling) selects distributed (+19.4%); low-power rejects a 19.1%
-  gain; the AMD iGPU at an inferred 76.3 rows/ms selects single (-4.0%); a
+  gain; the AMD iGPU at an inferred 27.4 rows/ms selects single (-20.6%); a
   120-frame trace makes four confirmed switches with 25-evaluation cooldowns.
-- Design `docs/SCHEDULER_COST_MODEL.md`; eleven new tests (100 total). The model
+- Design `docs/SCHEDULER_COST_MODEL.md`; twelve new tests (101 total). The model
   executes no GPU work and is not yet wired into the benchmark planner or
   runtime (T-016a).
 

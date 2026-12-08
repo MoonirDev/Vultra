@@ -187,8 +187,8 @@ void PrintUsage() {
         "  --scheduler-compose-ms <n>  Distributed composition cost (default 0.3)\n"
         "  --scheduler-work-variation <f>  Simulated work variation, 0..5 (default 0.25)\n"
         "  --scheduler-switch-margin <f>  Required predicted gain to switch (default 0.08)\n"
-        "  --scheduler-confirm-frames <n>  Consecutive confirmations before switching (default 3)\n"
-        "  --scheduler-cooldown <n>  Frames to hold after a switch (default 30)\n"
+        "  --scheduler-confirm-frames <n>  Consecutive confirmations before switching (default 3, min 2)\n"
+        "  --scheduler-cooldown <n>  Frames to hold after a switch (default 30, min 1)\n"
         "  --frames <n>           Presentation loop frames (default 120)\n"
         "  --fps <n>              Presentation loop target FPS (default 60)\n"
         "  --recreate-every <n>   Recreate the loop swapchain every n frames (default 0)\n"
@@ -537,8 +537,6 @@ int RunSchedulerPlan(const std::vector<vultra::gpu::GpuInfo>& gpu_list,
     report.Set("distributed_ms", initial.distributed_ms);
     report.Set("selected_ms", initial.selected_ms);
     report.Set("improvement", initial.improvement);
-    report.Set("initial_strategy",
-               vultra::sched::StrategyName(strategy_of(initial.distributed)));
     report.Set("recommended_strategy",
                vultra::sched::StrategyName(strategy_of(initial.distributed)));
     report.Set("adaptive_start_strategy",
@@ -1023,8 +1021,8 @@ int wmain(int argc, wchar_t** argv) {
         } else if (arg == "--scheduler-confirm-frames") {
             const auto v = value("scheduler-confirm-frames");
             const auto parsed = v ? ParseU32(*v, 10000) : std::nullopt;
-            if (!parsed || *parsed == 0) {
-                std::cerr << "invalid --scheduler-confirm-frames\n";
+            if (!parsed || *parsed < 2) {
+                std::cerr << "invalid --scheduler-confirm-frames (minimum 2)\n";
                 return 2;
             }
             scheduler_confirm_frames = *parsed;
@@ -1032,8 +1030,8 @@ int wmain(int argc, wchar_t** argv) {
         } else if (arg == "--scheduler-cooldown") {
             const auto v = value("scheduler-cooldown");
             const auto parsed = v ? ParseU32(*v, 1000000) : std::nullopt;
-            if (!parsed) {
-                std::cerr << "invalid --scheduler-cooldown\n";
+            if (!parsed || *parsed == 0) {
+                std::cerr << "invalid --scheduler-cooldown (minimum 1)\n";
                 return 2;
             }
             scheduler_cooldown = *parsed;

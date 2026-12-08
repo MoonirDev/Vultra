@@ -323,8 +323,8 @@ A zero link rate means "unknown" and removes the transfer and latency terms
 rather than inventing a bandwidth. The estimated distributed frame time is the
 slowest tile plus a fixed composition cost; the single-GPU time is all rows on
 the explicit primary device. A target policy scales transfer and synchronization
-cost and sets the minimum predicted gain (3% balanced, 10% lowest-latency, 25%
-low-power).
+cost and sets the minimum predicted gain (3% balanced, 1% max-fps, 10%
+lowest-latency, 25% low-power, 0% max-utilization).
 
 Strategy changes require `confirm_frames` consecutive evaluations above a
 `switch_margin` and a cooldown of exactly `cooldown_frames` evaluations after

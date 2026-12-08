@@ -2273,7 +2273,7 @@ readback; RTX 3050 419 rows/ms and 5425 MiB/s readback. Link latency is
 | 1080p, 1080 rows | balanced | 1.740 | 1.773 | -1.9% | single GPU |
 | 4K-scale, 2160 rows, 2x work | max-fps | 5.798 | 4.674 | +19.4% | distributed |
 | 4K-scale, 2160 rows, 2x work | low-power | 6.361 | 5.144 | +19.1% | single GPU |
-| 4K-scale, RTX 5060 + AMD iGPU (inferred) | balanced | 6.361 | 6.615 | -4.0% | single GPU |
+| 4K-scale, RTX 5060 + AMD iGPU (inferred) | balanced | 6.361 | 7.670 | -20.6% | single GPU |
 
 The 1080p result agrees in direction with the measured distributed render
 benchmark, which was slower than single GPU (0.88x): the model predicts a small
@@ -2281,13 +2281,14 @@ loss and keeps the single-GPU plan. The 4K rows are a synthetic scaling of the
 measured 1080p rates, not a measured 4K run. The low-power target rejects the
 same 19.1% gain because its policy threshold is 25%.
 
-The AMD iGPU throughput of 76.3 rows/ms is inferred from the three-GPU quick-run
-weight ratio (0.048448 / 0.676604 of the RTX 5060), not a direct AMD benchmark.
-With that calibration the composition cost outweighs the small gain, so the
-model selects single GPU. An explicit-primary control with `--gpus 2,0` keeps
-the RTX 5060 primary (`--scheduler-primary 0`, 6.361 ms single) instead of
-letting the first calibration entry silently choose the AMD iGPU (62.757 ms
-single).
+The AMD iGPU throughput of 27.4 rows/ms is inferred from the three-GPU
+quick-run weights after removing the 5% `WeightsFromThroughput` floor (the
+weights are post-floor outputs, not raw shares; anchoring to the RTX 3050 gives
+~26.5). With that calibration the AMD share is too small to offset composition,
+so the model selects single GPU (6.361 vs 7.670 ms, -20.6%). An explicit-primary
+control with `--gpus 2,0` keeps the RTX 5060 primary (`--scheduler-primary 0`,
+6.361 ms single) instead of letting the first calibration entry silently choose
+the AMD iGPU (163.803 ms single).
 
 A 120-frame simulated workload trace with +/-90% work variation, a 25-frame
 cooldown and a 3-frame confirmation requirement switches four times (frames 4,
@@ -2295,13 +2296,28 @@ cooldown and a 3-frame confirmation requirement switches four times (frames 4,
 after each switch (22 for the final switch before the trace ends).
 
 Evidence: `docs/benchmarks/2026-12-08-scheduler-plan-{1080p-measured,4k-max-fps,4k-low-power,4k-rtx5060-amd,hysteresis}.json`.
+
+```powershell
+# 1080p balanced
+.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,1 --scheduler-throughput 1065,419 --scheduler-link 15031,5425 --scheduler-latency 0.15,0.25 --scheduler-total-rows 1080 --scheduler-output-mib-per-row 0.0073242 --scheduler-work-per-row 1 --scheduler-compose-ms 0.33 --scheduler-frames 60 --scheduler-work-variation 0.15 --scheduler-target balanced --json docs/benchmarks/2026-12-08-scheduler-plan-1080p-measured.json
+# 4K-scale max-fps
+.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,1 --scheduler-throughput 1065,419 --scheduler-link 15031,5425 --scheduler-latency 0.15,0.25 --scheduler-total-rows 2160 --scheduler-output-mib-per-row 0.014648 --scheduler-work-per-row 2 --scheduler-compose-ms 0.33 --scheduler-frames 120 --scheduler-work-variation 0.6 --scheduler-target max-fps --json docs/benchmarks/2026-12-08-scheduler-plan-4k-max-fps.json
+# 4K-scale low-power
+.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,1 --scheduler-throughput 1065,419 --scheduler-link 15031,5425 --scheduler-latency 0.15,0.25 --scheduler-total-rows 2160 --scheduler-output-mib-per-row 0.014648 --scheduler-work-per-row 2 --scheduler-compose-ms 0.33 --scheduler-frames 30 --scheduler-work-variation 0.1 --scheduler-target low-power --json docs/benchmarks/2026-12-08-scheduler-plan-4k-low-power.json
+# 4K-scale RTX 5060 + AMD (inferred 27.4 rows/ms)
+.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,2 --scheduler-throughput 1065,27.4 --scheduler-link 15031,5419 --scheduler-latency 0.15,0.25 --scheduler-total-rows 2160 --scheduler-output-mib-per-row 0.014648 --scheduler-work-per-row 2 --scheduler-compose-ms 0.33 --scheduler-frames 120 --scheduler-work-variation 0.3 --scheduler-target balanced --json docs/benchmarks/2026-12-08-scheduler-plan-4k-rtx5060-amd.json
+# hysteresis
+.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,1 --scheduler-throughput 1065,419 --scheduler-link 15031,5425 --scheduler-latency 0.15,0.25 --scheduler-total-rows 2160 --scheduler-output-mib-per-row 0.001 --scheduler-work-per-row 2 --scheduler-compose-ms 0.8 --scheduler-frames 120 --scheduler-work-variation 0.9 --scheduler-target max-fps --scheduler-cooldown 25 --scheduler-confirm-frames 3 --json docs/benchmarks/2026-12-08-scheduler-plan-hysteresis.json
+```
+
 Design: `docs/SCHEDULER_COST_MODEL.md`. New tests
 `scheduler_transfer_aware_weights`, `scheduler_cost_model_distributes_compute_bound`,
 `scheduler_cost_model_transfer_bound_single_gpu`, `scheduler_targets_change_threshold`,
 `scheduler_explicit_primary`, `scheduler_assignments_use_device_labels`,
-`scheduler_target_scales`, `scheduler_adaptive_hysteresis_and_cooldown`,
+`scheduler_target_scales`, `scheduler_zero_output_charges_latency`,
+`scheduler_adaptive_hysteresis_and_cooldown`,
 `scheduler_cost_model_rejects_invalid`, `scheduler_plan_is_deterministic` and
-`scheduler_target_names` (100 tests).
+`scheduler_target_names` (101 tests).
 
 Scope: deterministic planning only. Throughput and link rates are supplied
 inputs; no GPU work is executed. The simulator uses a sine workload, not a game

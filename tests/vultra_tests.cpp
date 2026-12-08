@@ -467,11 +467,16 @@ VULTRA_TEST(scheduler_target_scales) {
     config.target = vultra::sched::Target::MaxUtilization;
     const auto utilization =
         vultra::sched::EvaluateSchedule(gpus, workload, config);
+    config.target = vultra::sched::Target::MaxFps;
+    const auto max_fps =
+        vultra::sched::EvaluateSchedule(gpus, workload, config);
     CHECK(balanced.valid);
     CHECK(latency.valid);
     CHECK(utilization.valid);
+    CHECK(max_fps.valid);
     CHECK(balanced.costs.size() == latency.costs.size());
     CHECK(balanced.costs.size() == utilization.costs.size());
+    CHECK(balanced.costs.size() == max_fps.costs.size());
     for (size_t i = 0; i < balanced.costs.size(); ++i) {
         CHECK_NEAR(latency.costs[i].transfer_ms,
                    balanced.costs[i].transfer_ms * 2.0, 1e-9);
@@ -481,7 +486,33 @@ VULTRA_TEST(scheduler_target_scales) {
                    balanced.costs[i].transfer_ms * 0.5, 1e-9);
         CHECK_NEAR(utilization.costs[i].sync_ms,
                    balanced.costs[i].sync_ms * 0.5, 1e-9);
+        CHECK_NEAR(max_fps.costs[i].transfer_ms,
+                   balanced.costs[i].transfer_ms * 0.75, 1e-9);
     }
+}
+
+VULTRA_TEST(scheduler_zero_output_charges_latency) {
+    vultra::sched::GpuCalibration gpus[2];
+    gpus[0] = {0, 1000.0, 10000.0, 0.5};
+    gpus[1] = {1, 1000.0, 10000.0, 0.7};
+    vultra::sched::FrameWorkload workload;
+    workload.total_rows = 100;
+    workload.work_units_per_row = 1000.0;
+    workload.output_mib_per_row = 0.0;
+    workload.compose_ms = 0.0;
+    vultra::sched::CostModelConfig config;
+    const auto known_link =
+        vultra::sched::EvaluateSchedule(gpus, workload, config);
+    CHECK(known_link.valid);
+    CHECK_NEAR(known_link.costs[0].transfer_ms, 0.5, 1e-9);
+    CHECK_NEAR(known_link.costs[1].transfer_ms, 0.7, 1e-9);
+    CHECK_NEAR(known_link.single_gpu_ms, 100.5, 1e-9);
+
+    gpus[0].link_mib_per_s = 0.0;
+    const auto unknown_link =
+        vultra::sched::EvaluateSchedule(gpus, workload, config);
+    CHECK(unknown_link.valid);
+    CHECK_NEAR(unknown_link.costs[0].transfer_ms, 0.0, 1e-9);
 }
 
 VULTRA_TEST(scheduler_cost_model_rejects_invalid) {
@@ -515,6 +546,8 @@ VULTRA_TEST(scheduler_cost_model_rejects_invalid) {
 
     workload.output_mib_per_row = std::nan("");
     CHECK(!vultra::sched::EvaluateSchedule(gpus, workload, config).valid);
+    workload.output_mib_per_row = -1.0;
+    CHECK(!vultra::sched::EvaluateSchedule(gpus, workload, config).valid);
     workload.output_mib_per_row = 0.0;
 
     workload.sync_ms = -1.0;
@@ -522,6 +555,8 @@ VULTRA_TEST(scheduler_cost_model_rejects_invalid) {
     workload.sync_ms = 0.0;
 
     workload.compose_ms = std::nan("");
+    CHECK(!vultra::sched::EvaluateSchedule(gpus, workload, config).valid);
+    workload.compose_ms = -1.0;
     CHECK(!vultra::sched::EvaluateSchedule(gpus, workload, config).valid);
 }
 
@@ -545,12 +580,21 @@ VULTRA_TEST(scheduler_plan_is_deterministic) {
     CHECK(second.valid);
     CHECK_EQ(first.plan.tiles.size(), second.plan.tiles.size());
     CHECK_EQ(first.costs.size(), second.costs.size());
+    CHECK_EQ(first.assignments.size(), second.assignments.size());
     CHECK_NEAR(first.selected_ms, second.selected_ms, 1e-12);
     for (size_t i = 0; i < first.plan.tiles.size(); ++i) {
         CHECK_EQ(first.plan.tiles[i].gpu_index,
                  second.plan.tiles[i].gpu_index);
         CHECK_EQ(first.plan.tiles[i].row_count,
                  second.plan.tiles[i].row_count);
+    }
+    for (size_t i = 0; i < first.assignments.size(); ++i) {
+        CHECK_EQ(first.assignments[i].gpu_index,
+                 second.assignments[i].gpu_index);
+        CHECK_EQ(first.assignments[i].row_start,
+                 second.assignments[i].row_start);
+        CHECK_EQ(first.assignments[i].row_count,
+                 second.assignments[i].row_count);
     }
 }
 

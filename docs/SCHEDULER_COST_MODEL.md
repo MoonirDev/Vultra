@@ -103,7 +103,10 @@ power-sensitive targets demand a larger predicted win before using another GPU.
 4. Otherwise increment the confirmation streak. A switch occurs only after
    `confirm_frames` consecutive evaluations above the margin.
 5. A switch sets `cooldown_frames`; the next switch cannot happen until the
-   cooldown expires and a new confirmation streak completes.
+   cooldown expires and a new confirmation streak completes. The CLI requires
+   at least 2 confirmation frames and a cooldown of at least 1 so the anti-flap
+   protection cannot be disabled by accident; the library keeps these values
+   caller-controlled for tests.
 
 This is deliberately explainable. There is no machine learning, no hidden
 state, and every decision carries a reason string.
@@ -150,14 +153,15 @@ throughput 419 rows/ms with 5425 MiB/s readback.
   5.798 ms (19.4%), selected `max-fps` distributed after three confirmations.
 - The same 4K workload under `low-power` selects single GPU because the 19.1%
   gain is below the 25% policy threshold.
-- RTX 5060 + AMD iGPU: AMD throughput 76.3 rows/ms is inferred from the
-  three-GPU quick-run weight ratio (0.048448 / 0.676604 of the RTX 5060 rate),
-  not a direct AMD benchmark. With that calibration the model selects single
-  GPU: 6.361 ms vs distributed 6.615 ms (-4.0%), because composition outweighs
-  the small gain from a slow link.
+- RTX 5060 + AMD iGPU: AMD throughput 27.4 rows/ms is inferred from the
+  three-GPU quick-run weights after removing the 5% floor (the weights are
+  `WeightsFromThroughput` outputs, not raw shares; anchoring to the RTX 3050
+  instead gives ~26.5). With this calibration the model selects single GPU:
+  6.361 ms vs distributed 7.670 ms (-20.6%), because the AMD share is too small
+  to offset composition.
 - Explicit primary control: with `--gpus 2,0`, `--scheduler-primary 0` uses the
   RTX 5060 (slot 1) and predicts 6.361 ms single; `--scheduler-primary 2` uses
-  the AMD iGPU (slot 0) and predicts 62.757 ms single, so it distributes. This
+  the AMD iGPU (slot 0) and predicts 163.803 ms single, so it distributes. This
   proves the primary is no longer implicit.
 - A 120-frame variation trace with a 25-frame cooldown switches four times
   (frames 4/37/65/97) only after three confirmations, with 25-evaluation
