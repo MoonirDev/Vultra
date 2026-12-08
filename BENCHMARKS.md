@@ -1665,7 +1665,7 @@ Archived reports: `docs/benchmarks/2026-12-08-aperture-sprite-*.json`, build
 | Normal | `0x3f6f41105ca8d063` | `0x3f6f41105ca8d063` | 0 / 0 | `game-aperture-sprite-replayed` |
 | Magenta PS | `0x3f6f41105ca8d063` | `0x1c29c60d1c2fa325` | 921,600 / 255 | `control-detected` |
 | Texture chain zeroed | `0x3f6f41105ca8d063` | `0xd395e456e4e72325` | 11,607 / 255 | `failed` (expected) |
-| PS CB0 aspect changed | `0x3f6f41105ca8d063` | `0xb1e39cad8ba5c6cb` | 18,606 / 255 | `failed` (expected) |
+| PS CB0 aspect changed | `0x3f6f41105ca8d063` | `0x055b82ea7b18732d` | 32,123 / 255 | `failed` (expected) |
 | Top mip only (`texture_mips=1`) | `0x3f6f41105ca8d063` | `0xc4f4d6976b27e260` | 6,430 / 102 | `failed` (expected) |
 | Missing `texture_chain.bin` | — | — | — | `unsupported-capture` |
 
@@ -1698,9 +1698,9 @@ Archived reports: `docs/benchmarks/2026-12-08-depth-background-*.json`, build
 
 | Case | Reference | Rendered | Mismatched / max delta | Outcome |
 |---|---|---:|---:|---|
-| Normal | `0x1411f27d726abbb9` | `0x1411f27d726abbb9` | 0 / 0 | `game-depth-background-replayed` |
-| Magenta PS | `0x1411f27d726abbb9` | `0xb9c9d90484db16e5` | 91,592 / 223 | `control-detected` |
-| Depth forced to 1.0 | `0x1411f27d726abbb9` | `0xd3bee66eb0f86325` | 9,598 / 1 | `failed` (expected) |
+| Normal | `0xf2c6d30f04050f96` | `0xf2c6d30f04050f96` | 0 / 0 | `game-depth-background-replayed` |
+| Magenta PS | `0xf2c6d30f04050f96` | `0xb9c9d90484db16e5` | 91,592 / 223 | `control-detected` |
+| Depth forced to 1.0 | `0xf2c6d30f04050f96` | `0xd3bee66eb0f86325` | 4,911 / 2 | `failed` (expected) |
 
 The normal replay matches the captured 1920x1080 RTV exactly with
 `rtv_changed=true` and validation enabled. Forcing every captured depth sample to

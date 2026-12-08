@@ -3,7 +3,11 @@
 Reviewer: Agent 10 (Security / Compatibility / Review)
 Date: 2026-12-08
 Review base: `fef652f`, `953a02e`, `517f625` (with `a2ac230` as context)
-Verdict: **Conditionally accepted as experimental** for the reviewed scope.
+Verdict at review base: **Conditionally accepted as experimental** for the reviewed scope.
+
+Follow-up (07c6b2c): the H1/H2/M1-M4/M6 fixes are verified; the replay scope is
+accepted as experimental, while the VGIR MVP remains conditionally accepted
+(see §8 for the final verdict and residuals).
 
 This review covers the resolved 4x MSAA POSITION/COLOR replay, the visible
 Aperture Desk Job BC1/sRGB sprite replay, the mip-chain capture added by
@@ -465,3 +469,146 @@ the one captured draw and the specific tested GPU.
 - The live in-process/shared-texture replacement path; only the shared render
   helpers were checked by inspection and the existing tests.
 - Any claim that `Goal.md` is complete.
+
+## 8. Follow-up verification (07c6b2c, 2026-12-08)
+
+### 8.1 Verification basis
+
+The fixes are in `07c6b2c` ("Address T-111 review findings"). The built binary
+reports `2026-12-08T01:31:09Z 07c6b2c47c02`; `vultra_tests.exe` passed
+**76/76**.
+
+The working tree contains uncommitted implementation changes beyond
+`07c6b2c` (validation-error counter plumbing, depth-copy/aspect and
+depth-metadata changes, VGIR `vb_slots`/`depth_after` support). The built
+binary does not include them: the replay JSON has no
+`validation_error_count`, and the depth VGIR still reports only `vb0`. This
+follow-up therefore verifies the committed fixes only. The depth path and
+those uncommitted changes are not approved here; T-112 has a separate review.
+
+Captures used:
+
+- `%TEMP%\vultra-aperture-idx10-final2`: `address_u/v/w=1`,
+  `texture_srv_most=0`, `texture_srv_mips=9`.
+- `%TEMP%\vultra-20mtd-draw2-depth2`: `texture_srv_most=0`,
+  `texture_srv_mips=12`.
+- `%TEMP%\vultra-aperture-final2`: POSITION/COLOR draw 0.
+- `%TEMP%\vultra-20mtd-draw1-final`: Unity replay regression.
+
+The older sprite capture without `texture_srv_*` metadata is now rejected by
+the hardened loader; the refreshed `final2` capture is the reproducible
+evidence.
+
+Reviewer reruns at `07c6b2c`:
+
+| Check | Result |
+|---|---|
+| Sprite draw 10, `--translation-draw-replay --validation` | `game-aperture-sprite-replayed`; reference = rendered `0x3f6f41105ca8d063`; 0/921,600; `rtv_changed=true`; validation enabled |
+| Sprite magenta-PS control | `control-detected`; `0x1c29c60d1c2fa325`; 921,600 mismatches, max delta 255 |
+| Color draw 0, `--validation` | `game-color-draw-replayed`; `0xd395e456e4e72325`; 0/921,600; `rtv_changed=false`; validation enabled |
+| Depth draw 2 smoke check, `--validation` | `game-depth-background-replayed`; `0x0e0d816239d394ca`; 0/2,073,600; validation enabled (smoke only; not approved) |
+| 20MTD Unity replay, `--validation` | `game-draw-replayed`; `0xd3bee66eb0f86325`; 0 mismatches |
+| Foreign-hash POSITION/COLOR capture | `unsupported-shaders`, `pipeline_created=false`, error names the hash mismatch |
+| Missing `texture_chain.bin` VGIR | `valid=false`, `incomplete capture: missing texture_chain.bin` |
+| Missing capture files VGIR | `valid=false`, `incomplete capture: missing vb.bin` |
+| 22 MB (2,560x2,160) RTV VGIR | `valid=true`; non-empty before/after checksums `0xea2efd7dc8c02325` (streaming, no 16 MB cap) |
+| 1-byte truncated `rtv_before.bin` VGIR | `valid=true` (remaining Medium; see §8.3) |
+| Non-indexed `Draw` with no `ib.bin` | `valid=false`, `missing ib.bin` (remaining Low) |
+| Missing `ps_cb0.bin` VGIR | `valid=true`, `cb_ps_0.bytes=32` (remaining Low) |
+| Aperture color pair with RGBA8 COLOR (format 28) | `unsupported-capture`, "unsupported vertex format" (remaining Low) |
+
+### 8.2 Fix status
+
+| Finding | Status | Evidence |
+|---|---|---|
+| H1 sprite sampler address mode | **Fixed** | `CapturedApertureSpriteDraw` stores U/V/W (`shader_probe.cpp:676`); the loader accepts D3D11 `1`/`3` (`1423-1429`); the sampler uses `ToVkAddress` (`4356`; mapping at `901`). Draw 10 `address=1` replays exactly. |
+| H2 barrier queue family and attachment reads | **Fixed in the new paths** | Color/sprite/depth barriers set `VK_QUEUE_FAMILY_IGNORED` at `4052`, `4597`, `5273`; destination masks include `COLOR_ATTACHMENT_READ` at `3921`, `4073`, `4465`, `4618`, `5125`, `5294`; the depth barrier includes `DEPTH_STENCIL_ATTACHMENT_READ` at `5351`. Depth smoke check validation-clean. The older Unity replay still has write-only LOAD synchronization (`2463`, `2615`)—pre-existing, see §8.3. |
+| M1 color shader-hash gate | **Fixed** | Gate at `3792-3794`; `color_replay_rejects_foreign_shaders` (`tests:2706`) passes; the CLI foreign capture returns `unsupported-shaders` before Vulkan setup. |
+| M2/M3 capture metadata and attribute bounds | **Fixed, with one Low residual** | Color loader requires `ib_format=57`, zero offsets, triangle-list/solid, `rtv_ok=1` (`1168-1188`) and validates attribute size/offset (`1267-1271`); sprite loader validates buffer metadata, SRV range (`1366-1415`) and attribute sizes (`1496`). Tests pass; Aperture captures replay. The color path now rejects RGBA8 COLOR (format 28), which the renderer previously accepted—see §8.3. |
+| M4 SRV mip range | **Fixed** | `CaptureTexture` records `MostDetailedMip`/`MipLevels` (`device_wrapper.hpp:668-669`) and the manifest carries `texture_srv_most`/`texture_srv_mips` (`884`); the loaders reject non-full chains (`shader_probe.cpp:1415`). Refreshed captures are `0/9` (sprite) and `0/12` (depth), not 8. |
+| M5 VGIR missing-resource fail-closed | **Partially fixed** | Streaming checksum implemented (`vgir.cpp:80`); missing vb/ib/RTV/texture-chain/depth-before fail closed (`415`); missing-chain and missing-file CLIs are invalid; the 22 MB checksum works. Truncated files still validate—see §8.3. |
+| M6 16 MB checksum cap | **Fixed** | 64 KiB streaming FNV; 22 MB RTV checksums are non-empty and valid. |
+| M7 VGIR state fidelity | **Not addressed** | The pass still records only a `blend` boolean; no blend factors/ops, stencil or scissor. This remains a Medium for using VGIR as a render-graph representation. |
+| M8 color draw-0 no-op evidence | **Not addressed / known** | Draw 0 is still all-zero (`rtv_changed=false`); the exact match validates resolved-MSAA mechanics, not the POSITION/COLOR shader semantics. T-094 remains partial; the sprite path is the visible evidence. |
+| M9 docs | **Partially fixed** | 76 appears in `PROJECT_STATE.md:171` and `docs/GOAL_STATUS.md:29`; `PROJECT_STATE.md:71` still says 70/70 and `HANDOFF.md:16` says 70. Stale replay limitations remain at `PROJECT_STATE.md:310-314`, `KNOWN_ISSUES.md:397-399` and `docs/GOAL_STATUS.md:15`. `BENCHMARKS.md:1668` still has the old CB-perturb row (18,606 / `0xb1e39cad8ba5c6cb`) while the refreshed archive has 32,123 / `0x055b82ea7b18732d`. |
+| M10 cross-vendor | **Not addressed / T-113** | Reviewed evidence is RTX 5060; current T-113 records AMD iGPU differences (sprite 2,568 px/max 4, depth 59 px/max 1). Not a cross-vendor acceptance. |
+
+### 8.3 Remaining findings
+
+1. **Medium — VGIR still accepts truncated captures as valid.** A
+   `rtv_before.bin` truncated to 1 byte produced `valid=true` with a non-empty
+   checksum (`0xaf63bd4c8601b7df`) and no error, because `require_file` only
+   checks `FileSize != 0` (`src/translate/vgir.cpp:392-415`). The replay
+   loaders check exact sizes; VGIR should too. Validate at least
+   `rtv_width*rtv_height*4`, `depth_width*depth_height*8`, the BC chain size,
+   the top mip when `mips==1`, the vertex range covered by
+   `base_vertex`/`max_index`/`stride`, the index range, and the constant-buffer
+   byte counts. Add a truncated-RTV/truncated-chain test.
+2. **Low — VGIR rejects a valid non-indexed `Draw`.** `BuildVgirFromCapture`
+   accepts `Draw`, but `require_file(ib.bin)` and the unconditional `ib0`
+   resource assume an index buffer (`src/translate/vgir.cpp:400-401`). A
+   synthetic `Draw` capture with no `ib.bin` reports
+   `incomplete capture: missing ib.bin`. Require `ib.bin` only for
+   `DrawIndexed`, and do not emit/add-read `ib0` for `Draw`.
+3. **Low — VGIR does not validate constant-buffer files.** Removing
+   `ps_cb0.bin` still yields `valid=true` and `cb_ps_0.bytes=32` from
+   `constant_buffers.txt`. Require the referenced files and check their sizes
+   (the replay loaders already do).
+4. **Low — The color path now rejects RGBA8 COLOR (format 28).** The
+   attribute-size check allows only formats 6 and 2 (`shader_probe.cpp:1261-1271`),
+   so an Aperture color capture with `COLOR0` format 28 is rejected as
+   `unsupported-capture` even though `ToVkVertexFormat` supports format 28 and
+   the earlier loader accepted it. Use a format-size map (`2/16`, `6/12`,
+   `16/8`, `28/4`) instead of rejecting a supported format, or document the
+   pair-specific restriction.
+5. **Low — Docs/evidence residuals.** Update `PROJECT_STATE.md:71` (70/70)
+   and `HANDOFF.md:16` (70 tests); update the stale replay limitations in
+   `PROJECT_STATE.md:310-314`, `KNOWN_ISSUES.md:397-399` and
+   `docs/GOAL_STATUS.md:15`; update the `BENCHMARKS.md:1668` CB-perturb row to
+   the refreshed 32,123 / `0x055b82ea7b18732d` evidence. The test count is 76
+   in the current binary.
+6. **Low — Color control still leaves `negative_control_detected=false`.**
+   The color path sets only `control_detected` (`shader_probe.cpp:4130`), while
+   the sprite/depth paths set both (`4710`, `5422`); the archived color control
+   JSON still has `control_detected=true` and
+   `negative_control_detected=false`. Align the field semantics and add a test.
+7. **Low — VGIR JSON naming/defaults remain.** `DxgiFormatName` still lacks
+   BC formats (`DXGI_FORMAT_72` for the BC1 sprite SRV); texture resources
+   still default `mips=0`/`samples=0`, and `ib0` is present for a `Draw`. These
+   are the original L3 items; fix or document the sentinels.
+8. **Medium, pre-existing — Older Unity replay LOAD synchronization.** The
+   older `RenderCapturedDrawVulkan` path still uses a write-only destination
+   access mask for its `LOAD_OP_LOAD` attachment (`shader_probe.cpp:2463`,
+   `2615`); the 20MTD replay remains exact on the RTX 5060. This was outside
+   the new-path H2 fix but should be tracked for the Unity replay.
+9. **Known / unchanged:** the color draw-0 no-op evidence (M8), the
+   unexercised aspect branch (L1), the VGIR state fidelity (M7), the older Low
+   items (L3-L9) and the T-113 AMD iGPU differences remain as recorded in the
+   review base and are not regressed by `07c6b2c`.
+
+### 8.4 Final verdict
+
+The High findings H1/H2 and the requested Medium fixes M1-M4/M6 are verified
+on the committed build. The two replay paths have no remaining High or
+Medium correctness findings in the reviewed scope: the sprite draw-10 replay
+is exact with validation, the color draw-0 replay is exact (but remains a
+resolved-MSAA mechanics check, not shader-semantics evidence), and the Unity
+regression is exact.
+
+The VGIR MVP is **not fully closed**: M5 is only partially fixed because a
+truncated capture still validates, and M7 (blend/stencil/scissor state) is
+unchanged. It should remain **conditionally accepted as an experimental
+parser**, not treated as a validated frame graph or scheduler input, until
+the size validation and state-fidelity follow-ups land.
+
+**Closure recommendation:** close **T-111 as accepted experimental for the
+reviewed replay scope** (the resolved-MSAA color path and the visible BC1
+sprite path, RTX 5060; RTX 3050 exact per T-113, AMD iGPU difference tracked).
+Keep the VGIR MVP conditional/open under a follow-up task. T-094 remains
+partial because draw 0 is an all-zero no-op; T-112 (depth) and T-113
+(cross-vendor) are separate and are not approved by this review.
+
+No Critical findings. The current tree still does not support a claim that
+`Goal.md` is complete, and the docs residuals in §8.3.5 should be corrected
+before the repository is treated as the authoritative final state.
+

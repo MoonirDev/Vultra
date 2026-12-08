@@ -1270,13 +1270,17 @@ bool LoadCapturedColorDraw(const std::string& directory, CapturedColorDraw* draw
         return false;
     }
     for (const auto& attribute : draw->attributes) {
-        const uint64_t size = attribute.format == 6 ? 12u : 16u;
-        if (attribute.format != 6 && attribute.format != 2) {
-            *error = "color capture has an unsupported vertex format";
-            return false;
+        uint64_t size = 0;
+        switch (attribute.format) {
+        case 2: size = 16; break;
+        case 6: size = 12; break;
+        case 16: size = 8; break;
+        case 28: size = 4; break;
+        default: break;
         }
-        if (static_cast<uint64_t>(attribute.offset) + size > draw->stride) {
-            *error = "color capture attribute exceeds the vertex stride";
+        if (size == 0 ||
+            static_cast<uint64_t>(attribute.offset) + size > draw->stride) {
+            *error = "color capture attribute has an unsupported format or stride";
             return false;
         }
     }
@@ -2520,7 +2524,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
     dependency.dstSubpass = 0;
     dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     VkRenderPassCreateInfo render_pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
     render_pass_info.attachmentCount = 1;
     render_pass_info.pAttachments = &attachment;
@@ -2672,7 +2676,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
     barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0,
                             nullptr, 1, &barrier);
@@ -4190,6 +4194,7 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
     result.mismatched_pixels = comparison.mismatched_pixels;
     result.pixels_match = comparison.exact;
     result.control_detected = control && !comparison.exact;
+    result.negative_control_detected = control && !comparison.exact;
     if (control) {
         result.success = result.pipeline_created && result.render_ok &&
                          result.comparison_ran && result.control_detected;

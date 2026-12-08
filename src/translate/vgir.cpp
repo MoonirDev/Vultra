@@ -98,6 +98,37 @@ std::string ChecksumFile(const fs::path& path) {
     return json::HexU64(hash);
 }
 
+uint64_t TextureMipSize(uint32_t format, uint32_t width, uint32_t height) {
+    switch (format) {
+    case 71:
+    case 72:
+        return (static_cast<uint64_t>((width + 3) / 4) * ((height + 3) / 4)) * 8;
+    case 77:
+    case 78:
+        return (static_cast<uint64_t>((width + 3) / 4) * ((height + 3) / 4)) * 16;
+    case 28:
+    case 29:
+    case 87:
+    case 91:
+        return static_cast<uint64_t>(width) * height * 4;
+    default:
+        return 0;
+    }
+}
+
+uint64_t TextureChainSize(uint32_t format, uint32_t width, uint32_t height,
+                          uint32_t mips) {
+    uint64_t total = 0;
+    for (uint32_t mip = 0; mip < mips; ++mip) {
+        const uint32_t mip_width = (std::max)(1u, width >> mip);
+        const uint32_t mip_height = (std::max)(1u, height >> mip);
+        const uint64_t size = TextureMipSize(format, mip_width, mip_height);
+        if (size == 0) return 0;
+        total += size;
+    }
+    return total;
+}
+
 std::string DxgiFormatName(uint32_t format) {
     switch (format) {
     case 2: return "R32G32B32A32_FLOAT";
@@ -106,6 +137,10 @@ std::string DxgiFormatName(uint32_t format) {
     case 28: return "R8G8B8A8_UNORM";
     case 29: return "R8G8B8A8_UNORM_SRGB";
     case 57: return "R16_UINT";
+    case 71: return "BC1_UNORM";
+    case 72: return "BC1_UNORM_SRGB";
+    case 77: return "BC3_UNORM";
+    case 78: return "BC3_UNORM_SRGB";
     case 87: return "B8G8R8A8_UNORM";
     case 91: return "B8G8R8A8_UNORM_SRGB";
     case 20: return "D32_FLOAT_S8X24_UINT";
@@ -358,14 +393,17 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
         add_read("vb0");
     }
 
-    VgirResource index;
-    index.id = "ib0";
-    index.kind = "buffer";
-    index.usage = "index";
-    index.format = DxgiFormatName(ib_format);
-    index.bytes = FileSize(root / "ib.bin");
-    graph.resources.push_back(std::move(index));
-    add_read("ib0");
+    const bool indexed = pass.draw_type == "DrawIndexed";
+    if (indexed) {
+        VgirResource index;
+        index.id = "ib0";
+        index.kind = "buffer";
+        index.usage = "index";
+        index.format = DxgiFormatName(ib_format);
+        index.bytes = FileSize(root / "ib.bin");
+        graph.resources.push_back(std::move(index));
+        add_read("ib0");
+    }
 
     std::string constant_buffers;
     if (ReadText(root / "constant_buffers.txt", &constant_buffers)) {
@@ -390,6 +428,7 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
         srv.width = texture_width;
         srv.height = texture_height;
         srv.mips = texture_mips;
+        srv.samples = 1;
         srv.bytes = texture_mips > 1 ? FileSize(root / "texture_chain.bin")
                                      : FileSize(root / "texture.bin");
         add_read("srv0");
@@ -433,21 +472,67 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
         if (missing->empty()) *missing = label;
         return false;
     };
+    const auto require_size = [&](const fs::path& path, uint64_t expected,
+                                  const char* label, std::string* missing) {
+        if (expected != 0 && FileSize(path) == expected) return true;
+        if (missing->empty()) *missing = label;
+        return false;
+    };
     std::string missing;
     bool complete = true;
     complete &= require_file(root / "vb.bin", "vb.bin", &missing);
-    complete &= require_file(root / "ib.bin", "ib.bin", &missing);
-    complete &= require_file(root / "rtv_before.bin", "rtv_before.bin", &missing);
-    complete &= require_file(root / "rtv_after.bin", "rtv_after.bin", &missing);
+    if (indexed) {
+        const uint64_t index_bytes =
+            (static_cast<uint64_t>(pass.start_index) + pass.index_count) * 2;
+        complete &= require_size(root / "ib.bin", index_bytes, "ib.bin", &missing);
+    }
+    const uint64_t rtv_bytes =
+        static_cast<uint64_t>(rtv_width) * rtv_height * 4;
+    complete &= require_size(root / "rtv_before.bin", rtv_bytes, "rtv_before.bin",
+                             &missing);
+    complete &= require_size(root / "rtv_after.bin", rtv_bytes, "rtv_after.bin",
+                             &missing);
     if (texture_ok != 0) {
-        complete &= require_file(texture_mips > 1 ? root / "texture_chain.bin"
+        const uint64_t texture_bytes =
+            texture_mips > 1
+                ? TextureChainSize(texture_format, texture_width, texture_height,
+                                   texture_mips)
+                : TextureMipSize(texture_format, texture_width, texture_height);
+        complete &= require_size(texture_mips > 1 ? root / "texture_chain.bin"
                                                   : root / "texture.bin",
+                                 texture_bytes,
                                  texture_mips > 1 ? "texture_chain.bin" : "texture.bin",
                                  &missing);
     }
     if (dsv_ok != 0) {
-        complete &= require_file(root / "depth_before.bin", "depth_before.bin", &missing);
-        complete &= require_file(root / "depth_after.bin", "depth_after.bin", &missing);
+        const uint64_t depth_bytes =
+            static_cast<uint64_t>(depth_width) * depth_height * 8;
+        complete &= require_size(root / "depth_before.bin", depth_bytes,
+                                 "depth_before.bin", &missing);
+        complete &= require_size(root / "depth_after.bin", depth_bytes,
+                                 "depth_after.bin", &missing);
+    }
+    std::string cb_text;
+    if (ReadText(root / "constant_buffers.txt", &cb_text)) {
+        std::istringstream cb_stream(cb_text);
+        std::string cb_line;
+        while (std::getline(cb_stream, cb_line)) {
+            const Tokens entry = ParseTokens(cb_line);
+            const auto file = entry.find("file");
+            uint32_t bytes = 0;
+            if (file == entry.end() || !ParseU32(entry, "bytes", &bytes) ||
+                (!SafeCaptureFile(file->second, "vs_cb") &&
+                 !SafeCaptureFile(file->second, "ps_cb"))) {
+                complete = false;
+                if (missing.empty()) missing = "constant_buffers.txt";
+                break;
+            }
+            if (!require_size(root / file->second, bytes, file->second.c_str(),
+                              &missing)) {
+                complete = false;
+                break;
+            }
+        }
     }
     if (!complete) {
         graph.valid = false;

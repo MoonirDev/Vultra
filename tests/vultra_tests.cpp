@@ -2899,6 +2899,38 @@ VULTRA_TEST(vgir_rejects_incomplete_capture) {
     fs::remove_all(directory, ec);
 }
 
+VULTRA_TEST(vgir_rejects_truncated_rtv) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-vgir-truncated-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "draw_index=1 type=DrawIndexed index_count=3 start_index=0 base_vertex=0 "
+        "stride=24 vb_bytes=64 ib_format=57 ib_bytes=6 viewport=0,0,8x4 topology=4 "
+        "rtv_format=28 rtv_width=8 rtv_height=4 rtv_ok=1 depth=0 depth_write=0 "
+        "texture_ok=0 write_mask=15 vs=0x1 ps=0x2\n"));
+    const auto write_bytes = [&directory](const char* name, size_t size, char fill) {
+        std::ofstream out(directory / name, std::ios::binary);
+        std::vector<char> bytes(size, fill);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        return out.good();
+    };
+    CHECK(write_bytes("vb.bin", 64, 0x00));
+    CHECK(write_bytes("ib.bin", 6, 0x00));
+    CHECK(write_bytes("rtv_before.bin", 1, 0x00));
+    CHECK(write_bytes("rtv_after.bin", 8 * 4 * 4, 0x00));
+    const auto graph = vultra::translate::BuildVgirFromCapture(directory.string());
+    CHECK(!graph.valid);
+    CHECK(graph.error.find("rtv_before.bin") != std::string::npos);
+    fs::remove_all(directory, ec);
+}
+
 VULTRA_TEST(live_renderer_abi_errors) {
     wchar_t module_path[MAX_PATH] = {};
     const DWORD length = GetModuleFileNameW(nullptr, module_path, MAX_PATH);

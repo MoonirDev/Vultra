@@ -68,7 +68,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 70/70 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 77/77 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -307,12 +307,13 @@ recorded without adjustment in `BENCHMARKS.md`.
   D3D11 upload, **not** shared-texture/GPU interop or live state translation,
   and still covers one immediate single-sample full-target draw. The helper DLL
   uses the dynamic VC runtime (the proxy itself remains static CRT).
-- The replay supports a single RGBA8/BGRA8 render target, one SRV texture with
-  mip 0, one sampler, three VS constant buffers and the captured Unity
-  POSITION/COLOR/TEXCOORD0 layout. Depth-enabled draws, MSAA, BC textures and
-  mip chains, multiple render targets, instancing and indirect draws are not
-  covered. A deferred-context staging path exists only as an uninstalled
-  prototype; it lacks constant-buffer/blend capture and is not hooked (T-095).
+- The replay now also covers a resolved 4x MSAA POSITION/COLOR draw, a visible
+  BC1/sRGB sprite with a 9-mip chain and PS CB0, and a depth-tested 20MTD draw
+  with a D32_FLOAT_S8X24 attachment, a BC3 12-mip chain, four VS CBs and three
+  vertex streams. Still not covered: per-sample MSAA rasterization, stencil
+  tests, multiple SRVs/render targets, instancing and indirect draws. A
+  deferred-context staging path exists only as an uninstalled prototype; it
+  lacks constant-buffer/blend capture and is not hooked (T-095).
 - The proxy re-patches `Draw`/`DrawIndexed` vtable entries at state-binding
   calls because the D3D11 runtime or an overlay restores them after install.
   The re-patch chains to the current entry and is required for interception.

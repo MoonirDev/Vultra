@@ -392,16 +392,19 @@
 - **K-048** The T-091 replay is a one-draw offline prototype, not in-process
   replacement or D3D11 writeback. It captures one immediate `DrawIndexed`, its
   VB/IB, input layout, VS CB0-2, SRV0 texture/sampler, blend/raster state and
-  the RTV before/after. The replay supports one RGBA8/BGRA8 single-sample RTV,
-  one RGBA8 mip-0 texture, one sampler, three VS constant buffers and the
-  captured Unity POSITION/COLOR/TEXCOORD0 layout. Depth-enabled draws, MSAA, BC
-  textures/mips, multiple render targets, additional SRVs, instancing and
-  indirect draws are out of scope. The captured DXBC is external and not
-  embedded. The exact result is evidence for one 20 Minutes Till Dawn menu draw,
-  not general game compatibility. That draw is a full-screen fade whose captured
-  RTV-after is uniform (35,31,32,255); it validates the VS/UBO path, texture
-  sampling, fragment output and full-screen coverage, not complex scene
-  content. Texture- and UBO-perturbation controls keep the main shaders and
+  the RTV before/after. The replay supports one RGBA8/BGRA8 single-sample or
+  resolved-MSAA RTV, BC1/BC3 mip chains, one sampler, up to four VS constant
+  buffers, one SRV and a D32_FLOAT_S8X24 depth attachment; T-110 adds a visible
+  Aperture sprite and T-112 a depth-tested 20MTD background. Per-sample MSAA,
+  stencil tests, multiple render targets, additional SRVs, instancing and
+  indirect draws remain out of scope. The captured DXBC is external and not
+  embedded. The exact result is evidence for the captured draws,
+  not general game compatibility. The 20MTD draw 1 capture is a full-screen
+  fade whose captured RTV-after is uniform (35,31,32,255); it validates the
+  VS/UBO path, texture sampling, fragment output and full-screen coverage, not
+  complex scene content. The Aperture sprite and depth-tested background add
+  visible BC1/BC3 and depth evidence but remain one draw each. Texture- and
+  UBO-perturbation controls keep the main shaders and
   change one captured resource, proving those resources are used. Because the
   texture is uniform and the effective alpha is 1.0, sampler filtering, address
   modes, LOD selection, the blend equation and Y orientation are bound but not
