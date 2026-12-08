@@ -1693,7 +1693,7 @@ State:    GREATER_EQUAL depth, no depth writes, ONE/INV_SRC_ALPHA, cull none
 ```
 
 Archived reports: `docs/benchmarks/2026-12-08-depth-background-*.json`, build
-`<BUILD>`.
+`2026-12-08T01:07:04Z 28baa9095a5a`.
 
 | Case | Reference | Rendered | Mismatched / max delta | Outcome |
 |---|---|---:|---:|---|
