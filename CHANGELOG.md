@@ -264,7 +264,7 @@
   forced-depth-fail capture changes 4,911 pixels; a magenta PS control changes
   91,592. VGIR emits `depth0` and records the no-write depth state. 77 tests. The
   sprite and depth paths are exact on RTX 5060 and RTX 3050; the AMD iGPU differs
-  by 2,568 pixels/max 4 and 59 pixels/max 1 (T-113).
+  by 2,568 pixels/max 4 and 5,731 pixels/max 1 (T-113).
 - T-013 MVP adds `vultra_bench --translation-vgir --draw-capture-dir <dir>`,
   parsing a captured draw into a single-pass dependency graph: `pass0` state
   (including blend factors/ops), typed resources (`vb0..N`, `ib0`, `cb_*`,

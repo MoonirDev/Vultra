@@ -73,7 +73,7 @@ status index, not a claim of completeness.
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,
   `rtv_changed=true`); a forced-depth-fail control changes 4,911 pixels. Both
   paths are exact on RTX 5060/3050; the AMD iGPU differs by small amounts
-  (sprite 2,568 pixels/max 4; depth 59 pixels/max 1, T-113). Independent review
+  (sprite 2,568 pixels/max 4; depth 5,731 pixels/max 1, T-113). Independent review
   is T-111.
 
 ## Remaining high-level milestones

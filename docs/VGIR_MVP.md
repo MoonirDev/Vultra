@@ -24,7 +24,8 @@ The output JSON contains:
 - one `passes[]` entry (`pass0`) with draw type, counts, topology, shader
   hashes, viewport, input layout, blend/depth/cull/write-mask state, and
   `reads`/`writes` resource IDs;
-- `resources[]` (`vb0`, `ib0`, `cb_<stage>_<slot>`, `srv0`, `depth0`, `rtv0`)
+- `resources[]` (`vb0..N`, `ib0` for indexed draws, `cb_<stage>_<slot>`,
+  `srv0`, `depth0`, `rtv0`)
   with kind, usage, format, dimensions/stride, byte size, sample count,
   `resolved_on_capture`, `changed`, and before/after checksums. `depth0` is
   emitted when the capture contains a DSV; it is read by the pass and written

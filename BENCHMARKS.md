@@ -1658,7 +1658,7 @@ and `vs`/`ps` `0x6fcd67ae46a8a71f`/`0x919ce09b6e36b718`. The proxy now writes
 translations of the captured DXBC.
 
 Archived reports: `docs/benchmarks/2026-12-08-aperture-sprite-*.json`, build
-`2026-12-08T01:12:23Z a487a1abddb6`.
+`2026-12-08T01:12:23Z 3711105f3435`.
 
 | Case | Reference | Rendered | Mismatched / max delta | Outcome |
 |---|---|---:|---:|---|
@@ -1680,7 +1680,7 @@ iGPU differs by 2,568 pixels/max delta 4 (T-113).
 ### T-112: depth-stencil capture and exact depth-tested replay
 
 The proxy now captures the bound depth-stencil view (`depth_before.bin`,
-`depth_after.bin`, `depth_probe.txt`) and every IA vertex-stream slot
+`depth_after.bin`, `depth_probe.txt`) and IA vertex slots 0-15
 (`vb_slots.txt`, `vb0..N.bin`) in addition to the RTV. Replayed 20 Minutes Till
 Dawn draw 2:
 
@@ -1694,7 +1694,7 @@ State:    GREATER_EQUAL depth, no depth writes, ONE/INV_SRC_ALPHA, cull none
 ```
 
 Archived reports: `docs/benchmarks/2026-12-08-depth-background-*.json`, build
-`2026-12-08T01:12:23Z a487a1abddb6`.
+`2026-12-08T01:12:23Z 3711105f3435`.
 
 | Case | Reference | Rendered | Mismatched / max delta | Outcome |
 |---|---|---:|---:|---|
@@ -1766,7 +1766,7 @@ identity, GPU usability/participation and per-iteration samples.
 - Presenting translated game frames or intercepting a game's swapchain.
 - Exact cross-vendor replay. The BC1 sprite and depth-tested background are
   byte-exact on RTX 5060 and RTX 3050, but the AMD iGPU differs by 2,568
-  pixels/max 4 and 59 pixels/max 1 (T-113). Stencil testing and depth-write
+  pixels/max 4 and 5,731 pixels/max 1 (T-113). Stencil testing and depth-write
   replay are also untested.
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Any game or translation layer.

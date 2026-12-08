@@ -7,10 +7,14 @@ with `a487a1a` (replay GPU selection) and `195e0b4` (refreshed evidence). The
 depth replay code is unchanged between `28baa90` and `195e0b4`; `a487a1a` only
 plumbs an optional GPU index. `07c6b2c` (T-111 fixes) landed after the analysis
 and recaptured the depth evidence as `vultra-20mtd-draw2-depth2`; the post-review
-status is in §9. This review also checks the interaction with the existing
+status is in §9, and the final verification of the 09ae4cc/e88ff99/3711105 fixes
+is in §10. This review also checks the interaction with the existing
 colour/MSAA/sprite replay, the single-draw VGIR, and the T-112 docs.
 
-Verdict: **conditionally accepted as experimental**.
+Verdict at the original review: **conditionally accepted as experimental**. The
+final follow-up verification in §10 accepts the fixed implementation as
+experimental for the reviewed one-draw depth scope; see that section for the
+remaining documentation, VGIR and test follow-ups.
 
 The core claim is independently reproduced: the 20MTD draw 2 replay matches the
 captured 1920x1080 RTV exactly (`0x1411f27d726abbb9`, 0/2,073,600, `max_delta=0`),
@@ -36,6 +40,10 @@ This review does **not** claim `Goal.md` is complete, does not approve general
 D3D11 translation, the live/shared replacement paths, cross-vendor exactness, or
 the sprite/VGIR review (separate document
 `docs/reviews/2026-12-08-agent-10-msaa-sprite-vgir.md`).
+
+Sections 1–9 are the historical review of the `28baa90`/`07c6b2c` state and
+retain its original capture numbers (`0x1411…`, 9,598 forced-fail pixels, AMD 59).
+The current `3711105` evidence, including the corrected AMD count, is in §10.
 
 ## 1. Scope and method
 
@@ -626,8 +634,219 @@ Status of the findings:
 | M8 VGIR multi-slot `vb1`/`vb2` | Open |
 | L1–L9 | Mostly open; `07c6b2c` addresses the 4K checksum cap and some docs |
 
-The recapture changes the evidence numbers, not the H1 conclusion: the depth
-upload still uses a two-aspect `VkBufferImageCopy` and the validation layer still
-reports the error. Re-run the normal/control/fail and cross-vendor reports on
-`depth2` after the upload fix, then update the archived JSONs and the T-112/T-113
-text.
+The recapture changes the evidence numbers, not the H1 conclusion at `07c6b2c`:
+the depth upload still used a two-aspect `VkBufferImageCopy` and the validation
+layer still reported the error. That was fixed in `09ae4cc`; the final
+verification is below.
+
+## 10. Final follow-up verification (09ae4cc, e88ff99, 3711105, 79ecbea)
+
+Reviewed build: `Vultra 0.1.0 (Release, build 2026-12-08T01:49:21Z
+3711105f3435)`. Captures: `%TEMP%\vultra-20mtd-draw2-depth3` and the Aperture
+sprite `%TEMP%\vultra-aperture-idx10-final2`. I did not modify implementation
+files. The reviewer reruns were made with the clean `3711105` binary; the
+archived JSONs under `docs/benchmarks/` are the `79ecbea` evidence.
+
+### 10.1 H1 — depth upload fixed, validation clean
+
+`RunCapturedDepthBackgroundReplay` now uses
+`depth_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT` with
+`depth_copy.bufferRowLength = draw.depth_width * 2`
+(`src/translate/shader_probe.cpp:5411-5417`). That is the correct depth-only
+layout for the captured 8-byte D32S8 texels: 4 bytes of depth per texel with an
+8-byte row pitch. The depth image/view still declares the stencil aspect and the
+render pass uses `DONT_CARE` for stencil; stencil testing is disabled, so the
+undefined stencil contents are not read. No validation error was reported.
+
+Evidence:
+
+| Run | Result |
+|---|---|
+| Normal, `--validation` | `game-depth-background-replayed`; reference = rendered `0xf2c6d30f04050f96`; 0/2,073,600; max_delta=0; `validation_error_count=0` |
+| Magenta control, `--validation` | `control-detected`; `0xb9c9d90484db16e5`; 91,592/max 223; `validation_error_count=0` |
+| Forced-depth fail | `failed` (expected); `0x4f3a0e4bd64ca568`; 4,911/max 2 |
+| Reviewer log | no `VUID-VkBufferImageCopy-aspectMask-09103`, no Vulkan error |
+
+The `validation_error_count` field is populated by the instance debug callback
+(`src/vulkan/instance.cpp:20-24`, `src/translate/shader_probe.cpp:4871-4872`) and
+emitted in the replay JSON. It is a useful improvement over the prior
+"validation enabled" ambiguity.
+
+### 10.2 H2 — queue-family and colour-load access fixed
+
+The current depth path initializes its image barriers with
+`VK_QUEUE_FAMILY_IGNORED` (`shader_probe.cpp:5342-5344`; the same barrier struct
+transitions the colour and texture images), and includes
+`VK_ACCESS_COLOR_ATTACHMENT_READ_BIT` in
+the colour load barrier and render-pass dependency
+(`:5195`, `:5364`). The same is true of the colour, sprite and older Unity
+barriers (`:2527`, `:2660`, `:4117`, `:4665`). The depth and sprite validation
+reruns reported `validation_error_count=0`, and the sprite replay still matches
+exactly (`0x3f6f41105ca8d063`, 0/921,600, `rtv_samples=4`). No queue-family or
+load-access VUID was observed.
+
+### 10.3 M1/M2/M4/M3 — capture validation fixed
+
+I repeated the loader mutations against the current `3711105` binary. All were
+rejected before replay, and none produced a false exact match:
+
+| Mutation | Observed result |
+|---|---|
+| `rtv_samples=4` | `unsupported-capture`; "buffer/RTV metadata is not supported" |
+| `rtv_ok=0` | `unsupported-capture`; same |
+| `ib_format=58` (R32 indices) | `unsupported-capture`; same |
+| `vb_offset=4` | `unsupported-capture`; same |
+| `vb_slots` slot 0 stride 4 with POSITION (12 bytes) | `unsupported-capture`; "attribute exceeds its binding" |
+| `base_vertex=-1` (minimum index 0) | `unsupported-capture`; "vertex data does not cover the indexed draw" |
+| `depth_mip_slice=1` | `unsupported-capture`; "buffer/RTV metadata is not supported" |
+| `depth_read_only=1` + `depth_write=1` | Accepted and exact; the loader coerces the effective write to zero |
+| `vb_slots` file `../vb0.bin` | `unsupported-capture`; "unsafe file name" |
+
+The code now parses `rtv_ok`, `rtv_samples`, `ib_format`, `vb_offset`,
+`ib_offset`, `depth_read_only` and `depth_mip_slice`; it requires 57/0/0/1/1/0,
+validates each attribute's size/offset against the binding and data, and checks
+both `base_vertex + min_index` and `base_vertex + max_index`
+(`shader_probe.cpp:1687-1695`, `:1826-1848`, `:1925-1932`). The result reports
+the captured `rtv_samples=1`.
+
+### 10.4 M3 — DSV read-only and mip slice
+
+`CaptureDepthStencil` records `D3D11_DSV_READ_ONLY_DEPTH` and
+`Texture2D.MipSlice` in the state and probe; non-zero mip slices are rejected
+before capture (`device_wrapper.hpp:343-347`, `:388-397`). The depth probe now
+contains `read_only_depth=0 mip_slice=0` for the reviewed capture, and the
+read-only/write mutation above verified the replay-side coercion. The manifest
+also carries both fields. Residual: the read-only flag is not emitted in the
+VGIR pass state, so a future read-only DSV capture with the raw depth-write state
+`ALL` would be represented as a write in VGIR even though the replay suppresses
+it (Low; the current capture is read-only=0).
+
+### 10.5 M5 — VGIR requires both depth buffers
+
+Removing `depth_after.bin` produced `valid=false`, `error="incomplete capture:
+missing depth_after.bin"`, and `depth0.changed=false` with an empty after
+checksum. Removing `depth_before.bin` was rejected symmetrically. A missing
+`ib.bin` and a truncated `ib.bin` were also rejected. The `depth0.changed` guard
+now requires both checksums (`vgir.cpp:446-449`).
+
+### 10.6 M7 — `vb.bin` overwrite
+
+`CopyFileW(..., TRUE)` is now used for `vb0.bin -> vb.bin`
+(`device_wrapper.hpp:774`), so a reused `VULTRA_DRAW_FULL_DIR` no longer leaves
+a stale `vb.bin`. The code path was inspected; no runtime capture-repeat test was
+available because that requires re-running the game.
+
+### 10.7 M8 — VGIR multi-stream emission
+
+The depth VGIR emits:
+
+| Resource | Bytes | Stride |
+|---|---:|---:|
+| `vb0` | 48 | 12 |
+| `vb1` | 32 | 8 |
+| `vb2` | 20 | 0 |
+
+It also emits `blend_src=2`, `blend_dst=6`, `blend_op=1`,
+`blend_src_alpha=2`, `blend_dst_alpha=6`, `blend_op_alpha=1`, and
+`depth0 changed=false` with both checksums present. `vb2`'s stride 0 is
+correct for the captured per-vertex COLOR stream.
+
+Residual: VGIR completeness still checks the legacy `vb.bin` only, not each
+`vb_slots.txt` file. Removing `vb2.bin` produced `valid=true`, `vb2.bytes=0`, and
+a `vb2` read edge. A truncated per-slot vertex file would likewise be accepted
+because the `bytes` token in `vb_slots.txt` is not used for size validation. The
+`3711105` size validation covers IB/RTV/depth/texture/CB but not per-slot VB
+files. This is a **Medium** remaining VGIR finding; it does not affect the depth
+replay loader, which has its own vertex coverage checks.
+
+### 10.8 L1/L2/L5/L7/L8
+
+- **L1:** `TASKS.md:102` and `PROJECT_STATE.md:138` now say "IA vertex slots
+  0-15". `BENCHMARKS.md:1683` still says "every IA vertex-stream slot"; the code
+  captures slots 0-15 of 32. Remaining documentation wording (Low).
+- **L2:** `SafeCaptureFile` rejects `..`, `:`, `/` and `\` for `vb_slots.txt` and
+  `constant_buffers.txt` in both the replay loader and VGIR; the `../vb0.bin`
+  mutation was rejected. No read-size cap is applied to an allowed file, so a
+  huge `vb0.bin` is still a local-input OOM risk (Low).
+- **L5:** `--gpus` help now states that draw replay accepts one index into the
+  usable Vulkan GPU list (`src/cli/main.cpp:139`). The replay selection behavior
+  matches that wording.
+- **L7:** The replay note explicitly says the depth attachment is not read back
+  and that the no-write claim comes from the pipeline state and the captured
+  depth before/after checksums (`shader_probe.cpp:5504-5512`). This resolves the
+  previous misleading claim.
+- **L8:** VGIR now emits blend factors/ops (above) and `src/translate/vgir.cpp`
+  parses them. `docs/VGIR_MVP.md` still lists only `vb0` in the resource summary
+  and retains "explicit per-resource presence flags" as a next step; that is
+  stale for the multi-stream emission and is a **Low** docs finding. Stencil and
+  scissor state remain unrepresented (known limitation).
+
+### 10.9 Cross-vendor discrepancy
+
+The current build and current `depth3` capture reproduce the claimed RTX 5060
+and RTX 3050 exactness:
+
+| GPU | Result |
+|---|---|
+| NVIDIA RTX 5060 | `game-depth-background-replayed`, `0xf2c6d30f04050f96`, 0/2,073,600 |
+| NVIDIA RTX 3050 | `game-depth-background-replayed`, `0xf2c6d30f04050f96`, 0/2,073,600 |
+| AMD Radeon(TM) Graphics | `failed`, `0x868bb2aba56c0083`, **5,731/max 1** |
+
+The AMD figure does **not** reproduce the claimed 59 px/max 1. The archived
+`docs/benchmarks/2026-12-08-depth-background-gpu2.json` also records 5,731/max 1.
+The 59 figure appears to be from the older `depth2` capture. The docs
+(`BENCHMARKS.md`, `PROJECT_STATE.md`, `COMPATIBILITY.md`,
+`docs/GOAL_STATUS.md`, `CHANGELOG.md`, `TASKS.md` T-112/T-113) still say 59 and
+must be corrected. T-113 remains open; this is not cross-vendor exactness.
+
+### 10.10 Remaining findings
+
+1. **Medium — stale documentation/evidence text.** `BENCHMARKS.md` still cites
+   the `a487a1a` build for the depth section, says "every IA vertex-stream slot",
+   records the AMD difference as 59, and lists only `vb0` in the VGIR summary.
+   `TASKS.md` T-112/T-113, `PROJECT_STATE.md`, `COMPATIBILITY.md`,
+   `docs/GOAL_STATUS.md` and `CHANGELOG.md` still say AMD 59. `TASKS.md` T-112
+   still says the review is "conditionally accepted; follow-up verification
+   pending" and `docs/VGIR_MVP.md` still lists only `vb0`. The archived JSONs are
+   current (`3711105`, depth3, 5,731) and should be the source of truth.
+2. **Medium — VGIR per-slot VB presence/size validation is incomplete.** Missing
+   `vb2.bin` yields `valid=true`/0 bytes; truncated per-slot VBs are not sized.
+   Use the `bytes` token in `vb_slots.txt` or compute the expected coverage and
+   require each file. Add a missing/truncated `vb1`/`vb2` test.
+3. **Medium/Low — no automated GPU depth/validation test.** The 77 unit tests
+   pass, but the depth replay/pipeline and `validation_error_count` are exercised
+   manually. A regression of H1 would be caught only by the log/JSON review.
+   Track an automated guard or a bench gate.
+4. **Low — slot distinctness.** The depth loader requires three bindings with
+   slots ≤2 but does not require the set to be exactly {0,1,2}; a malformed
+   capture with a duplicate slot can pass until pipeline validation.
+5. **Low — VGIR does not consume `depth_read_only`.** A read-only DSV with a raw
+   depth-write state would be represented as a depth write in VGIR although the
+   replay coerces it off.
+6. **Low — validation counter scope.** `g_validation_error_count` is a global
+   atomic and is not reset per instance; multiple replays in one process would
+   accumulate, and early-return paths may report 0. The current one-replay bench
+   process reports 0 correctly.
+7. **Low — forced-depth-fail evidence is manually derived.** `depth3-fail` is a
+   modified capture; there is no CLI/script for the control.
+8. **Low — `SafeCaptureFile` has no maximum read size.** Path traversal is fixed;
+   a local capture can still request a very large allowed file.
+9. **Cross-vendor T-113.** AMD is 5,731/max 1, not 59; exact cross-vendor is not
+   claimed. Stencil and depth-write replay remain untested.
+
+### 10.11 Final verdict
+
+**Accepted as experimental for the reviewed one-draw T-112 depth scope.** H1,
+H2, M1-M5, M7 and the M8 core emission are verified; the replay is exact at
+`0xf2c6d30f04050f96` on RTX 5060 and RTX 3050 with `validation_error_count=0`,
+the magenta and forced-depth controls behave as documented, and the sprite path
+still matches exactly. No Critical or High findings remain.
+
+T-112 can be closed as **accepted experimental** for this one-draw depth scope.
+The documentation refresh (especially the AMD 59 -> 5,731 correction and the
+BENCHMARKS build/VGIR text), the VGIR per-slot VB validation, and the automated
+depth/validation regression test should be tracked as follow-ups. If the
+project's definition of done requires the docs to be current before closure,
+refresh them first; the implementation itself is not blocked. This is not a
+general depth translation, not cross-vendor exactness, and not a claim that
+`Goal.md` is complete. `Goal.md` remains incomplete.
