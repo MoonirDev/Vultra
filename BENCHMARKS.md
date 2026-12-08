@@ -2381,7 +2381,8 @@ executable, 56 unique launchable games, 5 shared executables and 10 warnings**.
 20 Minutes Till Dawn, ATLYSS and Aperture (`game/bin/win64/deskjob.exe`, depth 3)
 resolved correctly, as did the previously wrong Black Mesa (`bms.exe`), Portal 2
 Community Edition (`p2ce.exe`), Subnautica: Below Zero (`SubnauticaZero.exe`),
-Wallpaper Engine (`wallpaper32.exe`) and SteamVR (`vrmonitor.exe`). Warnings are
+Wallpaper Engine (`wallpaper64.exe`), SteamVR (`vrmonitor.exe`) and Satisfactory
+(`FactoryGameSteam.exe` instead of its 28 MB crash reporter). Warnings are
 3 missing install directories, 5 apps sharing an executable with another app
 (HL2 episodes/Lost Coast, VR mods) and 2 installs with no launchable game binary
 (Steamworks redistributable, tModLoader's .NET-only install).

@@ -817,7 +817,7 @@
 - Added idempotent `ImportDiscoveredGames` profile creation and a launcher
   "Scan Steam library" action.
 - Added `vultra_bench --scan-steam` for headless validation. Real scan: 3
-  libraries, 66 manifests, 61 apps with executables, 56 unique games, 5 shared, 10 warnings; 20MTD, ATLYSS and
+  libraries, 66 manifests, 61 apps with executables, 56 unique executable candidates, 5 shared, 10 warnings; 20MTD, ATLYSS and
   Aperture resolved. Synthetic VDF/ACF tests cover malformed input and repeated
   import; 105 tests.
 - Steam only; GOG/Epic, launch URIs and UI automation remain T-014a.

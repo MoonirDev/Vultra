@@ -567,12 +567,15 @@
   multiple apps are imported once with a warning (5 on this machine);
   utility-only installs (Steamworks redistributable, tModLoader) are skipped.
   Install directories are required to be safe relative paths under the library's
-  `common` folder, StateFlags must parse and include installed (4), and duplicate
-  profiles are detected by a canonical lower-case path key (forward slashes and
-  Unicode paths included). GOG/Epic manifests, storefront launch URIs, artwork
-  and automatic profile regeneration are not implemented (T-014a). The scanner
-  runs synchronously on the UI thread (~0.4 s here); the launcher button is
-  covered by discovery/import tests, not an automated UI test.
+  `common` folder, StateFlags must be present and parse with installed (4), and
+  duplicate profiles are detected by a canonical lower-case path key (forward
+  slashes and Unicode paths included). Utility matches veto name/product/size
+  bonuses; Satisfactory resolves to `FactoryGameSteam.exe` rather than its large
+  crash reporter, and 64-bit companions are preferred over 32-bit. GOG/Epic
+  manifests, storefront launch URIs, artwork and automatic profile regeneration
+  are not implemented (T-014a). The scanner runs synchronously on the UI thread
+  (~0.4 s here); the launcher button is covered by discovery/import tests, not
+  an automated UI test.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

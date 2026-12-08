@@ -841,12 +841,28 @@ VULTRA_TEST(steam_library_discovery_and_import) {
                     " Test\"\n \"StateFlags\" \"4\"\n \"installdir\" \"" +
                     pokemon_utf8 + "\"\n}\n"));
 
+    // Satisfactory-style fixture: a large crash reporter must not beat the
+    // actual shipping executable.
+    const fs::path factory = steam / "steamapps" / "common" / "Factory";
+    CHECK(write(factory / "FactoryGameSteam.exe", ""));
+    const fs::path crash_report =
+        factory / "Engine" / "Binaries" / "Win64" / "CrashReportClient.exe";
+    CHECK(write(crash_report, ""));
+    fs::resize_file(crash_report, 28ull * 1024 * 1024, ec);
+    CHECK(!ec);
+    CHECK(write(steam / "steamapps" / "appmanifest_1000.acf",
+                "\"AppState\"\n{\n \"appid\" \"1000\"\n \"name\" \"Satisfactory\"\n"
+                " \"StateFlags\" \"4\"\n \"installdir\" \"Factory\"\n}\n"));
+    CHECK(write(steam / "steamapps" / "appmanifest_1100.acf",
+                "\"AppState\"\n{\n \"appid\" \"1100\"\n \"name\" \"No Flags\"\n"
+                " \"installdir\" \"TestGame\"\n}\n"));
+
     const auto discovery = vultra::launcher::DiscoverSteamLibrary(steam);
     CHECK(discovery.steam_found);
     CHECK_EQ(discovery.library_roots.size(), static_cast<size_t>(2));
-    CHECK_EQ(discovery.games.size(), static_cast<size_t>(3));
-    CHECK_EQ(discovery.manifest_count, 9u);
-    CHECK_EQ(discovery.apps_with_executable, 4u);
+    CHECK_EQ(discovery.games.size(), static_cast<size_t>(4));
+    CHECK_EQ(discovery.manifest_count, 11u);
+    CHECK_EQ(discovery.apps_with_executable, 5u);
     CHECK_EQ(discovery.shared_executable_count, 1u);
     CHECK(discovery.warnings.size() >= 5);
 
@@ -860,9 +876,11 @@ VULTRA_TEST(steam_library_discovery_and_import) {
     const auto* test_game = find_game("Test Game");
     const auto* second_game = find_game("Second Game");
     const auto* pokemon_game = find_game(pokemon_utf8 + " Test");
+    const auto* satisfactory = find_game("Satisfactory");
     CHECK(test_game != nullptr);
     CHECK(second_game != nullptr);
     CHECK(pokemon_game != nullptr);
+    CHECK(satisfactory != nullptr);
     CHECK_EQ(test_game->app_id, "100");
     CHECK_EQ(test_game->executable.filename().string(), "TestGame.exe");
     CHECK_EQ(second_game->app_id, "200");
@@ -870,13 +888,16 @@ VULTRA_TEST(steam_library_discovery_and_import) {
     CHECK_EQ(pokemon_game->app_id, "900");
     CHECK_EQ(pokemon_game->executable.filename().wstring(),
              pokemon_wide + L".exe");
+    CHECK_EQ(satisfactory->app_id, "1000");
+    CHECK_EQ(satisfactory->executable.filename().string(),
+             "FactoryGameSteam.exe");
 
     vultra::config::ConfigStore store(root / "config.json", root / "profiles");
     const auto first = vultra::launcher::ImportDiscoveredGames(store, discovery);
-    CHECK_EQ(first.imported, 3u);
+    CHECK_EQ(first.imported, 4u);
     CHECK_EQ(first.skipped, 0u);
     CHECK(first.errors.empty());
-    CHECK_EQ(store.profiles().size(), static_cast<size_t>(3));
+    CHECK_EQ(store.profiles().size(), static_cast<size_t>(4));
     for (const auto& profile : store.profiles()) {
         CHECK(profile.notes.find("Steam app") != std::string::npos);
     }
@@ -895,8 +916,8 @@ VULTRA_TEST(steam_library_discovery_and_import) {
 
     const auto second = vultra::launcher::ImportDiscoveredGames(store, discovery);
     CHECK_EQ(second.imported, 0u);
-    CHECK_EQ(second.skipped, 3u);
-    CHECK_EQ(store.profiles().size(), static_cast<size_t>(4));
+    CHECK_EQ(second.skipped, 4u);
+    CHECK_EQ(store.profiles().size(), static_cast<size_t>(5));
 
     const fs::path malformed = root / "malformed";
     CHECK(write(malformed / "steamapps" / "libraryfolders.vdf",

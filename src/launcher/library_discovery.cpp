@@ -241,9 +241,14 @@ fs::path FindExecutable(const fs::path& install_dir,
             }
         }
         const auto stem_tokens = Tokenize(stem);
+        bool utility_match = false;
         for (const auto& token : stem_tokens) {
-            if (IsUtilityToken(token)) score -= 100;
+            if (IsUtilityToken(token)) {
+                utility_match = true;
+                break;
+            }
         }
+        if (utility_match) score -= 100;
         static const char* kUtilitySubstrings[] = {
             "install", "unins",  "setup",    "preview", "tutorial",
             "compiler","convert","handler",  "helper",  "reporter",
@@ -252,10 +257,11 @@ fs::path FindExecutable(const fs::path& install_dir,
             "ssbump",  "vrpathreg", "dmx",  "faceposer", "overlay",
             "viewer",  "poser",     "vpk",  "maretf",   "studiomdl",
             "vbsp",    "hlmv",      "mdl2", "fbx2",     "height2",
-            "caption",
+            "caption", "crashreport", "reportclient", "report",
         };
         for (const char* word : kUtilitySubstrings) {
             if (normalized.find(word) != std::string::npos) {
+                utility_match = true;
                 score -= 100;
                 break;
             }
@@ -281,11 +287,14 @@ fs::path FindExecutable(const fs::path& install_dir,
             }
             score += std::min(30, product_hits * 10);
             for (const auto& token : Tokenize(product)) {
-                if (IsUtilityToken(token)) score -= 60;
+                if (IsUtilityToken(token)) {
+                    utility_match = true;
+                    score -= 60;
+                }
             }
         }
         const auto size = fs::file_size(path, ec);
-        if (!ec && size > 0) {
+        if (!utility_match && !ec && size > 0) {
             const int size_points =
                 static_cast<int>(std::min<uintmax_t>(size / (4ull * 1024 * 1024),
                                                      6)) *
@@ -302,6 +311,7 @@ fs::path FindExecutable(const fs::path& install_dir,
             normalized_path.find("_commonredist") != std::string::npos ||
             normalized_path.find("\\redist\\") != std::string::npos ||
             normalized_path.find("\\thirdparty\\") != std::string::npos) {
+            utility_match = true;
             score -= 80;
         }
         if (normalized.find("mediaplayer") != std::string::npos ||
@@ -309,15 +319,20 @@ fs::path FindExecutable(const fs::path& install_dir,
                  stem_tokens.end() &&
              std::find(stem_tokens.begin(), stem_tokens.end(), "player") !=
                  stem_tokens.end())) {
+            utility_match = true;
             score -= 80;
         }
         if (normalized.size() > 2 &&
-            (normalized.compare(normalized.size() - 2, 2, "32") == 0 ||
-             normalized.compare(normalized.size() - 2, 2, "64") == 0)) {
-            score -= 15;
+            normalized.compare(normalized.size() - 2, 2, "64") == 0) {
+            score += 2;
+        } else if (normalized.size() > 2 &&
+                   normalized.compare(normalized.size() - 2, 2, "32") == 0) {
+            score -= 2;
         }
         if (normalized.find("shipping") != std::string::npos) score += 3;
         if (normalized.find("win64") != std::string::npos) score += 2;
+        // Utility matches must never be rescued by name, product or size.
+        if (utility_match) score = std::min(score, -10);
 
         const std::string key = ToLower(path.lexically_normal().string());
         if (score > best_score ||
@@ -426,16 +441,20 @@ LibraryDiscoveryResult DiscoverSteamLibrary(
                 continue;
             }
             const auto flags = values.find("stateflags");
-            if (flags != values.end()) {
-                try {
-                    const unsigned long state = std::stoul(flags->second);
-                    if ((state & 4u) == 0) continue;
-                } catch (...) {
-                    result.warnings.push_back(
-                        "manifest has an invalid StateFlags value: " +
-                        platform::Utf8FromWide(manifest.wstring()));
-                    continue;
-                }
+            if (flags == values.end()) {
+                result.warnings.push_back(
+                    "manifest is missing StateFlags: " +
+                    platform::Utf8FromWide(manifest.wstring()));
+                continue;
+            }
+            try {
+                const unsigned long state = std::stoul(flags->second);
+                if ((state & 4u) == 0) continue;
+            } catch (...) {
+                result.warnings.push_back(
+                    "manifest has an invalid StateFlags value: " +
+                    platform::Utf8FromWide(manifest.wstring()));
+                continue;
             }
             const fs::path relative_install =
                 platform::WideFromUtf8(install->second);

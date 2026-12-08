@@ -816,7 +816,12 @@ void App::ScanSteamLibrary() {
     std::string status =
         "Steam: " + std::to_string(discovery.games.size()) +
         " installed game(s) discovered; " + std::to_string(summary.imported) +
-        " imported, " + std::to_string(summary.skipped) + " already present.";
+        " imported, " + std::to_string(summary.skipped) + " already present";
+    if (!discovery.warnings.empty()) {
+        status += "; " + std::to_string(discovery.warnings.size()) +
+                  " warning(s)";
+    }
+    status += ".";
     if (!summary.errors.empty()) {
         status += " " + summary.errors.front();
         vm_.SetStatus(status, true);
