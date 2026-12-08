@@ -132,13 +132,13 @@ status index, not a claim of completeness.
    uploads needs live GPU resource residency (T-109). See
    `docs/T107_ZERO_READBACK.md`.
 2. Broader captured state/geometry: real-game MRT/G-buffer
-   (`docs/MRT_REPLAY.md`), indexed/indirect instancing, indirect draws, scissor
+   (`docs/MRT_REPLAY.md`), indirect draws, scissor
    rects, a game-authored stencil change and varied nonzero D32 depth (T-094).
    Resolved 4x MSAA POSITION/COLOR, visible BC1/MSAA sprite, depth-tested
    background, additional-SRV UI text replay, the six-VS/three-PS-CB preview,
    seeded non-trivial stencil state (T-118), the stencil readback/capture-state
    checks (T-119/T-120), a synthetic two-target MRT capture/replay (T-121) and a
-   synthetic non-indexed instanced capture/replay (T-124). Four games are
+   synthetic non-indexed and indexed instanced capture/replay (T-124). Four games are
    represented by specialized paths, not a shared translator; more than six VS
    or three PS CBs is untested.
 3. Deferred-context capture with per-vtable original functions (T-095).

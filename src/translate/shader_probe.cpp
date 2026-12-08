@@ -192,7 +192,9 @@ VulkanRenderResult RenderSpirv(
     const std::vector<uint8_t>& uniform_data = {}, uint32_t width = kWidth,
     uint32_t height = kHeight, uint32_t vertex_count = 3,
     uint32_t instance_count = 1, uint32_t first_instance = 0,
-    int gpu_index = -1) {
+    int gpu_index = -1, const std::vector<uint8_t>& index_data = {},
+    uint32_t index_count = 0, uint32_t start_index = 0,
+    int32_t base_vertex = 0) {
     const bool game_vertex_shader = !uniform_data.empty();
     VulkanRenderResult result;
     vk::Loader loader;
@@ -285,18 +287,32 @@ VulkanRenderResult RenderSpirv(
     auto uniform_buffer = device->CreateBuffer(
         uniform_bytes.size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    if (!image.image || !staging.buffer || !vertex_buffer.buffer || !uniform_buffer.buffer) {
+    vk::BufferAllocation index_buffer{};
+    if (!index_data.empty() && index_count > 0) {
+        index_buffer = device->CreateBuffer(
+            index_data.size(), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+    }
+    if (!image.image || !staging.buffer || !vertex_buffer.buffer ||
+        !uniform_buffer.buffer ||
+        (!index_data.empty() && !index_buffer.buffer)) {
         result.error = error.empty() ? "Vulkan buffer/image creation failed" : error;
         device->DestroyImage(image);
         device->DestroyBuffer(staging);
         device->DestroyBuffer(vertex_buffer);
         device->DestroyBuffer(uniform_buffer);
+        device->DestroyBuffer(index_buffer);
         fn.vkDestroyShaderModule(handle, vs, nullptr);
         fn.vkDestroyShaderModule(handle, ps, nullptr);
         return result;
     }
     std::memcpy(vertex_buffer.mapped, vertices.data(), vertices.size() * sizeof(float));
     std::memcpy(uniform_buffer.mapped, uniform_bytes.data(), uniform_bytes.size());
+    if (index_buffer.buffer) {
+        std::memcpy(index_buffer.mapped, index_data.data(), index_data.size());
+    }
 
     const auto destroy = [&]() {
         if (pipeline != VK_NULL_HANDLE) fn.vkDestroyPipeline(handle, pipeline, nullptr);
@@ -316,6 +332,7 @@ VulkanRenderResult RenderSpirv(
         device->DestroyBuffer(staging);
         device->DestroyBuffer(vertex_buffer);
         device->DestroyBuffer(uniform_buffer);
+        device->DestroyBuffer(index_buffer);
         fn.vkDestroyShaderModule(handle, vs, nullptr);
         fn.vkDestroyShaderModule(handle, ps, nullptr);
     };
@@ -530,7 +547,15 @@ VulkanRenderResult RenderSpirv(
         fn.vkCmdPushConstants(command_buffer, pipeline_layout,
                               VK_SHADER_STAGE_VERTEX_BIT, 0,
                               sizeof(base_instance), &base_instance);
-        fn.vkCmdDraw(command_buffer, vertex_count, instance_count, 0, first_instance);
+        if (index_buffer.buffer) {
+            fn.vkCmdBindIndexBuffer(command_buffer, index_buffer.buffer, 0,
+                                    VK_INDEX_TYPE_UINT16);
+            fn.vkCmdDrawIndexed(command_buffer, index_count, instance_count,
+                                start_index, base_vertex, first_instance);
+        } else {
+            fn.vkCmdDraw(command_buffer, vertex_count, instance_count, 0,
+                         first_instance);
+        }
         fn.vkCmdEndRenderPass(command_buffer);
         VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
@@ -9378,14 +9403,22 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
     }
     const auto values = ParseTokens(manifest);
     const auto type = values.find("type");
-    if (type == values.end() || type->second != "DrawInstanced") {
-        result.error = "capture is not a DrawInstanced capture";
+    const bool indexed =
+        type != values.end() && type->second == "DrawIndexedInstanced";
+    if (type == values.end() ||
+        (!indexed && type->second != "DrawInstanced")) {
+        result.error = "capture is not a DrawInstanced/DrawIndexedInstanced capture";
         result.outcome = "unsupported-instanced-capture";
         return result;
     }
+    if (indexed) result.draw_type = "DrawIndexedInstanced";
     uint32_t instances = 0;
     uint32_t start_instance = 0;
     uint32_t rtv_format = 0;
+    uint32_t index_count = 0;
+    uint32_t start_index = 0;
+    uint32_t ib_format = 0;
+    int32_t base_vertex = 0;
     if (!ParseU32(values, "draw_index", &result.draw_index) ||
         !ParseU32(values, "vertex_count", &result.vertex_count) ||
         !ParseU32(values, "instances", &instances) ||
@@ -9397,7 +9430,17 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
         result.outcome = "unsupported-instanced-capture";
         return result;
     }
-    if (result.vertex_count != 6) {
+    if (indexed) {
+        if (!ParseU32(values, "index_count", &index_count) ||
+            !ParseU32(values, "start_index", &start_index) ||
+            !ParseI32(values, "base_vertex", &base_vertex) ||
+            !ParseU32(values, "ib_format", &ib_format)) {
+            result.error = "indexed instanced capture is missing index fields";
+            result.outcome = "unsupported-instanced-capture";
+            return result;
+        }
+    }
+    if (!indexed && result.vertex_count != 6) {
         result.error = "instanced probe requires exactly six vertices";
         result.outcome = "unsupported-instanced-capture";
         return result;
@@ -9473,7 +9516,11 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
     }
     if (result.width != 640 || result.height != 360 || rtv_samples != 1 ||
         rtv_count != 1 || depth != 0 || blend != 0 || topology != 4 ||
-        scissor != 0 || vb_bytes != 0 || ib_bytes != 0 ||
+        scissor != 0 || vb_bytes != 0 ||
+        ib_bytes != (indexed ? index_count * 2u : 0u) ||
+        ib_format != (indexed ? 57u : 0u) ||
+        (indexed && (index_count != 6 || start_index != 0 ||
+                     base_vertex != 0)) ||
         input_elements != 0 || texture_ok != 0 || cull != 1 || fill != 3 ||
         rtv_ok != 1 || write_mask != 15 || stencil != 0 ||
         sample_mask != 0xFFFFFFFFu || vx != 0.0f || vy != 0.0f ||
@@ -9490,7 +9537,9 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
     result.viewport_height = vh;
     result.format = "R8G8B8A8_UNORM";
     result.rtv_samples = rtv_samples;
-    result.index_count = 0;
+    result.index_count = indexed ? index_count : 0;
+    result.start_index = indexed ? start_index : 0;
+    result.base_vertex = indexed ? base_vertex : 0;
     const uint32_t instance_count =
         instance_override >= 0 ? static_cast<uint32_t>(instance_override)
                                : instances;
@@ -9533,6 +9582,15 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
         }
     }
     result.rtv_changed = changed;
+    std::vector<uint8_t> index_data;
+    if (indexed) {
+        if (!ReadFile(root / "ib.bin", &index_data) ||
+            index_data.size() != ib_bytes) {
+            result.error = "ib.bin is missing or has the wrong size";
+            result.outcome = "unsupported-instanced-capture";
+            return result;
+        }
+    }
 
     const std::vector<uint8_t> vs(
         vultra::shaders::instanced_probe_vert.begin(),
@@ -9544,7 +9602,9 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
                                     {0.0f, 0.0f, 0.0f, 1.0f}, {},
                                     result.width, result.height,
                                     result.vertex_count, instance_count,
-                                    first_instance, gpu_index);
+                                    first_instance, gpu_index, index_data,
+                                    result.index_count, result.start_index,
+                                    base_vertex);
     result.vulkan_gpu = render.gpu_name;
     result.validation_enabled = render.validation_enabled;
     result.validation_note = render.validation_note;
@@ -9741,6 +9801,8 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("draw_index", result.draw_index);
     root.Set("draw_type", result.draw_type);
     root.Set("index_count", result.index_count);
+    root.Set("start_index", result.start_index);
+    root.Set("base_vertex", result.base_vertex);
     root.Set("vertex_count", result.vertex_count);
     root.Set("instance_count", result.instance_count);
     root.Set("start_instance", result.start_instance);

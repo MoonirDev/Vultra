@@ -1,21 +1,23 @@
 # Instanced draw capture and replay (T-124)
 
-Status: experimental synthetic probe. Not a real-game instanced draw, not
-indexed instancing and not indirect drawing.
+Status: experimental synthetic probe. Not a real-game instanced draw and not
+indirect drawing.
 
 ## Scope
 
-The probe validates that a D3D11 `DrawInstanced` call with a vertex shader using
-`SV_InstanceID` can be captured through the proxy and reproduced through Vulkan
-with `gl_InstanceIndex` and a matching `vkCmdDraw` instance range.
+The probe validates that D3D11 `DrawInstanced` and `DrawIndexedInstanced` calls
+with a vertex shader using `SV_InstanceID` can be captured through the proxy and
+reproduced through Vulkan with a zero-based instance index and a matching draw
+range.
 
-Synthetic draw (`vultra_d3d11_app --instanced`):
+Synthetic draws:
 
-- 6 vertices, 3 instances, `start_instance = 0`;
-- no vertex buffer, index buffer, constant buffer, texture, depth or blend;
-- 640x360 `R8G8B8A8_UNORM` render target cleared to black;
-- VS places three non-overlapping quads using `SV_InstanceID` and colors them
-  red/green/blue; the PS returns the flat color.
+- `vultra_d3d11_app --instanced`: 6 vertices, 3 instances, no VB/IB;
+- `vultra_d3d11_app --instanced-indexed`: 6 R16 indices into the same six
+  vertices, 3 instances, no vertex buffer;
+- both use `start_instance = 0`, a 640x360 `R8G8B8A8_UNORM` target cleared to
+  black, no constant buffer, texture, depth or blend, and flat red/green/blue
+  instance colors.
 
 ## Capture
 
@@ -38,16 +40,21 @@ zero for this synthetic path; it does not pin real shader hashes.
 ## Replay
 
 `vultra_bench --translation-instanced-replay --draw-capture-dir <dir>` reads the
-manifest, requires `type=DrawInstanced`, six vertices, a 640x360 RGBA8 target,
-no depth/blend/MSAA/VB/IB/texture/scissor and `instances >= 1`, then renders with
-the embedded `instanced_probe` SPIR-V pair. D3D `SV_InstanceID` is zero-based;
-Vulkan `gl_InstanceIndex` includes `firstInstance`, so the shader subtracts a
-push-constant `baseInstance`:
+manifest, accepts `type=DrawInstanced` or `DrawIndexedInstanced`, requires a
+640x360 RGBA8 target and `instances >= 1`, and pins no depth/blend/MSAA/VB/
+texture/scissor. The non-indexed path requires six vertices; the indexed path
+requires six `R16_UINT` indices and an `ib.bin` of the recorded size. D3D
+`SV_InstanceID` is zero-based; Vulkan `gl_InstanceIndex` includes `firstInstance`,
+so the shader subtracts a push-constant `baseInstance`:
 
 ```
 D3D11:  DrawInstanced(vertex_count, instance_count, 0, start_instance)
 Vulkan: vkCmdDraw(vertex_count, instance_count, 0, start_instance)
-        shader instance = gl_InstanceIndex - push.baseInstance
+
+D3D11:  DrawIndexedInstanced(index_count, instance_count, 0, 0, start_instance)
+Vulkan: vkCmdDrawIndexed(index_count, instance_count, 0, 0, start_instance)
+
+shader instance = gl_InstanceIndex - push.baseInstance
 ```
 
 The rendered image is compared byte-for-byte with `rtv_after.bin`. Controls:
@@ -69,6 +76,9 @@ Synthetic capture: `instances=3`, `start_instance=0`, 640x360 RGBA8.
 | AMD iGPU | validated | 0 | 0 | `0xb4475d7c25a9e625` |
 | instances=2 control | mismatch, exit 3 | 43,200 | 255 | n/a |
 | start=1 equivalence control | validated, exit 0 | 0 | 0 | `0xb4475d7c25a9e625` |
+| Indexed RTX 5060/3050/AMD | validated | 0 | 0 | `0xb4475d7c25a9e625` |
+| Indexed instances=2 control | mismatch, exit 3 | 43,200 | 255 | n/a |
+| Indexed start=1 equivalence | validated, exit 0 | 0 | 0 | `0xb4475d7c25a9e625` |
 
 Reports are archived under `docs/benchmarks/2026-12-08-instanced-replay-*.json`;
 the synthetic capture manifest is archived as
@@ -76,10 +86,11 @@ the synthetic capture manifest is archived as
 
 ## Limitations
 
-- Non-indexed `DrawInstanced` only; `DrawIndexedInstanced` capture is recorded but
-  has no replay path yet.
-- No indirect draw arguments, `DrawAuto`, per-instance vertex buffers, instance
-  step-rate semantics, MSAA, depth, blending or multiple render targets.
+- Indexed instancing is limited to six `R16_UINT` indices with the same six
+  vertices; arbitrary index buffers, `R32_UINT`, per-instance vertex data,
+  instance step rates and nonzero start with instance data are not exercised.
+- No indirect draw arguments, `DrawAuto`, MSAA, depth, blending or multiple
+  render targets.
 - Nonzero `StartInstance` with per-instance vertex data is not exercised; the
   current probe has no per-instance inputs, so start=1 is an equivalence control.
 - Immediate context only; the deferred-context path remains uninstalled (T-095).

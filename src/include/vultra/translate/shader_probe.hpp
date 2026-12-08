@@ -136,6 +136,8 @@ struct CapturedDrawReplayResult {
     uint32_t draw_index = 0;
     std::string draw_type;
     uint32_t index_count = 0;
+    uint32_t start_index = 0;
+    int32_t base_vertex = 0;
     uint32_t vertex_count = 0;
     uint32_t instance_count = 1;
     uint32_t start_instance = 0;
