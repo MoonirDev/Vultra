@@ -72,10 +72,10 @@ status index, not a claim of completeness.
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,
   `rtv_changed=true`); a forced-depth-fail control changes 9,901 pixels and a
-stencil/padding-byte control remains exact after the depth-plane repack. The
-captured depth plane is uniformly 0.0, so varied nonzero game depth content is
-not yet exercised. Both
-  paths are exact on RTX 5060/3050; the AMD iGPU differs by small amounts
+  stencil/padding-byte control remains exact after the depth-plane repack. The
+  captured depth plane is uniformly 0.0, so varied nonzero game depth content is
+  not yet exercised. Both paths are exact on RTX 5060/3050; the AMD iGPU differs
+  by small amounts
   (sprite 2,568 pixels/max 4; depth 5,731 pixels/max 1, T-113). A fifth path
   (T-116) captures an additional-SRV 20MTD UI text draw: t0 is a 1024x1024 A8
   atlas, t1 a 4x4 RGBA8 texture, and the translated `ui_atlas.vert/frag` pair
@@ -87,8 +87,10 @@ not yet exercised. Both
   depth-plane control changes 656 pixels. The depth and atlas gates
   require an exact RTV and zero validation errors; VGIR validates per-slot VB
   sizes. Independent reviews T-111/T-112 accepted these one-draw scopes as
-  experimental; the T-116 atlas review initially rejected the depth import,
-  the repack fix is in place, and follow-up verification is pending.
+  experimental. The T-116 atlas review initially rejected the depth import; the
+  4-byte depth repack fixed it and follow-up verification accepted T-116 as
+  experimental for the one-draw scope, with non-trivial stencil and varied
+  nonzero depth still open.
 
 ## Remaining high-level milestones
 

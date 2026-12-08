@@ -90,4 +90,36 @@ Archived reports: `docs/benchmarks/2026-12-08-atlas-text-replay*.json`,
 
 ## Follow-up verification
 
-Pending.
+**Accepted as experimental for the one-draw, hand-translated scope.** The
+follow-up review at `a74001a` reproduced:
+
+- 80/80 tests pass.
+- Atlas exact on RTX 5060, RTX 3050 and AMD iGPU, 0 validation errors.
+- Atlas stencil/padding control exact; depth-plane control 656 px/max 214.
+- Atlas gate pass exit 0; a temporary no-op capture exits 3 with the
+  unchanged-RTV reason.
+- Depth gate pass exact; stencil/padding control exact; forced-fail 9,901
+  px/max 2, exit 3.
+- The pre-fix 328-pixel stencil leak is now 0, and the depth-plane 1.0 control
+  now rejects all 656 draw pixels; the 4,911 -> 9,901 forced-fail change is
+  consistent with the 4-byte repack.
+
+The reviewer found no Critical/High/Medium code findings. Remaining items are
+Low/process:
+
+1. Commit the refreshed evidence JSONs and docs with the implementation build
+   (done in `3a353dd`/`6120b4c`).
+2. Fix the `GOAL_STATUS.md` list indentation (done).
+3. `parse_env_u32` overflow guard on Windows' 32-bit `unsigned long` (fixed by
+   parsing through `wcstoull` and rejecting values above `UINT32_MAX`).
+4. `PackDepthAspect` cases 40/45/54 are not reachable while both loaders require
+   format 20; documented as future-enablement code.
+5. No unit test for the byte repack; covered by GPU stencil/depth controls.
+   A 2x1 byte-layout test remains a cheap follow-up.
+6. `validation_error_count` is not set on early submit/wait failure paths; the
+   gate rejects those runs via `render_ok`.
+7. Slot 0 is still read twice during capture (L4, capture-time only).
+
+The accepted scope is the two-SRV color/gate replay and the repacked depth
+import for this draw. Varied nonzero game depth, non-trivial stencil
+comparisons, and general two-texture translation remain open.

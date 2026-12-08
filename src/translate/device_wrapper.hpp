@@ -833,8 +833,8 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     const auto parse_env_u32 = [](const wchar_t* text, uint32_t* out) {
         if (text == nullptr || *text == 0) return false;
         wchar_t* end = nullptr;
-        const unsigned long value = wcstoul(text, &end, 10);
-        if (end == text || *end != 0 || value > 0xfffffffful) return false;
+        const unsigned long long value = wcstoull(text, &end, 10);
+        if (end == text || *end != 0 || value > 0xffffffffull) return false;
         *out = static_cast<uint32_t>(value);
         return true;
     };

@@ -1674,6 +1674,8 @@ std::vector<uint8_t> PackDepthAspect(uint32_t format, uint32_t width, uint32_t h
     const size_t pixels = static_cast<size_t>(width) * height;
     size_t source_bpp = 0;
     switch (format) {
+    // Only format 20 is currently accepted by the replay loaders; the other
+    // depth formats are kept in sync here for future enablement.
     case 20: source_bpp = 8; break;  // D32_FLOAT_S8X24_UINT
     case 40: source_bpp = 4; break;  // D32_FLOAT
     case 45: source_bpp = 4; break;  // D24_UNORM_S8_UINT
