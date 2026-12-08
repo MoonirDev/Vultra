@@ -2,16 +2,22 @@
     "schema":  1,
     "tool":  "vultra_steam_scan_summary",
     "date":  "2026-12-08",
-    "build":  "Vultra 0.1.0 (Release, build 2026-12-08T22:04:07Z 906d77d846e1)",
+    "build":  "Vultra 0.1.0 (Release, build 2026-12-08T22:31:01Z c7652fc37f6a)",
     "steam_found":  true,
     "library_count":  3,
-    "game_count":  58,
-    "warning_count":  3,
+    "manifest_count":  66,
+    "apps_with_executable":  61,
+    "unique_game_count":  56,
+    "shared_executable_count":  5,
+    "warning_count":  10,
     "raw_paths_omitted":  true,
     "checks":  {
                    "minutes_till_dawn":  true,
                    "atlyss":  true,
-                   "aperture_desk_job":  true
+                   "aperture_desk_job":  true,
+                   "black_mesa_bms":  true,
+                   "portal2ce_p2ce":  true,
+                   "subnautica_zero":  true
                },
     "games":  [
                   {
@@ -96,7 +102,7 @@
                   },
                   {
                       "app_id":  "704270",
-                      "name":  "Generation ZeroÂ®"
+                      "name":  "Generation Zero®"
                   },
                   {
                       "app_id":  "220",
@@ -108,7 +114,7 @@
                   },
                   {
                       "app_id":  "553850",
-                      "name":  "HELLDIVERSâ„¢ 2"
+                      "name":  "HELLDIVERS™ 2"
                   },
                   {
                       "app_id":  "550",
@@ -132,7 +138,7 @@
                   },
                   {
                       "app_id":  "1922560",
-                      "name":  "Plants vs. Zombiesâ„¢ Garden Warfare 2: Deluxe Edition"
+                      "name":  "Plants vs. Zombies™ Garden Warfare 2: Deluxe Edition"
                   },
                   {
                       "app_id":  "400",
@@ -195,10 +201,6 @@
                       "name":  "SteamVR"
                   },
                   {
-                      "app_id":  "228980",
-                      "name":  "Steamworks Common Redistributables"
-                  },
-                  {
                       "app_id":  "264710",
                       "name":  "Subnautica"
                   },
@@ -220,11 +222,7 @@
                   },
                   {
                       "app_id":  "1237970",
-                      "name":  "TitanfallÂ® 2"
-                  },
-                  {
-                      "app_id":  "1281930",
-                      "name":  "tModLoader"
+                      "name":  "Titanfall® 2"
                   },
                   {
                       "app_id":  "1328350",
