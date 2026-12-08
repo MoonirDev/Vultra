@@ -2780,6 +2780,13 @@ VULTRA_TEST(captured_frame_sequence_load) {
     CHECK(partial.frames.empty());
     CHECK(partial.checksums.empty());
     CHECK(error.find("checksum mismatch") != std::string::npos);
+
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt",
+                                          "not a manifest line\n"));
+    const auto malformed = vultra::bench::LoadCapturedFrameSequence(
+        directory.string(), 0, &error);
+    CHECK(malformed.frames.empty());
+    CHECK(error.find("malformed") != std::string::npos);
     fs::remove_all(directory, ec);
 }
 
