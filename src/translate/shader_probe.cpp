@@ -7764,14 +7764,6 @@ CapturedDrawReplayResult RunCapturedAtlyssPreviewReplay(const std::string& captu
     const std::vector<uint8_t> rendered(
         static_cast<const uint8_t*>(readback.mapped),
         static_cast<const uint8_t*>(readback.mapped) + draw.after.size());
-    wchar_t dump_path[MAX_PATH] = {};
-    const DWORD dump_length =
-        GetEnvironmentVariableW(L"VULTRA_REPLAY_DUMP", dump_path, MAX_PATH);
-    if (dump_length > 0 && dump_length < MAX_PATH) {
-        std::ofstream dump(std::filesystem::path(dump_path), std::ios::binary);
-        dump.write(reinterpret_cast<const char*>(rendered.data()),
-                   static_cast<std::streamsize>(rendered.size()));
-    }
     result.rendered_checksum = HashBytes(rendered);
     const CapturedDrawPixelComparison comparison =
         CompareCapturedDrawPixels(draw.after, rendered);
