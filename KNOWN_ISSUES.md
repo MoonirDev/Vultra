@@ -553,11 +553,12 @@
   by default. Compute throughput is calibrated at the actual layer/pass depth
   and link rates are measured from the GPU-to-host-visible copy, but distributed
   composition/serialization is a fixed 0.33 ms input. The archived run selected
-  distribution for both cases but under-predicted distributed time by 28.7%
-  (1080p, measured 0.94x) and 25.6% (4K, measured 1.15x); earlier runs also
-  varied with the link state. `--scheduler-enforce` can therefore select a
-  slower plan. The compute benchmark and runtime are not integrated; do not
-  enable enforcement automatically (T-016b).
+  distribution for both cases but under-predicted distributed time by 18.9%
+  (1080p, measured 0.92x) and 40.2% (4K, measured 0.85x); earlier runs also
+  varied with the link state (a previous 4K run measured 1.15x).
+  `--scheduler-enforce` can therefore select a slower plan. The compute
+  benchmark and runtime are not integrated; do not enable enforcement
+  automatically (T-016b).
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

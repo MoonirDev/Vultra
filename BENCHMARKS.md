@@ -2341,18 +2341,17 @@ indices, link rates and measured latencies.
 
 | Case | Model single | Model distributed | Predicted | Actual single | Actual multi | Speedup | Result |
 |---|---:|---:|---:|---:|---:|---:|---|
-| 1080p, measured links | 6.399 ms | 5.303 ms | +17.1% | 6.981 ms | 7.433 ms | 0.94x | distributed selected, measured mild loss |
-| 4K, measured links | 24.048 ms | 17.600 ms | +26.8% | 27.307 ms | 23.645 ms | 1.15x | distributed selected and faster; gain over-predicted |
-| 1080p, forced 50 MiB/s link | 6.386 ms | 9.009 ms | -41.1% | 6.811 ms | skipped | 1.00x | enforced single, exit 0 |
+| 1080p, measured links | 6.776 ms | 6.486 ms | +4.3% | 7.363 ms | 7.995 ms | 0.92x | distributed selected, measured slower |
+| 4K, measured links | 23.854 ms | 18.552 ms | +22.2% | 26.363 ms | 31.044 ms | 0.85x | distributed selected, measured slower |
+| 1080p, forced 50 MiB/s link | 6.359 ms | 8.845 ms | -39.1% | 6.542 ms | skipped | 1.00x | enforced single, exit 0 |
 
-Single-GPU predictions were low by 8.3% (1080p) and 11.9% (4K); distributed
-predictions were low by 28.7% and 25.6%, so the model overstated the benefit.
-The 1080p decision disagreed with the measured mild loss; the 4K decision agreed
-in direction but over-predicted the gain. Earlier runs also varied with the
-measured link state. The model is not accurate enough to enforce automatically:
-the default is **off**, and `--scheduler-enforce` is an explicit experiment.
-Composition/serialization is a fixed 0.33 ms input and is not yet calibrated
-(T-016b).
+Single-GPU predictions were low by 8.0% (1080p) and 9.5% (4K); distributed
+predictions were low by 18.9% and 40.2%, so the model overstated the benefit and
+selected distribution in both cases even though the measured runs were slower.
+Earlier runs varied with the measured link state (a previous 4K run measured
+1.15x), which is exactly why enforcement stays opt-in. The default is **off**;
+`--scheduler-enforce` is an explicit experiment. Composition/serialization is a
+fixed 0.33 ms input and is not yet calibrated (T-016b).
 
 ```powershell
 .\build\bin\vultra_bench.exe --benchmark render --width 1920 --height 1080 --iterations 3 --gpus 0,1 --scheduler-cost-model --scheduler-target balanced --json "$env:TEMP\render-scheduler-1080p.json"
