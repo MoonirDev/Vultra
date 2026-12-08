@@ -839,10 +839,10 @@
   full-depth compute calibration, per-run GPU-to-host-visible link calibration,
   optional link/latency overrides, a `scheduler` report object, and
   `--scheduler-enforce` single-GPU skip (`distributed-skipped-scheduler`, exit
-  0). Measured predictions disagreed in both directions (1080p +13.3% predicted
-  vs 0.92x actual; 4K -15.5% vs 1.06x actual), so it remains off by default;
-  composition/serialization calibration, compute integration and runtime
-  enforcement remain T-016b.
+  0). The archived run agreed on 1080p (+21.9% predicted, 1.24x measured) but
+  was over-optimistic for 4K (+24.5% predicted, 1.00x measured), so it remains
+  off by default; composition/serialization calibration, compute integration and
+  runtime enforcement remain T-016b.
 
 ### Captured-frame AFR with a temporal guard (T-123)
 - The DXGI swapchain proxy can write a bounded consecutive-frame sequence at

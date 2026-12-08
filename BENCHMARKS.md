@@ -2341,17 +2341,17 @@ rates.
 
 | Case | Model single | Model distributed | Predicted | Actual single | Actual multi | Speedup | Result |
 |---|---:|---:|---:|---:|---:|---:|---|
-| 1080p, measured links | 6.055 ms | 5.252 ms | +13.3% | 6.351 ms | 6.873 ms | 0.92x | distributed ran, mild loss |
-| 4K, measured links | 25.535 ms | 29.484 ms | -15.5% | 26.413 ms | 24.843 ms | 1.06x | single recommended, distributed measured (mild gain) |
-| 1080p, forced 50 MiB/s link | 7.906 ms | 10.414 ms | -31.7% | 6.624 ms | skipped | 1.00x | enforced single, exit 0 |
+| 1080p, measured links | 7.023 ms | 5.482 ms | +21.9% | 6.956 ms | 5.617 ms | 1.24x | distributed selected and measured faster |
+| 4K, measured links | 25.983 ms | 19.627 ms | +24.5% | 26.062 ms | 26.191 ms | 1.00x | distributed selected; actual result neutral |
+| 1080p, forced 50 MiB/s link | 6.390 ms | 9.007 ms | -41.0% | 6.911 ms | skipped | 1.00x | enforced single, exit 0 |
 
-The model's single-GPU estimates are close (1080p -4.7%, 4K +3.3%), but the
-distributed estimates disagree in both directions: 1080p underpredicted the
-measured distributed time by 1.62 ms and 4K overpredicted it by 4.64 ms, so the
-strategy recommendation disagreed with the measured result in both cases. The
-default is therefore **off**, and `--scheduler-enforce` is an explicit
-experiment, not an automatic optimization. Composition/serialization is a fixed
-0.33 ms input and is not yet calibrated (T-016b).
+Single-GPU predictions were close (1080p +1.0%, 4K -0.3%), and the 1080p
+distributed prediction was close (-2.4%). The 4K distributed estimate was
+over-optimistic by 25.1% and the measured result was effectively neutral, so the
+model is not accurate enough to enforce automatically. Earlier runs also varied
+with the measured link state. The default is therefore **off**, and
+`--scheduler-enforce` is an explicit experiment. Composition/serialization is a
+fixed 0.33 ms input and is not yet calibrated (T-016b).
 
 ```powershell
 .\build\bin\vultra_bench.exe --benchmark render --width 1920 --height 1080 --iterations 3 --gpus 0,1 --scheduler-cost-model --scheduler-target balanced --json "$env:TEMP\render-scheduler-1080p.json"

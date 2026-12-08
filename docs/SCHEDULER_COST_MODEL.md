@@ -153,12 +153,12 @@ hysteresis but is not a game workload trace.
 - with `--scheduler-enforce`, returns `distributed-skipped-scheduler` and exits 0
   with exact single-GPU output when the model selects single.
 
-This is opt-in and not a validated automatic optimizer. The measured runs
-disagreed with the model in both directions: 1080p predicted +13.3% for
-distribution while the measured result was 0.92x; 4K predicted -15.5% while the
-measured result was 1.06x. Composition/serialization is a fixed 0.33 ms input,
-not a calibrated distributed cost. Enforcement is therefore a manual experiment
-(T-016b).
+This is opt-in and not a validated automatic optimizer. In the archived run the
+model agreed with 1080p (predicted +21.9%, measured 1.24x) but was
+over-optimistic for 4K (predicted +24.5%, measured 1.00x); earlier runs also
+varied with the measured link state. Composition/serialization is a fixed
+0.33 ms input, not a calibrated distributed cost. Enforcement is therefore a
+manual experiment (T-016b).
 
 ## Evidence summary
 
