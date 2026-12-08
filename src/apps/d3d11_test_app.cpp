@@ -46,6 +46,32 @@ float4 PSMain(VSOutput input) : SV_TARGET {
 }
 )";
 
+const char* kMrtHlsl = R"(
+struct VSOutput {
+    float4 position : SV_POSITION;
+    float2 uv : TEXCOORD0;
+};
+VSOutput VSMain(uint id : SV_VertexID) {
+    float2 p = float2((id << 1) & 2, id & 2);
+    VSOutput output;
+    output.position = float4(p * 2.0 - 1.0, 0.0, 1.0);
+    output.uv = p;
+    return output;
+}
+struct PSOutput {
+    float4 target0 : SV_Target0;
+    float4 target1 : SV_Target1;
+};
+PSOutput PSMain(VSOutput input) {
+    PSOutput output;
+    // Pure 0/1 constants are exactly representable in UNORM8 on every vendor
+    // while still proving that both render targets are written independently.
+    output.target0 = float4(1.0, 0.0, 0.0, 1.0);
+    output.target1 = float4(0.0, 0.0, 1.0, 1.0);
+    return output;
+}
+)";
+
 using D3DCompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*,
                                       LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**, ID3DBlob**);
 
@@ -93,9 +119,11 @@ HWND CreateWindowForApp(WindowClass* guard, int window_x, int window_y) {
     return guard->window;
 }
 
-bool Compile(const D3DCompileFn compile, const char* entry, const char* target, ID3DBlob** blob) {
+bool CompileSource(const D3DCompileFn compile, const char* source,
+                   const char* source_name, const char* entry, const char* target,
+                   ID3DBlob** blob) {
     ID3DBlob* errors = nullptr;
-    const HRESULT hr = compile(kHlsl, std::strlen(kHlsl), "standalone_app.hlsl", nullptr, nullptr,
+    const HRESULT hr = compile(source, std::strlen(source), source_name, nullptr, nullptr,
                                entry, target,
                                D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0,
                                blob, &errors);
@@ -106,6 +134,10 @@ bool Compile(const D3DCompileFn compile, const char* entry, const char* target, 
         errors->Release();
     }
     return SUCCEEDED(hr) && blob != nullptr && *blob != nullptr;
+}
+
+bool Compile(const D3DCompileFn compile, const char* entry, const char* target, ID3DBlob** blob) {
+    return CompileSource(compile, kHlsl, "standalone_app.hlsl", entry, target, blob);
 }
 
 bool ReadFileBytes(const std::string& path, std::vector<uint8_t>* bytes) {
@@ -164,6 +196,126 @@ bool WriteRawBackbuffer(ID3D11Device* device, ID3D11DeviceContext* context,
     return ok;
 }
 
+bool WriteTextureBytes(ID3D11Device* device, ID3D11DeviceContext* context,
+                       ID3D11Texture2D* texture, const std::string& path) {
+    if (device == nullptr || context == nullptr || texture == nullptr) return false;
+    D3D11_TEXTURE2D_DESC desc{};
+    texture->GetDesc(&desc);
+    if (desc.Format != DXGI_FORMAT_R8G8B8A8_UNORM) return false;
+    D3D11_TEXTURE2D_DESC staging_desc = desc;
+    staging_desc.Usage = D3D11_USAGE_STAGING;
+    staging_desc.BindFlags = 0;
+    staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    staging_desc.MiscFlags = 0;
+    ID3D11Texture2D* staging = nullptr;
+    bool ok = SUCCEEDED(device->CreateTexture2D(&staging_desc, nullptr, &staging)) &&
+              staging != nullptr;
+    if (ok) {
+        context->CopyResource(staging, texture);
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        const bool mapped_ok =
+            SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped));
+        ok = mapped_ok;
+        if (mapped_ok && mapped.RowPitch < static_cast<UINT>(desc.Width) * 4) {
+            ok = false;
+        }
+        if (ok) {
+            std::ofstream output(path, std::ios::binary);
+            ok = output.good();
+            if (ok) {
+                for (UINT y = 0; y < desc.Height; ++y) {
+                    const auto* row = static_cast<const uint8_t*>(mapped.pData) +
+                                      static_cast<size_t>(y) * mapped.RowPitch;
+                    output.write(reinterpret_cast<const char*>(row),
+                                 static_cast<std::streamsize>(desc.Width) * 4);
+                }
+                ok = output.good();
+            }
+        }
+        if (mapped_ok) context->Unmap(staging, 0);
+    }
+    if (staging) staging->Release();
+    return ok;
+}
+
+bool RunMrtProbe(D3DCompileFn compile, ID3D11Device* device,
+                 ID3D11DeviceContext* context, const std::string& output_dir) {
+    constexpr UINT kMrtWidth = 640;
+    constexpr UINT kMrtHeight = 360;
+    ID3DBlob* vs_blob = nullptr;
+    ID3DBlob* ps_blob = nullptr;
+    ID3D11VertexShader* vs = nullptr;
+    ID3D11PixelShader* ps = nullptr;
+    ID3D11RasterizerState* rasterizer = nullptr;
+    ID3D11Texture2D* targets[2] = {};
+    ID3D11RenderTargetView* rtvs[2] = {};
+
+    bool ok = CompileSource(compile, kMrtHlsl, "mrt_probe.hlsl", "VSMain",
+                            "vs_5_0", &vs_blob) &&
+              CompileSource(compile, kMrtHlsl, "mrt_probe.hlsl", "PSMain",
+                            "ps_5_0", &ps_blob);
+    if (ok) {
+        ok = SUCCEEDED(device->CreateVertexShader(vs_blob->GetBufferPointer(),
+                                                  vs_blob->GetBufferSize(), nullptr, &vs)) &&
+             SUCCEEDED(device->CreatePixelShader(ps_blob->GetBufferPointer(),
+                                                 ps_blob->GetBufferSize(), nullptr, &ps));
+    }
+    D3D11_TEXTURE2D_DESC target_desc{};
+    target_desc.Width = kMrtWidth;
+    target_desc.Height = kMrtHeight;
+    target_desc.MipLevels = 1;
+    target_desc.ArraySize = 1;
+    target_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    target_desc.SampleDesc.Count = 1;
+    target_desc.Usage = D3D11_USAGE_DEFAULT;
+    target_desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    for (UINT i = 0; ok && i < 2; ++i) {
+        ok = SUCCEEDED(device->CreateTexture2D(&target_desc, nullptr, &targets[i])) &&
+             targets[i] != nullptr &&
+             SUCCEEDED(device->CreateRenderTargetView(targets[i], nullptr, &rtvs[i])) &&
+             rtvs[i] != nullptr;
+    }
+    D3D11_RASTERIZER_DESC rasterizer_desc{};
+    rasterizer_desc.FillMode = D3D11_FILL_SOLID;
+    rasterizer_desc.CullMode = D3D11_CULL_NONE;
+    rasterizer_desc.DepthClipEnable = TRUE;
+    if (ok) {
+        ok = SUCCEEDED(device->CreateRasterizerState(&rasterizer_desc, &rasterizer));
+    }
+    if (ok) {
+        const float clear[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        context->ClearRenderTargetView(rtvs[0], clear);
+        context->ClearRenderTargetView(rtvs[1], clear);
+        D3D11_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(kMrtWidth),
+                                static_cast<float>(kMrtHeight), 0.0f, 1.0f};
+        context->RSSetViewports(1, &viewport);
+        context->RSSetState(rasterizer);
+        context->OMSetRenderTargets(2, rtvs, nullptr);
+        context->IASetInputLayout(nullptr);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(vs, nullptr, 0);
+        context->PSSetShader(ps, nullptr, 0);
+        context->Draw(3, 0);
+        if (!output_dir.empty()) {
+            CreateDirectoryA(output_dir.c_str(), nullptr);
+            ok = WriteTextureBytes(device, context, targets[0],
+                                   output_dir + "\\mrt0.bin") &&
+                 WriteTextureBytes(device, context, targets[1],
+                                   output_dir + "\\mrt1.bin");
+        }
+    }
+    if (rtvs[0]) rtvs[0]->Release();
+    if (rtvs[1]) rtvs[1]->Release();
+    if (targets[0]) targets[0]->Release();
+    if (targets[1]) targets[1]->Release();
+    if (rasterizer) rasterizer->Release();
+    if (ps) ps->Release();
+    if (vs) vs->Release();
+    if (ps_blob) ps_blob->Release();
+    if (vs_blob) vs_blob->Release();
+    return ok;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -172,6 +324,16 @@ int main(int argc, char** argv) {
     std::string dxbc_vs_path;
     std::string dxbc_ps_path;
     std::string raw_output_path;
+    bool mrt_mode = false;
+    std::string mrt_output_dir;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--mrt") == 0) {
+            mrt_mode = true;
+        } else if (std::strcmp(argv[i], "--mrt-output-dir") == 0 &&
+                   i + 1 < argc) {
+            mrt_output_dir = argv[++i];
+        }
+    }
     for (int i = 1; i + 1 < argc; ++i) {
         if (std::strcmp(argv[i], "--window-x") == 0) {
             window_x = std::atoi(argv[++i]);
@@ -282,6 +444,16 @@ int main(int argc, char** argv) {
         device->Release();
         FreeLibrary(compiler_module);
         return 1;
+    }
+
+    if (mrt_mode) {
+        const bool ok = RunMrtProbe(compile, device, context, mrt_output_dir);
+        swapchain->Release();
+        factory->Release();
+        context->Release();
+        device->Release();
+        FreeLibrary(compiler_module);
+        return ok ? 0 : 1;
     }
 
     ID3DBlob* vs_blob = nullptr;

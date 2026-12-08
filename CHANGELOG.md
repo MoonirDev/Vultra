@@ -760,6 +760,25 @@
 - Mutating either field is rejected by
   `stencil_replay_rejects_unsupported_capture`; 84 tests.
 
+### Synthetic two-target MRT capture/replay (T-121)
+- Added slot-aware RTV capture: `rtv_count`, per-slot format/extent/sample
+  metadata, `rtvN_before/after.bin`, per-slot probes, per-slot blend state and
+  the `VULTRA_DRAW_FULL_MRT` filter. The default write mask is now 15 when no
+  blend state is bound.
+- Added a `vultra_d3d11_app --mrt` mode that draws red target0 and blue target1
+  into two 640x360 RGBA8 targets. The proxy capture matches the app's own
+  staging readbacks byte-for-byte.
+- Added `--translation-mrt-replay[-gate]`, `mrt_probe.vert/frag`, a control
+  shader and a two-attachment Vulkan render pass that compares each target
+  independently.
+- Exact on RTX 5060, RTX 3050 and the AMD iGPU
+  (`0x9d121f29b37f2b25`/`0x459a5e98ca69cb25`, 0/230,400 each, both changed,
+  zero validation errors); the control changes all pixels and a one-byte
+  alteration fails the gate. New tests `mrt_replay_gate_policy` and
+  `mrt_replay_rejects_unsupported_capture`; 86 tests.
+- Synthetic only: no depth, MSAA, per-slot blending, encoded outputs or real
+  G-buffer shaders. Design and next steps: `docs/MRT_REPLAY.md`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

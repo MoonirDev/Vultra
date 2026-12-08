@@ -1,6 +1,26 @@
 # MRT Capture and Replay — Design (T-121)
 
-Status: design only; no MRT replay is implemented.
+Status: synthetic two-target path implemented and exact on RTX 5060, RTX 3050
+and the AMD iGPU. Real-game G-buffer replay is not implemented.
+
+## Implemented synthetic path
+
+- Slot-aware capture: `rtv_count`, `rtv1_format/width/height/samples/ok`,
+  `rtv1_before/after.bin`, `rtv1_probe.txt`, slot-1 blend fields and the
+  `VULTRA_DRAW_FULL_MRT` filter.
+- `vultra_d3d11_app --mrt` renders two 640x360 RGBA8 targets: red target0 and
+  blue target1. Pure 0/1 constants are exact across vendors.
+- `--translation-mrt-replay[-gate]` creates a two-attachment Vulkan render
+  pass, uploads both before images, renders the matching `mrt_probe.vert/frag`
+  and compares each target independently.
+- Evidence: `docs/benchmarks/2026-12-08-mrt-*`; checksums
+  `0x9d121f29b37f2b25` (target0) and `0x459a5e98ca69cb25` (target1), zero
+  mismatches and zero validation errors on all three GPUs.
+- Not covered: real G-buffer shaders, depth, MSAA, per-slot blending, encoded
+  outputs, variable attachment formats.
+
+The remainder of this document is the original design and the real-game
+follow-up plan.
 
 ## Scope
 

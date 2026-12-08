@@ -314,6 +314,28 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-049 - MRT is validated with a synthetic two-target probe first
+Status: accepted as an experimental diagnostic
+
+The proxy previously captured only RTV slot 0. T-121 adds slot-aware capture:
+`rtv_count`, per-slot format/extent/sample/probe data, slot-1 blend state and
+the `VULTRA_DRAW_FULL_MRT` filter. Slot 0 keeps the existing filenames and
+fields so the single-RTV paths load unchanged.
+
+The first replay target is a controlled probe, not a game G-buffer. The D3D11
+test app binds two 640x360 RGBA8 targets and writes pure red to target0 and pure
+blue to target1. Pure 0/1 constants avoid cross-vendor UNORM rounding; an
+earlier 0.25/0.5/0.75 gradient differed by one on the AMD iGPU. The Vulkan
+replay binds two attachments in one render pass, compares each target
+independently and gates on both matching and both changing.
+
+Consequences: the synthetic probe validates slot-aware capture, per-slot
+metadata, two-attachment rendering and independent comparison. It does not
+cover real G-buffer shaders, depth, MSAA, per-slot blending, encoded outputs or
+variable attachment formats; those remain T-094/T-121 follow-ups. The fixed
+VS/PS pair is pinned by hash, so the path cannot silently claim another
+shader's draw.
+
 ## ADR-048 - Static stencil captures validate state with seeded bands
 Status: accepted as an experimental diagnostic
 

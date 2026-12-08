@@ -72,6 +72,9 @@ set(ATLYSS_PREVIEW_FRAG_SPV "${SHADER_GEN_DIR}/atlyss_preview.frag.spv")
 set(ATLYSS_PREVIEW_CONTROL_FRAG_SPV "${SHADER_GEN_DIR}/atlyss_preview_control.frag.spv")
 set(STENCIL_FULLSCREEN_VERT_SPV "${SHADER_GEN_DIR}/stencil_fullscreen.vert.spv")
 set(STENCIL_EMPTY_FRAG_SPV "${SHADER_GEN_DIR}/stencil_empty.frag.spv")
+set(MRT_PROBE_VERT_SPV "${SHADER_GEN_DIR}/mrt_probe.vert.spv")
+set(MRT_PROBE_FRAG_SPV "${SHADER_GEN_DIR}/mrt_probe.frag.spv")
+set(MRT_PROBE_CONTROL_FRAG_SPV "${SHADER_GEN_DIR}/mrt_probe_control.frag.spv")
 set(IMAGE_CHECKSUM_SPV "${SHADER_GEN_DIR}/image_checksum.comp.spv")
 set(SHADERS_HEADER "${SHADER_GEN_DIR}/vultra_shaders_embedded.hpp")
 
@@ -260,6 +263,30 @@ add_custom_command(
   COMMENT "Compiling stencil-only empty pixel stage")
 
 add_custom_command(
+  OUTPUT "${MRT_PROBE_VERT_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=vertex "${CMAKE_SOURCE_DIR}/shaders/mrt_probe.vert"
+          -o "${MRT_PROBE_VERT_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/mrt_probe.vert"
+  COMMENT "Compiling MRT probe vertex stage")
+
+add_custom_command(
+  OUTPUT "${MRT_PROBE_FRAG_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=fragment "${CMAKE_SOURCE_DIR}/shaders/mrt_probe.frag"
+          -o "${MRT_PROBE_FRAG_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/mrt_probe.frag"
+  COMMENT "Compiling MRT probe pixel stage")
+
+add_custom_command(
+  OUTPUT "${MRT_PROBE_CONTROL_FRAG_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=fragment "${CMAKE_SOURCE_DIR}/shaders/mrt_probe_control.frag"
+          -o "${MRT_PROBE_CONTROL_FRAG_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/mrt_probe_control.frag"
+  COMMENT "Compiling MRT probe negative-control pixel stage")
+
+add_custom_command(
   OUTPUT "${IMAGE_CHECKSUM_SPV}"
   COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
           -fshader-stage=compute "${CMAKE_SOURCE_DIR}/shaders/image_checksum.comp"
@@ -294,6 +321,9 @@ add_custom_command(
           --shader atlyss_preview_control_frag="${ATLYSS_PREVIEW_CONTROL_FRAG_SPV}"
           --shader stencil_fullscreen_vert="${STENCIL_FULLSCREEN_VERT_SPV}"
           --shader stencil_empty_frag="${STENCIL_EMPTY_FRAG_SPV}"
+          --shader mrt_probe_vert="${MRT_PROBE_VERT_SPV}"
+          --shader mrt_probe_frag="${MRT_PROBE_FRAG_SPV}"
+          --shader mrt_probe_control_frag="${MRT_PROBE_CONTROL_FRAG_SPV}"
           --shader image_checksum="${IMAGE_CHECKSUM_SPV}"
   DEPENDS "${COMPUTE_SPV}" "${RENDER_VERT_SPV}" "${RENDER_FRAG_SPV}"
           "${GAME_PASSTHROUGH_VERT_SPV}" "${GAME_MATRIX_VERT_SPV}"
@@ -305,7 +335,9 @@ add_custom_command(
           "${UI_ATLAS_VERT_SPV}" "${UI_ATLAS_FRAG_SPV}" "${UI_ATLAS_CONTROL_FRAG_SPV}"
           "${ATLYSS_PREVIEW_VERT_SPV}" "${ATLYSS_PREVIEW_FRAG_SPV}"
           "${ATLYSS_PREVIEW_CONTROL_FRAG_SPV}" "${STENCIL_FULLSCREEN_VERT_SPV}"
-          "${STENCIL_EMPTY_FRAG_SPV}" "${IMAGE_CHECKSUM_SPV}"
+          "${STENCIL_EMPTY_FRAG_SPV}" "${MRT_PROBE_VERT_SPV}"
+          "${MRT_PROBE_FRAG_SPV}" "${MRT_PROBE_CONTROL_FRAG_SPV}"
+          "${IMAGE_CHECKSUM_SPV}"
           "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
   COMMENT "Embedding SPIR-V shaders")
 

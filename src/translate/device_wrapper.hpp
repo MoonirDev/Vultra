@@ -198,6 +198,14 @@ struct CapturedVertexBuffer {
     uint64_t bytes = 0;
 };
 
+struct CapturedRTVSlot {
+    DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t samples = 0;
+    bool ok = false;
+};
+
 struct FullDrawState {
     bool active = false;
     std::wstring directory;
@@ -223,14 +231,24 @@ struct FullDrawState {
     uint32_t rtv_height = 0;
     uint32_t rtv_samples = 0;
     bool rtv_ok = false;
+    uint32_t rtv_count = 0;
+    std::vector<CapturedRTVSlot> rtv_slots;
     bool blend_enable = false;
-    uint32_t blend_write_mask = 0;
+    uint32_t blend_write_mask = D3D11_COLOR_WRITE_ENABLE_ALL;
     D3D11_BLEND src_blend = D3D11_BLEND_ONE;
     D3D11_BLEND dest_blend = D3D11_BLEND_ZERO;
     D3D11_BLEND_OP blend_op = D3D11_BLEND_OP_ADD;
     D3D11_BLEND src_blend_alpha = D3D11_BLEND_ONE;
     D3D11_BLEND dest_blend_alpha = D3D11_BLEND_ZERO;
     D3D11_BLEND_OP blend_op_alpha = D3D11_BLEND_OP_ADD;
+    bool blend1_enable = false;
+    uint32_t blend1_write_mask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    D3D11_BLEND src_blend1 = D3D11_BLEND_ONE;
+    D3D11_BLEND dest_blend1 = D3D11_BLEND_ZERO;
+    D3D11_BLEND_OP blend_op1 = D3D11_BLEND_OP_ADD;
+    D3D11_BLEND src_blend_alpha1 = D3D11_BLEND_ONE;
+    D3D11_BLEND dest_blend_alpha1 = D3D11_BLEND_ZERO;
+    D3D11_BLEND_OP blend_op_alpha1 = D3D11_BLEND_OP_ADD;
     FLOAT blend_factor[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     uint32_t om_sample_mask = 0xFFFFFFFFu;
     bool depth_enable = false;
@@ -456,16 +474,12 @@ inline bool CaptureDepthStencil(ID3D11DeviceContext* context, const std::wstring
     return ok;
 }
 
-inline bool CaptureRTV(ID3D11DeviceContext* context, const std::wstring& path,
-                       FullDrawState* state) {
-    ID3D11RenderTargetView* rtv = nullptr;
-    context->OMGetRenderTargets(1, &rtv, nullptr);
-    if (rtv == nullptr) {
-        const char* text = "no_render_target\n";
-        WriteRawFile(std::wstring(state->directory) + L"\\rtv_probe.txt", text,
-                     std::strlen(text));
-        return false;
-    }
+inline bool CaptureRTVView(ID3D11DeviceContext* context,
+                           ID3D11RenderTargetView* rtv,
+                           const std::wstring& path,
+                           const std::wstring& probe_path,
+                           CapturedRTVSlot* out) {
+    if (context == nullptr || rtv == nullptr || out == nullptr) return false;
     D3D11_RENDER_TARGET_VIEW_DESC rtv_desc{};
     rtv->GetDesc(&rtv_desc);
     ID3D11Resource* resource = nullptr;
@@ -474,7 +488,6 @@ inline bool CaptureRTV(ID3D11DeviceContext* context, const std::wstring& path,
     if (resource != nullptr) resource->QueryInterface(IID_PPV_ARGS(&texture));
     if (texture == nullptr) {
         if (resource != nullptr) resource->Release();
-        rtv->Release();
         return false;
     }
     D3D11_TEXTURE2D_DESC desc{};
@@ -485,21 +498,20 @@ inline bool CaptureRTV(ID3D11DeviceContext* context, const std::wstring& path,
         std::snprintf(probe, sizeof(probe),
                       "texture_format=%u rtv_format=%u width=%u height=%u samples=%u "
                       "bind=0x%x misc=0x%x\n",
-                      static_cast<unsigned>(desc.Format), static_cast<unsigned>(format),
-                      desc.Width, desc.Height, desc.SampleDesc.Count,
-                      static_cast<unsigned>(desc.BindFlags),
+                      static_cast<unsigned>(desc.Format),
+                      static_cast<unsigned>(format), desc.Width, desc.Height,
+                      desc.SampleDesc.Count, static_cast<unsigned>(desc.BindFlags),
                       static_cast<unsigned>(desc.MiscFlags));
-        WriteRawFile(std::wstring(state->directory) + L"\\rtv_probe.txt", probe,
-                     std::strlen(probe));
+        WriteRawFile(probe_path, probe, std::strlen(probe));
     }
     const bool supported =
-        format == DXGI_FORMAT_R8G8B8A8_UNORM || format == DXGI_FORMAT_B8G8R8A8_UNORM ||
+        format == DXGI_FORMAT_R8G8B8A8_UNORM ||
+        format == DXGI_FORMAT_B8G8R8A8_UNORM ||
         format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ||
         format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
     if (!supported) {
         texture->Release();
         resource->Release();
-        rtv->Release();
         return false;
     }
     ID3D11Device* device = nullptr;
@@ -507,7 +519,6 @@ inline bool CaptureRTV(ID3D11DeviceContext* context, const std::wstring& path,
     if (device == nullptr) {
         texture->Release();
         resource->Release();
-        rtv->Release();
         return false;
     }
     ID3D11Texture2D* resolved = nullptr;
@@ -556,11 +567,11 @@ inline bool CaptureRTV(ID3D11DeviceContext* context, const std::wstring& path,
             }
             ok = WriteRawFile(path, pixels.data(), pixels.size());
             context->Unmap(staging, 0);
-            state->rtv_format = format;
-            state->rtv_width = desc.Width;
-            state->rtv_height = desc.Height;
-            state->rtv_samples = desc.SampleDesc.Count;
-            state->rtv_ok = ok;
+            out->format = format;
+            out->width = desc.Width;
+            out->height = desc.Height;
+            out->samples = desc.SampleDesc.Count;
+            out->ok = ok;
         }
     }
     if (staging) staging->Release();
@@ -568,8 +579,74 @@ inline bool CaptureRTV(ID3D11DeviceContext* context, const std::wstring& path,
     device->Release();
     texture->Release();
     resource->Release();
+    return ok;
+}
+
+inline bool CaptureRTVSlot(ID3D11DeviceContext* context, uint32_t slot,
+                           const std::wstring& path,
+                           const std::wstring& probe_path,
+                           CapturedRTVSlot* out) {
+    if (context == nullptr || out == nullptr ||
+        slot >= D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT) {
+        return false;
+    }
+    ID3D11RenderTargetView* views[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
+    ID3D11DepthStencilView* dsv = nullptr;
+    context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, views, &dsv);
+    if (dsv != nullptr) dsv->Release();
+    ID3D11RenderTargetView* rtv = views[slot];
+    for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+        if (i != slot && views[i] != nullptr) views[i]->Release();
+    }
+    if (rtv == nullptr) {
+        const char* text = "no_render_target\n";
+        WriteRawFile(probe_path, text, std::strlen(text));
+        return false;
+    }
+    const bool ok = CaptureRTVView(context, rtv, path, probe_path, out);
     rtv->Release();
     return ok;
+}
+
+inline bool MrtCaptureEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length = GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_MRT", text, 8);
+    if (length == 0 || length >= 8) return false;
+    return wcstoul(text, nullptr, 0) != 0;
+}
+
+inline void CaptureRTVs(ID3D11DeviceContext* context, FullDrawState* state,
+                        bool before) {
+    if (state == nullptr) return;
+    const bool mrt = MrtCaptureEnabled();
+    const uint32_t requested = mrt ? 2u : 1u;
+    state->rtv_slots.assign(requested, CapturedRTVSlot{});
+    state->rtv_count = 0;
+    for (uint32_t slot = 0; slot < requested; ++slot) {
+        std::wstring filename;
+        std::wstring probe;
+        if (slot == 0) {
+            filename = before ? L"\\rtv_before.bin" : L"\\rtv_after.bin";
+            probe = L"\\rtv_probe.txt";
+        } else {
+            filename = L"\\rtv" + std::to_wstring(slot) +
+                       (before ? L"_before.bin" : L"_after.bin");
+            probe = L"\\rtv" + std::to_wstring(slot) + L"_probe.txt";
+        }
+        const bool ok = CaptureRTVSlot(
+            context, slot, std::wstring(state->directory) + filename,
+            std::wstring(state->directory) + probe, &state->rtv_slots[slot]);
+        if (!ok && slot > 0) break;
+        state->rtv_count = slot + 1;
+        if (slot == 0) {
+            state->rtv_format = state->rtv_slots[0].format;
+            state->rtv_width = state->rtv_slots[0].width;
+            state->rtv_height = state->rtv_slots[0].height;
+            state->rtv_samples = state->rtv_slots[0].samples;
+            state->rtv_ok = state->rtv_slots[0].ok;
+        }
+        if (!mrt) break;
+    }
 }
 
 inline bool TextureMipLayout(DXGI_FORMAT format, uint32_t width, uint32_t height,
@@ -934,6 +1011,14 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         if (vb_length >= 16 || !parse_env_u32(filter_text, &value)) return false;
         require_vertex_buffer = value != 0;
     }
+    const DWORD mrt_length = GetEnvironmentVariableW(
+        L"VULTRA_DRAW_FULL_MRT", filter_text, 16);
+    bool require_mrt = false;
+    if (mrt_length > 0) {
+        uint32_t value = 0;
+        if (mrt_length >= 16 || !parse_env_u32(filter_text, &value)) return false;
+        require_mrt = value != 0;
+    }
     const DWORD vs_cb_length = GetEnvironmentVariableW(
         L"VULTRA_DRAW_FULL_MIN_VS_CBS", filter_text, 16);
     uint32_t min_vs_cbs = 0;
@@ -978,7 +1063,7 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     }
     const bool filtered = require_stencil || require_nontrivial_stencil ||
                           require_stencil_compare || require_capture_targets ||
-                          require_vertex_buffer ||
+                          require_vertex_buffer || require_mrt ||
                           min_vs_cbs > 0 || min_ps_cbs > 0 || min_srvs > 0 ||
                           require_vs_hash || require_ps_hash;
     if (!filtered && ordinal != target) return false;
@@ -1001,6 +1086,21 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
                 depth_state->Release();
             }
             if (!depth_desc.StencilEnable) return false;
+        }
+        if (require_mrt) {
+            ID3D11RenderTargetView* views[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
+            ID3D11DepthStencilView* dsv = nullptr;
+            context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, views,
+                                        &dsv);
+            uint32_t bound_targets = 0;
+            for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+                if (views[i] != nullptr) {
+                    ++bound_targets;
+                    views[i]->Release();
+                }
+            }
+            if (dsv != nullptr) dsv->Release();
+            if (bound_targets < 2) return false;
         }
         if (require_nontrivial_stencil) {
             ID3D11DepthStencilState* depth_state = nullptr;
@@ -1259,6 +1359,15 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         g_full_draw.dest_blend_alpha = desc.RenderTarget[0].DestBlendAlpha;
         g_full_draw.blend_op_alpha = desc.RenderTarget[0].BlendOpAlpha;
         for (int i = 0; i < 4; ++i) g_full_draw.blend_factor[i] = factor[i];
+        g_full_draw.blend1_enable = desc.RenderTarget[1].BlendEnable != FALSE;
+        g_full_draw.blend1_write_mask =
+            desc.RenderTarget[1].RenderTargetWriteMask;
+        g_full_draw.src_blend1 = desc.RenderTarget[1].SrcBlend;
+        g_full_draw.dest_blend1 = desc.RenderTarget[1].DestBlend;
+        g_full_draw.blend_op1 = desc.RenderTarget[1].BlendOp;
+        g_full_draw.src_blend_alpha1 = desc.RenderTarget[1].SrcBlendAlpha;
+        g_full_draw.dest_blend_alpha1 = desc.RenderTarget[1].DestBlendAlpha;
+        g_full_draw.blend_op_alpha1 = desc.RenderTarget[1].BlendOpAlpha;
         blend->Release();
     }
     ID3D11DepthStencilState* depth = nullptr;
@@ -1299,7 +1408,7 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         raster->Release();
     }
 
-    CaptureRTV(context, g_full_draw.directory + L"\\rtv_before.bin", &g_full_draw);
+    CaptureRTVs(context, &g_full_draw, true);
     CaptureDepthStencil(context, g_full_draw.directory + L"\\depth_before.bin",
                         &g_full_draw, true);
     return true;
@@ -1307,18 +1416,25 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
 
 inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
     if (!g_full_draw.active) return;
-    CaptureRTV(context, g_full_draw.directory + L"\\rtv_after.bin", &g_full_draw);
+    CaptureRTVs(context, &g_full_draw, false);
     CaptureDepthStencil(context, g_full_draw.directory + L"\\depth_after.bin",
                         &g_full_draw, false);
-    char text[2048] = {};
+    char text[4096] = {};
+    const CapturedRTVSlot slot1 =
+        g_full_draw.rtv_slots.size() > 1 ? g_full_draw.rtv_slots[1]
+                                         : CapturedRTVSlot{};
     std::snprintf(
         text, sizeof(text),
         "draw_index=%u type=%s index_count=%u start_index=%u base_vertex=%d vertex_count=%u "
         "start_vertex=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
         "ib_bytes=%llu input_elements=%u viewport=%.0f,%.0f,%.0fx%.0f topology=%u "
-        "rtv_format=%u rtv_width=%u rtv_height=%u rtv_samples=%u rtv_ok=%d blend=%d write_mask=%u "
-        "src_blend=%u dest_blend=%u blend_op=%u src_blend_alpha=%u dest_blend_alpha=%u "
-        "blend_op_alpha=%u blend_factor=%.3f,%.3f,%.3f,%.3f "
+        "rtv_format=%u rtv_width=%u rtv_height=%u rtv_samples=%u rtv_ok=%d "
+        "rtv_count=%u rtv1_format=%u rtv1_width=%u rtv1_height=%u rtv1_samples=%u rtv1_ok=%d "
+        "blend=%d write_mask=%u src_blend=%u dest_blend=%u blend_op=%u "
+        "src_blend_alpha=%u dest_blend_alpha=%u blend_op_alpha=%u "
+        "blend1=%d write_mask1=%u src_blend1=%u dest_blend1=%u blend_op1=%u "
+        "src_blend_alpha1=%u dest_blend_alpha1=%u blend_op_alpha1=%u "
+        "blend_factor=%.3f,%.3f,%.3f,%.3f "
         "depth=%d depth_write=%d depth_func=%u dsv_ok=%d depth_format=%u depth_width=%u "
         "depth_height=%u depth_samples=%u depth_read_only=%d depth_mip_slice=%u stencil=%d "
         "stencil_read=%u stencil_write=%u stencil_ref=%u stencil_read_only=%d sample_mask=%u "
@@ -1341,14 +1457,24 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         g_full_draw.viewport.Height, static_cast<unsigned>(g_full_draw.topology),
         static_cast<unsigned>(g_full_draw.rtv_format),
         g_full_draw.rtv_width, g_full_draw.rtv_height, g_full_draw.rtv_samples,
-        g_full_draw.rtv_ok ? 1 : 0,
+        g_full_draw.rtv_ok ? 1 : 0, g_full_draw.rtv_count,
+        static_cast<unsigned>(slot1.format), slot1.width, slot1.height,
+        slot1.samples, slot1.ok ? 1 : 0,
         g_full_draw.blend_enable ? 1 : 0, g_full_draw.blend_write_mask,
         static_cast<unsigned>(g_full_draw.src_blend),
         static_cast<unsigned>(g_full_draw.dest_blend),
         static_cast<unsigned>(g_full_draw.blend_op),
         static_cast<unsigned>(g_full_draw.src_blend_alpha),
         static_cast<unsigned>(g_full_draw.dest_blend_alpha),
-        static_cast<unsigned>(g_full_draw.blend_op_alpha), g_full_draw.blend_factor[0],
+        static_cast<unsigned>(g_full_draw.blend_op_alpha),
+        g_full_draw.blend1_enable ? 1 : 0, g_full_draw.blend1_write_mask,
+        static_cast<unsigned>(g_full_draw.src_blend1),
+        static_cast<unsigned>(g_full_draw.dest_blend1),
+        static_cast<unsigned>(g_full_draw.blend_op1),
+        static_cast<unsigned>(g_full_draw.src_blend_alpha1),
+        static_cast<unsigned>(g_full_draw.dest_blend_alpha1),
+        static_cast<unsigned>(g_full_draw.blend_op_alpha1),
+        g_full_draw.blend_factor[0],
         g_full_draw.blend_factor[1], g_full_draw.blend_factor[2],
         g_full_draw.blend_factor[3],
         g_full_draw.depth_enable ? 1 : 0, g_full_draw.depth_write ? 1 : 0,

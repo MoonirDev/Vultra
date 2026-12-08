@@ -2860,6 +2860,148 @@ VULTRA_TEST(stencil_replay_rejects_unsupported_capture) {
     fs::remove_all(directory, ec);
 }
 
+VULTRA_TEST(mrt_replay_gate_policy) {
+    vultra::translate::CapturedDrawReplayResult result;
+    result.validation_requested = true;
+    result.validation_enabled = true;
+    result.pipeline_created = true;
+    result.render_ok = true;
+    result.comparison_ran = true;
+    result.mrt_rtv0_changed = true;
+    result.mrt_rtv1_changed = true;
+    result.mrt_match0 = true;
+    result.mrt_match1 = true;
+    auto gate = vultra::translate::CheckCapturedMrtReplayGate(result);
+    CHECK(gate.passed);
+    CHECK(gate.reason.find("both MRT targets exact") != std::string::npos);
+
+    result.mrt_match1 = false;
+    result.mrt_mismatched1 = 5;
+    result.mrt_max_delta1 = 2;
+    gate = vultra::translate::CheckCapturedMrtReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("target1") != std::string::npos);
+    result.mrt_match1 = true;
+    result.mrt_mismatched1 = 0;
+    result.mrt_max_delta1 = 0;
+
+    result.mrt_rtv1_changed = false;
+    gate = vultra::translate::CheckCapturedMrtReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("did not change") != std::string::npos);
+    result.mrt_rtv1_changed = true;
+
+    result.validation_error_count = 1;
+    gate = vultra::translate::CheckCapturedMrtReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("validation") != std::string::npos);
+    result.validation_error_count = 0;
+
+    result.outcome = "unsupported-capture";
+    result.error = "MRT replay requires four RTV before/after files";
+    gate = vultra::translate::CheckCapturedMrtReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("four RTV") != std::string::npos);
+}
+
+VULTRA_TEST(mrt_replay_rejects_unsupported_capture) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-mrt-reject-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    const std::string manifest =
+        "draw_index=0 type=Draw index_count=0 start_index=0 base_vertex=0 "
+        "vertex_count=3 start_vertex=0 stride=0 vb_offset=0 vb_bytes=0 "
+        "ib_format=0 ib_offset=0 ib_bytes=0 input_elements=0 "
+        "viewport=0,0,640x360 topology=4 rtv_format=28 rtv_width=640 "
+        "rtv_height=360 rtv_samples=1 rtv_ok=1 rtv_count=2 rtv1_format=28 "
+        "rtv1_width=640 rtv1_height=360 rtv1_samples=1 rtv1_ok=1 blend=0 "
+        "write_mask=15 src_blend=2 dest_blend=1 blend_op=1 src_blend_alpha=2 "
+        "dest_blend_alpha=1 blend_op_alpha=1 blend1=0 write_mask1=15 "
+        "src_blend1=2 dest_blend1=1 blend_op1=1 src_blend_alpha1=2 "
+        "dest_blend_alpha1=1 blend_op_alpha1=1 "
+        "blend_factor=1.000,1.000,1.000,1.000 depth=0 depth_write=0 "
+        "depth_func=8 dsv_ok=0 depth_format=0 depth_width=0 depth_height=0 "
+        "depth_samples=0 depth_read_only=0 depth_mip_slice=0 stencil=0 "
+        "stencil_read=255 stencil_write=255 stencil_ref=0 stencil_read_only=0 "
+        "sample_mask=4294967295 front_func=8 front_pass=1 front_fail=1 "
+        "front_zfail=1 back_func=8 back_pass=1 back_fail=1 back_zfail=1 fill=3 "
+        "cull=1 front_ccw=0 depth_bias=0 slope_bias=0.000000 bias_clamp=0.000000 "
+        "scissor=0 texture_ok=0 texture_format=0 texture_width=0 "
+        "texture_height=0 texture_mips=0 texture_srv_most=0 texture_srv_mips=0 "
+        "sampler_ok=0 sampler_filter=0 address_u=3 address_v=3 address_w=3 "
+        "max_aniso=1 min_lod=0.000 max_lod=0.000 vs=0xc24cda9fb6e606e2 "
+        "ps=0xa8a7d9a6f76dc561\n";
+    const size_t target_bytes = static_cast<size_t>(640) * 360 * 4;
+    const auto write_bytes = [&](const char* name, uint8_t value) {
+        std::vector<char> bytes(target_bytes, static_cast<char>(value));
+        std::ofstream output(directory / name, std::ios::binary);
+        output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        CHECK(output.good());
+    };
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "rtv_probe.txt",
+        "texture_format=28 rtv_format=28 width=640 height=360 samples=1 "
+        "bind=0x28 misc=0x0\n"));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "rtv1_probe.txt",
+        "texture_format=28 rtv_format=28 width=640 height=360 samples=1 "
+        "bind=0x28 misc=0x0\n"));
+    write_bytes("rtv_before.bin", 0x00);
+    write_bytes("rtv_after.bin", 0xff);
+    write_bytes("rtv1_before.bin", 0x00);
+    write_bytes("rtv1_after.bin", 0x7f);
+    const auto replace = [](std::string text, const std::string& from,
+                            const std::string& to) {
+        const auto position = text.find(from);
+        CHECK(position != std::string::npos);
+        if (position != std::string::npos) {
+            text.replace(position, from.size(), to);
+        }
+        return text;
+    };
+    const auto run = [&](const std::string& text, const std::string& expected) {
+        CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", text));
+        const auto result = vultra::translate::RunCapturedMrtReplay(
+            directory.string(), false, false, -1);
+        CHECK(result.outcome == "unsupported-capture");
+        CHECK(result.error.find(expected) != std::string::npos);
+    };
+    run(replace(manifest, "rtv_count=2", "rtv_count=1"),
+        "640x360 two-target Draw");
+    run(replace(manifest, "rtv1_format=28", "rtv1_format=29"),
+        "640x360 two-target Draw");
+    run(replace(manifest, "rtv1_width=640", "rtv1_width=320"),
+        "640x360 two-target Draw");
+    run(replace(manifest, "rtv1_ok=1", "rtv1_ok=0"),
+        "640x360 two-target Draw");
+    run(replace(manifest, "write_mask1=15", "write_mask1=0"),
+        "640x360 two-target Draw");
+    run(replace(manifest, "vs=0xc24cda9fb6e606e2", "vs=0x1111111111111111"),
+        "synthetic probe VS/PS pair");
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+    fs::remove(directory / "rtv1_after.bin", ec);
+    auto result = vultra::translate::RunCapturedMrtReplay(directory.string(),
+                                                          false, false, -1);
+    CHECK(result.outcome == "unsupported-capture");
+    CHECK(result.error.find("four RTV") != std::string::npos);
+    write_bytes("rtv1_after.bin", 0x7f);
+    std::filesystem::copy_file(directory / "rtv1_before.bin",
+                               directory / "rtv1_after.bin",
+                               fs::copy_options::overwrite_existing, ec);
+    CHECK(!ec);
+    result = vultra::translate::RunCapturedMrtReplay(directory.string(), false,
+                                                     false, -1);
+    CHECK(result.outcome == "unsupported-capture");
+    CHECK(result.error.find("did not change both targets") != std::string::npos);
+    fs::remove_all(directory, ec);
+}
+
 VULTRA_TEST(atlas_text_replay_rejects_missing_texture_slots) {
     namespace fs = std::filesystem;
     const auto directory =

@@ -80,6 +80,8 @@ void PrintUsage() {
         "  vultra_bench --translation-atlyss-preview-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-stencil-replay --draw-capture-dir <dir> [--stencil-replay-seed] [--stencil-replay-force-fail] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-stencil-replay-gate --draw-capture-dir <dir> [--stencil-replay-seed] [--gpus n] [--json <path>]\n"
+        "  vultra_bench --translation-mrt-replay --draw-capture-dir <dir> [--draw-replay-control] [--gpus n] [--json <path>]\n"
+        "  vultra_bench --translation-mrt-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --stencil-readback-probe [--stencil-readback-value 0x5A] [--stencil-readback-warp] [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --translation-vgir --draw-capture-dir <dir> [--json <path>]\n"
         "  vultra_bench --translation-live-shared --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
@@ -131,6 +133,8 @@ void PrintUsage() {
         "  --translation-stencil-replay-gate  Require an exact stencil replay with zero validation errors\n"
         "  --stencil-replay-seed       Accept a static captured stencil and validate the captured state with 16/17/1 bands\n"
         "  --stencil-replay-force-fail Force NEVER comparison (negative control; replay mode only)\n"
+        "  --translation-mrt-replay    Replay the synthetic two-target MRT capture and compare both targets\n"
+        "  --translation-mrt-replay-gate  Require an exact two-target MRT replay with zero validation errors\n"
         "  --stencil-readback-probe    Clear a synthetic D32S8 texture and verify the proxy readback sees nonzero stencil\n"
         "  --stencil-readback-value <n> Stencil clear value for the probe (0-255, default 0x5A)\n"
         "  --stencil-readback-warp     Use the WARP D3D11 device for the probe\n"
@@ -329,6 +333,8 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_atlyss_preview_gate = false;
     bool translation_stencil_replay = false;
     bool translation_stencil_replay_gate = false;
+    bool translation_mrt_replay = false;
+    bool translation_mrt_replay_gate = false;
     bool stencil_replay_force_fail = false;
     bool stencil_replay_seed = false;
     bool stencil_readback_probe = false;
@@ -442,6 +448,10 @@ int wmain(int argc, wchar_t** argv) {
             translation_stencil_replay = true;
         } else if (arg == "--translation-stencil-replay-gate") {
             translation_stencil_replay_gate = true;
+        } else if (arg == "--translation-mrt-replay") {
+            translation_mrt_replay = true;
+        } else if (arg == "--translation-mrt-replay-gate") {
+            translation_mrt_replay_gate = true;
         } else if (arg == "--stencil-replay-force-fail") {
             stencil_replay_force_fail = true;
         } else if (arg == "--stencil-replay-seed") {
@@ -627,12 +637,14 @@ int wmain(int argc, wchar_t** argv) {
         !translation_atlas_replay && !translation_atlas_replay_gate &&
         !translation_atlyss_preview && !translation_atlyss_preview_gate &&
         !translation_stencil_replay && !translation_stencil_replay_gate &&
+        !translation_mrt_replay && !translation_mrt_replay_gate &&
         !draw_capture_dir.empty()) {
         std::cerr << "--draw-capture-dir requires --translation-draw-replay, "
                      "--translation-depth-replay, --translation-depth-replay-gate, "
                      "--translation-atlas-replay, --translation-atlas-replay-gate, "
                      "--translation-atlyss-preview, --translation-atlyss-preview-gate, "
                      "--translation-stencil-replay, --translation-stencil-replay-gate, "
+                     "--translation-mrt-replay, --translation-mrt-replay-gate, "
                      "--translation-vgir or --translation-live-shared\n";
         return 2;
     }
@@ -670,6 +682,18 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (translation_stencil_replay_gate && draw_capture_dir.empty()) {
         std::cerr << "--translation-stencil-replay-gate requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (translation_mrt_replay && draw_capture_dir.empty()) {
+        std::cerr << "--translation-mrt-replay requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (translation_mrt_replay_gate && draw_capture_dir.empty()) {
+        std::cerr << "--translation-mrt-replay-gate requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (translation_mrt_replay_gate && draw_replay_control) {
+        std::cerr << "--draw-replay-control cannot be combined with the MRT gate\n";
         return 2;
     }
     if (!translation_stencil_replay && stencil_replay_force_fail) {
@@ -713,10 +737,10 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (!translation_draw_replay && !translation_depth_replay &&
         !translation_atlas_replay && !translation_atlyss_preview &&
-        draw_replay_control) {
+        !translation_mrt_replay && draw_replay_control) {
         std::cerr << "--draw-replay-control requires --translation-draw-replay, "
-                     "--translation-depth-replay, --translation-atlas-replay or "
-                     "--translation-atlyss-preview\n";
+                     "--translation-depth-replay, --translation-atlas-replay, "
+                     "--translation-atlyss-preview or --translation-mrt-replay\n";
         return 2;
     }
     if (!translation_atlas_replay && atlas_perturb_srv1) {
@@ -781,6 +805,8 @@ int wmain(int argc, wchar_t** argv) {
                                   translation_atlyss_preview_gate ||
                                   translation_stencil_replay ||
                                   translation_stencil_replay_gate ||
+                                  translation_mrt_replay ||
+                                  translation_mrt_replay_gate ||
                                   stencil_readback_probe || translation_vgir ||
                                   translation_live_shared ||
                                   translation_render_present;
@@ -814,6 +840,8 @@ int wmain(int argc, wchar_t** argv) {
                                        static_cast<int>(translation_atlyss_preview_gate) +
                                        static_cast<int>(translation_stencil_replay) +
                                        static_cast<int>(translation_stencil_replay_gate) +
+                                       static_cast<int>(translation_mrt_replay) +
+                                       static_cast<int>(translation_mrt_replay_gate) +
                                        static_cast<int>(stencil_readback_probe) +
                                        static_cast<int>(translation_vgir) +
                                        static_cast<int>(translation_live_shared) +
@@ -1231,6 +1259,78 @@ int wmain(int argc, wchar_t** argv) {
             return 2;
         }
         return gate.passed ? 0 : 3;
+    }
+    if (translation_mrt_replay_gate) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--translation-mrt-replay-gate accepts at most one --gpus index\n";
+            return 2;
+        }
+        const int gate_gpu =
+            options.gpu_indices.empty() ? -1
+                                        : static_cast<int>(options.gpu_indices.front());
+        const auto result = vultra::translate::RunCapturedMrtReplay(
+            draw_capture_dir, true, false, gate_gpu);
+        const auto gate = vultra::translate::CheckCapturedMrtReplayGate(result);
+        auto report = vultra::translate::CapturedDrawReplayToJson(
+            result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp());
+        report.Set("gate_passed", gate.passed);
+        report.Set("gate_reason", gate.reason);
+        const std::string serialized = vultra::json::Serialize(report, true);
+        std::cout << "\nVultra MRT replay validation gate\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("mrt-replay-gate-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write MRT replay gate report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "MRT replay gate report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        std::cout << (gate.passed ? "GATE PASS: " : "GATE FAIL: ") << gate.reason
+                  << "\n";
+        if (result.outcome == "unsupported-capture" ||
+            result.outcome == "unsupported-shaders") {
+            return 2;
+        }
+        return gate.passed ? 0 : 3;
+    }
+    if (translation_mrt_replay) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--translation-mrt-replay accepts at most one --gpus index\n";
+            return 2;
+        }
+        const int replay_gpu =
+            options.gpu_indices.empty() ? -1
+                                        : static_cast<int>(options.gpu_indices.front());
+        const auto result = vultra::translate::RunCapturedMrtReplay(
+            draw_capture_dir, validation, draw_replay_control, replay_gpu);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::CapturedDrawReplayToJson(
+                result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra MRT replay\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("mrt-replay-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write MRT replay report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "MRT replay report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        if (result.outcome == "unsupported-capture" ||
+            result.outcome == "unsupported-shaders") {
+            return 2;
+        }
+        return result.success ? 0 : 3;
     }
     if (translation_stencil_replay_gate) {
         if (options.gpu_indices.size() > 1) {

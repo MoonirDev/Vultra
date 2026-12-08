@@ -26,7 +26,7 @@ status index, not a claim of completeness.
 | Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 84 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Benchmarks, correctness, regression tests | Partial | 86 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
 | Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
 
 ## Current experimental milestones
@@ -108,7 +108,12 @@ status index, not a claim of completeness.
   `--stencil-readback-probe`, which clears a synthetic D32S8 texture to a
   nonzero stencil and verifies the proxy's `CaptureDepthStencil` readback byte
   for 0x5A/0xA5 on hardware, 0x3C on WARP and 0x7E at 640x360; all report zero
-  mismatches. The depth, atlas and preview gates require
+  mismatches. An eighth path (T-121) captures a synthetic two-target MRT draw
+  (640x360 RGBA8 red/blue) through slot-aware proxy capture and replays both
+  attachments exactly (`0x9d121f29b37f2b25`/`0x459a5e98ca69cb25`, 0/230,400
+  each, both changed, zero validation errors) on all three GPUs; a control
+  changes every pixel and an altered byte fails the gate. This is synthetic
+  only, not a real G-buffer. The depth, atlas and preview gates require
   an exact RTV and zero validation errors; VGIR validates per-slot VB sizes.
   Independent reviews T-111/T-112 accepted these one-draw scopes as
   experimental. The T-116 atlas review initially rejected the depth import; the
@@ -126,12 +131,13 @@ status index, not a claim of completeness.
    conditional GPU overwrite (T-108), and removing captured-resource host
    uploads needs live GPU resource residency (T-109). See
    `docs/T107_ZERO_READBACK.md`.
-2. Broader captured state/geometry: MRT (design `docs/MRT_REPLAY.md`),
-   instancing, indirect draws, scissor rects, a game-authored stencil change
-   and varied nonzero D32 depth (T-094). Resolved 4x MSAA POSITION/COLOR,
-   visible BC1/MSAA sprite, depth-tested background, additional-SRV UI text
-   replay, the six-VS/three-PS-CB preview, seeded non-trivial stencil state
-   (T-118) and the stencil readback/capture-state checks (T-119/T-120) are
+2. Broader captured state/geometry: real-game MRT/G-buffer
+   (`docs/MRT_REPLAY.md`), instancing, indirect draws, scissor rects, a
+   game-authored stencil change and varied nonzero D32 depth (T-094). Resolved
+   4x MSAA POSITION/COLOR, visible BC1/MSAA sprite, depth-tested background,
+   additional-SRV UI text replay, the six-VS/three-PS-CB preview, seeded
+   non-trivial stencil state (T-118), the stencil readback/capture-state checks
+   (T-119/T-120) and a synthetic two-target MRT capture/replay (T-121) are
    complete. Four games are represented by specialized paths, not a shared
    translator; more than six VS or three PS CBs is untested.
 3. Deferred-context capture with per-vtable original functions (T-095).

@@ -516,6 +516,13 @@
   still unobserved. The replay also has no color attachment and cannot validate
   pixel-shader or color output for this draw.
 
+- **K-054** T-121 MRT replay is synthetic only: two 640x360 RGBA8 targets, no
+  depth, no MSAA, blending disabled, constant red/blue outputs and a fixed
+  VS/PS pair. It validates slot-aware capture, per-slot metadata,
+  two-attachment Vulkan rendering and independent comparison. It does not
+  cover real G-buffer shaders, encoded outputs, per-slot blending, MSAA or
+  variable attachment formats.
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

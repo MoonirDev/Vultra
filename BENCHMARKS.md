@@ -2067,6 +2067,58 @@ gap for this draw. A multi-sample target is rejected by the loader
 (`depth_samples` must be 1); a real game draw with a partial stencil write
 remains untested.
 
+### T-121: Synthetic two-target MRT capture and replay
+
+The first MRT path uses a controlled probe rather than a game G-buffer. The
+modified `vultra_d3d11_app --mrt` creates two 640x360 `R8G8B8A8_UNORM`
+offscreen targets, clears both, binds them together and draws one fullscreen
+triangle with a two-output pixel shader:
+
+- target0 = red `(1, 0, 0, 1)`
+- target1 = blue `(0, 0, 1, 1)`
+
+The proxy captures both slots with `VULTRA_DRAW_FULL_MRT=1`: `rtv_count=2`,
+`rtv_before/after.bin`, `rtv1_before/after.bin`, per-slot probes and per-slot
+blend metadata. The captured after images match the app's own staging readbacks
+byte-for-byte. The Vulkan replay creates two color attachments in one render
+pass, uploads both before images, draws the matching `mrt_probe.vert/frag`,
+copies both attachments back and compares each independently.
+
+Replay commands:
+
+```powershell
+.\build\bin\vultra_bench.exe --translation-mrt-replay `
+  --draw-capture-dir <capture> --validation [--draw-replay-control] [--gpus n]
+.\build\bin\vultra_bench.exe --translation-mrt-replay-gate `
+  --draw-capture-dir <capture> [--gpus n] [--json <report>]
+```
+
+Evidence:
+
+```
+RTX 5060: target0 0x9d121f29b37f2b25, target1 0x459a5e98ca69cb25,
+  0/230,400 each, both changed, validation_error_count=0
+RTX 3050: same checksums, 0/230,400 each, validation_error_count=0
+AMD iGPU: same checksums, 0/230,400 each, validation_error_count=0
+Control (magenta/cyan): 230,400 pixels/target, max delta 255
+One altered target0 byte: 1 pixel, max delta 255, gate exit 3
+Missing rtv1_after.bin: unsupported-capture, gate exit 2
+```
+
+The outputs are pure 0/1 constants so UNORM conversion is exact on all three
+GPUs; an earlier 0.25/0.5/0.75 gradient differed by 1 on the AMD iGPU and was
+replaced before this evidence. This validates slot-aware capture, per-slot
+metadata, two-attachment Vulkan rendering and independent comparison. It is
+**not** a real G-buffer translator: no depth, MSAA, per-slot blending, encoded
+outputs or game shaders. Next steps and risks are in `docs/MRT_REPLAY.md`.
+Archived reports: `docs/benchmarks/2026-12-08-mrt-replay-rtx5060.json`,
+`...-mrt-gate-rtx5060.json`, `...-mrt-gate-rtx3050.json`,
+`...-mrt-gate-amd.json`, `...-mrt-replay-control.json`,
+`...-mrt-gate-badref-fail.json`, `...-mrt-gate-missing-slot-fail.json`,
+`...-mrt-capture-manifest.txt` and the two slot probe texts. New tests
+`mrt_replay_gate_policy` and `mrt_replay_rejects_unsupported_capture` (86
+tests).
+
 ## How to reproduce
 
 ```powershell
@@ -2110,6 +2162,9 @@ identity, GPU usability/participation and per-iteration samples.
   sees a synthetic nonzero uniform stencil. Depth-write replay is exercised by
   T-117.
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
+- Real-game MRT/G-buffer replay. T-121 covers only the synthetic two-target
+  probe; per-slot blending, MSAA, depth, encoded outputs and game shaders are
+  untested.
 - Any game or translation layer.
 - 4K/full-suite cross-vendor validation; only the quick 3-GPU run is measured.
 - 4+ GPUs, discrete AMD/Intel, eGPU or hybrid laptop configurations.

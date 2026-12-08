@@ -194,6 +194,18 @@ struct CapturedDrawReplayResult {
     float viewport_y = 0.0f;
     float viewport_width = 0.0f;
     float viewport_height = 0.0f;
+    bool mrt_rtv0_changed = false;
+    bool mrt_rtv1_changed = false;
+    bool mrt_match0 = false;
+    bool mrt_match1 = false;
+    uint32_t mrt_mismatched0 = 0;
+    uint32_t mrt_mismatched1 = 0;
+    uint32_t mrt_max_delta0 = 0;
+    uint32_t mrt_max_delta1 = 0;
+    uint64_t mrt_reference0 = 0;
+    uint64_t mrt_rendered0 = 0;
+    uint64_t mrt_reference1 = 0;
+    uint64_t mrt_rendered1 = 0;
     std::string note;
 };
 
@@ -283,6 +295,15 @@ bool BuildSeededStencilBands(uint32_t width, uint32_t height,
                              float viewport_height, std::vector<uint8_t>* seed,
                              std::vector<uint8_t>* expected);
 
+// Replays the synthetic two-target MRT probe captured through the D3D11 proxy.
+// Both 640x360 RGBA8 targets are uploaded, rendered with the matching MRT
+// shader pair, copied back and compared independently. control=true uses a
+// deliberately wrong fragment shader on both targets.
+CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
+                                              bool validation,
+                                              bool control = false,
+                                              int gpu_index = -1);
+
 // Renders the captured draw through Vulkan and returns the pixels without
 // comparing them. Used by the in-process live renderer DLL.
 bool RenderCapturedDrawPixels(const std::string& capture_dir,
@@ -335,6 +356,11 @@ CapturedDrawGateResult CheckCapturedDrawReplayGate(const CapturedDrawReplayResul
 // seeded bands to match and the internal NEVER control to preserve them; an
 // unseeded result additionally requires the captured stencil to have changed.
 CapturedDrawGateResult CheckCapturedStencilReplayGate(
+    const CapturedDrawReplayResult& result);
+
+// Gate used by --translation-mrt-replay-gate: requires both targets exact,
+// both before/after changed, zero validation errors and a non-control replay.
+CapturedDrawGateResult CheckCapturedMrtReplayGate(
     const CapturedDrawReplayResult& result);
 
 } // namespace vultra::translate

@@ -8739,6 +8739,584 @@ CapturedDrawReplayResult RunCapturedStencilClearReplay(const std::string& captur
 }
 
 
+struct CapturedMrtDraw {
+    uint32_t draw_index = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t rtv0_format = 0;
+    uint32_t rtv1_format = 0;
+    std::string vs_hash;
+    std::string ps_hash;
+    std::vector<uint8_t> rtv0_before;
+    std::vector<uint8_t> rtv0_after;
+    std::vector<uint8_t> rtv1_before;
+    std::vector<uint8_t> rtv1_after;
+};
+
+bool LoadCapturedMrtDraw(const std::string& directory, CapturedMrtDraw* draw,
+                         std::string* error) {
+    const std::filesystem::path root = platform::WideFromUtf8(directory);
+    std::string manifest;
+    if (!ReadText(root / "manifest.txt", &manifest)) {
+        *error = "manifest.txt is missing";
+        return false;
+    }
+    const auto values = ParseTokens(manifest);
+    const auto type = values.find("type");
+    if (type == values.end() || type->second != "Draw") {
+        *error = "MRT replay requires a Draw capture";
+        return false;
+    }
+    uint32_t vertex_count = 0, start_vertex = 0, stride = 0, vb_bytes = 0;
+    uint32_t input_elements = 0, rtv_count = 0, rtv_samples = 1, rtv_ok = 0;
+    uint32_t rtv1_samples = 1, rtv1_ok = 0;
+    uint32_t topology = 0, blend = 1, write_mask = 0, blend1 = 1;
+    uint32_t write_mask1 = 0, depth = 1;
+    uint32_t rtv_width = 0, rtv_height = 0, rtv1_width = 0, rtv1_height = 0;
+    if (!ParseU32(values, "draw_index", &draw->draw_index) ||
+        !ParseU32(values, "vertex_count", &vertex_count) ||
+        !ParseU32(values, "start_vertex", &start_vertex) ||
+        !ParseU32(values, "stride", &stride) ||
+        !ParseU32(values, "vb_bytes", &vb_bytes) ||
+        !ParseU32(values, "input_elements", &input_elements) ||
+        !ParseU32(values, "rtv_count", &rtv_count) ||
+        !ParseU32(values, "rtv_format", &draw->rtv0_format) ||
+        !ParseU32(values, "rtv_width", &rtv_width) ||
+        !ParseU32(values, "rtv_height", &rtv_height) ||
+        !ParseU32(values, "rtv_samples", &rtv_samples) ||
+        !ParseU32(values, "rtv_ok", &rtv_ok) ||
+        !ParseU32(values, "rtv1_format", &draw->rtv1_format) ||
+        !ParseU32(values, "rtv1_width", &rtv1_width) ||
+        !ParseU32(values, "rtv1_height", &rtv1_height) ||
+        !ParseU32(values, "rtv1_samples", &rtv1_samples) ||
+        !ParseU32(values, "rtv1_ok", &rtv1_ok) ||
+        !ParseU32(values, "topology", &topology) ||
+        !ParseU32(values, "blend", &blend) ||
+        !ParseU32(values, "write_mask", &write_mask) ||
+        !ParseU32(values, "blend1", &blend1) ||
+        !ParseU32(values, "write_mask1", &write_mask1) ||
+        !ParseU32(values, "depth", &depth)) {
+        *error = "manifest.txt is missing MRT state";
+        return false;
+    }
+    const auto viewport = values.find("viewport");
+    float viewport_x = 0.0f;
+    float viewport_y = 0.0f;
+    float viewport_width = 0.0f;
+    float viewport_height = 0.0f;
+    if (viewport == values.end() ||
+        sscanf_s(viewport->second.c_str(), "%f,%f,%fx%f", &viewport_x,
+                 &viewport_y, &viewport_width, &viewport_height) != 4) {
+        *error = "manifest.txt has an invalid MRT viewport";
+        return false;
+    }
+    if (vertex_count != 3 || start_vertex != 0 || stride != 0 ||
+        vb_bytes != 0 || input_elements != 0 || rtv_count != 2 ||
+        draw->rtv0_format != 28 || draw->rtv1_format != 28 ||
+        rtv_width != 640 || rtv_height != 360 || rtv1_width != 640 ||
+        rtv1_height != 360 || rtv_samples != 1 || rtv1_samples != 1 ||
+        rtv_ok != 1 || rtv1_ok != 1 || topology != 4 || blend != 0 ||
+        blend1 != 0 || write_mask != 15 || write_mask1 != 15 || depth != 0 ||
+        viewport_x != 0.0f || viewport_y != 0.0f ||
+        viewport_width != 640.0f || viewport_height != 360.0f) {
+        *error = "MRT replay requires the synthetic 640x360 two-target Draw";
+        return false;
+    }
+    draw->width = 640;
+    draw->height = 360;
+    if (!ParseHash(values, "vs", &draw->vs_hash) ||
+        !ParseHash(values, "ps", &draw->ps_hash)) {
+        *error = "manifest.txt is missing MRT shader hashes";
+        return false;
+    }
+    constexpr const char* kMrtVsHash = "0xc24cda9fb6e606e2";
+    constexpr const char* kMrtPsHash = "0xa8a7d9a6f76dc561";
+    if (draw->vs_hash != kMrtVsHash || draw->ps_hash != kMrtPsHash) {
+        *error = "MRT replay requires the synthetic probe VS/PS pair";
+        return false;
+    }
+    std::string probe0;
+    std::string probe1;
+    if (!ReadText(root / "rtv_probe.txt", &probe0) ||
+        probe0.find("rtv_format=28") == std::string::npos ||
+        !ReadText(root / "rtv1_probe.txt", &probe1) ||
+        probe1.find("rtv_format=28") == std::string::npos) {
+        *error = "MRT replay requires both RGBA8 RTV probes";
+        return false;
+    }
+    if (!ReadFile(root / "rtv_before.bin", &draw->rtv0_before) ||
+        !ReadFile(root / "rtv_after.bin", &draw->rtv0_after) ||
+        !ReadFile(root / "rtv1_before.bin", &draw->rtv1_before) ||
+        !ReadFile(root / "rtv1_after.bin", &draw->rtv1_after)) {
+        *error = "MRT replay requires four RTV before/after files";
+        return false;
+    }
+    const size_t expected = static_cast<size_t>(640) * 360 * 4;
+    if (draw->rtv0_before.size() != expected ||
+        draw->rtv0_after.size() != expected ||
+        draw->rtv1_before.size() != expected ||
+        draw->rtv1_after.size() != expected) {
+        *error = "MRT RTV files do not match the 640x360 RGBA8 target";
+        return false;
+    }
+    if (draw->rtv0_before == draw->rtv0_after ||
+        draw->rtv1_before == draw->rtv1_after) {
+        *error = "MRT capture did not change both targets";
+        return false;
+    }
+    return true;
+}
+
+CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
+                                              bool validation, bool control,
+                                              int gpu_index) {
+    CapturedDrawReplayResult result;
+    result.capture_dir = capture_dir;
+    result.outcome = "mrt-replay";
+    result.validation_requested = validation;
+    result.control = control;
+
+    CapturedMrtDraw draw;
+    std::string error;
+    if (!LoadCapturedMrtDraw(capture_dir, &draw, &error)) {
+        result.outcome = "unsupported-capture";
+        result.error = error;
+        return result;
+    }
+    result.draw_index = draw.draw_index;
+    result.draw_type = "Draw";
+    result.width = draw.width;
+    result.height = draw.height;
+    result.rtv_samples = 1;
+    result.format = "R8G8B8A8_UNORM_MRT2";
+    result.vs_dxbc_hash = draw.vs_hash;
+    result.ps_dxbc_hash = draw.ps_hash;
+    result.mrt_rtv0_changed = draw.rtv0_before != draw.rtv0_after;
+    result.mrt_rtv1_changed = draw.rtv1_before != draw.rtv1_after;
+
+    const std::vector<uint8_t> vs_spirv(vultra::shaders::mrt_probe_vert.begin(),
+                                        vultra::shaders::mrt_probe_vert.end());
+    const std::vector<uint8_t> ps_spirv =
+        control
+            ? std::vector<uint8_t>(
+                  vultra::shaders::mrt_probe_control_frag.begin(),
+                  vultra::shaders::mrt_probe_control_frag.end())
+            : std::vector<uint8_t>(vultra::shaders::mrt_probe_frag.begin(),
+                                   vultra::shaders::mrt_probe_frag.end());
+    result.vs_spirv_hash = HexHash(HashBytes(vs_spirv));
+    result.ps_spirv_hash = HexHash(HashBytes(ps_spirv));
+
+    vk::Loader loader;
+    if (!loader.Initialize(&error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    vk::Instance::Options options;
+    options.enable_validation = validation;
+    options.enable_debug_messages = validation;
+    auto instance = vk::Instance::Create(loader, options, &error);
+    if (!instance) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    result.validation_enabled = instance->validation_enabled();
+    result.validation_error_count = instance->validation_error_count();
+    result.validation_note = std::string(instance->validation_note());
+    const auto gpus = instance->EnumerateGpus(&error);
+    const gpu::GpuInfo* selected = SelectReplayGpu(gpus, gpu_index, &error);
+    if (selected == nullptr) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    result.vulkan_gpu = selected->name;
+    auto device = vk::Device::Create(loader, *selected, validation, &error);
+    if (!device) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    const auto& fn = device->fn();
+    const VkDevice handle = device->handle();
+
+    VkShaderModule vs = VK_NULL_HANDLE;
+    VkShaderModule ps = VK_NULL_HANDLE;
+    vk::ImageAllocation image0;
+    vk::ImageAllocation image1;
+    vk::BufferAllocation upload0;
+    vk::BufferAllocation upload1;
+    vk::BufferAllocation readback0;
+    vk::BufferAllocation readback1;
+    VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
+    VkRenderPass render_pass = VK_NULL_HANDLE;
+    VkFramebuffer framebuffer = VK_NULL_HANDLE;
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    const auto cleanup = [&]() {
+        if (pipeline != VK_NULL_HANDLE) fn.vkDestroyPipeline(handle, pipeline, nullptr);
+        if (framebuffer != VK_NULL_HANDLE) {
+            fn.vkDestroyFramebuffer(handle, framebuffer, nullptr);
+        }
+        if (render_pass != VK_NULL_HANDLE) {
+            fn.vkDestroyRenderPass(handle, render_pass, nullptr);
+        }
+        if (pipeline_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyPipelineLayout(handle, pipeline_layout, nullptr);
+        }
+        device->DestroyImage(image0);
+        device->DestroyImage(image1);
+        device->DestroyBuffer(upload0);
+        device->DestroyBuffer(upload1);
+        device->DestroyBuffer(readback0);
+        device->DestroyBuffer(readback1);
+        if (vs != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, vs, nullptr);
+        if (ps != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, ps, nullptr);
+    };
+
+    vs = device->CreateShaderModule(vs_spirv.data(), vs_spirv.size(), &error);
+    ps = device->CreateShaderModule(ps_spirv.data(), ps_spirv.size(), &error);
+    if (vs == VK_NULL_HANDLE || ps == VK_NULL_HANDLE) {
+        result.outcome = "setup-failed";
+        result.error = error.empty() ? "MRT shader module creation failed" : error;
+        cleanup();
+        return result;
+    }
+    const VkImageUsageFlags image_usage =
+        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+        VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    image0 = device->CreateImage2D(draw.width, draw.height,
+                                   VK_FORMAT_R8G8B8A8_UNORM, image_usage,
+                                   VK_IMAGE_ASPECT_COLOR_BIT, &error);
+    image1 = device->CreateImage2D(draw.width, draw.height,
+                                   VK_FORMAT_R8G8B8A8_UNORM, image_usage,
+                                   VK_IMAGE_ASPECT_COLOR_BIT, &error);
+    const size_t target_bytes = static_cast<size_t>(draw.width) * draw.height * 4;
+    upload0 = device->CreateBuffer(
+        target_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    upload1 = device->CreateBuffer(
+        target_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    readback0 = device->CreateBuffer(
+        target_bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    readback1 = device->CreateBuffer(
+        target_bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    if (!image0.image || !image1.image || !upload0.buffer || !upload1.buffer ||
+        !readback0.buffer || !readback1.buffer) {
+        result.outcome = "setup-failed";
+        result.error = error.empty() ? "MRT resource creation failed" : error;
+        cleanup();
+        return result;
+    }
+    std::memcpy(upload0.mapped, draw.rtv0_before.data(), target_bytes);
+    std::memcpy(upload1.mapped, draw.rtv1_before.data(), target_bytes);
+
+    VkPipelineLayoutCreateInfo pipeline_layout_info{
+        VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    if (fn.vkCreatePipelineLayout(handle, &pipeline_layout_info, nullptr,
+                                  &pipeline_layout) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreatePipelineLayout failed";
+        cleanup();
+        return result;
+    }
+    VkAttachmentDescription attachments[2] = {};
+    for (int i = 0; i < 2; ++i) {
+        attachments[i].format = VK_FORMAT_R8G8B8A8_UNORM;
+        attachments[i].samples = VK_SAMPLE_COUNT_1_BIT;
+        attachments[i].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        attachments[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        attachments[i].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachments[i].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments[i].initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        attachments[i].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    }
+    VkAttachmentReference color_references[2] = {
+        {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL},
+        {1, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL}};
+    VkSubpassDescription subpass{};
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 2;
+    subpass.pColorAttachments = color_references;
+    VkSubpassDependency dependency{};
+    dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
+    dependency.dstSubpass = 0;
+    dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                              VK_PIPELINE_STAGE_TRANSFER_BIT;
+    dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    VkRenderPassCreateInfo render_pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+    render_pass_info.attachmentCount = 2;
+    render_pass_info.pAttachments = attachments;
+    render_pass_info.subpassCount = 1;
+    render_pass_info.pSubpasses = &subpass;
+    render_pass_info.dependencyCount = 1;
+    render_pass_info.pDependencies = &dependency;
+    if (fn.vkCreateRenderPass(handle, &render_pass_info, nullptr, &render_pass) !=
+        VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateRenderPass failed";
+        cleanup();
+        return result;
+    }
+    const VkImageView views[2] = {image0.view, image1.view};
+    VkFramebufferCreateInfo framebuffer_info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+    framebuffer_info.renderPass = render_pass;
+    framebuffer_info.attachmentCount = 2;
+    framebuffer_info.pAttachments = views;
+    framebuffer_info.width = draw.width;
+    framebuffer_info.height = draw.height;
+    framebuffer_info.layers = 1;
+    if (fn.vkCreateFramebuffer(handle, &framebuffer_info, nullptr, &framebuffer) !=
+        VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateFramebuffer failed";
+        cleanup();
+        return result;
+    }
+    VkPipelineShaderStageCreateInfo stages[2] = {};
+    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vs;
+    stages[0].pName = "main";
+    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = ps;
+    stages[1].pName = "main";
+    VkPipelineVertexInputStateCreateInfo vertex_input{
+        VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    VkPipelineInputAssemblyStateCreateInfo input_assembly{
+        VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineViewportStateCreateInfo viewport_state{
+        VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewport_state.viewportCount = 1;
+    viewport_state.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo rasterizer{
+        VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterizer.cullMode = VK_CULL_MODE_NONE;
+    rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    rasterizer.lineWidth = 1.0f;
+    VkPipelineMultisampleStateCreateInfo multisample{
+        VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineDepthStencilStateCreateInfo depth_stencil{
+        VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    depth_stencil.depthTestEnable = VK_FALSE;
+    depth_stencil.depthWriteEnable = VK_FALSE;
+    depth_stencil.stencilTestEnable = VK_FALSE;
+    VkPipelineColorBlendAttachmentState blend[2] = {};
+    blend[0].blendEnable = VK_FALSE;
+    blend[0].colorWriteMask = 0xF;
+    blend[1] = blend[0];
+    VkPipelineColorBlendStateCreateInfo color_blend{
+        VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    color_blend.attachmentCount = 2;
+    color_blend.pAttachments = blend;
+    const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT,
+                                             VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamic{
+        VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = 2;
+    dynamic.pDynamicStates = dynamic_states;
+    VkGraphicsPipelineCreateInfo pipeline_info{
+        VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    pipeline_info.stageCount = 2;
+    pipeline_info.pStages = stages;
+    pipeline_info.pVertexInputState = &vertex_input;
+    pipeline_info.pInputAssemblyState = &input_assembly;
+    pipeline_info.pViewportState = &viewport_state;
+    pipeline_info.pRasterizationState = &rasterizer;
+    pipeline_info.pMultisampleState = &multisample;
+    pipeline_info.pDepthStencilState = &depth_stencil;
+    pipeline_info.pColorBlendState = &color_blend;
+    pipeline_info.pDynamicState = &dynamic;
+    pipeline_info.layout = pipeline_layout;
+    pipeline_info.renderPass = render_pass;
+    if (fn.vkCreateGraphicsPipelines(handle, VK_NULL_HANDLE, 1, &pipeline_info,
+                                     nullptr, &pipeline) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateGraphicsPipelines failed";
+        cleanup();
+        return result;
+    }
+    result.pipeline_created = true;
+
+    VkCommandBuffer command = device->AllocateCommandBuffer(&error);
+    VkFence fence = command ? device->CreateFence(false, &error) : VK_NULL_HANDLE;
+    if (!command || !fence) {
+        if (command) device->FreeCommandBuffer(command);
+        if (fence) fn.vkDestroyFence(handle, fence, nullptr);
+        result.outcome = "setup-failed";
+        result.error = error.empty() ? "command buffer/fence creation failed" : error;
+        cleanup();
+        return result;
+    }
+    const auto transition = [&](VkImage image, VkImageLayout old_layout,
+                                VkImageLayout new_layout, VkAccessFlags src_access,
+                                VkAccessFlags dst_access,
+                                VkPipelineStageFlags src_stage,
+                                VkPipelineStageFlags dst_stage) {
+        VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.image = image;
+        barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        barrier.subresourceRange.levelCount = 1;
+        barrier.subresourceRange.layerCount = 1;
+        barrier.oldLayout = old_layout;
+        barrier.newLayout = new_layout;
+        barrier.srcAccessMask = src_access;
+        barrier.dstAccessMask = dst_access;
+        fn.vkCmdPipelineBarrier(command, src_stage, dst_stage, 0, 0, nullptr, 0,
+                                nullptr, 1, &barrier);
+    };
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    fn.vkBeginCommandBuffer(command, &begin);
+    transition(image0.image, VK_IMAGE_LAYOUT_UNDEFINED,
+               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
+               VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+               VK_PIPELINE_STAGE_TRANSFER_BIT);
+    transition(image1.image, VK_IMAGE_LAYOUT_UNDEFINED,
+               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
+               VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+               VK_PIPELINE_STAGE_TRANSFER_BIT);
+    VkBufferImageCopy copy{};
+    copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    copy.imageSubresource.layerCount = 1;
+    copy.imageExtent = {draw.width, draw.height, 1};
+    fn.vkCmdCopyBufferToImage(command, upload0.buffer, image0.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    fn.vkCmdCopyBufferToImage(command, upload1.buffer, image1.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    transition(image0.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+               VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+               VK_ACCESS_TRANSFER_WRITE_BIT,
+               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+               VK_PIPELINE_STAGE_TRANSFER_BIT,
+               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+    transition(image1.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+               VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+               VK_ACCESS_TRANSFER_WRITE_BIT,
+               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+               VK_PIPELINE_STAGE_TRANSFER_BIT,
+               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+    VkRenderPassBeginInfo render_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+    render_begin.renderPass = render_pass;
+    render_begin.framebuffer = framebuffer;
+    render_begin.renderArea.extent = {draw.width, draw.height};
+    fn.vkCmdBeginRenderPass(command, &render_begin, VK_SUBPASS_CONTENTS_INLINE);
+    fn.vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    VkViewport viewport{0.0f, static_cast<float>(draw.height),
+                        static_cast<float>(draw.width),
+                        -static_cast<float>(draw.height), 0.0f, 1.0f};
+    VkRect2D scissor{{0, 0}, {draw.width, draw.height}};
+    fn.vkCmdSetViewport(command, 0, 1, &viewport);
+    fn.vkCmdSetScissor(command, 0, 1, &scissor);
+    fn.vkCmdDraw(command, 3, 1, 0, 0);
+    fn.vkCmdEndRenderPass(command);
+    transition(image0.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+               VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+               VK_ACCESS_TRANSFER_READ_BIT,
+               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+               VK_PIPELINE_STAGE_TRANSFER_BIT);
+    transition(image1.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+               VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+               VK_ACCESS_TRANSFER_READ_BIT,
+               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+               VK_PIPELINE_STAGE_TRANSFER_BIT);
+    fn.vkCmdCopyImageToBuffer(command, image0.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                              readback0.buffer, 1, &copy);
+    fn.vkCmdCopyImageToBuffer(command, image1.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                              readback1.buffer, 1, &copy);
+    fn.vkEndCommandBuffer(command);
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &command;
+    const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
+    if (submit_result != VK_SUCCESS ||
+        fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
+        fn.vkDestroyFence(handle, fence, nullptr);
+        device->FreeCommandBuffer(command);
+        result.outcome = "failed";
+        result.error = "MRT submit/wait failed";
+        cleanup();
+        return result;
+    }
+    const std::vector<uint8_t> rendered0(
+        static_cast<const uint8_t*>(readback0.mapped),
+        static_cast<const uint8_t*>(readback0.mapped) + target_bytes);
+    const std::vector<uint8_t> rendered1(
+        static_cast<const uint8_t*>(readback1.mapped),
+        static_cast<const uint8_t*>(readback1.mapped) + target_bytes);
+    result.render_ok = true;
+    result.reference_available = true;
+    result.comparison_ran = true;
+    const auto compare0 = CompareCapturedDrawPixels(draw.rtv0_after, rendered0);
+    const auto compare1 = CompareCapturedDrawPixels(draw.rtv1_after, rendered1);
+    result.mrt_match0 = compare0.exact;
+    result.mrt_match1 = compare1.exact;
+    result.mrt_mismatched0 = compare0.mismatched_pixels;
+    result.mrt_mismatched1 = compare1.mismatched_pixels;
+    result.mrt_max_delta0 = compare0.max_delta;
+    result.mrt_max_delta1 = compare1.max_delta;
+    result.pixels_match = compare0.exact && compare1.exact;
+    result.rtv_changed = result.mrt_rtv0_changed && result.mrt_rtv1_changed;
+    result.max_delta = (std::max)(compare0.max_delta, compare1.max_delta);
+    result.mismatched_pixels =
+        compare0.mismatched_pixels + compare1.mismatched_pixels;
+    result.mrt_reference0 = HashBytes(draw.rtv0_after);
+    result.mrt_rendered0 = HashBytes(rendered0);
+    result.mrt_reference1 = HashBytes(draw.rtv1_after);
+    result.mrt_rendered1 = HashBytes(rendered1);
+    result.reference_checksum = result.mrt_reference0;
+    result.rendered_checksum = result.mrt_rendered0;
+    if (control) {
+        result.control_detected =
+            !compare0.exact && !compare1.exact;
+        result.negative_control_detected = result.control_detected;
+        result.success = result.pipeline_created && result.render_ok &&
+                         result.control_detected;
+        result.outcome = result.success ? "control-detected" : "control-failed";
+        if (!result.success) {
+            result.error = "MRT control did not change both targets";
+        }
+    } else {
+        result.success = result.pipeline_created && result.render_ok &&
+                         result.pixels_match && result.rtv_changed;
+        result.outcome = result.success ? "mrt-replayed" : "failed";
+        if (!result.success) {
+            result.error = "MRT replay did not match both captured targets";
+        }
+    }
+    result.note =
+        "Synthetic two-target MRT probe. The D3D11 app binds two 640x360 RGBA8 "
+        "RTVs and a pixel shader with SV_Target0/SV_Target1; the proxy captures "
+        "both before/after planes. The Vulkan replay uploads both, renders one "
+        "fullscreen triangle with matching MRT shaders, copies both attachments "
+        "back and compares each target byte-for-byte. One synthetic draw, not a "
+        "real-game G-buffer translator.";
+    device->FreeCommandBuffer(command);
+    fn.vkDestroyFence(handle, fence, nullptr);
+    cleanup();
+    result.validation_error_count = instance->validation_error_count();
+    return result;
+}
+
 bool RenderCapturedDrawPixels(const std::string& capture_dir, std::vector<uint8_t>* pixels,
                               std::string* error) {
     if (pixels == nullptr) {
@@ -8954,6 +9532,18 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("viewport_y", result.viewport_y);
     root.Set("viewport_width", result.viewport_width);
     root.Set("viewport_height", result.viewport_height);
+    root.Set("mrt_rtv0_changed", result.mrt_rtv0_changed);
+    root.Set("mrt_rtv1_changed", result.mrt_rtv1_changed);
+    root.Set("mrt_match0", result.mrt_match0);
+    root.Set("mrt_match1", result.mrt_match1);
+    root.Set("mrt_mismatched0", result.mrt_mismatched0);
+    root.Set("mrt_mismatched1", result.mrt_mismatched1);
+    root.Set("mrt_max_delta0", result.mrt_max_delta0);
+    root.Set("mrt_max_delta1", result.mrt_max_delta1);
+    root.Set("mrt_reference0", json::HexU64(result.mrt_reference0));
+    root.Set("mrt_rendered0", json::HexU64(result.mrt_rendered0));
+    root.Set("mrt_reference1", json::HexU64(result.mrt_reference1));
+    root.Set("mrt_rendered1", json::HexU64(result.mrt_rendered1));
     root.Set("note", result.note);
     return root;
 }
@@ -9090,6 +9680,64 @@ CapturedDrawGateResult CheckCapturedStencilReplayGate(
     }
     gate.passed = true;
     gate.reason = "exact stencil match with zero validation errors";
+    return gate;
+}
+
+CapturedDrawGateResult CheckCapturedMrtReplayGate(
+    const CapturedDrawReplayResult& result) {
+    CapturedDrawGateResult gate;
+    if (result.outcome == "unsupported-capture" ||
+        result.outcome == "unsupported-shaders") {
+        gate.reason = result.error.empty() ? result.outcome : result.error;
+        return gate;
+    }
+    if (result.outcome == "setup-failed" && !result.error.empty()) {
+        gate.reason = result.error;
+        return gate;
+    }
+    if (!result.validation_requested) {
+        gate.reason = "validation was not requested";
+        return gate;
+    }
+    if (!result.validation_enabled) {
+        gate.reason = "validation layer is not enabled";
+        return gate;
+    }
+    if (result.validation_error_count != 0) {
+        gate.reason = "Vulkan validation errors: " +
+                      std::to_string(result.validation_error_count);
+        return gate;
+    }
+    if (!result.pipeline_created) {
+        gate.reason = "pipeline was not created";
+        return gate;
+    }
+    if (!result.render_ok) {
+        gate.reason = "replay did not render";
+        return gate;
+    }
+    if (!result.comparison_ran) {
+        gate.reason = "MRT comparison did not run";
+        return gate;
+    }
+    if (result.control) {
+        gate.reason = "control replay is not a passing gate";
+        return gate;
+    }
+    if (!result.mrt_rtv0_changed || !result.mrt_rtv1_changed) {
+        gate.reason = "one or both MRT targets did not change";
+        return gate;
+    }
+    if (!result.mrt_match0 || !result.mrt_match1) {
+        gate.reason = "MRT mismatch: target0 " +
+                      std::to_string(result.mrt_mismatched0) + " bytes/max " +
+                      std::to_string(result.mrt_max_delta0) + ", target1 " +
+                      std::to_string(result.mrt_mismatched1) + " bytes/max " +
+                      std::to_string(result.mrt_max_delta1);
+        return gate;
+    }
+    gate.passed = true;
+    gate.reason = "both MRT targets exact with zero validation errors";
     return gate;
 }
 
