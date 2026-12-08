@@ -549,6 +549,14 @@
   the raw game frames remain external. It is not live in-game AFR and does not
   cover concurrent submission or zero-copy interop.
 
+- **K-057** T-016a render-benchmark scheduler integration is experimental and off
+  by default. Compute throughput is calibrated at the actual layer/pass depth
+  and link rates are measured from the GPU-to-host-visible copy, but distributed
+  composition/serialization is a fixed 0.33 ms input. Predictions disagreed with
+  the measured 1080p and 4K runs in both directions, so `--scheduler-enforce` can
+  select a slower plan. The compute benchmark and runtime are not integrated; do
+  not enable enforcement automatically (T-016b).
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

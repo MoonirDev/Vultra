@@ -174,8 +174,10 @@ void PrintUsage() {
         "  --afr-unique-frames <n> Unique AFR frames to render before the paced presentation (default 8)\n"
         "  --afr-force-fallback   Corrupt secondary frames to exercise the primary-reference fallback path\n"
         "  --scheduler-plan       Evaluate the transfer-aware cost model and hysteresis (no GPU work)\n"
+        "  --scheduler-cost-model Use measured throughput + supplied link rates to plan the render benchmark\n"
+        "  --scheduler-enforce    With --scheduler-cost-model, skip distributed when the model selects single\n"
         "  --scheduler-throughput a,b  Measured per-GPU workload units/ms (required)\n"
-        "  --scheduler-link a,b   Measured per-GPU host transfer MiB/s (0 = unknown)\n"
+        "  --scheduler-link a,b   Measured per-GPU host transfer MiB/s (0 = unknown; benchmark omits for in-run calibration)\n"
         "  --scheduler-latency a,b  Per-GPU fixed link latency in ms (default 0)\n"
         "  --scheduler-target <t> balanced|max-fps|lowest-latency|low-power|max-utilization\n"
         "  --scheduler-primary <n> Device label for the single-GPU plan/primary (default first selected)\n"
@@ -352,6 +354,17 @@ void PrintResult(const BenchmarkResult& result) {
         }
     } else {
         std::printf("    multi : skipped\n");
+    }
+    if (result.scheduler_used) {
+        std::printf("    scheduler: target=%s selected=%s single=%.2f ms distributed=%.2f ms improvement=%+.1f%%%s\n",
+                    result.scheduler_target.c_str(),
+                    result.scheduler_selected_distributed ? "distributed"
+                                                          : "single-gpu",
+                    result.scheduler_single_ms, result.scheduler_distributed_ms,
+                    result.scheduler_improvement * 100.0,
+                    result.scheduler_skipped ? " (enforced single)" : "");
+        std::printf("    scheduler reason: %s\n",
+                    result.scheduler_reason.c_str());
     }
     std::printf("\n");
 }
@@ -705,6 +718,9 @@ int wmain(int argc, wchar_t** argv) {
     uint32_t captured_afr_max_delta = 192;
     bool scheduler_plan = false;
     bool scheduler_options_set = false;
+    bool scheduler_simulator_options_set = false;
+    bool scheduler_cost_model = false;
+    bool scheduler_enforce = false;
     std::vector<double> scheduler_throughput;
     std::vector<double> scheduler_link;
     std::vector<double> scheduler_latency;
@@ -909,6 +925,10 @@ int wmain(int argc, wchar_t** argv) {
             captured_afr_options_set = true;
         } else if (arg == "--scheduler-plan") {
             scheduler_plan = true;
+        } else if (arg == "--scheduler-cost-model") {
+            scheduler_cost_model = true;
+        } else if (arg == "--scheduler-enforce") {
+            scheduler_enforce = true;
         } else if (arg == "--scheduler-throughput") {
             const auto v = value("scheduler-throughput");
             if (!v || !ParseDoubleList(*v, &scheduler_throughput)) {
@@ -955,6 +975,7 @@ int wmain(int argc, wchar_t** argv) {
             }
             scheduler_total_rows = *parsed;
             scheduler_options_set = true;
+            scheduler_simulator_options_set = true;
         } else if (arg == "--scheduler-frames") {
             const auto v = value("scheduler-frames");
             const auto parsed = v ? ParseU32(*v, 100000) : std::nullopt;
@@ -964,6 +985,7 @@ int wmain(int argc, wchar_t** argv) {
             }
             scheduler_frames = *parsed;
             scheduler_options_set = true;
+            scheduler_simulator_options_set = true;
         } else if (arg == "--scheduler-work-per-row") {
             const auto v = value("scheduler-work-per-row");
             const auto parsed = v ? ParseDouble(*v) : std::nullopt;
@@ -973,6 +995,7 @@ int wmain(int argc, wchar_t** argv) {
             }
             scheduler_work_per_row = *parsed;
             scheduler_options_set = true;
+            scheduler_simulator_options_set = true;
         } else if (arg == "--scheduler-output-mib-per-row") {
             const auto v = value("scheduler-output-mib-per-row");
             const auto parsed = v ? ParseDouble(*v) : std::nullopt;
@@ -982,6 +1005,7 @@ int wmain(int argc, wchar_t** argv) {
             }
             scheduler_output_per_row = *parsed;
             scheduler_options_set = true;
+            scheduler_simulator_options_set = true;
         } else if (arg == "--scheduler-sync-ms") {
             const auto v = value("scheduler-sync-ms");
             const auto parsed = v ? ParseDouble(*v) : std::nullopt;
@@ -1009,6 +1033,7 @@ int wmain(int argc, wchar_t** argv) {
             }
             scheduler_variation = *parsed;
             scheduler_options_set = true;
+            scheduler_simulator_options_set = true;
         } else if (arg == "--scheduler-switch-margin") {
             const auto v = value("scheduler-switch-margin");
             const auto parsed = v ? ParseDouble(*v) : std::nullopt;
@@ -1027,6 +1052,7 @@ int wmain(int argc, wchar_t** argv) {
             }
             scheduler_confirm_frames = *parsed;
             scheduler_options_set = true;
+            scheduler_simulator_options_set = true;
         } else if (arg == "--scheduler-cooldown") {
             const auto v = value("scheduler-cooldown");
             const auto parsed = v ? ParseU32(*v, 1000000) : std::nullopt;
@@ -1036,6 +1062,7 @@ int wmain(int argc, wchar_t** argv) {
             }
             scheduler_cooldown = *parsed;
             scheduler_options_set = true;
+            scheduler_simulator_options_set = true;
         } else if (arg == "--afr-force-fallback") {
             afr_force_fallback = true;
         } else if (arg == "--afr-unique-frames") {
@@ -2237,9 +2264,70 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--scheduler-plan cannot be combined with other modes\n";
         return 2;
     }
-    if (!scheduler_plan && scheduler_options_set) {
-        std::cerr << "scheduler options require --scheduler-plan\n";
+    if (scheduler_plan && scheduler_cost_model) {
+        std::cerr << "--scheduler-plan cannot be combined with --scheduler-cost-model\n";
         return 2;
+    }
+    if (scheduler_cost_model && !benchmark_requested) {
+        std::cerr << "--scheduler-cost-model requires --benchmark render\n";
+        return 2;
+    }
+    if (scheduler_cost_model && benchmark != "render") {
+        std::cerr << "--scheduler-cost-model currently supports --benchmark render only\n";
+        return 2;
+    }
+    if (scheduler_enforce && !scheduler_cost_model) {
+        std::cerr << "--scheduler-enforce requires --scheduler-cost-model\n";
+        return 2;
+    }
+    if (scheduler_cost_model && !scheduler_throughput.empty()) {
+        std::cerr << "--scheduler-throughput is not used by --benchmark; throughput is measured\n";
+        return 2;
+    }
+    if (scheduler_cost_model && scheduler_simulator_options_set) {
+        std::cerr << "scheduler simulator row/frame options cannot be used with --benchmark\n";
+        return 2;
+    }
+    if (!scheduler_plan && !scheduler_cost_model && scheduler_options_set) {
+        std::cerr << "scheduler options require --scheduler-plan or --scheduler-cost-model\n";
+        return 2;
+    }
+    if (scheduler_cost_model) {
+        std::vector<uint32_t> selected = options.gpu_indices;
+        if (selected.empty()) {
+            for (uint32_t i = 0; i < gpu_list.size(); ++i) selected.push_back(i);
+        }
+        if (!scheduler_link.empty() &&
+            scheduler_link.size() != selected.size()) {
+            std::cerr << "--scheduler-link needs one value per selected GPU (or omit it to use measured links)\n";
+            return 2;
+        }
+        if (!scheduler_latency.empty() &&
+            scheduler_latency.size() != selected.size()) {
+            std::cerr << "--scheduler-latency needs one value per selected GPU\n";
+            return 2;
+        }
+        for (size_t i = 0; i < scheduler_link.size(); ++i) {
+            if (!(scheduler_link[i] > 0.0)) {
+                std::cerr << "--scheduler-link values must be positive\n";
+                return 2;
+            }
+            options.scheduler_link_mib_s[selected[i]] = scheduler_link[i];
+        }
+        for (size_t i = 0; i < scheduler_latency.size(); ++i) {
+            options.scheduler_latency_ms[selected[i]] = scheduler_latency[i];
+        }
+        if (scheduler_primary != vultra::sched::kAutoPrimaryGpu &&
+            scheduler_primary != selected.front()) {
+            std::cerr << "benchmark scheduler primary must be the first selected GPU\n";
+            return 2;
+        }
+        options.scheduler_cost_model = true;
+        options.scheduler_enforce = scheduler_enforce;
+        options.scheduler_target = scheduler_target;
+        options.scheduler_primary_gpu = scheduler_primary;
+        options.scheduler_sync_ms = scheduler_sync_ms;
+        options.scheduler_compose_ms = scheduler_compose_ms;
     }
     if (scheduler_plan) {
         SchedulerPlanOptions plan;
@@ -3215,7 +3303,14 @@ int wmain(int argc, wchar_t** argv) {
         std::cout << "JSON report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
     }
 
-    if (options.multi_gpu && !suite.distributed_validated()) {
+    bool scheduler_skipped = false;
+    for (const auto& result : suite.benchmarks) {
+        if (result.status == "distributed-skipped-scheduler") {
+            scheduler_skipped = true;
+        }
+    }
+    if (options.multi_gpu && !suite.distributed_validated() &&
+        !scheduler_skipped) {
         std::cerr << "Distributed validation was requested but did not complete successfully.\n";
     }
     if (!report_written) return 2;

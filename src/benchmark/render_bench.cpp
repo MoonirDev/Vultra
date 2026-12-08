@@ -406,6 +406,8 @@ private:
 struct WorkerRun {
     std::unique_ptr<RenderWorker> worker;
     double throughput = 0.0;
+    double link_mib_s = 0.0;
+    double link_latency_ms = 0.0;
     bool calibrated = false;
 };
 
@@ -512,8 +514,11 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
         report_progress("calibrating per-GPU throughput");
         for (auto& entry : workers) {
             const uint32_t calibration_rows = std::min<uint32_t>(options.height, 384);
-            const uint32_t calibration_layers = std::min<uint32_t>(options.render_layers, 8);
-            const uint32_t calibration_passes = std::min<uint32_t>(options.render_passes, 8);
+            // Calibrate at the actual workload depth. Reduced layers/passes
+            // do not scale linearly on every GPU and made the cost model
+            // overestimate secondary compute time.
+            const uint32_t calibration_layers = options.render_layers;
+            const uint32_t calibration_passes = options.render_passes;
             if (!entry.worker->AllocateTile(calibration_rows, 0, &error)) {
                 log::Write(log::Level::Warn, "bench", "calibration allocation failed: " + error);
                 continue;
@@ -526,12 +531,28 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
             }
             if (samples.empty()) continue;
             std::vector<double> times;
-            for (const auto& sample : samples) times.push_back(sample.gpu_busy_ms);
+            std::vector<double> transfers;
+            std::vector<double> overheads;
+            for (const auto& sample : samples) {
+                times.push_back(sample.gpu_busy_ms);
+                transfers.push_back(sample.transfer_ms);
+                overheads.push_back(std::max(
+                    0.0, sample.wall_ms - sample.gpu_busy_ms -
+                             sample.transfer_ms));
+            }
             const double median_ms = Median(times);
             if (median_ms <= 0.0) continue;
             const double work = static_cast<double>(options.width) * calibration_rows *
                                 calibration_layers * calibration_passes;
             entry.throughput = work / median_ms;
+            const double transfer_ms = Median(transfers);
+            const double calibration_mib =
+                static_cast<double>(options.width) * calibration_rows * 4.0 /
+                (1024.0 * 1024.0);
+            if (transfer_ms > 0.0) {
+                entry.link_mib_s = calibration_mib / (transfer_ms / 1000.0);
+            }
+            entry.link_latency_ms = Median(overheads);
             entry.calibrated = true;
         }
     }
@@ -608,16 +629,116 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
         return result;
     }
 
-    auto weights = sched::WeightsFromThroughput(throughputs);
-    if (weights.empty()) {
-        result.success = false;
-        result.status = "failed";
-        result.distributed = false;
-        result.speedup = 1.0;
-        result.message = "invalid calibration weights; distributed validation could not start";
-        return result;
+    std::vector<double> weights;
+    sched::PartitionPlan plan;
+    if (options.scheduler_cost_model) {
+        std::vector<sched::GpuCalibration> calibration;
+        calibration.reserve(calibrated.size());
+        for (auto* entry : calibrated) {
+            const uint32_t gpu_index = entry->worker->info().index;
+            double link_mib_s = entry->link_mib_s;
+            double latency = entry->link_latency_ms;
+            const auto link = options.scheduler_link_mib_s.find(gpu_index);
+            if (link != options.scheduler_link_mib_s.end()) {
+                link_mib_s = link->second;
+            }
+            const auto latency_entry =
+                options.scheduler_latency_ms.find(gpu_index);
+            if (latency_entry != options.scheduler_latency_ms.end()) {
+                latency = latency_entry->second;
+            }
+            if (!(link_mib_s > 0.0)) {
+                result.success = false;
+                result.status = "failed";
+                result.distributed = false;
+                result.message =
+                    "scheduler cost model has no measured link rate for GPU " +
+                    std::to_string(gpu_index);
+                return result;
+            }
+            calibration.push_back(sched::GpuCalibration{
+                gpu_index, entry->throughput, link_mib_s, latency});
+            result.scheduler_gpu_indices.push_back(gpu_index);
+            result.scheduler_link_mib_s.push_back(link_mib_s);
+        }
+        if (options.scheduler_primary_gpu != sched::kAutoPrimaryGpu &&
+            options.scheduler_primary_gpu !=
+                calibration.front().gpu_index) {
+            result.success = false;
+            result.status = "failed";
+            result.distributed = false;
+            result.message =
+                "benchmark scheduler primary must be the first calibrated GPU";
+            return result;
+        }
+
+        sched::FrameWorkload workload;
+        workload.total_rows = options.height;
+        workload.minimum_rows = 16;
+        workload.work_units_per_row =
+            static_cast<double>(options.width) * options.render_layers *
+            options.render_passes;
+        workload.output_mib_per_row =
+            static_cast<double>(options.width) * 4.0 / (1024.0 * 1024.0);
+        workload.sync_ms = options.scheduler_sync_ms;
+        workload.compose_ms = options.scheduler_compose_ms;
+
+        sched::CostModelConfig config;
+        config.target = options.scheduler_target;
+        config.primary_gpu = options.scheduler_primary_gpu;
+        const auto evaluation =
+            sched::EvaluateSchedule(calibration, workload, config);
+        if (!evaluation.valid) {
+            result.success = false;
+            result.status = "failed";
+            result.distributed = false;
+            result.message =
+                "scheduler cost model failed: " + evaluation.error;
+            return result;
+        }
+        result.scheduler_used = true;
+        result.scheduler_target = sched::TargetName(config.target);
+        result.scheduler_selected_distributed = evaluation.distributed;
+        result.scheduler_single_ms = evaluation.single_gpu_ms;
+        result.scheduler_distributed_ms = evaluation.distributed_ms;
+        result.scheduler_improvement = evaluation.improvement;
+        result.scheduler_reason = evaluation.reason;
+
+        if (!evaluation.distributed && options.scheduler_enforce) {
+            result.success = true;
+            result.status = "distributed-skipped-scheduler";
+            result.distributed = false;
+            result.distributed_validated = false;
+            result.speedup = 1.0;
+            result.scheduler_skipped = true;
+            result.message = "scheduler selected the single-GPU plan: " +
+                             evaluation.reason;
+            return result;
+        }
+
+        weights = sched::TransferAwareWeights(calibration, workload);
+        plan = evaluation.plan;
+        if (weights.empty()) {
+            result.success = false;
+            result.status = "failed";
+            result.distributed = false;
+            result.message =
+                "scheduler transfer-aware weights could not be computed";
+            return result;
+        }
+    } else {
+        weights = sched::WeightsFromThroughput(throughputs);
+        if (weights.empty()) {
+            result.success = false;
+            result.status = "failed";
+            result.distributed = false;
+            result.speedup = 1.0;
+            result.message =
+                "invalid calibration weights; distributed validation could not start";
+            return result;
+        }
+        plan = sched::PlanWeightedRows(weights, options.height, 16);
     }
-    const sched::PartitionPlan plan = sched::PlanWeightedRows(weights, options.height, 16);
     if (!plan.valid) {
         result.success = false;
         result.status = "failed";
@@ -779,6 +900,9 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
     result.status = "validated";
     result.message = "distributed frame matches the single-GPU reference pixel-for-pixel across " +
                      std::to_string(options.iterations) + " measured iterations";
+    if (result.scheduler_used && !result.scheduler_selected_distributed) {
+        result.message += " (scheduler recommended single GPU; distributed run kept for measurement)";
+    }
     if (options.composed_output != nullptr) *options.composed_output = composed;
     return result;
 }

@@ -138,6 +138,28 @@ recommended and final strategies, and one decision per simulated frame
 and reason). Simulated work scales as `1 + variation * sin(...)`; this exercises
 hysteresis but is not a game workload trace.
 
+## Render-benchmark integration (T-016a)
+
+`--benchmark render --scheduler-cost-model` is the first integration. It:
+
+- calibrates per-GPU compute at the actual layer/pass depth (reduced-depth
+  calibration was not linear and overestimated secondary compute);
+- measures a per-run link rate from the calibration tile's GPU-to-host-visible
+  copy, with latency estimated from `wall - gpu_busy - transfer`;
+- accepts `--scheduler-link` / `--scheduler-latency` overrides per selected GPU;
+- evaluates the model before distribution and writes a `scheduler` object into
+  the render report (predicted single/distributed milliseconds, improvement,
+  reason, GPU indices and link rates);
+- with `--scheduler-enforce`, returns `distributed-skipped-scheduler` and exits 0
+  with exact single-GPU output when the model selects single.
+
+This is opt-in and not a validated automatic optimizer. The measured runs
+disagreed with the model in both directions: 1080p predicted +13.3% for
+distribution while the measured result was 0.92x; 4K predicted -15.5% while the
+measured result was 1.06x. Composition/serialization is a fixed 0.33 ms input,
+not a calibrated distributed cost. Enforcement is therefore a manual experiment
+(T-016b).
+
 ## Evidence summary
 
 Measured inputs from the archived 1080p render benchmark and Bridge transfer

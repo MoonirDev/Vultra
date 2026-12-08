@@ -2325,9 +2325,44 @@ Design: `docs/SCHEDULER_COST_MODEL.md`. New tests
 
 Scope: deterministic planning only. Throughput and link rates are supplied
 inputs; no GPU work is executed. The simulator uses a sine workload, not a game
-trace. The model is not yet wired into the benchmark partitioner or the runtime
-(T-016a); it does not consume live frame times, deadlines, utilization, VRAM,
-queue availability, power or temperature.
+trace. T-016a adds opt-in render-benchmark integration; the compute benchmark and
+runtime do not use the model. It does not consume live frame times, deadlines,
+utilization, VRAM, queue availability, power or temperature.
+
+### T-016a: Render-benchmark scheduler integration (experimental)
+
+`--benchmark render --scheduler-cost-model` calibrates compute at the actual
+layer/pass depth, measures each GPU's GPU-to-host-visible copy rate for the
+calibration tile, and evaluates the scheduler before distributing. `--scheduler-link`
+can override the measured rates; `--scheduler-enforce` skips distribution when
+the model selects single. The render JSON records a `scheduler` object with the
+predicted single/distributed times, improvement, reason, GPU indices and link
+rates.
+
+| Case | Model single | Model distributed | Predicted | Actual single | Actual multi | Speedup | Result |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 1080p, measured links | 6.055 ms | 5.252 ms | +13.3% | 6.351 ms | 6.873 ms | 0.92x | distributed ran, mild loss |
+| 4K, measured links | 25.535 ms | 29.484 ms | -15.5% | 26.413 ms | 24.843 ms | 1.06x | single recommended, distributed measured (mild gain) |
+| 1080p, forced 50 MiB/s link | 7.906 ms | 10.414 ms | -31.7% | 6.624 ms | skipped | 1.00x | enforced single, exit 0 |
+
+The model's single-GPU estimates are close (1080p -4.7%, 4K +3.3%), but the
+distributed estimates disagree in both directions: 1080p underpredicted the
+measured distributed time by 1.62 ms and 4K overpredicted it by 4.64 ms, so the
+strategy recommendation disagreed with the measured result in both cases. The
+default is therefore **off**, and `--scheduler-enforce` is an explicit
+experiment, not an automatic optimization. Composition/serialization is a fixed
+0.33 ms input and is not yet calibrated (T-016b).
+
+```powershell
+.\build\bin\vultra_bench.exe --benchmark render --width 1920 --height 1080 --iterations 3 --gpus 0,1 --scheduler-cost-model --scheduler-target balanced --json "$env:TEMP\render-scheduler-1080p.json"
+.\build\bin\vultra_bench.exe --benchmark render --width 3840 --height 2160 --iterations 3 --gpus 0,1 --scheduler-cost-model --scheduler-target balanced --json "$env:TEMP\render-scheduler-4k.json"
+.\build\bin\vultra_bench.exe --benchmark render --width 1920 --height 1080 --iterations 3 --gpus 0,1 --scheduler-cost-model --scheduler-enforce --scheduler-link 15031,50 --scheduler-latency 0.15,0.25 --json "$env:TEMP\render-scheduler-enforce.json"
+```
+
+Evidence: `docs/benchmarks/2026-12-08-render-scheduler-{1080p-measured,4k-measured,1080p-enforce-slow-link}.json`.
+Render only; the compute benchmark and runtime do not use the model. The
+enforced single result is `distributed-skipped-scheduler` with exact single-GPU
+output validation and exit 0.
 
 ## How to reproduce
 

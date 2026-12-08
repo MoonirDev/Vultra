@@ -82,6 +82,8 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] Cost model including transfer/sync overhead (T-016; model and CLI only,
   benchmark/runtime wiring is T-016a).
 - [x] Hysteresis/cooldown-based adaptive mode selection (model-level, T-016).
+- [~] Render-benchmark integration is opt-in and experimental (T-016a);
+  compute/runtime enforcement and composition calibration are T-016b.
 - [ ] Automatic single-GPU fallback in the runtime.
 
 ## Phase 7 — Advanced multi-GPU rendering

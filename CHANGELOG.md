@@ -835,6 +835,14 @@
   executes no GPU work and is not yet wired into the benchmark planner or
   runtime (T-016a). The report schema is 2 after removing the redundant
   `initial_strategy` field and adding primary/assignment fields.
+- T-016a adds opt-in `--benchmark render --scheduler-cost-model` integration:
+  full-depth compute calibration, per-run GPU-to-host-visible link calibration,
+  optional link/latency overrides, a `scheduler` report object, and
+  `--scheduler-enforce` single-GPU skip (`distributed-skipped-scheduler`, exit
+  0). Measured predictions disagreed in both directions (1080p +13.3% predicted
+  vs 0.92x actual; 4K -15.5% vs 1.06x actual), so it remains off by default;
+  composition/serialization calibration, compute integration and runtime
+  enforcement remain T-016b.
 
 ### Captured-frame AFR with a temporal guard (T-123)
 - The DXGI swapchain proxy can write a bounded consecutive-frame sequence at

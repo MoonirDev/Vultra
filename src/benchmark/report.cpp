@@ -212,6 +212,24 @@ json::Value BenchmarkResult::ToJson() const {
     json::Value participating_array = json::Value::Array{};
     for (const uint32_t index : participating_gpus) participating_array.Push(index);
     value.Set("participating_gpus", std::move(participating_array));
+    if (scheduler_used) {
+        json::Value scheduler = json::Value::Object{};
+        scheduler.Set("target", scheduler_target);
+        scheduler.Set("selected_distributed",
+                      scheduler_selected_distributed);
+        scheduler.Set("skipped", scheduler_skipped);
+        scheduler.Set("single_gpu_ms", scheduler_single_ms);
+        scheduler.Set("distributed_ms", scheduler_distributed_ms);
+        scheduler.Set("improvement", scheduler_improvement);
+        scheduler.Set("reason", scheduler_reason);
+        json::Value indices = json::Value::Array{};
+        for (const uint32_t index : scheduler_gpu_indices) indices.Push(index);
+        scheduler.Set("gpu_indices", std::move(indices));
+        json::Value links = json::Value::Array{};
+        for (const double link : scheduler_link_mib_s) links.Push(link);
+        scheduler.Set("link_mib_per_s", std::move(links));
+        value.Set("scheduler", std::move(scheduler));
+    }
     return value;
 }
 
@@ -232,7 +250,10 @@ bool SuiteResult::all_valid() const {
         if (result.status == "skipped" || result.status == "not-run") continue;
         any = true;
         if (!result.success) return false;
-        if (multi_gpu_requested && !result.distributed_validated) return false;
+        if (multi_gpu_requested && !result.distributed_validated &&
+            result.status != "distributed-skipped-scheduler") {
+            return false;
+        }
     }
     return any;
 }

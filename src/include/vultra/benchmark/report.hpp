@@ -69,6 +69,20 @@ struct BenchmarkResult {
     std::vector<uint32_t> participating_gpus;
     std::string reference_gpu;
 
+    // Opt-in render-benchmark scheduler integration (T-016a). The model runs
+    // before distribution; `scheduler_skipped` means enforce mode selected the
+    // single-GPU plan instead of the distributed one.
+    bool scheduler_used = false;
+    bool scheduler_selected_distributed = false;
+    bool scheduler_skipped = false;
+    double scheduler_single_ms = 0.0;
+    double scheduler_distributed_ms = 0.0;
+    double scheduler_improvement = 0.0;
+    std::string scheduler_target;
+    std::string scheduler_reason;
+    std::vector<uint32_t> scheduler_gpu_indices;
+    std::vector<double> scheduler_link_mib_s;
+
     json::Value ToJson() const;
     const RunSide& BestSide() const { return distributed ? multi : single; }
 };

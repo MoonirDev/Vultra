@@ -1,10 +1,12 @@
 #pragma once
 
 #include "vultra/benchmark/report.hpp"
+#include "vultra/scheduler/cost_model.hpp"
 #include "vultra/vulkan/instance.hpp"
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -22,6 +24,17 @@ struct BenchmarkOptions {
     bool multi_gpu = true;
     bool validation = false;
     std::vector<uint32_t> gpu_indices; // empty = all usable
+    // Opt-in transfer-aware planning for the render benchmark. Link calibration
+    // is keyed by GPU index and must be measured separately (Bridge/replay).
+    bool scheduler_cost_model = false;
+    bool scheduler_enforce = false;
+    vultra::sched::Target scheduler_target =
+        vultra::sched::Target::Balanced;
+    uint32_t scheduler_primary_gpu = vultra::sched::kAutoPrimaryGpu;
+    std::map<uint32_t, double> scheduler_link_mib_s;
+    std::map<uint32_t, double> scheduler_latency_ms;
+    double scheduler_sync_ms = 0.05;
+    double scheduler_compose_ms = 0.33;
     // Optional synchronous output. Render benchmarks fill this with the
     // composed distributed frame, or the single-GPU reference when the
     // distributed path did not run.
