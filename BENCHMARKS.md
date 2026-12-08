@@ -1826,8 +1826,8 @@ still open. Archived reports:
 `...-atlas-text-replay-rtx3050.json`, `...-atlas-text-replay-amd.json`,
 `...-atlas-text-replay-control.json`,
 `...-atlas-text-replay-perturb-srv1.json`,
-`...-atlas-replay-gate-pass.json` and `...-atlas-replay-gate-fail.json`.
-The fail-closed loader test is
+`...-atlas-replay-gate-pass.json` and `...-atlas-replay-gate-fail.json`,
+build `2026-12-08T02:56:04Z 803512ff8c2f`. The fail-closed loader test is
 `atlas_text_replay_rejects_missing_texture_slots` (80 tests).
 
 ## How to reproduce
