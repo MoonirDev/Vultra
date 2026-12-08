@@ -799,6 +799,10 @@
   frames on GPU 0,1,0,1, 29.95 fps, p95 33.075 ms. RTX 5060 + AMD and RTX 3050
   + AMD: 30/30 each, 0 mismatches/fallbacks. Single RTX 5060: 30/30 with
   `single_gpu_fallback=true`. New test `afr_frame_assignment`; 87 tests.
+- `--afr-force-fallback` corrupts one secondary pixel and archives the fallback
+  path: 15/15 validated, 1 fallback, assigned GPUs 0,1,0, effective GPUs
+  0,0,0. The report distinguishes assigned and effective frames and uses
+  `afr-loop-validated-with-fallback`.
 - Precomputed and host-staged only: no live game AFR, temporal compatibility,
   concurrent GPU submission or zero-copy presentation. SFR remains the
   synthetic distributed-render benchmark.

@@ -22,6 +22,9 @@ struct AfrRenderOptions {
     uint32_t passes = 8;
     uint32_t seed = 0x1337;
     std::vector<uint32_t> gpu_indices;
+    // Test hook: corrupt one pixel of each secondary frame so the primary
+    // reference comparison and fallback substitution path is exercised.
+    bool force_secondary_mismatch = false;
 };
 
 struct AfrFrameSet {
@@ -29,7 +32,8 @@ struct AfrFrameSet {
     std::string error;
     std::vector<std::vector<uint32_t>> frames;
     std::vector<uint32_t> frame_gpu_slots;
-    std::vector<uint32_t> frame_gpu_indices;
+    std::vector<uint32_t> frame_assigned_gpu_indices;
+    std::vector<uint32_t> frame_gpu_indices; // effective GPU after fallback
     std::vector<bool> fallback;
     std::vector<uint64_t> checksums;
     std::vector<uint32_t> gpu_indices;

@@ -328,9 +328,13 @@ counted as a fallback; a single usable GPU is an explicit single-GPU fallback.
 primary GPU's swapchain with frame pacing and per-frame readback validation.
 Consequences: the probe validates alternating-GPU execution, primary-reference
 equivalence, fallback behavior, frame ordering, pacing and presented-image
-correctness. It is not live AFR: frames are precomputed, cross-GPU output is
-host-staged, and there is no temporal-effect detection, concurrent submission,
-zero-copy interop or in-game integration. Those remain T-015 follow-ups.
+correctness. `--afr-force-fallback` corrupts one pixel of each secondary frame so the
+mismatch/fallback path is exercised and archived, not merely code-inspected.
+The assignment is `frame % gpu_count`; N GPUs are accepted, but only two-GPU
+pairs are validated. It is not live AFR: frames are precomputed, cross-GPU
+output is host-staged, and there is no temporal-effect detection, concurrent
+submission, zero-copy interop or in-game integration. Those remain T-015
+follow-ups.
 
 ## ADR-049 - MRT is validated with a synthetic two-target probe first
 Status: accepted as an experimental diagnostic

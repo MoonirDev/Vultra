@@ -2630,6 +2630,7 @@ VULTRA_TEST(afr_frame_assignment) {
     CHECK_EQ(vultra::bench::AfrFrameGpu(0, 2), static_cast<uint32_t>(0));
     CHECK_EQ(vultra::bench::AfrFrameGpu(1, 2), static_cast<uint32_t>(1));
     CHECK_EQ(vultra::bench::AfrFrameGpu(2, 2), static_cast<uint32_t>(0));
+    CHECK_EQ(vultra::bench::AfrFrameGpu(5, 3), static_cast<uint32_t>(2));
     CHECK_EQ(vultra::bench::AfrFrameGpu(5, 0), static_cast<uint32_t>(0));
     CHECK(vultra::bench::AfrFrameSeed(0x1337u, 0) !=
           vultra::bench::AfrFrameSeed(0x1337u, 1));

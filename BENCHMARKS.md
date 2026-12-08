@@ -2149,6 +2149,9 @@ Commands:
 .\build\bin\vultra_bench.exe --present-afr --gpus 0,1 `
   --width 1280 --height 720 --frames 60 --fps 30 `
   --afr-unique-frames 4 --json <report>
+.\build\bin\vultra_bench.exe --present-afr --gpus 0,1 `
+  --frames 15 --fps 30 --afr-unique-frames 3 --afr-force-fallback `
+  --json <fallback-report>
 ```
 
 Evidence:
@@ -2159,6 +2162,9 @@ RTX 5060 + RTX 3050: 60/60 presented and validated, 0 readback mismatches,
 RTX 5060 + AMD iGPU: 30/30, 0 mismatches, 0 fallbacks
 RTX 3050 + AMD iGPU: 30/30, 0 mismatches, 0 fallbacks
 Single RTX 5060: 30/30, single_gpu_fallback=true
+Forced fallback, RTX 5060+3050: 15/15 validated, 1 fallback,
+  assigned GPUs 0,1,0, effective GPUs 0,0,0, outcome
+  afr-loop-validated-with-fallback
 ```
 
 The probe validates alternating-GPU execution, primary-reference equivalence,
@@ -2169,8 +2175,12 @@ swapchain, and there is no temporal-effect detection, concurrent submission,
 zero-copy interop or in-game integration. SFR remains the existing synthetic
 distributed-render benchmark. Archived reports:
 `docs/benchmarks/2026-12-08-afr-rtx5060-rtx3050.json`,
-`...-afr-rtx5060-amd.json`, `...-afr-rtx3050-amd.json` and
-`...-afr-single-gpu-fallback.json`. New test `afr_frame_assignment` (87 tests).
+`...-afr-rtx5060-amd.json`, `...-afr-rtx3050-amd.json`,
+`...-afr-single-gpu-fallback.json` and `...-afr-forced-fallback.json`. The
+assignment is `frame % gpu_count`, so N GPUs are accepted by construction, but
+only two-GPU pairs are validated. New test `afr_frame_assignment` (87 tests).
+Review: `docs/reviews/2026-12-08-agent-10-afr-probe.md`; the forced-fallback
+control closes its Medium.
 
 ## How to reproduce
 

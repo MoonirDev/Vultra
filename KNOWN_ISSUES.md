@@ -530,7 +530,10 @@
   Unique frames (default 8, capped by `--afr-unique-frames`) are rendered before
   presentation; each secondary frame is compared with a primary-GPU reference
   and falls back on mismatch/failure. Presentation runs through the primary
-  swapchain and every frame is read back and validated. There is no temporal
+  swapchain and every frame is read back and validated. `--afr-force-fallback`
+  corrupts one pixel of each secondary frame so the mismatch/fallback path is
+  exercised end-to-end. The assignment is `frame % gpu_count`, so N GPUs are
+  accepted, but only two-GPU pairs are validated. There is no temporal
   compatibility detection, concurrent GPU submission, zero-copy interop or
   in-game integration; SFR remains the synthetic distributed-render benchmark.
 
@@ -545,4 +548,5 @@
   fix; the recorded numbers must be re-measured, not extrapolated.
 - Render-pass distribution requires real dependency analysis (VGIR) before it can
   be enabled safely.
-- AFR is not implemented; temporal effects require compatibility detection first.
+- AFR is only the T-122 precomputed probe; live game AFR and temporal-effect
+  compatibility detection remain.

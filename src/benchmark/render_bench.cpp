@@ -866,6 +866,10 @@ AfrFrameSet RenderAfrFrames(vk::Loader& loader,
             result.error = "AFR frame render failed: " + error;
             return result;
         }
+        if (options.force_secondary_mismatch && slot != 0 && !fell_back &&
+            !pixels.empty()) {
+            pixels[0] ^= 0xFFu;
+        }
         if (slot != 0 && !fell_back) {
             std::vector<uint32_t> reference;
             if (!render_frame(*workers[0], frame_seed, &reference, &error)) {
@@ -883,7 +887,9 @@ AfrFrameSet RenderAfrFrames(vk::Loader& loader,
         if (fell_back) ++result.fallback_frames;
         result.frames.push_back(std::move(pixels));
         result.frame_gpu_slots.push_back(slot);
-        result.frame_gpu_indices.push_back(result.gpu_indices[slot]);
+        result.frame_assigned_gpu_indices.push_back(result.gpu_indices[slot]);
+        result.frame_gpu_indices.push_back(
+            fell_back ? result.gpu_indices[0] : result.gpu_indices[slot]);
         result.fallback.push_back(fell_back);
         result.checksums.push_back(checksum::Fnv1a64(
             result.frames.back().data(),

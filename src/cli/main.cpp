@@ -161,6 +161,7 @@ void PrintUsage() {
         "  --present-loop         Continuous paced presentation of a distributed frame\n"
         "  --present-afr          Alternate deterministic frames across two GPUs, validate and present\n"
         "  --afr-unique-frames <n> Unique AFR frames to render before the paced presentation (default 8)\n"
+        "  --afr-force-fallback   Corrupt secondary frames to exercise the primary-reference fallback path\n"
         "  --frames <n>           Presentation loop frames (default 120)\n"
         "  --fps <n>              Presentation loop target FPS (default 60)\n"
         "  --recreate-every <n>   Recreate the loop swapchain every n frames (default 0)\n"
@@ -360,6 +361,8 @@ int wmain(int argc, wchar_t** argv) {
     bool present_distributed = false;
     bool present_loop = false;
     bool present_afr = false;
+    bool afr_force_fallback = false;
+    bool afr_unique_frames_set = false;
     uint32_t afr_unique_frames = 8;
     uint32_t loop_frames = 120;
     uint32_t loop_fps = 60;
@@ -515,6 +518,8 @@ int wmain(int argc, wchar_t** argv) {
             present_loop = true;
         } else if (arg == "--present-afr") {
             present_afr = true;
+        } else if (arg == "--afr-force-fallback") {
+            afr_force_fallback = true;
         } else if (arg == "--afr-unique-frames") {
             const auto v = value("afr-unique-frames");
             const auto parsed = v ? ParseU32(*v, 64) : std::nullopt;
@@ -523,6 +528,7 @@ int wmain(int argc, wchar_t** argv) {
                 return 2;
             }
             afr_unique_frames = *parsed;
+            afr_unique_frames_set = true;
         } else if (arg == "--frames") {
             const auto v = value("frames");
             const auto parsed = v ? ParseU32(*v, 100000) : std::nullopt;
@@ -1703,6 +1709,10 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--present-afr cannot be combined with the other presentation modes\n";
         return 2;
     }
+    if (!present_afr && (afr_force_fallback || afr_unique_frames_set)) {
+        std::cerr << "--afr-force-fallback/--afr-unique-frames require --present-afr\n";
+        return 2;
+    }
     if ((present_distributed || present_loop) && !options.multi_gpu) {
         std::cerr << "presentation modes require multi-GPU execution\n";
         return 2;
@@ -1874,10 +1884,26 @@ int wmain(int argc, wchar_t** argv) {
         afr_options.passes = (std::min<uint32_t>)(options.render_passes, 8);
         afr_options.seed = options.seed;
         afr_options.gpu_indices = options.gpu_indices;
+        afr_options.force_secondary_mismatch = afr_force_fallback;
         const auto afr = vultra::bench::RenderAfrFrames(loader, gpu_list, afr_options);
         if (!afr.success || afr.frames.empty() || afr.gpu_indices.empty()) {
+            vultra::json::Value failure = vultra::json::Value::Object{};
+            failure.Set("tool", "vultra_afr_presentation");
+            failure.Set("success", false);
+            failure.Set("outcome", "afr-render-failed");
+            failure.Set("error", afr.error.empty() ? "no frames" : afr.error);
+            failure.Set("build", vultra::BuildInfoSummary());
+            failure.Set("timestamp", vultra::bench::UtcTimestamp());
+            const std::string serialized = vultra::json::Serialize(failure, true);
+            const auto path = json_path.empty()
+                                  ? UniqueReportPath("present-afr-")
+                                  : std::filesystem::path(
+                                        vultra::platform::WideFromUtf8(json_path));
+            vultra::platform::WriteTextFile(path, serialized);
             std::cerr << "AFR render failed: "
-                      << (afr.error.empty() ? "no frames" : afr.error) << "\n";
+                      << (afr.error.empty() ? "no frames" : afr.error)
+                      << " (report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << ")\n";
             return 3;
         }
         const uint32_t primary_index = afr.gpu_indices.front();
@@ -1955,6 +1981,9 @@ int wmain(int argc, wchar_t** argv) {
         report.Set("afr_unique_frames", static_cast<uint32_t>(afr.frames.size()));
         report.Set("afr_fallback_frames", afr.fallback_frames);
         report.Set("afr_single_gpu_fallback", afr.single_gpu_fallback);
+        report.Set("afr_force_fallback", afr_force_fallback);
+        report.Set("afr_frame_assigned_gpu",
+                   join_u32(afr.frame_assigned_gpu_indices));
         report.Set("afr_frame_gpu", join_u32(afr.frame_gpu_indices));
         report.Set("afr_frame_fallback", join_bool(afr.fallback));
         report.Set("afr_frame_checksums", join_hex(afr.checksums));
@@ -1965,7 +1994,11 @@ int wmain(int argc, wchar_t** argv) {
                    "The paced loop then uploads, presents and readback-validates "
                    "each frame on the primary swapchain. Host-staged, not "
                    "zero-copy or a live game.");
-        report.Set("outcome", success ? "afr-loop-validated" : "afr-loop-failed");
+        report.Set("outcome",
+                   success ? (afr.fallback_frames > 0
+                                  ? "afr-loop-validated-with-fallback"
+                                  : "afr-loop-validated")
+                           : "afr-loop-failed");
         const std::string serialized = vultra::json::Serialize(report, true);
         std::cout << "\nVultra AFR presentation\n";
         std::cout << serialized << "\n";
