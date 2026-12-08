@@ -1,6 +1,6 @@
 # Vultra — Goal.md status
 
-Updated: 2026-12-07
+Updated: 2026-12-08
 Authoritative detail: `PROJECT_STATE.md`, `ROADMAP.md`, `TASKS.md`,
 `KNOWN_ISSUES.md`, `BENCHMARKS.md`, `COMPATIBILITY.md`.
 
@@ -14,7 +14,7 @@ status index, not a claim of completeness.
 | Persistent project memory | Implemented | `PROJECT_STATE.md`, `ARCHITECTURE.md`, `ROADMAP.md`, `TASKS.md`, `DECISIONS.md`, `KNOWN_ISSUES.md`, `BENCHMARKS.md`, `COMPATIBILITY.md`, `CHANGELOG.md`, `HANDOFF.md`, `RESEARCH.md`. |
 | Vultra Core / Translate / Compiler / Fusion / Scheduler / Bridge / Memory / Sync / Adaptive / Cache / Inspector / Benchmark / Compatibility / Launcher / Overlay / SDK | Partial | Core, scheduler prototype, Bridge probes, benchmark, launcher and experimental Translate exist. Compiler pipeline, VGIR, Fusion render modes, Sync/Adaptive/Cache/Inspector, overlay, SDK and general compatibility are not implemented. |
 | API translation: D3D8/9/10/11/12, OpenGL, native Vulkan | Very partial | D3D11 app-local proxy pass-through, DXBC capture and one-draw replay/substitution; DXGI swapchain/Present interception. No D3D8/9/10/12, OpenGL or native Vulkan translation; no general DXVK/VKD3D integration. |
-| Automatic pipeline recompilation and VGIR | Absent | No VGIR schema, command graph, dependency analysis or automatic pipeline recompilation. Only captured state for one immediate D3D11 draw is replayed. |
+| Automatic pipeline recompilation and VGIR | VGIR MVP only | `--translation-vgir` parses one captured draw into a single-pass graph (resources, state, read/write edges). No frame graph, queue/barrier model, aliasing, automatic pipeline recompilation or multi-pass dependency analysis. |
 | Shader compiler/optimizer | Experimental prototype only | One captured Unity VS/PS pair (`shader_4_vs`/`shader_5_ps`) manually translated to GLSL/SPIR-V and replayed exactly; earlier 20MTD pair also translated. No automatic DXBC decompiler, SPIR-V optimizer, pipeline cache or general shader compiler. |
 | Multi-GPU rendering: AFR/SFR/RPD/AMGR/HDR | Benchmarks only | Deterministic compute/render distribution and weighted render-tile benchmarks validate exactly on this machine; these are synthetic benchmarks. No production game AFR/SFR/RPD/AMGR/HDR implementation. |
 | Adaptive scheduler / cost model | Prototype | Weighted row-tile scheduler and synthetic benchmark weights; no game render-graph cost model, transfer-aware scheduling or adaptive in-game tuning. |
@@ -26,7 +26,7 @@ status index, not a claim of completeness.
 | Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 70 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Benchmarks, correctness, regression tests | Partial | 72 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
 | Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
 
 ## Current experimental milestones
@@ -60,6 +60,14 @@ status index, not a claim of completeness.
   not confirmed is a safe skip (`replace-shared-unverified`). A literal
   zero-readback gate still needs T-107. The typeless-27 import is exact on all
   three GPUs; the in-game path is RTX 5060 only.
+- **T-094/T-013 (partial):** a second real-game draw (Aperture Desk Job) was
+  captured from a 1280x720 4x MSAA resolved `R8G8B8A8_UNORM_SRGB` target and
+  replayed exactly (`max_delta=0`, `0xd395e456e4e72325`, 0/921,600 mismatched
+  pixels; magenta control mismatches all). The captured draw is a transparent
+  fullscreen quad (`rtv_changed=false`), so this is resolved-MSAA mechanics, not
+  a visible MSAA scene draw. The new `--translation-vgir` mode builds a
+  single-pass dependency graph from the capture. Visible MSAA sprite replay is
+  T-110.
 
 ## Remaining high-level milestones
 
@@ -68,10 +76,13 @@ status index, not a claim of completeness.
    conditional GPU overwrite (T-108), and removing captured-resource host
    uploads needs live GPU resource residency (T-109). See
    `docs/T107_ZERO_READBACK.md`.
-2. Broader captured state/geometry: depth, MSAA, BC/mips, MRT, instancing,
-   indirect draws, scissor and multiple games (T-094).
+2. Broader captured state/geometry: a visible MSAA draw (T-110), depth-stencil
+   attachments, BC/mips, MRT, instancing, indirect draws, scissor and multiple
+   games (T-094). The resolved 4x MSAA POSITION/COLOR replay is complete but the
+   captured draw is a no-op.
 3. Deferred-context capture with per-vtable original functions (T-095).
-4. VGIR and command/dependency analysis.
+4. VGIR and command/dependency analysis: the single-captured-draw graph is an
+   MVP; frame ordering, queues, barriers, aliasing and multi-pass are pending.
 5. Automatic DXBC/DXIL ingestion and shader translation/optimization, pipeline
    cache and fallback validation.
 6. Game-scale multi-GPU modes (AFR/SFR/RPD/AMGR/HDR) with temporal/dependency

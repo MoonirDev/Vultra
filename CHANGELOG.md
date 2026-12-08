@@ -237,6 +237,22 @@
   It records the Vulkan GPU/validation state and propagates `--validation`.
   Exact on RTX 5060, RTX 3050 and AMD iGPU; magenta mismatch detected;
   query-timeout/device-loss injection remains out of scope.
+- T-094 (partial) captures a second real-game draw: an Aperture Desk Job
+  POSITION/COLOR `DrawIndexed` targeting a 1280x720 4x MSAA
+  `R8G8B8A8_UNORM_SRGB` RTV resolved by the proxy. The captured `vs_4_0`/`ps_4_0`
+  pair is hand-translated instruction-for-instruction as
+  `shaders/game_color.vert/frag`; the replay matches the resolved RTV exactly
+  (`max_delta=0`, 0/921,600 mismatched, reference/rendered
+  `0xd395e456e4e72325`, validation enabled), and the magenta control mismatches
+  all 921,600 pixels. The captured draw is a transparent fullscreen quad
+  (`rtv_changed=false`), so this is not a visible MSAA scene draw; T-110 captures
+  a visible one (draw 10, 11,144 differing bytes) but has not replayed it.
+- T-013 MVP adds `vultra_bench --translation-vgir --draw-capture-dir <dir>`,
+  parsing a captured draw into a single-pass dependency graph: `pass0` state,
+  typed resources (`vb0`, `ib0`, `cb_*`, `srv0`, `rtv0`), conservative
+  read/write edges and JSON output, including `samples`, `resolved_on_capture`
+  and `changed`. Frame ordering, queues, barriers, aliasing and multi-pass
+  dependencies are not modelled. 72 tests.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

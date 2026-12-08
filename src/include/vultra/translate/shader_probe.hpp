@@ -139,6 +139,7 @@ struct CapturedDrawReplayResult {
     uint32_t vertex_count = 0;
     uint32_t width = 0;
     uint32_t height = 0;
+    uint32_t rtv_samples = 1;
     std::string format;
     std::string vs_dxbc_hash;
     std::string ps_dxbc_hash;
@@ -153,6 +154,7 @@ struct CapturedDrawReplayResult {
     bool reference_available = false;
     bool comparison_ran = false;
     bool pixels_match = false;
+    bool rtv_changed = false;
     uint32_t max_delta = 0;
     uint32_t mismatched_pixels = 0;
     uint64_t reference_checksum = 0;
@@ -180,6 +182,15 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                                                bool control = false,
                                                bool perturb_texture = false,
                                                bool perturb_ubo = false);
+
+// Replays a simple POSITION/COLOR DrawIndexed capture (for example the
+// Aperture Desk Job 4x MSAA target captured as a resolved RTV). The RTV is
+// resolved by the proxy before capture, so this validates the resolved output,
+// not per-sample Vulkan rasterization. With control=true the pixel shader is
+// replaced by a deliberately wrong magenta shader and a mismatch is expected.
+CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_dir,
+                                                    bool validation,
+                                                    bool control = false);
 
 // Renders the captured draw through Vulkan and returns the pixels without
 // comparing them. Used by the in-process live renderer DLL.

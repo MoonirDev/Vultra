@@ -18,6 +18,7 @@
 #include "vultra/translate/app_capture.hpp"
 #include "vultra/translate/game_capture.hpp"
 #include "vultra/translate/shader_probe.hpp"
+#include "vultra/translate/vgir.hpp"
 #include "vultra/core/logging.hpp"
 #include "vultra/core/paths.hpp"
 #include "vultra/core/report_names.hpp"
@@ -70,6 +71,7 @@ void PrintUsage() {
         "  vultra_bench --translation-shader [--json <path>]\n"
         "  vultra_bench --translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path> [--json <path>]\n"
         "  vultra_bench --translation-draw-replay --draw-capture-dir <dir> [--draw-replay-control] [--draw-replay-perturb-texture] [--draw-replay-perturb-ubo] [--json <path>]\n"
+        "  vultra_bench --translation-vgir --draw-capture-dir <dir> [--json <path>]\n"
         "  vultra_bench --translation-live-shared --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
         "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
@@ -109,6 +111,7 @@ void PrintUsage() {
         "  --translation-shader        Capture the standalone app's HLSL/DXBC, compile SPIR-V and render it\n"
         "  --translation-game-shader   Use captured game DXBC VS/PS as the D3D11 reference; render translated SPIR-V\n"
         "  --translation-draw-replay   Replay a captured real-game D3D11 draw through Vulkan and compare RTVs\n"
+        "  --translation-vgir          Build a single-draw VGIR dependency graph from a captured draw\n"
         "  --translation-live-shared  ABI-3 live-shared round trip and negative-input harness (one DXGI adapter)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX\n"
         "  --draw-replay-control       Use the deliberately wrong control pixel shader (expected mismatch)\n"
@@ -293,6 +296,7 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_shader = false;
     bool translation_game_shader = false;
     bool translation_draw_replay = false;
+    bool translation_vgir = false;
     bool translation_live_shared = false;
     bool draw_replay_control = false;
     bool draw_replay_perturb_texture = false;
@@ -382,6 +386,8 @@ int wmain(int argc, wchar_t** argv) {
             translation_game_shader = true;
         } else if (arg == "--translation-draw-replay") {
             translation_draw_replay = true;
+        } else if (arg == "--translation-vgir") {
+            translation_vgir = true;
         } else if (arg == "--translation-live-shared") {
             translation_live_shared = true;
         } else if (arg == "--draw-replay-control") {
@@ -541,14 +547,18 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--game-vs-dxbc/--game-ps-dxbc require --translation-game-shader\n";
         return 2;
     }
-    if (!translation_draw_replay && !translation_live_shared &&
+    if (!translation_draw_replay && !translation_live_shared && !translation_vgir &&
         !draw_capture_dir.empty()) {
-        std::cerr << "--draw-capture-dir requires --translation-draw-replay or "
-                     "--translation-live-shared\n";
+        std::cerr << "--draw-capture-dir requires --translation-draw-replay, "
+                     "--translation-vgir or --translation-live-shared\n";
         return 2;
     }
     if (translation_draw_replay && draw_capture_dir.empty()) {
         std::cerr << "--translation-draw-replay requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (translation_vgir && draw_capture_dir.empty()) {
+        std::cerr << "--translation-vgir requires --draw-capture-dir <dir>\n";
         return 2;
     }
     if (translation_live_shared && draw_capture_dir.empty()) {
@@ -605,7 +615,8 @@ int wmain(int argc, wchar_t** argv) {
                                   translation_dxgi_factory || translation_app_capture ||
                                   translation_game_capture || translation_game_shaders ||
                                   translation_shader || translation_game_shader ||
-                                  translation_draw_replay || translation_live_shared ||
+                                  translation_draw_replay || translation_vgir ||
+                                  translation_live_shared ||
                                   translation_render_present;
     if (translation_mode &&
         (bridge_transfer || bridge_capabilities || bridge_same_device || bridge_host ||
@@ -629,6 +640,7 @@ int wmain(int argc, wchar_t** argv) {
                                        static_cast<int>(translation_shader) +
                                        static_cast<int>(translation_game_shader) +
                                        static_cast<int>(translation_draw_replay) +
+                                       static_cast<int>(translation_vgir) +
                                        static_cast<int>(translation_live_shared) +
                                        static_cast<int>(translation_render_present);
     if (translation_mode_count > 1) {
@@ -923,6 +935,32 @@ int wmain(int argc, wchar_t** argv) {
         if (result.success) return 0;
         if (result.outcome == "setup-failed" || result.outcome == "unsupported") return 2;
         return 3;
+    }
+    if (translation_vgir) {
+        const auto graph = vultra::translate::BuildVgirFromCapture(draw_capture_dir);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::VgirToJson(graph, vultra::BuildInfoSummary(),
+                                          vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra single-draw VGIR\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("vgir-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write VGIR report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "VGIR report: " << vultra::platform::Utf8FromWide(path.wstring())
+                  << "\n";
+        if (!graph.valid) {
+            std::cerr << "VGIR capture is invalid: " << graph.error << "\n";
+            return 2;
+        }
+        return 0;
     }
     if (translation_draw_replay) {
         const auto result = vultra::translate::RunCapturedDrawReplay(

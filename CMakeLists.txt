@@ -55,6 +55,8 @@ set(RENDER_FRAG_SPV "${SHADER_GEN_DIR}/render_bench.frag.spv")
 set(GAME_PASSTHROUGH_VERT_SPV "${SHADER_GEN_DIR}/game_passthrough.vert.spv")
 set(GAME_MATRIX_VERT_SPV "${SHADER_GEN_DIR}/game_matrix.vert.spv")
 set(GAME_PASSTHROUGH_FRAG_SPV "${SHADER_GEN_DIR}/game_passthrough.frag.spv")
+set(GAME_COLOR_VERT_SPV "${SHADER_GEN_DIR}/game_color.vert.spv")
+set(GAME_COLOR_FRAG_SPV "${SHADER_GEN_DIR}/game_color.frag.spv")
 set(UNITY_SPRITE_VERT_SPV "${SHADER_GEN_DIR}/unity_sprite.vert.spv")
 set(UNITY_SPRITE_FRAG_SPV "${SHADER_GEN_DIR}/unity_sprite.frag.spv")
 set(UNITY_SPRITE_CONTROL_FRAG_SPV "${SHADER_GEN_DIR}/unity_sprite_control.frag.spv")
@@ -110,6 +112,22 @@ add_custom_command(
   COMMENT "Compiling translated game-shader pixel stage")
 
 add_custom_command(
+  OUTPUT "${GAME_COLOR_VERT_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=vertex "${CMAKE_SOURCE_DIR}/shaders/game_color.vert"
+          -o "${GAME_COLOR_VERT_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/game_color.vert"
+  COMMENT "Compiling generic vertex-color vertex stage")
+
+add_custom_command(
+  OUTPUT "${GAME_COLOR_FRAG_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=fragment "${CMAKE_SOURCE_DIR}/shaders/game_color.frag"
+          -o "${GAME_COLOR_FRAG_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/game_color.frag"
+  COMMENT "Compiling generic vertex-color pixel stage")
+
+add_custom_command(
   OUTPUT "${UNITY_SPRITE_VERT_SPV}"
   COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
           -fshader-stage=vertex "${CMAKE_SOURCE_DIR}/shaders/unity_sprite.vert"
@@ -151,6 +169,8 @@ add_custom_command(
           --shader game_passthrough_vert="${GAME_PASSTHROUGH_VERT_SPV}"
           --shader game_matrix_vert="${GAME_MATRIX_VERT_SPV}"
           --shader game_passthrough_frag="${GAME_PASSTHROUGH_FRAG_SPV}"
+          --shader game_color_vert="${GAME_COLOR_VERT_SPV}"
+          --shader game_color_frag="${GAME_COLOR_FRAG_SPV}"
           --shader unity_sprite_vert="${UNITY_SPRITE_VERT_SPV}"
           --shader unity_sprite_frag="${UNITY_SPRITE_FRAG_SPV}"
           --shader unity_sprite_control_frag="${UNITY_SPRITE_CONTROL_FRAG_SPV}"
@@ -158,6 +178,7 @@ add_custom_command(
   DEPENDS "${COMPUTE_SPV}" "${RENDER_VERT_SPV}" "${RENDER_FRAG_SPV}"
           "${GAME_PASSTHROUGH_VERT_SPV}" "${GAME_MATRIX_VERT_SPV}"
           "${GAME_PASSTHROUGH_FRAG_SPV}" "${UNITY_SPRITE_VERT_SPV}"
+          "${GAME_COLOR_VERT_SPV}" "${GAME_COLOR_FRAG_SPV}"
           "${UNITY_SPRITE_FRAG_SPV}" "${UNITY_SPRITE_CONTROL_FRAG_SPV}"
           "${IMAGE_CHECKSUM_SPV}"
           "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
@@ -203,6 +224,7 @@ set(VULTRA_CORE_SOURCES
   src/translate/app_capture.cpp
   src/translate/game_capture.cpp
   src/translate/shader_probe.cpp
+  src/translate/vgir.cpp
   src/present/presenter.cpp
   src/present/present_loop.cpp
 )

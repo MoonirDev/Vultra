@@ -593,6 +593,7 @@ struct CapturedDrawData {
     float viewport_width = 0.0f;
     float viewport_height = 0.0f;
     uint32_t rtv_format = 0;
+    uint32_t rtv_samples = 1;
     uint32_t stride = 0;
     uint32_t texture_width = 0;
     uint32_t texture_height = 0;
@@ -622,6 +623,33 @@ struct CapturedDrawData {
     std::vector<uint8_t> before;
     std::vector<uint8_t> after;
     std::array<std::vector<uint8_t>, 3> constant_buffers;
+};
+
+struct CapturedColorDraw {
+    uint32_t draw_index = 0;
+    uint32_t index_count = 0;
+    uint32_t start_index = 0;
+    int32_t base_vertex = 0;
+    uint32_t stride = 0;
+    uint32_t rtv_format = 0;
+    uint32_t rtv_samples = 1;
+    uint32_t cull = 1;
+    uint32_t blend = 0;
+    uint32_t depth = 0;
+    uint32_t write_mask = 15;
+    std::string vs_hash;
+    std::string ps_hash;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    float viewport_x = 0.0f;
+    float viewport_y = 0.0f;
+    float viewport_width = 0.0f;
+    float viewport_height = 0.0f;
+    std::vector<CapturedVertexAttribute> attributes;
+    std::vector<uint8_t> vertex_data;
+    std::vector<uint8_t> index_data;
+    std::vector<uint8_t> before;
+    std::vector<uint8_t> after;
 };
 
 struct CapturedDrawRenderResult {
@@ -787,6 +815,10 @@ VkSamplerAddressMode ToVkAddress(uint32_t mode) {
     }
 }
 
+bool SemanticIs(const std::string& value, const char* expected) {
+    return _stricmp(value.c_str(), expected) == 0;
+}
+
 bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std::string* error) {
     const std::filesystem::path root = platform::WideFromUtf8(directory);
     std::string manifest;
@@ -815,6 +847,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
     }
     const auto type = values.find("type");
     if (type != values.end()) draw->draw_type = type->second;
+    ParseU32(values, "rtv_samples", &draw->rtv_samples);
     if (draw->draw_type != "DrawIndexed") {
         *error = "only DrawIndexed captures are supported";
         return false;
@@ -933,9 +966,9 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         ParseU32(element, "slot", &slot);
         ParseU32(element, "classification", &classification);
         uint32_t location = 0xffffffffu;
-        if (semantic->second == "POSITION" && index == 0) location = 0;
-        if (semantic->second == "COLOR" && index == 0) location = 1;
-        if (semantic->second == "TEXCOORD" && index == 0) location = 2;
+        if (SemanticIs(semantic->second, "POSITION") && index == 0) location = 0;
+        if (SemanticIs(semantic->second, "COLOR") && index == 0) location = 1;
+        if (SemanticIs(semantic->second, "TEXCOORD") && index == 0) location = 2;
         if (location != 0xffffffffu) {
             if (slot != 0 || classification != 0) {
                 *error = "only input slot 0 with per-vertex data is supported";
@@ -1018,8 +1051,150 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
     return true;
 }
 
-CapturedDrawRenderResult RenderCapturedDrawVulkan(
-    const CapturedDrawData& draw, const std::vector<uint8_t>& vs_spirv,
+bool LoadCapturedColorDraw(const std::string& directory, CapturedColorDraw* draw,
+                           std::string* error) {
+    const std::filesystem::path root = platform::WideFromUtf8(directory);
+    std::string manifest;
+    if (!ReadText(root / "manifest.txt", &manifest)) {
+        *error = "manifest.txt is missing";
+        return false;
+    }
+    const auto values = ParseTokens(manifest);
+    const auto type = values.find("type");
+    if (type == values.end() || type->second != "DrawIndexed") {
+        *error = "only DrawIndexed color captures are supported";
+        return false;
+    }
+    if (!ParseU32(values, "draw_index", &draw->draw_index) ||
+        !ParseU32(values, "index_count", &draw->index_count) ||
+        !ParseU32(values, "start_index", &draw->start_index) ||
+        !ParseU32(values, "stride", &draw->stride) ||
+        !ParseU32(values, "rtv_format", &draw->rtv_format) ||
+        !ParseU32(values, "rtv_width", &draw->width) ||
+        !ParseU32(values, "rtv_height", &draw->height)) {
+        *error = "manifest.txt is missing required color-draw fields";
+        return false;
+    }
+    ParseU32(values, "rtv_samples", &draw->rtv_samples);
+    ParseU32(values, "cull", &draw->cull);
+    ParseU32(values, "blend", &draw->blend);
+    ParseU32(values, "depth", &draw->depth);
+    ParseU32(values, "write_mask", &draw->write_mask);
+    if (!ParseU32(values, "rtv_samples", &draw->rtv_samples)) {
+        std::string probe;
+        if (ReadText(root / "rtv_probe.txt", &probe)) {
+            ParseU32(ParseTokens(probe), "samples", &draw->rtv_samples);
+        }
+    }
+    ParseHash(values, "vs", &draw->vs_hash);
+    ParseHash(values, "ps", &draw->ps_hash);
+    ParseI32(values, "base_vertex", &draw->base_vertex);
+    const auto viewport = values.find("viewport");
+    if (viewport == values.end() ||
+        sscanf_s(viewport->second.c_str(), "%f,%f,%fx%f", &draw->viewport_x,
+                 &draw->viewport_y, &draw->viewport_width,
+                 &draw->viewport_height) != 4 ||
+        draw->viewport_width <= 0.0f || draw->viewport_height <= 0.0f) {
+        *error = "manifest.txt has an invalid viewport";
+        return false;
+    }
+    if (draw->cull != 1) {
+        *error = "color-draw replay supports only cull-none captures";
+        return false;
+    }
+    if (draw->blend != 0) {
+        *error = "color-draw replay supports only blend-disabled captures";
+        return false;
+    }
+    if (draw->depth != 0) {
+        *error = "color-draw replay does not support depth-tested captures";
+        return false;
+    }
+    if (draw->write_mask != 15) {
+        *error = "color-draw replay requires all color channels written";
+        return false;
+    }
+    std::string layout_text;
+    if (!ReadText(root / "input_layout.txt", &layout_text)) {
+        *error = "input_layout.txt is missing";
+        return false;
+    }
+    std::istringstream layout_stream(layout_text);
+    std::string line;
+    while (std::getline(layout_stream, line)) {
+        const auto element = ParseTokens(line);
+        const auto semantic = element.find("semantic");
+        if (semantic == element.end()) continue;
+        uint32_t index = 0;
+        uint32_t format = 0;
+        uint32_t offset = 0;
+        uint32_t slot = 0;
+        uint32_t classification = 0;
+        ParseU32(element, "semantic_index", &index);
+        ParseU32(element, "format", &format);
+        ParseU32(element, "offset", &offset);
+        ParseU32(element, "slot", &slot);
+        ParseU32(element, "classification", &classification);
+        uint32_t location = 0xffffffffu;
+        if (SemanticIs(semantic->second, "POSITION") && index == 0) location = 0;
+        if (SemanticIs(semantic->second, "COLOR") && index == 0) location = 1;
+        if (location == 0xffffffffu) continue;
+        if (slot != 0 || classification != 0) {
+            *error = "only input slot 0 with per-vertex data is supported";
+            return false;
+        }
+        draw->attributes.push_back({location, offset, format});
+    }
+    if (draw->attributes.size() != 2) {
+        *error = "color capture requires exactly POSITION0 and COLOR0";
+        return false;
+    }
+    if (draw->index_count == 0 || draw->stride == 0 ||
+        !ReadFile(root / "vb.bin", &draw->vertex_data) ||
+        !ReadFile(root / "ib.bin", &draw->index_data) ||
+        !ReadFile(root / "rtv_before.bin", &draw->before) ||
+        !ReadFile(root / "rtv_after.bin", &draw->after)) {
+        *error = "captured color-draw binaries are missing";
+        return false;
+    }
+    if (draw->width == 0 || draw->height == 0 ||
+        draw->before.size() != static_cast<size_t>(draw->width) * draw->height * 4 ||
+        draw->after.size() != draw->before.size()) {
+        *error = "RTV dimensions do not match the captured buffers";
+        return false;
+    }
+    if (draw->vertex_data.size() < draw->stride ||
+        draw->index_data.size() <
+            (static_cast<size_t>(draw->start_index) + draw->index_count) * 2) {
+        *error = "captured color geometry is incomplete";
+        return false;
+    }
+    uint32_t max_index = 0;
+    for (uint32_t i = 0; i < draw->index_count; ++i) {
+        uint16_t index = 0;
+        std::memcpy(&index,
+                    draw->index_data.data() +
+                        (static_cast<size_t>(draw->start_index) + i) * 2,
+                    sizeof(index));
+        if (index > max_index) max_index = index;
+    }
+    const int64_t highest_vertex =
+        static_cast<int64_t>(draw->base_vertex) + static_cast<int64_t>(max_index);
+    if (highest_vertex < 0 ||
+        (static_cast<uint64_t>(highest_vertex) + 1) * draw->stride >
+            draw->vertex_data.size()) {
+        *error = "captured vertex data does not cover the indexed draw";
+        return false;
+    }
+    bool srgb = false;
+    if (ToVkFormat(draw->rtv_format, &srgb) == VK_FORMAT_UNDEFINED) {
+        *error = "captured RTV format is not supported";
+        return false;
+    }
+    return true;
+}
+
+CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& draw, const std::vector<uint8_t>& vs_spirv,
     const std::vector<uint8_t>& ps_spirv, bool validation,
     HANDLE shared_texture = nullptr, uint32_t shared_width = 0,
     uint32_t shared_height = 0, bool shared_keyed_mutex = false,
@@ -2614,6 +2789,42 @@ CapturedDrawPixelComparison CompareCapturedDrawPixels(
     return comparison;
 }
 
+bool IsColorDrawCapture(const std::string& capture_dir) {
+    const std::filesystem::path root = platform::WideFromUtf8(capture_dir);
+    std::string manifest;
+    if (!ReadText(root / "manifest.txt", &manifest)) return false;
+    const auto values = ParseTokens(manifest);
+    const auto texture = values.find("texture_ok");
+    const auto elements = values.find("input_elements");
+    const auto type = values.find("type");
+    if (texture == values.end() || texture->second != "0" ||
+        elements == values.end() || elements->second != "2" ||
+        type == values.end() || type->second != "DrawIndexed") {
+        return false;
+    }
+    std::string layout;
+    if (!ReadText(root / "input_layout.txt", &layout)) return false;
+    bool position = false;
+    bool color = false;
+    std::istringstream stream(layout);
+    std::string line;
+    while (std::getline(stream, line)) {
+        const auto tokens = ParseTokens(line);
+        const auto semantic = tokens.find("semantic");
+        const auto index = tokens.find("semantic_index");
+        if (semantic == tokens.end()) continue;
+        if (SemanticIs(semantic->second, "POSITION") &&
+            (index == tokens.end() || index->second == "0")) {
+            position = true;
+        }
+        if (SemanticIs(semantic->second, "COLOR") &&
+            (index == tokens.end() || index->second == "0")) {
+            color = true;
+        }
+    }
+    return position && color;
+}
+
 CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, bool validation,
                                                bool control, bool perturb_texture,
                                                bool perturb_ubo) {
@@ -2624,6 +2835,15 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.control = control;
     result.perturb_texture = perturb_texture;
     result.perturb_ubo = perturb_ubo;
+
+    if (IsColorDrawCapture(capture_dir)) {
+        if (perturb_texture || perturb_ubo) {
+            result.outcome = "unsupported-capture";
+            result.error = "texture/UBO perturbations require the textured Unity draw replay";
+            return result;
+        }
+        return RunCapturedColorDrawReplay(capture_dir, validation, control);
+    }
 
     CapturedDrawData draw;
     std::string error;
@@ -2700,6 +2920,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.pipeline_created = render.pipeline_created;
     result.render_ok = render.render_ok;
     result.reference_available = !draw.after.empty();
+    result.rtv_changed = draw.before != draw.after;
     result.reference_checksum = HashBytes(draw.after);
     if (!render.error.empty()) result.error_detail = render.error;
     if (!render.render_ok || render.pixels.size() != draw.after.size()) {
@@ -2748,6 +2969,11 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
         "not embedded or redistributed. This is one draw from one game, not general game "
         "compatibility; depth-enabled draws, multiple render targets and un-captured resource "
         "types are out of scope.";
+    if (!result.rtv_changed) {
+        result.note +=
+            " The captured RTV is unchanged by this draw, so the exact match validates the "
+            "replay path but does not demonstrate a visible scene draw.";
+    }
     if (control) {
         result.note += " Negative control: the pixel shader deliberately writes magenta; a "
                        "nonzero delta against the captured RTV is the expected result.";
@@ -2778,6 +3004,409 @@ bool LiveRenderLastValidationEnabled() {
 
 const char* LiveRenderLastGpuName() {
     return g_last_gpu_name.c_str();
+}
+
+CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_dir,
+                                                    bool validation, bool control) {
+    CapturedDrawReplayResult result;
+    result.capture_dir = capture_dir;
+    result.outcome = "game-color-draw-replay";
+    result.validation_requested = validation;
+    result.control = control;
+    CapturedColorDraw draw;
+    std::string error;
+    if (!LoadCapturedColorDraw(capture_dir, &draw, &error)) {
+        result.outcome = "unsupported-capture";
+        result.error = error;
+        return result;
+    }
+    result.draw_index = draw.draw_index;
+    result.draw_type = "DrawIndexed";
+    result.index_count = draw.index_count;
+    result.width = draw.width;
+    result.height = draw.height;
+    result.rtv_samples = draw.rtv_samples;
+    bool srgb = false;
+    const VkFormat format = ToVkFormat(draw.rtv_format, &srgb);
+    result.format = format == VK_FORMAT_R8G8B8A8_SRGB ? "R8G8B8A8_UNORM_SRGB"
+                                                       : "R8G8B8A8_UNORM";
+    result.vs_dxbc_hash = draw.vs_hash;
+    result.ps_dxbc_hash = draw.ps_hash;
+    if (format == VK_FORMAT_UNDEFINED) {
+        result.outcome = "unsupported-capture";
+        result.error = "captured RTV format is not supported";
+        return result;
+    }
+    vk::Loader loader;
+    if (!loader.Initialize(&error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    vk::Instance::Options options;
+    options.enable_validation = validation;
+    options.enable_debug_messages = validation;
+    auto instance = vk::Instance::Create(loader, options, &error);
+    if (!instance) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    result.validation_enabled = instance->validation_enabled();
+    result.validation_note = std::string(instance->validation_note());
+    const auto gpus = instance->EnumerateGpus(&error);
+    const gpu::GpuInfo* selected = nullptr;
+    for (const auto& gpu : gpus) {
+        if (gpu.usable_for_benchmark()) {
+            selected = &gpu;
+            result.vulkan_gpu = gpu.name;
+            break;
+        }
+    }
+    if (selected == nullptr) {
+        result.outcome = "setup-failed";
+        result.error = "no usable Vulkan GPU found";
+        return result;
+    }
+    auto device = vk::Device::Create(loader, *selected, validation, &error);
+    if (!device) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    const auto& fn = device->fn();
+    const VkDevice handle = device->handle();
+    const std::vector<uint8_t> vs_spirv(vultra::shaders::game_color_vert.begin(),
+                                        vultra::shaders::game_color_vert.end());
+    const std::vector<uint8_t> ps_spirv =
+        control ? std::vector<uint8_t>(vultra::shaders::unity_sprite_control_frag.begin(),
+                                       vultra::shaders::unity_sprite_control_frag.end())
+                : std::vector<uint8_t>(vultra::shaders::game_color_frag.begin(),
+                                       vultra::shaders::game_color_frag.end());
+    result.vs_spirv_hash = HexHash(HashBytes(vs_spirv));
+    result.ps_spirv_hash = HexHash(HashBytes(ps_spirv));
+    VkShaderModule vs = device->CreateShaderModule(vs_spirv.data(), vs_spirv.size(), &error);
+    VkShaderModule ps = device->CreateShaderModule(ps_spirv.data(), ps_spirv.size(), &error);
+    if (vs == VK_NULL_HANDLE || ps == VK_NULL_HANDLE) {
+        result.outcome = "setup-failed";
+        result.error = error.empty() ? "color shader module creation failed" : error;
+        if (vs) fn.vkDestroyShaderModule(handle, vs, nullptr);
+        if (ps) fn.vkDestroyShaderModule(handle, ps, nullptr);
+        return result;
+    }
+    auto color_image = device->CreateImage2D(
+        draw.width, draw.height, format,
+        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+            VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        VK_IMAGE_ASPECT_COLOR_BIT, &error);
+    auto color_upload = device->CreateBuffer(
+        draw.before.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    auto readback = device->CreateBuffer(
+        draw.after.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    auto vertex_buffer = device->CreateBuffer(
+        draw.vertex_data.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    auto index_buffer = device->CreateBuffer(
+        draw.index_data.size(), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    VkRenderPass render_pass = VK_NULL_HANDLE;
+    VkFramebuffer framebuffer = VK_NULL_HANDLE;
+    VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    const auto cleanup = [&]() {
+        if (pipeline) fn.vkDestroyPipeline(handle, pipeline, nullptr);
+        if (pipeline_layout) fn.vkDestroyPipelineLayout(handle, pipeline_layout, nullptr);
+        if (framebuffer) fn.vkDestroyFramebuffer(handle, framebuffer, nullptr);
+        if (render_pass) fn.vkDestroyRenderPass(handle, render_pass, nullptr);
+        device->DestroyImage(color_image);
+        device->DestroyBuffer(color_upload);
+        device->DestroyBuffer(readback);
+        device->DestroyBuffer(vertex_buffer);
+        device->DestroyBuffer(index_buffer);
+        fn.vkDestroyShaderModule(handle, vs, nullptr);
+        fn.vkDestroyShaderModule(handle, ps, nullptr);
+    };
+    if (!color_image.image || !color_upload.buffer || !readback.buffer ||
+        !vertex_buffer.buffer || !index_buffer.buffer) {
+        result.outcome = "setup-failed";
+        result.error = error.empty() ? "color replay resource creation failed" : error;
+        cleanup();
+        return result;
+    }
+    std::memcpy(color_upload.mapped, draw.before.data(), draw.before.size());
+    std::memcpy(vertex_buffer.mapped, draw.vertex_data.data(), draw.vertex_data.size());
+    std::memcpy(index_buffer.mapped, draw.index_data.data(), draw.index_data.size());
+
+    VkAttachmentDescription attachment{};
+    attachment.format = format;
+    attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachment.initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    attachment.finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    VkAttachmentReference color_reference{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    VkSubpassDescription subpass{};
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1;
+    subpass.pColorAttachments = &color_reference;
+    VkSubpassDependency dependency{};
+    dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
+    dependency.dstSubpass = 0;
+    dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    VkRenderPassCreateInfo render_pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+    render_pass_info.attachmentCount = 1;
+    render_pass_info.pAttachments = &attachment;
+    render_pass_info.subpassCount = 1;
+    render_pass_info.pSubpasses = &subpass;
+    render_pass_info.dependencyCount = 1;
+    render_pass_info.pDependencies = &dependency;
+    if (fn.vkCreateRenderPass(handle, &render_pass_info, nullptr, &render_pass) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateRenderPass failed";
+        cleanup();
+        return result;
+    }
+    VkFramebufferCreateInfo framebuffer_info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+    framebuffer_info.renderPass = render_pass;
+    framebuffer_info.attachmentCount = 1;
+    framebuffer_info.pAttachments = &color_image.view;
+    framebuffer_info.width = draw.width;
+    framebuffer_info.height = draw.height;
+    framebuffer_info.layers = 1;
+    if (fn.vkCreateFramebuffer(handle, &framebuffer_info, nullptr, &framebuffer) !=
+        VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateFramebuffer failed";
+        cleanup();
+        return result;
+    }
+    VkPipelineLayoutCreateInfo layout_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    if (fn.vkCreatePipelineLayout(handle, &layout_info, nullptr, &pipeline_layout) !=
+        VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreatePipelineLayout failed";
+        cleanup();
+        return result;
+    }
+    VkPipelineShaderStageCreateInfo stages[2]{};
+    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vs;
+    stages[0].pName = "main";
+    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = ps;
+    stages[1].pName = "main";
+    VkVertexInputBindingDescription vertex_binding{0, draw.stride,
+                                                   VK_VERTEX_INPUT_RATE_VERTEX};
+    std::array<VkVertexInputAttributeDescription, 2> attributes{};
+    for (size_t i = 0; i < draw.attributes.size(); ++i) {
+        VkFormat attribute_format = VK_FORMAT_UNDEFINED;
+        if (!ToVkVertexFormat(draw.attributes[i].format, draw.attributes[i].location,
+                              &attribute_format)) {
+            result.outcome = "unsupported-capture";
+            result.error = "captured vertex format is not supported";
+            cleanup();
+            return result;
+        }
+        attributes[i] = {draw.attributes[i].location, 0, attribute_format,
+                         draw.attributes[i].offset};
+    }
+    VkPipelineVertexInputStateCreateInfo vertex_input{
+        VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    vertex_input.vertexBindingDescriptionCount = 1;
+    vertex_input.pVertexBindingDescriptions = &vertex_binding;
+    vertex_input.vertexAttributeDescriptionCount = 2;
+    vertex_input.pVertexAttributeDescriptions = attributes.data();
+    VkPipelineInputAssemblyStateCreateInfo input_assembly{
+        VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineViewportStateCreateInfo viewport_state{
+        VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewport_state.viewportCount = 1;
+    viewport_state.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo rasterizer{
+        VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterizer.cullMode = VK_CULL_MODE_NONE;
+    rasterizer.frontFace = VK_FRONT_FACE_CLOCKWISE;
+    rasterizer.lineWidth = 1.0f;
+    VkPipelineMultisampleStateCreateInfo multisample{
+        VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineColorBlendAttachmentState blend{};
+    blend.blendEnable = VK_FALSE;
+    blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                           VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    VkPipelineColorBlendStateCreateInfo color_blend{
+        VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    color_blend.attachmentCount = 1;
+    color_blend.pAttachments = &blend;
+    const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT,
+                                             VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamic{
+        VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = 2;
+    dynamic.pDynamicStates = dynamic_states;
+    VkGraphicsPipelineCreateInfo pipeline_info{
+        VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    pipeline_info.stageCount = 2;
+    pipeline_info.pStages = stages;
+    pipeline_info.pVertexInputState = &vertex_input;
+    pipeline_info.pInputAssemblyState = &input_assembly;
+    pipeline_info.pViewportState = &viewport_state;
+    pipeline_info.pRasterizationState = &rasterizer;
+    pipeline_info.pMultisampleState = &multisample;
+    pipeline_info.pColorBlendState = &color_blend;
+    pipeline_info.pDynamicState = &dynamic;
+    pipeline_info.layout = pipeline_layout;
+    pipeline_info.renderPass = render_pass;
+    if (fn.vkCreateGraphicsPipelines(handle, VK_NULL_HANDLE, 1, &pipeline_info, nullptr,
+                                     &pipeline) != VK_SUCCESS) {
+        result.outcome = "setup-failed";
+        result.error = "vkCreateGraphicsPipelines failed";
+        cleanup();
+        return result;
+    }
+    result.pipeline_created = true;
+    VkCommandBuffer command = device->AllocateCommandBuffer(&error);
+    VkFence fence = command ? device->CreateFence(false, &error) : VK_NULL_HANDLE;
+    if (!command || !fence) {
+        if (command) device->FreeCommandBuffer(command);
+        if (fence) fn.vkDestroyFence(handle, fence, nullptr);
+        result.outcome = "setup-failed";
+        result.error = error.empty() ? "command buffer/fence creation failed" : error;
+        cleanup();
+        return result;
+    }
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    fn.vkBeginCommandBuffer(command, &begin);
+    VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.layerCount = 1;
+    barrier.image = color_image.image;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
+                            1, &barrier);
+    VkBufferImageCopy copy{};
+    copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    copy.imageSubresource.layerCount = 1;
+    copy.imageExtent = {draw.width, draw.height, 1};
+    fn.vkCmdCopyBufferToImage(command, color_upload.buffer, color_image.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr,
+                            0, nullptr, 1, &barrier);
+    VkRenderPassBeginInfo render_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+    render_begin.renderPass = render_pass;
+    render_begin.framebuffer = framebuffer;
+    render_begin.renderArea.extent = {draw.width, draw.height};
+    fn.vkCmdBeginRenderPass(command, &render_begin, VK_SUBPASS_CONTENTS_INLINE);
+    fn.vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    const VkDeviceSize vertex_offset = 0;
+    fn.vkCmdBindVertexBuffers(command, 0, 1, &vertex_buffer.buffer, &vertex_offset);
+    fn.vkCmdBindIndexBuffer(command, index_buffer.buffer, 0, VK_INDEX_TYPE_UINT16);
+    VkViewport viewport{draw.viewport_x, draw.viewport_y + draw.viewport_height,
+                        draw.viewport_width, -draw.viewport_height, 0.0f, 1.0f};
+    VkRect2D scissor{{0, 0}, {draw.width, draw.height}};
+    fn.vkCmdSetViewport(command, 0, 1, &viewport);
+    fn.vkCmdSetScissor(command, 0, 1, &scissor);
+    fn.vkCmdDrawIndexed(command, draw.index_count, 1, draw.start_index, draw.base_vertex, 0);
+    fn.vkCmdEndRenderPass(command);
+    VkMemoryBarrier to_transfer{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+    to_transfer.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    to_transfer.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &to_transfer, 0,
+                            nullptr, 0, nullptr);
+    fn.vkCmdCopyImageToBuffer(command, color_image.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1,
+                              &copy);
+    fn.vkEndCommandBuffer(command);
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &command;
+    const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
+    if (submit_result != VK_SUCCESS ||
+        fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
+        fn.vkDestroyFence(handle, fence, nullptr);
+        device->FreeCommandBuffer(command);
+        result.outcome = "failed";
+        result.error = "color replay submit/wait failed";
+        cleanup();
+        return result;
+    }
+    result.render_ok = true;
+    result.reference_available = true;
+    result.rtv_changed = draw.before != draw.after;
+    result.comparison_ran = true;
+    result.reference_checksum = HashBytes(draw.after);
+    const std::vector<uint8_t> rendered(
+        static_cast<const uint8_t*>(readback.mapped),
+        static_cast<const uint8_t*>(readback.mapped) + draw.after.size());
+    result.rendered_checksum = HashBytes(rendered);
+    const CapturedDrawPixelComparison comparison =
+        CompareCapturedDrawPixels(draw.after, rendered);
+    result.max_delta = comparison.max_delta;
+    result.mismatched_pixels = comparison.mismatched_pixels;
+    result.pixels_match = comparison.exact;
+    result.control_detected = control && !comparison.exact;
+    if (control) {
+        result.success = result.pipeline_created && result.render_ok &&
+                         result.comparison_ran && result.control_detected;
+        result.outcome = result.success ? "control-detected" : "control-failed";
+        if (!result.success) {
+            result.error = "negative control did not change the captured output";
+        }
+    } else {
+        result.success = result.pipeline_created && result.render_ok && result.pixels_match;
+        result.outcome = result.success ? "game-color-draw-replayed" : "failed";
+        if (!result.success) {
+            result.error = "color draw replay did not match the captured RTV";
+        }
+    }
+    result.note =
+        "POSITION/COLOR DrawIndexed replay. The captured vs_4_0/ps_4_0 DXBC were "
+        "disassembled and hand-translated instruction-for-instruction: the vertex shader "
+        "passes POSITION through as SV_POSITION with w=1 and COLOR through, and the pixel "
+        "shader writes COLOR. This Aperture Desk Job capture targets a 4x MSAA RTV; the "
+        "proxy resolved it before capture, so this validates the resolved RTV exactly, not "
+        "per-sample Vulkan rasterization. One draw only; cull/blend/depth variants outside "
+        "this capture are rejected.";
+    if (!result.rtv_changed) {
+        result.note +=
+            " The captured resolved RTV is unchanged by this draw (transparent fullscreen "
+            "quad); the exact match validates the MSAA resolved-RTV replay path but does "
+            "not demonstrate a visible scene draw.";
+    }
+    if (control) {
+        result.note +=
+            " Negative control: the pixel shader deliberately writes magenta; a nonzero "
+            "delta against the captured RTV is the expected result.";
+    }
+    device->FreeCommandBuffer(command);
+    fn.vkDestroyFence(handle, fence, nullptr);
+    cleanup();
+    return result;
 }
 
 bool RenderCapturedDrawPixels(const std::string& capture_dir, std::vector<uint8_t>* pixels,
@@ -2940,6 +3569,7 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("index_count", result.index_count);
     root.Set("width", result.width);
     root.Set("height", result.height);
+    root.Set("rtv_samples", result.rtv_samples);
     root.Set("format", result.format);
     root.Set("vs_dxbc_hash", result.vs_dxbc_hash);
     root.Set("ps_dxbc_hash", result.ps_dxbc_hash);
@@ -2954,6 +3584,7 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("reference_available", result.reference_available);
     root.Set("comparison_ran", result.comparison_ran);
     root.Set("pixels_match", result.pixels_match);
+    root.Set("rtv_changed", result.rtv_changed);
     root.Set("max_delta", result.max_delta);
     root.Set("mismatched_pixels", result.mismatched_pixels);
     root.Set("reference_checksum", json::HexU64(result.reference_checksum));

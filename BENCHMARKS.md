@@ -1607,12 +1607,70 @@ not treated as a code result. The GPU phases were still faster with two GPUs
 (compute 0.22 → 0.16 ms, render 1.01 → 0.77 ms). No game-performance claim is
 made from this run.
 
+## Real-game MSAA draw replay and single-draw VGIR (T-094/T-013, partial)
+
+Captured a second real-game draw from Aperture Desk Job (Source 2) with
+`VULTRA_DRAW_FULL_DIR` + `VULTRA_DRAW_FULL_INDEX=0`. The proxy resolved the
+game's 1280x720 4x MSAA `R8G8B8A8_UNORM_SRGB` render target before writing
+`rtv_before.bin`/`rtv_after.bin`; `rtv_probe.txt` records `samples=4` and the
+new manifest carries `rtv_samples=4`. The captured `vs_4_0`/`ps_4_0` DXBC
+(`0xc20a3a62817c1aa5`/`0x6da054399edfdc49`) disassembles to a position/color
+pass-through, translated instruction-for-instruction as
+`shaders/game_color.vert`/`frag`.
+
+Command:
+
+```powershell
+.\build\bin\vultra_bench.exe --translation-draw-replay `
+  --draw-capture-dir <capture> --validation --json <report>
+```
+
+Archived reports:
+`docs/benchmarks/2026-12-08-aperture-msaa-replay.json`,
+`...-control.json`, `...-vgir.json`, build
+`2026-12-08T00:35:31Z 89893542c7d8-dirty`.
+
+| Field | Normal | Magenta-PS control |
+|---|---:|---:|
+| Outcome | `game-color-draw-replayed` | `control-detected` |
+| RTV | 1280x720 R8G8B8A8_UNORM_SRGB | same |
+| Source samples | 4 (resolved before capture) | 4 |
+| Reference checksum | `0xd395e456e4e72325` | `0xd395e456e4e72325` |
+| Rendered checksum | `0xd395e456e4e72325` | `0x9c3914b4bacca325` |
+| `mismatched_pixels` / `max_delta` | 0 / 0 | 921600 / 255 |
+| `rtv_changed` | false | false |
+
+The exact match validates the resolved-MSAA replay mechanics and the negative
+control proves the comparison observes output. **It is not a visible scene
+draw:** `rtv_before.bin` and `rtv_after.bin` are identical (all-zero resolved
+pixels) because the captured draw is a transparent fullscreen quad. A visible
+MSAA draw from the same game (draw 10) is captured with 11,144 differing bytes
+and BC1 sRGB/PS-CB state, but its replay is not implemented (T-110). The 20MTD
+depth-always draw still replays exactly (`rtv_changed=true`), so the existing
+visible-draw evidence is unchanged.
+
+The new VGIR MVP parses the same capture into a single-pass dependency graph:
+
+```powershell
+.\build\bin\vultra_bench.exe --translation-vgir `
+  --draw-capture-dir <capture> --json <report>
+```
+
+The report lists `pass0` (draw type, topology, shader hashes, blend/cull/depth
+state, input layout, reads/writes) and resources `vb0`, `ib0`, `rtv0` (with
+format, dimensions, sample count, resolved flag, before/after checksums and
+`changed`). Edges are conservative (`pass0` reads and writes `rtv0`; buffers are
+read-only). It does not yet model frame order, queues, barriers, aliasing or
+multiple passes.
+
 ## How to reproduce
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Configuration Release
 .\build\bin\vultra_tests.exe
 .\build\bin\vultra_bench.exe --list-gpus
+.\build\bin\vultra_bench.exe --translation-draw-replay --draw-capture-dir <capture> --validation
+.\build\bin\vultra_bench.exe --translation-vgir --draw-capture-dir <capture>
 .\build\bin\vultra_bench.exe --benchmark all --width 1920 --height 1080 --iterations 5
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
 .\build\bin\vultra_bench.exe --bridge-host --gpus 1,2 --iterations 5 --validation
@@ -1636,6 +1694,10 @@ identity, GPU usability/participation and per-iteration samples.
   NVIDIA GPUs and there is no NVLink; D3D12 cross-adapter sharing is
   system-memory-backed. No peer-VRAM path is available on this machine (T-045).
 - Presenting translated game frames or intercepting a game's swapchain.
+- A visible multisampled game draw. The Aperture 4x MSAA capture replays
+  exactly, but the captured draw is a transparent fullscreen quad
+  (`rtv_changed=false`); T-110 covers a visible MSAA sprite that is captured but
+  not replayed.
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Any game or translation layer.
 - 4K/full-suite cross-vendor validation; only the quick 3-GPU run is measured.

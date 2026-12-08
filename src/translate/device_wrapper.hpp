@@ -212,6 +212,7 @@ struct FullDrawState {
     DXGI_FORMAT rtv_format = DXGI_FORMAT_UNKNOWN;
     uint32_t rtv_width = 0;
     uint32_t rtv_height = 0;
+    uint32_t rtv_samples = 0;
     bool rtv_ok = false;
     bool blend_enable = false;
     uint32_t blend_write_mask = 0;
@@ -383,6 +384,7 @@ inline bool CaptureRTV(ID3D11DeviceContext* context, const std::wstring& path,
             state->rtv_format = format;
             state->rtv_width = desc.Width;
             state->rtv_height = desc.Height;
+            state->rtv_samples = desc.SampleDesc.Count;
             state->rtv_ok = ok;
         }
     }
@@ -692,7 +694,7 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         "draw_index=%u type=%s index_count=%u start_index=%u base_vertex=%d vertex_count=%u "
         "start_vertex=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
         "ib_bytes=%llu input_elements=%u viewport=%.0f,%.0f,%.0fx%.0f topology=%u "
-        "rtv_format=%u rtv_width=%u rtv_height=%u rtv_ok=%d blend=%d write_mask=%u "
+        "rtv_format=%u rtv_width=%u rtv_height=%u rtv_samples=%u rtv_ok=%d blend=%d write_mask=%u "
         "src_blend=%u dest_blend=%u blend_op=%u src_blend_alpha=%u dest_blend_alpha=%u "
         "blend_op_alpha=%u blend_factor=%.3f,%.3f,%.3f,%.3f "
         "depth=%d depth_write=%d depth_func=%u fill=%u cull=%u texture_ok=%d texture_format=%u "
@@ -709,7 +711,8 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         g_full_draw.viewport.TopLeftX, g_full_draw.viewport.TopLeftY, g_full_draw.viewport.Width,
         g_full_draw.viewport.Height, static_cast<unsigned>(g_full_draw.topology),
         static_cast<unsigned>(g_full_draw.rtv_format),
-        g_full_draw.rtv_width, g_full_draw.rtv_height, g_full_draw.rtv_ok ? 1 : 0,
+        g_full_draw.rtv_width, g_full_draw.rtv_height, g_full_draw.rtv_samples,
+        g_full_draw.rtv_ok ? 1 : 0,
         g_full_draw.blend_enable ? 1 : 0, g_full_draw.blend_write_mask,
         static_cast<unsigned>(g_full_draw.src_blend),
         static_cast<unsigned>(g_full_draw.dest_blend),

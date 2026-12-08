@@ -22,6 +22,7 @@
 #include "vultra/translate/game_capture.hpp"
 #include "vultra/translate/shader_manifest.hpp"
 #include "vultra/translate/shader_probe.hpp"
+#include "vultra/translate/vgir.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/present/present_loop.hpp"
 #include "translate/proxy_staging.hpp"
@@ -36,6 +37,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -2579,6 +2581,7 @@ VULTRA_TEST(captured_draw_replay_report) {
     result.format = "R8G8B8A8_UNORM";
     result.pixels_match = true;
     result.comparison_ran = true;
+    result.rtv_changed = true;
     result.reference_checksum = 0x1234;
     result.rendered_checksum = 0x1234;
     result.perturb_texture = true;
@@ -2591,6 +2594,7 @@ VULTRA_TEST(captured_draw_replay_report) {
     CHECK(text.find("vultra_translation_game_draw_replay") != std::string::npos);
     CHECK(text.find("\"max_delta\": 0") != std::string::npos);
     CHECK(text.find("\"index_count\": 6") != std::string::npos);
+    CHECK(text.find("\"rtv_changed\": true") != std::string::npos);
     CHECK(text.find("\"perturbation_detected\": true") != std::string::npos);
     CHECK(text.find("\"ubo_perturbation_detected\": true") != std::string::npos);
     CHECK(text.find("\"negative_control_detected\": true") != std::string::npos);
@@ -2623,6 +2627,122 @@ VULTRA_TEST(captured_draw_replay_rejects_unsupported_state) {
         vultra::translate::RunCapturedDrawReplay(directory.string(), false);
     CHECK_EQ(result.outcome, std::string("unsupported-capture"));
     CHECK(result.error.find("triangle-list") != std::string::npos);
+    fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(vgir_single_draw_dependency_graph) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-vgir-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+
+    const std::string manifest =
+        "draw_index=2 type=DrawIndexed index_count=6 start_index=0 base_vertex=0 "
+        "vertex_count=0 start_vertex=0 stride=32 vb_offset=0 vb_bytes=64 ib_format=57 "
+        "ib_offset=0 ib_bytes=12 input_elements=2 viewport=0,0,8x4 topology=4 "
+        "rtv_format=29 rtv_width=8 rtv_height=4 rtv_ok=1 blend=0 write_mask=15 "
+        "src_blend=2 dest_blend=1 blend_op=1 src_blend_alpha=2 dest_blend_alpha=1 "
+        "blend_op_alpha=1 blend_factor=0.000,0.000,0.000,0.000 depth=1 depth_write=0 "
+        "depth_func=8 fill=3 cull=1 texture_ok=1 texture_format=28 texture_width=4 "
+        "texture_height=4 texture_mips=1 sampler_ok=1 sampler_filter=20 address_u=1 "
+        "address_v=1 address_w=1 max_aniso=0 min_lod=0.000 max_lod=16.000 "
+        "rtv_samples=4 vs=0x0000000000000011 ps=0x0000000000000022\n";
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "input_layout.txt",
+        "semantic=position semantic_index=0 format=6 slot=0 offset=0 classification=0 "
+        "step=0\nsemantic=color semantic_index=0 format=2 slot=0 offset=12 "
+        "classification=0 step=0\n"));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "constant_buffers.txt",
+        "stage=vs slot=0 bytes=48 file=vs_cb0.bin\n"));
+
+    const auto write_bytes = [&directory](const char* name, size_t size, char fill) {
+        std::ofstream out(directory / name, std::ios::binary);
+        std::vector<char> bytes(size, fill);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        return out.good();
+    };
+    CHECK(write_bytes("vb.bin", 64, 0x5a));
+    CHECK(write_bytes("ib.bin", 12, 0x5a));
+    CHECK(write_bytes("texture.bin", 64, 0x5a));
+    CHECK(write_bytes("vs_cb0.bin", 48, 0x5a));
+    CHECK(write_bytes("rtv_before.bin", 8 * 4 * 4, 0x5a));
+    CHECK(write_bytes("rtv_after.bin", 8 * 4 * 4, 0x33));
+
+    const auto graph = vultra::translate::BuildVgirFromCapture(directory.string());
+    CHECK(graph.valid);
+    CHECK(graph.error.empty());
+    CHECK_EQ(graph.passes.size(), static_cast<size_t>(1));
+    CHECK_EQ(graph.resources.size(), static_cast<size_t>(5));
+    CHECK_EQ(graph.passes[0].draw_type, std::string("DrawIndexed"));
+    CHECK_EQ(graph.passes[0].topology, std::string("triangle-list"));
+    CHECK(graph.passes[0].depth_test);
+    CHECK(!graph.passes[0].depth_write);
+    CHECK_EQ(graph.passes[0].depth_func, std::string("always"));
+    CHECK_EQ(graph.passes[0].reads.size(), static_cast<size_t>(5));
+    CHECK_EQ(graph.passes[0].writes.size(), static_cast<size_t>(1));
+    CHECK_EQ(graph.passes[0].writes[0], std::string("rtv0"));
+    CHECK_EQ(graph.passes[0].input_layout.size(), static_cast<size_t>(2));
+    CHECK_EQ(graph.passes[0].input_layout[0].semantic, std::string("position"));
+
+    const auto rtv = std::find_if(
+        graph.resources.begin(), graph.resources.end(),
+        [](const vultra::translate::VgirResource& resource) {
+            return resource.id == "rtv0";
+        });
+    CHECK(rtv != graph.resources.end());
+    CHECK_EQ(rtv->format, std::string("R8G8B8A8_UNORM_SRGB"));
+    CHECK_EQ(rtv->samples, static_cast<uint32_t>(4));
+    CHECK(rtv->resolved_on_capture);
+    CHECK(rtv->changed);
+    CHECK_EQ(rtv->bytes, static_cast<uint64_t>(8 * 4 * 4));
+    CHECK(!rtv->before_checksum.empty());
+    CHECK(rtv->before_checksum != rtv->after_checksum);
+
+    const auto vertex = std::find_if(
+        graph.resources.begin(), graph.resources.end(),
+        [](const vultra::translate::VgirResource& resource) {
+            return resource.id == "vb0";
+        });
+    CHECK(vertex != graph.resources.end());
+    CHECK_EQ(vertex->stride, static_cast<uint32_t>(32));
+    CHECK_EQ(vertex->bytes, static_cast<uint64_t>(64));
+
+    const std::string text = vultra::json::Serialize(
+        vultra::translate::VgirToJson(graph, "build", "timestamp"), true);
+    CHECK(text.find("vultra_vgir") != std::string::npos);
+    CHECK(text.find("\"resolved_on_capture\": true") != std::string::npos);
+    CHECK(text.find("\"changed\": true") != std::string::npos);
+    CHECK(text.find("\"depth_test\": true") != std::string::npos);
+    CHECK(text.find("\"cb_vs_0\"") != std::string::npos);
+    CHECK(text.find("\"rtv0\"") != std::string::npos);
+    CHECK(text.find("\"access\": \"write\"") != std::string::npos);
+    CHECK(text.find("0x") != std::string::npos);
+
+    fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(vgir_rejects_missing_manifest) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-vgir-missing-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    const auto graph = vultra::translate::BuildVgirFromCapture(directory.string());
+    CHECK(!graph.valid);
+    CHECK(graph.error.find("manifest.txt") != std::string::npos);
+    CHECK(graph.passes.empty());
+    CHECK(graph.resources.empty());
     fs::remove_all(directory, ec);
 }
 
