@@ -71,7 +71,8 @@ status index, not a claim of completeness.
   builds a single-pass dependency graph from either capture. A fourth path
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,
-  `rtv_changed=true`); a forced-depth-fail control changes 4,911 pixels. Both
+  `rtv_changed=true`); a forced-depth-fail control changes 9,901 pixels and a
+stencil/padding-byte control remains exact after the depth-plane repack. Both
   paths are exact on RTX 5060/3050; the AMD iGPU differs by small amounts
   (sprite 2,568 pixels/max 4; depth 5,731 pixels/max 1, T-113). A fifth path
   (T-116) captures an additional-SRV 20MTD UI text draw: t0 is a 1024x1024 A8
@@ -79,7 +80,9 @@ status index, not a claim of completeness.
   samples both. It matches exactly (`0x3a89b85613395525`, 0/1,440,000,
   `rtv_changed=true`, `validation_error_count=0`) on RTX 5060, RTX 3050 and the
   AMD iGPU; the magenta control changes 2,008 pixels and zeroing t1 changes 656,
-  proving the second SRV is consumed. The depth and atlas gates
+  proving the second SRV is consumed. The D32S8 depth plane is repacked to 4
+  bytes per texel: stencil/padding-byte perturbation remains exact, while a 1.0
+  depth-plane control changes 656 pixels. The depth and atlas gates
   require an exact RTV and zero validation errors; VGIR validates per-slot VB
   sizes. Independent reviews T-111/T-112 accepted these one-draw scopes as
   experimental; the atlas path still needs independent review.

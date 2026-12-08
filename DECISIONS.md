@@ -430,9 +430,11 @@ The replay consumes the metadata rather than inferring it from the shader: it
 rejects missing/truncated slots, unsafe file names, metadata that disagrees with
 the manifest, and unsupported state. A8_UNORM is mapped to Vulkan R8_UNORM and
 the hand translation reads the single channel as alpha; this is correct for the
-captured draw but is not a general A8 semantic mapping. The stencil buffer
-contents are not captured, so exact replay is only claimed when the captured
-stencil state does not discriminate (the current draw is ALWAYS/KEEP). Capture
+captured draw but is not a general A8 semantic mapping. D32_FLOAT_S8X24 is
+repacked from 8-byte texels to a tight 4-byte depth plane; the stencil/padding
+bytes are not consumed as depth. The stencil buffer contents are not captured,
+so exact replay is only claimed when the captured stencil state does not
+discriminate (the current draw is ALWAYS/KEEP). Capture
 filters (stencil/SRV/hash/match-skip/trigger) are read-only research selectors;
 they do not modify game state. The atlas shaders are one hand translation of one
 shader pair, not a two-texture translator; t1 is solid white, so its content is

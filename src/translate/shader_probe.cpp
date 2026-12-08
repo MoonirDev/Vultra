@@ -773,6 +773,10 @@ struct CapturedAtlasTextDraw {
     uint32_t stencil_read_mask = 0;
     uint32_t stencil_write_mask = 0;
     uint32_t stencil_ref = 0;
+    uint32_t sampler_filter = 0;
+    uint32_t address_u = 0;
+    uint32_t address_v = 0;
+    uint32_t address_w = 0;
     uint32_t write_mask = 0;
     uint32_t src_blend = 0;
     uint32_t dest_blend = 0;
@@ -1662,6 +1666,29 @@ uint64_t LinearChainSize(uint32_t format, uint32_t width, uint32_t height,
     return total;
 }
 
+// The proxy captures the whole depth-stencil texel. Vulkan copies a single
+// aspect, so D32_FLOAT_S8X24 must be repacked to a tight 4-byte depth plane;
+// otherwise the stencil/padding word is consumed as the next depth sample.
+std::vector<uint8_t> PackDepthAspect(uint32_t format, uint32_t width, uint32_t height,
+                                     const std::vector<uint8_t>& source) {
+    const size_t pixels = static_cast<size_t>(width) * height;
+    size_t source_bpp = 0;
+    switch (format) {
+    case 20: source_bpp = 8; break;  // D32_FLOAT_S8X24_UINT
+    case 40: source_bpp = 4; break;  // D32_FLOAT
+    case 45: source_bpp = 4; break;  // D24_UNORM_S8_UINT
+    case 54: source_bpp = 2; break;  // D16_UNORM
+    default: return {};
+    }
+    if (source.size() != pixels * source_bpp) return {};
+    if (source_bpp == 4 || source_bpp == 2) return source;
+    std::vector<uint8_t> packed(pixels * 4);
+    for (size_t i = 0; i < pixels; ++i) {
+        std::memcpy(packed.data() + i * 4, source.data() + i * 8, 4);
+    }
+    return packed;
+}
+
 bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
                                      CapturedDepthBackgroundDraw* draw,
                                      std::string* error) {
@@ -2102,7 +2129,8 @@ bool LoadCapturedAtlasTextDraw(const std::string& directory, CapturedAtlasTextDr
     }
     if (draw->rtv_format != 28 || draw->width == 0 || draw->height == 0 ||
         rtv_ok != 1 || rtv_samples != 1 || ib_format != 57 || vb_offset != 0 ||
-        ib_offset != 0 || topology != 4 || fill != 3 || cull != 1 || depth != 1 ||
+        ib_offset != 0 || draw->stride != 60 || draw->base_vertex < 0 ||
+        topology != 4 || fill != 3 || cull != 1 || depth != 1 ||
         depth_write != 0 || (draw->depth_func != 7 && draw->depth_func != 8) ||
         dsv_ok != 1 || stencil != 1 ||
         blend != 1 || draw->write_mask != 15 || draw->src_blend != 5 ||
@@ -2125,6 +2153,10 @@ bool LoadCapturedAtlasTextDraw(const std::string& directory, CapturedAtlasTextDr
     draw->stencil_read_mask = stencil_read;
     draw->stencil_write_mask = stencil_write;
     draw->stencil_ref = stencil_ref;
+    draw->sampler_filter = sampler_filter;
+    draw->address_u = address_u;
+    draw->address_v = address_v;
+    draw->address_w = address_w;
     const auto viewport = values.find("viewport");
     if (viewport == values.end() ||
         sscanf_s(viewport->second.c_str(), "%f,%f,%fx%f", &draw->viewport_x,
@@ -2266,14 +2298,17 @@ bool LoadCapturedAtlasTextDraw(const std::string& directory, CapturedAtlasTextDr
         uint32_t slot = 0, ok = 0, format = 0, width = 0, height = 0, mips = 0;
         uint32_t most = 0, count = 0;
         const auto file = element.find("file");
+        const auto chain_file = element.find("chain");
         if (!ParseU32(element, "slot", &slot) || slot >= 2 || file == element.end() ||
-            !ParseU32(element, "ok", &ok) || !ParseU32(element, "format", &format) ||
+            chain_file == element.end() || !ParseU32(element, "ok", &ok) ||
+            !ParseU32(element, "format", &format) ||
             !ParseU32(element, "width", &width) || !ParseU32(element, "height", &height) ||
             !ParseU32(element, "mips", &mips) || !ParseU32(element, "srv_most", &most) ||
             !ParseU32(element, "srv_mips", &count)) {
             continue;
         }
-        if (ok != 1 || !SafeCaptureFile(file->second, "texture_slot")) {
+        if (ok != 1 || !SafeCaptureFile(file->second, "texture_slot") ||
+            !SafeCaptureFile(chain_file->second, "texture_slot")) {
             *error = "captured texture slot is missing or unsafe";
             return false;
         }
@@ -2284,8 +2319,13 @@ bool LoadCapturedAtlasTextDraw(const std::string& directory, CapturedAtlasTextDr
         texture.mips = mips;
         texture.srv_most = most;
         texture.srv_mips = count;
+        const uint64_t mip0_size = LinearMipSize(format, width, height);
         const uint64_t chain_size = LinearChainSize(format, width, height, mips);
-        if (chain_size == 0 || !ReadFile(root / file->second, &texture.chain) ||
+        std::vector<uint8_t> base_mip;
+        if (chain_size == 0 || mip0_size == 0 ||
+            !ReadFile(root / file->second, &base_mip) ||
+            base_mip.size() != mip0_size ||
+            !ReadFile(root / chain_file->second, &texture.chain) ||
             texture.chain.size() != chain_size) {
             *error = "captured texture chain is missing or truncated";
             return false;
@@ -2332,6 +2372,7 @@ bool LoadCapturedAtlasTextDraw(const std::string& directory, CapturedAtlasTextDr
         *error = "two-texture UI RTV/depth/index sizes do not match";
         return false;
     }
+    uint32_t min_index = 0xffffffffu;
     uint32_t max_index = 0;
     for (uint32_t i = 0; i < draw->index_count; ++i) {
         uint16_t index = 0;
@@ -2339,11 +2380,14 @@ bool LoadCapturedAtlasTextDraw(const std::string& directory, CapturedAtlasTextDr
                     draw->index_data.data() +
                         (static_cast<size_t>(draw->start_index) + i) * 2,
                     sizeof(index));
+        if (index < min_index) min_index = index;
         if (index > max_index) max_index = index;
     }
+    const int64_t lowest_vertex =
+        static_cast<int64_t>(draw->base_vertex) + static_cast<int64_t>(min_index);
     const int64_t highest_vertex =
         static_cast<int64_t>(draw->base_vertex) + static_cast<int64_t>(max_index);
-    if (highest_vertex < 0 ||
+    if (lowest_vertex < 0 || highest_vertex < 0 ||
         (static_cast<uint64_t>(highest_vertex) + 1) * draw->stride >
             draw->vertex_binding.data.size()) {
         *error = "captured vertex data does not cover the indexed draw";
@@ -5386,8 +5430,17 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         draw.texture_chain.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
         &error, true);
+    const std::vector<uint8_t> depth_data =
+        PackDepthAspect(draw.depth_format, draw.depth_width, draw.depth_height,
+                        draw.depth_before);
+    if (depth_data.empty()) {
+        result.outcome = "setup-failed";
+        result.error = "captured depth aspect could not be packed";
+        cleanup();
+        return result;
+    }
     depth_upload = device->CreateBuffer(
-        draw.depth_before.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        depth_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
         &error, true);
     readback = device->CreateBuffer(
@@ -5437,7 +5490,7 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     std::memcpy(color_upload.mapped, draw.before.data(), draw.before.size());
     std::memcpy(texture_upload.mapped, draw.texture_chain.data(),
                 draw.texture_chain.size());
-    std::memcpy(depth_upload.mapped, draw.depth_before.data(), draw.depth_before.size());
+    std::memcpy(depth_upload.mapped, depth_data.data(), depth_data.size());
     std::memcpy(index_buffer.mapped, draw.index_data.data(), draw.index_data.size());
     for (size_t i = 0; i < draw.vertex_bindings.size(); ++i) {
         std::memcpy(vertex_buffers[i].mapped, draw.vertex_bindings[i].data.data(),
@@ -5821,7 +5874,6 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     VkBufferImageCopy depth_copy{};
     depth_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
     depth_copy.imageSubresource.layerCount = 1;
-    depth_copy.bufferRowLength = draw.depth_width * 2;
     depth_copy.imageExtent = {draw.depth_width, draw.depth_height, 1};
     fn.vkCmdCopyBufferToImage(command, depth_upload.buffer, depth_image.image,
                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &depth_copy);
@@ -5885,7 +5937,6 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         return result;
     }
     result.render_ok = true;
-    result.validation_error_count = instance->validation_error_count();
     result.reference_available = true;
     result.rtv_changed = draw.before != draw.after;
     result.comparison_ran = true;
@@ -5918,9 +5969,10 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     }
     result.note =
         "20 Minutes Till Dawn depth-tested background replay. The captured vs_4_0/"
-        "ps_4_0 were hand-translated in depth_background.vert/frag; the replay uploads "
-        "the depth aspect of the captured D32_FLOAT_S8X24 target, BC3 mip chain, four VS "
-        "CBs and three vertex streams, then runs the draw with GREATER_EQUAL depth "
+        "ps_4_0 were hand-translated in depth_background.vert/frag; the replay repacks "
+        "the depth aspect of the captured D32_FLOAT_S8X24 target into a tight 4-byte "
+        "plane (the stencil/padding word is not read as depth), uploads the BC3 mip "
+        "chain, four VS CBs and three vertex streams, then runs the draw with GREATER_EQUAL depth "
         "testing, no depth writes and ONE/INV_SRC_ALPHA blending. The single-sample RTV "
         "is compared with the captured after image; the replay does not read the depth "
         "attachment back, so the no-write claim comes from the pipeline state and the "
@@ -5933,6 +5985,7 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     device->FreeCommandBuffer(command);
     fn.vkDestroyFence(handle, fence, nullptr);
     cleanup();
+    result.validation_error_count = instance->validation_error_count();
     return result;
 }
 
@@ -6112,8 +6165,17 @@ CapturedDrawReplayResult RunCapturedAtlasTextReplay(const std::string& capture_d
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
     }
+    const std::vector<uint8_t> depth_data =
+        PackDepthAspect(draw.depth_format, draw.depth_width, draw.depth_height,
+                        draw.depth_before);
+    if (depth_data.empty()) {
+        result.outcome = "setup-failed";
+        result.error = "captured depth aspect could not be packed";
+        cleanup();
+        return result;
+    }
     depth_upload = device->CreateBuffer(
-        draw.depth_before.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        depth_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
         &error, true);
     readback = device->CreateBuffer(
@@ -6151,7 +6213,7 @@ CapturedDrawReplayResult RunCapturedAtlasTextReplay(const std::string& capture_d
         std::memcpy(texture_uploads[i].mapped, draw.textures[i].chain.data(),
                     draw.textures[i].chain.size());
     }
-    std::memcpy(depth_upload.mapped, draw.depth_before.data(), draw.depth_before.size());
+    std::memcpy(depth_upload.mapped, depth_data.data(), depth_data.size());
     std::memcpy(vertex_buffer.mapped, draw.vertex_binding.data.data(),
                 draw.vertex_binding.data.size());
     for (size_t i = 0; i < 4; ++i) {
@@ -6161,12 +6223,16 @@ CapturedDrawReplayResult RunCapturedAtlasTextReplay(const std::string& capture_d
     std::memcpy(index_buffer.mapped, draw.index_data.data(), draw.index_data.size());
 
     VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-    sampler_info.magFilter = VK_FILTER_NEAREST;
-    sampler_info.minFilter = VK_FILTER_NEAREST;
-    sampler_info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-    sampler_info.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    sampler_info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    sampler_info.magFilter =
+        (draw.sampler_filter & 0x04) ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+    sampler_info.minFilter =
+        (draw.sampler_filter & 0x10) ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+    sampler_info.mipmapMode = (draw.sampler_filter & 0x01)
+                                  ? VK_SAMPLER_MIPMAP_MODE_LINEAR
+                                  : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    sampler_info.addressModeU = ToVkAddress(draw.address_u);
+    sampler_info.addressModeV = ToVkAddress(draw.address_v);
+    sampler_info.addressModeW = ToVkAddress(draw.address_w);
     sampler_info.minLod = 0.0f;
     sampler_info.maxLod = 0.0f;
     if (fn.vkCreateSampler(handle, &sampler_info, nullptr, &sampler) != VK_SUCCESS) {
@@ -6541,7 +6607,6 @@ CapturedDrawReplayResult RunCapturedAtlasTextReplay(const std::string& capture_d
     VkBufferImageCopy depth_copy{};
     depth_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
     depth_copy.imageSubresource.layerCount = 1;
-    depth_copy.bufferRowLength = draw.depth_width * 2;
     depth_copy.imageExtent = {draw.depth_width, draw.depth_height, 1};
     fn.vkCmdCopyBufferToImage(command, depth_upload.buffer, depth_image.image,
                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &depth_copy);
@@ -6599,7 +6664,6 @@ CapturedDrawReplayResult RunCapturedAtlasTextReplay(const std::string& capture_d
         return result;
     }
     result.render_ok = true;
-    result.validation_error_count = instance->validation_error_count();
     result.reference_available = true;
     result.rtv_changed = draw.before != draw.after;
     result.comparison_ran = true;
@@ -6642,8 +6706,9 @@ CapturedDrawReplayResult RunCapturedAtlasTextReplay(const std::string& capture_d
         "20 Minutes Till Dawn two-SRV UI text replay. The captured vs_4_0/ps_4_0 "
         "were hand-translated in ui_atlas.vert/frag; the replay uploads both captured "
         "PS SRVs (1024x1024 A8 atlas at t0 and solid-white 4x4 RGBA8 texture at t1), "
-        "four VS CBs, the 60-byte vertex stream and the D32_FLOAT_S8X24 depth target, "
-        "using the captured slot-0 sampler for both textures, then runs "
+        "four VS CBs, the 60-byte vertex stream and a repacked D32_FLOAT_S8X24 depth "
+        "plane (stencil/padding is not read as depth), using the captured slot-0 sampler "
+        "address modes for both textures, then runs "
         "the draw with the captured depth compare, ALWAYS/KEEP stencil state, no depth "
         "writes and SRC_ALPHA/INV_SRC_ALPHA blending. The single-sample RTV is compared with the "
         "captured after image; this covers an additional-SRV draw, not a general "
@@ -6661,6 +6726,7 @@ CapturedDrawReplayResult RunCapturedAtlasTextReplay(const std::string& capture_d
     device->FreeCommandBuffer(command);
     fn.vkDestroyFence(handle, fence, nullptr);
     cleanup();
+    result.validation_error_count = instance->validation_error_count();
     return result;
 }
 
@@ -6881,6 +6947,10 @@ CapturedDrawGateResult CheckCapturedDrawReplayGate(const CapturedDrawReplayResul
     }
     if (!result.comparison_ran) {
         gate.reason = "RTV comparison did not run";
+        return gate;
+    }
+    if (!result.rtv_changed) {
+        gate.reason = "RTV before and after are identical; the draw did not change the target";
         return gate;
     }
     if (result.control) {

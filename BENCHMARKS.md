@@ -1700,12 +1700,17 @@ Archived reports: `docs/benchmarks/2026-12-08-depth-background-*.json`, build
 |---|---|---:|---:|---|
 | Normal | `0xf2c6d30f04050f96` | `0xf2c6d30f04050f96` | 0 / 0 | `game-depth-background-replayed` |
 | Magenta PS | `0xf2c6d30f04050f96` | `0xb9c9d90484db16e5` | 91,592 / 223 | `control-detected` |
-| Depth forced to 1.0 | `0xf2c6d30f04050f96` | `0xd3bee66eb0f86325` | 4,911 / 2 | `failed` (expected) |
+| Stencil/padding bytes set to 0xFF | `0xf2c6d30f04050f96` | `0xf2c6d30f04050f96` | 0 / 0 | `game-depth-background-replayed` |
+| Depth forced to 1.0 | `0xf2c6d30f04050f96` | `0xd3bee66eb0f86325` | 9,901 / 2 | `failed` (expected) |
 
-The normal replay matches the captured 1920x1080 RTV exactly with
-`rtv_changed=true` and validation enabled. Forcing every captured depth sample to
-1.0 makes the GREATER_EQUAL test reject the quad and reproduces
-`rtv_before`-equivalent output, proving the depth attachment participates.
+The D32_FLOAT_S8X24 capture is repacked from 8-byte texels to a tight 4-byte
+depth plane before upload. An earlier copy used `bufferRowLength = width*2` on
+the interleaved capture, which consumed the stencil/padding word as the next
+depth sample; the old 4,911-pixel forced-fail result came from that copy. After
+the repack, setting every stencil/padding byte to 0xFF leaves the replay exact,
+while forcing the actual depth plane to 1.0 makes the GREATER_EQUAL test reject
+the quad and reproduces `rtv_before`-equivalent output (9,901 pixels), proving
+the depth attachment participates without stencil leakage.
 Cross-vendor: byte-exact on RTX 5060 and RTX 3050; the AMD iGPU differs by 59
 pixels/max delta 1 (T-113).
 `depth_before.bin` and `depth_after.bin` have identical checksums
@@ -1718,8 +1723,9 @@ read.
 VGIR now requires every `vb_slots.txt` entry to provide `slot`, `stride`,
 `bytes` and a safe `file`, and requires the referenced file to exist at exactly
 the declared size; missing/truncated `vb1`/`vb2` makes `valid=false`. The
-79-test suite includes `vgir_validates_each_vertex_slot_size` and
-`captured_draw_gate_policy`.
+80-test suite includes `vgir_validates_each_vertex_slot_size` and
+`captured_draw_gate_policy` (which now also rejects an `rtv_changed=false`
+no-op).
 
 The automated depth gate is:
 
@@ -1729,16 +1735,16 @@ The automated depth gate is:
 ```
 
 It runs the depth replay with validation forced on and exits 0 only when the
-RTV matches exactly and `validation_error_count == 0`; mismatch exits 3 and an
-unsupported capture exits 2. Current evidence:
+RTV matches exactly, the RTV changed, and `validation_error_count == 0`;
+mismatch exits 3 and an unsupported capture exits 2. Current evidence:
 
 ```
 PASS: 0xf2c6d30f04050f96, 0/2,073,600, validation_error_count=0, exit 0
-FAIL: 4,911 pixels, max delta 2, validation_error_count=0, exit 3
+FAIL: 9,901 pixels, max delta 2, validation_error_count=0, exit 3
 ```
 
-Archived reports: `docs/benchmarks/2026-12-08-depth-replay-gate-*.json`,
-build `2026-12-08T02:05:19Z f71e83ca997d`. VGIR evidence for this build:
+Archived reports: `docs/benchmarks/2026-12-08-depth-replay-gate-*.json`
+(build recorded after the depth-aspect repack fix). VGIR evidence for the earlier build:
 `docs/benchmarks/2026-12-08-aperture-sprite-vgir.json` and
 `...-depth-background-vgir.json`.
 
@@ -1778,7 +1784,7 @@ shader samples more than one PS texture. The 20MTD menu UI text shader
 | Depth / stencil | 1600x900 `D32_FLOAT_S8X24_UINT`; GREATER_EQUAL depth, no writes; stencil enabled ALWAYS/KEEP |
 | Blend | SRC_ALPHA / INV_SRC_ALPHA, ADD; write mask 15 |
 | Constant buffers | VS cb0 112 B, cb1 144 B, cb2 176 B, cb3 368 B |
-| Sample filter / address | MIN_MAG_MIP_POINT; clamp |
+| Sample filter / address | MIN_MAG_MIP_POINT; wrap |
 
 The proxy now writes `texture_slots.txt` describing every capturable PS SRV
 (slot, format, extent, mip count, SRV mip range, file/chain) and records the
@@ -1788,9 +1794,11 @@ count, exact VS/PS hash pair and a trigger file; `VULTRA_DRAW_FULL_MATCH_SKIP`
 selects a later match. The captured shaders were disassembled and translated in
 `ui_atlas.vert`/`ui_atlas.frag`: the VS snaps the transformed position to a
 half-pixel grid and computes the atlas UV from TEXCOORD1, the PS takes RGB from
-t1 and alpha from t0. The replay uses the captured slot-0 sampler
-(point/clamp) for both textures; t1 is solid white, so only t0's sampling is
-material to the result.
+t1 and alpha from t0. The replay uses the captured slot-0 sampler address modes
+(point/wrap) for both textures; t1 is solid white, so only t0's sampling is
+material to the result. The captured `D32_FLOAT_S8X24` depth plane is repacked
+from 8-byte texels to a tight 4-byte depth plane before upload; the stencil and
+padding bytes are not read as depth.
 
 Replay commands:
 
@@ -1801,8 +1809,9 @@ Replay commands:
   --draw-capture-dir <capture> [--gpus n] [--json <report>]
 ```
 
-The gate forces validation and exits 0 only for an exact RTV and
-`validation_error_count == 0`; mismatch exits 3, unsupported capture exits 2.
+The gate forces validation and exits 0 only for an exact, **non-empty** RTV
+(`rtv_changed=true`) and `validation_error_count == 0`; mismatch exits 3,
+unsupported capture exits 2. A before/after-identical no-op draw is rejected.
 
 Evidence:
 
@@ -1812,6 +1821,8 @@ RTX 3050: exact 0x3a89b85613395525, 0/1,440,000, rtv_changed=true, validation_er
 AMD iGPU: exact 0x3a89b85613395525, 0/1,440,000, rtv_changed=true, validation_error_count=0
 Magenta PS control: 2,008 pixels, max delta 216, checksum 0xbe2125036dc6ff55
 Zeroed t1 (second SRV) control: 656 pixels, max delta 253, checksum 0x1fa6f48cb4700c85
+Stencil/padding bytes set to 0xFF: exact 0x3a89b85613395525, 0/1,440,000
+Depth plane set to 1.0: 656 pixels, max delta 214 (expected mismatch)
 Gate pass: exact 0x3a89b85613395525, validation_error_count=0, exit 0
 Gate fail (one altered reference byte): 1 pixel, max delta 1, exit 3
 ```
@@ -1827,8 +1838,10 @@ ALWAYS/KEEP, so non-trivial stencil comparisons are still open. Archived reports
 `...-atlas-text-replay-rtx3050.json`, `...-atlas-text-replay-amd.json`,
 `...-atlas-text-replay-control.json`,
 `...-atlas-text-replay-perturb-srv1.json`,
-`...-atlas-replay-gate-pass.json` and `...-atlas-replay-gate-fail.json`,
-build `2026-12-08T02:56:04Z 803512ff8c2f`. The fail-closed loader test is
+`...-atlas-text-replay-stencil-control.json`,
+`...-atlas-text-replay-depth-control.json`,
+`...-atlas-replay-gate-pass.json` and `...-atlas-replay-gate-fail.json`
+(build recorded after the depth-aspect repack fix). The fail-closed loader test is
 `atlas_text_replay_rejects_missing_texture_slots` (80 tests).
 
 ## How to reproduce

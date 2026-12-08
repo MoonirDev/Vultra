@@ -335,8 +335,9 @@ D3D11. The same capture path records every capturable PS SRV in
 `texture_slots.txt` (slot, format, extent, mips, SRV range, file/chain) and the
 stencil comparison/pass/fail/depth-fail state in `manifest.txt`; the
 `--translation-atlas-replay` path consumes two captured SRVs (A8 atlas + RGBA8
-texture), four VS CBs and a D32_FLOAT_S8X24 depth target, and a gate requires
-an exact RTV with zero validation errors. Research-only capture filters select
+texture), four VS CBs and a D32_FLOAT_S8X24 depth target, repacked to a tight
+4-byte depth plane before upload, and a gate requires an exact, non-empty RTV
+with zero validation errors. Research-only capture filters select
 a draw by stencil state, minimum SRV count, shader hash pair, match skip or a
 trigger file; they read D3D state and never alter it. A separate replacement mode
 (`VULTRA_DRAW_REPLACE_DIR`/`VULTRA_DRAW_REPLACE_INDEX`) verifies the draw's

@@ -2609,9 +2609,16 @@ VULTRA_TEST(captured_draw_gate_policy) {
     result.render_ok = true;
     result.comparison_ran = true;
     result.pixels_match = true;
+    result.rtv_changed = true;
     auto gate = vultra::translate::CheckCapturedDrawReplayGate(result);
     CHECK(gate.passed);
     CHECK(gate.reason.find("exact") != std::string::npos);
+
+    result.rtv_changed = false;
+    gate = vultra::translate::CheckCapturedDrawReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("identical") != std::string::npos);
+    result.rtv_changed = true;
 
     result.validation_error_count = 1;
     gate = vultra::translate::CheckCapturedDrawReplayGate(result);
@@ -2703,6 +2710,40 @@ VULTRA_TEST(atlas_text_replay_rejects_missing_texture_slots) {
         vultra::translate::RunCapturedAtlasTextReplay(directory.string(), false);
     CHECK(unsafe.outcome == "unsupported-capture");
     CHECK(unsafe.error.find("unsafe") != std::string::npos);
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "texture_slots.txt",
+        "slot=0 ok=1 format=65 width=1024 height=1024 mips=1 srv_most=0 "
+        "srv_mips=1 file=texture_slot0.bin chain=texture_slot0_chain.bin\n"));
+    CHECK(write_bytes("texture_slot0.bin", 1024 * 1024, 0x00));
+    CHECK(write_bytes("texture_slot0_chain.bin", 1024 * 1024, 0x00));
+    const auto missing_slot1 =
+        vultra::translate::RunCapturedAtlasTextReplay(directory.string(), false);
+    CHECK(missing_slot1.outcome == "unsupported-capture");
+    CHECK(missing_slot1.error.find("slots 0 and 1") != std::string::npos);
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "texture_slots.txt",
+        "slot=0 ok=1 format=65 width=1024 height=1024 mips=1 srv_most=0 "
+        "srv_mips=1 file=texture_slot0.bin chain=texture_slot0_chain.bin\n"
+        "slot=1 ok=1 format=28 width=4 height=4 mips=1 srv_most=0 srv_mips=1 "
+        "file=texture_slot1.bin chain=texture_slot1_chain.bin\n"));
+    CHECK(write_bytes("texture_slot1.bin", 64, 0x00));
+    CHECK(write_bytes("texture_slot1_chain.bin", 32, 0x00));
+    const auto truncated =
+        vultra::translate::RunCapturedAtlasTextReplay(directory.string(), false);
+    CHECK(truncated.outcome == "unsupported-capture");
+    CHECK(truncated.error.find("truncated") != std::string::npos);
+    const auto manifest_opt =
+        vultra::platform::ReadTextFile(directory / "manifest.txt");
+    CHECK(manifest_opt.has_value());
+    std::string manifest_text = *manifest_opt;
+    const auto stencil = manifest_text.find("front_func=8");
+    CHECK(stencil != std::string::npos);
+    manifest_text.replace(stencil, std::strlen("front_func=8"), "front_func=7");
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest_text));
+    const auto bad_stencil =
+        vultra::translate::RunCapturedAtlasTextReplay(directory.string(), false);
+    CHECK(bad_stencil.outcome == "unsupported-capture");
+    CHECK(bad_stencil.error.find("state is not supported") != std::string::npos);
     fs::remove_all(directory, ec);
 }
 

@@ -261,8 +261,9 @@
   GREATER_EQUAL depth with no writes and ONE/INV_SRC_ALPHA blending, and matches
   the captured RTV exactly (`0xf2c6d30f04050f96`, 0/2,073,600,
   `rtv_changed=true`, validation enabled, `validation_error_count=0`). A
-  forced-depth-fail capture changes 4,911 pixels; a magenta PS control changes
-  91,592. VGIR emits `depth0` and records the no-write depth state. 79 tests. The
+  forced-depth-fail capture changes 9,901 pixels after the depth-plane repack; a
+  stencil/padding-byte control remains exact; a magenta PS control changes 91,592.
+  VGIR emits `depth0` and records the no-write depth state. 79 tests. The
   sprite and depth paths are exact on RTX 5060 and RTX 3050; the AMD iGPU differs
   by 2,568 pixels/max 4 and 5,731 pixels/max 1 (T-113).
 - T-114 validates every VGIR `vb_slots.txt` entry: slot/stride/declared bytes/
@@ -283,8 +284,12 @@
   Exact `0x3a89b85613395525`, 0/1,440,000 pixels, `rtv_changed=true`,
   `validation_error_count=0` on RTX 5060, RTX 3050 and the AMD iGPU; magenta
   control 2,008 pixels/max 216; zeroing the second SRV changes 656 pixels/max
-  253, proving t1 is consumed; an altered reference fails the gate with 1
-  pixel. The loader has a fail-closed texture-slot test; 80 tests.
+  253, proving t1 is consumed. The captured D32S8 depth is repacked to a tight
+  4-byte plane: stencil/padding bytes no longer leak into depth (setting them to
+  0xFF remains exact), while forcing the depth plane to 1.0 changes 656 pixels.
+  The gate now rejects an `rtv_changed=false` no-op; an altered reference fails
+  with 1 pixel. The loader has fail-closed texture-slot/truncation tests; 80
+  tests.
 - T-013 MVP adds `vultra_bench --translation-vgir --draw-capture-dir <dir>`,
   parsing a captured draw into a single-pass dependency graph: `pass0` state
   (including blend factors/ops), typed resources (`vb0..N`, `ib0`, `cb_*`,

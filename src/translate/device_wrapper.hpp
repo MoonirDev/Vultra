@@ -830,39 +830,74 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     wchar_t target_text[16] = {};
     const DWORD target_length =
         GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_INDEX", target_text, 16);
-    const uint32_t target = target_length > 0 && target_length < 16
-                                ? static_cast<uint32_t>(wcstoul(target_text, nullptr, 10))
-                                : 0u;
+    const auto parse_env_u32 = [](const wchar_t* text, uint32_t* out) {
+        if (text == nullptr || *text == 0) return false;
+        wchar_t* end = nullptr;
+        const unsigned long value = wcstoul(text, &end, 10);
+        if (end == text || *end != 0 || value > 0xfffffffful) return false;
+        *out = static_cast<uint32_t>(value);
+        return true;
+    };
+    const auto parse_env_u64 = [](const wchar_t* text, uint64_t* out) {
+        if (text == nullptr || *text == 0) return false;
+        wchar_t* end = nullptr;
+        const unsigned long long value = wcstoull(text, &end, 16);
+        if (end == text || *end != 0) return false;
+        *out = static_cast<uint64_t>(value);
+        return true;
+    };
+    uint32_t target = 0;
+    if (target_length > 0 &&
+        (target_length >= 16 || !parse_env_u32(target_text, &target))) {
+        return false;
+    }
     // Research-only selectors for targeted captures. They are read from the
     // game process environment and never change the game's D3D state.
     wchar_t filter_text[16] = {};
     const DWORD stencil_length =
         GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_REQUIRE_STENCIL", filter_text, 16);
-    const bool require_stencil = stencil_length > 0 && stencil_length < 16 &&
-                                 wcstoul(filter_text, nullptr, 10) != 0;
+    bool require_stencil = false;
+    if (stencil_length > 0) {
+        uint32_t value = 0;
+        if (stencil_length >= 16 || !parse_env_u32(filter_text, &value)) return false;
+        require_stencil = value != 0;
+    }
     const DWORD srv_length =
         GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_MIN_SRVS", filter_text, 16);
-    const uint32_t min_srvs = srv_length > 0 && srv_length < 16
-                                  ? static_cast<uint32_t>(wcstoul(filter_text, nullptr, 10))
-                                  : 0u;
+    uint32_t min_srvs = 0;
+    if (srv_length > 0 &&
+        (srv_length >= 16 || !parse_env_u32(filter_text, &min_srvs))) {
+        return false;
+    }
     wchar_t hash_text[32] = {};
     const DWORD vs_hash_length =
         GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_VS_HASH", hash_text, 32);
-    const bool require_vs_hash = vs_hash_length > 0 && vs_hash_length < 32;
-    const uint64_t required_vs_hash =
-        require_vs_hash ? wcstoull(hash_text, nullptr, 16) : 0u;
+    bool require_vs_hash = false;
+    uint64_t required_vs_hash = 0;
+    if (vs_hash_length > 0) {
+        if (vs_hash_length >= 32 || !parse_env_u64(hash_text, &required_vs_hash)) {
+            return false;
+        }
+        require_vs_hash = true;
+    }
     const DWORD ps_hash_length =
         GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_PS_HASH", hash_text, 32);
-    const bool require_ps_hash = ps_hash_length > 0 && ps_hash_length < 32;
-    const uint64_t required_ps_hash =
-        require_ps_hash ? wcstoull(hash_text, nullptr, 16) : 0u;
+    bool require_ps_hash = false;
+    uint64_t required_ps_hash = 0;
+    if (ps_hash_length > 0) {
+        if (ps_hash_length >= 32 || !parse_env_u64(hash_text, &required_ps_hash)) {
+            return false;
+        }
+        require_ps_hash = true;
+    }
     const bool filtered =
         require_stencil || min_srvs > 0 || require_vs_hash || require_ps_hash;
     if (!filtered && ordinal != target) return false;
     wchar_t trigger_path[MAX_PATH] = {};
     const DWORD trigger_length =
         GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_TRIGGER", trigger_path, MAX_PATH);
-    if (trigger_length > 0 && trigger_length < MAX_PATH &&
+    if (trigger_length >= MAX_PATH) return false;
+    if (trigger_length > 0 &&
         GetFileAttributesW(trigger_path) == INVALID_FILE_ATTRIBUTES) {
         return false;
     }
@@ -905,9 +940,11 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         wchar_t skip_text[16] = {};
         const DWORD skip_length =
             GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_MATCH_SKIP", skip_text, 16);
-        const uint32_t skip = skip_length > 0 && skip_length < 16
-                                  ? static_cast<uint32_t>(wcstoul(skip_text, nullptr, 10))
-                                  : 0u;
+        uint32_t skip = 0;
+        if (skip_length > 0 &&
+            (skip_length >= 16 || !parse_env_u32(skip_text, &skip))) {
+            return false;
+        }
         static std::atomic<uint32_t> matched{0};
         const uint32_t match_index = matched.fetch_add(1);
         if (match_index != skip) return false;
