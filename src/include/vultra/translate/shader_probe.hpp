@@ -175,6 +175,23 @@ struct CapturedDrawReplayResult {
     uint32_t seeded_mismatched_pixels = 0;
     uint64_t seeded_reference_checksum = 0;
     uint64_t seeded_rendered_checksum = 0;
+    uint32_t stencil_read_mask = 0;
+    uint32_t stencil_write_mask = 0;
+    uint32_t stencil_reference = 0;
+    uint32_t stencil_front_func = 0;
+    uint32_t stencil_front_pass = 0;
+    uint32_t stencil_front_fail = 0;
+    uint32_t stencil_front_zfail = 0;
+    uint32_t stencil_back_func = 0;
+    uint32_t stencil_back_pass = 0;
+    uint32_t stencil_back_fail = 0;
+    uint32_t stencil_back_zfail = 0;
+    uint32_t stencil_topology = 0;
+    uint32_t stencil_scissor = 0;
+    float viewport_x = 0.0f;
+    float viewport_y = 0.0f;
+    float viewport_width = 0.0f;
+    float viewport_height = 0.0f;
     std::string note;
 };
 
@@ -252,6 +269,17 @@ CapturedDrawReplayResult RunCapturedStencilClearReplay(const std::string& captur
                                                        bool force_fail = false,
                                                        int gpu_index = -1,
                                                        bool seeded = false);
+
+// Builds the deterministic 16/17/1 seed and the expected stencil result for the
+// captured EQUAL/ZERO state. Exposed for unit testing; the seeded replay uses
+// the same function. Viewport bounds are clamped to the target. The expectation
+// applies the read mask, the reference and the ZERO pass under the write mask.
+bool BuildSeededStencilBands(uint32_t width, uint32_t height,
+                             uint32_t read_mask, uint32_t write_mask,
+                             uint32_t reference, float viewport_x,
+                             float viewport_y, float viewport_width,
+                             float viewport_height, std::vector<uint8_t>* seed,
+                             std::vector<uint8_t>* expected);
 
 // Renders the captured draw through Vulkan and returns the pixels without
 // comparing them. Used by the in-process live renderer DLL.

@@ -26,7 +26,7 @@ status index, not a claim of completeness.
 | Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 82 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Benchmarks, correctness, regression tests | Partial | 84 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
 | Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
 
 ## Current experimental milestones
@@ -99,7 +99,10 @@ status index, not a claim of completeness.
   captured stencil planes are all zero, so the exact loader rejects the replay;
   the new `--stencil-replay-seed` path runs the captured state with 16/17/1
   bands and expects 0/1/1, plus an internal NEVER control that must preserve the
-  seed. It matches exactly (`0x5b9d714f89dab325`, 0/2,304,000 bytes,
+  seed. The loader pins triangle-list topology, no scissor, the exact
+  full-target viewport, the Lethal Company VS/PS pair and read/write mask
+  0x12/reference 16; mutated captures are rejected, and the JSON emits the
+  captured state. It matches exactly (`0x5b9d714f89dab325`, 0/2,304,000 bytes,
   `seeded_control_match=true`, `validation_error_count=0`) on RTX 5060, RTX 3050
   and the AMD iGPU; the gate passes. T-119 adds
   `--stencil-readback-probe`, which clears a synthetic D32S8 texture to a

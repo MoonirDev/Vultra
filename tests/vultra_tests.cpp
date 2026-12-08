@@ -2595,6 +2595,12 @@ VULTRA_TEST(captured_draw_replay_report) {
     result.seeded_control_match = true;
     result.seeded_reference_checksum = 0x5678;
     result.seeded_rendered_checksum = 0x5678;
+    result.stencil_read_mask = 0x12;
+    result.stencil_write_mask = 0x12;
+    result.stencil_reference = 16;
+    result.stencil_topology = 4;
+    result.stencil_scissor = 0;
+    result.viewport_width = 1920.0f;
     const auto json = vultra::translate::CapturedDrawReplayToJson(result, "build", "timestamp");
     const std::string text = vultra::json::Serialize(json, true);
     CHECK(text.find("vultra_translation_game_draw_replay") != std::string::npos);
@@ -2608,6 +2614,9 @@ VULTRA_TEST(captured_draw_replay_report) {
     CHECK(text.find("\"stencil_capture_changed\": false") != std::string::npos);
     CHECK(text.find("\"seeded_match\": true") != std::string::npos);
     CHECK(text.find("\"seeded_control_match\": true") != std::string::npos);
+    CHECK(text.find("\"stencil_read_mask\": 18") != std::string::npos);
+    CHECK(text.find("\"stencil_reference\": 16") != std::string::npos);
+    CHECK(text.find("\"stencil_topology\": 4") != std::string::npos);
     CHECK(text.find("0x0000000000001234") != std::string::npos);
     CHECK(text.find("0x0000000000005678") != std::string::npos);
 }
@@ -2707,6 +2716,120 @@ VULTRA_TEST(stencil_replay_gate_policy) {
     gate = vultra::translate::CheckCapturedStencilReplayGate(result);
     CHECK(!gate.passed);
     CHECK(gate.reason.find("validation") != std::string::npos);
+
+    result.validation_error_count = 0;
+    result.outcome = "unsupported-capture";
+    result.error = "stencil capture did not change the stencil buffer";
+    gate = vultra::translate::CheckCapturedStencilReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("did not change") != std::string::npos);
+}
+
+VULTRA_TEST(seeded_stencil_bands) {
+    std::vector<uint8_t> seed;
+    std::vector<uint8_t> expected;
+    CHECK(vultra::translate::BuildSeededStencilBands(
+        1920, 1200, 0x12, 0x12, 16, 0.0f, 0.0f, 1920.0f, 1200.0f, &seed,
+        &expected));
+    CHECK_EQ(seed.size(), static_cast<size_t>(1920u * 1200u));
+    CHECK_EQ(expected.size(), seed.size());
+    const auto at = [](const std::vector<uint8_t>& data, uint32_t x, uint32_t y) {
+        return data[static_cast<size_t>(y) * 1920 + x];
+    };
+    CHECK_EQ(at(seed, 100, 600), static_cast<uint8_t>(16));
+    CHECK_EQ(at(seed, 800, 600), static_cast<uint8_t>(17));
+    CHECK_EQ(at(seed, 1800, 600), static_cast<uint8_t>(1));
+    CHECK_EQ(at(expected, 100, 600), static_cast<uint8_t>(0));
+    CHECK_EQ(at(expected, 800, 600), static_cast<uint8_t>(1));
+    CHECK_EQ(at(expected, 1800, 600), static_cast<uint8_t>(1));
+
+    // A read mask that includes bit 0 makes 17 fail the EQUAL test.
+    CHECK(vultra::translate::BuildSeededStencilBands(
+        1920, 1200, 0x13, 0x12, 16, 0.0f, 0.0f, 1920.0f, 1200.0f, &seed,
+        &expected));
+    CHECK_EQ(at(expected, 800, 600), static_cast<uint8_t>(17));
+
+    // Pixels outside the viewport keep the seed value.
+    CHECK(vultra::translate::BuildSeededStencilBands(
+        1920, 1200, 0x12, 0x12, 16, 0.0f, 0.0f, 640.0f, 1200.0f, &seed,
+        &expected));
+    CHECK_EQ(at(expected, 100, 600), static_cast<uint8_t>(0));
+    CHECK_EQ(at(expected, 800, 600), static_cast<uint8_t>(17));
+
+    CHECK(!vultra::translate::BuildSeededStencilBands(
+        0, 1200, 0x12, 0x12, 16, 0.0f, 0.0f, 1920.0f, 1200.0f, &seed,
+        &expected));
+    CHECK(!vultra::translate::BuildSeededStencilBands(
+        1920, 1200, 0x12, 0x12, 16, 0.0f, 0.0f, 20000.0f, 1200.0f, &seed,
+        &expected));
+}
+
+VULTRA_TEST(stencil_replay_rejects_unsupported_capture) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-stencil-reject-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    const std::string manifest =
+        "draw_index=1 type=Draw index_count=0 start_index=0 base_vertex=0 "
+        "vertex_count=3 start_vertex=0 stride=0 vb_offset=0 vb_bytes=0 "
+        "ib_format=0 ib_offset=0 ib_bytes=0 input_elements=0 "
+        "viewport=0,0,2x2 topology=4 rtv_format=0 rtv_width=0 rtv_height=0 "
+        "rtv_samples=0 rtv_ok=0 blend=0 write_mask=15 src_blend=2 dest_blend=1 "
+        "blend_op=1 src_blend_alpha=2 dest_blend_alpha=1 blend_op_alpha=1 "
+        "blend_factor=1.000,1.000,1.000,1.000 depth=1 depth_write=0 depth_func=8 "
+        "dsv_ok=1 depth_format=20 depth_width=2 depth_height=2 depth_samples=1 "
+        "depth_read_only=0 depth_mip_slice=0 stencil=1 stencil_read=18 "
+        "stencil_write=18 stencil_ref=16 front_func=3 front_pass=2 front_fail=1 "
+        "front_zfail=1 back_func=3 back_pass=2 back_fail=1 back_zfail=1 fill=3 "
+        "cull=1 front_ccw=1 depth_bias=0 slope_bias=-0.000000 bias_clamp=0.000000 "
+        "scissor=0 texture_ok=0 texture_format=0 texture_width=0 texture_height=0 "
+        "texture_mips=0 texture_srv_most=0 texture_srv_mips=0 sampler_ok=1 "
+        "sampler_filter=20 address_u=3 address_v=3 address_w=3 max_aniso=0 "
+        "min_lod=0.000 max_lod=0.000 vs=0x98109168e808bc85 "
+        "ps=0x6d792fb83abb726c\n";
+    const auto write_case = [&](const std::string& text) {
+        CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", text));
+        std::vector<char> zeros(32, 0);
+        std::ofstream before(directory / "depth_before.bin", std::ios::binary);
+        before.write(zeros.data(), static_cast<std::streamsize>(zeros.size()));
+        std::ofstream after(directory / "depth_after.bin", std::ios::binary);
+        after.write(zeros.data(), static_cast<std::streamsize>(zeros.size()));
+    };
+    const auto replace = [](std::string text, const std::string& from,
+                            const std::string& to) {
+        const auto position = text.find(from);
+        CHECK(position != std::string::npos);
+        if (position != std::string::npos) {
+            text.replace(position, from.size(), to);
+        }
+        return text;
+    };
+    const auto run = [&](const std::string& text, const std::string& expected) {
+        write_case(text);
+        const auto result = vultra::translate::RunCapturedStencilClearReplay(
+            directory.string(), false, false, -1, true);
+        CHECK(result.outcome == "unsupported-capture");
+        CHECK(result.error.find(expected) != std::string::npos);
+    };
+    run(replace(manifest, "topology=4", "topology=5"),
+        "triangle-list topology");
+    run(replace(manifest, "scissor=0", "scissor=1"), "triangle-list topology");
+    run(replace(manifest, "viewport=0,0,2x2", "viewport=0,0,1x1"),
+        "full-target viewport");
+    run(replace(manifest, "viewport=0,0,2x2", "viewport=0,0,99999x2"),
+        "out-of-range viewport");
+    run(replace(manifest, "vs=0x98109168e808bc85", "vs=0x1111111111111111"),
+        "Lethal Company VS/PS");
+    run(replace(manifest, "stencil_read=18", "stencil_read=19"),
+        "read/write mask 0x12");
+    run(replace(manifest, "stencil_ref=16", "stencil_ref=15"),
+        "read/write mask 0x12");
+    fs::remove_all(directory, ec);
 }
 
 VULTRA_TEST(atlas_text_replay_rejects_missing_texture_slots) {

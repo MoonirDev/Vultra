@@ -328,7 +328,10 @@ The replay therefore has an explicit seeded mode. It runs the captured state and
 geometry against deterministic 16/17/1 bands and compares the result with an
 analytically derived expectation (0/1/1), then runs the same pass with a NEVER
 comparison that must preserve the seed. The captured contents are still replayed
-and compared; an altered `stencil_after.bin` fails. Consequences: the mode
+and compared; an altered `stencil_after.bin` fails. The loader also pins the
+triangle-list topology, no scissor, the full-target viewport, the captured
+Lethal Company VS/PS hashes and read/write mask `0x12`/reference 16, so a
+mutated capture cannot inherit the claim. Consequences: the mode
 validates the state translation (read mask, compare, ZERO pass, write mask and
 fullscreen coverage) without claiming a game-authored stencil change. It is
 opt-in, the JSON records `stencil_seeded` and `stencil_capture_changed`, and the

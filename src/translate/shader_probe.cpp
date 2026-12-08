@@ -844,6 +844,8 @@ struct CapturedStencilClearDraw {
     uint32_t depth_format = 0;
     uint32_t depth_width = 0;
     uint32_t depth_height = 0;
+    uint32_t topology = 0;
+    uint32_t scissor_enable = 0;
     uint32_t stencil_read_mask = 0;
     uint32_t stencil_write_mask = 0;
     uint32_t stencil_ref = 0;
@@ -2883,7 +2885,7 @@ bool LoadCapturedStencilClearDraw(const std::string& directory,
     uint32_t stride = 0, vb_bytes = 0, input_elements = 0, rtv_ok = 1;
     uint32_t depth = 0, depth_write = 0, depth_func = 0, dsv_ok = 0;
     uint32_t depth_samples = 0, depth_read_only = 0, depth_mip_slice = 0;
-    uint32_t stencil = 0, fill = 0, cull = 0;
+    uint32_t stencil = 0, fill = 0, cull = 0, topology = 0, scissor_enable = 1;
     if (!ParseU32(values, "draw_index", &draw->draw_index) ||
         !ParseU32(values, "vertex_count", &draw->vertex_count) ||
         !ParseU32(values, "start_vertex", &draw->start_vertex) ||
@@ -2913,7 +2915,9 @@ bool LoadCapturedStencilClearDraw(const std::string& directory,
         !ParseU32(values, "back_pass", &draw->back_pass) ||
         !ParseU32(values, "back_fail", &draw->back_fail) ||
         !ParseU32(values, "back_zfail", &draw->back_zfail) ||
-        !ParseU32(values, "fill", &fill) || !ParseU32(values, "cull", &cull)) {
+        !ParseU32(values, "fill", &fill) || !ParseU32(values, "cull", &cull) ||
+        !ParseU32(values, "topology", &topology) ||
+        !ParseU32(values, "scissor", &scissor_enable)) {
         *error = "manifest.txt is missing stencil-clear state";
         return false;
     }
@@ -2921,28 +2925,56 @@ bool LoadCapturedStencilClearDraw(const std::string& directory,
         vb_bytes != 0 || input_elements != 0 || rtv_ok != 0 || depth != 1 ||
         depth_write != 0 || depth_func != 8 || dsv_ok != 1 ||
         draw->depth_format != 20 || draw->width == 0 || draw->height == 0 ||
-        depth_samples != 1 || depth_read_only != 0 || depth_mip_slice != 0 ||
-        stencil != 1 || draw->stencil_read_mask == 0 ||
-        draw->stencil_write_mask == 0 || draw->front_func != 3 ||
-        draw->front_pass != 2 || draw->front_fail != 1 || draw->front_zfail != 1 ||
-        draw->back_func != 3 || draw->back_pass != 2 || draw->back_fail != 1 ||
-        draw->back_zfail != 1 || fill != 3 || cull != 1) {
+        draw->width > 8192 || draw->height > 8192 || depth_samples != 1 ||
+        depth_read_only != 0 || depth_mip_slice != 0 || stencil != 1 ||
+        draw->front_func != 3 || draw->front_pass != 2 || draw->front_fail != 1 ||
+        draw->front_zfail != 1 || draw->back_func != 3 ||
+        draw->back_pass != 2 || draw->back_fail != 1 || draw->back_zfail != 1 ||
+        fill != 3 || cull != 1) {
         *error = "stencil-clear state is not supported";
         return false;
     }
+    if (topology != 4 || scissor_enable != 0) {
+        *error = "stencil replay requires triangle-list topology and no scissor";
+        return false;
+    }
+    if (draw->stencil_read_mask != 0x12 || draw->stencil_write_mask != 0x12 ||
+        draw->stencil_ref != 16) {
+        *error = "stencil replay requires read/write mask 0x12 and reference 16";
+        return false;
+    }
+    draw->topology = topology;
+    draw->scissor_enable = scissor_enable;
     draw->depth_width = draw->width;
     draw->depth_height = draw->height;
     const auto viewport = values.find("viewport");
     if (viewport == values.end() ||
         sscanf_s(viewport->second.c_str(), "%f,%f,%fx%f", &draw->viewport_x,
                  &draw->viewport_y, &draw->viewport_width, &draw->viewport_height) != 4 ||
-        draw->viewport_width <= 0.0f || draw->viewport_height <= 0.0f) {
-        *error = "manifest.txt has an invalid viewport";
+        !std::isfinite(draw->viewport_x) || !std::isfinite(draw->viewport_y) ||
+        !std::isfinite(draw->viewport_width) ||
+        !std::isfinite(draw->viewport_height) || draw->viewport_width <= 0.0f ||
+        draw->viewport_height <= 0.0f || draw->viewport_width > 8192.0f ||
+        draw->viewport_height > 8192.0f || std::fabs(draw->viewport_x) > 8192.0f ||
+        std::fabs(draw->viewport_y) > 8192.0f) {
+        *error = "manifest.txt has an invalid or out-of-range viewport";
+        return false;
+    }
+    if (draw->viewport_x != 0.0f || draw->viewport_y != 0.0f ||
+        draw->viewport_width != static_cast<float>(draw->width) ||
+        draw->viewport_height != static_cast<float>(draw->height)) {
+        *error = "stencil replay requires the captured full-target viewport";
         return false;
     }
     if (!ParseHash(values, "vs", &draw->vs_hash) ||
         !ParseHash(values, "ps", &draw->ps_hash)) {
         *error = "manifest.txt is missing shader hashes";
+        return false;
+    }
+    constexpr const char* kStencilVsHash = "0x98109168e808bc85";
+    constexpr const char* kStencilPsHash = "0x6d792fb83abb726c";
+    if (draw->vs_hash != kStencilVsHash || draw->ps_hash != kStencilPsHash) {
+        *error = "stencil replay requires the captured Lethal Company VS/PS pair";
         return false;
     }
     if (!ReadFile(root / "depth_before.bin", &draw->depth_before) ||
@@ -8325,6 +8357,65 @@ CapturedStencilPassResult RenderCapturedStencilPass(
     return result;
 }
 
+bool BuildSeededStencilBands(uint32_t width, uint32_t height,
+                             uint32_t read_mask, uint32_t write_mask,
+                             uint32_t reference, float viewport_x,
+                             float viewport_y, float viewport_width,
+                             float viewport_height, std::vector<uint8_t>* seed,
+                             std::vector<uint8_t>* expected) {
+    if (seed == nullptr || expected == nullptr || width == 0 || height == 0 ||
+        width > 8192 || height > 8192 || !std::isfinite(viewport_x) ||
+        !std::isfinite(viewport_y) || !std::isfinite(viewport_width) ||
+        !std::isfinite(viewport_height) || viewport_width <= 0.0f ||
+        viewport_height <= 0.0f || viewport_width > 8192.0f ||
+        viewport_height > 8192.0f || std::fabs(viewport_x) > 8192.0f ||
+        std::fabs(viewport_y) > 8192.0f) {
+        return false;
+    }
+    read_mask &= 0xFFu;
+    write_mask &= 0xFFu;
+    reference &= 0xFFu;
+    const int viewport_x0 =
+        (std::max)(0, static_cast<int>(std::floor(viewport_x)));
+    const int viewport_y0 =
+        (std::max)(0, static_cast<int>(std::floor(viewport_y)));
+    const int viewport_x1 = (std::min)(
+        static_cast<int>(width),
+        static_cast<int>(std::ceil(viewport_x + viewport_width)));
+    const int viewport_y1 = (std::min)(
+        static_cast<int>(height),
+        static_cast<int>(std::ceil(viewport_y + viewport_height)));
+    const size_t pixel_count = static_cast<size_t>(width) * height;
+    seed->assign(pixel_count, 0);
+    expected->assign(pixel_count, 0);
+    for (uint32_t y = 0; y < height; ++y) {
+        for (uint32_t x = 0; x < width; ++x) {
+            const size_t index = static_cast<size_t>(y) * width + x;
+            uint8_t value = 1;
+            if (x * 3 < width) {
+                value = 16;
+            } else if (x * 3 < width * 2) {
+                value = 17;
+            }
+            (*seed)[index] = value;
+            uint8_t expected_value = value;
+            const bool covered =
+                static_cast<int>(x) >= viewport_x0 &&
+                static_cast<int>(x) < viewport_x1 &&
+                static_cast<int>(y) >= viewport_y0 &&
+                static_cast<int>(y) < viewport_y1;
+            if (covered &&
+                (static_cast<uint32_t>(value) & read_mask) ==
+                    (reference & read_mask)) {
+                expected_value = static_cast<uint8_t>(
+                    static_cast<uint32_t>(value) & ~write_mask);
+            }
+            (*expected)[index] = expected_value;
+        }
+    }
+    return true;
+}
+
 CapturedDrawReplayResult RunCapturedStencilClearReplay(const std::string& capture_dir,
                                                        bool validation, bool force_fail,
                                                        int gpu_index, bool seeded) {
@@ -8350,6 +8441,23 @@ CapturedDrawReplayResult RunCapturedStencilClearReplay(const std::string& captur
     result.vs_dxbc_hash = draw.vs_hash;
     result.ps_dxbc_hash = draw.ps_hash;
     result.stencil_capture_changed = draw.stencil_before != draw.stencil_after;
+    result.stencil_read_mask = draw.stencil_read_mask;
+    result.stencil_write_mask = draw.stencil_write_mask;
+    result.stencil_reference = draw.stencil_ref;
+    result.stencil_front_func = draw.front_func;
+    result.stencil_front_pass = draw.front_pass;
+    result.stencil_front_fail = draw.front_fail;
+    result.stencil_front_zfail = draw.front_zfail;
+    result.stencil_back_func = draw.back_func;
+    result.stencil_back_pass = draw.back_pass;
+    result.stencil_back_fail = draw.back_fail;
+    result.stencil_back_zfail = draw.back_zfail;
+    result.stencil_topology = draw.topology;
+    result.stencil_scissor = draw.scissor_enable;
+    result.viewport_x = draw.viewport_x;
+    result.viewport_y = draw.viewport_y;
+    result.viewport_width = draw.viewport_width;
+    result.viewport_height = draw.viewport_height;
 
     const std::vector<uint8_t> vs_spirv(vultra::shaders::stencil_fullscreen_vert.begin(),
                                         vultra::shaders::stencil_fullscreen_vert.end());
@@ -8417,6 +8525,12 @@ CapturedDrawReplayResult RunCapturedStencilClearReplay(const std::string& captur
         return comparison;
     };
 
+    char stencil_state[320] = {};
+    std::snprintf(stencil_state, sizeof(stencil_state),
+                  "captured EQUAL/ZERO stencil state with read mask 0x%02X, write "
+                  "mask 0x%02X, reference %u, triangle-list topology and no scissor",
+                  draw.stencil_read_mask, draw.stencil_write_mask, draw.stencil_ref);
+
     if (!seeded) {
         const auto pass = RenderCapturedStencilPass(
             device.get(), draw, depth_data, draw.stencil_before, force_fail);
@@ -8458,64 +8572,35 @@ CapturedDrawReplayResult RunCapturedStencilClearReplay(const std::string& captur
             "Lethal Company stencil-only fullscreen pass. The captured draw has no "
             "color RTV and no vertex buffer; the replay uses a fullscreen SV_VertexID "
             "triangle and an empty pixel shader, uploads the captured D32_FLOAT_S8X24 "
-            "depth plane and stencil plane, then runs the captured EQUAL/ZERO stencil "
-            "state with read mask 0x12, write mask 0x12 and reference 16. The stencil "
-            "aspect is read back and compared byte-for-byte with the captured "
-            "stencil-after plane; the forced control uses NEVER comparison and must "
-            "leave the stencil unchanged. This validates stencil state/content, not "
-            "color output.";
+            "depth plane and stencil plane, then runs the " +
+            std::string(stencil_state) +
+            ". The stencil aspect is read back and compared byte-for-byte with the "
+            "captured stencil-after plane; the forced control uses NEVER comparison "
+            "and must leave the stencil unchanged. This validates stencil "
+            "state/content, not color output.";
         result.validation_error_count = instance->validation_error_count();
         return result;
     }
 
     // The captured Lethal Company buffer is all zero in this scene, so an exact
     // replay cannot exercise the EQUAL test or the ZERO pass op. The seeded pass
-    // uses the captured state and geometry with three deterministic bands:
+    // uses the captured state and a synthetic fullscreen triangle at the captured
+    // full-target viewport with three deterministic bands:
     //   16 -> (16 & 0x12) == (16 & 0x12) -> pass -> ZERO masked -> 0
     //   17 -> (17 & 0x12) == (16 & 0x12) -> pass -> ZERO masked -> 1 (read
     //         mask ignores bit 0; write mask 0x12 preserves it)
     //    1 -> ( 1 & 0x12) != (16 & 0x12) -> fail -> KEEP -> 1
     // The NEVER control must preserve all three bands.
-    const uint32_t read_mask = draw.stencil_read_mask & 0xFFu;
-    const uint32_t write_mask = draw.stencil_write_mask & 0xFFu;
-    const uint32_t reference_value = draw.stencil_ref & 0xFFu;
-    const int viewport_x0 =
-        (std::max)(0, static_cast<int>(std::floor(draw.viewport_x)));
-    const int viewport_y0 =
-        (std::max)(0, static_cast<int>(std::floor(draw.viewport_y)));
-    const int viewport_x1 = (std::min)(
-        static_cast<int>(draw.width),
-        static_cast<int>(std::ceil(draw.viewport_x + draw.viewport_width)));
-    const int viewport_y1 = (std::min)(
-        static_cast<int>(draw.height),
-        static_cast<int>(std::ceil(draw.viewport_y + draw.viewport_height)));
-    const size_t pixel_count = static_cast<size_t>(draw.width) * draw.height;
-    std::vector<uint8_t> seed(pixel_count);
-    std::vector<uint8_t> expected(pixel_count);
-    for (uint32_t y = 0; y < draw.height; ++y) {
-        for (uint32_t x = 0; x < draw.width; ++x) {
-            const size_t index = static_cast<size_t>(y) * draw.width + x;
-            uint8_t value = 1;
-            if (x * 3 < draw.width) {
-                value = 16;
-            } else if (x * 3 < draw.width * 2) {
-                value = 17;
-            }
-            seed[index] = value;
-            uint8_t expected_value = value;
-            const bool covered =
-                static_cast<int>(x) >= viewport_x0 &&
-                static_cast<int>(x) < viewport_x1 &&
-                static_cast<int>(y) >= viewport_y0 &&
-                static_cast<int>(y) < viewport_y1;
-            if (covered &&
-                (static_cast<uint32_t>(value) & read_mask) ==
-                    (reference_value & read_mask)) {
-                expected_value = static_cast<uint8_t>(
-                    static_cast<uint32_t>(value) & ~write_mask);
-            }
-            expected[index] = expected_value;
-        }
+    std::vector<uint8_t> seed;
+    std::vector<uint8_t> expected;
+    if (!BuildSeededStencilBands(draw.width, draw.height, draw.stencil_read_mask,
+                                 draw.stencil_write_mask, draw.stencil_ref,
+                                 draw.viewport_x, draw.viewport_y,
+                                 draw.viewport_width, draw.viewport_height, &seed,
+                                 &expected)) {
+        result.outcome = "setup-failed";
+        result.error = "seeded stencil bands could not be built";
+        return result;
     }
 
     const auto exact = RenderCapturedStencilPass(
@@ -8585,15 +8670,16 @@ CapturedDrawReplayResult RunCapturedStencilClearReplay(const std::string& captur
     result.note =
         "Lethal Company stencil-only fullscreen pass. The captured draw has no color "
         "RTV and no vertex buffer; the replay uses a fullscreen SV_VertexID triangle "
-        "and an empty pixel shader, uploads the captured D32_FLOAT_S8X24 depth plane "
-        "and stencil plane, then runs the captured EQUAL/ZERO stencil state with read "
-        "mask 0x12, write mask 0x12 and reference 16. The captured stencil-before and "
-        "stencil-after planes are identical (all zero), so the exact pass is "
-        "non-diagnostic; the seeded pass writes 16/17/1 bands, expects the EQUAL+ZERO "
-        "path to clear the masked bits of the first two bands (17 becomes 1 because "
-        "bit 0 is outside write mask 0x12) and preserve the third, and the NEVER "
-        "control must leave all bands unchanged. This validates stencil state "
-        "translation, not game-authored stencil content or color output.";
+        "and an empty pixel shader at the captured full-target viewport, uploads the "
+        "captured D32_FLOAT_S8X24 depth plane and stencil plane, then runs the " +
+        std::string(stencil_state) +
+        ". The captured stencil-before and stencil-after planes are identical (all "
+        "zero), so the exact pass is non-diagnostic; the seeded pass writes 16/17/1 "
+        "bands, expects the EQUAL+ZERO path to clear the masked bits of the first two "
+        "bands (17 becomes 1 because bit 0 is outside the write mask) and preserve "
+        "the third, and the NEVER control must leave all bands unchanged. This "
+        "validates stencil state translation, not game-authored stencil content or "
+        "color output.";
     result.validation_error_count = instance->validation_error_count();
     return result;
 }
@@ -8795,12 +8881,34 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("seeded_mismatched_pixels", result.seeded_mismatched_pixels);
     root.Set("seeded_reference_checksum", json::HexU64(result.seeded_reference_checksum));
     root.Set("seeded_rendered_checksum", json::HexU64(result.seeded_rendered_checksum));
+    root.Set("stencil_read_mask", result.stencil_read_mask);
+    root.Set("stencil_write_mask", result.stencil_write_mask);
+    root.Set("stencil_reference", result.stencil_reference);
+    root.Set("stencil_front_func", result.stencil_front_func);
+    root.Set("stencil_front_pass", result.stencil_front_pass);
+    root.Set("stencil_front_fail", result.stencil_front_fail);
+    root.Set("stencil_front_zfail", result.stencil_front_zfail);
+    root.Set("stencil_back_func", result.stencil_back_func);
+    root.Set("stencil_back_pass", result.stencil_back_pass);
+    root.Set("stencil_back_fail", result.stencil_back_fail);
+    root.Set("stencil_back_zfail", result.stencil_back_zfail);
+    root.Set("stencil_topology", result.stencil_topology);
+    root.Set("stencil_scissor", result.stencil_scissor);
+    root.Set("viewport_x", result.viewport_x);
+    root.Set("viewport_y", result.viewport_y);
+    root.Set("viewport_width", result.viewport_width);
+    root.Set("viewport_height", result.viewport_height);
     root.Set("note", result.note);
     return root;
 }
 
 CapturedDrawGateResult CheckCapturedDrawReplayGate(const CapturedDrawReplayResult& result) {
     CapturedDrawGateResult gate;
+    if (result.outcome == "unsupported-capture" ||
+        result.outcome == "unsupported-shaders") {
+        gate.reason = result.error.empty() ? result.outcome : result.error;
+        return gate;
+    }
     if (!result.validation_requested) {
         gate.reason = "validation was not requested";
         return gate;
@@ -8847,6 +8955,11 @@ CapturedDrawGateResult CheckCapturedDrawReplayGate(const CapturedDrawReplayResul
 CapturedDrawGateResult CheckCapturedStencilReplayGate(
     const CapturedDrawReplayResult& result) {
     CapturedDrawGateResult gate;
+    if (result.outcome == "unsupported-capture" ||
+        result.outcome == "unsupported-shaders") {
+        gate.reason = result.error.empty() ? result.outcome : result.error;
+        return gate;
+    }
     if (!result.validation_requested) {
         gate.reason = "validation was not requested";
         return gate;

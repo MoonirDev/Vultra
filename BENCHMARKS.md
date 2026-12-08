@@ -1932,8 +1932,9 @@ so the draw cannot change the captured buffer and an exact replay would be
 non-diagnostic; the loader rejects it without an explicit opt-in.
 
 `--stencil-replay-seed` opts into a deterministic state probe: the captured
-state and fullscreen geometry run against seeded 16/17/1 bands. With read mask
-`0x12`, reference 16 and write mask `0x12`, the expected result is:
+state and a synthetic fullscreen triangle at the captured full-target viewport
+run against seeded 16/17/1 bands. With read mask `0x12`, reference 16 and write
+mask `0x12`, the expected result is:
 
 | Seed | Test | Pass op ZERO + write mask 0x12 | Expected |
 |---|---|---|---|
@@ -1944,6 +1945,15 @@ state and fullscreen geometry run against seeded 16/17/1 bands. With read mask
 The internal NEVER control must leave all three bands unchanged. The exact
 captured pass is still run and compared; an altered `stencil_after.bin` fails
 the gate.
+
+The loader pins the captured state: triangle-list topology, no scissor, the
+exact full-target viewport, the Lethal Company VS/PS hashes, and read/write
+mask `0x12` with reference 16. Mutating any of these in a copy of the manifest
+is rejected as `unsupported-capture` (exit 2): topology 5, scissor 1, a
+100x100 viewport, a foreign VS hash, read mask 0x13 and reference 15 all fail
+with a specific reason. The JSON records the captured masks, reference,
+comparison/ops, topology, scissor flag and viewport, and the note is generated
+from those values rather than hard-coded.
 
 Replay commands:
 
@@ -1965,6 +1975,8 @@ Altered stencil_after byte: 1 byte, max delta 1, gate exit 3
 Synthetic changing capture, unseeded: 100 bytes, max delta 16, exit 3
 Synthetic changing capture, forced NEVER: 100 bytes, max delta 16,
   control-detected, exit 0
+Mutated captures (topology 5, scissor 1, 100x100 viewport, foreign VS,
+  read mask 0x13, reference 15): unsupported-capture, exit 2
 ```
 
 The result is exact on all three GPUs because the seeded bands exercise only
@@ -1972,15 +1984,27 @@ integer stencil comparisons and writes, not color or filtered texture sampling.
 This validates the captured EQUAL/ZERO state, read mask, write mask and
 fullscreen coverage; it does **not** demonstrate a game-authored stencil change.
 All scanned captures (Lethal Company, Fallout Shelter, Subnautica) had all-zero
-stencil at the captured draw, and the D3D11 stencil readback path has not yet
-been shown to observe nonzero game stencil (T-119). One draw, one state.
-Archived reports: `docs/benchmarks/2026-12-08-stencil-seeded-rtx5060.json`,
+stencil at the captured draw; T-119 verifies the D3D11 readback path sees a
+synthetic nonzero uniform stencil, but a game-authored nonzero value is still
+unobserved. One draw, one state. Archived reports:
+`docs/benchmarks/2026-12-08-stencil-seeded-rtx5060.json`,
 `...-stencil-seeded-rtx3050.json`, `...-stencil-seeded-amd.json`,
 `...-stencil-gate-rtx5060.json`, `...-stencil-gate-rtx3050.json`,
 `...-stencil-gate-amd.json`, `...-stencil-static-unseeded-reject.json`,
-`...-stencil-badref-gate-fail.json`, `...-stencil-synthetic-control.json` and
-`...-stencil-synthetic-mismatch.json`. The new gate test is
-`stencil_replay_gate_policy` (82 tests).
+`...-stencil-badref-gate-fail.json`, `...-stencil-synthetic-control.json`,
+`...-stencil-synthetic-mismatch.json` and the `...-stencil-reject-*.json`
+mutation reports. New tests: `stencil_replay_gate_policy`,
+`seeded_stencil_bands` and `stencil_replay_rejects_unsupported_capture`
+(84 tests).
+
+Capture selector: the proxy was staged over the game's `d3d11.dll`/`dxgi.dll`
+with `VULTRA_DRAW_FULL_DIR` and `VULTRA_DXBC_CAPTURE_DIR` set, then filtered
+with `VULTRA_DRAW_FULL_REQUIRE_STENCIL=1` and
+`VULTRA_DRAW_FULL_REQUIRE_STENCIL_COMPARE=1` (read mask nonzero and a
+non-ALWAYS compare on at least one face). `VULTRA_DRAW_FULL_MATCH_SKIP` selects
+a later matching draw. The captured draw index is recorded in the manifest; it
+varied between runs (e.g. 908/966/1243) because the terminal animation is not
+deterministic. The original DXBC files remain external and are not archived.
 
 ### T-119: D3D11 stencil readback self-test
 
