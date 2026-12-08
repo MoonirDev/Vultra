@@ -431,14 +431,21 @@ inline bool CaptureDepthStencil(ID3D11DeviceContext* context, const std::wstring
         state->stencil_read_only =
             (dsv_desc.Flags & D3D11_DSV_READ_ONLY_STENCIL) != 0;
         state->depth_mip_slice = dsv_desc.Texture2D.MipSlice;
+        ID3D11BlendState* blend = nullptr;
+        FLOAT blend_factor[4] = {};
+        UINT sample_mask = 0xFFFFFFFFu;
+        context->OMGetBlendState(&blend, blend_factor, &sample_mask);
+        if (blend != nullptr) blend->Release();
         char probe[256] = {};
         std::snprintf(probe, sizeof(probe),
                       "format=%u width=%u height=%u samples=%u array=%u "
-                      "read_only_depth=%d read_only_stencil=%d mip_slice=%u\n",
+                      "read_only_depth=%d read_only_stencil=%d sample_mask=%u "
+                      "mip_slice=%u\n",
                       static_cast<unsigned>(format), desc.Width, desc.Height,
                       desc.SampleDesc.Count, desc.ArraySize,
                       state->depth_read_only ? 1 : 0,
-                      state->stencil_read_only ? 1 : 0, state->depth_mip_slice);
+                      state->stencil_read_only ? 1 : 0, sample_mask,
+                      state->depth_mip_slice);
         WriteRawFile(state->directory + L"\\depth_probe.txt", probe, std::strlen(probe));
     }
     if (staging) staging->Release();
@@ -1237,7 +1244,7 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     context->IAGetPrimitiveTopology(&g_full_draw.topology);
     ID3D11BlendState* blend = nullptr;
     FLOAT factor[4] = {};
-    UINT sample_mask = 0;
+    UINT sample_mask = 0xFFFFFFFFu;
     context->OMGetBlendState(&blend, factor, &sample_mask);
     g_full_draw.om_sample_mask = sample_mask;
     if (blend != nullptr) {

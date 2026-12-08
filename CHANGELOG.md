@@ -755,7 +755,7 @@
   `OMGetBlendState`.
 - The stencil loader requires `stencil_read_only=0` and
   `sample_mask=0xFFFFFFFF`; the JSON reports both. A fresh Lethal Company
-  capture (draw 837) records `read_only_stencil=0 sample_mask=4294967295` and
+  capture (draw 926) records `read_only_stencil=0 sample_mask=4294967295` and
   the seeded replay/gate is unchanged.
 - Mutating either field is rejected by
   `stencil_replay_rejects_unsupported_capture`; 84 tests.

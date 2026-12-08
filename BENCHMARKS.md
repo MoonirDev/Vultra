@@ -1949,7 +1949,8 @@ the gate.
 The loader pins the captured state: the 1920x1200 target, triangle-list
 topology, no scissor, the exact full-target viewport, the Lethal Company VS/PS
 hashes, read/write mask `0x12` with reference 16, writable stencil
-(`stencil_read_only=0`) and the full sample mask (`0xFFFFFFFF`). Mutating any
+(`stencil_read_only=0`), the full sample mask (`0xFFFFFFFF`) and an
+`rtv_probe.txt` that reports `no_render_target`. Mutating any
 of these in a copy of the manifest is rejected as `unsupported-capture`
 (exit 2): a 2x2 target, topology 5, scissor 1, a 100x100 viewport, a foreign VS
 hash, read mask 0x13, reference 15, read-only stencil and a zero sample mask
@@ -2009,7 +2010,7 @@ with `VULTRA_DRAW_FULL_REQUIRE_STENCIL=1` and
 non-ALWAYS compare on at least one face). `VULTRA_DRAW_FULL_MATCH_SKIP` selects
 a later matching draw. The captured draw index is recorded in the manifest; it
 varied between runs (e.g. 908/966/1243) because the terminal animation is not
-deterministic. The refreshed capture used draw 837 and records
+deterministic. The refreshed capture used draw 926 and records
 `stencil_read_only=0 sample_mask=4294967295`; the original DXBC files remain
 external and are not archived.
 
@@ -2057,13 +2058,14 @@ DSV flags and the existing full-draw blend query provides `OMGetBlendState`'s
 sample mask. The stencil loader requires `stencil_read_only=0` and
 `sample_mask=0xFFFFFFFF`, and the JSON reports both.
 
-A fresh Lethal Company capture (draw 837) records
+A fresh Lethal Company capture (draw 926) records
 `read_only_stencil=0 sample_mask=4294967295`; the stencil planes remain
 identical and all-zero, and the seeded replay/gate is unchanged. Mutating
 `stencil_read_only=1` or `sample_mask=0` is rejected with a specific reason by
 `stencil_replay_rejects_unsupported_capture`; 84 tests. This closes the capture
-gap for this draw. A multi-sample target or a real game draw with a partial
-stencil write is still untested.
+gap for this draw. A multi-sample target is rejected by the loader
+(`depth_samples` must be 1); a real game draw with a partial stencil write
+remains untested.
 
 ## How to reproduce
 

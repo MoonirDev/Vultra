@@ -3000,6 +3000,12 @@ bool LoadCapturedStencilClearDraw(const std::string& directory,
         *error = "stencil replay requires the captured Lethal Company VS/PS pair";
         return false;
     }
+    std::string rtv_probe;
+    if (!ReadText(root / "rtv_probe.txt", &rtv_probe) ||
+        rtv_probe.find("no_render_target") == std::string::npos) {
+        *error = "stencil replay requires a draw with no color render target";
+        return false;
+    }
     if (!ReadFile(root / "depth_before.bin", &draw->depth_before) ||
         !ReadFile(root / "depth_after.bin", &draw->depth_after)) {
         *error = "stencil depth buffers are missing";
@@ -8439,6 +8445,38 @@ bool BuildSeededStencilBands(uint32_t width, uint32_t height,
     return true;
 }
 
+void FillStencilReplayState(const CapturedStencilClearDraw& draw,
+                            CapturedDrawReplayResult* result) {
+    if (result == nullptr) return;
+    result->draw_index = draw.draw_index;
+    result->draw_type = "Draw";
+    result->width = draw.width;
+    result->height = draw.height;
+    result->format = "D32_FLOAT_S8X24_STENCIL";
+    result->vs_dxbc_hash = draw.vs_hash;
+    result->ps_dxbc_hash = draw.ps_hash;
+    result->stencil_capture_changed = draw.stencil_before != draw.stencil_after;
+    result->stencil_read_mask = draw.stencil_read_mask;
+    result->stencil_write_mask = draw.stencil_write_mask;
+    result->stencil_reference = draw.stencil_ref;
+    result->stencil_read_only = draw.stencil_read_only;
+    result->stencil_sample_mask = draw.sample_mask;
+    result->stencil_front_func = draw.front_func;
+    result->stencil_front_pass = draw.front_pass;
+    result->stencil_front_fail = draw.front_fail;
+    result->stencil_front_zfail = draw.front_zfail;
+    result->stencil_back_func = draw.back_func;
+    result->stencil_back_pass = draw.back_pass;
+    result->stencil_back_fail = draw.back_fail;
+    result->stencil_back_zfail = draw.back_zfail;
+    result->stencil_topology = draw.topology;
+    result->stencil_scissor = draw.scissor_enable;
+    result->viewport_x = draw.viewport_x;
+    result->viewport_y = draw.viewport_y;
+    result->viewport_width = draw.viewport_width;
+    result->viewport_height = draw.viewport_height;
+}
+
 CapturedDrawReplayResult RunCapturedStencilClearReplay(const std::string& capture_dir,
                                                        bool validation, bool force_fail,
                                                        int gpu_index, bool seeded) {
@@ -8454,35 +8492,10 @@ CapturedDrawReplayResult RunCapturedStencilClearReplay(const std::string& captur
     if (!LoadCapturedStencilClearDraw(capture_dir, &draw, &error, seeded)) {
         result.outcome = "unsupported-capture";
         result.error = error;
+        FillStencilReplayState(draw, &result);
         return result;
     }
-    result.draw_index = draw.draw_index;
-    result.draw_type = "Draw";
-    result.width = draw.width;
-    result.height = draw.height;
-    result.format = "D32_FLOAT_S8X24_STENCIL";
-    result.vs_dxbc_hash = draw.vs_hash;
-    result.ps_dxbc_hash = draw.ps_hash;
-    result.stencil_capture_changed = draw.stencil_before != draw.stencil_after;
-    result.stencil_read_mask = draw.stencil_read_mask;
-    result.stencil_write_mask = draw.stencil_write_mask;
-    result.stencil_reference = draw.stencil_ref;
-    result.stencil_read_only = draw.stencil_read_only;
-    result.stencil_sample_mask = draw.sample_mask;
-    result.stencil_front_func = draw.front_func;
-    result.stencil_front_pass = draw.front_pass;
-    result.stencil_front_fail = draw.front_fail;
-    result.stencil_front_zfail = draw.front_zfail;
-    result.stencil_back_func = draw.back_func;
-    result.stencil_back_pass = draw.back_pass;
-    result.stencil_back_fail = draw.back_fail;
-    result.stencil_back_zfail = draw.back_zfail;
-    result.stencil_topology = draw.topology;
-    result.stencil_scissor = draw.scissor_enable;
-    result.viewport_x = draw.viewport_x;
-    result.viewport_y = draw.viewport_y;
-    result.viewport_width = draw.viewport_width;
-    result.viewport_height = draw.viewport_height;
+    FillStencilReplayState(draw, &result);
 
     const std::vector<uint8_t> vs_spirv(vultra::shaders::stencil_fullscreen_vert.begin(),
                                         vultra::shaders::stencil_fullscreen_vert.end());

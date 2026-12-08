@@ -332,8 +332,9 @@ that must preserve the seed. The captured contents are still replayed and
 compared; an altered `stencil_after.bin` fails. The loader also pins the
 1920x1200 target, triangle-list topology, no scissor, the full-target viewport,
 the captured Lethal Company VS/PS hashes, read/write mask
-`0x12`/reference 16, writable stencil and the full sample mask, so a mutated
-capture cannot inherit the claim.
+`0x12`/reference 16, writable stencil, the full sample mask and an
+`rtv_probe.txt` reporting `no_render_target`, so a mutated capture cannot
+inherit the claim.
 Consequences: the mode validates the state translation (read mask, compare,
 ZERO pass, write mask and fullscreen coverage) without claiming a game-authored
 stencil change. It is opt-in, the JSON records the captured masks, reference,

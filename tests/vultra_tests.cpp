@@ -2806,6 +2806,8 @@ VULTRA_TEST(stencil_replay_rejects_unsupported_capture) {
         CHECK(before.good());
         CHECK(after.good());
     }
+    CHECK(vultra::platform::WriteTextFile(directory / "rtv_probe.txt",
+                                          "no_render_target\n"));
     const auto write_case = [&](const std::string& text) {
         CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", text));
     };
@@ -2845,6 +2847,16 @@ VULTRA_TEST(stencil_replay_rejects_unsupported_capture) {
     run(replace(replace(manifest, "depth_width=1920", "depth_width=2"),
                 "depth_height=1200", "depth_height=2"),
         "1920x1200 target");
+    write_case(manifest);
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "rtv_probe.txt",
+        "texture_format=28 rtv_format=28 width=1920 height=1200 samples=1 "
+        "bind=0x20 misc=0x0\n"));
+    const auto supported_rtv = vultra::translate::RunCapturedStencilClearReplay(
+        directory.string(), false, false, -1, true);
+    CHECK(supported_rtv.outcome == "unsupported-capture");
+    CHECK(supported_rtv.error.find("no color render target") !=
+          std::string::npos);
     fs::remove_all(directory, ec);
 }
 
