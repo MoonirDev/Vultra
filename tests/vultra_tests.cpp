@@ -2665,6 +2665,42 @@ VULTRA_TEST(aperture_sprite_replay_requires_mip_chain) {
     fs::remove_all(directory, ec);
 }
 
+VULTRA_TEST(depth_background_replay_requires_captured_streams) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-depth-reject-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    const std::string manifest =
+        "draw_index=2 type=DrawIndexed index_count=6 start_index=0 base_vertex=0 "
+        "vertex_count=0 start_vertex=0 stride=12 vb_offset=0 vb_bytes=48 ib_format=57 "
+        "ib_offset=0 ib_bytes=12 input_elements=14 viewport=0,0,1920x1080 topology=4 "
+        "rtv_format=28 rtv_width=1920 rtv_height=1080 rtv_samples=1 rtv_ok=1 blend=1 "
+        "write_mask=15 src_blend=2 dest_blend=6 blend_op=1 src_blend_alpha=2 "
+        "dest_blend_alpha=6 blend_op_alpha=1 blend_factor=1.000,1.000,1.000,1.000 "
+        "depth=1 depth_write=0 depth_func=7 dsv_ok=1 depth_format=20 depth_width=1920 "
+        "depth_height=1080 depth_samples=1 stencil=0 fill=3 cull=1 texture_ok=1 "
+        "texture_format=77 texture_width=2048 texture_height=1024 texture_mips=12 "
+        "sampler_ok=1 sampler_filter=21 address_u=3 address_v=3 address_w=3 max_aniso=0 "
+        "min_lod=0.000 max_lod=15.000 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781\n";
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "input_layout.txt",
+        "semantic=POSITION semantic_index=0 format=6 slot=0 offset=0 classification=0 "
+        "step=0\nsemantic=COLOR semantic_index=0 format=28 slot=2 offset=4 "
+        "classification=0 step=0\nsemantic=TEXCOORD semantic_index=0 format=16 slot=1 "
+        "offset=0 classification=0 step=0\n"));
+    const auto result =
+        vultra::translate::RunCapturedDrawReplay(directory.string(), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-capture"));
+    CHECK(result.error.find("vb_slots.txt") != std::string::npos);
+    fs::remove_all(directory, ec);
+}
+
 VULTRA_TEST(vgir_single_draw_dependency_graph) {
     namespace fs = std::filesystem;
     const auto directory =
@@ -2683,7 +2719,8 @@ VULTRA_TEST(vgir_single_draw_dependency_graph) {
         "rtv_format=29 rtv_width=8 rtv_height=4 rtv_ok=1 blend=0 write_mask=15 "
         "src_blend=2 dest_blend=1 blend_op=1 src_blend_alpha=2 dest_blend_alpha=1 "
         "blend_op_alpha=1 blend_factor=0.000,0.000,0.000,0.000 depth=1 depth_write=0 "
-        "depth_func=8 fill=3 cull=1 texture_ok=1 texture_format=28 texture_width=4 "
+        "depth_func=8 dsv_ok=1 depth_format=20 depth_width=8 depth_height=4 "
+        "depth_samples=1 stencil=0 fill=3 cull=1 texture_ok=1 texture_format=28 texture_width=4 "
         "texture_height=4 texture_mips=1 sampler_ok=1 sampler_filter=20 address_u=1 "
         "address_v=1 address_w=1 max_aniso=0 min_lod=0.000 max_lod=16.000 "
         "rtv_samples=4 vs=0x0000000000000011 ps=0x0000000000000022\n";
@@ -2709,18 +2746,20 @@ VULTRA_TEST(vgir_single_draw_dependency_graph) {
     CHECK(write_bytes("vs_cb0.bin", 48, 0x5a));
     CHECK(write_bytes("rtv_before.bin", 8 * 4 * 4, 0x5a));
     CHECK(write_bytes("rtv_after.bin", 8 * 4 * 4, 0x33));
+    CHECK(write_bytes("depth_before.bin", 8 * 4 * 8, 0x5a));
+    CHECK(write_bytes("depth_after.bin", 8 * 4 * 8, 0x5a));
 
     const auto graph = vultra::translate::BuildVgirFromCapture(directory.string());
     CHECK(graph.valid);
     CHECK(graph.error.empty());
     CHECK_EQ(graph.passes.size(), static_cast<size_t>(1));
-    CHECK_EQ(graph.resources.size(), static_cast<size_t>(5));
+    CHECK_EQ(graph.resources.size(), static_cast<size_t>(6));
     CHECK_EQ(graph.passes[0].draw_type, std::string("DrawIndexed"));
     CHECK_EQ(graph.passes[0].topology, std::string("triangle-list"));
     CHECK(graph.passes[0].depth_test);
     CHECK(!graph.passes[0].depth_write);
     CHECK_EQ(graph.passes[0].depth_func, std::string("always"));
-    CHECK_EQ(graph.passes[0].reads.size(), static_cast<size_t>(5));
+    CHECK_EQ(graph.passes[0].reads.size(), static_cast<size_t>(6));
     CHECK_EQ(graph.passes[0].writes.size(), static_cast<size_t>(1));
     CHECK_EQ(graph.passes[0].writes[0], std::string("rtv0"));
     CHECK_EQ(graph.passes[0].input_layout.size(), static_cast<size_t>(2));
@@ -2740,6 +2779,19 @@ VULTRA_TEST(vgir_single_draw_dependency_graph) {
     CHECK(!rtv->before_checksum.empty());
     CHECK(rtv->before_checksum != rtv->after_checksum);
 
+    const auto depth = std::find_if(
+        graph.resources.begin(), graph.resources.end(),
+        [](const vultra::translate::VgirResource& resource) {
+            return resource.id == "depth0";
+        });
+    CHECK(depth != graph.resources.end());
+    CHECK_EQ(depth->format, std::string("D32_FLOAT_S8X24_UINT"));
+    CHECK_EQ(depth->width, static_cast<uint32_t>(8));
+    CHECK_EQ(depth->height, static_cast<uint32_t>(4));
+    CHECK_EQ(depth->bytes, static_cast<uint64_t>(8 * 4 * 8));
+    CHECK(!depth->changed);
+    CHECK_EQ(depth->before_checksum, depth->after_checksum);
+
     const auto vertex = std::find_if(
         graph.resources.begin(), graph.resources.end(),
         [](const vultra::translate::VgirResource& resource) {
@@ -2757,6 +2809,7 @@ VULTRA_TEST(vgir_single_draw_dependency_graph) {
     CHECK(text.find("\"depth_test\": true") != std::string::npos);
     CHECK(text.find("\"cb_vs_0\"") != std::string::npos);
     CHECK(text.find("\"rtv0\"") != std::string::npos);
+    CHECK(text.find("\"depth0\"") != std::string::npos);
     CHECK(text.find("\"access\": \"write\"") != std::string::npos);
     CHECK(text.find("0x") != std::string::npos);
 

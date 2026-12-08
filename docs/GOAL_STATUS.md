@@ -26,7 +26,7 @@ status index, not a claim of completeness.
 | Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 73 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Benchmarks, correctness, regression tests | Partial | 74 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
 | Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
 
 ## Current experimental milestones
@@ -68,8 +68,11 @@ status index, not a claim of completeness.
   chain, PS CB0 and source-alpha blending; it matches exactly
   (`0x3f6f41105ca8d063`, `rtv_changed=true`), with texture/CB/top-mip controls
   proving the captured resources are used. The new `--translation-vgir` mode
-  builds a single-pass dependency graph from either capture. Independent review
-  is T-111.
+  builds a single-pass dependency graph from either capture. A fourth path
+  captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
+  streams, and replays its GREATER_EQUAL depth test exactly (`0x1411f27d726abbb9`,
+  `rtv_changed=true`); a forced-depth-fail control changes 9,598 pixels.
+  Independent review is T-111.
 
 ## Remaining high-level milestones
 
@@ -78,10 +81,10 @@ status index, not a claim of completeness.
    conditional GPU overwrite (T-108), and removing captured-resource host
    uploads needs live GPU resource residency (T-109). See
    `docs/T107_ZERO_READBACK.md`.
-2. Broader captured state/geometry: depth-stencil attachments, multiple
-   SRVs/CBs, MRT, instancing, indirect draws, scissor and multiple games
-   (T-094). Resolved 4x MSAA POSITION/COLOR and visible BC1/MSAA sprite replay
-   are complete; the remaining state classes are not.
+2. Broader captured state/geometry: additional SRVs/CBs, stencil tests, MRT,
+   instancing, indirect draws, scissor and multiple games (T-094). Resolved 4x
+   MSAA POSITION/COLOR, visible BC1/MSAA sprite and depth-tested background
+   replay are complete; the remaining state classes are not.
 3. Deferred-context capture with per-vtable original functions (T-095).
 4. VGIR and command/dependency analysis: the single-captured-draw graph is an
    MVP; frame ordering, queues, barriers, aliasing and multi-pass are pending.

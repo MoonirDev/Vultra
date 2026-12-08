@@ -253,13 +253,22 @@
   `rtv_changed=true`, validation enabled). Controls: magenta PS mismatches all
   921,600 pixels; zeroed texture chain 11,607; altered PS CB0 18,606; top-mip-only
   chain 6,430; missing chain rejected. The proxy now writes
-  `texture_chain.bin` alongside top-mip `texture.bin`. 73 tests.
+  `texture_chain.bin` alongside top-mip `texture.bin`. 74 tests.
+- T-112 adds depth-stencil and multi-stream vertex capture. The proxy writes
+  `depth_before.bin`/`depth_after.bin`/`depth_probe.txt` and
+  `vb_slots.txt`/`vb0..N.bin`. A 20MTD draw 2 replay uploads the 1920x1080
+  D32_FLOAT_S8X24 depth, BC3 12-mip chain and four VS CBs, runs GREATER_EQUAL
+  depth with no writes and ONE/INV_SRC_ALPHA blending, and matches the captured
+  RTV exactly (`0x1411f27d726abbb9`, 0/2,073,600, `rtv_changed=true`, validation
+  enabled). A forced-depth-fail capture changes 9,598 pixels; a magenta PS
+  control changes 91,592. VGIR emits `depth0` and records the no-write depth
+  state. 74 tests.
 - T-013 MVP adds `vultra_bench --translation-vgir --draw-capture-dir <dir>`,
   parsing a captured draw into a single-pass dependency graph: `pass0` state,
   typed resources (`vb0`, `ib0`, `cb_*`, `srv0`, `rtv0`), conservative
   read/write edges and JSON output, including `samples`, `resolved_on_capture`
   and `changed`. Frame ordering, queues, barriers, aliasing and multi-pass
-  dependencies are not modelled. 73 tests.
+  dependencies are not modelled. 74 tests.
 - Secondary-display placement: presenter and standalone-app windows start on the
   largest non-primary display; game top-level windows are moved there best-effort
   without resizing (preserving frame extent); reports record the rectangle and

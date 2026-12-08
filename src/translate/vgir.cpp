@@ -90,6 +90,10 @@ std::string DxgiFormatName(uint32_t format) {
     case 57: return "R16_UINT";
     case 87: return "B8G8R8A8_UNORM";
     case 91: return "B8G8R8A8_UNORM_SRGB";
+    case 20: return "D32_FLOAT_S8X24_UINT";
+    case 40: return "D32_FLOAT";
+    case 45: return "D24_UNORM_S8_UINT";
+    case 55: return "D16_UNORM";
     default: return "DXGI_FORMAT_" + std::to_string(format);
     }
 }
@@ -175,6 +179,11 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
     uint32_t depth = 0;
     uint32_t depth_write = 0;
     uint32_t depth_func = 0;
+    uint32_t dsv_ok = 0;
+    uint32_t depth_format = 0;
+    uint32_t depth_width = 0;
+    uint32_t depth_height = 0;
+    uint32_t depth_samples = 0;
     uint32_t cull = 1;
     uint32_t stride = 0;
     uint32_t ib_format = 0;
@@ -200,6 +209,11 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
     ParseU32(values, "depth", &depth);
     ParseU32(values, "depth_write", &depth_write);
     ParseU32(values, "depth_func", &depth_func);
+    ParseU32(values, "dsv_ok", &dsv_ok);
+    ParseU32(values, "depth_format", &depth_format);
+    ParseU32(values, "depth_width", &depth_width);
+    ParseU32(values, "depth_height", &depth_height);
+    ParseU32(values, "depth_samples", &depth_samples);
     ParseU32(values, "cull", &cull);
     ParseU32(values, "stride", &stride);
     ParseU32(values, "ib_format", &ib_format);
@@ -333,6 +347,23 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
         add_read("srv0");
     }
 
+    if (dsv_ok != 0 && depth_width != 0 && depth_height != 0) {
+        VgirResource& depth_res =
+            AddResource(graph.resources, "depth0", "texture", "depth-stencil");
+        depth_res.format = DxgiFormatName(depth_format);
+        depth_res.width = depth_width;
+        depth_res.height = depth_height;
+        depth_res.samples = depth_samples;
+        depth_res.bytes = FileSize(root / "depth_before.bin");
+        depth_res.before_checksum = ChecksumFile(root / "depth_before.bin");
+        depth_res.after_checksum = ChecksumFile(root / "depth_after.bin");
+        depth_res.changed =
+            !depth_res.before_checksum.empty() &&
+            depth_res.before_checksum != depth_res.after_checksum;
+        add_read("depth0");
+        if (pass.depth_write) pass.writes.push_back("depth0");
+    }
+
     VgirResource& rtv = AddResource(graph.resources, "rtv0", "texture", "render-target");
     rtv.format = DxgiFormatName(rtv_format);
     rtv.width = rtv_width;
@@ -354,7 +385,8 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
         "barriers and multi-pass dependencies are not represented yet.");
     graph.notes.push_back(
         "Dependencies are conservative: rtv0 is listed as both read (load) and written "
-        "(store) by pass0; vertex, index, constant and SRV resources are read-only.");
+        "(store) by pass0; vertex, index, constant, SRV and depth resources are read-only "
+        "unless the captured state writes depth.");
     if (rtv_samples > 1) {
         graph.notes.push_back(
             "rtv0 was resolved by the proxy before capture; samples records the source "
@@ -362,9 +394,15 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
             "not represented.");
     }
     if (depth != 0) {
-        graph.notes.push_back(
-            "Depth state is recorded, but the captured directory does not contain a depth "
-            "buffer; depth-test correctness is not represented.");
+        if (dsv_ok != 0) {
+            graph.notes.push_back(
+                "depth0 is the captured depth-stencil attachment; pass0 lists it as a "
+                "read. Depth writes are recorded only when the captured state writes depth.");
+        } else {
+            graph.notes.push_back(
+                "Depth state is recorded, but the captured directory does not contain a "
+                "depth buffer; depth-test correctness is not represented.");
+        }
     }
     if (depth == 0 && depth_write != 0) {
         graph.notes.push_back(

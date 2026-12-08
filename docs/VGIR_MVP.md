@@ -24,9 +24,11 @@ The output JSON contains:
 - one `passes[]` entry (`pass0`) with draw type, counts, topology, shader
   hashes, viewport, input layout, blend/depth/cull/write-mask state, and
   `reads`/`writes` resource IDs;
-- `resources[]` (`vb0`, `ib0`, `cb_<stage>_<slot>`, `srv0`, `rtv0`) with kind,
-  usage, format, dimensions/stride, byte size, sample count,
-  `resolved_on_capture`, `changed`, and RTV before/after checksums;
+- `resources[]` (`vb0`, `ib0`, `cb_<stage>_<slot>`, `srv0`, `depth0`, `rtv0`)
+  with kind, usage, format, dimensions/stride, byte size, sample count,
+  `resolved_on_capture`, `changed`, and before/after checksums. `depth0` is
+  emitted when the capture contains a DSV; it is read by the pass and written
+  only when the captured depth state writes depth.
 - `edges[]` with conservative read/write edges from the pass to each resource;
 - `notes[]` stating exactly what is not represented.
 
@@ -43,8 +45,9 @@ Dependencies are deliberately conservative:
 - A multisampled RTV is resolved by the proxy before capture. `samples` records
   the source count and `resolved_on_capture=true` means the captured bytes are
   single-sample. Per-sample MSAA rasterization is not represented.
-- Depth state is recorded, but no depth buffer is captured, so depth-test
-  correctness is not represented.
+- Depth state is recorded. When `depth_before.bin` is present, `depth0` carries the
+  captured depth-stencil attachment and `depth_after.bin` records whether the
+  draw changed it. Stencil tests and per-sample depth are not represented.
 - The captured DXBC is external; VGIR stores hashes only and embeds no game
   bytecode.
 - `changed=false` means the RTV before/after checksums are identical. The graph

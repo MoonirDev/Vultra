@@ -1676,6 +1676,40 @@ capture is rejected rather than silently replayed with the top mip. The 20MTD
 depth-always draw still replays exactly (`0xd3bee66eb0f86325`,
 `rtv_changed=true`).
 
+### T-112: depth-stencil capture and exact depth-tested replay
+
+The proxy now captures the bound depth-stencil view (`depth_before.bin`,
+`depth_after.bin`, `depth_probe.txt`) and every IA vertex-stream slot
+(`vb_slots.txt`, `vb0..N.bin`) in addition to the RTV. Replayed 20 Minutes Till
+Dawn draw 2:
+
+```
+RTV:      1920x1080 R8G8B8A8_UNORM
+Depth:    1920x1080 D32_FLOAT_S8X24, 1 sample
+Texture:  2048x1024 BC3_UNORM, 12 mips (2,796,240-byte chain)
+CB:       4 VS constant buffers (48/176/368/32 bytes)
+VB:       slots 0/1/2 (stride 12/8/0), 3 attributes
+State:    GREATER_EQUAL depth, no depth writes, ONE/INV_SRC_ALPHA, cull none
+```
+
+Archived reports: `docs/benchmarks/2026-12-08-depth-background-*.json`, build
+`<BUILD>`.
+
+| Case | Reference | Rendered | Mismatched / max delta | Outcome |
+|---|---|---:|---:|---|
+| Normal | `0x1411f27d726abbb9` | `0x1411f27d726abbb9` | 0 / 0 | `game-depth-background-replayed` |
+| Magenta PS | `0x1411f27d726abbb9` | `0xb9c9d90484db16e5` | 91,592 / 223 | `control-detected` |
+| Depth forced to 1.0 | `0x1411f27d726abbb9` | `0xd3bee66eb0f86325` | 9,598 / 1 | `failed` (expected) |
+
+The normal replay matches the captured 1920x1080 RTV exactly with
+`rtv_changed=true` and validation enabled. Forcing every captured depth sample to
+1.0 makes the GREATER_EQUAL test reject the quad and reproduces
+`rtv_before`-equivalent output, proving the depth attachment participates.
+`depth_before.bin` and `depth_after.bin` have identical checksums
+(`0xf4c173429798a325`), matching the captured no-depth-write state. VGIR emits
+`depth0` (`D32_FLOAT_S8X24_UINT`, 1920x1080, 16,588,800 bytes) and lists it as a
+read.
+
 The new VGIR MVP parses the draw 10 capture into a single-pass dependency
 graph:
 
@@ -1687,10 +1721,12 @@ graph:
 The report lists `pass0` (draw type, topology, shader hashes, blend/cull/depth
 state, input layout, reads/writes) and resources `vb0`, `ib0`, `cb_ps_0`,
 `srv0` (1,398,096-byte 9-mip BC1 chain) and `rtv0` (format, dimensions, sample
-count, resolved flag, before/after checksums and `changed`). Edges are
-conservative (`pass0` reads `cb_ps_0`/`srv0`/`rtv0` and writes `rtv0`; buffers
-are read-only). It does not yet model frame order, queues, barriers, aliasing or
-multiple passes. Archived draw-10 VGIR: `docs/benchmarks/2026-12-08-aperture-sprite-vgir.json`.
+count, resolved flag, before/after checksums and `changed`). For the depth draw
+it also emits `depth0` (`D32_FLOAT_S8X24_UINT`, 1920x1080, 16,588,800 bytes,
+read by `pass0`; no writes). Edges are conservative. It does not yet model frame
+order, queues, barriers, aliasing or multiple passes. Archived draw-10 VGIR:
+`docs/benchmarks/2026-12-08-aperture-sprite-vgir.json`; depth VGIR:
+`docs/benchmarks/2026-12-08-depth-background-vgir.json`.
 
 ## How to reproduce
 

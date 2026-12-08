@@ -200,6 +200,13 @@ CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capt
                                                          bool validation,
                                                          bool control = false);
 
+// Replays the captured 20 Minutes Till Dawn depth-tested background draw
+// (vs/ps 0x9d5a11256c26965a / 0xd8e97a3256713781) using the captured depth
+// buffer, BC3 mip chain, four VS CBs and ONE/INV_SRC_ALPHA blending.
+CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& capture_dir,
+                                                          bool validation,
+                                                          bool control = false);
+
 // Renders the captured draw through Vulkan and returns the pixels without
 // comparing them. Used by the in-process live renderer DLL.
 bool RenderCapturedDrawPixels(const std::string& capture_dir,
