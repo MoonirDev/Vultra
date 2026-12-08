@@ -514,7 +514,7 @@ int RunSchedulerPlan(const std::vector<vultra::gpu::GpuInfo>& gpu_list,
 
     vultra::json::Value report;
     report.MakeObject();
-    report.Set("schema", 1);
+    report.Set("schema", 2);
     report.Set("tool", "vultra_scheduler_plan");
     report.Set("success", simulation_ok && initial.valid);
     report.Set("build", vultra::BuildInfoSummary());

@@ -131,12 +131,12 @@ vultra_bench --scheduler-plan --gpus 0,1 --scheduler-primary 0 \
   --json report.json
 ```
 
-The report records calibration arrays in `--gpus` order, the primary device and
-slot, the partition, per-GPU costs and labelled assignments, the recommended and
-final strategies, and one decision per simulated frame (candidate, active
-strategy, predicted milliseconds, improvement, held/switched and reason).
-Simulated work scales as `1 + variation * sin(...)`; this exercises hysteresis
-but is not a game workload trace.
+The report (schema 2) records calibration arrays in `--gpus` order, the primary
+device and slot, the partition, per-GPU costs and labelled assignments, the
+recommended and final strategies, and one decision per simulated frame
+(candidate, active strategy, predicted milliseconds, improvement, held/switched
+and reason). Simulated work scales as `1 + variation * sin(...)`; this exercises
+hysteresis but is not a game workload trace.
 
 ## Evidence summary
 
@@ -157,8 +157,10 @@ throughput 419 rows/ms with 5425 MiB/s readback.
   three-GPU quick-run weights after removing the 5% floor (the weights are
   `WeightsFromThroughput` outputs, not raw shares; anchoring to the RTX 3050
   instead gives ~26.5). With this calibration the model selects single GPU:
-  6.361 ms vs distributed 7.670 ms (-20.6%), because the AMD share is too small
-  to offset composition.
+  6.361 ms vs distributed 7.670 ms (-20.6%). The AMD tile is the critical path
+  (7.340 ms for 93 rows: 6.788 compute + 0.501 transfer + 0.05 sync), already
+  slower than the single-GPU plan; composition adds 0.33 ms, so even without it
+  the plan is 15.4% slower.
 - Explicit primary control: with `--gpus 2,0`, `--scheduler-primary 0` uses the
   RTX 5060 (slot 1) and predicts 6.361 ms single; `--scheduler-primary 2` uses
   the AMD iGPU (slot 0) and predicts 163.803 ms single, so it distributes. This

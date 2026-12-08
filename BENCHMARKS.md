@@ -2284,30 +2284,34 @@ same 19.1% gain because its policy threshold is 25%.
 The AMD iGPU throughput of 27.4 rows/ms is inferred from the three-GPU
 quick-run weights after removing the 5% `WeightsFromThroughput` floor (the
 weights are post-floor outputs, not raw shares; anchoring to the RTX 3050 gives
-~26.5). With that calibration the AMD share is too small to offset composition,
-so the model selects single GPU (6.361 vs 7.670 ms, -20.6%). An explicit-primary
-control with `--gpus 2,0` keeps the RTX 5060 primary (`--scheduler-primary 0`,
-6.361 ms single) instead of letting the first calibration entry silently choose
-the AMD iGPU (163.803 ms single).
+~26.5). With that calibration the AMD tile is the critical path: 93 rows take
+7.340 ms (6.788 compute + 0.501 transfer + 0.05 sync), already slower than the
+6.361 ms single-GPU plan. Composition adds 0.33 ms; without it the plan is still
+15.4% slower. The model selects single GPU (6.361 vs 7.670 ms, -20.6%). An
+explicit-primary control with `--gpus 2,0` keeps the RTX 5060 primary
+(`--scheduler-primary 0`, 6.361 ms single) instead of letting the first
+calibration entry silently choose the AMD iGPU (163.803 ms single).
 
 A 120-frame simulated workload trace with +/-90% work variation, a 25-frame
 cooldown and a 3-frame confirmation requirement switches four times (frames 4,
 37, 65, 97), always after three confirmations, with 25-evaluation cooldowns
 after each switch (22 for the final switch before the trace ends).
 
-Evidence: `docs/benchmarks/2026-12-08-scheduler-plan-{1080p-measured,4k-max-fps,4k-low-power,4k-rtx5060-amd,hysteresis}.json`.
+Evidence: `docs/benchmarks/2026-12-08-scheduler-plan-{1080p-measured,4k-max-fps,4k-low-power,4k-rtx5060-amd,hysteresis,primary-reorder-5060,primary-reorder-amd}.json`.
+The reproduction commands write to `%TEMP%`; the archived files are references,
+not overwrite targets.
 
 ```powershell
 # 1080p balanced
-.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,1 --scheduler-throughput 1065,419 --scheduler-link 15031,5425 --scheduler-latency 0.15,0.25 --scheduler-total-rows 1080 --scheduler-output-mib-per-row 0.0073242 --scheduler-work-per-row 1 --scheduler-compose-ms 0.33 --scheduler-frames 60 --scheduler-work-variation 0.15 --scheduler-target balanced --json docs/benchmarks/2026-12-08-scheduler-plan-1080p-measured.json
+.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,1 --scheduler-throughput 1065,419 --scheduler-link 15031,5425 --scheduler-latency 0.15,0.25 --scheduler-total-rows 1080 --scheduler-output-mib-per-row 0.0073242 --scheduler-work-per-row 1 --scheduler-compose-ms 0.33 --scheduler-frames 60 --scheduler-work-variation 0.15 --scheduler-target balanced --json "$env:TEMP\scheduler-plan-1080p-measured.json"
 # 4K-scale max-fps
-.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,1 --scheduler-throughput 1065,419 --scheduler-link 15031,5425 --scheduler-latency 0.15,0.25 --scheduler-total-rows 2160 --scheduler-output-mib-per-row 0.014648 --scheduler-work-per-row 2 --scheduler-compose-ms 0.33 --scheduler-frames 120 --scheduler-work-variation 0.6 --scheduler-target max-fps --json docs/benchmarks/2026-12-08-scheduler-plan-4k-max-fps.json
+.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,1 --scheduler-throughput 1065,419 --scheduler-link 15031,5425 --scheduler-latency 0.15,0.25 --scheduler-total-rows 2160 --scheduler-output-mib-per-row 0.014648 --scheduler-work-per-row 2 --scheduler-compose-ms 0.33 --scheduler-frames 120 --scheduler-work-variation 0.6 --scheduler-target max-fps --json "$env:TEMP\scheduler-plan-4k-max-fps.json"
 # 4K-scale low-power
-.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,1 --scheduler-throughput 1065,419 --scheduler-link 15031,5425 --scheduler-latency 0.15,0.25 --scheduler-total-rows 2160 --scheduler-output-mib-per-row 0.014648 --scheduler-work-per-row 2 --scheduler-compose-ms 0.33 --scheduler-frames 30 --scheduler-work-variation 0.1 --scheduler-target low-power --json docs/benchmarks/2026-12-08-scheduler-plan-4k-low-power.json
+.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,1 --scheduler-throughput 1065,419 --scheduler-link 15031,5425 --scheduler-latency 0.15,0.25 --scheduler-total-rows 2160 --scheduler-output-mib-per-row 0.014648 --scheduler-work-per-row 2 --scheduler-compose-ms 0.33 --scheduler-frames 30 --scheduler-work-variation 0.1 --scheduler-target low-power --json "$env:TEMP\scheduler-plan-4k-low-power.json"
 # 4K-scale RTX 5060 + AMD (inferred 27.4 rows/ms)
-.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,2 --scheduler-throughput 1065,27.4 --scheduler-link 15031,5419 --scheduler-latency 0.15,0.25 --scheduler-total-rows 2160 --scheduler-output-mib-per-row 0.014648 --scheduler-work-per-row 2 --scheduler-compose-ms 0.33 --scheduler-frames 120 --scheduler-work-variation 0.3 --scheduler-target balanced --json docs/benchmarks/2026-12-08-scheduler-plan-4k-rtx5060-amd.json
+.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,2 --scheduler-throughput 1065,27.4 --scheduler-link 15031,5419 --scheduler-latency 0.15,0.25 --scheduler-total-rows 2160 --scheduler-output-mib-per-row 0.014648 --scheduler-work-per-row 2 --scheduler-compose-ms 0.33 --scheduler-frames 120 --scheduler-work-variation 0.3 --scheduler-target balanced --json "$env:TEMP\scheduler-plan-4k-rtx5060-amd.json"
 # hysteresis
-.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,1 --scheduler-throughput 1065,419 --scheduler-link 15031,5425 --scheduler-latency 0.15,0.25 --scheduler-total-rows 2160 --scheduler-output-mib-per-row 0.001 --scheduler-work-per-row 2 --scheduler-compose-ms 0.8 --scheduler-frames 120 --scheduler-work-variation 0.9 --scheduler-target max-fps --scheduler-cooldown 25 --scheduler-confirm-frames 3 --json docs/benchmarks/2026-12-08-scheduler-plan-hysteresis.json
+.\build\bin\vultra_bench.exe --scheduler-plan --gpus 0,1 --scheduler-throughput 1065,419 --scheduler-link 15031,5425 --scheduler-latency 0.15,0.25 --scheduler-total-rows 2160 --scheduler-output-mib-per-row 0.001 --scheduler-work-per-row 2 --scheduler-compose-ms 0.8 --scheduler-frames 120 --scheduler-work-variation 0.9 --scheduler-target max-fps --scheduler-cooldown 25 --scheduler-confirm-frames 3 --json "$env:TEMP\scheduler-plan-hysteresis.json"
 ```
 
 Design: `docs/SCHEDULER_COST_MODEL.md`. New tests
