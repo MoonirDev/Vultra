@@ -678,6 +678,9 @@ int RunSteamScan(const std::string& json_path) {
         games.Push(entry);
     }
     report.Set("games", games);
+    report.Set("manifest_count", discovery.manifest_count);
+    report.Set("apps_with_executable", discovery.apps_with_executable);
+    report.Set("shared_executable_count", discovery.shared_executable_count);
     vultra::json::Value warnings(vultra::json::Value::Array{});
     for (const auto& warning : discovery.warnings) warnings.Push(warning);
     report.Set("warnings", warnings);
@@ -689,9 +692,12 @@ int RunSteamScan(const std::string& json_path) {
                     vultra::platform::Utf8FromWide(
                         discovery.steam_root.wstring())
                         .c_str());
-        std::printf("  libraries: %u; games: %u; warnings: %u\n",
+        std::printf("  libraries: %u; manifests: %u; apps with exe: %u; unique games: %u; shared: %u; warnings: %u\n",
                     static_cast<unsigned>(discovery.library_roots.size()),
+                    discovery.manifest_count,
+                    discovery.apps_with_executable,
                     static_cast<unsigned>(discovery.games.size()),
+                    discovery.shared_executable_count,
                     static_cast<unsigned>(discovery.warnings.size()));
         for (const auto& game : discovery.games) {
             std::printf("  [%s] %s\n", game.app_id.c_str(),
@@ -1279,10 +1285,14 @@ int wmain(int argc, wchar_t** argv) {
             translation_game_capture || translation_game_shaders ||
             translation_shader || translation_game_shader ||
             translation_draw_replay || translation_depth_replay ||
-            translation_atlas_replay || translation_atlyss_preview ||
-            translation_stencil_replay || translation_mrt_replay ||
-            stencil_readback_probe || translation_vgir ||
-            translation_live_shared || translation_render_present;
+            translation_depth_replay_gate || translation_atlas_replay ||
+            translation_atlas_replay_gate || translation_atlyss_preview ||
+            translation_atlyss_preview_gate || translation_stencil_replay ||
+            translation_stencil_replay_gate || translation_mrt_replay ||
+            translation_mrt_replay_gate || stencil_readback_probe ||
+            translation_vgir || translation_live_shared ||
+            translation_render_present || validation ||
+            !game_exe.empty() || !game_args.empty();
         if (scan_conflict) {
             std::cerr << "--scan-steam cannot be combined with other modes\n";
             return 2;

@@ -23,6 +23,9 @@ struct LibraryDiscoveryResult {
     std::vector<std::filesystem::path> library_roots;
     std::vector<DiscoveredGame> games;
     std::vector<std::string> warnings;
+    uint32_t manifest_count = 0;
+    uint32_t apps_with_executable = 0;
+    uint32_t shared_executable_count = 0;
 };
 
 // Parses a Steam root/libraryfolders.vdf and the appmanifest_*.acf files in

@@ -560,12 +560,19 @@
   enable enforcement automatically (T-016b).
 
 - **K-058** T-014 Steam discovery is heuristic and Steam-only. Executable search
-  is limited to four path components below the install directory, accepts the
-  shallowest name-matching executable and excludes common setup/crash helpers;
-  it can still import non-game applications that ship an `.exe` (for example
-  Blender). GOG/Epic manifests, storefront launch URIs, artwork and automatic
-  profile regeneration are not implemented (T-014a). The launcher scan button is
-  covered by the discovery/import tests, not an automated UI test.
+  is limited to four path components and scores name/substring/acronym matches,
+  Windows `ProductName`, utility tokens/paths and file size; it can still import
+  a non-game application that ships a plausible `.exe` (for example Blender) or
+  choose a runtime helper for a tool-heavy install. Executables shared by
+  multiple apps are imported once with a warning (5 on this machine);
+  utility-only installs (Steamworks redistributable, tModLoader) are skipped.
+  Install directories are required to be safe relative paths under the library's
+  `common` folder, StateFlags must parse and include installed (4), and duplicate
+  profiles are detected by a canonical lower-case path key (forward slashes and
+  Unicode paths included). GOG/Epic manifests, storefront launch URIs, artwork
+  and automatic profile regeneration are not implemented (T-014a). The scanner
+  runs synchronously on the UI thread (~0.4 s here); the launcher button is
+  covered by discovery/import tests, not an automated UI test.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

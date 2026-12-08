@@ -75,7 +75,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Render distribution, 4K | Pixel-exact, 0 mismatches | Same report |
 | Single vs multi comparison | Recorded for GPU, transfer, compose, wall | `BENCHMARKS.md` |
 | Launcher UI | Launches, detects GPUs, loads report, exits cleanly | `docs/evidence/launcher-dashboard-2026-12-06.png` (manual capture) |
-| Steam library discovery | Registry root + `libraryfolders.vdf`/`appmanifest_*.acf`; 3 libraries, 58 installed apps, 3 warnings; 20MTD/ATLYSS/Aperture resolved; idempotent profile import; launcher scan button and `--scan-steam` | `docs/benchmarks/2026-12-08-steam-library-scan-summary.json`; T-014 |
+| Steam library discovery | Registry root + `libraryfolders.vdf`/`appmanifest_*.acf`; 3 libraries, 66 manifests, 61 apps with executables, 56 unique games, 5 shared, 10 warnings; 20MTD/ATLYSS/Aperture and corrected Black Mesa/P2CE/Subnautica/Wallpaper/SteamVR picks; idempotent profile import; launcher scan button and `--scan-steam` | `docs/benchmarks/2026-12-08-steam-library-scan-summary.json`; T-014 |
 | Launcher benchmark button | Starts child benchmark, reloads report, shows validated results | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-quick.json` |
 | Launcher quick path | UI run sent 32 compute / 16 render passes; new report loaded; screenshot shows exact 0 px | `docs/evidence/launcher-post-review-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-post-review-quick.json` |
 | Launcher full-suite path | UI run sent 3 compute / 5 render passes and 2 layers; report matches; both validated | `docs/evidence/launcher-full-suite-post-review-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-full-suite-post-review-small.json` |

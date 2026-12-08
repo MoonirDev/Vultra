@@ -2370,16 +2370,21 @@ output validation and exit 0.
 `HKCU\Software\Valve\Steam\SteamPath` (HKLM fallback), parses
 `steamapps/libraryfolders.vdf`, and enumerates `appmanifest_*.acf` entries. It
 skips manifests without `appid`/`name`/`installdir`, entries whose `StateFlags`
-does not include installed (4), missing install directories and installs without
-a launchable executable. Executable search is limited to four path components
-below the install directory and excludes uninstall/crash/setup helpers; the
-shallowest name-matching executable wins.
+does not include installed (4), unsafe/empty install directories, missing
+install directories and installs without a launchable executable. Executable
+selection combines game-name/substring/acronym matching, Windows version
+`ProductName`, utility-name penalties and a mild size preference; unrelated
+helpers and installers are rejected when no plausible game binary remains.
 
-Real scan on this machine: **3 libraries, 58 installed apps with executables, 3
-warnings**. 20 Minutes Till Dawn (`MinutesTillDawn.exe`), ATLYSS (`ATLYSS.exe`)
-and Aperture Desk Job (`game/bin/win64/deskjob.exe`, depth 3) resolved correctly.
-Warnings were the Steamworks redistributable, a bonus-content directory and a
-soundtrack; no game executable was missed after raising the depth limit to 4.
+Real scan on this machine: **3 libraries, 66 manifests, 61 apps with an
+executable, 56 unique launchable games, 5 shared executables and 10 warnings**.
+20 Minutes Till Dawn, ATLYSS and Aperture (`game/bin/win64/deskjob.exe`, depth 3)
+resolved correctly, as did the previously wrong Black Mesa (`bms.exe`), Portal 2
+Community Edition (`p2ce.exe`), Subnautica: Below Zero (`SubnauticaZero.exe`),
+Wallpaper Engine (`wallpaper32.exe`) and SteamVR (`vrmonitor.exe`). Warnings are
+3 missing install directories, 5 apps sharing an executable with another app
+(HL2 episodes/Lost Coast, VR mods) and 2 installs with no launchable game binary
+(Steamworks redistributable, tModLoader's .NET-only install).
 
 The launcher adds a "Scan Steam library" button that discovers, imports as
 profiles idempotently, refreshes the library and reports the count. The raw scan
@@ -2387,11 +2392,14 @@ report is written to `%TEMP%`; the archived
 `docs/benchmarks/2026-12-08-steam-library-scan-summary.json` omits local paths.
 
 Synthetic tests cover two library roots, installed/uninstalled manifests, missing
-executables, malformed VDF and repeated import; 105 tests.
+executables, unsafe/empty install dirs, invalid StateFlags, shared executables,
+a Unicode install path, a forward-slash duplicate profile and malformed VDF;
+105 tests.
 
 Scope: Steam only. GOG/Epic manifests, storefront launch URIs, artwork,
 automatic profile regeneration and launcher UI automation remain T-014a. The
-executable heuristic can import non-game applications that ship an `.exe`.
+executable heuristic can still import a non-game application that ships a
+plausible `.exe`; users can remove or edit profiles.
 
 ## How to reproduce
 

@@ -82,13 +82,16 @@ bool AddProfileFromGame(config::ConfigStore& store, const std::string& name,
                         const std::filesystem::path& executable,
                         const std::string& notes, std::string* error) {
     std::error_code ec;
-    if (!std::filesystem::is_regular_file(executable, ec)) {
+    std::filesystem::path canonical =
+        std::filesystem::weakly_canonical(executable, ec);
+    if (ec || canonical.empty()) canonical = executable;
+    if (!std::filesystem::is_regular_file(canonical, ec)) {
         if (error) *error = "the selected executable does not exist";
         return false;
     }
     config::GameProfile profile;
     profile.name = name.empty() ? "Game" : name;
-    profile.executable = platform::Utf8FromWide(executable.wstring());
+    profile.executable = platform::Utf8FromWide(canonical.wstring());
     profile.id = MakeProfileId(profile.name, store);
     profile.api = "auto";
     profile.strategy = "auto";

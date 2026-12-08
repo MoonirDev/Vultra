@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cwctype>
 #include <fstream>
 #include <map>
 #include <regex>
@@ -16,6 +17,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <winver.h>
 #endif
 
 namespace vultra::launcher {
@@ -62,6 +64,44 @@ std::string ReadText(const fs::path& path) {
     return text;
 }
 
+std::string FileProductName(const fs::path& path) {
+#ifdef _WIN32
+    DWORD handle = 0;
+    const DWORD size =
+        GetFileVersionInfoSizeW(path.c_str(), &handle);
+    if (size == 0) return {};
+    std::vector<BYTE> data(size);
+    if (!GetFileVersionInfoW(path.c_str(), 0, size, data.data())) return {};
+    struct Translation {
+        WORD language;
+        WORD codepage;
+    };
+    Translation* translations = nullptr;
+    UINT bytes = 0;
+    if (!VerQueryValueW(data.data(), L"\\VarFileInfo\\Translation",
+                        reinterpret_cast<void**>(&translations), &bytes) ||
+        bytes < sizeof(Translation)) {
+        return {};
+    }
+    const UINT count = bytes / sizeof(Translation);
+    for (UINT i = 0; i < count; ++i) {
+        wchar_t key[128] = {};
+        swprintf_s(key, L"\\StringFileInfo\\%04x%04x\\ProductName",
+                   translations[i].language, translations[i].codepage);
+        wchar_t* value = nullptr;
+        UINT value_bytes = 0;
+        if (VerQueryValueW(data.data(), key,
+                           reinterpret_cast<void**>(&value), &value_bytes) &&
+            value != nullptr && value_bytes > 0) {
+            return platform::Utf8FromWide(value);
+        }
+    }
+#else
+    (void)path;
+#endif
+    return {};
+}
+
 std::vector<fs::path> ParseLibraryPaths(const fs::path& vdf_path,
                                         std::vector<std::string>* warnings) {
     std::vector<fs::path> paths;
@@ -99,15 +139,40 @@ std::map<std::string, std::string> ParseAcf(const std::string& text) {
     return values;
 }
 
-bool IsExcludedExecutable(const std::string& normalized) {
-    static const char* kExcluded[] = {
-        "unins", "uninstall", "crash", "unitycrashhandler", "dxsetup",
-        "vc_redist", "vcredist", "setup", "launcher", "activation",
+bool IsUtilityToken(const std::string& token) {
+    static const char* kUtilities[] = {
+        "installer",  "setup",       "unins",       "uninstall",
+        "uninstaller","crashhandler","unitycrashhandler", "dxsetup",
+        "vcredist",   "redist",      "dotnet",      "bspzip",
+        "publish",    "activation",  "preview",     "previewer",
+        "tutorial",   "compiler",    "captioncompiler", "quickedit",
+        "quickeditdisable", "commonredist", "editor", "crashreport",
+        "diagnostics","benchmark",   "config",      "launcher",
+        "crashpad",   "handler",     "reporter",    "errorreporter",
+        "createdump", "busybox",     "removeusbhelper", "webview",
+        "helper",     "inject",      "injector",    "util",
+        "apputil",    "convert",     "dump",        "hammer",
     };
-    for (const char* token : kExcluded) {
-        if (normalized.find(token) != std::string::npos) return true;
+    for (const char* utility : kUtilities) {
+        if (token == utility) return true;
     }
     return false;
+}
+
+std::vector<std::string> Tokenize(std::string_view text) {
+    std::vector<std::string> tokens;
+    std::string current;
+    for (const char c : text) {
+        const auto uc = static_cast<unsigned char>(c);
+        if (std::isalnum(uc)) {
+            current.push_back(static_cast<char>(std::tolower(uc)));
+        } else if (!current.empty()) {
+            tokens.push_back(current);
+            current.clear();
+        }
+    }
+    if (!current.empty()) tokens.push_back(current);
+    return tokens;
 }
 
 fs::path FindExecutable(const fs::path& install_dir,
@@ -115,8 +180,19 @@ fs::path FindExecutable(const fs::path& install_dir,
     std::error_code ec;
     if (!fs::is_directory(install_dir, ec)) return {};
     const std::string normalized_game = NormalizeName(game_name);
+    const auto game_tokens = Tokenize(game_name);
+    std::string acronym;
+    for (const auto& token : game_tokens) {
+        if (token.empty()) continue;
+        if (std::isdigit(static_cast<unsigned char>(token[0]))) {
+            acronym += token;
+        } else {
+            acronym.push_back(token[0]);
+        }
+    }
     int best_score = -1;
     fs::path best;
+    std::string best_key;
     fs::recursive_directory_iterator it(
         install_dir, fs::directory_options::skip_permission_denied, ec);
     const fs::recursive_directory_iterator end;
@@ -136,23 +212,123 @@ fs::path FindExecutable(const fs::path& install_dir,
         if (!it->is_regular_file(ec)) continue;
         const std::string extension = ToLower(path.extension().string());
         if (extension != ".exe") continue;
-        const std::string normalized = NormalizeName(path.stem().string());
-        if (normalized.empty() || IsExcludedExecutable(normalized)) continue;
+        const std::string stem = path.stem().string();
+        const std::string normalized = NormalizeName(stem);
+        if (normalized.empty()) continue;
 
-        int score = 100 - depth * 10;
-        if (!normalized_game.empty() && !normalized.empty()) {
-            if (normalized_game.find(normalized) != std::string::npos ||
-                normalized.find(normalized_game) != std::string::npos) {
-                score += 25;
+        int score = 50 - depth * 5;
+        if (!normalized_game.empty()) {
+            if (normalized == normalized_game) {
+                score += 100;
+            } else if (normalized.find(normalized_game) != std::string::npos ||
+                       normalized_game.find(normalized) != std::string::npos) {
+                score += 40;
             }
+        }
+        int token_hits = 0;
+        for (const auto& token : game_tokens) {
+            if (token.size() >= 3 &&
+                normalized.find(token) != std::string::npos) {
+                ++token_hits;
+            }
+        }
+        score += std::min(40, token_hits * 10);
+        if (acronym.size() >= 2) {
+            if (normalized == acronym) {
+                score += 90;
+            } else if (normalized.rfind(acronym, 0) == 0) {
+                score += 20;
+            }
+        }
+        const auto stem_tokens = Tokenize(stem);
+        for (const auto& token : stem_tokens) {
+            if (IsUtilityToken(token)) score -= 100;
+        }
+        static const char* kUtilitySubstrings[] = {
+            "install", "unins",  "setup",    "preview", "tutorial",
+            "compiler","convert","handler",  "helper",  "reporter",
+            "dump",    "tool",   "util",     "diagnostic", "benchmark",
+            "crashpad","webview","inject",   "busybox", "hammer",
+            "ssbump",  "vrpathreg", "dmx",  "faceposer", "overlay",
+            "viewer",  "poser",     "vpk",  "maretf",   "studiomdl",
+            "vbsp",    "hlmv",      "mdl2", "fbx2",     "height2",
+            "caption",
+        };
+        for (const char* word : kUtilitySubstrings) {
+            if (normalized.find(word) != std::string::npos) {
+                score -= 100;
+                break;
+            }
+        }
+        const std::string product = FileProductName(path);
+        if (!product.empty()) {
+            const std::string normalized_product = NormalizeName(product);
+            if (!normalized_game.empty() && normalized_product == normalized_game) {
+                score += 120;
+            } else if (!normalized_game.empty() &&
+                       (normalized_product.find(normalized_game) !=
+                            std::string::npos ||
+                        normalized_game.find(normalized_product) !=
+                            std::string::npos)) {
+                score += 70;
+            }
+            int product_hits = 0;
+            for (const auto& token : game_tokens) {
+                if (token.size() >= 3 &&
+                    normalized_product.find(token) != std::string::npos) {
+                    ++product_hits;
+                }
+            }
+            score += std::min(30, product_hits * 10);
+            for (const auto& token : Tokenize(product)) {
+                if (IsUtilityToken(token)) score -= 60;
+            }
+        }
+        const auto size = fs::file_size(path, ec);
+        if (!ec && size > 0) {
+            const int size_points =
+                static_cast<int>(std::min<uintmax_t>(size / (4ull * 1024 * 1024),
+                                                     6)) *
+                5;
+            score += size_points;
+        }
+        if (normalized.size() >= 2 &&
+            normalized.compare(normalized.size() - 2, 2, "ui") == 0) {
+            score -= 30;
+        }
+        const std::string normalized_path = ToLower(path.string());
+        if (normalized_path.find("\\tools\\") != std::string::npos ||
+            normalized_path.find("\\launchutils\\") != std::string::npos ||
+            normalized_path.find("_commonredist") != std::string::npos ||
+            normalized_path.find("\\redist\\") != std::string::npos ||
+            normalized_path.find("\\thirdparty\\") != std::string::npos) {
+            score -= 80;
+        }
+        if (normalized.find("mediaplayer") != std::string::npos ||
+            (std::find(stem_tokens.begin(), stem_tokens.end(), "media") !=
+                 stem_tokens.end() &&
+             std::find(stem_tokens.begin(), stem_tokens.end(), "player") !=
+                 stem_tokens.end())) {
+            score -= 80;
+        }
+        if (normalized.size() > 2 &&
+            (normalized.compare(normalized.size() - 2, 2, "32") == 0 ||
+             normalized.compare(normalized.size() - 2, 2, "64") == 0)) {
+            score -= 15;
         }
         if (normalized.find("shipping") != std::string::npos) score += 3;
         if (normalized.find("win64") != std::string::npos) score += 2;
-        if (score > best_score) {
+
+        const std::string key = ToLower(path.lexically_normal().string());
+        if (score > best_score ||
+            (score == best_score && !best.empty() && key < best_key)) {
             best_score = score;
             best = path;
+            best_key = key;
         }
     }
+    // Utilities and installers should not become game profiles.
+    if (best_score < 0) return {};
     return best;
 }
 
@@ -166,6 +342,32 @@ std::vector<fs::path> UniqueRoots(std::vector<fs::path> roots) {
         unique.push_back(root);
     }
     return unique;
+}
+
+std::wstring ExecutableKey(const fs::path& path) {
+    std::error_code ec;
+    fs::path normalized = fs::weakly_canonical(path, ec);
+    if (ec || normalized.empty()) {
+        ec.clear();
+        normalized = fs::absolute(path, ec);
+        if (ec || normalized.empty()) normalized = path.lexically_normal();
+    }
+    std::wstring key = normalized.wstring();
+    for (wchar_t& c : key) {
+        c = static_cast<wchar_t>(std::towlower(static_cast<wint_t>(c)));
+    }
+    return key;
+}
+
+bool IsSafeRelativeInstallDir(const fs::path& relative) {
+    if (relative.empty() || relative.is_absolute() ||
+        relative.has_root_name() || relative.has_root_directory()) {
+        return false;
+    }
+    for (const auto& part : relative) {
+        if (part == L"." || part == L"..") return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -190,7 +392,7 @@ LibraryDiscoveryResult DiscoverSteamLibrary(
     }
     result.library_roots = UniqueRoots(std::move(roots));
 
-    std::set<std::string> seen_executables;
+    std::map<std::wstring, std::string> seen_executables;
     for (const auto& library : result.library_roots) {
         if (!fs::is_directory(library, ec)) {
             result.warnings.push_back(
@@ -211,6 +413,7 @@ LibraryDiscoveryResult DiscoverSteamLibrary(
         }
         std::sort(manifests.begin(), manifests.end());
         for (const auto& manifest : manifests) {
+            ++result.manifest_count;
             const auto values = ParseAcf(ReadText(manifest));
             const auto app_id = values.find("appid");
             const auto name = values.find("name");
@@ -231,10 +434,19 @@ LibraryDiscoveryResult DiscoverSteamLibrary(
                     result.warnings.push_back(
                         "manifest has an invalid StateFlags value: " +
                         platform::Utf8FromWide(manifest.wstring()));
+                    continue;
                 }
             }
+            const fs::path relative_install =
+                platform::WideFromUtf8(install->second);
+            if (!IsSafeRelativeInstallDir(relative_install)) {
+                result.warnings.push_back(
+                    "unsafe installdir for app " + app_id->second + ": " +
+                    install->second);
+                continue;
+            }
             const fs::path install_dir =
-                library / "common" / platform::WideFromUtf8(install->second);
+                (library / "common" / relative_install).lexically_normal();
             if (!fs::is_directory(install_dir, ec)) {
                 result.warnings.push_back(
                     "install directory is missing for app " + app_id->second +
@@ -249,9 +461,18 @@ LibraryDiscoveryResult DiscoverSteamLibrary(
                     ": " + name->second);
                 continue;
             }
-            const std::string key =
-                ToLower(executable.lexically_normal().string());
-            if (!seen_executables.insert(key).second) continue;
+            ++result.apps_with_executable;
+            const std::wstring key = ExecutableKey(executable);
+            const std::string identity = app_id->second + " " + name->second;
+            const auto [existing, inserted] =
+                seen_executables.emplace(key, identity);
+            if (!inserted) {
+                ++result.shared_executable_count;
+                result.warnings.push_back(
+                    "app " + identity +
+                    " shares an executable with app " + existing->second);
+                continue;
+            }
             DiscoveredGame game;
             game.app_id = app_id->second;
             game.name = name->second;
@@ -297,17 +518,17 @@ LibraryDiscoveryResult DiscoverSteamLibraryFromRegistry() {
 ImportSummary ImportDiscoveredGames(config::ConfigStore& store,
                                     const LibraryDiscoveryResult& discovery) {
     ImportSummary summary;
-    std::set<std::string> existing;
+    std::set<std::wstring> existing;
     for (const auto& profile : store.profiles()) {
-        existing.insert(ToLower(profile.executable));
+        existing.insert(
+            ExecutableKey(platform::WideFromUtf8(profile.executable)));
     }
     for (const auto& game : discovery.games) {
         if (game.executable.empty()) {
             ++summary.skipped;
             continue;
         }
-        const std::string key =
-            ToLower(game.executable.lexically_normal().string());
+        const std::wstring key = ExecutableKey(game.executable);
         if (existing.count(key) != 0) {
             ++summary.skipped;
             continue;

@@ -807,10 +807,48 @@ VULTRA_TEST(steam_library_discovery_and_import) {
                 "\"AppState\"\n{\n \"appid\" \"200\"\n \"name\" \"Second Game\"\n"
                 " \"StateFlags\" \"4\"\n \"installdir\" \"SecondGame\"\n}\n"));
 
+    // Missing executable, unsafe/empty installdir, invalid StateFlags and a
+    // shared executable must be warned about, never imported silently.
+    CHECK(write(steam / "steamapps" / "common" / "NoExe" / "keep.txt", ""));
+    CHECK(write(steam / "steamapps" / "appmanifest_400.acf",
+                "\"AppState\"\n{\n \"appid\" \"400\"\n \"name\" \"No Exe\"\n"
+                " \"StateFlags\" \"4\"\n \"installdir\" \"NoExe\"\n}\n"));
+    CHECK(write(steam / "steamapps" / "appmanifest_500.acf",
+                "\"AppState\"\n{\n \"appid\" \"500\"\n \"name\" \"Traversal\"\n"
+                " \"StateFlags\" \"4\"\n \"installdir\" \"..\\\\Outside\"\n}\n"));
+    CHECK(write(steam / "steamapps" / "appmanifest_600.acf",
+                "\"AppState\"\n{\n \"appid\" \"600\"\n \"name\" \"Empty\"\n"
+                " \"StateFlags\" \"4\"\n \"installdir\" \"\"\n}\n"));
+    CHECK(write(steam / "steamapps" / "common" / "InvalidFlags" /
+                    "InvalidFlags.exe",
+                ""));
+    CHECK(write(steam / "steamapps" / "appmanifest_700.acf",
+                "\"AppState\"\n{\n \"appid\" \"700\"\n \"name\" \"Invalid Flags\"\n"
+                " \"StateFlags\" \"nope\"\n \"installdir\" \"InvalidFlags\"\n}\n"));
+    CHECK(write(steam / "steamapps" / "appmanifest_800.acf",
+                "\"AppState\"\n{\n \"appid\" \"800\"\n \"name\" \"Shared Game\"\n"
+                " \"StateFlags\" \"4\"\n \"installdir\" \"TestGame\"\n}\n"));
+
+    const std::string pokemon_utf8 = "Pok\xC3\xA9mon";
+    const std::wstring pokemon_wide = L"Pok\u00e9mon";
+    CHECK(write(second_library / "steamapps" / "common" /
+                    std::filesystem::path(pokemon_wide) /
+                    std::filesystem::path(pokemon_wide + L".exe"),
+                ""));
+    CHECK(write(second_library / "steamapps" / "appmanifest_900.acf",
+                "\"AppState\"\n{\n \"appid\" \"900\"\n \"name\" \"" +
+                    pokemon_utf8 +
+                    " Test\"\n \"StateFlags\" \"4\"\n \"installdir\" \"" +
+                    pokemon_utf8 + "\"\n}\n"));
+
     const auto discovery = vultra::launcher::DiscoverSteamLibrary(steam);
     CHECK(discovery.steam_found);
     CHECK_EQ(discovery.library_roots.size(), static_cast<size_t>(2));
-    CHECK_EQ(discovery.games.size(), static_cast<size_t>(2));
+    CHECK_EQ(discovery.games.size(), static_cast<size_t>(3));
+    CHECK_EQ(discovery.manifest_count, 9u);
+    CHECK_EQ(discovery.apps_with_executable, 4u);
+    CHECK_EQ(discovery.shared_executable_count, 1u);
+    CHECK(discovery.warnings.size() >= 5);
 
     const auto find_game = [&](const std::string& name)
         -> const vultra::launcher::DiscoveredGame* {
@@ -821,26 +859,44 @@ VULTRA_TEST(steam_library_discovery_and_import) {
     };
     const auto* test_game = find_game("Test Game");
     const auto* second_game = find_game("Second Game");
+    const auto* pokemon_game = find_game(pokemon_utf8 + " Test");
     CHECK(test_game != nullptr);
     CHECK(second_game != nullptr);
+    CHECK(pokemon_game != nullptr);
     CHECK_EQ(test_game->app_id, "100");
     CHECK_EQ(test_game->executable.filename().string(), "TestGame.exe");
     CHECK_EQ(second_game->app_id, "200");
     CHECK_EQ(second_game->executable.filename().string(), "SecondGame.exe");
+    CHECK_EQ(pokemon_game->app_id, "900");
+    CHECK_EQ(pokemon_game->executable.filename().wstring(),
+             pokemon_wide + L".exe");
 
     vultra::config::ConfigStore store(root / "config.json", root / "profiles");
     const auto first = vultra::launcher::ImportDiscoveredGames(store, discovery);
-    CHECK_EQ(first.imported, 2u);
+    CHECK_EQ(first.imported, 3u);
     CHECK_EQ(first.skipped, 0u);
     CHECK(first.errors.empty());
-    CHECK_EQ(store.profiles().size(), static_cast<size_t>(2));
+    CHECK_EQ(store.profiles().size(), static_cast<size_t>(3));
     for (const auto& profile : store.profiles()) {
         CHECK(profile.notes.find("Steam app") != std::string::npos);
     }
+
+    // A stored profile with forward slashes and a different case must still be
+    // recognized as the same executable.
+    vultra::config::GameProfile duplicate;
+    duplicate.id = "duplicate-slash";
+    duplicate.name = "Duplicate Slash";
+    std::string slash_path = vultra::platform::Utf8FromWide(
+        test_game->executable.wstring());
+    std::replace(slash_path.begin(), slash_path.end(), '\\', '/');
+    duplicate.executable = slash_path;
+    std::string error;
+    CHECK(store.SaveProfile(duplicate, &error));
+
     const auto second = vultra::launcher::ImportDiscoveredGames(store, discovery);
     CHECK_EQ(second.imported, 0u);
-    CHECK_EQ(second.skipped, 2u);
-    CHECK_EQ(store.profiles().size(), static_cast<size_t>(2));
+    CHECK_EQ(second.skipped, 3u);
+    CHECK_EQ(store.profiles().size(), static_cast<size_t>(4));
 
     const fs::path malformed = root / "malformed";
     CHECK(write(malformed / "steamapps" / "libraryfolders.vdf",
