@@ -414,9 +414,12 @@ Next steps for presentation:
    history (T-024/T-025/T-028).
 8. Support split graphics/compute queue families or keep the conservative
    restriction documented (T-027).
-9. Expand draw replay coverage (T-094) and implement per-vtable original
-   function tables plus constant-buffer/blend capture before re-enabling
-   deferred-context instrumentation (T-095, review H1/M2).
+9. Expand draw replay coverage beyond the visible BC1/MSAA sprite and resolved
+   POSITION/COLOR draw (T-094: depth attachments, multiple SRVs/CBs, instancing,
+   indirect) and implement per-vtable original function tables plus
+   constant-buffer/blend capture before re-enabling deferred-context
+   instrumentation (T-095, review H1/M2). Independent review of the new replay
+   and VGIR work is T-111.
 
 ## Session limits
 

@@ -1607,7 +1607,7 @@ not treated as a code result. The GPU phases were still faster with two GPUs
 (compute 0.22 → 0.16 ms, render 1.01 → 0.77 ms). No game-performance claim is
 made from this run.
 
-## Real-game MSAA draw replay and single-draw VGIR (T-094/T-013, partial)
+## Real-game MSAA draw replay and single-draw VGIR (T-094/T-110/T-013)
 
 Captured a second real-game draw from Aperture Desk Job (Source 2) with
 `VULTRA_DRAW_FULL_DIR` + `VULTRA_DRAW_FULL_INDEX=0`. The proxy resolved the
@@ -1658,7 +1658,7 @@ and `vs`/`ps` `0x6fcd67ae46a8a71f`/`0x919ce09b6e36b718`. The proxy now writes
 translations of the captured DXBC.
 
 Archived reports: `docs/benchmarks/2026-12-08-aperture-sprite-*.json`, build
-`<BUILD>`.
+`2026-12-08T00:52:49Z 953a02ecf145`.
 
 | Case | Reference | Rendered | Mismatched / max delta | Outcome |
 |---|---|---:|---:|---|
@@ -1676,7 +1676,8 @@ capture is rejected rather than silently replayed with the top mip. The 20MTD
 depth-always draw still replays exactly (`0xd3bee66eb0f86325`,
 `rtv_changed=true`).
 
-The new VGIR MVP parses the same capture into a single-pass dependency graph:
+The new VGIR MVP parses the draw 10 capture into a single-pass dependency
+graph:
 
 ```powershell
 .\build\bin\vultra_bench.exe --translation-vgir `
@@ -1689,7 +1690,7 @@ state, input layout, reads/writes) and resources `vb0`, `ib0`, `cb_ps_0`,
 count, resolved flag, before/after checksums and `changed`). Edges are
 conservative (`pass0` reads `cb_ps_0`/`srv0`/`rtv0` and writes `rtv0`; buffers
 are read-only). It does not yet model frame order, queues, barriers, aliasing or
-multiple passes.
+multiple passes. Archived draw-10 VGIR: `docs/benchmarks/2026-12-08-aperture-sprite-vgir.json`.
 
 ## How to reproduce
 
@@ -1722,10 +1723,8 @@ identity, GPU usability/participation and per-iteration samples.
   NVIDIA GPUs and there is no NVLink; D3D12 cross-adapter sharing is
   system-memory-backed. No peer-VRAM path is available on this machine (T-045).
 - Presenting translated game frames or intercepting a game's swapchain.
-- A visible multisampled game draw. The Aperture 4x MSAA capture replays
-  exactly, but the captured draw is a transparent fullscreen quad
-  (`rtv_changed=false`); T-110 covers a visible MSAA sprite that is captured but
-  not replayed.
+- Cross-vendor replay of the visible BC1/MSAA sprite. The Aperture draw 10
+  replay is exact on the RTX 5060; RTX 3050 and the AMD iGPU are not yet tested.
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Any game or translation layer.
 - 4K/full-suite cross-vendor validation; only the quick 3-GPU run is measured.
