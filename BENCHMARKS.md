@@ -1737,7 +1737,10 @@ PASS: 0xf2c6d30f04050f96, 0/2,073,600, validation_error_count=0, exit 0
 FAIL: 4,911 pixels, max delta 2, validation_error_count=0, exit 3
 ```
 
-Archived reports: `docs/benchmarks/2026-12-08-depth-replay-gate-*.json`.
+Archived reports: `docs/benchmarks/2026-12-08-depth-replay-gate-*.json`,
+build `2026-12-08T02:05:19Z f71e83ca997d`. VGIR evidence for this build:
+`docs/benchmarks/2026-12-08-aperture-sprite-vgir.json` and
+`...-depth-background-vgir.json`.
 
 The new VGIR MVP parses the draw 10 capture into a single-pass dependency
 graph:
