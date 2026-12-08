@@ -26,7 +26,7 @@ status index, not a claim of completeness.
 | Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 74 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Benchmarks, correctness, regression tests | Partial | 77 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
 | Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
 
 ## Current experimental milestones
@@ -70,8 +70,8 @@ status index, not a claim of completeness.
   proving the captured resources are used. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
-  streams, and replays its GREATER_EQUAL depth test exactly (`0x1411f27d726abbb9`,
-  `rtv_changed=true`); a forced-depth-fail control changes 9,598 pixels. Both
+  streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,
+  `rtv_changed=true`); a forced-depth-fail control changes 4,911 pixels. Both
   paths are exact on RTX 5060/3050; the AMD iGPU differs by small amounts
   (sprite 2,568 pixels/max 4; depth 59 pixels/max 1, T-113). Independent review
   is T-111.

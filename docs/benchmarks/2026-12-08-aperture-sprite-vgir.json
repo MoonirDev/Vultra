@@ -1,6 +1,6 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-08T01:12:23Z a487a1abddb6)",
-  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-aperture-idx10-final",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-08T01:49:21Z 3711105f3435)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-aperture-idx10-final2",
   "edges": [
     {
       "access": "read",
@@ -85,6 +85,12 @@
       "start_index": 0,
       "state": {
         "blend": true,
+        "blend_dst": 6,
+        "blend_dst_alpha": 6,
+        "blend_op": 1,
+        "blend_op_alpha": 1,
+        "blend_src": 5,
+        "blend_src_alpha": 5,
         "cull": "none",
         "depth_func": "less",
         "depth_test": false,
@@ -155,13 +161,13 @@
       "before_checksum": "",
       "bytes": 1398096,
       "changed": false,
-      "format": "DXGI_FORMAT_72",
+      "format": "BC1_UNORM_SRGB",
       "height": 1024,
       "id": "srv0",
       "kind": "texture",
       "mips": 9,
       "resolved_on_capture": false,
-      "samples": 0,
+      "samples": 1,
       "stride": 0,
       "usage": "srv",
       "width": 2048
@@ -184,7 +190,7 @@
     }
   ],
   "schema": 1,
-  "timestamp": "2026-12-08T01:13:12Z",
+  "timestamp": "2026-12-08T01:49:47Z",
   "tool": "vultra_vgir",
   "valid": true
 }

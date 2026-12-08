@@ -1,11 +1,21 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-08T01:12:23Z a487a1abddb6)",
-  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-draw2-depth",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-08T01:49:21Z 3711105f3435)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-draw2-depth3",
   "edges": [
     {
       "access": "read",
       "from": "pass0",
       "to": "vb0"
+    },
+    {
+      "access": "read",
+      "from": "pass0",
+      "to": "vb1"
+    },
+    {
+      "access": "read",
+      "from": "pass0",
+      "to": "vb2"
     },
     {
       "access": "read",
@@ -173,6 +183,8 @@
       "ps": "0xd8e97a3256713781",
       "reads": [
         "vb0",
+        "vb1",
+        "vb2",
         "ib0",
         "cb_vs_0",
         "cb_vs_1",
@@ -185,6 +197,12 @@
       "start_index": 0,
       "state": {
         "blend": true,
+        "blend_dst": 6,
+        "blend_dst_alpha": 6,
+        "blend_op": 1,
+        "blend_op_alpha": 1,
+        "blend_src": 2,
+        "blend_src_alpha": 2,
         "cull": "none",
         "depth_func": "greater-equal",
         "depth_test": true,
@@ -215,6 +233,38 @@
       "resolved_on_capture": false,
       "samples": 0,
       "stride": 12,
+      "usage": "vertex",
+      "width": 0
+    },
+    {
+      "after_checksum": "",
+      "before_checksum": "",
+      "bytes": 32,
+      "changed": false,
+      "format": "",
+      "height": 0,
+      "id": "vb1",
+      "kind": "buffer",
+      "mips": 0,
+      "resolved_on_capture": false,
+      "samples": 0,
+      "stride": 8,
+      "usage": "vertex",
+      "width": 0
+    },
+    {
+      "after_checksum": "",
+      "before_checksum": "",
+      "bytes": 20,
+      "changed": false,
+      "format": "",
+      "height": 0,
+      "id": "vb2",
+      "kind": "buffer",
+      "mips": 0,
+      "resolved_on_capture": false,
+      "samples": 0,
+      "stride": 0,
       "usage": "vertex",
       "width": 0
     },
@@ -303,13 +353,13 @@
       "before_checksum": "",
       "bytes": 2796240,
       "changed": false,
-      "format": "DXGI_FORMAT_77",
+      "format": "BC3_UNORM",
       "height": 1024,
       "id": "srv0",
       "kind": "texture",
       "mips": 12,
       "resolved_on_capture": false,
-      "samples": 0,
+      "samples": 1,
       "stride": 0,
       "usage": "srv",
       "width": 2048
@@ -331,7 +381,7 @@
       "width": 1920
     },
     {
-      "after_checksum": "0x1411f27d726abbb9",
+      "after_checksum": "0xf2c6d30f04050f96",
       "before_checksum": "0xd3bee66eb0f86325",
       "bytes": 8294400,
       "changed": true,
@@ -348,7 +398,7 @@
     }
   ],
   "schema": 1,
-  "timestamp": "2026-12-08T01:12:50Z",
+  "timestamp": "2026-12-08T01:49:48Z",
   "tool": "vultra_vgir",
   "valid": true
 }

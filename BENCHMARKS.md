@@ -1721,12 +1721,14 @@ graph:
   --draw-capture-dir <capture> --json <report>
 ```
 
-The report lists `pass0` (draw type, topology, shader hashes, blend/cull/depth
-state, input layout, reads/writes) and resources `vb0`, `ib0`, `cb_ps_0`,
-`srv0` (1,398,096-byte 9-mip BC1 chain) and `rtv0` (format, dimensions, sample
-count, resolved flag, before/after checksums and `changed`). For the depth draw
-it also emits `depth0` (`D32_FLOAT_S8X24_UINT`, 1920x1080, 16,588,800 bytes,
-read by `pass0`; no writes). Edges are conservative. It does not yet model frame
+The report lists `pass0` (draw type, topology, shader hashes, blend factors/ops,
+cull/depth state, input layout, reads/writes) and resources `vb0..N`, `ib0`
+(indexed only), `cb_*`, `srv0` (1,398,096-byte 9-mip BC1 chain) and `rtv0`
+(format, dimensions, sample count, resolved flag, before/after checksums and
+`changed`). For the depth draw it emits `vb0`/`vb1`/`vb2` (48/32/20 bytes,
+strides 12/8/0) and `depth0` (`D32_FLOAT_S8X24_UINT`, 1920x1080, 16,588,800
+bytes, read by `pass0`; no writes). Required binary sizes are validated exactly;
+truncated or missing files make `valid=false`. It does not yet model frame
 order, queues, barriers, aliasing or multiple passes. Archived draw-10 VGIR:
 `docs/benchmarks/2026-12-08-aperture-sprite-vgir.json`; depth VGIR:
 `docs/benchmarks/2026-12-08-depth-background-vgir.json`.
