@@ -178,6 +178,7 @@ void PrintUsage() {
         "  --scheduler-link a,b   Measured per-GPU host transfer MiB/s (0 = unknown)\n"
         "  --scheduler-latency a,b  Per-GPU fixed link latency in ms (default 0)\n"
         "  --scheduler-target <t> balanced|max-fps|lowest-latency|low-power|max-utilization\n"
+        "  --scheduler-primary <n> Device label for the single-GPU plan/primary (default first selected)\n"
         "  --scheduler-total-rows <n>  Frame rows to partition (default 2160)\n"
         "  --scheduler-frames <n> Simulated frames for hysteresis (default 60)\n"
         "  --scheduler-work-per-row <n>  Work units per row (default 1; use the same unit as throughput)\n"
@@ -371,6 +372,7 @@ struct SchedulerPlanOptions {
     uint32_t confirm_frames = 3;
     uint32_t cooldown = 30;
     vultra::sched::Target target = vultra::sched::Target::Balanced;
+    uint32_t primary_gpu = vultra::sched::kAutoPrimaryGpu;
     std::string json_path;
 };
 
@@ -385,6 +387,20 @@ int RunSchedulerPlan(const std::vector<vultra::gpu::GpuInfo>& gpu_list,
             std::cerr << "requested GPU index " << index << " is not usable\n";
             return 2;
         }
+    }
+    for (size_t i = 0; i < selected.size(); ++i) {
+        for (size_t j = 0; j < i; ++j) {
+            if (selected[j] == selected[i]) {
+                std::cerr << "--gpus must not contain duplicate indices\n";
+                return 2;
+            }
+        }
+    }
+    if (options.primary_gpu != vultra::sched::kAutoPrimaryGpu &&
+        std::find(selected.begin(), selected.end(), options.primary_gpu) ==
+            selected.end()) {
+        std::cerr << "--scheduler-primary must be one of the selected GPUs\n";
+        return 2;
     }
     if (options.throughput.size() != selected.size()) {
         std::cerr << "--scheduler-throughput needs one value per selected GPU\n";
@@ -431,6 +447,7 @@ int RunSchedulerPlan(const std::vector<vultra::gpu::GpuInfo>& gpu_list,
 
     vultra::sched::CostModelConfig model;
     model.target = options.target;
+    model.primary_gpu = options.primary_gpu;
     const auto initial =
         vultra::sched::EvaluateSchedule(calibration, workload, model);
 
@@ -504,6 +521,7 @@ int RunSchedulerPlan(const std::vector<vultra::gpu::GpuInfo>& gpu_list,
     report.Set("timestamp", vultra::bench::UtcTimestamp());
     report.Set("target", vultra::sched::TargetName(options.target));
     report.Set("primary_gpu", initial.primary_gpu);
+    report.Set("primary_slot", initial.primary_slot);
     report.Set("gpu_count", static_cast<uint32_t>(selected.size()));
     report.Set("total_rows", options.total_rows);
     report.Set("frames", options.frames);
@@ -521,6 +539,11 @@ int RunSchedulerPlan(const std::vector<vultra::gpu::GpuInfo>& gpu_list,
     report.Set("improvement", initial.improvement);
     report.Set("initial_strategy",
                vultra::sched::StrategyName(strategy_of(initial.distributed)));
+    report.Set("recommended_strategy",
+               vultra::sched::StrategyName(strategy_of(initial.distributed)));
+    report.Set("adaptive_start_strategy",
+               vultra::sched::StrategyName(
+                   vultra::sched::Strategy::SingleGpu));
     report.Set("final_strategy",
                vultra::sched::StrategyName(state.strategy));
     report.Set("switch_count", switch_count);
@@ -553,6 +576,7 @@ int RunSchedulerPlan(const std::vector<vultra::gpu::GpuInfo>& gpu_list,
         vultra::json::Value entry;
         entry.MakeObject();
         entry.Set("gpu_index", cost.gpu_index);
+        entry.Set("calibration_slot", cost.calibration_slot);
         entry.Set("rows", cost.row_count);
         entry.Set("compute_ms", cost.compute_ms);
         entry.Set("transfer_ms", cost.transfer_ms);
@@ -561,6 +585,18 @@ int RunSchedulerPlan(const std::vector<vultra::gpu::GpuInfo>& gpu_list,
         costs.Push(entry);
     }
     report.Set("costs", costs);
+
+    vultra::json::Value assignments(vultra::json::Value::Array{});
+    for (const auto& tile : initial.assignments) {
+        vultra::json::Value entry;
+        entry.MakeObject();
+        entry.Set("gpu_index", tile.gpu_index);
+        entry.Set("calibration_slot", tile.calibration_slot);
+        entry.Set("row_start", tile.row_start);
+        entry.Set("row_count", tile.row_count);
+        assignments.Push(entry);
+    }
+    report.Set("assignments", assignments);
     report.Set("decisions", decisions);
     report.Set("note",
                "Deterministic cost-model evaluation from supplied calibration. "
@@ -686,6 +722,7 @@ int wmain(int argc, wchar_t** argv) {
     uint32_t scheduler_cooldown = 30;
     vultra::sched::Target scheduler_target =
         vultra::sched::Target::Balanced;
+    uint32_t scheduler_primary = vultra::sched::kAutoPrimaryGpu;
     bool loop_frames_set = false;
     uint32_t loop_frames = 120;
     uint32_t loop_fps = 60;
@@ -901,6 +938,15 @@ int wmain(int argc, wchar_t** argv) {
                 std::cerr << "invalid --scheduler-target\n";
                 return 2;
             }
+            scheduler_options_set = true;
+        } else if (arg == "--scheduler-primary") {
+            const auto v = value("scheduler-primary");
+            const auto parsed = v ? ParseU32(*v, 1023) : std::nullopt;
+            if (!parsed) {
+                std::cerr << "invalid --scheduler-primary\n";
+                return 2;
+            }
+            scheduler_primary = *parsed;
             scheduler_options_set = true;
         } else if (arg == "--scheduler-total-rows") {
             const auto v = value("scheduler-total-rows");
@@ -2218,6 +2264,7 @@ int wmain(int argc, wchar_t** argv) {
         plan.confirm_frames = scheduler_confirm_frames;
         plan.cooldown = scheduler_cooldown;
         plan.target = scheduler_target;
+        plan.primary_gpu = scheduler_primary;
         plan.json_path = json_path;
         return RunSchedulerPlan(gpu_list, plan);
     }

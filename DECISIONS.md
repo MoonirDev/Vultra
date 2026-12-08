@@ -319,20 +319,22 @@ Status: accepted as an experimental planning model (T-016)
 
 The scheduler estimates per-row compute and transfer cost from calibration
 supplied by the caller and uses the inverse per-row cost as partition weights.
-A zero link rate means "unknown" and removes the transfer term rather than
-inventing a bandwidth. The estimated distributed frame time is the slowest tile
-plus a fixed composition cost; the single-GPU time is all rows on the primary. A
-target policy scales transfer and synchronization cost and sets the minimum
-predicted gain (3% balanced, 10% lowest-latency, 25% low-power).
+A zero link rate means "unknown" and removes the transfer and latency terms
+rather than inventing a bandwidth. The estimated distributed frame time is the
+slowest tile plus a fixed composition cost; the single-GPU time is all rows on
+the explicit primary device. A target policy scales transfer and synchronization
+cost and sets the minimum predicted gain (3% balanced, 10% lowest-latency, 25%
+low-power).
 
 Strategy changes require `confirm_frames` consecutive evaluations above a
-`switch_margin` and a cooldown after each switch. This prevents measurement
-noise from flapping the plan. The model is deterministic and explainable; it
-does not use machine learning, does not measure GPU work itself, and is not yet
-wired into the benchmark planner or runtime. Consequences: the CLI can evaluate
-measured calibration and produce a decision trace, but live frame timings,
-deadlines, VRAM/queue/power inputs and benchmark/runtime integration remain
-follow-ups (`docs/SCHEDULER_COST_MODEL.md`).
+`switch_margin` and a cooldown of exactly `cooldown_frames` evaluations after
+each switch. This prevents measurement noise from flapping the plan. The model
+is deterministic and explainable; it does not use machine learning, does not
+measure GPU work itself, and is not yet wired into the benchmark planner or
+runtime. Consequences: the CLI can evaluate measured calibration and produce a
+decision trace, but live frame timings, deadlines, VRAM/queue/power inputs and
+benchmark/runtime integration remain follow-ups
+(`docs/SCHEDULER_COST_MODEL.md`).
 
 ## ADR-051 - Captured-frame AFR uses a conservative temporal guard
 Status: accepted as an experimental probe

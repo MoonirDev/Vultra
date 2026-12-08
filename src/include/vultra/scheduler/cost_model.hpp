@@ -43,12 +43,18 @@ struct FrameWorkload {
     double compose_ms = 0.0;
 };
 
+inline constexpr uint32_t kAutoPrimaryGpu = 0xFFFFFFFFu;
+
 struct CostModelConfig {
     Target target = Target::Balanced;
+    // Device label to use for the single-GPU plan and as the distributed
+    // primary. kAutoPrimaryGpu selects the first calibration entry.
+    uint32_t primary_gpu = kAutoPrimaryGpu;
 };
 
 struct GpuFrameCost {
-    uint32_t gpu_index = 0;
+    uint32_t gpu_index = 0;        // device label
+    uint32_t calibration_slot = 0; // position in the calibration span
     uint32_t row_count = 0;
     double compute_ms = 0.0;
     double transfer_ms = 0.0;
@@ -56,13 +62,24 @@ struct GpuFrameCost {
     double total_ms = 0.0;
 };
 
+// Unambiguous device binding. `PartitionPlan::Tile::gpu_index` is a slot into
+// the calibration span; `ScheduledTile::gpu_index` is the actual device label.
+struct ScheduledTile {
+    uint32_t gpu_index = 0;
+    uint32_t calibration_slot = 0;
+    uint32_t row_start = 0;
+    uint32_t row_count = 0;
+};
+
 struct ScheduleEvaluation {
     bool valid = false;
     std::string error;
     Target target = Target::Balanced;
     uint32_t primary_gpu = 0;
+    uint32_t primary_slot = 0;
     bool distributed = false;
-    PartitionPlan plan;
+    PartitionPlan plan; // tile gpu_index values are calibration slots
+    std::vector<ScheduledTile> assignments; // device-label bindings
     std::vector<GpuFrameCost> costs;
     double single_gpu_ms = 0.0;
     double distributed_ms = 0.0;

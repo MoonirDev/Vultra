@@ -30,10 +30,18 @@ TargetPolicy PolicyFor(Target target) {
     }
 }
 
-double TransferMs(const GpuCalibration& gpu, double output_mib_per_row,
-                  double rows) {
-    if (gpu.link_mib_per_s <= 0.0 || output_mib_per_row <= 0.0) return 0.0;
-    return rows * output_mib_per_row / gpu.link_mib_per_s * 1000.0;
+double PerRowLinkMs(const GpuCalibration& gpu, double output_mib_per_row) {
+    if (gpu.link_mib_per_s <= 0.0) return 0.0;
+    if (output_mib_per_row <= 0.0) return 0.0;
+    return output_mib_per_row / gpu.link_mib_per_s * 1000.0;
+}
+
+double LinkMs(const GpuCalibration& gpu, double output_mib_per_row,
+              double rows) {
+    if (gpu.link_mib_per_s <= 0.0) return 0.0;
+    if (output_mib_per_row <= 0.0) return 0.0;
+    return rows * PerRowLinkMs(gpu, output_mib_per_row) +
+           gpu.link_latency_ms;
 }
 
 double SyncMs(const FrameWorkload& workload, double scale) {
@@ -110,7 +118,7 @@ std::vector<double> TransferAwareWeights(std::span<const GpuCalibration> gpus,
         const double compute_ms =
             workload.work_units_per_row / gpu.compute_units_per_ms;
         const double transfer_ms =
-            TransferMs(gpu, workload.output_mib_per_row, 1.0);
+            PerRowLinkMs(gpu, workload.output_mib_per_row);
         const double cost = compute_ms + transfer_ms;
         if (!std::isfinite(cost) || cost <= 0.0) continue;
         weights[i] = 1.0 / cost;
@@ -141,7 +149,18 @@ ScheduleEvaluation EvaluateSchedule(std::span<const GpuCalibration> gpus,
         result.error = "work_units_per_row must be positive";
         return result;
     }
-    for (const GpuCalibration& gpu : gpus) {
+    if (!std::isfinite(workload.output_mib_per_row) ||
+        workload.output_mib_per_row < 0.0) {
+        result.error = "output_mib_per_row must be finite and non-negative";
+        return result;
+    }
+    if (!std::isfinite(workload.sync_ms) || workload.sync_ms < 0.0 ||
+        !std::isfinite(workload.compose_ms) || workload.compose_ms < 0.0) {
+        result.error = "sync/compose costs must be finite and non-negative";
+        return result;
+    }
+    for (size_t i = 0; i < gpus.size(); ++i) {
+        const GpuCalibration& gpu = gpus[i];
         if (!std::isfinite(gpu.compute_units_per_ms) ||
             gpu.compute_units_per_ms <= 0.0) {
             result.error =
@@ -153,9 +172,28 @@ ScheduleEvaluation EvaluateSchedule(std::span<const GpuCalibration> gpus,
             result.error = "invalid link calibration";
             return result;
         }
+        for (size_t j = 0; j < i; ++j) {
+            if (gpus[j].gpu_index == gpu.gpu_index) {
+                result.error = "duplicate GPU label in calibration";
+                return result;
+            }
+        }
     }
 
-    result.primary_gpu = gpus.front().gpu_index;
+    result.primary_slot = 0;
+    if (config.primary_gpu != kAutoPrimaryGpu) {
+        const auto match = std::find_if(
+            gpus.begin(), gpus.end(), [&](const GpuCalibration& gpu) {
+                return gpu.gpu_index == config.primary_gpu;
+            });
+        if (match == gpus.end()) {
+            result.error = "configured primary GPU is not in the calibration";
+            return result;
+        }
+        result.primary_slot =
+            static_cast<uint32_t>(std::distance(gpus.begin(), match));
+    }
+    result.primary_gpu = gpus[result.primary_slot].gpu_index;
 
     const std::vector<double> weights =
         TransferAwareWeights(gpus, workload);
@@ -170,13 +208,12 @@ ScheduleEvaluation EvaluateSchedule(std::span<const GpuCalibration> gpus,
         return result;
     }
 
-    const GpuCalibration& primary = gpus.front();
+    const GpuCalibration& primary = gpus[result.primary_slot];
     result.single_gpu_ms =
         static_cast<double>(workload.total_rows) *
             workload.work_units_per_row / primary.compute_units_per_ms +
-        (TransferMs(primary, workload.output_mib_per_row,
-                    static_cast<double>(workload.total_rows)) +
-         primary.link_latency_ms) *
+        LinkMs(primary, workload.output_mib_per_row,
+               static_cast<double>(workload.total_rows)) *
             policy.transfer_scale +
         SyncMs(workload, policy.sync_scale);
     if (!std::isfinite(result.single_gpu_ms) || result.single_gpu_ms <= 0.0) {
@@ -185,6 +222,7 @@ ScheduleEvaluation EvaluateSchedule(std::span<const GpuCalibration> gpus,
     }
 
     result.costs.reserve(result.plan.tiles.size());
+    result.assignments.reserve(result.plan.tiles.size());
     double slowest_ms = 0.0;
     for (const Tile& tile : result.plan.tiles) {
         if (tile.gpu_index >= gpus.size()) {
@@ -194,19 +232,26 @@ ScheduleEvaluation EvaluateSchedule(std::span<const GpuCalibration> gpus,
         const GpuCalibration& gpu = gpus[tile.gpu_index];
         GpuFrameCost cost;
         cost.gpu_index = gpu.gpu_index;
+        cost.calibration_slot = static_cast<uint32_t>(tile.gpu_index);
         cost.row_count = tile.row_count;
         cost.compute_ms =
             static_cast<double>(tile.row_count) *
             workload.work_units_per_row / gpu.compute_units_per_ms;
         cost.transfer_ms =
-            (TransferMs(gpu, workload.output_mib_per_row,
-                        static_cast<double>(tile.row_count)) +
-             gpu.link_latency_ms) *
+            LinkMs(gpu, workload.output_mib_per_row,
+                   static_cast<double>(tile.row_count)) *
             policy.transfer_scale;
         cost.sync_ms = SyncMs(workload, policy.sync_scale);
         cost.total_ms = cost.compute_ms + cost.transfer_ms + cost.sync_ms;
         slowest_ms = std::max(slowest_ms, cost.total_ms);
         result.costs.push_back(cost);
+
+        ScheduledTile assignment;
+        assignment.gpu_index = gpu.gpu_index;
+        assignment.calibration_slot = static_cast<uint32_t>(tile.gpu_index);
+        assignment.row_start = tile.row_start;
+        assignment.row_count = tile.row_count;
+        result.assignments.push_back(assignment);
     }
 
     if (result.costs.size() >= 2) {
@@ -259,7 +304,9 @@ AdaptiveDecision UpdateAdaptiveSchedule(AdaptiveState* state,
     AdaptiveDecision decision;
     if (state == nullptr) return decision;
 
-    if (state->cooldown_remaining > 0) {
+    const uint32_t cooldown_before = state->cooldown_remaining;
+    const bool cooling = cooldown_before > 0;
+    if (cooling) {
         --state->cooldown_remaining;
     }
 
@@ -284,19 +331,17 @@ AdaptiveDecision UpdateAdaptiveSchedule(AdaptiveState* state,
 
     const Strategy candidate =
         evaluation.distributed ? Strategy::Distributed : Strategy::SingleGpu;
+    if (cooling) {
+        state->confirm_streak = 0;
+        decision.held = true;
+        decision.reason = "cooldown " + std::to_string(cooldown_before) +
+                          " frame(s) remaining";
+        return decision;
+    }
     if (candidate == state->strategy) {
         state->confirm_streak = 0;
         decision.held = true;
         decision.reason = "hold-current";
-        return decision;
-    }
-
-    if (state->cooldown_remaining > 0) {
-        state->confirm_streak = 0;
-        decision.held = true;
-        decision.reason = "cooldown " +
-                          std::to_string(state->cooldown_remaining) +
-                          " frame(s) remaining";
         return decision;
     }
 

@@ -32,8 +32,9 @@
   launcher quick run). The RTX 3050 was
   observed at PCIe 1.0 x4 at idle (max 4.0 x16), and per-GPU readback varied
   substantially between runs. The machine owner has identified this as an
-  external link/hardware issue with a fix pending. Vultra currently models
-  compute throughput only; transfer-aware scheduling is T-016.
+  external link/hardware issue with a fix pending. The benchmark planner still
+  models compute throughput only; the T-016 transfer-aware model is not wired in
+  yet (T-016a).
 - **K-016** Validation-layer runs are not automated in CI. A manual
   `--validation` smoke run completed with the layer enabled, zero validation
   errors and exact output

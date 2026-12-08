@@ -817,14 +817,20 @@
 - Added five targets (`balanced`, `max-fps`, `lowest-latency`, `low-power`,
   `max-utilization`) with policy-specific transfer weighting and minimum gains.
 - Added confirmation/cooldown hysteresis; a strategy switch requires three
-  consecutive evaluations above an 8% margin and then holds for a cooldown.
+  consecutive evaluations above an 8% margin and then holds for exactly the
+  configured number of evaluations.
+- Added an explicit primary device (`--scheduler-primary`) and labelled
+  `assignments` so partition slots cannot be confused with GPU indices.
+- Fixed link latency out of the per-row weight and disabled both transfer and
+  latency when the link rate is unknown.
 - Added `vultra_bench --scheduler-plan` with measured calibration flags, a
   deterministic simulated-work trace and a JSON decision report.
-- Measured calibration evidence: 1080p selects single GPU (-1.9%, matching the
-  measured 0.88x distributed render result); 4K-scale selects distributed
-  (+19.4%); low-power rejects a 19.1% gain; RTX 5060+AMD distributes (+14.7%);
-  a 120-frame trace makes four confirmed switches with cooldown holds.
-- Design `docs/SCHEDULER_COST_MODEL.md`; eight new tests (97 total). The model
+- Measured calibration evidence: 1080p selects single GPU (-1.9%, the same
+  direction as the measured 0.88x distributed render result); 4K-scale
+  (synthetic scaling) selects distributed (+19.4%); low-power rejects a 19.1%
+  gain; the AMD iGPU at an inferred 76.3 rows/ms selects single (-4.0%); a
+  120-frame trace makes four confirmed switches with 25-evaluation cooldowns.
+- Design `docs/SCHEDULER_COST_MODEL.md`; eleven new tests (100 total). The model
   executes no GPU work and is not yet wired into the benchmark planner or
   runtime (T-016a).
 

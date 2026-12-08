@@ -44,9 +44,11 @@ transfer_ms_per_row = output_mib_per_row / link_mib_per_s * 1000
 weight = 1 / (compute_ms_per_row + transfer_ms_per_row)
 ```
 
-A zero `link_mib_per_s` means "unknown" and removes the transfer term rather
-than inventing a bandwidth. The weights are normalized and passed to the
-existing minimum-row/largest-remainder partitioner.
+A zero `link_mib_per_s` means "unknown" and removes both the transfer and
+fixed-latency terms rather than inventing a bandwidth. The weights are
+normalized and passed to the existing minimum-row/largest-remainder partitioner.
+Fixed link latency is a per-frame cost, so it is excluded from the per-row
+weight and charged once per GPU in the frame estimate.
 
 Per-GPU estimate for a tile of `rows`:
 
@@ -62,6 +64,17 @@ Distributed frame time is `max(total_ms) + compose_ms`; single-GPU frame time is
 the same formula with all rows on the primary GPU and no composition. The
 reported `improvement` is `1 - distributed_ms / single_gpu_ms`; positive means
 distribution is predicted faster.
+
+The primary is explicit: `CostModelConfig::primary_gpu` names the device used
+for the single-GPU plan and as the distributed primary; `kAutoPrimaryGpu` uses
+the first calibration entry. The CLI exposes this as `--scheduler-primary`.
+Calibration arrays follow the selected `--gpus` order, so the primary is not
+inferred from a device name.
+
+`PartitionPlan::Tile::gpu_index` is a slot into the calibration span.
+`ScheduleEvaluation::assignments` provides the unambiguous binding: each entry
+carries the device label (`gpu_index`), the calibration slot, and the row range.
+`costs[].gpu_index` is also a device label.
 
 ## Targets
 
@@ -80,9 +93,11 @@ power-sensitive targets demand a larger predicted win before using another GPU.
 
 `AdaptiveState` starts from a single-GPU strategy. For each evaluation:
 
-1. If the candidate strategy equals the active one, hold and clear the
+1. If a cooldown is active, hold for that evaluation and decrement it
+   (`cooldown N frame(s)`). A cooldown of N holds exactly N evaluations; the
+   next evaluation may start confirming again.
+2. If the candidate strategy equals the active one, hold and clear the
    confirmation streak (`hold-current`).
-2. If a cooldown is active, hold and decrement it (`cooldown N frame(s)`).
 3. If the predicted improvement toward the candidate is below `switch_margin`,
    hold and clear the streak.
 4. Otherwise increment the confirmation streak. A switch occurs only after
@@ -99,7 +114,7 @@ state, and every decision carries a reason string.
 supplied by the caller:
 
 ```
-vultra_bench --scheduler-plan --gpus 0,1 \
+vultra_bench --scheduler-plan --gpus 0,1 --scheduler-primary 0 \
   --scheduler-throughput 1065,419 \
   --scheduler-link 15031,5425 \
   --scheduler-latency 0.15,0.25 \
@@ -113,11 +128,12 @@ vultra_bench --scheduler-plan --gpus 0,1 \
   --json report.json
 ```
 
-The report records calibration arrays, the initial partition, per-GPU costs,
-the initial and final strategies, and one decision per simulated frame
-(candidate, active strategy, predicted milliseconds, improvement, held/switched
-and reason). Simulated work scales as `1 + variation * sin(...)`; this exercises
-hysteresis but is not a game workload trace.
+The report records calibration arrays in `--gpus` order, the primary device and
+slot, the partition, per-GPU costs and labelled assignments, the recommended and
+final strategies, and one decision per simulated frame (candidate, active
+strategy, predicted milliseconds, improvement, held/switched and reason).
+Simulated work scales as `1 + variation * sin(...)`; this exercises hysteresis
+but is not a game workload trace.
 
 ## Evidence summary
 
@@ -126,15 +142,26 @@ reports: RTX 5060 throughput 1065 rows/ms with 15031 MiB/s readback; RTX 3050
 throughput 419 rows/ms with 5425 MiB/s readback.
 
 - 1080p, 1080 rows, composition 0.33 ms: single 1.740 ms vs distributed
-  1.773 ms, so the model selects single GPU (-1.9%). This matches the measured
-  distributed render benchmark being slower than single GPU (0.88x speedup).
-- 4K-scale compute, 2160 rows and double work: distributed 4.674 ms vs single
+  1.773 ms, so the model selects single GPU (-1.9%). This agrees in direction
+  with the measured distributed render benchmark being slower than single GPU
+  (0.88x); the model predicts a smaller penalty.
+- 4K-scale compute, 2160 rows and double work (a synthetic scaling of the
+  measured 1080p rates, not a measured 4K run): distributed 4.674 ms vs single
   5.798 ms (19.4%), selected `max-fps` distributed after three confirmations.
 - The same 4K workload under `low-power` selects single GPU because the 19.1%
   gain is below the 25% policy threshold.
-- RTX 5060 + AMD iGPU: distributed 5.446 ms vs single 6.382 ms (14.7%).
-- A 120-frame variation trace with a 25-frame cooldown switches four times only
-  after three confirmations, with explicit `cooldown 4..1` holds.
+- RTX 5060 + AMD iGPU: AMD throughput 76.3 rows/ms is inferred from the
+  three-GPU quick-run weight ratio (0.048448 / 0.676604 of the RTX 5060 rate),
+  not a direct AMD benchmark. With that calibration the model selects single
+  GPU: 6.361 ms vs distributed 6.615 ms (-4.0%), because composition outweighs
+  the small gain from a slow link.
+- Explicit primary control: with `--gpus 2,0`, `--scheduler-primary 0` uses the
+  RTX 5060 (slot 1) and predicts 6.361 ms single; `--scheduler-primary 2` uses
+  the AMD iGPU (slot 0) and predicts 62.757 ms single, so it distributes. This
+  proves the primary is no longer implicit.
+- A 120-frame variation trace with a 25-frame cooldown switches four times
+  (frames 4/37/65/97) only after three confirmations, with 25-evaluation
+  cooldowns after each switch (22 for the final switch before the trace ends).
 
 Raw reports are in `docs/benchmarks/2026-12-08-scheduler-plan-*.json`.
 
@@ -142,6 +169,11 @@ Raw reports are in `docs/benchmarks/2026-12-08-scheduler-plan-*.json`.
 
 - No GPU work is measured or executed by the planner; throughput and link values
   are inputs.
+- The CLI still enumerates Vulkan GPUs for labels/indices even though the model
+  executes no GPU work; a machine without a Vulkan loader cannot run it.
+- Calibration arrays and `--gpus` must be in the same order. The primary is
+  explicit, but a caller that reorders devices without reordering calibration
+  will compute the wrong costs.
 - Transfer is modeled as output bytes per row. Input broadcast, per-draw
   resources, uploads of captured assets and compression are not modeled.
 - Composition is a fixed per-frame cost supplied by the caller.

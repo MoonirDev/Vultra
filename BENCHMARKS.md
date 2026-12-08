@@ -2273,24 +2273,35 @@ readback; RTX 3050 419 rows/ms and 5425 MiB/s readback. Link latency is
 | 1080p, 1080 rows | balanced | 1.740 | 1.773 | -1.9% | single GPU |
 | 4K-scale, 2160 rows, 2x work | max-fps | 5.798 | 4.674 | +19.4% | distributed |
 | 4K-scale, 2160 rows, 2x work | low-power | 6.361 | 5.144 | +19.1% | single GPU |
-| 4K-scale, RTX 5060 + AMD iGPU | balanced | 6.382 | 5.446 | +14.7% | distributed |
+| 4K-scale, RTX 5060 + AMD iGPU (inferred) | balanced | 6.361 | 6.615 | -4.0% | single GPU |
 
-The 1080p result matches the measured distributed render benchmark, which was
-slower than single GPU (0.88x): the model predicts a small loss and keeps the
-single-GPU plan. The low-power target rejects the same 19.1% gain because its
-policy threshold is 25%.
+The 1080p result agrees in direction with the measured distributed render
+benchmark, which was slower than single GPU (0.88x): the model predicts a small
+loss and keeps the single-GPU plan. The 4K rows are a synthetic scaling of the
+measured 1080p rates, not a measured 4K run. The low-power target rejects the
+same 19.1% gain because its policy threshold is 25%.
+
+The AMD iGPU throughput of 76.3 rows/ms is inferred from the three-GPU quick-run
+weight ratio (0.048448 / 0.676604 of the RTX 5060), not a direct AMD benchmark.
+With that calibration the composition cost outweighs the small gain, so the
+model selects single GPU. An explicit-primary control with `--gpus 2,0` keeps
+the RTX 5060 primary (`--scheduler-primary 0`, 6.361 ms single) instead of
+letting the first calibration entry silently choose the AMD iGPU (62.757 ms
+single).
 
 A 120-frame simulated workload trace with +/-90% work variation, a 25-frame
 cooldown and a 3-frame confirmation requirement switches four times (frames 4,
-37, 64, 97), always after three confirmations, and records explicit
-`cooldown 4..1` holds before the next candidate can win.
+37, 65, 97), always after three confirmations, with 25-evaluation cooldowns
+after each switch (22 for the final switch before the trace ends).
 
 Evidence: `docs/benchmarks/2026-12-08-scheduler-plan-{1080p-measured,4k-max-fps,4k-low-power,4k-rtx5060-amd,hysteresis}.json`.
 Design: `docs/SCHEDULER_COST_MODEL.md`. New tests
 `scheduler_transfer_aware_weights`, `scheduler_cost_model_distributes_compute_bound`,
 `scheduler_cost_model_transfer_bound_single_gpu`, `scheduler_targets_change_threshold`,
-`scheduler_adaptive_hysteresis_and_cooldown`, `scheduler_cost_model_rejects_invalid`,
-`scheduler_plan_is_deterministic` and `scheduler_target_names` (97 tests).
+`scheduler_explicit_primary`, `scheduler_assignments_use_device_labels`,
+`scheduler_target_scales`, `scheduler_adaptive_hysteresis_and_cooldown`,
+`scheduler_cost_model_rejects_invalid`, `scheduler_plan_is_deterministic` and
+`scheduler_target_names` (100 tests).
 
 Scope: deterministic planning only. Throughput and link rates are supplied
 inputs; no GPU work is executed. The simulator uses a sine workload, not a game
@@ -2344,7 +2355,8 @@ identity, GPU usability/participation and per-iteration samples.
   submission and zero-copy cross-GPU presentation. T-122 covers deterministic
   synthetic frames; T-123 covers offline captured real frames with a
   conservative pixel-change guard.
-- Transfer-aware scheduling (T-016); weights currently model compute throughput only.
+- Transfer-aware scheduling is not integrated: the benchmark planner still uses
+  compute-only weights. The T-016 model exists; T-016a tracks wiring it in.
 - Real-game MRT/G-buffer replay. T-121 covers only the synthetic two-target
   probe; per-slot blending, MSAA, depth, encoded outputs and game shaders are
   untested.
