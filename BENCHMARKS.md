@@ -1779,6 +1779,63 @@ order, queues, barriers, aliasing or multiple passes. Archived draw-10 VGIR:
 `docs/benchmarks/2026-12-08-aperture-sprite-vgir.json`; depth VGIR:
 `docs/benchmarks/2026-12-08-depth-background-vgir.json`.
 
+### T-117: More-than-four constant buffers — ATLYSS character preview
+
+The next T-094 state class was a draw that genuinely consumes **more than four
+constant buffers**. ATLYSS renders a 400x400 character preview with:
+
+| Resource | Captured value |
+|---|---|
+| Shaders | VS `0xac94ec8c5c0ad3a0`, PS `0xdf385a048ecae266` |
+| VS constant buffers | CB0 128 B, CB1 144 B, CB2 768 B, CB3 176 B, CB4 368 B, CB5 32 B |
+| PS constant buffers | CB0 128 B, CB1 768 B, CB2 32 B |
+| RTV | 400x400 `R8G8B8A8_UNORM`, 1 sample |
+| Depth | 400x400 `D16_UNORM`, GREATER_EQUAL, depth writes on |
+| Geometry | `DrawIndexed`, 144 indices, stride 48, second stride-0 constant-color stream |
+| Texture / sampler | 4x4 `R8G8B8A8_UNORM`; MIN_MAG_LINEAR_MIP_POINT, wrap |
+| Raster / blend | triangle list, cull back, no blending |
+
+The VS really reads six constant buffers: CB3 is the world matrix, CB4 the
+view-projection matrix, CB5 the fog density, CB2 spherical-harmonic ambient,
+CB1 the fog scale and CB0 the UV transform. The PS reads CB0-CB2 and t0. The
+proxy captured all six VS CB files, all three PS CB files, both vertex streams,
+the R16 index buffer and the D16 depth plane.
+
+Replay:
+
+```powershell
+.\build\bin\vultra_bench.exe --translation-atlyss-preview `
+  --draw-capture-dir <capture> [--draw-replay-control] [--gpus n] [--validation]
+.\build\bin\vultra_bench.exe --translation-atlyss-preview-gate `
+  --draw-capture-dir <capture> [--gpus n] [--json <report>]
+```
+
+Evidence:
+
+```
+RTX 5060: exact 0xcdcefe6aae8ae64e, 0/160,000, rtv_changed=true, validation_error_count=0
+RTX 3050: exact 0xcdcefe6aae8ae64e, 0/160,000, rtv_changed=true, validation_error_count=0
+AMD iGPU: 8 pixels, max delta 1 (T-113 cross-vendor difference)
+Magenta PS control: 1,086 pixels, max delta 248
+Zeroed CB5 (sixth VS CB): 777 pixels, max delta 1
+Gate pass: exact 0xcdcefe6aae8ae64e, validation_error_count=0, exit 0
+Gate fail (zeroed CB5 capture): 777 pixels, max delta 1, exit 3
+```
+
+The CB5 perturbation changes only a small part of the shard because the sixth
+buffer controls fog; the fact that it changes the exact reference at all proves
+CB5 is consumed, not merely bound. The purple regions in the captured RTV are
+pre-existing menu content; only the shard is produced by this draw. The replay
+expands the captured stride-0 constant-color stream into one RGBA value per
+vertex to satisfy Vulkan. One draw only, with a hand-written shader pair; it is
+not a general six-CB translator. Archived reports:
+`docs/benchmarks/2026-12-08-atlyss-preview.json`,
+`...-atlyss-preview-control.json`, `...-atlyss-preview-cb5.json`,
+`...-atlyss-preview-rtx3050.json`, `...-atlyss-preview-amd.json`,
+`...-atlyss-preview-gate-pass.json` and `...-atlyss-preview-gate-fail.json`.
+The fail-closed loader test is
+`atlyss_preview_replay_rejects_missing_sixth_cb` (81 tests).
+
 ### T-116: Additional-SRV two-texture UI text replay
 
 The next T-094 gap was an **additional SRV**: a real-game draw whose pixel

@@ -75,6 +75,8 @@ void PrintUsage() {
         "  vultra_bench --translation-depth-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-atlas-replay --draw-capture-dir <dir> [--draw-replay-control|--atlas-perturb-srv1] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-atlas-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
+        "  vultra_bench --translation-atlyss-preview --draw-capture-dir <dir> [--draw-replay-control] [--gpus n] [--json <path>]\n"
+        "  vultra_bench --translation-atlyss-preview-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-vgir --draw-capture-dir <dir> [--json <path>]\n"
         "  vultra_bench --translation-live-shared --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
@@ -119,6 +121,8 @@ void PrintUsage() {
         "  --translation-depth-replay-gate  Require an exact depth replay with zero Vulkan validation errors\n"
         "  --translation-atlas-replay  Replay a captured two-SRV UI text draw through Vulkan and compare RTVs\n"
         "  --translation-atlas-replay-gate  Require an exact two-SRV atlas replay with zero validation errors\n"
+        "  --translation-atlyss-preview  Replay the six-VS-CB ATLYSS character preview through Vulkan\n"
+        "  --translation-atlyss-preview-gate  Require an exact six-CB preview replay with zero validation errors\n"
         "  --translation-vgir          Build a single-draw VGIR dependency graph from a captured draw\n"
         "  --translation-live-shared  ABI-3 live-shared round trip and negative-input harness (one DXGI adapter)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX\n"
@@ -310,6 +314,8 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_depth_replay_gate = false;
     bool translation_atlas_replay = false;
     bool translation_atlas_replay_gate = false;
+    bool translation_atlyss_preview = false;
+    bool translation_atlyss_preview_gate = false;
     bool translation_vgir = false;
     bool translation_live_shared = false;
     bool draw_replay_control = false;
@@ -409,6 +415,10 @@ int wmain(int argc, wchar_t** argv) {
             translation_atlas_replay = true;
         } else if (arg == "--translation-atlas-replay-gate") {
             translation_atlas_replay_gate = true;
+        } else if (arg == "--translation-atlyss-preview") {
+            translation_atlyss_preview = true;
+        } else if (arg == "--translation-atlyss-preview-gate") {
+            translation_atlyss_preview_gate = true;
         } else if (arg == "--translation-vgir") {
             translation_vgir = true;
         } else if (arg == "--translation-live-shared") {
@@ -575,10 +585,12 @@ int wmain(int argc, wchar_t** argv) {
     if (!translation_draw_replay && !translation_live_shared && !translation_vgir &&
         !translation_depth_replay && !translation_depth_replay_gate &&
         !translation_atlas_replay && !translation_atlas_replay_gate &&
+        !translation_atlyss_preview && !translation_atlyss_preview_gate &&
         !draw_capture_dir.empty()) {
         std::cerr << "--draw-capture-dir requires --translation-draw-replay, "
                      "--translation-depth-replay, --translation-depth-replay-gate, "
                      "--translation-atlas-replay, --translation-atlas-replay-gate, "
+                     "--translation-atlyss-preview, --translation-atlyss-preview-gate, "
                      "--translation-vgir or --translation-live-shared\n";
         return 2;
     }
@@ -602,6 +614,14 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--translation-atlas-replay-gate requires --draw-capture-dir <dir>\n";
         return 2;
     }
+    if (translation_atlyss_preview && draw_capture_dir.empty()) {
+        std::cerr << "--translation-atlyss-preview requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (translation_atlyss_preview_gate && draw_capture_dir.empty()) {
+        std::cerr << "--translation-atlyss-preview-gate requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
     if (translation_atlas_replay_gate && draw_replay_control) {
         std::cerr << "--draw-replay-control cannot be combined with the atlas replay gate\n";
         return 2;
@@ -615,9 +635,11 @@ int wmain(int argc, wchar_t** argv) {
         return 2;
     }
     if (!translation_draw_replay && !translation_depth_replay &&
-        !translation_atlas_replay && draw_replay_control) {
+        !translation_atlas_replay && !translation_atlyss_preview &&
+        draw_replay_control) {
         std::cerr << "--draw-replay-control requires --translation-draw-replay, "
-                     "--translation-depth-replay or --translation-atlas-replay\n";
+                     "--translation-depth-replay, --translation-atlas-replay or "
+                     "--translation-atlyss-preview\n";
         return 2;
     }
     if (!translation_atlas_replay && atlas_perturb_srv1) {
@@ -1093,6 +1115,77 @@ int wmain(int argc, wchar_t** argv) {
             return 2;
         }
         return gate.passed ? 0 : 3;
+    }
+    if (translation_atlyss_preview_gate) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--translation-atlyss-preview-gate accepts at most one --gpus index\n";
+            return 2;
+        }
+        const int gate_gpu =
+            options.gpu_indices.empty() ? -1
+                                        : static_cast<int>(options.gpu_indices.front());
+        const auto result = vultra::translate::RunCapturedAtlyssPreviewReplay(
+            draw_capture_dir, true, false, gate_gpu);
+        const auto gate = vultra::translate::CheckCapturedDrawReplayGate(result);
+        auto report = vultra::translate::CapturedDrawReplayToJson(
+            result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp());
+        report.Set("gate_passed", gate.passed);
+        report.Set("gate_reason", gate.reason);
+        const std::string serialized = vultra::json::Serialize(report, true);
+        std::cout << "\nVultra ATLYSS preview replay validation gate\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("atlyss-preview-gate-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write ATLYSS preview gate report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "ATLYSS preview gate report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        std::cout << (gate.passed ? "GATE PASS: " : "GATE FAIL: ") << gate.reason << "\n";
+        if (result.outcome == "unsupported-capture" ||
+            result.outcome == "unsupported-shaders") {
+            return 2;
+        }
+        return gate.passed ? 0 : 3;
+    }
+    if (translation_atlyss_preview) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--translation-atlyss-preview accepts at most one --gpus index\n";
+            return 2;
+        }
+        const int replay_gpu =
+            options.gpu_indices.empty() ? -1
+                                        : static_cast<int>(options.gpu_indices.front());
+        const auto result = vultra::translate::RunCapturedAtlyssPreviewReplay(
+            draw_capture_dir, validation, draw_replay_control, replay_gpu);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::CapturedDrawReplayToJson(result, vultra::BuildInfoSummary(),
+                                                        vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra ATLYSS character-preview replay\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("atlyss-preview-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write ATLYSS preview report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "ATLYSS preview report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        if (result.outcome == "unsupported-capture" ||
+            result.outcome == "unsupported-shaders") {
+            return 2;
+        }
+        return result.success ? 0 : 3;
     }
     if (translation_atlas_replay_gate) {
         if (options.gpu_indices.size() > 1) {

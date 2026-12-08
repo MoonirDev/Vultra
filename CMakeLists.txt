@@ -67,6 +67,9 @@ set(UNITY_SPRITE_CONTROL_FRAG_SPV "${SHADER_GEN_DIR}/unity_sprite_control.frag.s
 set(UI_ATLAS_VERT_SPV "${SHADER_GEN_DIR}/ui_atlas.vert.spv")
 set(UI_ATLAS_FRAG_SPV "${SHADER_GEN_DIR}/ui_atlas.frag.spv")
 set(UI_ATLAS_CONTROL_FRAG_SPV "${SHADER_GEN_DIR}/ui_atlas_control.frag.spv")
+set(ATLYSS_PREVIEW_VERT_SPV "${SHADER_GEN_DIR}/atlyss_preview.vert.spv")
+set(ATLYSS_PREVIEW_FRAG_SPV "${SHADER_GEN_DIR}/atlyss_preview.frag.spv")
+set(ATLYSS_PREVIEW_CONTROL_FRAG_SPV "${SHADER_GEN_DIR}/atlyss_preview_control.frag.spv")
 set(IMAGE_CHECKSUM_SPV "${SHADER_GEN_DIR}/image_checksum.comp.spv")
 set(SHADERS_HEADER "${SHADER_GEN_DIR}/vultra_shaders_embedded.hpp")
 
@@ -215,6 +218,30 @@ add_custom_command(
   COMMENT "Compiling two-texture UI text negative-control pixel stage")
 
 add_custom_command(
+  OUTPUT "${ATLYSS_PREVIEW_VERT_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=vertex "${CMAKE_SOURCE_DIR}/shaders/atlyss_preview.vert"
+          -o "${ATLYSS_PREVIEW_VERT_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/atlyss_preview.vert"
+  COMMENT "Compiling ATLYSS character-preview vertex stage")
+
+add_custom_command(
+  OUTPUT "${ATLYSS_PREVIEW_FRAG_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=fragment "${CMAKE_SOURCE_DIR}/shaders/atlyss_preview.frag"
+          -o "${ATLYSS_PREVIEW_FRAG_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/atlyss_preview.frag"
+  COMMENT "Compiling ATLYSS character-preview pixel stage")
+
+add_custom_command(
+  OUTPUT "${ATLYSS_PREVIEW_CONTROL_FRAG_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=fragment "${CMAKE_SOURCE_DIR}/shaders/atlyss_preview_control.frag"
+          -o "${ATLYSS_PREVIEW_CONTROL_FRAG_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/atlyss_preview_control.frag"
+  COMMENT "Compiling ATLYSS character-preview negative-control pixel stage")
+
+add_custom_command(
   OUTPUT "${IMAGE_CHECKSUM_SPV}"
   COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
           -fshader-stage=compute "${CMAKE_SOURCE_DIR}/shaders/image_checksum.comp"
@@ -244,6 +271,9 @@ add_custom_command(
           --shader ui_atlas_vert="${UI_ATLAS_VERT_SPV}"
           --shader ui_atlas_frag="${UI_ATLAS_FRAG_SPV}"
           --shader ui_atlas_control_frag="${UI_ATLAS_CONTROL_FRAG_SPV}"
+          --shader atlyss_preview_vert="${ATLYSS_PREVIEW_VERT_SPV}"
+          --shader atlyss_preview_frag="${ATLYSS_PREVIEW_FRAG_SPV}"
+          --shader atlyss_preview_control_frag="${ATLYSS_PREVIEW_CONTROL_FRAG_SPV}"
           --shader image_checksum="${IMAGE_CHECKSUM_SPV}"
   DEPENDS "${COMPUTE_SPV}" "${RENDER_VERT_SPV}" "${RENDER_FRAG_SPV}"
           "${GAME_PASSTHROUGH_VERT_SPV}" "${GAME_MATRIX_VERT_SPV}"
@@ -253,7 +283,8 @@ add_custom_command(
           "${DEPTH_BACKGROUND_VERT_SPV}" "${DEPTH_BACKGROUND_FRAG_SPV}"
           "${UNITY_SPRITE_FRAG_SPV}" "${UNITY_SPRITE_CONTROL_FRAG_SPV}"
           "${UI_ATLAS_VERT_SPV}" "${UI_ATLAS_FRAG_SPV}" "${UI_ATLAS_CONTROL_FRAG_SPV}"
-          "${IMAGE_CHECKSUM_SPV}"
+          "${ATLYSS_PREVIEW_VERT_SPV}" "${ATLYSS_PREVIEW_FRAG_SPV}"
+          "${ATLYSS_PREVIEW_CONTROL_FRAG_SPV}" "${IMAGE_CHECKSUM_SPV}"
           "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
   COMMENT "Embedding SPIR-V shaders")
 

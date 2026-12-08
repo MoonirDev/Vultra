@@ -221,6 +221,15 @@ CapturedDrawReplayResult RunCapturedAtlasTextReplay(const std::string& capture_d
                                                     int gpu_index = -1,
                                                     bool perturb_srv1 = false);
 
+// Replays the captured ATLYSS character-preview draw (vs/ps
+// 0xac94ec8c5c0ad3a0 / 0xdf385a048ecae266). The VS consumes six constant
+// buffers; the PS consumes three plus a 4x4 RGBA8 texture. The capture uses a
+// 400x400 RGBA8 RTV and a D16 depth target.
+CapturedDrawReplayResult RunCapturedAtlyssPreviewReplay(const std::string& capture_dir,
+                                                        bool validation,
+                                                        bool control = false,
+                                                        int gpu_index = -1);
+
 // Renders the captured draw through Vulkan and returns the pixels without
 // comparing them. Used by the in-process live renderer DLL.
 bool RenderCapturedDrawPixels(const std::string& capture_dir,

@@ -26,7 +26,7 @@ status index, not a claim of completeness.
 | Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 80 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Benchmarks, correctness, regression tests | Partial | 81 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
 | Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
 
 ## Current experimental milestones
@@ -84,7 +84,14 @@ status index, not a claim of completeness.
   AMD iGPU; the magenta control changes 2,008 pixels and zeroing t1 changes 656,
   proving the second SRV is consumed. The D32S8 depth plane is repacked to 4
   bytes per texel: stencil/padding-byte perturbation remains exact, while a 1.0
-  depth-plane control changes 656 pixels. The depth and atlas gates
+  depth-plane control changes 656 pixels. A sixth path (T-117) captures an
+  ATLYSS character preview whose VS consumes **six** constant buffers
+  (CB0-CB5); the replay uploads all six, three PS CBs, two vertex streams, a
+  4x4 texture and a D16 depth target. It matches exactly
+  (`0xcdcefe6aae8ae64e`, 0/160,000, `rtv_changed=true`,
+  `validation_error_count=0`) on RTX 5060/3050; the AMD iGPU differs by 8
+  pixels/max 1. Zeroing CB5 changes 777 pixels and fails the gate, proving the
+  sixth CB is consumed. The depth, atlas and preview gates
   require an exact RTV and zero validation errors; VGIR validates per-slot VB
   sizes. Independent reviews T-111/T-112 accepted these one-draw scopes as
   experimental. The T-116 atlas review initially rejected the depth import; the
@@ -99,11 +106,11 @@ status index, not a claim of completeness.
    conditional GPU overwrite (T-108), and removing captured-resource host
    uploads needs live GPU resource residency (T-109). See
    `docs/T107_ZERO_READBACK.md`.
-2. Broader captured state/geometry: constant buffers beyond four VS CBs,
-   non-trivial stencil comparisons/ops, MRT, instancing, indirect draws, scissor
-   and multiple games (T-094). Resolved 4x MSAA POSITION/COLOR, visible BC1/MSAA
-   sprite, depth-tested background and additional-SRV UI text replay are
-   complete; the remaining state classes are not.
+2. Broader captured state/geometry: non-trivial stencil comparisons/ops, MRT,
+   additional PS constant buffers, instancing, indirect draws, scissor and
+   multiple games (T-094). Resolved 4x MSAA POSITION/COLOR, visible BC1/MSAA
+   sprite, depth-tested background, additional-SRV UI text replay and the
+   six-VS-CB preview are complete; the remaining state classes are not.
 3. Deferred-context capture with per-vtable original functions (T-095).
 4. VGIR and command/dependency analysis: the single-captured-draw graph is an
    MVP; frame ordering, queues, barriers, aliasing and multi-pass are pending.

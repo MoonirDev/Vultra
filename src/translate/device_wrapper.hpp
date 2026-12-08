@@ -273,8 +273,8 @@ struct FullDrawState {
     FLOAT sampler_max_lod = 0.0f;
     uint64_t vs_hash = 0;
     uint64_t ps_hash = 0;
-    uint64_t vs_cb_bytes[4] = {};
-    uint64_t ps_cb_bytes[4] = {};
+    uint64_t vs_cb_bytes[8] = {};
+    uint64_t ps_cb_bytes[8] = {};
 };
 
 inline FullDrawState g_full_draw;
@@ -781,13 +781,13 @@ inline void CaptureTextureSlots(ID3D11DeviceContext* context, const std::wstring
 
 inline void CaptureConstantBuffers(ID3D11DeviceContext* context, FullDrawState* state) {
     for (UINT stage = 0; stage < 2; ++stage) {
-        ID3D11Buffer* buffers[4] = {};
+        ID3D11Buffer* buffers[8] = {};
         if (stage == 0) {
-            context->VSGetConstantBuffers(0, 4, buffers);
+            context->VSGetConstantBuffers(0, 8, buffers);
         } else {
-            context->PSGetConstantBuffers(0, 4, buffers);
+            context->PSGetConstantBuffers(0, 8, buffers);
         }
-        for (UINT slot = 0; slot < 4; ++slot) {
+        for (UINT slot = 0; slot < 8; ++slot) {
             if (buffers[slot] == nullptr) continue;
             wchar_t name[32] = {};
             std::swprintf(name, 32, L"\\%s_cb%u.bin", stage == 0 ? L"vs" : L"ps", slot);
@@ -806,7 +806,7 @@ inline void CaptureConstantBuffers(ID3D11DeviceContext* context, FullDrawState* 
 inline void WriteConstantBufferList(const FullDrawState& state) {
     std::string text;
     for (UINT stage = 0; stage < 2; ++stage) {
-        for (UINT slot = 0; slot < 4; ++slot) {
+        for (UINT slot = 0; slot < 8; ++slot) {
             const uint64_t bytes =
                 stage == 0 ? state.vs_cb_bytes[slot] : state.ps_cb_bytes[slot];
             if (bytes == 0) continue;
@@ -862,6 +862,44 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         if (stencil_length >= 16 || !parse_env_u32(filter_text, &value)) return false;
         require_stencil = value != 0;
     }
+    const DWORD nontrivial_length = GetEnvironmentVariableW(
+        L"VULTRA_DRAW_FULL_REQUIRE_STENCIL_NONTRIVIAL", filter_text, 16);
+    bool require_nontrivial_stencil = false;
+    if (nontrivial_length > 0) {
+        uint32_t value = 0;
+        if (nontrivial_length >= 16 || !parse_env_u32(filter_text, &value)) return false;
+        require_nontrivial_stencil = value != 0;
+    }
+    const DWORD targets_length = GetEnvironmentVariableW(
+        L"VULTRA_DRAW_FULL_REQUIRE_CAPTURE_TARGETS", filter_text, 16);
+    bool require_capture_targets = false;
+    if (targets_length > 0) {
+        uint32_t value = 0;
+        if (targets_length >= 16 || !parse_env_u32(filter_text, &value)) return false;
+        require_capture_targets = value != 0;
+    }
+    const DWORD vb_length = GetEnvironmentVariableW(
+        L"VULTRA_DRAW_FULL_REQUIRE_VB", filter_text, 16);
+    bool require_vertex_buffer = false;
+    if (vb_length > 0) {
+        uint32_t value = 0;
+        if (vb_length >= 16 || !parse_env_u32(filter_text, &value)) return false;
+        require_vertex_buffer = value != 0;
+    }
+    const DWORD vs_cb_length = GetEnvironmentVariableW(
+        L"VULTRA_DRAW_FULL_MIN_VS_CBS", filter_text, 16);
+    uint32_t min_vs_cbs = 0;
+    if (vs_cb_length > 0 &&
+        (vs_cb_length >= 16 || !parse_env_u32(filter_text, &min_vs_cbs))) {
+        return false;
+    }
+    const DWORD ps_cb_length = GetEnvironmentVariableW(
+        L"VULTRA_DRAW_FULL_MIN_PS_CBS", filter_text, 16);
+    uint32_t min_ps_cbs = 0;
+    if (ps_cb_length > 0 &&
+        (ps_cb_length >= 16 || !parse_env_u32(filter_text, &min_ps_cbs))) {
+        return false;
+    }
     const DWORD srv_length =
         GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_MIN_SRVS", filter_text, 16);
     uint32_t min_srvs = 0;
@@ -890,8 +928,10 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         }
         require_ps_hash = true;
     }
-    const bool filtered =
-        require_stencil || min_srvs > 0 || require_vs_hash || require_ps_hash;
+    const bool filtered = require_stencil || require_nontrivial_stencil ||
+                          require_capture_targets || require_vertex_buffer ||
+                          min_vs_cbs > 0 || min_ps_cbs > 0 || min_srvs > 0 ||
+                          require_vs_hash || require_ps_hash;
     if (!filtered && ordinal != target) return false;
     wchar_t trigger_path[MAX_PATH] = {};
     const DWORD trigger_length =
@@ -912,6 +952,104 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
                 depth_state->Release();
             }
             if (!depth_desc.StencilEnable) return false;
+        }
+        if (require_nontrivial_stencil) {
+            ID3D11DepthStencilState* depth_state = nullptr;
+            UINT stencil_ref = 0;
+            context->OMGetDepthStencilState(&depth_state, &stencil_ref);
+            D3D11_DEPTH_STENCIL_DESC depth_desc{};
+            if (depth_state != nullptr) {
+                depth_state->GetDesc(&depth_desc);
+                depth_state->Release();
+            }
+            if (!depth_desc.StencilEnable) return false;
+            if (depth_desc.StencilReadMask == 0) return false;
+            const auto keep = [](D3D11_STENCIL_OP op) {
+                return op == D3D11_STENCIL_OP_KEEP;
+            };
+            const bool front_trivial =
+                depth_desc.FrontFace.StencilFunc == D3D11_COMPARISON_ALWAYS &&
+                keep(depth_desc.FrontFace.StencilPassOp) &&
+                keep(depth_desc.FrontFace.StencilFailOp) &&
+                keep(depth_desc.FrontFace.StencilDepthFailOp);
+            const bool back_trivial =
+                depth_desc.BackFace.StencilFunc == D3D11_COMPARISON_ALWAYS &&
+                keep(depth_desc.BackFace.StencilPassOp) &&
+                keep(depth_desc.BackFace.StencilFailOp) &&
+                keep(depth_desc.BackFace.StencilDepthFailOp);
+            if (front_trivial && back_trivial) return false;
+        }
+        if (require_capture_targets) {
+            ID3D11RenderTargetView* rtv = nullptr;
+            ID3D11DepthStencilView* dsv = nullptr;
+            context->OMGetRenderTargets(1, &rtv, &dsv);
+            bool targets_ok = false;
+            if (rtv != nullptr) {
+                D3D11_RENDER_TARGET_VIEW_DESC rtv_desc{};
+                rtv->GetDesc(&rtv_desc);
+                ID3D11Resource* resource = nullptr;
+                rtv->GetResource(&resource);
+                ID3D11Texture2D* texture = nullptr;
+                if (resource != nullptr) {
+                    resource->QueryInterface(IID_PPV_ARGS(&texture));
+                }
+                if (texture != nullptr) {
+                    D3D11_TEXTURE2D_DESC desc{};
+                    texture->GetDesc(&desc);
+                    const DXGI_FORMAT format = rtv_desc.Format;
+                    targets_ok =
+                        rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D &&
+                        rtv_desc.Texture2D.MipSlice == 0 &&
+                        (format == DXGI_FORMAT_R8G8B8A8_UNORM ||
+                         format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ||
+                         format == DXGI_FORMAT_B8G8R8A8_UNORM ||
+                         format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB) &&
+                        desc.SampleDesc.Count == 1;
+                    texture->Release();
+                }
+                if (resource != nullptr) resource->Release();
+                rtv->Release();
+            }
+            if (targets_ok && dsv != nullptr) {
+                D3D11_DEPTH_STENCIL_VIEW_DESC dsv_desc{};
+                dsv->GetDesc(&dsv_desc);
+                targets_ok =
+                    dsv_desc.ViewDimension == D3D11_DSV_DIMENSION_TEXTURE2D &&
+                    dsv_desc.Texture2D.MipSlice == 0 &&
+                    dsv_desc.Format == DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+            }
+            if (dsv != nullptr) dsv->Release();
+            if (!targets_ok) return false;
+        }
+        if (require_vertex_buffer) {
+            ID3D11Buffer* vertex_buffer = nullptr;
+            UINT stride = 0;
+            UINT offset = 0;
+            context->IAGetVertexBuffers(0, 1, &vertex_buffer, &stride, &offset);
+            const bool ok = vertex_buffer != nullptr && stride > 0;
+            if (vertex_buffer != nullptr) vertex_buffer->Release();
+            if (!ok) return false;
+        }
+        if (min_vs_cbs > 0 || min_ps_cbs > 0) {
+            ID3D11Buffer* vs_buffers[8] = {};
+            ID3D11Buffer* ps_buffers[8] = {};
+            context->VSGetConstantBuffers(0, 8, vs_buffers);
+            context->PSGetConstantBuffers(0, 8, ps_buffers);
+            uint32_t vs_count = 0;
+            uint32_t ps_count = 0;
+            for (auto* buffer : vs_buffers) {
+                if (buffer != nullptr) {
+                    ++vs_count;
+                    buffer->Release();
+                }
+            }
+            for (auto* buffer : ps_buffers) {
+                if (buffer != nullptr) {
+                    ++ps_count;
+                    buffer->Release();
+                }
+            }
+            if (vs_count < min_vs_cbs || ps_count < min_ps_cbs) return false;
         }
         if (min_srvs > 0) {
             ID3D11ShaderResourceView* srvs[4] = {};
@@ -1822,9 +1960,26 @@ inline std::atomic<uint32_t>& DrawOrdinal() {
     return ordinal;
 }
 
+inline uint32_t DrawLogLimit() {
+    static const uint32_t limit = []() {
+        wchar_t text[16] = {};
+        const DWORD length =
+            GetEnvironmentVariableW(L"VULTRA_DRAW_CAPTURE_LIMIT", text, 16);
+        if (length > 0 && length < 16) {
+            wchar_t* end = nullptr;
+            const unsigned long value = wcstoul(text, &end, 10);
+            if (end != text && *end == 0 && value > 0) {
+                return static_cast<uint32_t>(value);
+            }
+        }
+        return 1000u;
+    }();
+    return limit;
+}
+
 inline void LogDraw(ID3D11DeviceContext* context, uint32_t index, const char* type, UINT count,
                     UINT start, INT base_vertex, UINT instances) {
-    if (context == nullptr || DrawLogPath().empty() || index >= 1000) return;
+    if (context == nullptr || DrawLogPath().empty() || index >= DrawLogLimit()) return;
     ID3D11VertexShader* vs = nullptr;
     ID3D11PixelShader* ps = nullptr;
     ID3D11InputLayout* layout = nullptr;

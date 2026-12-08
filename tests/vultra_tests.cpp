@@ -2747,6 +2747,89 @@ VULTRA_TEST(atlas_text_replay_rejects_missing_texture_slots) {
     fs::remove_all(directory, ec);
 }
 
+VULTRA_TEST(atlyss_preview_replay_rejects_missing_sixth_cb) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-atlyss-reject-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "draw_index=1 type=DrawIndexed index_count=3 start_index=0 base_vertex=0 "
+        "vertex_count=0 start_vertex=0 stride=48 vb_offset=0 vb_bytes=1872 "
+        "ib_format=57 ib_offset=0 ib_bytes=288 input_elements=4 "
+        "viewport=0,0,400x400 topology=4 rtv_format=28 rtv_width=400 "
+        "rtv_height=400 rtv_samples=1 rtv_ok=1 blend=0 write_mask=15 "
+        "depth=1 depth_write=1 depth_func=7 dsv_ok=1 depth_format=55 "
+        "depth_width=400 depth_height=400 depth_samples=1 depth_read_only=0 "
+        "depth_mip_slice=0 stencil=0 fill=3 cull=3 texture_ok=1 "
+        "texture_format=28 texture_width=4 texture_height=4 texture_mips=1 "
+        "texture_srv_most=0 texture_srv_mips=1 sampler_ok=1 sampler_filter=20 "
+        "address_u=1 address_v=1 address_w=1 "
+        "vs=0xac94ec8c5c0ad3a0 ps=0xdf385a048ecae266\n"));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "input_layout.txt",
+        "semantic=POSITION semantic_index=0 format=6 slot=0 offset=0 "
+        "classification=0 step=0\n"
+        "semantic=NORMAL semantic_index=0 format=6 slot=0 offset=12 "
+        "classification=0 step=0\n"
+        "semantic=TEXCOORD semantic_index=0 format=16 slot=0 offset=40 "
+        "classification=0 step=0\n"
+        "semantic=COLOR semantic_index=0 format=28 slot=1 offset=4 "
+        "classification=0 step=0\n"));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "vb_slots.txt",
+        "slot=0 stride=48 offset=0 bytes=1872 file=vb0.bin\n"
+        "slot=1 stride=0 offset=0 bytes=20 file=vb1.bin\n"));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "constant_buffers.txt",
+        "stage=vs slot=0 bytes=128 file=vs_cb0.bin\n"
+        "stage=vs slot=1 bytes=144 file=vs_cb1.bin\n"
+        "stage=vs slot=2 bytes=768 file=vs_cb2.bin\n"
+        "stage=vs slot=3 bytes=176 file=vs_cb3.bin\n"
+        "stage=vs slot=4 bytes=368 file=vs_cb4.bin\n"
+        "stage=vs slot=5 bytes=32 file=vs_cb5.bin\n"
+        "stage=ps slot=0 bytes=128 file=ps_cb0.bin\n"
+        "stage=ps slot=1 bytes=768 file=ps_cb1.bin\n"
+        "stage=ps slot=2 bytes=32 file=ps_cb2.bin\n"));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "texture_slots.txt",
+        "slot=0 ok=1 format=28 width=4 height=4 mips=1 srv_most=0 srv_mips=1 "
+        "file=texture_slot0.bin chain=texture_slot0_chain.bin\n"));
+    const auto write_bytes = [&directory](const char* name, size_t size, char fill) {
+        std::ofstream out(directory / name, std::ios::binary);
+        std::vector<char> bytes(size, fill);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        return out.good();
+    };
+    CHECK(write_bytes("vb0.bin", 1872, 0x00));
+    CHECK(write_bytes("vb1.bin", 20, 0x00));
+    CHECK(write_bytes("vs_cb0.bin", 128, 0x00));
+    CHECK(write_bytes("vs_cb1.bin", 144, 0x00));
+    CHECK(write_bytes("vs_cb2.bin", 768, 0x00));
+    CHECK(write_bytes("vs_cb3.bin", 176, 0x00));
+    CHECK(write_bytes("vs_cb4.bin", 368, 0x00));
+    // vs_cb5.bin is deliberately absent.
+    CHECK(write_bytes("ps_cb0.bin", 128, 0x00));
+    CHECK(write_bytes("ps_cb1.bin", 768, 0x00));
+    CHECK(write_bytes("ps_cb2.bin", 32, 0x00));
+    CHECK(write_bytes("texture_slot0.bin", 64, static_cast<char>(0xFF)));
+    CHECK(write_bytes("texture_slot0_chain.bin", 64, static_cast<char>(0xFF)));
+    CHECK(write_bytes("ib.bin", 288, 0x00));
+    CHECK(write_bytes("depth_before.bin", 400 * 400 * 2, 0x00));
+    CHECK(write_bytes("rtv_before.bin", 400 * 400 * 4, 0x00));
+    CHECK(write_bytes("rtv_after.bin", 400 * 400 * 4, 0x00));
+    const auto result =
+        vultra::translate::RunCapturedAtlyssPreviewReplay(directory.string(), false);
+    CHECK(result.outcome == "unsupported-capture");
+    CHECK(result.error.find("VS constant buffer") != std::string::npos);
+    fs::remove_all(directory, ec);
+}
+
 VULTRA_TEST(captured_draw_replay_rejects_unsupported_state) {
     namespace fs = std::filesystem;
     const auto directory =

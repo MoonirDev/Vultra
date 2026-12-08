@@ -420,6 +420,25 @@ draw already captured. Depth/MSAA/multi-target draws, shared-texture interop,
 live in-process Vulkan submission and a presented Vultra frame remain future
 work.
 
+## ADR-042 - More than four constant buffers are captured as explicit slots
+
+Status: experimental (T-117); one six-VS-CB draw
+
+The full-draw capture now records VS and PS constant-buffer slots 0-7 (up from
+0-3) and can select draws by minimum VS/PS CB count or exact shader hash. The
+ATLYSS character-preview replay uploads and binds all six VS CBs (CB0 UV, CB1
+fog scale, CB2 SH ambient, CB3 world, CB4 view-projection, CB5 fog density) and
+three PS CBs; a control that zeroes CB5 changes the captured RTV, proving the
+sixth buffer is consumed rather than merely bound. D16 depth is supported as a
+tight 2-byte plane, and a D3D stride-0 per-vertex color stream is expanded to
+one RGBA value per vertex for Vulkan. Culling exposed a coordinate-system
+detail: with the negative-height viewport used to match D3D's screen Y, a
+D3D clockwise front face maps to Vulkan `VK_FRONT_FACE_COUNTER_CLOCKWISE`.
+Consequences: the exactness on RTX 5060/3050 is evidence for this one draw and
+shader pair; the AMD iGPU differs by 8 pixels/max 1. Additional PS CBs beyond
+three, non-trivial stencil, MRT, instancing and indirect draws remain open
+(T-094).
+
 ## ADR-041 - Multi-SRV and stencil state are captured explicitly, replay stays per-shader
 
 Status: experimental (T-116); one additional-SRV draw

@@ -339,7 +339,11 @@ texture), four VS CBs and a D32_FLOAT_S8X24 depth target, repacked to a tight
 4-byte depth plane before upload, and a gate requires an exact, non-empty RTV
 with zero validation errors. Research-only capture filters select
 a draw by stencil state, minimum SRV count, shader hash pair, match skip or a
-trigger file; they read D3D state and never alter it. A separate replacement mode
+trigger file; they read D3D state and never alter it. The capture now records
+VS/PS constant-buffer slots 0-7 and supports minimum-VS/PS-CB selectors; the
+ATLYSS character-preview replay consumes six VS CBs, three PS CBs, two vertex
+streams, a 4x4 texture and a D16 depth target, with the stride-0 constant-color
+stream expanded per vertex for Vulkan. A separate replacement mode
 (`VULTRA_DRAW_REPLACE_DIR`/`VULTRA_DRAW_REPLACE_INDEX`) verifies the draw's
 index arguments, VS/PS hashes and a single full-target mip-0/slice-0 RTV
 (requires `VULTRA_DXBC_CAPTURE_DIR`), uploads the validated `rtv_after.bin` and

@@ -276,6 +276,16 @@
   validation errors are required for exit 0, mismatch exits 3 and unsupported
   capture exits 2. The gate policy and per-slot VGIR validation are unit-tested.
   79 tests.
+- T-117 adds the first **more-than-four constant-buffer** real-game replay: an
+  ATLYSS character preview whose VS consumes six constant buffers (CB0-CB5:
+  UV, fog scale, SH ambient, world, view-projection, fog density). The replay
+  uploads all six VS CBs, three PS CBs, both vertex streams, a 4x4 RGBA8
+  texture and a D16 depth target, and runs with GREATER_EQUAL depth writes,
+  back-face culling and no blending. Exact `0xcdcefe6aae8ae64e`, 0/160,000,
+  `rtv_changed=true`, `validation_error_count=0` on RTX 5060/3050; AMD differs
+  8 pixels/max 1. Magenta control 1,086 pixels/max 248; zeroing CB5 changes 777
+  pixels/max 1 and fails the gate. Adds `--translation-atlyss-preview` and
+  `--translation-atlyss-preview-gate`; 81 tests.
 - T-116 adds the first additional-SRV real-game replay. The proxy captures every
   PS texture slot into `texture_slots.txt` (t0 1024x1024 A8, t1 4x4 RGBA8 for
   the captured 20MTD UI text draw), records stencil comparison/op state, and

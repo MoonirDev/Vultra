@@ -175,6 +175,12 @@ draw is replaced. Game compatibility remains unimplemented.
   forcing the depth plane to 1.0 changes 656 pixels. `--translation-atlas-replay-gate`
   requires the exact, non-empty result and zero validation errors. This is one
   hand-translated draw, not a general two-texture translator.
+- More-than-four constant buffers: an ATLYSS character-preview draw uses **six
+  VS constant buffers** (CB0-CB5), three PS CBs, a 4x4 texture, two vertex
+  streams and a D16 depth target. `--translation-atlyss-preview` replays it
+  exactly (`0xcdcefe6aae8ae64e`, 0/160,000, `rtv_changed=true`, validation errors
+  0 on RTX 5060/3050); zeroing the sixth VS CB changes 777 pixels and the gate
+  rejects it. The AMD iGPU differs by 8 pixels/max 1.
 - Automated live-shared harness: `vultra_bench --translation-live-shared
   --draw-capture-dir <dir> --gpus <dxgi-index>` creates a typeless
   keyed-mutex D3D11 texture, calls ABI-3 `VultraLiveRenderSharedGpu`, reads the
