@@ -552,12 +552,12 @@
 - **K-057** T-016a render-benchmark scheduler integration is experimental and off
   by default. Compute throughput is calibrated at the actual layer/pass depth
   and link rates are measured from the GPU-to-host-visible copy, but distributed
-  composition/serialization is a fixed 0.33 ms input. The archived 1080p run
-  agreed with the model (1.24x measured) while the 4K run was neutral (1.00x) and
-  the distributed time was over-predicted by 25.1%; earlier runs also varied with
-  the link state. `--scheduler-enforce` can therefore select a slower plan. The
-  compute benchmark and runtime are not integrated; do not enable enforcement
-  automatically (T-016b).
+  composition/serialization is a fixed 0.33 ms input. The archived run selected
+  distribution for both cases but under-predicted distributed time by 28.7%
+  (1080p, measured 0.94x) and 25.6% (4K, measured 1.15x); earlier runs also
+  varied with the link state. `--scheduler-enforce` can therefore select a
+  slower plan. The compute benchmark and runtime are not integrated; do not
+  enable enforcement automatically (T-016b).
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
