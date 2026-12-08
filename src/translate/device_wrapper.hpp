@@ -240,6 +240,8 @@ struct FullDrawState {
     uint32_t depth_width = 0;
     uint32_t depth_height = 0;
     uint32_t depth_samples = 0;
+    bool depth_read_only = false;
+    uint32_t depth_mip_slice = 0;
     bool stencil_enable = false;
     D3D11_FILL_MODE fill_mode = D3D11_FILL_SOLID;
     D3D11_CULL_MODE cull_mode = D3D11_CULL_NONE;
@@ -341,7 +343,7 @@ inline bool CaptureDepthStencil(ID3D11DeviceContext* context, const std::wstring
     const uint32_t bpp = DepthBytesPerPixel(format);
     if (bpp == 0 || desc.Width == 0 || desc.Height == 0 ||
         desc.SampleDesc.Count > 1 || desc.ArraySize != 1 || desc.Width > 8192 ||
-        desc.Height > 8192) {
+        desc.Height > 8192 || dsv_desc.Texture2D.MipSlice != 0) {
         texture->Release();
         resource->Release();
         dsv->Release();
@@ -383,11 +385,16 @@ inline bool CaptureDepthStencil(ID3D11DeviceContext* context, const std::wstring
         state->depth_width = desc.Width;
         state->depth_height = desc.Height;
         state->depth_samples = desc.SampleDesc.Count;
+        state->depth_read_only =
+            (dsv_desc.Flags & D3D11_DSV_READ_ONLY_DEPTH) != 0;
+        state->depth_mip_slice = dsv_desc.Texture2D.MipSlice;
         char probe[256] = {};
         std::snprintf(probe, sizeof(probe),
-                      "format=%u width=%u height=%u samples=%u array=%u\n",
+                      "format=%u width=%u height=%u samples=%u array=%u "
+                      "read_only_depth=%d mip_slice=%u\n",
                       static_cast<unsigned>(format), desc.Width, desc.Height,
-                      desc.SampleDesc.Count, desc.ArraySize);
+                      desc.SampleDesc.Count, desc.ArraySize,
+                      state->depth_read_only ? 1 : 0, state->depth_mip_slice);
         WriteRawFile(state->directory + L"\\depth_probe.txt", probe, std::strlen(probe));
     }
     if (staging) staging->Release();
@@ -765,7 +772,7 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
                 g_full_draw.vb_offset = vertex_offsets[slot];
                 g_full_draw.vb_bytes = bytes;
                 CopyFileW((g_full_draw.directory + L"\\vb0.bin").c_str(),
-                          (g_full_draw.directory + L"\\vb.bin").c_str(), FALSE);
+                          (g_full_draw.directory + L"\\vb.bin").c_str(), TRUE);
             }
         }
         vertex_buffers[slot]->Release();
@@ -880,7 +887,7 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         "src_blend=%u dest_blend=%u blend_op=%u src_blend_alpha=%u dest_blend_alpha=%u "
         "blend_op_alpha=%u blend_factor=%.3f,%.3f,%.3f,%.3f "
         "depth=%d depth_write=%d depth_func=%u dsv_ok=%d depth_format=%u depth_width=%u "
-        "depth_height=%u depth_samples=%u stencil=%d fill=%u cull=%u texture_ok=%d texture_format=%u "
+        "depth_height=%u depth_samples=%u depth_read_only=%d depth_mip_slice=%u stencil=%d fill=%u cull=%u texture_ok=%d texture_format=%u "
         "texture_width=%u texture_height=%u texture_mips=%u texture_srv_most=%u "
         "texture_srv_mips=%u sampler_ok=%d sampler_filter=%u "
         "address_u=%u address_v=%u address_w=%u max_aniso=%u min_lod=%.3f max_lod=%.3f "
@@ -910,6 +917,7 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         static_cast<unsigned>(g_full_draw.depth_func), g_full_draw.dsv_ok ? 1 : 0,
         static_cast<unsigned>(g_full_draw.depth_format), g_full_draw.depth_width,
         g_full_draw.depth_height, g_full_draw.depth_samples,
+        g_full_draw.depth_read_only ? 1 : 0, g_full_draw.depth_mip_slice,
         g_full_draw.stencil_enable ? 1 : 0,
         static_cast<unsigned>(g_full_draw.fill_mode),
         static_cast<unsigned>(g_full_draw.cull_mode), g_full_draw.texture_ok ? 1 : 0,
@@ -1143,7 +1151,7 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
         "src_blend=%u dest_blend=%u blend_op=%u src_blend_alpha=%u dest_blend_alpha=%u "
         "blend_op_alpha=%u blend_factor=%.3f,%.3f,%.3f,%.3f "
         "depth=%d depth_write=%d depth_func=%u dsv_ok=%d depth_format=%u depth_width=%u "
-        "depth_height=%u depth_samples=%u stencil=%d fill=%u cull=%u texture_ok=%d texture_format=%u "
+        "depth_height=%u depth_samples=%u depth_read_only=%d depth_mip_slice=%u stencil=%d fill=%u cull=%u texture_ok=%d texture_format=%u "
         "texture_width=%u texture_height=%u texture_mips=%u texture_srv_most=%u "
         "texture_srv_mips=%u sampler_ok=%d sampler_filter=%u "
         "address_u=%u address_v=%u address_w=%u max_aniso=%u min_lod=%.3f max_lod=%.3f "
@@ -1167,7 +1175,8 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
         state.depth_enable ? 1 : 0, state.depth_write ? 1 : 0,
         static_cast<unsigned>(state.depth_func), state.dsv_ok ? 1 : 0,
         static_cast<unsigned>(state.depth_format), state.depth_width, state.depth_height,
-        state.depth_samples, state.stencil_enable ? 1 : 0,
+        state.depth_samples, state.depth_read_only ? 1 : 0, state.depth_mip_slice,
+        state.stencil_enable ? 1 : 0,
         static_cast<unsigned>(state.fill_mode),
         static_cast<unsigned>(state.cull_mode), state.texture_ok ? 1 : 0,
         static_cast<unsigned>(state.texture_format), state.texture_width, state.texture_height,

@@ -68,6 +68,14 @@ bool ParseI32(const Tokens& values, const char* key, int32_t* out) {
     return true;
 }
 
+bool SafeCaptureFile(const std::string& file, const char* prefix) {
+    return !file.empty() && file.rfind(prefix, 0) == 0 &&
+           file.find("..") == std::string::npos &&
+           file.find(':') == std::string::npos &&
+           file.find('\\') == std::string::npos &&
+           file.find('/') == std::string::npos;
+}
+
 uint64_t FileSize(const fs::path& path) {
     std::error_code ec;
     const auto size = fs::file_size(path, ec);
@@ -216,6 +224,12 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
     ParseU32(values, "rtv_samples", &rtv_samples);
     ParseU32(values, "topology", &topology);
     ParseU32(values, "blend", &blend);
+    ParseU32(values, "src_blend", &pass.blend_src);
+    ParseU32(values, "dest_blend", &pass.blend_dst);
+    ParseU32(values, "blend_op", &pass.blend_op);
+    ParseU32(values, "src_blend_alpha", &pass.blend_src_alpha);
+    ParseU32(values, "dest_blend_alpha", &pass.blend_dst_alpha);
+    ParseU32(values, "blend_op_alpha", &pass.blend_op_alpha);
     ParseU32(values, "depth", &depth);
     ParseU32(values, "depth_write", &depth_write);
     ParseU32(values, "depth_func", &depth_func);
@@ -299,26 +313,50 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
         }
     };
 
-    VgirResource vertex;
-    vertex.id = "vb0";
-    vertex.kind = "buffer";
-    vertex.usage = "vertex";
-    vertex.bytes = FileSize(root / "vb.bin");
-    if (vertex.bytes == 0) {
-        uint64_t vb_bytes = 0;
-        const auto found = values.find("vb_bytes");
-        if (found != values.end()) {
-            try {
-                vb_bytes = std::stoull(found->second, nullptr, 10);
-            } catch (...) {
-                vb_bytes = 0;
+    std::string vb_slots_text;
+    if (ReadText(root / "vb_slots.txt", &vb_slots_text)) {
+        std::istringstream stream(vb_slots_text);
+        std::string line;
+        while (std::getline(stream, line)) {
+            const Tokens entry = ParseTokens(line);
+            uint32_t slot = 0;
+            uint32_t slot_stride = 0;
+            const auto file = entry.find("file");
+            if (!ParseU32(entry, "slot", &slot) || file == entry.end()) continue;
+            if (!SafeCaptureFile(file->second, "vb")) {
+                graph.valid = false;
+                graph.error = "vb_slots.txt contains an unsafe file name";
+                return graph;
             }
+            ParseU32(entry, "stride", &slot_stride);
+            VgirResource vb = AddResource(graph.resources, "vb" + std::to_string(slot),
+                                          "buffer", "vertex");
+            vb.stride = slot_stride;
+            vb.bytes = FileSize(root / file->second);
+            add_read(vb.id);
         }
-        vertex.bytes = vb_bytes;
+    } else {
+        VgirResource vertex;
+        vertex.id = "vb0";
+        vertex.kind = "buffer";
+        vertex.usage = "vertex";
+        vertex.bytes = FileSize(root / "vb.bin");
+        if (vertex.bytes == 0) {
+            uint64_t vb_bytes = 0;
+            const auto found = values.find("vb_bytes");
+            if (found != values.end()) {
+                try {
+                    vb_bytes = std::stoull(found->second, nullptr, 10);
+                } catch (...) {
+                    vb_bytes = 0;
+                }
+            }
+            vertex.bytes = vb_bytes;
+        }
+        vertex.stride = stride;
+        graph.resources.push_back(std::move(vertex));
+        add_read("vb0");
     }
-    vertex.stride = stride;
-    graph.resources.push_back(std::move(vertex));
-    add_read("vb0");
 
     VgirResource index;
     index.id = "ib0";
@@ -368,7 +406,7 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
         depth_res.before_checksum = ChecksumFile(root / "depth_before.bin");
         depth_res.after_checksum = ChecksumFile(root / "depth_after.bin");
         depth_res.changed =
-            !depth_res.before_checksum.empty() &&
+            !depth_res.before_checksum.empty() && !depth_res.after_checksum.empty() &&
             depth_res.before_checksum != depth_res.after_checksum;
         add_read("depth0");
         if (pass.depth_write) pass.writes.push_back("depth0");
@@ -409,6 +447,7 @@ VgirGraph BuildVgirFromCapture(const std::string& capture_dir) {
     }
     if (dsv_ok != 0) {
         complete &= require_file(root / "depth_before.bin", "depth_before.bin", &missing);
+        complete &= require_file(root / "depth_after.bin", "depth_after.bin", &missing);
     }
     if (!complete) {
         graph.valid = false;
@@ -498,6 +537,12 @@ json::Value VgirToJson(const VgirGraph& graph, const std::string& build,
 
         json::Value state = json::Value::Object{};
         state.Set("blend", pass.blend);
+        state.Set("blend_src", pass.blend_src);
+        state.Set("blend_dst", pass.blend_dst);
+        state.Set("blend_op", pass.blend_op);
+        state.Set("blend_src_alpha", pass.blend_src_alpha);
+        state.Set("blend_dst_alpha", pass.blend_dst_alpha);
+        state.Set("blend_op_alpha", pass.blend_op_alpha);
         state.Set("depth_test", pass.depth_test);
         state.Set("depth_write", pass.depth_write);
         state.Set("depth_func", pass.depth_func);

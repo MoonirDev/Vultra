@@ -53,6 +53,12 @@ struct VgirPass {
     std::string vs_hash;
     std::string ps_hash;
     bool blend = false;
+    uint32_t blend_src = 0;
+    uint32_t blend_dst = 0;
+    uint32_t blend_op = 0;
+    uint32_t blend_src_alpha = 0;
+    uint32_t blend_dst_alpha = 0;
+    uint32_t blend_op_alpha = 0;
     bool depth_test = false;
     bool depth_write = false;
     std::string depth_func;

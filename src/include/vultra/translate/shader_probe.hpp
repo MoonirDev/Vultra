@@ -148,6 +148,7 @@ struct CapturedDrawReplayResult {
     std::string vulkan_gpu;
     bool validation_requested = false;
     bool validation_enabled = false;
+    uint32_t validation_error_count = 0;
     std::string validation_note;
     bool pipeline_created = false;
     bool render_ok = false;

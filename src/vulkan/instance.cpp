@@ -2,11 +2,14 @@
 #include "vultra/core/logging.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <set>
 
 namespace vultra::vk {
 namespace {
+
+std::atomic<uint32_t> g_validation_error_count{0};
 
 VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
                                              VkDebugUtilsMessageTypeFlagsEXT types,
@@ -17,6 +20,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(VkDebugUtilsMessageSeverityFlagBits
     else if (types & VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT) type_label = "performance";
 
     const bool is_error = (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0;
+    if (is_error) g_validation_error_count.fetch_add(1, std::memory_order_relaxed);
     const auto level = is_error ? log::Level::Error : log::Level::Warn;
     const std::string message = std::string("[Vulkan ") + type_label + "] " +
                                 (data && data->pMessage ? data->pMessage : "(no message)");
@@ -158,6 +162,10 @@ Instance::~Instance() {
         fn.vkDestroyInstance(instance_, nullptr);
         instance_ = VK_NULL_HANDLE;
     }
+}
+
+uint32_t Instance::validation_error_count() const {
+    return g_validation_error_count.load(std::memory_order_relaxed);
 }
 
 std::vector<gpu::GpuInfo> Instance::EnumerateGpus(std::string* error) {

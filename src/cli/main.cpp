@@ -138,6 +138,7 @@ void PrintUsage() {
         "  --resize-height <n>    Diagnostic resize height (default: base height)\n"
         "  --gpus <a,b>           GPU indices for bridge modes (default: first two usable;\n"
         "                         --bridge-d3d11-texture accepts one index, default 0;\n"
+        "                         draw replay accepts one index into the usable Vulkan GPU list;\n"
         "                         --translation-live-shared uses one DXGI adapter index, default 0)\n"
         "  --single-only          Disable the multi-GPU run\n"
         "  --validation           Enable Vulkan validation / D3D12 debug layer when available\n"

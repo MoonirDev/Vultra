@@ -2684,7 +2684,7 @@ VULTRA_TEST(depth_background_replay_requires_captured_streams) {
         "write_mask=15 src_blend=2 dest_blend=6 blend_op=1 src_blend_alpha=2 "
         "dest_blend_alpha=6 blend_op_alpha=1 blend_factor=1.000,1.000,1.000,1.000 "
         "depth=1 depth_write=0 depth_func=7 dsv_ok=1 depth_format=20 depth_width=1920 "
-        "depth_height=1080 depth_samples=1 stencil=0 fill=3 cull=1 texture_ok=1 "
+        "depth_height=1080 depth_samples=1 depth_read_only=0 depth_mip_slice=0 stencil=0 fill=3 cull=1 texture_ok=1 "
         "texture_format=77 texture_width=2048 texture_height=1024 texture_mips=12 "
         "texture_srv_most=0 texture_srv_mips=12 "
         "sampler_ok=1 sampler_filter=21 address_u=3 address_v=3 address_w=3 max_aniso=0 "

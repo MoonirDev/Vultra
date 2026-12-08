@@ -912,6 +912,14 @@ bool SemanticIs(const std::string& value, const char* expected) {
     return _stricmp(value.c_str(), expected) == 0;
 }
 
+bool SafeCaptureFile(const std::string& file, const char* prefix) {
+    return !file.empty() && file.rfind(prefix, 0) == 0 &&
+           file.find("..") == std::string::npos &&
+           file.find(':') == std::string::npos &&
+           file.find('\\') == std::string::npos &&
+           file.find('/') == std::string::npos;
+}
+
 bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std::string* error) {
     const std::filesystem::path root = platform::WideFromUtf8(directory);
     std::string manifest;
@@ -1606,6 +1614,13 @@ bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
     uint32_t address_u = 0;
     uint32_t address_v = 0;
     uint32_t address_w = 0;
+    uint32_t ib_format = 0;
+    uint32_t vb_offset = 0;
+    uint32_t ib_offset = 0;
+    uint32_t rtv_ok = 0;
+    uint32_t rtv_samples = 1;
+    uint32_t depth_read_only = 0;
+    uint32_t depth_mip_slice = 0;
     if (!ParseU32(values, "draw_index", &draw->draw_index) ||
         !ParseU32(values, "index_count", &draw->index_count) ||
         !ParseU32(values, "start_index", &draw->start_index) ||
@@ -1613,6 +1628,11 @@ bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
         !ParseU32(values, "rtv_format", &draw->rtv_format) ||
         !ParseU32(values, "rtv_width", &draw->width) ||
         !ParseU32(values, "rtv_height", &draw->height) ||
+        !ParseU32(values, "rtv_ok", &rtv_ok) ||
+        !ParseU32(values, "rtv_samples", &rtv_samples) ||
+        !ParseU32(values, "ib_format", &ib_format) ||
+        !ParseU32(values, "vb_offset", &vb_offset) ||
+        !ParseU32(values, "ib_offset", &ib_offset) ||
         !ParseU32(values, "texture_ok", &texture_ok) ||
         !ParseU32(values, "texture_format", &draw->texture_format) ||
         !ParseU32(values, "texture_width", &draw->texture_width) ||
@@ -1624,6 +1644,8 @@ bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
         !ParseU32(values, "depth_width", &draw->depth_width) ||
         !ParseU32(values, "depth_height", &draw->depth_height) ||
         !ParseU32(values, "depth_samples", &draw->depth_samples) ||
+        !ParseU32(values, "depth_read_only", &depth_read_only) ||
+        !ParseU32(values, "depth_mip_slice", &depth_mip_slice) ||
         !ParseU32(values, "write_mask", &draw->write_mask) ||
         !ParseU32(values, "src_blend", &draw->src_blend) ||
         !ParseU32(values, "dest_blend", &draw->dest_blend) ||
@@ -1658,6 +1680,15 @@ bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
         *error = "depth background replay requires a matching D32_FLOAT_S8X24 depth target";
         return false;
     }
+    if (ib_format != 57 || vb_offset != 0 || ib_offset != 0 || rtv_ok != 1 ||
+        rtv_samples != 1 || depth_mip_slice != 0) {
+        *error = "depth background buffer/RTV metadata is not supported";
+        return false;
+    }
+    if (depth_read_only != 0 && depth_write != 0) {
+        depth_write = 0;
+    }
+    draw->rtv_samples = rtv_samples;
     if (srv_most != 0 || srv_mips != draw->texture_mips) {
         *error = "depth background SRV does not cover the full captured mip chain";
         return false;
@@ -1763,6 +1794,10 @@ bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
             !ParseU32(element, "offset", &offset) || file == element.end()) {
             continue;
         }
+        if (!SafeCaptureFile(file->second, "vb")) {
+            *error = "vb_slots.txt contains an unsafe file name";
+            return false;
+        }
         if (slot > 2) {
             continue;
         }
@@ -1784,14 +1819,31 @@ bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
         *error = "depth background replay requires vertex slots 0, 1 and 2";
         return false;
     }
+    const auto vertex_format_size = [](uint32_t format) -> uint32_t {
+        switch (format) {
+        case 6: return 12;
+        case 28: return 4;
+        case 16: return 8;
+        default: return 0;
+        }
+    };
     for (const auto& attribute : draw->attributes) {
         const auto found = std::find_if(
             draw->vertex_bindings.begin(), draw->vertex_bindings.end(),
             [&attribute](const CapturedVertexBinding& binding) {
                 return binding.slot == attribute.slot;
             });
-        if (found == draw->vertex_bindings.end() || found->data.size() <= attribute.offset) {
+        const uint32_t attribute_size = vertex_format_size(attribute.format);
+        if (found == draw->vertex_bindings.end() || attribute_size == 0) {
             *error = "captured vertex buffers do not cover the input layout";
+            return false;
+        }
+        if ((found->stride != 0 &&
+             static_cast<uint64_t>(attribute.offset) + attribute_size >
+                 found->stride) ||
+            static_cast<uint64_t>(attribute.offset) + attribute_size >
+                found->data.size()) {
+            *error = "captured vertex attribute exceeds its binding";
             return false;
         }
     }
@@ -1812,6 +1864,10 @@ bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
         if (stage == element.end() || stage->second != "vs" || file == element.end() ||
             !ParseU32(element, "slot", &slot) || slot >= 4) {
             continue;
+        }
+        if (!SafeCaptureFile(file->second, "vs_cb")) {
+            *error = "constant_buffers.txt contains an unsafe file name";
+            return false;
         }
         if (!ReadFile(root / file->second, &draw->constant_buffers[slot]) ||
             draw->constant_buffers[slot].size() != cb_sizes[slot]) {
@@ -1851,6 +1907,7 @@ bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
         *error = "captured index data is shorter than the draw range";
         return false;
     }
+    uint32_t min_index = UINT32_MAX;
     uint32_t max_index = 0;
     for (uint32_t i = 0; i < draw->index_count; ++i) {
         uint16_t index = 0;
@@ -1858,13 +1915,16 @@ bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
                     draw->index_data.data() +
                         (static_cast<size_t>(draw->start_index) + i) * 2,
                     sizeof(index));
+        if (index < min_index) min_index = index;
         if (index > max_index) max_index = index;
     }
+    const int64_t lowest_vertex =
+        static_cast<int64_t>(draw->base_vertex) + static_cast<int64_t>(min_index);
     const int64_t highest_vertex =
         static_cast<int64_t>(draw->base_vertex) + static_cast<int64_t>(max_index);
     for (const auto& binding : draw->vertex_bindings) {
         const uint32_t stride = binding.stride == 0 ? 1 : binding.stride;
-        if (highest_vertex < 0 ||
+        if (lowest_vertex < 0 || highest_vertex < 0 ||
             (static_cast<uint64_t>(highest_vertex) + 1) * stride > binding.data.size()) {
             *error = "captured vertex data does not cover the indexed draw";
             return false;
@@ -3815,6 +3875,7 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
         return result;
     }
     result.validation_enabled = instance->validation_enabled();
+    result.validation_error_count = instance->validation_error_count();
     result.validation_note = std::string(instance->validation_note());
     const auto gpus = instance->EnumerateGpus(&error);
     const gpu::GpuInfo* selected = SelectReplayGpu(gpus, gpu_index, &error);
@@ -4114,6 +4175,7 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
         return result;
     }
     result.render_ok = true;
+    result.validation_error_count = instance->validation_error_count();
     result.reference_available = true;
     result.rtv_changed = draw.before != draw.after;
     result.comparison_ran = true;
@@ -4225,6 +4287,7 @@ CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capt
         return result;
     }
     result.validation_enabled = instance->validation_enabled();
+    result.validation_error_count = instance->validation_error_count();
     result.validation_note = std::string(instance->validation_note());
     const auto gpus = instance->EnumerateGpus(&error);
     const gpu::GpuInfo* selected = SelectReplayGpu(gpus, gpu_index, &error);
@@ -4693,6 +4756,7 @@ CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capt
         return result;
     }
     result.render_ok = true;
+    result.validation_error_count = instance->validation_error_count();
     result.reference_available = true;
     result.rtv_changed = draw.before != draw.after;
     result.comparison_ran = true;
@@ -4800,6 +4864,7 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         return result;
     }
     result.validation_enabled = instance->validation_enabled();
+    result.validation_error_count = instance->validation_error_count();
     result.validation_note = std::string(instance->validation_note());
     const auto gpus = instance->EnumerateGpus(&error);
     const gpu::GpuInfo* selected = SelectReplayGpu(gpus, gpu_index, &error);
@@ -5339,9 +5404,9 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
                             &barrier);
     VkBufferImageCopy depth_copy{};
-    depth_copy.imageSubresource.aspectMask =
-        VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+    depth_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
     depth_copy.imageSubresource.layerCount = 1;
+    depth_copy.bufferRowLength = draw.depth_width * 2;
     depth_copy.imageExtent = {draw.depth_width, draw.depth_height, 1};
     fn.vkCmdCopyBufferToImage(command, depth_upload.buffer, depth_image.image,
                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &depth_copy);
@@ -5405,6 +5470,7 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         return result;
     }
     result.render_ok = true;
+    result.validation_error_count = instance->validation_error_count();
     result.reference_available = true;
     result.rtv_changed = draw.before != draw.after;
     result.comparison_ran = true;
@@ -5438,10 +5504,12 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     result.note =
         "20 Minutes Till Dawn depth-tested background replay. The captured vs_4_0/"
         "ps_4_0 were hand-translated in depth_background.vert/frag; the replay uploads "
-        "the captured D32_FLOAT_S8X24 depth target, BC3 mip chain, four VS CBs and three "
-        "vertex streams, then runs the draw with GREATER_EQUAL depth testing, no depth "
-        "writes and ONE/INV_SRC_ALPHA blending. The resolved/single-sample RTV is compared "
-        "with the captured after image. One draw only.";
+        "the depth aspect of the captured D32_FLOAT_S8X24 target, BC3 mip chain, four VS "
+        "CBs and three vertex streams, then runs the draw with GREATER_EQUAL depth "
+        "testing, no depth writes and ONE/INV_SRC_ALPHA blending. The single-sample RTV "
+        "is compared with the captured after image; the replay does not read the depth "
+        "attachment back, so the no-write claim comes from the pipeline state and the "
+        "captured depth before/after checksums. One draw only.";
     if (control) {
         result.note +=
             " Negative control: a magenta pixel shader replaces the captured PS; a nonzero "
@@ -5622,6 +5690,7 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("vulkan_gpu", result.vulkan_gpu);
     root.Set("validation_requested", result.validation_requested);
     root.Set("validation_enabled", result.validation_enabled);
+    root.Set("validation_error_count", result.validation_error_count);
     root.Set("validation_note", result.validation_note);
     root.Set("pipeline_created", result.pipeline_created);
     root.Set("render_ok", result.render_ok);

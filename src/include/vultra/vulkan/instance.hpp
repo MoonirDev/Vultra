@@ -28,6 +28,7 @@ public:
     bool validation_enabled() const { return validation_enabled_; }
     bool surface_enabled() const { return surface_enabled_; }
     std::string_view validation_note() const { return validation_note_; }
+    uint32_t validation_error_count() const;
     std::vector<gpu::GpuInfo> EnumerateGpus(std::string* error);
 
     // Enables device extensions required for multi-GPU resource sharing when
