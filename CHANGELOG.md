@@ -821,7 +821,7 @@
   The paced presentation loop readback-validates every frame.
 - Evidence from 16 real 20MTD 1920x1080 frames (max 0.68% pixels changed, max
   delta 178): 16/16 validated, alternating RTX 5060/3050, 0 mismatches, 30.00
-  fps, p95 38.403 ms; 16/16 on RTX 5060+AMD. Forced and max-delta-100 controls
+  fps, p95 32.837 ms; 16/16 on RTX 5060+AMD. Forced and max-delta-100 controls
   select the primary-only fallback with 16/16 validated. New tests
   `captured_frame_temporal_metrics` and `captured_frame_sequence_load`; 89
   tests.
@@ -829,7 +829,15 @@
   heuristic, not TAA/motion-vector detection; GPU execution is a copy
   round-trip, and there is no live in-game AFR, concurrent submit or zero-copy.
 - The cleanup guard now explicitly allows the two synthetic MRT DXBC files,
-  which are compiled from in-repo HLSL and contain no game data.
+  which are compiled from in-repo HLSL and contain no game data, and scans
+  `vultra-frames-*` directories for leftover raw frame captures.
+- Review fixes: manifests must have contiguous indices from zero and checksums
+  must match the stored bytes; the capture truncates its manifest at the start
+  of a new sequence; a one-frame sequence selects primary-only presentation;
+  `--captured-afr-force-gpu-fallback` exercises per-frame secondary round-trip
+  fallback (8/16 substituted, 16/16 validated); GPUs are sorted
+  deterministically; threshold flags require the mode; success/failure reports
+  include thresholds and force flags.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

@@ -1,5 +1,6 @@
 #include "vultra/benchmark/captured_afr.hpp"
 
+#include "benchmark/common.hpp"
 #include "vultra/core/checksum.hpp"
 #include "vultra/vulkan/device.hpp"
 
@@ -122,6 +123,14 @@ CapturedFrameSequence LoadCapturedFrameSequence(const std::string& directory,
         if (error) *error = "frame capture manifest contains no frames";
         return sequence;
     }
+    for (size_t i = 0; i < entries.size(); ++i) {
+        if (entries[i].index != i) {
+            if (error) {
+                *error = "frame capture indices are not contiguous from zero";
+            }
+            return CapturedFrameSequence{};
+        }
+    }
     if (max_frames > 0 && entries.size() > max_frames) {
         entries.resize(max_frames);
     }
@@ -167,6 +176,14 @@ CapturedFrameSequence LoadCapturedFrameSequence(const std::string& directory,
             if (error) *error = "captured frame is truncated: " + entry.file;
             return CapturedFrameSequence{};
         }
+        const uint64_t native_checksum =
+            checksum::Fnv1a64(bytes.data(), bytes.size());
+        if (entry.checksum != 0 && native_checksum != entry.checksum) {
+            if (error) {
+                *error = "captured frame checksum mismatch: " + entry.file;
+            }
+            return CapturedFrameSequence{};
+        }
         if (bgra) {
             for (size_t i = 0; i + 3 < bytes.size(); i += 4) {
                 std::swap(bytes[i], bytes[i + 2]);
@@ -176,8 +193,9 @@ CapturedFrameSequence LoadCapturedFrameSequence(const std::string& directory,
                                      sequence.height);
         std::memcpy(pixels.data(), bytes.data(), bytes.size());
         sequence.frames.push_back(std::move(pixels));
-        sequence.checksums.push_back(
-            checksum::Fnv1a64(bytes.data(), bytes.size()));
+        // Report the native-format checksum so it matches the capture manifest;
+        // BGRA frames are converted to RGBA for presentation only.
+        sequence.checksums.push_back(native_checksum);
     }
     return sequence;
 }
@@ -406,6 +424,7 @@ CapturedAfrResult RunCapturedAfr(vk::Loader& loader,
         result.error = "no usable GPU for captured-frame AFR";
         return result;
     }
+    SortGpusForBenchmark(selected);
     std::vector<DeviceContext> contexts;
     for (const auto& gpu : selected) {
         DeviceContext context;
@@ -426,20 +445,33 @@ CapturedAfrResult RunCapturedAfr(vk::Loader& loader,
         result.error = "no GPU round-trip context could be created";
         return result;
     }
-    if (!result.temporal_compatible || contexts.size() < 2) {
+    const bool too_few_frames = result.sequence.frames.size() < 2;
+    if (!result.temporal_compatible || contexts.size() < 2 || too_few_frames) {
         result.single_gpu_fallback = true;
-        result.fallback_reason =
-            result.temporal_compatible ? "fewer than two usable GPUs"
-                                       : result.temporal.reason;
+        if (too_few_frames) {
+            result.fallback_reason = "fewer than two frames";
+        } else if (!result.temporal_compatible) {
+            result.fallback_reason = result.temporal.reason;
+        } else {
+            result.fallback_reason = "fewer than two usable GPUs";
+        }
     }
 
     const uint32_t gpu_count =
-        result.temporal_compatible ? static_cast<uint32_t>(contexts.size()) : 1u;
+        (!result.temporal_compatible || too_few_frames)
+            ? 1u
+            : static_cast<uint32_t>(contexts.size());
     for (uint32_t frame = 0; frame < result.sequence.frames.size(); ++frame) {
         const uint32_t slot = frame % gpu_count;
         bool fell_back = false;
-        bool ok = ExecuteRoundTrip(&contexts[slot], result.sequence.frames[frame],
-                                   &error);
+        bool ok = true;
+        if (options.force_secondary_roundtrip_failure && slot != 0) {
+            ok = false;
+            error = "forced secondary GPU round-trip failure";
+        } else {
+            ok = ExecuteRoundTrip(&contexts[slot], result.sequence.frames[frame],
+                                  &error);
+        }
         if (!ok && slot != 0) {
             ok = ExecuteRoundTrip(&contexts[0], result.sequence.frames[frame],
                                   &error);

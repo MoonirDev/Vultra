@@ -165,6 +165,7 @@ void PrintUsage() {
         "  --present-captured-afr Present real consecutive captured frames across two GPUs\n"
         "  --frame-capture-dir <dir> Directory written by VULTRA_PROXY_CAPTURE_DIR\n"
         "  --captured-afr-force-fallback  Force the temporal single-GPU fallback path\n"
+        "  --captured-afr-force-gpu-fallback  Fail secondary round-trips to exercise per-frame fallback\n"
         "  --captured-afr-max-changed <pct> Temporal changed-pixel threshold (default 25)\n"
         "  --captured-afr-max-delta <n>  Temporal channel-delta threshold (default 192)\n"
         "  --afr-unique-frames <n> Unique AFR frames to render before the paced presentation (default 8)\n"
@@ -374,6 +375,8 @@ int wmain(int argc, wchar_t** argv) {
     uint32_t afr_unique_frames = 8;
     std::string frame_capture_dir;
     bool captured_afr_force_fallback = false;
+    bool captured_afr_force_gpu_fallback = false;
+    bool captured_afr_options_set = false;
     uint32_t captured_afr_max_changed = 25;
     uint32_t captured_afr_max_delta = 192;
     bool loop_frames_set = false;
@@ -542,6 +545,8 @@ int wmain(int argc, wchar_t** argv) {
             frame_capture_dir = *v;
         } else if (arg == "--captured-afr-force-fallback") {
             captured_afr_force_fallback = true;
+        } else if (arg == "--captured-afr-force-gpu-fallback") {
+            captured_afr_force_gpu_fallback = true;
         } else if (arg == "--captured-afr-max-changed") {
             const auto v = value("captured-afr-max-changed");
             const auto parsed = v ? ParseU32(*v, 100) : std::nullopt;
@@ -550,6 +555,7 @@ int wmain(int argc, wchar_t** argv) {
                 return 2;
             }
             captured_afr_max_changed = *parsed;
+            captured_afr_options_set = true;
         } else if (arg == "--captured-afr-max-delta") {
             const auto v = value("captured-afr-max-delta");
             const auto parsed = v ? ParseU32(*v, 255) : std::nullopt;
@@ -558,6 +564,7 @@ int wmain(int argc, wchar_t** argv) {
                 return 2;
             }
             captured_afr_max_delta = *parsed;
+            captured_afr_options_set = true;
         } else if (arg == "--afr-force-fallback") {
             afr_force_fallback = true;
         } else if (arg == "--afr-unique-frames") {
@@ -1761,10 +1768,10 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--present-captured-afr requires --frame-capture-dir <dir>\n";
         return 2;
     }
-    if (!present_captured_afr && (!frame_capture_dir.empty() ||
-                                  captured_afr_force_fallback)) {
-        std::cerr << "--frame-capture-dir/--captured-afr-force-fallback require "
-                     "--present-captured-afr\n";
+    if (!present_captured_afr &&
+        (!frame_capture_dir.empty() || captured_afr_force_fallback ||
+         captured_afr_force_gpu_fallback || captured_afr_options_set)) {
+        std::cerr << "captured-AFR options require --present-captured-afr\n";
         return 2;
     }
     if (!present_afr && (afr_force_fallback || afr_unique_frames_set)) {
@@ -1931,6 +1938,8 @@ int wmain(int argc, wchar_t** argv) {
         captured_options.max_changed_percent = captured_afr_max_changed;
         captured_options.max_delta_threshold = captured_afr_max_delta;
         captured_options.force_temporal_fallback = captured_afr_force_fallback;
+        captured_options.force_secondary_roundtrip_failure =
+            captured_afr_force_gpu_fallback;
         captured_options.validation = validation;
         const auto captured = vultra::bench::RunCapturedAfr(
             loader, gpu_list, frame_capture_dir, captured_options);
@@ -1940,6 +1949,10 @@ int wmain(int argc, wchar_t** argv) {
                 captured, vultra::BuildInfoSummary(),
                 vultra::bench::UtcTimestamp());
             failure.Set("outcome", "captured-afr-failed");
+            failure.Set("max_changed_percent", captured_afr_max_changed);
+            failure.Set("max_delta_threshold", captured_afr_max_delta);
+            failure.Set("force_temporal_fallback", captured_afr_force_fallback);
+            failure.Set("force_gpu_fallback", captured_afr_force_gpu_fallback);
             const std::string serialized = vultra::json::Serialize(failure, true);
             const auto path = json_path.empty()
                                   ? UniqueReportPath("present-captured-afr-")
@@ -1993,6 +2006,11 @@ int wmain(int argc, wchar_t** argv) {
             loop, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp());
         report.Set("success", success);
         report.Set("captured_afr", true);
+        report.Set("capture_dir", frame_capture_dir);
+        report.Set("max_changed_percent", captured_afr_max_changed);
+        report.Set("max_delta_threshold", captured_afr_max_delta);
+        report.Set("force_temporal_fallback", captured_afr_force_fallback);
+        report.Set("force_gpu_fallback", captured_afr_force_gpu_fallback);
         report.Set("captured_width", captured.sequence.width);
         report.Set("captured_height", captured.sequence.height);
         report.Set("captured_dxgi_format", captured.sequence.dxgi_format);
@@ -2054,7 +2072,9 @@ int wmain(int argc, wchar_t** argv) {
                                   ? (captured.temporal_compatible
                                          ? "captured-afr-single-gpu"
                                          : "captured-afr-temporal-fallback")
-                                  : "captured-afr-validated")
+                                  : captured.fallback_frames > 0
+                                        ? "captured-afr-gpu-fallback"
+                                        : "captured-afr-validated")
                            : "captured-afr-failed");
         report.Set("note",
                    "Real consecutive Present frames captured by the DXGI swapchain "

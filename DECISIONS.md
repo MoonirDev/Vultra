@@ -330,6 +330,13 @@ assigned GPU before presentation. This validates device execution and transport
 of the captured frame, but it is not a shader re-render of the game. The paced
 loop still readback-validates every presented image.
 
+The loader requires contiguous frame indices from zero and verifies each
+manifest checksum against the stored bytes. The capture truncates the manifest
+at the start of a new sequence. A single frame, an incompatible sequence or a
+secondary round-trip failure selects the primary-only path; the forced GPU
+fallback control exercises the per-frame substitution path. GPUs are sorted
+deterministically so the primary is stable.
+
 Consequences: the probe covers real consecutive frames, frame order, pacing,
 assigned/effective GPU reporting and primary-only fallback. It does not detect
 TAA/motion vectors or temporal history semantics, does not capture live game

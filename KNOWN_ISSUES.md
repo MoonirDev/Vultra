@@ -540,9 +540,11 @@
 - **K-056** T-123 captured-frame AFR is offline and host-staged. The temporal
   guard uses inter-frame changed-pixel/delta metrics, not TAA, motion-vector or
   game-state analysis; a scene cut or large change selects the primary-only
-  fallback. The per-GPU execution is an upload/copy/readback round-trip, not a
-  shader re-render, and the raw game frames remain external. It is not live
-  in-game AFR and does not cover concurrent submission or zero-copy interop.
+  fallback. Manifests must have contiguous indices from zero and checksums must
+  match the stored bytes; a one-frame sequence is primary-only. The per-GPU
+  execution is an upload/copy/readback round-trip, not a shader re-render, and
+  the raw game frames remain external. It is not live in-game AFR and does not
+  cover concurrent submission or zero-copy interop.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

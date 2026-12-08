@@ -47,6 +47,7 @@ struct CapturedAfrOptions {
     uint32_t max_changed_percent = 25;
     uint32_t max_delta_threshold = 192;
     bool force_temporal_fallback = false;
+    bool force_secondary_roundtrip_failure = false;
     bool validation = false;
 };
 

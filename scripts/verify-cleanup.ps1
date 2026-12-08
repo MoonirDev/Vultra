@@ -5,6 +5,7 @@ param(
     ),
     [string]$ProxyBin = "",
     [switch]$SkipTempBgra,
+    [switch]$SkipTempFrames,
     [string[]]$ExpectedRawPaths = @()
 )
 
@@ -69,8 +70,12 @@ if ($processes.Count -ne 0) {
 
 # The MRT probe DXBC is compiled from in-repo HLSL and contains no game data;
 # it is the only allowed tracked DXBC.
+$allowedDxbc = @(
+    'docs/benchmarks/2026-12-08-mrt-synthetic-vs.dxbc',
+    'docs/benchmarks/2026-12-08-mrt-synthetic-ps.dxbc'
+)
 $trackedDxbc = @(git -C $repoRoot ls-files '*.dxbc' | Where-Object {
-    $_ -notlike 'docs/benchmarks/2026-12-08-mrt-synthetic-*.dxbc'
+    $_ -notin $allowedDxbc
 })
 if ($trackedDxbc.Count -ne 0) {
     $failures += "tracked DXBC files: $($trackedDxbc -join ', ')"
@@ -83,6 +88,18 @@ if (-not $SkipTempBgra) {
         Where-Object { $_.FullName -notmatch '\\claude\\' })
     if ($bgra.Count -ne 0) {
         $failures += "temporary BGRA files remain: $($bgra.FullName -join ', ')"
+    }
+}
+
+if (-not $SkipTempFrames) {
+    # Raw game frames captured for AFR evidence stay external; do not leave
+    # them in TEMP after the run.
+    $frameDirs = @(Get-ChildItem $env:TEMP -Directory -Filter 'vultra-frames-*' -ErrorAction SilentlyContinue)
+    $frames = @($frameDirs | ForEach-Object {
+        Get-ChildItem $_.FullName -Filter 'frame_*.bin' -File -ErrorAction SilentlyContinue
+    })
+    if ($frames.Count -ne 0) {
+        $failures += "temporary raw frame captures remain: $($frameDirs.FullName -join ', ')"
     }
 }
 
@@ -100,5 +117,10 @@ if ($SkipTempBgra) {
     Write-Output "  temp-bgra=skipped"
 } else {
     Write-Output "  temp-bgra=0"
+}
+if ($SkipTempFrames) {
+    Write-Output "  temp-frames=skipped"
+} else {
+    Write-Output "  temp-frames=0"
 }
 exit 0

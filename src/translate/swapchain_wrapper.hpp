@@ -384,6 +384,9 @@ private:
                             static_cast<unsigned long long>(hash), sequence_slot);
                         const std::wstring manifest_path =
                             std::wstring(capture_dir) + L"\\manifest.txt";
+                        if (sequence_slot == 0) {
+                            DeleteFileW(manifest_path.c_str());
+                        }
                         AppendCaptureLine(manifest_path.c_str(), manifest_line);
                     }
                 }

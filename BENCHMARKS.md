@@ -2225,16 +2225,28 @@ Evidence:
 
 ```
 RTX 5060 + RTX 3050: 16/16 presented and validated, alternating GPUs 0,1,
-  0 readback mismatches, 30.00 fps, p95 paced 38.403 ms
+  0 readback mismatches, 30.00 fps, p95 paced 32.837 ms
 RTX 5060 + AMD iGPU: 16/16, 0 mismatches, temporal-compatible
 Forced temporal fallback: 16/16, effective GPU 0 only, 0 mismatches
 Max-delta 100 threshold: 16/16, temporal fallback, 0 mismatches
+Forced GPU round-trip fallback: 8/16 frames substituted, effective GPU 0,
+  16/16 validated, 0 mismatches
 Single RTX 5060: 16/16, outcome captured-afr-single-gpu
 ```
 
-`CapturedAfrToJson`/the loop report records the temporal metrics, single-GPU
-fallback reason, assigned and effective GPU per frame, fallback flags and frame
-checksums. The capture manifest (metadata and checksums only) is archived as
+p95 pacing is a single-run value; the archived controls varied from 32.8 to
+41.5 ms.
+
+The loader rejects non-contiguous frame indices and manifest checksums that do
+not match the stored bytes: a `0,2` manifest and a `0xdeadbeef` checksum both
+exit 3 with a specific error. A one-frame sequence reports
+`captured-afr-single-gpu` instead of claiming AFR. `--captured-afr-force-gpu-fallback`
+fails every secondary round-trip: 8/16 frames are substituted, effective GPU 0,
+16/16 validated, outcome `captured-afr-gpu-fallback`.
+
+`CapturedAfrToJson`/the loop report records the temporal metrics and thresholds,
+capture directory, force flags, single-GPU fallback reason, assigned and
+effective GPU per frame, fallback flags and frame checksums. The capture manifest (metadata and checksums only) is archived as
 `docs/benchmarks/2026-12-08-captured-afr-real-frames-manifest.txt`; the raw
 game frames are not committed. New tests `captured_frame_temporal_metrics` and
 `captured_frame_sequence_load` (89 tests).
