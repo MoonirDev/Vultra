@@ -718,6 +718,23 @@
   `D3D11On12CreateDevice`, `VultraProxyGetRealDllPath`) and the System32
   forwarding path. 30 tests.
 
+### Seeded stencil-state replay (T-118)
+- Added `--translation-stencil-replay` and `--translation-stencil-replay-gate`
+  for the captured Lethal Company stencil-only fullscreen draw.
+- The capture has no color RTV or vertex buffer, 1920x1200
+  `D32_FLOAT_S8X24`, read/write mask `0x12`, reference 16, EQUAL/ZERO/KEEP and
+  identical all-zero stencil planes; the exact loader rejects a static capture.
+- `--stencil-replay-seed` runs the captured state and geometry against 16/17/1
+  bands, expects 0/1/1 (read mask, ZERO pass and write mask), and runs an
+  internal NEVER control that must preserve the seed. Exact on RTX 5060,
+  RTX 3050 and the AMD iGPU with zero validation errors; the gate exits 0.
+- The gate fails closed on an altered stencil reference byte and on the
+  unseeded static capture; a synthetic changing capture exercises the
+  forced-fail control. New test `stencil_replay_gate_policy`; 82 tests.
+- This validates stencil state translation with seeded contents, not a
+  game-authored stencil change or color output. A D3D11 nonzero-stencil
+  readback self-test is tracked as T-119.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

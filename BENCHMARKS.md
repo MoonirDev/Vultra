@@ -1921,6 +1921,67 @@ ALWAYS/KEEP, so non-trivial stencil comparisons are still open. Archived reports
 build `2026-12-08T13:05:52Z a74001a40ffa`. The fail-closed loader test is
 `atlas_text_replay_rejects_missing_texture_slots` (80 tests).
 
+### T-118: Seeded stencil-state replay
+
+The Lethal Company stencil-only fullscreen draw was captured from the
+boot/terminal scene: 3 vertices, no VB/IB/input layout, 1920x1200
+`D32_FLOAT_S8X24` array slice 0, no color RTV, depth ALWAYS/no write, stencil
+read/write mask `0x12`, reference 16, front/back EQUAL, pass ZERO, fail/zfail
+KEEP. The stencil-before and stencil-after planes are byte-identical (all zero),
+so the draw cannot change the captured buffer and an exact replay would be
+non-diagnostic; the loader rejects it without an explicit opt-in.
+
+`--stencil-replay-seed` opts into a deterministic state probe: the captured
+state and fullscreen geometry run against seeded 16/17/1 bands. With read mask
+`0x12`, reference 16 and write mask `0x12`, the expected result is:
+
+| Seed | Test | Pass op ZERO + write mask 0x12 | Expected |
+|---|---|---|---|
+| 16 | `16 & 0x12 == 16 & 0x12` | clears bits 4 and 1 | 0 |
+| 17 | `17 & 0x12 == 16 & 0x12` (bit 0 ignored) | clears bit 4, preserves bit 0 | 1 |
+| 1 | `1 & 0x12 != 16 & 0x12` | fail -> KEEP | 1 |
+
+The internal NEVER control must leave all three bands unchanged. The exact
+captured pass is still run and compared; an altered `stencil_after.bin` fails
+the gate.
+
+Replay commands:
+
+```powershell
+.\build\bin\vultra_bench.exe --translation-stencil-replay `
+  --draw-capture-dir <capture> --stencil-replay-seed --validation [--gpus n]
+.\build\bin\vultra_bench.exe --translation-stencil-replay-gate `
+  --draw-capture-dir <capture> --stencil-replay-seed [--gpus n] [--json <report>]
+```
+
+Evidence:
+
+```
+RTX 5060 / RTX 3050 / AMD iGPU: seeded exact 0x5b9d714f89dab325,
+  0/2,304,000 bytes, seeded_control_match=true, validation_error_count=0
+Gate pass: seeded exact, validation_error_count=0, exit 0
+Unseeded static capture: unsupported-capture ("did not change"), exit 2
+Altered stencil_after byte: 1 byte, max delta 1, gate exit 3
+Synthetic changing capture, unseeded: 100 bytes, max delta 16, exit 3
+Synthetic changing capture, forced NEVER: 100 bytes, max delta 16,
+  control-detected, exit 0
+```
+
+The result is exact on all three GPUs because the seeded bands exercise only
+integer stencil comparisons and writes, not color or filtered texture sampling.
+This validates the captured EQUAL/ZERO state, read mask, write mask and
+fullscreen coverage; it does **not** demonstrate a game-authored stencil change.
+All scanned captures (Lethal Company, Fallout Shelter, Subnautica) had all-zero
+stencil at the captured draw, and the D3D11 stencil readback path has not yet
+been shown to observe nonzero game stencil (T-119). One draw, one state.
+Archived reports: `docs/benchmarks/2026-12-08-stencil-seeded-rtx5060.json`,
+`...-stencil-seeded-rtx3050.json`, `...-stencil-seeded-amd.json`,
+`...-stencil-gate-rtx5060.json`, `...-stencil-gate-rtx3050.json`,
+`...-stencil-gate-amd.json`, `...-stencil-static-unseeded-reject.json`,
+`...-stencil-badref-gate-fail.json`, `...-stencil-synthetic-control.json` and
+`...-stencil-synthetic-mismatch.json`. The new gate test is
+`stencil_replay_gate_policy` (82 tests).
+
 ## How to reproduce
 
 ```powershell
@@ -1929,6 +1990,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Configuration Rele
 .\build\bin\vultra_bench.exe --list-gpus
 .\build\bin\vultra_bench.exe --translation-draw-replay --draw-capture-dir <capture> --validation
 .\build\bin\vultra_bench.exe --translation-depth-replay-gate --draw-capture-dir <capture>
+.\build\bin\vultra_bench.exe --translation-stencil-replay --draw-capture-dir <capture> --stencil-replay-seed --validation
+.\build\bin\vultra_bench.exe --translation-stencil-replay-gate --draw-capture-dir <capture> --stencil-replay-seed
 .\build\bin\vultra_bench.exe --translation-vgir --draw-capture-dir <capture>
 .\build\bin\vultra_bench.exe --benchmark all --width 1920 --height 1080 --iterations 5
 .\build\bin\vultra_bench.exe --benchmark all --width 3840 --height 2160 --iterations 5
@@ -1955,8 +2018,10 @@ identity, GPU usability/participation and per-iteration samples.
 - Presenting translated game frames or intercepting a game's swapchain.
 - Exact cross-vendor replay. The BC1 sprite and depth-tested background are
   byte-exact on RTX 5060 and RTX 3050, but the AMD iGPU differs by 2,568
-  pixels/max 4 and 5,731 pixels/max 1 (T-113). Stencil testing and depth-write
-  replay are also untested.
+  pixels/max 4 and 5,731 pixels/max 1 (T-113). A real-game stencil change is
+  still unobserved; T-118 validates the captured EQUAL/ZERO state with seeded
+  bands, not game-authored stencil contents. Depth-write replay is exercised by
+  T-117.
 - Transfer-aware scheduling (T-016); weights currently model compute throughput only.
 - Any game or translation layer.
 - 4K/full-suite cross-vendor validation; only the quick 3-GPU run is measured.

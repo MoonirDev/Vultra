@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-08, after the Aperture MSAA draw replay and single-draw VGIR MVP.
+Last updated: 2026-12-08, after the seeded stencil-state replay (T-118).
 Goal.md status matrix: `docs/GOAL_STATUS.md`.
 
 ## Summary
@@ -68,7 +68,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Check | Result | Evidence |
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
-| Unit tests | 81/81 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 82/82 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
@@ -139,6 +139,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Depth replay gate | `--translation-depth-replay-gate` runs the depth replay with validation forced on and exits 0 only for exact RTV + zero validation errors; mismatch exits 3, unsupported capture 2. `validation_error_count` is per-instance and recorded in JSON. VGIR requires exact per-slot VB sizes. Gate pass/fail evidence archived | `docs/benchmarks/2026-12-08-depth-replay-gate-*.json`; T-114/T-115 |
 | Six-VS-CB character preview | ATLYSS 400x400 preview draw with six VS CBs (CB0-CB5), three PS CBs, two vertex streams, 4x4 RGBA8 texture and D16 depth. Exact `0xcdcefe6aae8ae64e`, 0/160,000, `rtv_changed=true`, `validation_error_count=0` on RTX 5060/3050; AMD differs 8 pixels/max 1. Magenta control 1,086 px/max 248; zeroed CB5 777 px/max 1 and gate fail; D16 depth has 307 distinct values, depth writes change 2,171 bytes, forced depth 1.0 rejects 1,086 px; `--translation-atlyss-preview` / `--translation-atlyss-preview-gate`; 81 tests | `docs/benchmarks/2026-12-08-atlyss-preview-*.json`; T-117 |
 | Additional-SRV UI text replay | Proxy records every capturable PS SRV in `texture_slots.txt` and stencil compare/ops in the manifest. A 20MTD UI text draw samples t0 (1024x1024 A8 atlas) and t1 (4x4 RGBA8); `ui_atlas.vert/frag` replays both with four VS CBs, D32S8 depth, GREATER_EQUAL/ALWAYS depth, ALWAYS/KEEP stencil and source-alpha blending. Exact `0x3a89b85613395525`, 0/1,440,000, `rtv_changed=true`, `validation_error_count=0` on RTX 5060, RTX 3050 and AMD iGPU. Magenta control 2,008 pixels/max 216; zeroed t1 656 pixels/max 253; stencil/padding bytes 0xFF exact; depth plane 1.0 changes 656 pixels/max 214; altered reference gate fail 1 pixel/exit 3 | `docs/benchmarks/2026-12-08-atlas-text-replay*.json`; `...-atlas-replay-gate-*.json`; T-116 |
+| Seeded stencil-state replay | A Lethal Company stencil-only 3-vertex fullscreen draw (no VB/IB, no color RTV, 1920x1200 D32S8, read/write mask `0x12`, ref 16, EQUAL/ZERO/KEEP, depth ALWAYS/no write) has identical all-zero stencil planes. The exact loader rejects it; `--stencil-replay-seed` runs the captured state with 16/17/1 bands (expected 0/1/1) plus an internal NEVER control. Exact `0x5b9d714f89dab325`, 0/2,304,000 bytes, `seeded_control_match=true`, `validation_error_count=0` on RTX 5060, RTX 3050 and AMD iGPU; gate pass exit 0. Unseeded static capture exits 2; an altered stencil-after byte fails at 1 byte/max 1; a synthetic changing capture exercises the forced-fail control (100 bytes/max 16) | `docs/benchmarks/2026-12-08-stencil-*.json`; T-118 |
 | VGIR single-draw MVP | `vultra_bench --translation-vgir --draw-capture-dir <dir>` parses a captured draw (manifest, input layout, CBs, SRV, RTV checksums) into a single-pass graph with `pass0`, typed resources (`vb0`, `ib0`, `cb_*`, `srv0`, `rtv0`) and conservative read/write edges; emits JSON. Tracks `samples`, `resolved_on_capture` and `changed`. Does not yet model frame order, queues, barriers, aliasing or multi-pass dependencies | `docs/benchmarks/2026-12-08-aperture-vgir.json`; T-013 |
 | Draw replay review | Accepted as experimental for the immediate-context 20MTD replay, no Critical. High H1 fixed by removing deferred/device hook installation; M1 cleanup script and fresh capture verification; M2 deferred path demoted; L1-L6 addressed | `docs/reviews/2026-12-07-agent-10-game-draw-replay.md`; follow-up `...-followup.md`; T-096 |
 | In-process draw replacement | Proxy verifies draw args/VS-PS hashes and a single Texture2D mip-0/slice-0 1-mip/1-array full-target RTV, uploads the validated 20MTD `rtv_after.bin` and skips draw ordinal 1 (`replace-upload`, `replace-skip`). Normal Present comparison is non-diagnostic (identical uniform fade + spinner phase); diagnostic evidence is the magenta control (6,220,800 bytes/max 223) and a distinct-image normal-file probe (top cyan/bottom magenta, 99.55% match, 9,373 spinner pixels). Precomputed output only, not live in-game Vulkan | `docs/benchmarks/2026-12-07-translation-game-draw-replacement.*`; T-092 |
@@ -314,10 +315,11 @@ recorded without adjustment in `BENCHMARKS.md`.
   BC1/sRGB sprite with a 9-mip chain and PS CB0, a depth-tested 20MTD draw
   with a D32_FLOAT_S8X24 attachment, a BC3 12-mip chain, four VS CBs and three
   vertex streams, an additional-SRV UI text draw sampling an A8 atlas plus
-  an RGBA8 texture, and a six-VS-CB ATLYSS character preview with varied D16
-  depth. Still not covered: per-sample MSAA rasterization, non-trivial stencil
-  comparisons/ops, multiple render targets, additional PS CBs, instancing,
-  indirect draws and varied D32 depth. A deferred-context staging
+  an RGBA8 texture, a six-VS-CB ATLYSS character preview with varied D16 depth,
+  and a seeded stencil-state probe using the captured EQUAL/ZERO state. Still
+  not covered: per-sample MSAA rasterization, a game-authored stencil change,
+  multiple render targets, additional PS CBs, instancing, indirect draws and
+  varied D32 depth. A deferred-context staging
   path exists only as an uninstalled prototype; it lacks constant-buffer/blend
   capture and is not hooked (T-095).
 - The proxy re-patches `Draw`/`DrawIndexed` vtable entries at state-binding

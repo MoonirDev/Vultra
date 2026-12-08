@@ -26,7 +26,7 @@ status index, not a claim of completeness.
 | Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 81 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
+| Benchmarks, correctness, regression tests | Partial | 82 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
 | Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
 
 ## Current experimental milestones
@@ -93,13 +93,23 @@ status index, not a claim of completeness.
   pixels/max 1. Zeroing CB5 changes 777 pixels and fails the gate, proving the
   sixth CB is consumed. The D16 depth plane has 307 distinct values and depth
   writes change 2,171 bytes; forcing depth 1.0 rejects all 1,086 shard pixels.
-  The depth, atlas and preview gates require an exact RTV and zero validation
-  errors; VGIR validates per-slot VB sizes. Independent reviews T-111/T-112 accepted these one-draw scopes as
+  A seventh path (T-118) captures a Lethal Company stencil-only fullscreen draw:
+  3 vertices, no VB/IB, no color RTV, 1920x1200 `D32_FLOAT_S8X24`, read/write
+  mask `0x12`, reference 16, EQUAL/ZERO/KEEP, depth ALWAYS/no write. The
+  captured stencil planes are all zero, so the exact loader rejects the replay;
+  the new `--stencil-replay-seed` path runs the captured state with 16/17/1
+  bands and expects 0/1/1, plus an internal NEVER control that must preserve the
+  seed. It matches exactly (`0x5b9d714f89dab325`, 0/2,304,000 bytes,
+  `seeded_control_match=true`, `validation_error_count=0`) on RTX 5060, RTX 3050
+  and the AMD iGPU; the gate passes. The depth, atlas and preview gates require
+  an exact RTV and zero validation errors; VGIR validates per-slot VB sizes.
+  Independent reviews T-111/T-112 accepted these one-draw scopes as
   experimental. The T-116 atlas review initially rejected the depth import; the
   4-byte depth repack fixed it and follow-up verification accepted T-116 as
   experimental for the one-draw scope. The T-117 review accepted the six-CB
   preview as experimental after ADR/coverage/rasterizer-state fixes. T-117 adds
-  varied nonzero D16 depth for one draw; non-trivial stencil and varied D32
+  varied nonzero D16 depth for one draw; T-118 validates non-trivial stencil
+  state with seeded contents. A game-authored stencil change and varied D32
   depth remain open.
 
 ## Remaining high-level milestones
@@ -109,11 +119,12 @@ status index, not a claim of completeness.
    conditional GPU overwrite (T-108), and removing captured-resource host
    uploads needs live GPU resource residency (T-109). See
    `docs/T107_ZERO_READBACK.md`.
-2. Broader captured state/geometry: non-trivial stencil comparisons/ops, MRT,
+2. Broader captured state/geometry: a stencil-changing game draw, MRT,
    additional PS constant buffers, instancing, indirect draws, scissor and
    multiple games (T-094). Resolved 4x MSAA POSITION/COLOR, visible BC1/MSAA
-   sprite, depth-tested background, additional-SRV UI text replay and the
-   six-VS-CB preview are complete; the remaining state classes are not.
+   sprite, depth-tested background, additional-SRV UI text replay, the
+   six-VS-CB preview and seeded non-trivial stencil state (T-118) are complete;
+   the remaining state classes are not.
 3. Deferred-context capture with per-vtable original functions (T-095).
 4. VGIR and command/dependency analysis: the single-captured-draw graph is an
    MVP; frame ordering, queues, barriers, aliasing and multi-pass are pending.

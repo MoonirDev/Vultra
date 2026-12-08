@@ -338,7 +338,27 @@ inline bool CaptureDepthStencil(ID3D11DeviceContext* context, const std::wstring
     if (dsv == nullptr) return false;
     D3D11_DEPTH_STENCIL_VIEW_DESC dsv_desc{};
     dsv->GetDesc(&dsv_desc);
-    if (dsv_desc.ViewDimension != D3D11_DSV_DIMENSION_TEXTURE2D) {
+    const bool is_2d = dsv_desc.ViewDimension == D3D11_DSV_DIMENSION_TEXTURE2D;
+    const bool is_array_slice =
+        dsv_desc.ViewDimension == D3D11_DSV_DIMENSION_TEXTURE2DARRAY &&
+        dsv_desc.Texture2DArray.ArraySize == 1 &&
+        dsv_desc.Texture2DArray.FirstArraySlice == 0;
+    if (!is_2d && !is_array_slice) {
+        char probe[256] = {};
+        std::snprintf(probe, sizeof(probe),
+                      "unsupported view_dimension=%u format=%u array_size=%u slice=%u "
+                      "mip=%u samples=%u\n",
+                      static_cast<unsigned>(dsv_desc.ViewDimension),
+                      static_cast<unsigned>(dsv_desc.Format),
+                      dsv_desc.ViewDimension == D3D11_DSV_DIMENSION_TEXTURE2DARRAY
+                          ? dsv_desc.Texture2DArray.ArraySize
+                          : 0u,
+                      dsv_desc.ViewDimension == D3D11_DSV_DIMENSION_TEXTURE2DARRAY
+                          ? dsv_desc.Texture2DArray.FirstArraySlice
+                          : 0u,
+                      0u, 0u);
+        WriteRawFile(std::wstring(state->directory) + L"\\depth_probe.txt", probe,
+                     std::strlen(probe));
         dsv->Release();
         return false;
     }
@@ -357,9 +377,12 @@ inline bool CaptureDepthStencil(ID3D11DeviceContext* context, const std::wstring
     texture->GetDesc(&desc);
     const DXGI_FORMAT format = dsv_desc.Format;
     const uint32_t bpp = DepthBytesPerPixel(format);
+    const UINT mip_slice =
+        is_2d ? dsv_desc.Texture2D.MipSlice : dsv_desc.Texture2DArray.MipSlice;
     if (bpp == 0 || desc.Width == 0 || desc.Height == 0 ||
-        desc.SampleDesc.Count > 1 || desc.ArraySize != 1 || desc.Width > 8192 ||
-        desc.Height > 8192 || dsv_desc.Texture2D.MipSlice != 0) {
+        desc.SampleDesc.Count > 1 || (is_2d && desc.ArraySize != 1) ||
+        (!is_array_slice && desc.ArraySize != 1) || desc.Width > 8192 ||
+        desc.Height > 8192 || mip_slice != 0) {
         texture->Release();
         resource->Release();
         dsv->Release();
@@ -875,6 +898,14 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         if (nontrivial_length >= 16 || !parse_env_u32(filter_text, &value)) return false;
         require_nontrivial_stencil = value != 0;
     }
+    const DWORD compare_length = GetEnvironmentVariableW(
+        L"VULTRA_DRAW_FULL_REQUIRE_STENCIL_COMPARE", filter_text, 16);
+    bool require_stencil_compare = false;
+    if (compare_length > 0) {
+        uint32_t value = 0;
+        if (compare_length >= 16 || !parse_env_u32(filter_text, &value)) return false;
+        require_stencil_compare = value != 0;
+    }
     const DWORD targets_length = GetEnvironmentVariableW(
         L"VULTRA_DRAW_FULL_REQUIRE_CAPTURE_TARGETS", filter_text, 16);
     bool require_capture_targets = false;
@@ -934,7 +965,8 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         require_ps_hash = true;
     }
     const bool filtered = require_stencil || require_nontrivial_stencil ||
-                          require_capture_targets || require_vertex_buffer ||
+                          require_stencil_compare || require_capture_targets ||
+                          require_vertex_buffer ||
                           min_vs_cbs > 0 || min_ps_cbs > 0 || min_srvs > 0 ||
                           require_vs_hash || require_ps_hash;
     if (!filtered && ordinal != target) return false;
@@ -984,6 +1016,21 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
                 keep(depth_desc.BackFace.StencilDepthFailOp);
             if (front_trivial && back_trivial) return false;
         }
+        if (require_stencil_compare) {
+            ID3D11DepthStencilState* depth_state = nullptr;
+            UINT stencil_ref = 0;
+            context->OMGetDepthStencilState(&depth_state, &stencil_ref);
+            D3D11_DEPTH_STENCIL_DESC depth_desc{};
+            if (depth_state != nullptr) {
+                depth_state->GetDesc(&depth_desc);
+                depth_state->Release();
+            }
+            if (!depth_desc.StencilEnable || depth_desc.StencilReadMask == 0 ||
+                (depth_desc.FrontFace.StencilFunc == D3D11_COMPARISON_ALWAYS &&
+                 depth_desc.BackFace.StencilFunc == D3D11_COMPARISON_ALWAYS)) {
+                return false;
+            }
+        }
         if (require_capture_targets) {
             ID3D11RenderTargetView* rtv = nullptr;
             ID3D11DepthStencilView* dsv = nullptr;
@@ -1021,7 +1068,8 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
                 targets_ok =
                     dsv_desc.ViewDimension == D3D11_DSV_DIMENSION_TEXTURE2D &&
                     dsv_desc.Texture2D.MipSlice == 0 &&
-                    dsv_desc.Format == DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+                    (dsv_desc.Format == DXGI_FORMAT_D32_FLOAT_S8X24_UINT ||
+                     dsv_desc.Format == DXGI_FORMAT_D24_UNORM_S8_UINT);
             }
             if (dsv != nullptr) dsv->Release();
             if (!targets_ok) return false;

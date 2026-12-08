@@ -167,6 +167,14 @@ struct CapturedDrawReplayResult {
     bool perturbation_detected = false;
     bool perturb_ubo = false;
     bool ubo_perturbation_detected = false;
+    bool stencil_seeded = false;
+    bool stencil_capture_changed = false;
+    bool seeded_match = false;
+    bool seeded_control_match = false;
+    uint32_t seeded_max_delta = 0;
+    uint32_t seeded_mismatched_pixels = 0;
+    uint64_t seeded_reference_checksum = 0;
+    uint64_t seeded_rendered_checksum = 0;
     std::string note;
 };
 
@@ -230,6 +238,21 @@ CapturedDrawReplayResult RunCapturedAtlyssPreviewReplay(const std::string& captu
                                                         bool control = false,
                                                         int gpu_index = -1);
 
+// Replays the captured Lethal Company stencil-only fullscreen pass. The draw
+// has no color RTV and no vertex buffer; the capture includes the D32S8
+// stencil-before/after planes. The replay compares the stencil aspect
+// byte-for-byte. force_fail switches the compare op to NEVER and must produce
+// a mismatch (negative control). With seeded=true the capture may have
+// identical before/after stencil planes: the captured state and geometry are
+// exercised with deterministic 16/17/1 stencil bands, an expected EQUAL+ZERO
+// result, and an internal NEVER control. This validates state translation, not
+// game-authored stencil content.
+CapturedDrawReplayResult RunCapturedStencilClearReplay(const std::string& capture_dir,
+                                                       bool validation,
+                                                       bool force_fail = false,
+                                                       int gpu_index = -1,
+                                                       bool seeded = false);
+
 // Renders the captured draw through Vulkan and returns the pixels without
 // comparing them. Used by the in-process live renderer DLL.
 bool RenderCapturedDrawPixels(const std::string& capture_dir,
@@ -277,5 +300,11 @@ struct CapturedDrawGateResult {
 };
 
 CapturedDrawGateResult CheckCapturedDrawReplayGate(const CapturedDrawReplayResult& result);
+
+// Gate used by --translation-stencil-replay-gate. A seeded result requires the
+// seeded bands to match and the internal NEVER control to preserve them; an
+// unseeded result additionally requires the captured stencil to have changed.
+CapturedDrawGateResult CheckCapturedStencilReplayGate(
+    const CapturedDrawReplayResult& result);
 
 } // namespace vultra::translate

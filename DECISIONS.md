@@ -314,6 +314,28 @@ pacing/scheduling dominate. Resized frames are reported as unvalidated.
 validation is always attempted when supported. A failed distributed base-frame
 validation falls back to a single-GPU base frame.
 
+## ADR-048 - Static stencil captures validate state with seeded bands
+Status: accepted as an experimental diagnostic
+
+The Lethal Company stencil-only fullscreen draw has a non-trivial stencil state
+(read/write mask `0x12`, reference 16, EQUAL, pass ZERO, fail/zfail KEEP) but the
+captured stencil-before and stencil-after planes are both all zero. Replaying
+the captured contents can only prove that an all-zero buffer stays all zero, and
+a forced-NEVER control would also leave it unchanged, so the exact path rejects
+this capture.
+
+The replay therefore has an explicit seeded mode. It runs the captured state and
+geometry against deterministic 16/17/1 bands and compares the result with an
+analytically derived expectation (0/1/1), then runs the same pass with a NEVER
+comparison that must preserve the seed. The captured contents are still replayed
+and compared; an altered `stencil_after.bin` fails. Consequences: the mode
+validates the state translation (read mask, compare, ZERO pass, write mask and
+fullscreen coverage) without claiming a game-authored stencil change. It is
+opt-in, the JSON records `stencil_seeded` and `stencil_capture_changed`, and the
+gate requires both the captured comparison and the seeded control. A D3D11
+nonzero-stencil readback self-test remains open (T-119), and the replay still
+supports one captured draw/state pair, not a general stencil translator.
+
 ## ADR-045 - GPU-side checksum reduction replaces the full-frame readback
 Status: experimental (T-105); shared path, one draw
 

@@ -504,6 +504,15 @@
   Vulkan validation layer for the shared helper; `VULTRA_LIVE_RENDER_LOG=<path>`
   captures the helper's own log, including validation messages.
 
+- **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
+  seeded 16/17/1 bands, not a game-authored stencil change. All scanned game
+  captures (Lethal Company, Fallout Shelter, Subnautica) had an all-zero stencil
+  buffer at the captured draw. The proxy copies the whole D32S8 texture and the
+  replay reads byte 4, but a nonzero game stencil value has not been observed
+  end-to-end; a synthetic D3D11 nonzero-stencil readback self-test is T-119. The
+  replay also has no color attachment and cannot validate pixel-shader or color
+  output for this draw.
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

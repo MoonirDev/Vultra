@@ -2589,6 +2589,12 @@ VULTRA_TEST(captured_draw_replay_report) {
     result.perturb_ubo = true;
     result.ubo_perturbation_detected = true;
     result.negative_control_detected = true;
+    result.stencil_seeded = true;
+    result.stencil_capture_changed = false;
+    result.seeded_match = true;
+    result.seeded_control_match = true;
+    result.seeded_reference_checksum = 0x5678;
+    result.seeded_rendered_checksum = 0x5678;
     const auto json = vultra::translate::CapturedDrawReplayToJson(result, "build", "timestamp");
     const std::string text = vultra::json::Serialize(json, true);
     CHECK(text.find("vultra_translation_game_draw_replay") != std::string::npos);
@@ -2598,7 +2604,12 @@ VULTRA_TEST(captured_draw_replay_report) {
     CHECK(text.find("\"perturbation_detected\": true") != std::string::npos);
     CHECK(text.find("\"ubo_perturbation_detected\": true") != std::string::npos);
     CHECK(text.find("\"negative_control_detected\": true") != std::string::npos);
+    CHECK(text.find("\"stencil_seeded\": true") != std::string::npos);
+    CHECK(text.find("\"stencil_capture_changed\": false") != std::string::npos);
+    CHECK(text.find("\"seeded_match\": true") != std::string::npos);
+    CHECK(text.find("\"seeded_control_match\": true") != std::string::npos);
     CHECK(text.find("0x0000000000001234") != std::string::npos);
+    CHECK(text.find("0x0000000000005678") != std::string::npos);
 }
 
 VULTRA_TEST(captured_draw_gate_policy) {
@@ -2638,6 +2649,64 @@ VULTRA_TEST(captured_draw_gate_policy) {
     gate = vultra::translate::CheckCapturedDrawReplayGate(result);
     CHECK(!gate.passed);
     CHECK(gate.reason.find("not enabled") != std::string::npos);
+}
+
+VULTRA_TEST(stencil_replay_gate_policy) {
+    vultra::translate::CapturedDrawReplayResult result;
+    result.validation_requested = true;
+    result.validation_enabled = true;
+    result.pipeline_created = true;
+    result.render_ok = true;
+    result.comparison_ran = true;
+    result.pixels_match = true;
+
+    // A static capture without the seeded probe must fail closed.
+    result.stencil_capture_changed = false;
+    auto gate = vultra::translate::CheckCapturedStencilReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("identical") != std::string::npos);
+
+    // An unseeded exact replay of a changing capture passes.
+    result.stencil_capture_changed = true;
+    gate = vultra::translate::CheckCapturedStencilReplayGate(result);
+    CHECK(gate.passed);
+    CHECK(gate.reason.find("exact") != std::string::npos);
+
+    // The seeded probe cannot pass on the exact captured pass alone.
+    result.stencil_seeded = true;
+    result.pixels_match = false;
+    result.mismatched_pixels = 1;
+    result.max_delta = 1;
+    gate = vultra::translate::CheckCapturedStencilReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("captured stencil mismatch") != std::string::npos);
+    result.pixels_match = true;
+    result.mismatched_pixels = 0;
+    result.max_delta = 0;
+    result.seeded_match = false;
+    result.seeded_mismatched_pixels = 7;
+    result.seeded_max_delta = 1;
+    gate = vultra::translate::CheckCapturedStencilReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("seeded stencil mismatch") != std::string::npos);
+
+    result.seeded_match = true;
+    result.seeded_mismatched_pixels = 0;
+    result.seeded_max_delta = 0;
+    result.seeded_control_match = false;
+    gate = vultra::translate::CheckCapturedStencilReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("NEVER") != std::string::npos);
+
+    result.seeded_control_match = true;
+    gate = vultra::translate::CheckCapturedStencilReplayGate(result);
+    CHECK(gate.passed);
+    CHECK(gate.reason.find("seeded") != std::string::npos);
+
+    result.validation_error_count = 1;
+    gate = vultra::translate::CheckCapturedStencilReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("validation") != std::string::npos);
 }
 
 VULTRA_TEST(atlas_text_replay_rejects_missing_texture_slots) {

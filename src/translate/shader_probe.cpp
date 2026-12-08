@@ -835,6 +835,38 @@ struct CapturedAtlyssPreviewDraw {
     std::vector<uint8_t> after;
 };
 
+struct CapturedStencilClearDraw {
+    uint32_t draw_index = 0;
+    uint32_t vertex_count = 0;
+    uint32_t start_vertex = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t depth_format = 0;
+    uint32_t depth_width = 0;
+    uint32_t depth_height = 0;
+    uint32_t stencil_read_mask = 0;
+    uint32_t stencil_write_mask = 0;
+    uint32_t stencil_ref = 0;
+    uint32_t front_func = 0;
+    uint32_t front_pass = 0;
+    uint32_t front_fail = 0;
+    uint32_t front_zfail = 0;
+    uint32_t back_func = 0;
+    uint32_t back_pass = 0;
+    uint32_t back_fail = 0;
+    uint32_t back_zfail = 0;
+    float viewport_x = 0.0f;
+    float viewport_y = 0.0f;
+    float viewport_width = 0.0f;
+    float viewport_height = 0.0f;
+    std::string vs_hash;
+    std::string ps_hash;
+    std::vector<uint8_t> depth_before;
+    std::vector<uint8_t> depth_after;
+    std::vector<uint8_t> stencil_before;
+    std::vector<uint8_t> stencil_after;
+};
+
 struct CapturedDrawRenderResult {
     bool pipeline_created = false;
     bool render_ok = false;
@@ -1724,6 +1756,52 @@ std::vector<uint8_t> PackDepthAspect(uint32_t format, uint32_t width, uint32_t h
         std::memcpy(packed.data() + i * 4, source.data() + i * 8, 4);
     }
     return packed;
+}
+
+std::vector<uint8_t> PackStencilAspect(uint32_t format, uint32_t width, uint32_t height,
+                                       const std::vector<uint8_t>& source) {
+    const size_t pixels = static_cast<size_t>(width) * height;
+    size_t source_bpp = 0;
+    size_t stencil_offset = 0;
+    switch (format) {
+    case 20: source_bpp = 8; stencil_offset = 4; break;  // D32_FLOAT_S8X24_UINT
+    case 45: source_bpp = 4; stencil_offset = 3; break;  // D24_UNORM_S8_UINT
+    default: return {};
+    }
+    if (source.size() != pixels * source_bpp) return {};
+    std::vector<uint8_t> packed(pixels);
+    for (size_t i = 0; i < pixels; ++i) {
+        packed[i] = source[i * source_bpp + stencil_offset];
+    }
+    return packed;
+}
+
+VkCompareOp ToVkCompareOp(uint32_t op) {
+    switch (op) {
+    case 1: return VK_COMPARE_OP_NEVER;
+    case 2: return VK_COMPARE_OP_LESS;
+    case 3: return VK_COMPARE_OP_EQUAL;
+    case 4: return VK_COMPARE_OP_LESS_OR_EQUAL;
+    case 5: return VK_COMPARE_OP_GREATER;
+    case 6: return VK_COMPARE_OP_NOT_EQUAL;
+    case 7: return VK_COMPARE_OP_GREATER_OR_EQUAL;
+    case 8: return VK_COMPARE_OP_ALWAYS;
+    default: return VK_COMPARE_OP_NEVER;
+    }
+}
+
+VkStencilOp ToVkStencilOp(uint32_t op) {
+    switch (op) {
+    case 1: return VK_STENCIL_OP_KEEP;
+    case 2: return VK_STENCIL_OP_ZERO;
+    case 3: return VK_STENCIL_OP_REPLACE;
+    case 4: return VK_STENCIL_OP_INCREMENT_AND_CLAMP;
+    case 5: return VK_STENCIL_OP_DECREMENT_AND_CLAMP;
+    case 6: return VK_STENCIL_OP_INVERT;
+    case 7: return VK_STENCIL_OP_INCREMENT_AND_WRAP;
+    case 8: return VK_STENCIL_OP_DECREMENT_AND_WRAP;
+    default: return VK_STENCIL_OP_KEEP;
+    }
 }
 
 bool LoadCapturedDepthBackgroundDraw(const std::string& directory,
@@ -2784,6 +2862,112 @@ bool LoadCapturedAtlyssPreviewDraw(const std::string& directory,
     draw->vertex_bindings[1].stride = 4;
     draw->vertex_bindings[1].offset = 0;
     draw->vertex_bindings[1].data = std::move(color_data);
+    return true;
+}
+
+bool LoadCapturedStencilClearDraw(const std::string& directory,
+                                  CapturedStencilClearDraw* draw, std::string* error,
+                                  bool allow_static) {
+    const std::filesystem::path root = platform::WideFromUtf8(directory);
+    std::string manifest;
+    if (!ReadText(root / "manifest.txt", &manifest)) {
+        *error = "manifest.txt is missing";
+        return false;
+    }
+    const auto values = ParseTokens(manifest);
+    const auto type = values.find("type");
+    if (type == values.end() || type->second != "Draw") {
+        *error = "stencil replay requires the captured fullscreen Draw";
+        return false;
+    }
+    uint32_t stride = 0, vb_bytes = 0, input_elements = 0, rtv_ok = 1;
+    uint32_t depth = 0, depth_write = 0, depth_func = 0, dsv_ok = 0;
+    uint32_t depth_samples = 0, depth_read_only = 0, depth_mip_slice = 0;
+    uint32_t stencil = 0, fill = 0, cull = 0;
+    if (!ParseU32(values, "draw_index", &draw->draw_index) ||
+        !ParseU32(values, "vertex_count", &draw->vertex_count) ||
+        !ParseU32(values, "start_vertex", &draw->start_vertex) ||
+        !ParseU32(values, "stride", &stride) ||
+        !ParseU32(values, "vb_bytes", &vb_bytes) ||
+        !ParseU32(values, "input_elements", &input_elements) ||
+        !ParseU32(values, "rtv_ok", &rtv_ok) ||
+        !ParseU32(values, "depth", &depth) ||
+        !ParseU32(values, "depth_write", &depth_write) ||
+        !ParseU32(values, "depth_func", &depth_func) ||
+        !ParseU32(values, "dsv_ok", &dsv_ok) ||
+        !ParseU32(values, "depth_format", &draw->depth_format) ||
+        !ParseU32(values, "depth_width", &draw->width) ||
+        !ParseU32(values, "depth_height", &draw->height) ||
+        !ParseU32(values, "depth_samples", &depth_samples) ||
+        !ParseU32(values, "depth_read_only", &depth_read_only) ||
+        !ParseU32(values, "depth_mip_slice", &depth_mip_slice) ||
+        !ParseU32(values, "stencil", &stencil) ||
+        !ParseU32(values, "stencil_read", &draw->stencil_read_mask) ||
+        !ParseU32(values, "stencil_write", &draw->stencil_write_mask) ||
+        !ParseU32(values, "stencil_ref", &draw->stencil_ref) ||
+        !ParseU32(values, "front_func", &draw->front_func) ||
+        !ParseU32(values, "front_pass", &draw->front_pass) ||
+        !ParseU32(values, "front_fail", &draw->front_fail) ||
+        !ParseU32(values, "front_zfail", &draw->front_zfail) ||
+        !ParseU32(values, "back_func", &draw->back_func) ||
+        !ParseU32(values, "back_pass", &draw->back_pass) ||
+        !ParseU32(values, "back_fail", &draw->back_fail) ||
+        !ParseU32(values, "back_zfail", &draw->back_zfail) ||
+        !ParseU32(values, "fill", &fill) || !ParseU32(values, "cull", &cull)) {
+        *error = "manifest.txt is missing stencil-clear state";
+        return false;
+    }
+    if (draw->vertex_count != 3 || draw->start_vertex != 0 || stride != 0 ||
+        vb_bytes != 0 || input_elements != 0 || rtv_ok != 0 || depth != 1 ||
+        depth_write != 0 || depth_func != 8 || dsv_ok != 1 ||
+        draw->depth_format != 20 || draw->width == 0 || draw->height == 0 ||
+        depth_samples != 1 || depth_read_only != 0 || depth_mip_slice != 0 ||
+        stencil != 1 || draw->stencil_read_mask == 0 ||
+        draw->stencil_write_mask == 0 || draw->front_func != 3 ||
+        draw->front_pass != 2 || draw->front_fail != 1 || draw->front_zfail != 1 ||
+        draw->back_func != 3 || draw->back_pass != 2 || draw->back_fail != 1 ||
+        draw->back_zfail != 1 || fill != 3 || cull != 1) {
+        *error = "stencil-clear state is not supported";
+        return false;
+    }
+    draw->depth_width = draw->width;
+    draw->depth_height = draw->height;
+    const auto viewport = values.find("viewport");
+    if (viewport == values.end() ||
+        sscanf_s(viewport->second.c_str(), "%f,%f,%fx%f", &draw->viewport_x,
+                 &draw->viewport_y, &draw->viewport_width, &draw->viewport_height) != 4 ||
+        draw->viewport_width <= 0.0f || draw->viewport_height <= 0.0f) {
+        *error = "manifest.txt has an invalid viewport";
+        return false;
+    }
+    if (!ParseHash(values, "vs", &draw->vs_hash) ||
+        !ParseHash(values, "ps", &draw->ps_hash)) {
+        *error = "manifest.txt is missing shader hashes";
+        return false;
+    }
+    if (!ReadFile(root / "depth_before.bin", &draw->depth_before) ||
+        !ReadFile(root / "depth_after.bin", &draw->depth_after)) {
+        *error = "stencil depth buffers are missing";
+        return false;
+    }
+    const size_t depth_bytes = static_cast<size_t>(draw->width) * draw->height * 8;
+    if (draw->depth_before.size() != depth_bytes ||
+        draw->depth_after.size() != depth_bytes) {
+        *error = "stencil depth buffers do not match the captured target";
+        return false;
+    }
+    draw->stencil_before = PackStencilAspect(draw->depth_format, draw->width,
+                                              draw->height, draw->depth_before);
+    draw->stencil_after = PackStencilAspect(draw->depth_format, draw->width,
+                                             draw->height, draw->depth_after);
+    if (draw->stencil_before.empty() || draw->stencil_after.empty()) {
+        *error = "stencil capture stencil planes are empty";
+        return false;
+    }
+    if (draw->stencil_before == draw->stencil_after && !allow_static) {
+        *error = "stencil capture did not change the stencil buffer";
+        return false;
+    }
     return true;
 }
 
@@ -7823,6 +8007,598 @@ CapturedDrawReplayResult RunCapturedAtlyssPreviewReplay(const std::string& captu
     return result;
 }
 
+struct CapturedStencilPassResult {
+    bool pipeline_created = false;
+    bool render_ok = false;
+    std::string error;
+    std::vector<uint8_t> stencil;
+};
+
+CapturedStencilPassResult RenderCapturedStencilPass(
+    vk::Device* device, const CapturedStencilClearDraw& draw,
+    const std::vector<uint8_t>& depth_data,
+    const std::vector<uint8_t>& stencil_data, bool force_fail) {
+    CapturedStencilPassResult result;
+    if (device == nullptr) {
+        result.error = "stencil pass device is null";
+        return result;
+    }
+    const size_t pixel_count = static_cast<size_t>(draw.width) * draw.height;
+    if (depth_data.size() != pixel_count * 4 ||
+        stencil_data.size() != pixel_count) {
+        result.error = "stencil pass input size mismatch";
+        return result;
+    }
+    const auto& fn = device->fn();
+    const VkDevice handle = device->handle();
+    std::string error;
+
+    const std::vector<uint8_t> vs_spirv(vultra::shaders::stencil_fullscreen_vert.begin(),
+                                        vultra::shaders::stencil_fullscreen_vert.end());
+    const std::vector<uint8_t> ps_spirv(vultra::shaders::stencil_empty_frag.begin(),
+                                        vultra::shaders::stencil_empty_frag.end());
+
+    VkShaderModule vs = VK_NULL_HANDLE;
+    VkShaderModule ps = VK_NULL_HANDLE;
+    vk::ImageAllocation depth_image;
+    vk::BufferAllocation depth_upload;
+    vk::BufferAllocation stencil_upload;
+    vk::BufferAllocation readback;
+    VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
+    VkRenderPass render_pass = VK_NULL_HANDLE;
+    VkFramebuffer framebuffer = VK_NULL_HANDLE;
+    VkPipeline pipeline = VK_NULL_HANDLE;
+
+    const auto cleanup = [&]() {
+        if (pipeline != VK_NULL_HANDLE) fn.vkDestroyPipeline(handle, pipeline, nullptr);
+        if (framebuffer != VK_NULL_HANDLE) {
+            fn.vkDestroyFramebuffer(handle, framebuffer, nullptr);
+        }
+        if (render_pass != VK_NULL_HANDLE) {
+            fn.vkDestroyRenderPass(handle, render_pass, nullptr);
+        }
+        if (pipeline_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyPipelineLayout(handle, pipeline_layout, nullptr);
+        }
+        device->DestroyImage(depth_image);
+        device->DestroyBuffer(depth_upload);
+        device->DestroyBuffer(stencil_upload);
+        device->DestroyBuffer(readback);
+        if (vs != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, vs, nullptr);
+        if (ps != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, ps, nullptr);
+    };
+    const auto fail = [&](std::string message) {
+        result.error = std::move(message);
+        cleanup();
+        return result;
+    };
+
+    vs = device->CreateShaderModule(vs_spirv.data(), vs_spirv.size(), &error);
+    ps = device->CreateShaderModule(ps_spirv.data(), ps_spirv.size(), &error);
+    if (vs == VK_NULL_HANDLE || ps == VK_NULL_HANDLE) {
+        return fail(error.empty() ? "stencil shader module creation failed" : error);
+    }
+    depth_image = device->CreateImage2D(
+        draw.width, draw.height, VK_FORMAT_D32_SFLOAT_S8_UINT,
+        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+            VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, &error);
+    depth_upload = device->CreateBuffer(
+        depth_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    stencil_upload = device->CreateBuffer(
+        stencil_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    readback = device->CreateBuffer(
+        stencil_data.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &error, true);
+    if (!depth_image.image || !depth_upload.buffer || !stencil_upload.buffer ||
+        !readback.buffer) {
+        return fail(error.empty() ? "stencil resource creation failed" : error);
+    }
+    std::memcpy(depth_upload.mapped, depth_data.data(), depth_data.size());
+    std::memcpy(stencil_upload.mapped, stencil_data.data(), stencil_data.size());
+
+    VkPipelineLayoutCreateInfo pipeline_layout_info{
+        VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    if (fn.vkCreatePipelineLayout(handle, &pipeline_layout_info, nullptr, &pipeline_layout) !=
+        VK_SUCCESS) {
+        return fail("vkCreatePipelineLayout failed");
+    }
+    VkAttachmentDescription attachment{};
+    attachment.format = VK_FORMAT_D32_SFLOAT_S8_UINT;
+    attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachment.initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    attachment.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    VkAttachmentReference depth_reference{
+        0, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+    VkSubpassDescription subpass{};
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 0;
+    subpass.pDepthStencilAttachment = &depth_reference;
+    VkSubpassDependency dependency{};
+    dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
+    dependency.dstSubpass = 0;
+    dependency.srcStageMask = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                              VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+    dependency.dstStageMask = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                              VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+    dependency.dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                               VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    VkRenderPassCreateInfo render_pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+    render_pass_info.attachmentCount = 1;
+    render_pass_info.pAttachments = &attachment;
+    render_pass_info.subpassCount = 1;
+    render_pass_info.pSubpasses = &subpass;
+    render_pass_info.dependencyCount = 1;
+    render_pass_info.pDependencies = &dependency;
+    if (fn.vkCreateRenderPass(handle, &render_pass_info, nullptr, &render_pass) != VK_SUCCESS) {
+        return fail("vkCreateRenderPass failed");
+    }
+    VkFramebufferCreateInfo framebuffer_info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+    framebuffer_info.renderPass = render_pass;
+    framebuffer_info.attachmentCount = 1;
+    framebuffer_info.pAttachments = &depth_image.view;
+    framebuffer_info.width = draw.width;
+    framebuffer_info.height = draw.height;
+    framebuffer_info.layers = 1;
+    if (fn.vkCreateFramebuffer(handle, &framebuffer_info, nullptr, &framebuffer) !=
+        VK_SUCCESS) {
+        return fail("vkCreateFramebuffer failed");
+    }
+
+    VkPipelineShaderStageCreateInfo stages[2] = {};
+    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vs;
+    stages[0].pName = "main";
+    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = ps;
+    stages[1].pName = "main";
+    VkPipelineVertexInputStateCreateInfo vertex_input{
+        VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    VkPipelineInputAssemblyStateCreateInfo input_assembly{
+        VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineViewportStateCreateInfo viewport_state{
+        VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewport_state.viewportCount = 1;
+    viewport_state.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo rasterizer{
+        VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterizer.cullMode = VK_CULL_MODE_NONE;
+    rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    rasterizer.lineWidth = 1.0f;
+    VkPipelineMultisampleStateCreateInfo multisample{
+        VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineDepthStencilStateCreateInfo depth_stencil{
+        VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    depth_stencil.depthTestEnable = VK_TRUE;
+    depth_stencil.depthWriteEnable = VK_FALSE;
+    depth_stencil.depthCompareOp = VK_COMPARE_OP_ALWAYS;
+    depth_stencil.depthBoundsTestEnable = VK_FALSE;
+    depth_stencil.stencilTestEnable = VK_TRUE;
+    depth_stencil.front.failOp = ToVkStencilOp(draw.front_fail);
+    depth_stencil.front.passOp = ToVkStencilOp(draw.front_pass);
+    depth_stencil.front.depthFailOp = ToVkStencilOp(draw.front_zfail);
+    depth_stencil.front.compareOp =
+        force_fail ? VK_COMPARE_OP_NEVER : ToVkCompareOp(draw.front_func);
+    depth_stencil.front.compareMask = draw.stencil_read_mask;
+    depth_stencil.front.writeMask = draw.stencil_write_mask;
+    depth_stencil.front.reference = draw.stencil_ref;
+    depth_stencil.back.failOp = ToVkStencilOp(draw.back_fail);
+    depth_stencil.back.passOp = ToVkStencilOp(draw.back_pass);
+    depth_stencil.back.depthFailOp = ToVkStencilOp(draw.back_zfail);
+    depth_stencil.back.compareOp =
+        force_fail ? VK_COMPARE_OP_NEVER : ToVkCompareOp(draw.back_func);
+    depth_stencil.back.compareMask = draw.stencil_read_mask;
+    depth_stencil.back.writeMask = draw.stencil_write_mask;
+    depth_stencil.back.reference = draw.stencil_ref;
+    VkPipelineColorBlendStateCreateInfo color_blend{
+        VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    color_blend.attachmentCount = 0;
+    const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT,
+                                             VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamic{
+        VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = 2;
+    dynamic.pDynamicStates = dynamic_states;
+    VkGraphicsPipelineCreateInfo pipeline_info{
+        VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    pipeline_info.stageCount = 2;
+    pipeline_info.pStages = stages;
+    pipeline_info.pVertexInputState = &vertex_input;
+    pipeline_info.pInputAssemblyState = &input_assembly;
+    pipeline_info.pViewportState = &viewport_state;
+    pipeline_info.pRasterizationState = &rasterizer;
+    pipeline_info.pMultisampleState = &multisample;
+    pipeline_info.pDepthStencilState = &depth_stencil;
+    pipeline_info.pColorBlendState = &color_blend;
+    pipeline_info.pDynamicState = &dynamic;
+    pipeline_info.layout = pipeline_layout;
+    pipeline_info.renderPass = render_pass;
+    if (fn.vkCreateGraphicsPipelines(handle, VK_NULL_HANDLE, 1, &pipeline_info, nullptr,
+                                     &pipeline) != VK_SUCCESS) {
+        return fail("vkCreateGraphicsPipelines failed");
+    }
+    result.pipeline_created = true;
+
+    VkCommandBuffer command = device->AllocateCommandBuffer(&error);
+    VkFence fence = command ? device->CreateFence(false, &error) : VK_NULL_HANDLE;
+    if (!command || !fence) {
+        if (command) device->FreeCommandBuffer(command);
+        if (fence) fn.vkDestroyFence(handle, fence, nullptr);
+        return fail(error.empty() ? "command buffer/fence creation failed" : error);
+    }
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    fn.vkBeginCommandBuffer(command, &begin);
+    VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = depth_image.image;
+    barrier.subresourceRange.aspectMask =
+        VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.layerCount = 1;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                            &barrier);
+    VkBufferImageCopy depth_copy{};
+    depth_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+    depth_copy.imageSubresource.layerCount = 1;
+    depth_copy.imageExtent = {draw.width, draw.height, 1};
+    fn.vkCmdCopyBufferToImage(command, depth_upload.buffer, depth_image.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &depth_copy);
+    VkBufferImageCopy stencil_copy{};
+    stencil_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+    stencil_copy.imageSubresource.layerCount = 1;
+    stencil_copy.imageExtent = {draw.width, draw.height, 1};
+    fn.vkCmdCopyBufferToImage(command, stencil_upload.buffer, depth_image.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &stencil_copy);
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT, 0, 0, nullptr, 0,
+                            nullptr, 1, &barrier);
+    VkRenderPassBeginInfo render_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+    render_begin.renderPass = render_pass;
+    render_begin.framebuffer = framebuffer;
+    render_begin.renderArea.extent = {draw.width, draw.height};
+    fn.vkCmdBeginRenderPass(command, &render_begin, VK_SUBPASS_CONTENTS_INLINE);
+    fn.vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    VkViewport viewport{draw.viewport_x, draw.viewport_y + draw.viewport_height,
+                        draw.viewport_width, -draw.viewport_height, 0.0f, 1.0f};
+    VkRect2D scissor{{0, 0}, {draw.width, draw.height}};
+    fn.vkCmdSetViewport(command, 0, 1, &viewport);
+    fn.vkCmdSetScissor(command, 0, 1, &scissor);
+    fn.vkCmdDraw(command, 3, 1, 0, 0);
+    fn.vkCmdEndRenderPass(command);
+    barrier.oldLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    fn.vkCmdPipelineBarrier(command,
+                            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                                VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                            &barrier);
+    stencil_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+    stencil_copy.imageExtent = {draw.width, draw.height, 1};
+    fn.vkCmdCopyImageToBuffer(command, depth_image.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1,
+                              &stencil_copy);
+    fn.vkEndCommandBuffer(command);
+
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &command;
+    const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
+    if (submit_result != VK_SUCCESS ||
+        fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
+        fn.vkDestroyFence(handle, fence, nullptr);
+        device->FreeCommandBuffer(command);
+        return fail("stencil submit/wait failed");
+    }
+    const auto* mapped = static_cast<const uint8_t*>(readback.mapped);
+    result.stencil.assign(mapped, mapped + stencil_data.size());
+    result.render_ok = true;
+    device->FreeCommandBuffer(command);
+    fn.vkDestroyFence(handle, fence, nullptr);
+    cleanup();
+    return result;
+}
+
+CapturedDrawReplayResult RunCapturedStencilClearReplay(const std::string& capture_dir,
+                                                       bool validation, bool force_fail,
+                                                       int gpu_index, bool seeded) {
+    CapturedDrawReplayResult result;
+    result.capture_dir = capture_dir;
+    result.outcome = "game-stencil-clear-replay";
+    result.validation_requested = validation;
+    result.control = force_fail && !seeded;
+    result.stencil_seeded = seeded;
+
+    CapturedStencilClearDraw draw;
+    std::string error;
+    if (!LoadCapturedStencilClearDraw(capture_dir, &draw, &error, seeded)) {
+        result.outcome = "unsupported-capture";
+        result.error = error;
+        return result;
+    }
+    result.draw_index = draw.draw_index;
+    result.draw_type = "Draw";
+    result.width = draw.width;
+    result.height = draw.height;
+    result.format = "D32_FLOAT_S8X24_STENCIL";
+    result.vs_dxbc_hash = draw.vs_hash;
+    result.ps_dxbc_hash = draw.ps_hash;
+    result.stencil_capture_changed = draw.stencil_before != draw.stencil_after;
+
+    const std::vector<uint8_t> vs_spirv(vultra::shaders::stencil_fullscreen_vert.begin(),
+                                        vultra::shaders::stencil_fullscreen_vert.end());
+    const std::vector<uint8_t> ps_spirv(vultra::shaders::stencil_empty_frag.begin(),
+                                        vultra::shaders::stencil_empty_frag.end());
+    result.vs_spirv_hash = HexHash(HashBytes(vs_spirv));
+    result.ps_spirv_hash = HexHash(HashBytes(ps_spirv));
+
+    vk::Loader loader;
+    if (!loader.Initialize(&error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    vk::Instance::Options options;
+    options.enable_validation = validation;
+    options.enable_debug_messages = validation;
+    auto instance = vk::Instance::Create(loader, options, &error);
+    if (!instance) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    result.validation_enabled = instance->validation_enabled();
+    result.validation_error_count = instance->validation_error_count();
+    result.validation_note = std::string(instance->validation_note());
+    const auto gpus = instance->EnumerateGpus(&error);
+    const gpu::GpuInfo* selected = SelectReplayGpu(gpus, gpu_index, &error);
+    if (selected == nullptr) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    result.vulkan_gpu = selected->name;
+    auto device = vk::Device::Create(loader, *selected, validation, &error);
+    if (!device) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+
+    const std::vector<uint8_t> depth_data =
+        PackDepthAspect(draw.depth_format, draw.width, draw.height, draw.depth_before);
+    if (depth_data.empty()) {
+        result.outcome = "setup-failed";
+        result.error = "stencil capture depth aspect could not be packed";
+        return result;
+    }
+
+    const auto compare = [](const std::vector<uint8_t>& reference,
+                            const std::vector<uint8_t>& rendered) {
+        CapturedDrawPixelComparison comparison;
+        if (reference.empty() || reference.size() != rendered.size()) {
+            return comparison;
+        }
+        for (size_t i = 0; i < reference.size(); ++i) {
+            const uint32_t expected = reference[i];
+            const uint32_t actual = rendered[i];
+            const uint32_t delta =
+                expected > actual ? expected - actual : actual - expected;
+            if (delta != 0) ++comparison.mismatched_pixels;
+            if (delta > comparison.max_delta) comparison.max_delta = delta;
+        }
+        comparison.exact = comparison.mismatched_pixels == 0;
+        return comparison;
+    };
+
+    if (!seeded) {
+        const auto pass = RenderCapturedStencilPass(
+            device.get(), draw, depth_data, draw.stencil_before, force_fail);
+        result.pipeline_created = pass.pipeline_created;
+        result.render_ok = pass.render_ok;
+        if (!pass.render_ok) {
+            result.outcome = "failed";
+            result.error = pass.error.empty() ? "stencil pass failed" : pass.error;
+            result.validation_error_count = instance->validation_error_count();
+            return result;
+        }
+        result.reference_available = true;
+        result.comparison_ran = true;
+        result.reference_checksum = HashBytes(draw.stencil_after);
+        result.rendered_checksum = HashBytes(pass.stencil);
+        const auto comparison = compare(draw.stencil_after, pass.stencil);
+        result.max_delta = comparison.max_delta;
+        result.mismatched_pixels = comparison.mismatched_pixels;
+        result.pixels_match = comparison.exact;
+        if (force_fail) {
+            result.control_detected = !comparison.exact;
+            result.negative_control_detected = result.control_detected;
+            result.success = result.pipeline_created && result.render_ok &&
+                             result.comparison_ran && result.control_detected;
+            result.outcome = result.success ? "control-detected" : "control-failed";
+            if (!result.success) {
+                result.error = "forced stencil-fail control did not change stencil";
+            }
+        } else {
+            result.success = result.pipeline_created && result.render_ok &&
+                             result.pixels_match;
+            result.outcome = result.success ? "game-stencil-clear-replayed" : "failed";
+            if (!result.success) {
+                result.error =
+                    "stencil replay did not match the captured stencil buffer";
+            }
+        }
+        result.note =
+            "Lethal Company stencil-only fullscreen pass. The captured draw has no "
+            "color RTV and no vertex buffer; the replay uses a fullscreen SV_VertexID "
+            "triangle and an empty pixel shader, uploads the captured D32_FLOAT_S8X24 "
+            "depth plane and stencil plane, then runs the captured EQUAL/ZERO stencil "
+            "state with read mask 0x12, write mask 0x12 and reference 16. The stencil "
+            "aspect is read back and compared byte-for-byte with the captured "
+            "stencil-after plane; the forced control uses NEVER comparison and must "
+            "leave the stencil unchanged. This validates stencil state/content, not "
+            "color output.";
+        result.validation_error_count = instance->validation_error_count();
+        return result;
+    }
+
+    // The captured Lethal Company buffer is all zero in this scene, so an exact
+    // replay cannot exercise the EQUAL test or the ZERO pass op. The seeded pass
+    // uses the captured state and geometry with three deterministic bands:
+    //   16 -> (16 & 0x12) == (16 & 0x12) -> pass -> ZERO masked -> 0
+    //   17 -> (17 & 0x12) == (16 & 0x12) -> pass -> ZERO masked -> 1 (read
+    //         mask ignores bit 0; write mask 0x12 preserves it)
+    //    1 -> ( 1 & 0x12) != (16 & 0x12) -> fail -> KEEP -> 1
+    // The NEVER control must preserve all three bands.
+    const uint32_t read_mask = draw.stencil_read_mask & 0xFFu;
+    const uint32_t write_mask = draw.stencil_write_mask & 0xFFu;
+    const uint32_t reference_value = draw.stencil_ref & 0xFFu;
+    const int viewport_x0 =
+        (std::max)(0, static_cast<int>(std::floor(draw.viewport_x)));
+    const int viewport_y0 =
+        (std::max)(0, static_cast<int>(std::floor(draw.viewport_y)));
+    const int viewport_x1 = (std::min)(
+        static_cast<int>(draw.width),
+        static_cast<int>(std::ceil(draw.viewport_x + draw.viewport_width)));
+    const int viewport_y1 = (std::min)(
+        static_cast<int>(draw.height),
+        static_cast<int>(std::ceil(draw.viewport_y + draw.viewport_height)));
+    const size_t pixel_count = static_cast<size_t>(draw.width) * draw.height;
+    std::vector<uint8_t> seed(pixel_count);
+    std::vector<uint8_t> expected(pixel_count);
+    for (uint32_t y = 0; y < draw.height; ++y) {
+        for (uint32_t x = 0; x < draw.width; ++x) {
+            const size_t index = static_cast<size_t>(y) * draw.width + x;
+            uint8_t value = 1;
+            if (x * 3 < draw.width) {
+                value = 16;
+            } else if (x * 3 < draw.width * 2) {
+                value = 17;
+            }
+            seed[index] = value;
+            uint8_t expected_value = value;
+            const bool covered =
+                static_cast<int>(x) >= viewport_x0 &&
+                static_cast<int>(x) < viewport_x1 &&
+                static_cast<int>(y) >= viewport_y0 &&
+                static_cast<int>(y) < viewport_y1;
+            if (covered &&
+                (static_cast<uint32_t>(value) & read_mask) ==
+                    (reference_value & read_mask)) {
+                expected_value = static_cast<uint8_t>(
+                    static_cast<uint32_t>(value) & ~write_mask);
+            }
+            expected[index] = expected_value;
+        }
+    }
+
+    const auto exact = RenderCapturedStencilPass(
+        device.get(), draw, depth_data, draw.stencil_before, false);
+    if (!exact.render_ok) {
+        result.outcome = "failed";
+        result.error = exact.error.empty() ? "stencil exact pass failed" : exact.error;
+        result.validation_error_count = instance->validation_error_count();
+        return result;
+    }
+    result.pipeline_created = exact.pipeline_created;
+    result.render_ok = exact.render_ok;
+    result.reference_available = true;
+    result.comparison_ran = true;
+    result.reference_checksum = HashBytes(draw.stencil_after);
+    result.rendered_checksum = HashBytes(exact.stencil);
+    const auto exact_comparison = compare(draw.stencil_after, exact.stencil);
+    result.max_delta = exact_comparison.max_delta;
+    result.mismatched_pixels = exact_comparison.mismatched_pixels;
+    result.pixels_match = exact_comparison.exact;
+
+    const auto probe =
+        RenderCapturedStencilPass(device.get(), draw, depth_data, seed, false);
+    if (!probe.render_ok) {
+        result.outcome = "failed";
+        result.error = probe.error.empty() ? "seeded stencil pass failed" : probe.error;
+        result.validation_error_count = instance->validation_error_count();
+        return result;
+    }
+    result.seeded_reference_checksum = HashBytes(expected);
+    result.seeded_rendered_checksum = HashBytes(probe.stencil);
+    const auto probe_comparison = compare(expected, probe.stencil);
+    result.seeded_match = probe_comparison.exact;
+    result.seeded_max_delta = probe_comparison.max_delta;
+    result.seeded_mismatched_pixels = probe_comparison.mismatched_pixels;
+
+    const auto control =
+        RenderCapturedStencilPass(device.get(), draw, depth_data, seed, true);
+    if (!control.render_ok) {
+        result.outcome = "failed";
+        result.error = control.error.empty() ? "stencil control pass failed"
+                                             : control.error;
+        result.validation_error_count = instance->validation_error_count();
+        return result;
+    }
+    const auto control_vs_seed = compare(seed, control.stencil);
+    const auto control_vs_expected = compare(expected, control.stencil);
+    result.seeded_control_match =
+        control_vs_seed.exact && !control_vs_expected.exact;
+    result.control_detected = result.seeded_control_match;
+    result.negative_control_detected = result.seeded_control_match;
+    result.success = result.pipeline_created && result.render_ok &&
+                     probe.pipeline_created && probe.render_ok &&
+                     control.pipeline_created && control.render_ok &&
+                     result.pixels_match && result.seeded_match &&
+                     result.seeded_control_match;
+    result.outcome = result.success ? "stencil-state-seeded-replayed" : "failed";
+    if (!result.success) {
+        if (!result.pixels_match) {
+            result.error = "captured stencil replay did not match the captured buffer";
+        } else if (!result.seeded_match) {
+            result.error = "seeded stencil replay did not match the expected bands";
+        } else {
+            result.error = "NEVER control did not preserve the seeded stencil";
+        }
+    }
+    result.note =
+        "Lethal Company stencil-only fullscreen pass. The captured draw has no color "
+        "RTV and no vertex buffer; the replay uses a fullscreen SV_VertexID triangle "
+        "and an empty pixel shader, uploads the captured D32_FLOAT_S8X24 depth plane "
+        "and stencil plane, then runs the captured EQUAL/ZERO stencil state with read "
+        "mask 0x12, write mask 0x12 and reference 16. The captured stencil-before and "
+        "stencil-after planes are identical (all zero), so the exact pass is "
+        "non-diagnostic; the seeded pass writes 16/17/1 bands, expects the EQUAL+ZERO "
+        "path to clear the masked bits of the first two bands (17 becomes 1 because "
+        "bit 0 is outside write mask 0x12) and preserve the third, and the NEVER "
+        "control must leave all bands unchanged. This validates stencil state "
+        "translation, not game-authored stencil content or color output.";
+    result.validation_error_count = instance->validation_error_count();
+    return result;
+}
+
+
 bool RenderCapturedDrawPixels(const std::string& capture_dir, std::vector<uint8_t>* pixels,
                               std::string* error) {
     if (pixels == nullptr) {
@@ -8011,6 +8787,14 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("perturbation_detected", result.perturbation_detected);
     root.Set("perturb_ubo", result.perturb_ubo);
     root.Set("ubo_perturbation_detected", result.ubo_perturbation_detected);
+    root.Set("stencil_seeded", result.stencil_seeded);
+    root.Set("stencil_capture_changed", result.stencil_capture_changed);
+    root.Set("seeded_match", result.seeded_match);
+    root.Set("seeded_control_match", result.seeded_control_match);
+    root.Set("seeded_max_delta", result.seeded_max_delta);
+    root.Set("seeded_mismatched_pixels", result.seeded_mismatched_pixels);
+    root.Set("seeded_reference_checksum", json::HexU64(result.seeded_reference_checksum));
+    root.Set("seeded_rendered_checksum", json::HexU64(result.seeded_rendered_checksum));
     root.Set("note", result.note);
     return root;
 }
@@ -8057,6 +8841,78 @@ CapturedDrawGateResult CheckCapturedDrawReplayGate(const CapturedDrawReplayResul
     }
     gate.passed = true;
     gate.reason = "exact RTV match with zero validation errors";
+    return gate;
+}
+
+CapturedDrawGateResult CheckCapturedStencilReplayGate(
+    const CapturedDrawReplayResult& result) {
+    CapturedDrawGateResult gate;
+    if (!result.validation_requested) {
+        gate.reason = "validation was not requested";
+        return gate;
+    }
+    if (!result.validation_enabled) {
+        gate.reason = "validation layer is not enabled";
+        return gate;
+    }
+    if (result.validation_error_count != 0) {
+        gate.reason = "Vulkan validation errors: " +
+                      std::to_string(result.validation_error_count);
+        return gate;
+    }
+    if (!result.pipeline_created) {
+        gate.reason = "pipeline was not created";
+        return gate;
+    }
+    if (!result.render_ok) {
+        gate.reason = "replay did not render";
+        return gate;
+    }
+    if (!result.comparison_ran) {
+        gate.reason = "stencil comparison did not run";
+        return gate;
+    }
+    if (result.control) {
+        gate.reason = "control replay is not a passing gate";
+        return gate;
+    }
+    if (result.stencil_seeded) {
+        if (!result.pixels_match) {
+            gate.reason = "captured stencil mismatch: " +
+                          std::to_string(result.mismatched_pixels) +
+                          " bytes, max delta " + std::to_string(result.max_delta);
+            return gate;
+        }
+        if (!result.seeded_match) {
+            gate.reason = "seeded stencil mismatch: " +
+                          std::to_string(result.seeded_mismatched_pixels) +
+                          " bytes, max delta " +
+                          std::to_string(result.seeded_max_delta);
+            return gate;
+        }
+        if (!result.seeded_control_match) {
+            gate.reason =
+                "seeded NEVER control did not preserve the stencil bands";
+            return gate;
+        }
+        gate.passed = true;
+        gate.reason = "seeded stencil state match with zero validation errors";
+        return gate;
+    }
+    if (!result.stencil_capture_changed) {
+        gate.reason =
+            "captured stencil before and after are identical; the draw did not "
+            "change the stencil buffer";
+        return gate;
+    }
+    if (!result.pixels_match) {
+        gate.reason = "stencil mismatch: " +
+                      std::to_string(result.mismatched_pixels) + " bytes, max delta " +
+                      std::to_string(result.max_delta);
+        return gate;
+    }
+    gate.passed = true;
+    gate.reason = "exact stencil match with zero validation errors";
     return gate;
 }
 

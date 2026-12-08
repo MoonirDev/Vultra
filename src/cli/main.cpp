@@ -77,6 +77,8 @@ void PrintUsage() {
         "  vultra_bench --translation-atlas-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-atlyss-preview --draw-capture-dir <dir> [--draw-replay-control] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-atlyss-preview-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
+        "  vultra_bench --translation-stencil-replay --draw-capture-dir <dir> [--stencil-replay-seed] [--stencil-replay-force-fail] [--gpus n] [--json <path>]\n"
+        "  vultra_bench --translation-stencil-replay-gate --draw-capture-dir <dir> [--stencil-replay-seed] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-vgir --draw-capture-dir <dir> [--json <path>]\n"
         "  vultra_bench --translation-live-shared --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
@@ -123,6 +125,10 @@ void PrintUsage() {
         "  --translation-atlas-replay-gate  Require an exact two-SRV atlas replay with zero validation errors\n"
         "  --translation-atlyss-preview  Replay the six-VS-CB ATLYSS character preview through Vulkan\n"
         "  --translation-atlyss-preview-gate  Require an exact six-CB preview replay with zero validation errors\n"
+        "  --translation-stencil-replay  Replay a captured stencil-only pass and compare stencil contents\n"
+        "  --translation-stencil-replay-gate  Require an exact stencil replay with zero validation errors\n"
+        "  --stencil-replay-seed       Accept a static captured stencil and validate the captured state with 16/17/1 bands\n"
+        "  --stencil-replay-force-fail Force NEVER comparison (negative control; replay mode only)\n"
         "  --translation-vgir          Build a single-draw VGIR dependency graph from a captured draw\n"
         "  --translation-live-shared  ABI-3 live-shared round trip and negative-input harness (one DXGI adapter)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX\n"
@@ -316,6 +322,10 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_atlas_replay_gate = false;
     bool translation_atlyss_preview = false;
     bool translation_atlyss_preview_gate = false;
+    bool translation_stencil_replay = false;
+    bool translation_stencil_replay_gate = false;
+    bool stencil_replay_force_fail = false;
+    bool stencil_replay_seed = false;
     bool translation_vgir = false;
     bool translation_live_shared = false;
     bool draw_replay_control = false;
@@ -419,6 +429,14 @@ int wmain(int argc, wchar_t** argv) {
             translation_atlyss_preview = true;
         } else if (arg == "--translation-atlyss-preview-gate") {
             translation_atlyss_preview_gate = true;
+        } else if (arg == "--translation-stencil-replay") {
+            translation_stencil_replay = true;
+        } else if (arg == "--translation-stencil-replay-gate") {
+            translation_stencil_replay_gate = true;
+        } else if (arg == "--stencil-replay-force-fail") {
+            stencil_replay_force_fail = true;
+        } else if (arg == "--stencil-replay-seed") {
+            stencil_replay_seed = true;
         } else if (arg == "--translation-vgir") {
             translation_vgir = true;
         } else if (arg == "--translation-live-shared") {
@@ -586,11 +604,13 @@ int wmain(int argc, wchar_t** argv) {
         !translation_depth_replay && !translation_depth_replay_gate &&
         !translation_atlas_replay && !translation_atlas_replay_gate &&
         !translation_atlyss_preview && !translation_atlyss_preview_gate &&
+        !translation_stencil_replay && !translation_stencil_replay_gate &&
         !draw_capture_dir.empty()) {
         std::cerr << "--draw-capture-dir requires --translation-draw-replay, "
                      "--translation-depth-replay, --translation-depth-replay-gate, "
                      "--translation-atlas-replay, --translation-atlas-replay-gate, "
                      "--translation-atlyss-preview, --translation-atlyss-preview-gate, "
+                     "--translation-stencil-replay, --translation-stencil-replay-gate, "
                      "--translation-vgir or --translation-live-shared\n";
         return 2;
     }
@@ -620,6 +640,33 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (translation_atlyss_preview_gate && draw_capture_dir.empty()) {
         std::cerr << "--translation-atlyss-preview-gate requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (translation_stencil_replay && draw_capture_dir.empty()) {
+        std::cerr << "--translation-stencil-replay requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (translation_stencil_replay_gate && draw_capture_dir.empty()) {
+        std::cerr << "--translation-stencil-replay-gate requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (!translation_stencil_replay && stencil_replay_force_fail) {
+        std::cerr << "--stencil-replay-force-fail requires --translation-stencil-replay\n";
+        return 2;
+    }
+    if (translation_stencil_replay_gate && stencil_replay_force_fail) {
+        std::cerr << "--stencil-replay-force-fail cannot be combined with the stencil gate\n";
+        return 2;
+    }
+    if (!translation_stencil_replay && !translation_stencil_replay_gate &&
+        stencil_replay_seed) {
+        std::cerr << "--stencil-replay-seed requires --translation-stencil-replay or "
+                     "--translation-stencil-replay-gate\n";
+        return 2;
+    }
+    if (stencil_replay_seed && stencil_replay_force_fail) {
+        std::cerr << "--stencil-replay-seed cannot be combined with "
+                     "--stencil-replay-force-fail\n";
         return 2;
     }
     if (translation_atlas_replay_gate && draw_replay_control) {
@@ -1115,6 +1162,78 @@ int wmain(int argc, wchar_t** argv) {
             return 2;
         }
         return gate.passed ? 0 : 3;
+    }
+    if (translation_stencil_replay_gate) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--translation-stencil-replay-gate accepts at most one --gpus index\n";
+            return 2;
+        }
+        const int gate_gpu =
+            options.gpu_indices.empty() ? -1
+                                        : static_cast<int>(options.gpu_indices.front());
+        const auto result = vultra::translate::RunCapturedStencilClearReplay(
+            draw_capture_dir, true, false, gate_gpu, stencil_replay_seed);
+        const auto gate = vultra::translate::CheckCapturedStencilReplayGate(result);
+        auto report = vultra::translate::CapturedDrawReplayToJson(
+            result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp());
+        report.Set("gate_passed", gate.passed);
+        report.Set("gate_reason", gate.reason);
+        const std::string serialized = vultra::json::Serialize(report, true);
+        std::cout << "\nVultra stencil replay validation gate\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("stencil-replay-gate-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write stencil replay gate report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Stencil replay gate report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        std::cout << (gate.passed ? "GATE PASS: " : "GATE FAIL: ") << gate.reason << "\n";
+        if (result.outcome == "unsupported-capture" ||
+            result.outcome == "unsupported-shaders") {
+            return 2;
+        }
+        return gate.passed ? 0 : 3;
+    }
+    if (translation_stencil_replay) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--translation-stencil-replay accepts at most one --gpus index\n";
+            return 2;
+        }
+        const int replay_gpu =
+            options.gpu_indices.empty() ? -1
+                                        : static_cast<int>(options.gpu_indices.front());
+        const auto result = vultra::translate::RunCapturedStencilClearReplay(
+            draw_capture_dir, validation, stencil_replay_force_fail, replay_gpu,
+            stencil_replay_seed);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::CapturedDrawReplayToJson(result, vultra::BuildInfoSummary(),
+                                                        vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra stencil-buffer replay\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("stencil-replay-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write stencil replay report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Stencil replay report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        if (result.outcome == "unsupported-capture" ||
+            result.outcome == "unsupported-shaders") {
+            return 2;
+        }
+        return result.success ? 0 : 3;
     }
     if (translation_atlyss_preview_gate) {
         if (options.gpu_indices.size() > 1) {
