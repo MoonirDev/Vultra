@@ -2235,7 +2235,7 @@ Single RTX 5060: 16/16, outcome captured-afr-single-gpu
 ```
 
 p95 pacing is a single-run value; the archived controls varied from 32.8 to
-32.8 to 38.8 ms.
+38.8 ms.
 
 The loader requires contiguous frame indices from zero, `frame_NNNN.bin` names
 matching the index and nonzero manifest checksums that match the stored bytes;
