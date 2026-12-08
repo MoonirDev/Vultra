@@ -1658,7 +1658,7 @@ and `vs`/`ps` `0x6fcd67ae46a8a71f`/`0x919ce09b6e36b718`. The proxy now writes
 translations of the captured DXBC.
 
 Archived reports: `docs/benchmarks/2026-12-08-aperture-sprite-*.json`, build
-`2026-12-08T00:52:49Z 953a02ecf145`.
+`2026-12-08T01:12:23Z a487a1abddb6`.
 
 | Case | Reference | Rendered | Mismatched / max delta | Outcome |
 |---|---|---:|---:|---|
@@ -1694,7 +1694,7 @@ State:    GREATER_EQUAL depth, no depth writes, ONE/INV_SRC_ALPHA, cull none
 ```
 
 Archived reports: `docs/benchmarks/2026-12-08-depth-background-*.json`, build
-`2026-12-08T01:07:04Z 28baa9095a5a`.
+`2026-12-08T01:12:23Z a487a1abddb6`.
 
 | Case | Reference | Rendered | Mismatched / max delta | Outcome |
 |---|---|---:|---:|---|

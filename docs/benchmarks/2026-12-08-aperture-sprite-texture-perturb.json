@@ -1,5 +1,5 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-08T00:52:49Z 953a02ecf145)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-08T01:12:23Z a487a1abddb6)",
   "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-aperture-idx10-texperturb",
   "comparison_ran": true,
   "control": false,
@@ -31,7 +31,7 @@
   "rtv_samples": 4,
   "schema": 1,
   "success": false,
-  "timestamp": "2026-12-08T00:53:17Z",
+  "timestamp": "2026-12-08T01:13:11Z",
   "tool": "vultra_translation_game_draw_replay",
   "ubo_perturbation_detected": false,
   "validation_enabled": false,
