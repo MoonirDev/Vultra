@@ -1215,6 +1215,29 @@ VULTRA_TEST(instanced_replay_rejects_unsupported_capture) {
         vultra::platform::Utf8FromWide(directory.wstring()), false);
     CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
     CHECK(result.error.find("missing state fields") != std::string::npos);
+
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "draw_index=0 type=DrawIndexedInstanced index_count=6 start_index=0 "
+        "base_vertex=0 vertex_count=0 start_vertex=0 instances=3 "
+        "start_instance=0 stride=0 vb_offset=0 vb_bytes=0 ib_format=57 "
+        "ib_offset=0 ib_bytes=12 input_elements=0 viewport=0,0,640x360 "
+        "topology=4 rtv_format=28 rtv_width=640 rtv_height=360 "
+        "rtv_samples=1 rtv_ok=1 rtv_count=1 blend=0 write_mask=15 "
+        "src_blend=2 dest_blend=1 blend_op=1 src_blend_alpha=2 "
+        "dest_blend_alpha=1 blend_op_alpha=1 depth=0 depth_write=0 "
+        "depth_func=8 fill=3 cull=1 scissor=0 texture_ok=0 stencil=0 "
+        "sample_mask=4294967295 vs=0x0 ps=0x0\n"));
+    {
+        std::ofstream ib(directory / "ib.bin", std::ios::binary);
+        const uint8_t wrong[12] = {6, 0, 7, 0, 8, 0, 9, 0, 10, 0, 11, 0};
+        ib.write(reinterpret_cast<const char*>(wrong), sizeof(wrong));
+        CHECK(ib.good());
+    }
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("synthetic 0..5 index buffer") != std::string::npos);
     std::filesystem::remove_all(directory, ec);
 }
 

@@ -9554,6 +9554,24 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
     result.instance_count = instance_count;
     result.start_instance = first_instance;
 
+    std::vector<uint8_t> index_data;
+    if (indexed) {
+        if (!ReadFile(root / "ib.bin", &index_data) ||
+            index_data.size() != ib_bytes) {
+            result.error = "ib.bin is missing or has the wrong size";
+            result.outcome = "unsupported-instanced-capture";
+            return result;
+        }
+        static const uint8_t kExpectedIndices[12] = {
+            0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0};
+        if (!std::equal(std::begin(kExpectedIndices),
+                        std::end(kExpectedIndices), index_data.begin())) {
+            result.error = "ib.bin is not the synthetic 0..5 index buffer";
+            result.outcome = "unsupported-instanced-capture";
+            return result;
+        }
+    }
+
     const size_t expected =
         static_cast<size_t>(result.width) * result.height * 4;
     std::vector<uint8_t> reference;
@@ -9582,15 +9600,6 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
         }
     }
     result.rtv_changed = changed;
-    std::vector<uint8_t> index_data;
-    if (indexed) {
-        if (!ReadFile(root / "ib.bin", &index_data) ||
-            index_data.size() != ib_bytes) {
-            result.error = "ib.bin is missing or has the wrong size";
-            result.outcome = "unsupported-instanced-capture";
-            return result;
-        }
-    }
 
     const std::vector<uint8_t> vs(
         vultra::shaders::instanced_probe_vert.begin(),

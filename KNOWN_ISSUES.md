@@ -579,7 +579,7 @@
 
 - **K-059** T-124 instanced replay covers synthetic `DrawInstanced` and
   `DrawIndexedInstanced` probes: six vertices, three instances, 640x360 RGBA8;
-  the indexed probe uses six `R16_UINT` indices. There is no vertex buffer,
+  the indexed probe uses six `R16_UINT` indices, pinned to `0..5`. There is no vertex buffer,
   constant buffer, texture, depth, blending, MSAA or per-instance vertex data.
   Indirect draws, `DrawAuto`, instance step-rate semantics, arbitrary index
   buffers/types, real-game instanced draws and deferred-context capture remain

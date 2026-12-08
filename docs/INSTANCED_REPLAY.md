@@ -43,7 +43,7 @@ zero for this synthetic path; it does not pin real shader hashes.
 manifest, accepts `type=DrawInstanced` or `DrawIndexedInstanced`, requires a
 640x360 RGBA8 target and `instances >= 1`, and pins no depth/blend/MSAA/VB/
 texture/scissor. The non-indexed path requires six vertices; the indexed path
-requires six `R16_UINT` indices and an `ib.bin` of the recorded size. D3D
+requires six `R16_UINT` indices and an `ib.bin` of the recorded size; the loader also requires the synthetic indices to be exactly `0..5`. D3D
 `SV_InstanceID` is zero-based; Vulkan `gl_InstanceIndex` includes `firstInstance`,
 so the shader subtracts a push-constant `baseInstance`:
 
