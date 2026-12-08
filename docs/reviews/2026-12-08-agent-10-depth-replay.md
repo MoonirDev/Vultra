@@ -850,3 +850,19 @@ project's definition of done requires the docs to be current before closure,
 refresh them first; the implementation itself is not blocked. This is not a
 general depth translation, not cross-vendor exactness, and not a claim that
 `Goal.md` is complete. `Goal.md` remains incomplete.
+
+## Post-review correction (T-116 follow-up)
+
+The T-116 review found that the H1 "depth aspect only" fix was still wrong: the
+interleaved D32_FLOAT_S8X24 capture was copied with `bufferRowLength =
+width*2`, so the stencil/padding word was consumed as the next depth sample.
+The captured depth plane was uniformly 0.0, so the original exact match did not
+exercise the depth plane; setting the stencil bytes changed 328 pixels in a
+temporary copy. The T-116 follow-up repacks the depth plane to a tight 4-byte
+buffer before upload. With that fix, a stencil/padding-byte perturbation stays
+exact, a depth-plane-1.0 perturbation changes 9,901 pixels/max 2 (the old 4,911
+result came from the buggy interleaved copy), and the gate pass/fail evidence
+is refreshed in build `a74001a40ffa` (see `BENCHMARKS.md` and the archived
+`2026-12-08-depth-*` reports). T-112 remains accepted only as a one-draw
+experimental replay; varied nonzero game depth and non-trivial stencil state
+remain unexercised.

@@ -87,7 +87,8 @@ not yet exercised. Both
   depth-plane control changes 656 pixels. The depth and atlas gates
   require an exact RTV and zero validation errors; VGIR validates per-slot VB
   sizes. Independent reviews T-111/T-112 accepted these one-draw scopes as
-  experimental; the atlas path still needs independent review.
+  experimental; the T-116 atlas review initially rejected the depth import,
+  the repack fix is in place, and follow-up verification is pending.
 
 ## Remaining high-level milestones
 
