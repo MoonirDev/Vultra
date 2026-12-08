@@ -241,6 +241,7 @@ struct FullDrawState {
     D3D11_BLEND src_blend_alpha = D3D11_BLEND_ONE;
     D3D11_BLEND dest_blend_alpha = D3D11_BLEND_ZERO;
     D3D11_BLEND_OP blend_op_alpha = D3D11_BLEND_OP_ADD;
+    bool independent_blend = false;
     bool blend1_enable = false;
     uint32_t blend1_write_mask = D3D11_COLOR_WRITE_ENABLE_ALL;
     D3D11_BLEND src_blend1 = D3D11_BLEND_ONE;
@@ -1100,7 +1101,9 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
                 }
             }
             if (dsv != nullptr) dsv->Release();
-            if (bound_targets < 2) return false;
+            // The synthetic replay captures exactly slots 0 and 1; a 3+ target
+            // draw must not be silently truncated to a two-target pair.
+            if (bound_targets != 2) return false;
         }
         if (require_nontrivial_stencil) {
             ID3D11DepthStencilState* depth_state = nullptr;
@@ -1359,15 +1362,18 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         g_full_draw.dest_blend_alpha = desc.RenderTarget[0].DestBlendAlpha;
         g_full_draw.blend_op_alpha = desc.RenderTarget[0].BlendOpAlpha;
         for (int i = 0; i < 4; ++i) g_full_draw.blend_factor[i] = factor[i];
-        g_full_draw.blend1_enable = desc.RenderTarget[1].BlendEnable != FALSE;
-        g_full_draw.blend1_write_mask =
-            desc.RenderTarget[1].RenderTargetWriteMask;
-        g_full_draw.src_blend1 = desc.RenderTarget[1].SrcBlend;
-        g_full_draw.dest_blend1 = desc.RenderTarget[1].DestBlend;
-        g_full_draw.blend_op1 = desc.RenderTarget[1].BlendOp;
-        g_full_draw.src_blend_alpha1 = desc.RenderTarget[1].SrcBlendAlpha;
-        g_full_draw.dest_blend_alpha1 = desc.RenderTarget[1].DestBlendAlpha;
-        g_full_draw.blend_op_alpha1 = desc.RenderTarget[1].BlendOpAlpha;
+        const bool independent = desc.IndependentBlendEnable != FALSE;
+        const auto& rt1 = independent ? desc.RenderTarget[1]
+                                      : desc.RenderTarget[0];
+        g_full_draw.independent_blend = independent;
+        g_full_draw.blend1_enable = rt1.BlendEnable != FALSE;
+        g_full_draw.blend1_write_mask = rt1.RenderTargetWriteMask;
+        g_full_draw.src_blend1 = rt1.SrcBlend;
+        g_full_draw.dest_blend1 = rt1.DestBlend;
+        g_full_draw.blend_op1 = rt1.BlendOp;
+        g_full_draw.src_blend_alpha1 = rt1.SrcBlendAlpha;
+        g_full_draw.dest_blend_alpha1 = rt1.DestBlendAlpha;
+        g_full_draw.blend_op_alpha1 = rt1.BlendOpAlpha;
         blend->Release();
     }
     ID3D11DepthStencilState* depth = nullptr;
@@ -1432,8 +1438,9 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         "rtv_count=%u rtv1_format=%u rtv1_width=%u rtv1_height=%u rtv1_samples=%u rtv1_ok=%d "
         "blend=%d write_mask=%u src_blend=%u dest_blend=%u blend_op=%u "
         "src_blend_alpha=%u dest_blend_alpha=%u blend_op_alpha=%u "
-        "blend1=%d write_mask1=%u src_blend1=%u dest_blend1=%u blend_op1=%u "
-        "src_blend_alpha1=%u dest_blend_alpha1=%u blend_op_alpha1=%u "
+        "independent_blend=%d blend1=%d write_mask1=%u src_blend1=%u "
+        "dest_blend1=%u blend_op1=%u src_blend_alpha1=%u "
+        "dest_blend_alpha1=%u blend_op_alpha1=%u "
         "blend_factor=%.3f,%.3f,%.3f,%.3f "
         "depth=%d depth_write=%d depth_func=%u dsv_ok=%d depth_format=%u depth_width=%u "
         "depth_height=%u depth_samples=%u depth_read_only=%d depth_mip_slice=%u stencil=%d "
@@ -1467,6 +1474,7 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         static_cast<unsigned>(g_full_draw.src_blend_alpha),
         static_cast<unsigned>(g_full_draw.dest_blend_alpha),
         static_cast<unsigned>(g_full_draw.blend_op_alpha),
+        g_full_draw.independent_blend ? 1 : 0,
         g_full_draw.blend1_enable ? 1 : 0, g_full_draw.blend1_write_mask,
         static_cast<unsigned>(g_full_draw.src_blend1),
         static_cast<unsigned>(g_full_draw.dest_blend1),

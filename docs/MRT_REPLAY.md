@@ -140,8 +140,14 @@ After the synthetic path is exact:
 1. Synthetic MRT capture produces two independent before/after pairs.
 2. Vulkan replay matches both captured after images byte-for-byte on RTX 5060,
    RTX 3050 and the AMD iGPU.
-3. Controls change exactly one target and the gate fails on a one-byte
-   alteration.
+3. Controls change both targets and the gate fails on a one-byte alteration.
 4. Zero validation errors; the gate exits 0 only for an exact two-target match.
 5. Documentation states the synthetic scope and lists the remaining real-game
    work.
+6. Exactly two bound targets are captured; a three-target draw is refused
+   rather than silently truncated to two.
+
+Review: `docs/reviews/2026-12-08-agent-10-mrt-replay.md` accepted the synthetic
+scope as experimental. The before-image barrier now includes color-attachment
+read access, the filter requires exactly two targets, and the loader pins
+scissor/sample-mask/rasterizer state and distinct targets.

@@ -2115,9 +2115,17 @@ Archived reports: `docs/benchmarks/2026-12-08-mrt-replay-rtx5060.json`,
 `...-mrt-gate-rtx5060.json`, `...-mrt-gate-rtx3050.json`,
 `...-mrt-gate-amd.json`, `...-mrt-replay-control.json`,
 `...-mrt-gate-badref-fail.json`, `...-mrt-gate-missing-slot-fail.json`,
-`...-mrt-capture-manifest.txt` and the two slot probe texts. New tests
+`...-mrt-capture-manifest.txt`, the two slot probe texts and
+`...-mrt-direct-check.txt` (capture-vs-app SHA-256 for both slots). New tests
 `mrt_replay_gate_policy` and `mrt_replay_rejects_unsupported_capture` (86
 tests).
+
+Review fixes: the before-image transition now includes
+`VK_ACCESS_COLOR_ATTACHMENT_READ_BIT`, the proxy filter requires exactly two
+bound targets (a three-target `--mrt-extra-target` draw is not captured), the
+loader pins scissor 0 / full sample mask / SOLID fill / no culling / distinct
+targets, and slot-1 blend state respects `IndependentBlendEnable`. Review:
+`docs/reviews/2026-12-08-agent-10-mrt-replay.md`.
 
 ## How to reproduce
 

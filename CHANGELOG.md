@@ -778,6 +778,11 @@
   `mrt_replay_rejects_unsupported_capture`; 86 tests.
 - Synthetic only: no depth, MSAA, per-slot blending, encoded outputs or real
   G-buffer shaders. Design and next steps: `docs/MRT_REPLAY.md`.
+- Review fixes: before-image color-attachment read access, exact-two-target
+  capture filter, `IndependentBlendEnable` inheritance, pinned
+  scissor/sample-mask/rasterizer state, distinct-target rejection, viewport
+  JSON and a capture-vs-app SHA-256 check. Review:
+  `docs/reviews/2026-12-08-agent-10-mrt-replay.md`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

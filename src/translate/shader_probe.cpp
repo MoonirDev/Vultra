@@ -8745,6 +8745,10 @@ struct CapturedMrtDraw {
     uint32_t height = 0;
     uint32_t rtv0_format = 0;
     uint32_t rtv1_format = 0;
+    float viewport_x = 0.0f;
+    float viewport_y = 0.0f;
+    float viewport_width = 0.0f;
+    float viewport_height = 0.0f;
     std::string vs_hash;
     std::string ps_hash;
     std::vector<uint8_t> rtv0_before;
@@ -8771,7 +8775,8 @@ bool LoadCapturedMrtDraw(const std::string& directory, CapturedMrtDraw* draw,
     uint32_t input_elements = 0, rtv_count = 0, rtv_samples = 1, rtv_ok = 0;
     uint32_t rtv1_samples = 1, rtv1_ok = 0;
     uint32_t topology = 0, blend = 1, write_mask = 0, blend1 = 1;
-    uint32_t write_mask1 = 0, depth = 1;
+    uint32_t write_mask1 = 0, depth = 1, scissor = 1, sample_mask = 0;
+    uint32_t fill = 0, cull = 0, independent_blend = 1;
     uint32_t rtv_width = 0, rtv_height = 0, rtv1_width = 0, rtv1_height = 0;
     if (!ParseU32(values, "draw_index", &draw->draw_index) ||
         !ParseU32(values, "vertex_count", &vertex_count) ||
@@ -8795,7 +8800,12 @@ bool LoadCapturedMrtDraw(const std::string& directory, CapturedMrtDraw* draw,
         !ParseU32(values, "write_mask", &write_mask) ||
         !ParseU32(values, "blend1", &blend1) ||
         !ParseU32(values, "write_mask1", &write_mask1) ||
-        !ParseU32(values, "depth", &depth)) {
+        !ParseU32(values, "depth", &depth) ||
+        !ParseU32(values, "scissor", &scissor) ||
+        !ParseU32(values, "sample_mask", &sample_mask) ||
+        !ParseU32(values, "fill", &fill) ||
+        !ParseU32(values, "cull", &cull) ||
+        !ParseU32(values, "independent_blend", &independent_blend)) {
         *error = "manifest.txt is missing MRT state";
         return false;
     }
@@ -8817,6 +8827,8 @@ bool LoadCapturedMrtDraw(const std::string& directory, CapturedMrtDraw* draw,
         rtv1_height != 360 || rtv_samples != 1 || rtv1_samples != 1 ||
         rtv_ok != 1 || rtv1_ok != 1 || topology != 4 || blend != 0 ||
         blend1 != 0 || write_mask != 15 || write_mask1 != 15 || depth != 0 ||
+        scissor != 0 || sample_mask != 0xFFFFFFFFu || fill != 3 ||
+        cull != 1 || independent_blend != 0 ||
         viewport_x != 0.0f || viewport_y != 0.0f ||
         viewport_width != 640.0f || viewport_height != 360.0f) {
         *error = "MRT replay requires the synthetic 640x360 two-target Draw";
@@ -8824,6 +8836,10 @@ bool LoadCapturedMrtDraw(const std::string& directory, CapturedMrtDraw* draw,
     }
     draw->width = 640;
     draw->height = 360;
+    draw->viewport_x = viewport_x;
+    draw->viewport_y = viewport_y;
+    draw->viewport_width = viewport_width;
+    draw->viewport_height = viewport_height;
     if (!ParseHash(values, "vs", &draw->vs_hash) ||
         !ParseHash(values, "ps", &draw->ps_hash)) {
         *error = "manifest.txt is missing MRT shader hashes";
@@ -8864,6 +8880,10 @@ bool LoadCapturedMrtDraw(const std::string& directory, CapturedMrtDraw* draw,
         *error = "MRT capture did not change both targets";
         return false;
     }
+    if (draw->rtv0_after == draw->rtv1_after) {
+        *error = "MRT capture targets are identical";
+        return false;
+    }
     return true;
 }
 
@@ -8891,6 +8911,10 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
     result.format = "R8G8B8A8_UNORM_MRT2";
     result.vs_dxbc_hash = draw.vs_hash;
     result.ps_dxbc_hash = draw.ps_hash;
+    result.viewport_x = draw.viewport_x;
+    result.viewport_y = draw.viewport_y;
+    result.viewport_width = draw.viewport_width;
+    result.viewport_height = draw.viewport_height;
     result.mrt_rtv0_changed = draw.rtv0_before != draw.rtv0_after;
     result.mrt_rtv1_changed = draw.rtv1_before != draw.rtv1_after;
 
@@ -9202,13 +9226,15 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
     transition(image0.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                VK_ACCESS_TRANSFER_WRITE_BIT,
-               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+               VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                   VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                VK_PIPELINE_STAGE_TRANSFER_BIT,
                VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
     transition(image1.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                VK_ACCESS_TRANSFER_WRITE_BIT,
-               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+               VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                   VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                VK_PIPELINE_STAGE_TRANSFER_BIT,
                VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
     VkRenderPassBeginInfo render_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};

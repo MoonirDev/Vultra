@@ -329,6 +329,9 @@ earlier 0.25/0.5/0.75 gradient differed by one on the AMD iGPU. The Vulkan
 replay binds two attachments in one render pass, compares each target
 independently and gates on both matching and both changing.
 
+The capture filter requires exactly two bound targets so a 3+ target draw cannot
+be silently truncated; a three-target probe is not captured. Slot-1 blend state
+mirrors slot 0 when `IndependentBlendEnable` is false, matching D3D11.
 Consequences: the synthetic probe validates slot-aware capture, per-slot
 metadata, two-attachment rendering and independent comparison. It does not
 cover real G-buffer shaders, depth, MSAA, per-slot blending, encoded outputs or
