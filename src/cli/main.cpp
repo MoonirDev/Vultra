@@ -2310,6 +2310,10 @@ int wmain(int argc, wchar_t** argv) {
             std::cerr << selection_error << "\n";
             return 2;
         }
+        if (selected.empty()) {
+            std::cerr << "no usable GPU is available for --scheduler-cost-model\n";
+            return 2;
+        }
         for (const uint32_t index : selected) {
             if (!gpu_list[index].usable_for_benchmark()) {
                 std::cerr << "requested GPU index " << index
