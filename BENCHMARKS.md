@@ -1693,8 +1693,15 @@ VB:       slots 0/1/2 (stride 12/8/0), 3 attributes
 State:    GREATER_EQUAL depth, no depth writes, ONE/INV_SRC_ALPHA, cull none
 ```
 
-Archived reports: `docs/benchmarks/2026-12-08-depth-background-*.json`, build
-`2026-12-08T01:12:23Z 3711105f3435`.
+Replay directly with:
+
+```powershell
+.\build\bin\vultra_bench.exe --translation-depth-replay `
+  --draw-capture-dir <capture> [--draw-replay-control] [--gpus n] [--validation]
+```
+
+Archived reports: `docs/benchmarks/2026-12-08-depth-background-*.json` (fresh
+reports recorded after the depth-plane repack).
 
 | Case | Reference | Rendered | Mismatched / max delta | Outcome |
 |---|---|---:|---:|---|

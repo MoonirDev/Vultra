@@ -161,7 +161,9 @@ draw is replaced. Game compatibility remains unimplemented.
   mismatches all pixels (`max_delta=31`), and a UBO-perturbation control
   mismatches exactly half the frame (`max_delta=255`), proving the captured
   texture and vertex constants are used. This replay path itself does not
-  write back to D3D11.
+  write back to D3D11. The depth-tested background has a direct
+  `--translation-depth-replay` mode (with magenta control) in addition to the
+  gate; the D32_FLOAT_S8X24 plane is repacked to a tight 4-byte depth plane.
 - Additional-SRV replay: the proxy records every capturable PS texture slot
   (`texture_slots.txt`) and stencil comparison/op state. A 20MTD UI text draw
   with an A8 font atlas at t0 and an RGBA8 texture at t1 replays exactly through

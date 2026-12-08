@@ -71,6 +71,7 @@ void PrintUsage() {
         "  vultra_bench --translation-shader [--json <path>]\n"
         "  vultra_bench --translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path> [--json <path>]\n"
         "  vultra_bench --translation-draw-replay --draw-capture-dir <dir> [--draw-replay-control] [--draw-replay-perturb-texture] [--draw-replay-perturb-ubo] [--gpus n] [--json <path>]\n"
+        "  vultra_bench --translation-depth-replay --draw-capture-dir <dir> [--draw-replay-control] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-depth-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-atlas-replay --draw-capture-dir <dir> [--draw-replay-control|--atlas-perturb-srv1] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-atlas-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
@@ -114,6 +115,7 @@ void PrintUsage() {
         "  --translation-shader        Capture the standalone app's HLSL/DXBC, compile SPIR-V and render it\n"
         "  --translation-game-shader   Use captured game DXBC VS/PS as the D3D11 reference; render translated SPIR-V\n"
         "  --translation-draw-replay   Replay a captured real-game D3D11 draw through Vulkan and compare RTVs\n"
+        "  --translation-depth-replay  Replay a captured depth-tested draw through Vulkan and compare RTVs\n"
         "  --translation-depth-replay-gate  Require an exact depth replay with zero Vulkan validation errors\n"
         "  --translation-atlas-replay  Replay a captured two-SRV UI text draw through Vulkan and compare RTVs\n"
         "  --translation-atlas-replay-gate  Require an exact two-SRV atlas replay with zero validation errors\n"
@@ -304,6 +306,7 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_shader = false;
     bool translation_game_shader = false;
     bool translation_draw_replay = false;
+    bool translation_depth_replay = false;
     bool translation_depth_replay_gate = false;
     bool translation_atlas_replay = false;
     bool translation_atlas_replay_gate = false;
@@ -398,6 +401,8 @@ int wmain(int argc, wchar_t** argv) {
             translation_game_shader = true;
         } else if (arg == "--translation-draw-replay") {
             translation_draw_replay = true;
+        } else if (arg == "--translation-depth-replay") {
+            translation_depth_replay = true;
         } else if (arg == "--translation-depth-replay-gate") {
             translation_depth_replay_gate = true;
         } else if (arg == "--translation-atlas-replay") {
@@ -568,16 +573,21 @@ int wmain(int argc, wchar_t** argv) {
         return 2;
     }
     if (!translation_draw_replay && !translation_live_shared && !translation_vgir &&
-        !translation_depth_replay_gate && !translation_atlas_replay &&
-        !translation_atlas_replay_gate && !draw_capture_dir.empty()) {
+        !translation_depth_replay && !translation_depth_replay_gate &&
+        !translation_atlas_replay && !translation_atlas_replay_gate &&
+        !draw_capture_dir.empty()) {
         std::cerr << "--draw-capture-dir requires --translation-draw-replay, "
-                     "--translation-depth-replay-gate, --translation-atlas-replay, "
-                     "--translation-atlas-replay-gate, --translation-vgir or "
-                     "--translation-live-shared\n";
+                     "--translation-depth-replay, --translation-depth-replay-gate, "
+                     "--translation-atlas-replay, --translation-atlas-replay-gate, "
+                     "--translation-vgir or --translation-live-shared\n";
         return 2;
     }
     if (translation_draw_replay && draw_capture_dir.empty()) {
         std::cerr << "--translation-draw-replay requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (translation_depth_replay && draw_capture_dir.empty()) {
+        std::cerr << "--translation-depth-replay requires --draw-capture-dir <dir>\n";
         return 2;
     }
     if (translation_depth_replay_gate && draw_capture_dir.empty()) {
@@ -604,9 +614,10 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--translation-live-shared requires --draw-capture-dir <dir>\n";
         return 2;
     }
-    if (!translation_draw_replay && !translation_atlas_replay && draw_replay_control) {
-        std::cerr << "--draw-replay-control requires --translation-draw-replay or "
-                     "--translation-atlas-replay\n";
+    if (!translation_draw_replay && !translation_depth_replay &&
+        !translation_atlas_replay && draw_replay_control) {
+        std::cerr << "--draw-replay-control requires --translation-draw-replay, "
+                     "--translation-depth-replay or --translation-atlas-replay\n";
         return 2;
     }
     if (!translation_atlas_replay && atlas_perturb_srv1) {
@@ -1011,6 +1022,40 @@ int wmain(int argc, wchar_t** argv) {
             return 2;
         }
         return 0;
+    }
+    if (translation_depth_replay) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--translation-depth-replay accepts at most one --gpus index\n";
+            return 2;
+        }
+        const int replay_gpu =
+            options.gpu_indices.empty() ? -1
+                                        : static_cast<int>(options.gpu_indices.front());
+        const auto result = vultra::translate::RunCapturedDepthBackgroundReplay(
+            draw_capture_dir, validation, draw_replay_control, replay_gpu);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::CapturedDrawReplayToJson(result, vultra::BuildInfoSummary(),
+                                                        vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra depth-tested draw replay\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("depth-replay-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write depth replay report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Depth replay report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        if (result.outcome == "unsupported-capture" ||
+            result.outcome == "unsupported-shaders") {
+            return 2;
+        }
+        return result.success ? 0 : 3;
     }
     if (translation_depth_replay_gate) {
         if (options.gpu_indices.size() > 1) {
