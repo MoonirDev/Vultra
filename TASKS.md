@@ -3,10 +3,11 @@
 Updated: 2026-12-07, after the automated live-shared harness (T-106).
 
 ## In progress
-No active implementation task. Next candidates: eliminate the 16-byte GPU
-checksum readback if literal zero-readback is required (T-107), remaining
-shared-texture probe Low items (T-104), live-helper Low items (T-102), deferred
-capture (T-095) and broader replay coverage (T-094).
+**Blocked on an architecture decision for T-107.** Removing the 16-byte checksum
+readback while preserving an exact real-draw fallback requires a post-draw
+conditional overwrite; removing captured-resource host uploads requires live GPU
+resource residency. See `docs/T107_ZERO_READBACK.md` for options A/B/C. Other
+candidates: T-104, T-102, T-095, T-094.
 
 ## Completed
 | ID | Task | Evidence |
@@ -124,7 +125,9 @@ capture (T-095) and broader replay coverage (T-094).
 | T-102 | Harden live-helper lifetime and Vulkan error cleanup | Agent 3/4 | T-100 | Decide module unload/allowlist policy; make all Vulkan early-return paths release objects; add malformed-capture and valid-ABI integration tests; record live latency in an automated report |
 | T-103 | Shared-texture live upload | Agent 3/4/7 | T-101 | Completed as a shared-texture upload path; T-105 adds the GPU checksum reduction, so the ABI-3 shared path no longer does a full-frame CPU readback |
 | T-104 | Remaining shared-texture probe Low items | Agent 3/9 | T-101 | Explicit `Device::Create` keyed-mutex opt-in instead of enabling it for all external-memory devices; poison/negative control and raw per-run evidence; minimal final layout; opt-in D3D11 debug layer under `--validation`; move `CompareRows`/LUID formatting into testable helpers |
-| T-107 | Remove the 16-byte GPU checksum readback | Agent 4/7 | T-105 | If literal zero-readback is required, compare the GPU reduction on-device or use a persistent mapped gate so no host readback remains; also account for captured-resource host uploads |
+| T-107 | Remove the 16-byte GPU checksum readback | Agent 4/7 | T-105 | Blocked on architecture/fallback decision. The draw hook currently decides before the real draw, so exact real-draw fallback needs a post-draw conditional GPU overwrite; removing captured-resource host uploads needs live GPU resources. See `docs/T107_ZERO_READBACK.md` |
+| T-108 | Post-draw conditional overwrite (T-107a) | Agent 3/4/7 | T-107 | Always run the real draw, write a 1-bit GPU pass/fail flag to a shared 1x1 texture, and conditionally overwrite the RTV with a D3D11 pixel shader. Removes the 16-byte readback; keeps exact fallback; captured-resource uploads remain |
+| T-109 | Live GPU resource residency (T-107b) | Agent 3/7 | T-107/T-095 | Capture or share the game's VB/IB/UBOs/texture as GPU resources so the live path does not upload the snapshot from disk; dependent on live state capture/shared resources |
 
 ## Blocked / external
 - The RTX 3050's current PCIe link limits cross-GPU readback. The machine owner
