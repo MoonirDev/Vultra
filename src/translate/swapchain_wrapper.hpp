@@ -344,8 +344,13 @@ private:
                 (desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM ||
                  desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM)) {
                 static std::atomic<uint32_t> sequence_index{0};
+                static std::wstring sequence_dir;
                 static std::mutex sequence_mutex;
                 std::lock_guard<std::mutex> lock(sequence_mutex);
+                if (sequence_dir != capture_dir) {
+                    sequence_dir = capture_dir;
+                    sequence_index.store(0, std::memory_order_relaxed);
+                }
                 const uint32_t sequence_slot = sequence_index.fetch_add(1);
                 if (sequence_slot < frame_limit) {
                     CreateDirectoryW(capture_dir, nullptr);
@@ -361,6 +366,11 @@ private:
                     swprintf(file_name, 64, L"frame_%04u.bin", sequence_slot);
                     const std::wstring file_path =
                         std::wstring(capture_dir) + L"\\" + file_name;
+                    const std::wstring manifest_path =
+                        std::wstring(capture_dir) + L"\\manifest.txt";
+                    if (sequence_slot == 0) {
+                        DeleteFileW(manifest_path.c_str());
+                    }
                     bool written = false;
                     HANDLE file = CreateFileW(file_path.c_str(), GENERIC_WRITE, 0, nullptr,
                                               CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -382,11 +392,6 @@ private:
                             sequence_slot, desc.Width, desc.Height,
                             static_cast<unsigned>(desc.Format),
                             static_cast<unsigned long long>(hash), sequence_slot);
-                        const std::wstring manifest_path =
-                            std::wstring(capture_dir) + L"\\manifest.txt";
-                        if (sequence_slot == 0) {
-                            DeleteFileW(manifest_path.c_str());
-                        }
                         AppendCaptureLine(manifest_path.c_str(), manifest_line);
                     }
                 }

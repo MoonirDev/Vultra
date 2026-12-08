@@ -2237,9 +2237,11 @@ Single RTX 5060: 16/16, outcome captured-afr-single-gpu
 p95 pacing is a single-run value; the archived controls varied from 32.8 to
 41.5 ms.
 
-The loader rejects non-contiguous frame indices and manifest checksums that do
-not match the stored bytes: a `0,2` manifest and a `0xdeadbeef` checksum both
-exit 3 with a specific error. A one-frame sequence reports
+The loader requires contiguous frame indices from zero, `frame_NNNN.bin` names
+matching the index and nonzero manifest checksums that match the stored bytes;
+malformed lines, missing files and partial loads are rejected. A `0,2`
+manifest, a `0xdeadbeef` checksum and a two-frame manifest whose second
+checksum is wrong all exit 3 with a specific error. A one-frame sequence reports
 `captured-afr-single-gpu` instead of claiming AFR. `--captured-afr-force-gpu-fallback`
 fails every secondary round-trip: 8/16 frames are substituted, effective GPU 0,
 16/16 validated, outcome `captured-afr-gpu-fallback`.

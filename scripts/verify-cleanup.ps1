@@ -80,6 +80,21 @@ $trackedDxbc = @(git -C $repoRoot ls-files '*.dxbc' | Where-Object {
 if ($trackedDxbc.Count -ne 0) {
     $failures += "tracked DXBC files: $($trackedDxbc -join ', ')"
 }
+$allowedDxbcHashes = @{
+    'docs/benchmarks/2026-12-08-mrt-synthetic-vs.dxbc' = 'DCC60D3F5F9E552E691124677E28A3EA87BC3C2FA17ED93C2FD8353AF1550169'
+    'docs/benchmarks/2026-12-08-mrt-synthetic-ps.dxbc' = '090AC0AC29532247BE920267A9DDD112B3DADEF0A68E2A412F617B48C728774C'
+}
+foreach ($allowed in $allowedDxbc) {
+    $path = Join-Path $repoRoot $allowed
+    if (-not (Test-Path $path)) {
+        $failures += "missing allowed synthetic DXBC: $allowed"
+        continue
+    }
+    $hash = (Get-FileHash $path -Algorithm SHA256).Hash
+    if ($hash -ne $allowedDxbcHashes[$allowed]) {
+        $failures += "allowed synthetic DXBC hash changed: $allowed"
+    }
+}
 
 if (-not $SkipTempBgra) {
     # Exclude the coding environment's own scratchpad; every other BGRA under

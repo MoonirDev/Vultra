@@ -102,17 +102,28 @@ CapturedFrameSequence LoadCapturedFrameSequence(const std::string& directory,
                                                 std::string* error) {
     CapturedFrameSequence sequence;
     sequence.capture_dir = directory;
+    const auto fail = [&](const std::string& message) {
+        // A failed load must never leak a partial sequence to callers; the
+        // caller treats a non-empty frame list as a complete sequence.
+        sequence.frames.clear();
+        sequence.checksums.clear();
+        if (error) *error = message;
+        return sequence;
+    };
     const std::filesystem::path root = std::filesystem::path(directory);
     std::ifstream manifest(root / "manifest.txt");
     if (!manifest) {
-        if (error) *error = "frame capture manifest.txt is missing";
-        return sequence;
+        return fail("frame capture manifest.txt is missing");
     }
     std::vector<FrameEntry> entries;
     std::string line;
     while (std::getline(manifest, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
         FrameEntry entry;
-        if (!ParseManifestLine(line, &entry)) continue;
+        if (!ParseManifestLine(line, &entry)) {
+            return fail("malformed frame capture manifest line");
+        }
         entries.push_back(std::move(entry));
     }
     std::sort(entries.begin(), entries.end(),
@@ -120,15 +131,11 @@ CapturedFrameSequence LoadCapturedFrameSequence(const std::string& directory,
                   return a.index < b.index;
               });
     if (entries.empty()) {
-        if (error) *error = "frame capture manifest contains no frames";
-        return sequence;
+        return fail("frame capture manifest contains no frames");
     }
     for (size_t i = 0; i < entries.size(); ++i) {
         if (entries[i].index != i) {
-            if (error) {
-                *error = "frame capture indices are not contiguous from zero";
-            }
-            return CapturedFrameSequence{};
+            return fail("frame capture indices are not contiguous from zero");
         }
     }
     if (max_frames > 0 && entries.size() > max_frames) {
@@ -139,50 +146,47 @@ CapturedFrameSequence LoadCapturedFrameSequence(const std::string& directory,
     sequence.dxgi_format = entries.front().format;
     const bool bgra = sequence.dxgi_format == 87;
     if (!bgra && sequence.dxgi_format != 28) {
-        if (error) *error = "unsupported captured frame format";
-        return sequence;
+        return fail("unsupported captured frame format");
     }
     const size_t expected = static_cast<size_t>(sequence.width) * sequence.height * 4;
     for (const auto& entry : entries) {
         if (entry.width != sequence.width || entry.height != sequence.height ||
             entry.format != sequence.dxgi_format) {
-            if (error) *error = "captured frames have inconsistent dimensions or formats";
-            return CapturedFrameSequence{};
+            return fail("captured frames have inconsistent dimensions or formats");
         }
         const std::filesystem::path relative(entry.file);
-        if (relative.has_parent_path() || entry.file.empty()) {
-            if (error) *error = "captured frame file name is unsafe";
-            return CapturedFrameSequence{};
+        char expected_name[32] = {};
+        std::snprintf(expected_name, sizeof(expected_name), "frame_%04u.bin",
+                      entry.index);
+        if (relative.has_parent_path() || entry.file.empty() ||
+            entry.file != expected_name) {
+            return fail("captured frame file name does not match its index");
         }
         std::ifstream input(root / relative, std::ios::binary);
         if (!input) {
-            if (error) *error = "captured frame file is missing: " + entry.file;
-            return CapturedFrameSequence{};
+            return fail("captured frame file is missing: " + entry.file);
         }
         input.seekg(0, std::ios::end);
         const auto file_size = input.tellg();
         input.seekg(0, std::ios::beg);
         if (file_size < 0 || static_cast<size_t>(file_size) != expected) {
-            if (error) {
-                *error = "captured frame size does not match the manifest: " +
-                         entry.file;
-            }
-            return CapturedFrameSequence{};
+            return fail("captured frame size does not match the manifest: " +
+                        entry.file);
         }
         std::vector<uint8_t> bytes(expected);
         input.read(reinterpret_cast<char*>(bytes.data()),
                    static_cast<std::streamsize>(bytes.size()));
         if (!input || static_cast<size_t>(input.gcount()) != expected) {
-            if (error) *error = "captured frame is truncated: " + entry.file;
-            return CapturedFrameSequence{};
+            return fail("captured frame is truncated: " + entry.file);
         }
         const uint64_t native_checksum =
             checksum::Fnv1a64(bytes.data(), bytes.size());
-        if (entry.checksum != 0 && native_checksum != entry.checksum) {
-            if (error) {
-                *error = "captured frame checksum mismatch: " + entry.file;
-            }
-            return CapturedFrameSequence{};
+        if (entry.checksum == 0) {
+            return fail("captured frame manifest is missing a checksum: " +
+                        entry.file);
+        }
+        if (native_checksum != entry.checksum) {
+            return fail("captured frame checksum mismatch: " + entry.file);
         }
         if (bgra) {
             for (size_t i = 0; i + 3 < bytes.size(); i += 4) {
@@ -395,6 +399,7 @@ CapturedAfrResult RunCapturedAfr(vk::Loader& loader,
                                  const std::string& capture_dir,
                                  const CapturedAfrOptions& options) {
     CapturedAfrResult result;
+    result.temporal_compatible = false;
     std::string error;
     result.sequence = LoadCapturedFrameSequence(capture_dir, 0, &error);
     if (result.sequence.frames.empty()) {
@@ -457,6 +462,14 @@ CapturedAfrResult RunCapturedAfr(vk::Loader& loader,
         }
     }
 
+    if (options.force_secondary_roundtrip_failure &&
+        (!result.temporal_compatible || too_few_frames || contexts.size() < 2)) {
+        result.error =
+            "forced GPU fallback requires a compatible sequence, at least two "
+            "frames and two GPUs";
+        for (auto& context : contexts) DestroyContext(&context);
+        return result;
+    }
     const uint32_t gpu_count =
         (!result.temporal_compatible || too_few_frames)
             ? 1u
@@ -488,10 +501,8 @@ CapturedAfrResult RunCapturedAfr(vk::Loader& loader,
         result.effective_gpu_indices.push_back(
             fell_back ? result.gpu_indices[0] : result.gpu_indices[slot]);
         result.fallback.push_back(fell_back);
-        result.frame_checksums.push_back(
-            checksum::Fnv1a64(result.sequence.frames[frame].data(),
-                              result.sequence.frames[frame].size() *
-                                  sizeof(uint32_t)));
+        // Native-format manifest checksum, not the converted RGBA bytes.
+        result.frame_checksums.push_back(result.sequence.checksums[frame]);
     }
     for (auto& context : contexts) DestroyContext(&context);
     result.success = true;

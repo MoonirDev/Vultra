@@ -2671,12 +2671,26 @@ VULTRA_TEST(captured_frame_sequence_load) {
         }
         CHECK(out.good());
     };
+    const auto checksum_of = [](uint32_t value) {
+        std::vector<uint8_t> bytes(64);
+        for (int i = 0; i < 16; ++i) {
+            std::memcpy(bytes.data() + i * 4, &value, sizeof(value));
+        }
+        return vultra::checksum::Fnv1a64(bytes.data(), bytes.size());
+    };
+    const uint64_t c0 = checksum_of(0x11223344u);
+    const uint64_t c1 = checksum_of(0x11223345u);
     write_frame("frame_0000.bin", 0x11223344u);
     write_frame("frame_0001.bin", 0x11223345u);
-    CHECK(vultra::platform::WriteTextFile(
-        directory / "manifest.txt",
-        "frame=0 width=4 height=4 format=28 checksum=0x0 file=frame_0000.bin\n"
-        "frame=1 width=4 height=4 format=28 checksum=0x0 file=frame_0001.bin\n"));
+    char manifest[512] = {};
+    std::snprintf(manifest, sizeof(manifest),
+                  "frame=0 width=4 height=4 format=28 checksum=0x%016llx "
+                  "file=frame_0000.bin\n"
+                  "frame=1 width=4 height=4 format=28 checksum=0x%016llx "
+                  "file=frame_0001.bin\n",
+                  static_cast<unsigned long long>(c0),
+                  static_cast<unsigned long long>(c1));
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
     std::string error;
     const auto sequence = vultra::bench::LoadCapturedFrameSequence(
         directory.string(), 0, &error);
@@ -2686,23 +2700,86 @@ VULTRA_TEST(captured_frame_sequence_load) {
     CHECK_EQ(sequence.frames[0][0], static_cast<uint32_t>(0x11223344));
     CHECK_EQ(sequence.frames[1][0], static_cast<uint32_t>(0x11223345));
 
-    write_frame("frame_bgra.bin", 0x40102030u);
-    CHECK(vultra::platform::WriteTextFile(
-        directory / "manifest.txt",
-        "frame=0 width=4 height=4 format=87 checksum=0x0 file=frame_bgra.bin\n"));
+    const uint64_t c_bgra = checksum_of(0x40102030u);
+    write_frame("frame_0000.bin", 0x40102030u);
+    std::snprintf(manifest, sizeof(manifest),
+                  "frame=0 width=4 height=4 format=87 checksum=0x%016llx "
+                  "file=frame_0000.bin\n",
+                  static_cast<unsigned long long>(c_bgra));
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
     const auto bgra = vultra::bench::LoadCapturedFrameSequence(
         directory.string(), 0, &error);
     CHECK(bgra.frames.size() == 1);
     // BGRA bytes 30 20 10 40 become RGBA bytes 10 20 30 40.
     CHECK_EQ(bgra.frames[0][0], static_cast<uint32_t>(0x40302010));
 
-    CHECK(vultra::platform::WriteTextFile(
-        directory / "manifest.txt",
-        "frame=0 width=4 height=2 format=28 checksum=0x0 file=frame_0000.bin\n"));
+    std::snprintf(manifest, sizeof(manifest),
+                  "frame=0 width=4 height=2 format=28 checksum=0x%016llx "
+                  "file=frame_0000.bin\n",
+                  static_cast<unsigned long long>(c_bgra));
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
     const auto bad_size = vultra::bench::LoadCapturedFrameSequence(
         directory.string(), 0, &error);
     CHECK(bad_size.frames.empty());
     CHECK(error.find("does not match") != std::string::npos);
+
+    write_frame("frame_0002.bin", 0x11223346u);
+    std::snprintf(manifest, sizeof(manifest),
+                  "frame=0 width=4 height=4 format=28 checksum=0x%016llx "
+                  "file=frame_0000.bin\n"
+                  "frame=2 width=4 height=4 format=28 checksum=0x%016llx "
+                  "file=frame_0002.bin\n",
+                  static_cast<unsigned long long>(c_bgra),
+                  static_cast<unsigned long long>(checksum_of(0x11223346u)));
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+    const auto noncontiguous = vultra::bench::LoadCapturedFrameSequence(
+        directory.string(), 0, &error);
+    CHECK(noncontiguous.frames.empty());
+    CHECK(error.find("not contiguous") != std::string::npos);
+
+    std::snprintf(manifest, sizeof(manifest),
+                  "frame=0 width=4 height=4 format=28 checksum=0x%016llx "
+                  "file=frame_0000.bin\n",
+                  static_cast<unsigned long long>(c_bgra + 1));
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+    const auto bad_checksum = vultra::bench::LoadCapturedFrameSequence(
+        directory.string(), 0, &error);
+    CHECK(bad_checksum.frames.empty());
+    CHECK(error.find("checksum mismatch") != std::string::npos);
+
+    std::snprintf(manifest, sizeof(manifest),
+                  "frame=0 width=4 height=4 format=28 checksum=0x%016llx "
+                  "file=other.bin\n",
+                  static_cast<unsigned long long>(c_bgra));
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+    const auto bad_name = vultra::bench::LoadCapturedFrameSequence(
+        directory.string(), 0, &error);
+    CHECK(bad_name.frames.empty());
+    CHECK(error.find("does not match its index") != std::string::npos);
+
+    std::snprintf(manifest, sizeof(manifest),
+                  "frame=0 width=4 height=4 format=28 checksum=0x0 "
+                  "file=frame_0000.bin\n");
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+    const auto missing_checksum = vultra::bench::LoadCapturedFrameSequence(
+        directory.string(), 0, &error);
+    CHECK(missing_checksum.frames.empty());
+    CHECK(error.find("missing a checksum") != std::string::npos);
+
+    // A failure after frame 0 must not leak the partially loaded sequence.
+    std::snprintf(manifest, sizeof(manifest),
+                  "frame=0 width=4 height=4 format=28 checksum=0x%016llx "
+                  "file=frame_0000.bin\n"
+                  "frame=1 width=4 height=4 format=28 checksum=0x%016llx "
+                  "file=frame_0001.bin\n",
+                  static_cast<unsigned long long>(c_bgra),
+                  static_cast<unsigned long long>(c1 + 1));
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+    const auto partial = vultra::bench::LoadCapturedFrameSequence(
+        directory.string(), 0, &error);
+    CHECK(partial.frames.empty());
+    CHECK(partial.checksums.empty());
+    CHECK(error.find("checksum mismatch") != std::string::npos);
     fs::remove_all(directory, ec);
 }
 

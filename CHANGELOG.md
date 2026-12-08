@@ -831,13 +831,16 @@
 - The cleanup guard now explicitly allows the two synthetic MRT DXBC files,
   which are compiled from in-repo HLSL and contain no game data, and scans
   `vultra-frames-*` directories for leftover raw frame captures.
-- Review fixes: manifests must have contiguous indices from zero and checksums
-  must match the stored bytes; the capture truncates its manifest at the start
-  of a new sequence; a one-frame sequence selects primary-only presentation;
-  `--captured-afr-force-gpu-fallback` exercises per-frame secondary round-trip
-  fallback (8/16 substituted, 16/16 validated); GPUs are sorted
+- Review fixes: manifests must have contiguous indices from zero,
+  `frame_NNNN.bin` names matching the index and nonzero checksums matching the
+  stored bytes; malformed lines and partial loads are rejected; the capture
+  truncates its manifest at the start of a new sequence; a one-frame sequence
+  selects primary-only presentation; `--captured-afr-force-gpu-fallback`
+  exercises per-frame secondary round-trip fallback (8/16 substituted, 16/16
+  validated) and refuses single-GPU/one-frame/incompatible runs; GPUs are sorted
   deterministically; threshold flags require the mode; success/failure reports
-  include thresholds and force flags.
+  include capture dir, thresholds and force flags; allowed synthetic DXBC files
+  are hash-pinned.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

@@ -1949,6 +1949,7 @@ int wmain(int argc, wchar_t** argv) {
                 captured, vultra::BuildInfoSummary(),
                 vultra::bench::UtcTimestamp());
             failure.Set("outcome", "captured-afr-failed");
+            failure.Set("capture_dir", frame_capture_dir);
             failure.Set("max_changed_percent", captured_afr_max_changed);
             failure.Set("max_delta_threshold", captured_afr_max_delta);
             failure.Set("force_temporal_fallback", captured_afr_force_fallback);
