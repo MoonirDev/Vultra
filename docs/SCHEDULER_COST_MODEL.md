@@ -1,8 +1,8 @@
 # Scheduler cost model and hysteresis (T-016)
 
-Status: implemented and unit-tested; **not yet wired into the distributed
-benchmark planner or the runtime**. This is a deterministic planning model, not
-an in-game adaptive scheduler.
+Status: implemented and unit-tested. T-016a adds opt-in render-benchmark
+integration; the compute benchmark and runtime are not wired. This is a
+deterministic planning model, not an in-game adaptive scheduler.
 
 ## Purpose
 
@@ -208,6 +208,6 @@ Raw reports are in `docs/benchmarks/2026-12-08-scheduler-plan-*.json`.
 - Composition is a fixed per-frame cost supplied by the caller.
 - The model does not yet consume live per-frame GPU timings, frame deadlines,
   utilization, VRAM residency, queue availability, power or temperature.
-- Benchmark and runtime integration are not done. T-016a tracks wiring the model
-  into the distributed benchmark planner with a measured transfer calibration.
+- T-016a adds opt-in render-benchmark integration with per-run compute/link
+  calibration; the compute benchmark and runtime remain unwired (T-016b).
 - The simulated sine workload is a hysteresis exercise, not a game trace.

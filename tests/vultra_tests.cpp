@@ -936,6 +936,16 @@ VULTRA_TEST(report_scheduler_json_and_enforced_skip) {
               .Find("scheduler") == nullptr);
 }
 
+VULTRA_TEST(benchmark_gpu_index_validation) {
+    const uint32_t valid[] = {0, 2};
+    const uint32_t invalid[] = {0, 9};
+    CHECK(vultra::bench::ValidateGpuIndices(valid, 3, nullptr));
+    std::string error;
+    CHECK(!vultra::bench::ValidateGpuIndices(invalid, 3, &error));
+    CHECK(error.find("9") != std::string::npos);
+    CHECK(!vultra::bench::ValidateGpuIndices(valid, 2, &error));
+}
+
 VULTRA_TEST(gpu_sort_prefers_stable_pci_order) {
     std::vector<vultra::gpu::GpuInfo> gpus(2);
     gpus[0].index = 0;

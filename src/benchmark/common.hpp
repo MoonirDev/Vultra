@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <span>
 #include <string>
 
 namespace vultra::bench {
@@ -58,6 +59,20 @@ inline void SortGpusForBenchmark(std::vector<gpu::GpuInfo>& gpus) {
         }
         return a.index < b.index;
     });
+}
+
+inline bool ValidateGpuIndices(std::span<const uint32_t> indices,
+                               size_t gpu_count, std::string* error) {
+    for (const uint32_t index : indices) {
+        if (index >= gpu_count) {
+            if (error) {
+                *error = "requested GPU index " + std::to_string(index) +
+                         " is not usable";
+            }
+            return false;
+        }
+    }
+    return true;
 }
 
 inline double Median(std::vector<double> values) {

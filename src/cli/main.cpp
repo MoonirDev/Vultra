@@ -2302,6 +2302,12 @@ int wmain(int argc, wchar_t** argv) {
         if (selected.empty()) {
             for (uint32_t i = 0; i < gpu_list.size(); ++i) selected.push_back(i);
         }
+        std::string selection_error;
+        if (!vultra::bench::ValidateGpuIndices(
+                selected, gpu_list.size(), &selection_error)) {
+            std::cerr << selection_error << "\n";
+            return 2;
+        }
         if (!scheduler_link.empty() &&
             scheduler_link.size() != selected.size()) {
             std::cerr << "--scheduler-link needs one value per selected GPU (or omit it to use measured links)\n";

@@ -634,6 +634,15 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
         result.message = "fewer than two GPUs passed calibration; distributed validation did not run";
         return result;
     }
+    if (options.scheduler_cost_model &&
+        calibrated.front() != &workers.front()) {
+        result.success = false;
+        result.status = "failed";
+        result.distributed = false;
+        result.message =
+            "scheduler primary GPU did not create and calibrate first";
+        return result;
+    }
 
     std::vector<double> weights;
     sched::PartitionPlan plan;
@@ -667,6 +676,9 @@ BenchmarkResult RunRenderBenchmark(vk::Loader& loader, const std::vector<gpu::Gp
             }
             calibration.push_back(sched::GpuCalibration{
                 gpu_index, entry->throughput, link_mib_s, latency});
+            if (result.scheduler_gpu_indices.empty()) {
+                result.scheduler_primary_gpu = gpu_index;
+            }
             result.scheduler_gpu_indices.push_back(gpu_index);
             result.scheduler_link_mib_s.push_back(link_mib_s);
             result.scheduler_latency_ms.push_back(latency);
