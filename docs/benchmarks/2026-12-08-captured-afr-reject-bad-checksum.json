@@ -1,8 +1,8 @@
 {
   "assigned_gpu": "",
-  "build": "Vultra 0.1.0 (Release, build 2026-12-08T19:51:29Z d1995ee4151d)",
-  "capture_dir": "",
-  "dxgi_format": 0,
+  "build": "Vultra 0.1.0 (Release, build 2026-12-08T20:09:33Z 9f9562582fd9)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-frames-badsum",
+  "dxgi_format": 28,
   "effective_gpu": "",
   "error": "captured frame checksum mismatch: frame_0001.bin",
   "fallback_frames": 0,
@@ -13,7 +13,7 @@
   "frame_count": 0,
   "frame_fallback": "",
   "gpus": "",
-  "height": 0,
+  "height": 1080,
   "max_changed_fraction": 0,
   "max_changed_percent": 25,
   "max_changed_pixels": 0,
@@ -24,9 +24,9 @@
   "schema": 1,
   "single_gpu_fallback": false,
   "success": false,
-  "temporal_compatible": true,
+  "temporal_compatible": false,
   "temporal_reason": "",
-  "timestamp": "2026-12-08T19:52:09Z",
+  "timestamp": "2026-12-08T20:10:11Z",
   "tool": "vultra_captured_afr",
-  "width": 0
+  "width": 1920
 }

@@ -1,7 +1,7 @@
 {
   "assigned_gpu": "",
-  "build": "Vultra 0.1.0 (Release, build 2026-12-08T19:51:29Z d1995ee4151d)",
-  "capture_dir": "",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-08T20:09:33Z 9f9562582fd9)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-frames-noncontig",
   "dxgi_format": 0,
   "effective_gpu": "",
   "error": "frame capture indices are not contiguous from zero",
@@ -24,9 +24,9 @@
   "schema": 1,
   "single_gpu_fallback": false,
   "success": false,
-  "temporal_compatible": true,
+  "temporal_compatible": false,
   "temporal_reason": "",
-  "timestamp": "2026-12-08T19:52:08Z",
+  "timestamp": "2026-12-08T20:10:11Z",
   "tool": "vultra_captured_afr",
   "width": 0
 }

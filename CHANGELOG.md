@@ -821,7 +821,7 @@
   The paced presentation loop readback-validates every frame.
 - Evidence from 16 real 20MTD 1920x1080 frames (max 0.68% pixels changed, max
   delta 178): 16/16 validated, alternating RTX 5060/3050, 0 mismatches, 30.00
-  fps, p95 32.837 ms; 16/16 on RTX 5060+AMD. Forced and max-delta-100 controls
+  fps, p95 32.793 ms; 16/16 on RTX 5060+AMD. Forced and max-delta-100 controls
   select the primary-only fallback with 16/16 validated. New tests
   `captured_frame_temporal_metrics` and `captured_frame_sequence_load`; 89
   tests.

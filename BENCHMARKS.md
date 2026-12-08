@@ -2225,7 +2225,7 @@ Evidence:
 
 ```
 RTX 5060 + RTX 3050: 16/16 presented and validated, alternating GPUs 0,1,
-  0 readback mismatches, 30.00 fps, p95 paced 32.837 ms
+  0 readback mismatches, 30.00 fps, p95 paced 32.793 ms
 RTX 5060 + AMD iGPU: 16/16, 0 mismatches, temporal-compatible
 Forced temporal fallback: 16/16, effective GPU 0 only, 0 mismatches
 Max-delta 100 threshold: 16/16, temporal fallback, 0 mismatches
@@ -2235,7 +2235,7 @@ Single RTX 5060: 16/16, outcome captured-afr-single-gpu
 ```
 
 p95 pacing is a single-run value; the archived controls varied from 32.8 to
-41.5 ms.
+32.8 to 38.8 ms.
 
 The loader requires contiguous frame indices from zero, `frame_NNNN.bin` names
 matching the index and nonzero manifest checksums that match the stored bytes;
@@ -2244,7 +2244,8 @@ manifest, a `0xdeadbeef` checksum and a two-frame manifest whose second
 checksum is wrong all exit 3 with a specific error. A one-frame sequence reports
 `captured-afr-single-gpu` instead of claiming AFR. `--captured-afr-force-gpu-fallback`
 fails every secondary round-trip: 8/16 frames are substituted, effective GPU 0,
-16/16 validated, outcome `captured-afr-gpu-fallback`.
+16/16 validated, outcome `captured-afr-gpu-fallback`. The control refuses a
+single-GPU run (exit 3, `captured-afr-failed`) instead of silently doing nothing.
 
 `CapturedAfrToJson`/the loop report records the temporal metrics and thresholds,
 capture directory, force flags, single-GPU fallback reason, assigned and
