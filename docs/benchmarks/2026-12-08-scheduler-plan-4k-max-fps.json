@@ -14,7 +14,7 @@
       "row_start": 1556
     }
   ],
-  "build": "Vultra 0.1.0 (Release, build 2026-12-08T21:02:48Z de0936799c10)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-08T21:08:21Z cdc489883b64)",
   "compose_ms": 0.33,
   "confirm_frames": 3,
   "cooldown": 30,
@@ -1631,7 +1631,7 @@
   "primary_slot": 0,
   "reason": "distributed: 4.674 ms predicted vs 5.798 ms single (saves 19.4%)",
   "recommended_strategy": "distributed",
-  "schema": 1,
+  "schema": 2,
   "selected_ms": 4.673696643753505,
   "single_gpu_ms": 5.797559337463139,
   "success": true,
@@ -1643,7 +1643,7 @@
     1065,
     419
   ],
-  "timestamp": "2026-12-08T21:03:21Z",
+  "timestamp": "2026-12-08T21:08:54Z",
   "tool": "vultra_scheduler_plan",
   "total_rows": 2160,
   "work_per_row": 2,

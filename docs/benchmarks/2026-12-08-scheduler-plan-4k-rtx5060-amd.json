@@ -14,7 +14,7 @@
       "row_start": 2067
     }
   ],
-  "build": "Vultra 0.1.0 (Release, build 2026-12-08T21:02:48Z de0936799c10)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-08T21:08:21Z cdc489883b64)",
   "compose_ms": 0.33,
   "confirm_frames": 3,
   "cooldown": 30,
@@ -1631,7 +1631,7 @@
   "primary_slot": 0,
   "reason": "single GPU: distributed 7.670 ms is slower than 6.361 ms single",
   "recommended_strategy": "single-gpu",
-  "schema": 1,
+  "schema": 2,
   "selected_ms": 6.3612997738945145,
   "single_gpu_ms": 6.3612997738945145,
   "success": true,
@@ -1643,7 +1643,7 @@
     1065,
     27.4
   ],
-  "timestamp": "2026-12-08T21:03:22Z",
+  "timestamp": "2026-12-08T21:08:54Z",
   "tool": "vultra_scheduler_plan",
   "total_rows": 2160,
   "work_per_row": 2,
