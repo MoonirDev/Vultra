@@ -1,0 +1,140 @@
+{
+  "build": "Vultra 0.1.0 (Release, build 2026-12-08T00:40:32Z a2ac230bd507)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-aperture-final2",
+  "edges": [
+    {
+      "access": "read",
+      "from": "pass0",
+      "to": "vb0"
+    },
+    {
+      "access": "read",
+      "from": "pass0",
+      "to": "ib0"
+    },
+    {
+      "access": "read",
+      "from": "pass0",
+      "to": "rtv0"
+    },
+    {
+      "access": "write",
+      "from": "pass0",
+      "to": "rtv0"
+    }
+  ],
+  "error": "",
+  "frame_kind": "captured-single-draw",
+  "notes": [
+    "Single captured draw. Frame ordering, queue submission, resource aliasing, barriers and multi-pass dependencies are not represented yet.",
+    "Dependencies are conservative: rtv0 is listed as both read (load) and written (store) by pass0; vertex, index, constant and SRV resources are read-only.",
+    "rtv0 was resolved by the proxy before capture; samples records the source sample count and resolved_on_capture=true. Per-sample MSAA rasterization is not represented.",
+    "depth_write is normalized to false because depth testing is disabled.",
+    "rtv0 before and after checksums are identical; this capture does not demonstrate a visible draw effect.",
+    "This capture has no SRV texture.",
+    "Captured DXBC is external; this graph stores shader hashes only and embeds no game bytecode."
+  ],
+  "passes": [
+    {
+      "base_vertex": 0,
+      "draw_type": "DrawIndexed",
+      "id": "pass0",
+      "index_count": 6,
+      "input_layout": [
+        {
+          "format": "R32G32B32_FLOAT",
+          "offset": 0,
+          "semantic": "position",
+          "semantic_index": 0,
+          "slot": 0
+        },
+        {
+          "format": "R32G32B32A32_FLOAT",
+          "offset": 12,
+          "semantic": "color",
+          "semantic_index": 0,
+          "slot": 0
+        }
+      ],
+      "instances": 1,
+      "kind": "draw",
+      "ps": "0x6da054399edfdc49",
+      "reads": [
+        "vb0",
+        "ib0",
+        "rtv0"
+      ],
+      "start_index": 0,
+      "state": {
+        "blend": false,
+        "cull": "none",
+        "depth_func": "less",
+        "depth_test": false,
+        "depth_write": false,
+        "viewport_height": 720,
+        "viewport_width": 1280,
+        "write_mask": 15
+      },
+      "topology": "triangle-list",
+      "vertex_count": 0,
+      "vs": "0xc20a3a62817c1aa5",
+      "writes": [
+        "rtv0"
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "after_checksum": "",
+      "before_checksum": "",
+      "bytes": 65536,
+      "changed": false,
+      "format": "",
+      "height": 0,
+      "id": "vb0",
+      "kind": "buffer",
+      "mips": 0,
+      "resolved_on_capture": false,
+      "samples": 0,
+      "stride": 28,
+      "usage": "vertex",
+      "width": 0
+    },
+    {
+      "after_checksum": "",
+      "before_checksum": "",
+      "bytes": 32768,
+      "changed": false,
+      "format": "R16_UINT",
+      "height": 0,
+      "id": "ib0",
+      "kind": "buffer",
+      "mips": 0,
+      "resolved_on_capture": false,
+      "samples": 0,
+      "stride": 0,
+      "usage": "index",
+      "width": 0
+    },
+    {
+      "after_checksum": "0xd395e456e4e72325",
+      "before_checksum": "0xd395e456e4e72325",
+      "bytes": 3686400,
+      "changed": false,
+      "format": "R8G8B8A8_UNORM_SRGB",
+      "height": 720,
+      "id": "rtv0",
+      "kind": "texture",
+      "mips": 0,
+      "resolved_on_capture": true,
+      "samples": 4,
+      "stride": 0,
+      "usage": "render-target",
+      "width": 1280
+    }
+  ],
+  "schema": 1,
+  "timestamp": "2026-12-08T00:40:50Z",
+  "tool": "vultra_vgir",
+  "valid": true
+}

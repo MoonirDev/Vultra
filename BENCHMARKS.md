@@ -1628,7 +1628,7 @@ Command:
 Archived reports:
 `docs/benchmarks/2026-12-08-aperture-msaa-replay.json`,
 `...-control.json`, `...-vgir.json`, build
-`2026-12-08T00:35:31Z 89893542c7d8-dirty`.
+`2026-12-08T00:40:32Z a2ac230bd507`.
 
 | Field | Normal | Magenta-PS control |
 |---|---:|---:|
