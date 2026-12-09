@@ -1,7 +1,7 @@
 {
   "base_vertex": 0,
-  "build": "Vultra 0.1.0 (Release, build 2026-12-09T13:03:44Z a087925ecd6b)",
-  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-final4-instanced-replay-indirect-vertices",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-09T13:20:39Z 64f9c6c25dd9)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-final5-instanced-replay-indirect-vertices",
   "comparison_ran": true,
   "control": false,
   "control_detected": false,
@@ -73,7 +73,7 @@
   "stencil_topology": 0,
   "stencil_write_mask": 0,
   "success": false,
-  "timestamp": "2026-12-09T13:04:22Z",
+  "timestamp": "2026-12-09T13:21:12Z",
   "tool": "vultra_translation_game_draw_replay",
   "ubo_perturbation_detected": false,
   "validation_enabled": true,
