@@ -248,6 +248,11 @@
   including an unsupported-vertex-format early-return cleanup case. Adds
   a malformed-manifest DLL test and a bad-ABI sticky-failure regression test; 122 tests.
   Evidence `docs/benchmarks/2026-12-09-live-shared-t102.{json,txt}`.
+- T-035 completes a validation-enabled three-GPU 4K full-suite run: compute
+  `0xcd5e7c0efa291896` and render `0x0828a6346c80eeca` match exactly (0
+  mismatches); multi-GPU is slower at 4K (0.24x/0.44x). Discrete AMD/Intel GPUs
+  remain untested. Evidence
+  `docs/benchmarks/2026-12-09-t035-4k-three-gpu.json`.
 - T-104 hardens the D3D11/Vulkan shared-texture probe: the keyed-mutex device
   extension is an explicit `Device::Create` opt-in, the probe poisons the shared
   allocation with a magenta clear before Vulkan writes, requests the D3D11 debug

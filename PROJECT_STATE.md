@@ -72,6 +72,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Graphics/compute queue split | T-027: `Device::Create` creates a second queue and command pool when `compute_family` differs from graphics and has timestamps; compute benchmarks submit to the compute queue and use compute-family timestamp bits. The selector prefers a dedicated compute-only timestamp-valid family. Unit tests cover selection, split/fallback and graphics-only rejection; NVIDIA GPUs use compute family 2 and the AMD iGPU family 1. A validation-enabled quick compute run is byte-exact (`0x81c061fa84190959`, 0 mismatches); the timestamp-less split fallback remains code-inspected. 126 tests | `docs/benchmarks/2026-12-09-t027-compute-queue-quick.json`; T-027 |
+| Three-GPU 4K suite (T-035) | Validation-enabled 3840x2160 compute/render exact across RTX 5060 + RTX 3050 + AMD iGPU: compute `0xcd5e7c0efa291896`, render `0x0828a6346c80eeca`, 0 mismatches; speedups 0.24x/0.44x (host-composed path). Discrete AMD/Intel untested | `docs/benchmarks/2026-12-09-t035-4k-three-gpu.{json,txt}` |
 | Compute distribution, 4K | Byte-exact, 0 mismatches | `docs/benchmarks/2026-12-06-rtx5060-rtx3050-4k.json` |
 | Render distribution, 4K | Pixel-exact, 0 mismatches | Same report |
 | Single vs multi comparison | Recorded for GPU, transfer, compose, wall | `BENCHMARKS.md` |

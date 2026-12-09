@@ -1,0 +1,26 @@
+Vultra T-035 4K three-GPU validation
+====================================
+
+Date: 2026-12-09
+Build: Vultra 0.1.0 (Release, build 2026-12-09T18:24:37Z 207bcdf7b5bb)
+
+Command:
+
+  .\build\bin\vultra_bench.exe --benchmark all --validation `
+    --json docs\benchmarks\2026-12-09-t035-4k-three-gpu.json
+
+Configuration: 3840x2160, 5 iterations, full default compute/render pass counts,
+three participating GPUs, Vulkan validation enabled.
+
+| Benchmark | Status | Single checksum | Distributed checksum | Mismatched pixels | Speedup |
+|---|---|---|---:|---:|---:|
+| Compute | validated | `0xcd5e7c0efa291896` | `0xcd5e7c0efa291896` | 0 | 0.24x |
+| Render | validated | `0x0828a6346c80eeca` | `0x0828a6346c80eeca` | 0 | 0.44x |
+
+Render weights were `0.686 / 0.266 / 0.048` for RTX 5060 / RTX 3050 / AMD iGPU.
+Multi-GPU was slower than the RTX 5060 reference at 4K (compute 0.24x, render
+0.44x); this is a correctness result, not a performance win. The three GPUs are
+two discrete NVIDIA cards and one AMD integrated GPU; no discrete AMD or Intel
+GPU was available, so that part of T-035 remains untested.
+
+126 tests pass; CTest 1/1.

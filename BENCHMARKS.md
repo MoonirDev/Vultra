@@ -114,6 +114,22 @@ transfer probe and a host-staged cross-device baseline are implemented, but
 sections), and continuous game presentation is not implemented. No
 game-performance claim is made.
 
+### Three-GPU 4K full suite (T-035)
+
+Validation-enabled 3840×2160 full-default run on RTX 5060 + RTX 3050 + AMD iGPU
+(build `207bcdf7b5bb`):
+
+| Workload | Status | Single checksum | Distributed checksum | Mismatched pixels | Speedup |
+|---|---|---|---:|---:|---:|
+| Compute | validated | `0xcd5e7c0efa291896` | `0xcd5e7c0efa291896` | 0 | 0.24x |
+| Render | validated | `0x0828a6346c80eeca` | `0x0828a6346c80eeca` | 0 | 0.44x |
+
+Render weights were `0.686 / 0.266 / 0.048`. Multi-GPU remains slower than the
+RTX 5060 reference at 4K because the composed frame returns through host memory;
+this is a correctness result. No discrete AMD or Intel GPU was available, so
+that part of T-035 remains untested. Evidence
+`docs/benchmarks/2026-12-09-t035-4k-three-gpu.{json,txt}`.
+
 ### 1080p full suite — 1920x1080, full defaults, 5 measured iterations
 
 Archived report: `docs/benchmarks/2026-12-06-rtx5060-rtx3050-1080p.json`
