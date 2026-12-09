@@ -2170,6 +2170,30 @@ scissor 0 / full sample mask / SOLID fill / no culling / distinct targets, and
 slot-1 blend state respects `IndependentBlendEnable`. Review:
 `docs/reviews/2026-12-08-agent-10-mrt-replay.md`.
 
+### T-012: Checked external DXBC-to-SPIR-V backend
+
+`vultra_dxbc_spirv` and `vultra::translate::TranslateDxbcToSpirv` wrap an
+external `vkd3d-compiler`, `dxbc_compiler`/`dxbc-spirv` process. A backend is
+selected from `VULTRA_DXBC_SPIRV_BACKEND` or PATH; a configured missing path
+fails closed. Default argument shapes match upstream:
+`vkd3d-compiler -b spirv -o <output> <input>` and
+`dxbc_compiler <input> --spv <output>`. `VULTRA_DXBC_SPIRV_ARGS` overrides the
+arguments with `{input}`, `{output}` and `{profile}` placeholders. Runs use a
+configurable timeout (30 s default), a uniquely created temp directory, and
+SPIR-V magic/size/version/bound/schema checks.
+
+No backend is installed on this machine. The archived proxy-captured synthetic
+DXBC (`0xc24cda9fb6e606e2`) reports `unsupported-backend` (exit 2). The
+test-only mock backend reports `translated` with a checked 20-byte SPIR-V
+header (exit 0), and a garbage output is rejected as `invalid-output` (exit 3).
+The mock results validate process/argument/output plumbing only, not shader
+translation. Tests also cover default vkd3d/dxbc arguments, PATH discovery,
+timeout, bad SPIR-V headers, empty output, nonzero exits and the CLI; 119 tests.
+Design `docs/DXBC_SPIRV.md`; K-060; evidence
+`docs/benchmarks/2026-12-09-dxbc-spirv-*`. Real-game DXBC translation,
+semantic validation, pipeline creation, a shader cache and replay integration
+remain open. This is not a general bundled translator.
+
 ### T-122: Deterministic AFR presentation probe
 
 The first AFR mode is a precomputed, deterministic probe. `--present-afr`

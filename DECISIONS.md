@@ -415,7 +415,7 @@ per-slot blending, encoded outputs or variable attachment formats; those remain
 T-094/T-121 follow-ups. The fixed VS/PS pairs are pinned by hash, so the path
 cannot silently claim another shader's draw.
 
-## ADR-050 - DXBC translation uses a checked external backend
+## ADR-053 - DXBC translation uses a checked external backend
 Status: accepted as an experimental integration point
 
 `vultra_dxbc_spirv` invokes an external `vkd3d-compiler` or `dxbc-spirv`

@@ -367,6 +367,8 @@ ProcessResult RunProcess(const std::filesystem::path& application,
             CloseHandle(job);
             job = nullptr;
         }
+    }
+    if ((creation_flags & CREATE_SUSPENDED) != 0) {
         if (ResumeThread(process.hThread) == static_cast<DWORD>(-1)) {
             log::Write(log::Level::Error, "process",
                        "ResumeThread failed: " + FormatWindowsError(GetLastError()));

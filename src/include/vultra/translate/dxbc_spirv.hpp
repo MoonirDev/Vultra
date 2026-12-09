@@ -9,7 +9,11 @@ namespace vultra::translate {
 struct DxbcSpirvRequest {
     std::vector<uint8_t> dxbc;
     // Optional profile such as "vs_5_0"; empty lets the backend detect it.
+    // The built-in vkd3d/dxbc defaults do not pass it; use custom args
+    // containing {profile} when a backend needs an explicit profile.
     std::string profile;
+    // Process timeout; defaults to 30 seconds.
+    uint32_t timeout_ms = 30000;
 };
 
 struct DxbcSpirvResult {

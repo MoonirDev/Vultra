@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <random>
 #include <string_view>
 #include <vector>
 
@@ -166,17 +167,18 @@ std::wstring JoinArguments(const std::vector<std::wstring>& arguments) {
 }
 
 std::string SearchedText() {
-    return "set VULTRA_DXBC_SPIRV_BACKEND to vkd3d-compiler/dxbc-spirv, or put "
-           "vkd3d-compiler.exe or dxbc-spirv.exe on PATH";
+    return "set VULTRA_DXBC_SPIRV_BACKEND to vkd3d-compiler/dxbc_compiler/"
+           "dxbc-spirv, or put vkd3d-compiler.exe, dxbc_compiler.exe or "
+           "dxbc-spirv.exe on PATH";
 }
 
 struct TempPair {
+    fs::path directory;
     fs::path input;
     fs::path output;
     ~TempPair() {
         std::error_code ec;
-        if (!input.empty()) fs::remove(input, ec);
-        if (!output.empty()) fs::remove(output, ec);
+        if (!directory.empty()) fs::remove_all(directory, ec);
     }
 };
 
@@ -215,8 +217,10 @@ DxbcSpirvResult TranslateDxbcToSpirv(const DxbcSpirvRequest& request) {
         backend = candidate;
     } else {
         const wchar_t* const candidates[] = {L"vkd3d-compiler.exe",
-                                             L"dxbc-spirv.exe",
                                              L"vkd3d-compiler",
+                                             L"dxbc_compiler.exe",
+                                             L"dxbc_compiler",
+                                             L"dxbc-spirv.exe",
                                              L"dxbc-spirv"};
         for (const wchar_t* name : candidates) {
             const auto found = FindOnPath(name);
@@ -240,15 +244,11 @@ DxbcSpirvResult TranslateDxbcToSpirv(const DxbcSpirvRequest& request) {
     if (configured_args && !configured_args->empty()) {
         pattern = Tokenize(platform::WideFromUtf8(*configured_args));
     } else if (ContainsFold(backend_name, L"vkd3d-compiler")) {
-        pattern = {L"--target", L"spirv"};
-        if (!request.profile.empty()) {
-            pattern.push_back(L"--profile");
-            pattern.push_back(platform::WideFromUtf8(request.profile));
-        }
-        pattern.push_back(L"{input}");
-        pattern.push_back(L"{output}");
+        // Upstream syntax: vkd3d-compiler -b spirv -o <output> <input>.
+        pattern = {L"-b", L"spirv", L"-o", L"{output}", L"{input}"};
     } else {
-        pattern = {L"{input}", L"{output}"};
+        // doitsujin/dxbc-spirv: dxbc_compiler <input> --spv <output>.
+        pattern = {L"{input}", L"--spv", L"{output}"};
     }
 
     std::error_code ec;
@@ -266,14 +266,30 @@ DxbcSpirvResult TranslateDxbcToSpirv(const DxbcSpirvRequest& request) {
         return result;
     }
     static std::atomic<uint64_t> sequence{0};
-    const uint64_t id =
-        static_cast<uint64_t>(std::chrono::steady_clock::now()
-                                  .time_since_epoch()
-                                  .count()) +
-        sequence.fetch_add(1);
     TempPair files;
-    files.input = directory / ("dxbc-" + std::to_string(id) + ".dxbc");
-    files.output = directory / ("dxbc-" + std::to_string(id) + ".spv");
+    std::random_device random;
+    for (uint32_t attempt = 0; attempt < 16 && files.directory.empty();
+         ++attempt) {
+        const uint64_t id =
+            static_cast<uint64_t>(std::chrono::steady_clock::now()
+                                      .time_since_epoch()
+                                      .count()) +
+            sequence.fetch_add(1) +
+            (static_cast<uint64_t>(random()) << 32) + random();
+        const fs::path candidate =
+            directory / ("run-" + std::to_string(id));
+        ec.clear();
+        if (fs::create_directory(candidate, ec)) {
+            files.directory = candidate;
+        }
+    }
+    if (files.directory.empty()) {
+        result.outcome = "backend-launch-failed";
+        result.error = "could not create a unique temporary directory";
+        return result;
+    }
+    files.input = files.directory / "shader.dxbc";
+    files.output = files.directory / "shader.spv";
     if (!WriteBinary(files.input, request.dxbc)) {
         result.outcome = "backend-launch-failed";
         result.error = "could not write the temporary DXBC input";
@@ -286,8 +302,10 @@ DxbcSpirvResult TranslateDxbcToSpirv(const DxbcSpirvRequest& request) {
         pattern, input_wide, output_wide, platform::WideFromUtf8(request.profile));
     result.backend_arguments =
         platform::Utf8FromWide(JoinArguments(arguments));
+    const uint32_t timeout_ms =
+        request.timeout_ms < 100 ? 100 : request.timeout_ms;
     const auto process = platform::RunProcess(
-        backend, arguments, 30000, backend.parent_path());
+        backend, arguments, timeout_ms, backend.parent_path());
     result.duration_ms = process.duration_ms;
     result.backend_stdout = process.stdout_text;
     result.backend_stderr = process.stderr_text;
@@ -298,7 +316,8 @@ DxbcSpirvResult TranslateDxbcToSpirv(const DxbcSpirvRequest& request) {
     }
     if (process.timed_out) {
         result.outcome = "backend-timeout";
-        result.error = "backend exceeded the 30 second timeout";
+        result.error = "backend exceeded the " + std::to_string(timeout_ms) +
+                       " ms timeout";
         return result;
     }
     if (process.exit_code != 0) {

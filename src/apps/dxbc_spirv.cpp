@@ -4,6 +4,7 @@
 #include "vultra/benchmark/report.hpp"
 #include "vultra/translate/dxbc_spirv.hpp"
 
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -37,7 +38,7 @@ bool WriteBinary(const std::filesystem::path& path,
 void Usage() {
     std::cout
         << "vultra_dxbc_spirv --input <shader.dxbc> [--profile vs_5_0] "
-           "[--output <shader.spv>] [--json <report>]\n"
+           "[--timeout-ms 30000] [--output <shader.spv>] [--json <report>]\n"
         << "Translates a captured DXBC shader through an external "
            "vkd3d-compiler/dxbc-spirv backend.\n"
         << "Set VULTRA_DXBC_SPIRV_BACKEND to a backend executable, or put "
@@ -53,6 +54,7 @@ int main(int argc, char** argv) {
     std::string output_path;
     std::string json_path;
     std::string profile;
+    uint32_t timeout_ms = 30000;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--input") == 0 && i + 1 < argc) {
             input_path = argv[++i];
@@ -62,6 +64,16 @@ int main(int argc, char** argv) {
             json_path = argv[++i];
         } else if (std::strcmp(argv[i], "--profile") == 0 && i + 1 < argc) {
             profile = argv[++i];
+        } else if (std::strcmp(argv[i], "--timeout-ms") == 0 && i + 1 < argc) {
+            char* end = nullptr;
+            const unsigned long value =
+                std::strtoul(argv[++i], &end, 10);
+            if (end == argv[i] || *end != 0 || value < 100 ||
+                value > 300000) {
+                std::cerr << "invalid --timeout-ms\n";
+                return 2;
+            }
+            timeout_ms = static_cast<uint32_t>(value);
         } else if (std::strcmp(argv[i], "--help") == 0) {
             Usage();
             return 0;
@@ -87,6 +99,7 @@ int main(int argc, char** argv) {
     vultra::translate::DxbcSpirvRequest request;
     request.dxbc = std::move(dxbc);
     request.profile = profile;
+    request.timeout_ms = timeout_ms;
     const auto result = vultra::translate::TranslateDxbcToSpirv(request);
 
     vultra::json::Value report;
@@ -97,6 +110,7 @@ int main(int argc, char** argv) {
     report.Set("timestamp", vultra::bench::UtcTimestamp());
     report.Set("input", input_path);
     report.Set("profile", profile);
+    report.Set("timeout_ms", timeout_ms);
     report.Set("input_bytes", result.input_bytes);
     report.Set("input_checksum", vultra::json::HexU64(result.input_checksum));
     report.Set("backend_path", result.backend_path);
@@ -111,25 +125,30 @@ int main(int argc, char** argv) {
     report.Set("output_bytes", result.output_bytes);
     report.Set("output_checksum", vultra::json::HexU64(result.output_checksum));
     report.Set("duration_ms", result.duration_ms);
+    std::string output_error;
     if (result.success && !output_path.empty()) {
         if (!WriteBinary(vultra::platform::WideFromUtf8(output_path),
                          result.spirv)) {
-            std::cerr << "could not write " << output_path << "\n";
-            return 2;
+            output_error = "could not write " + output_path;
+            std::cerr << output_error << "\n";
+            report.Set("output_error", output_error);
+        } else {
+            report.Set("output", output_path);
         }
-        report.Set("output", output_path);
     }
 
     const std::string serialized = vultra::json::Serialize(report, true);
     std::cout << serialized << "\n";
+    bool json_write_failed = false;
     if (!json_path.empty()) {
         if (!vultra::platform::WriteTextFile(
                 vultra::platform::WideFromUtf8(json_path), serialized)) {
             std::cerr << "could not write " << json_path << "\n";
-            return 2;
+            json_write_failed = true;
         }
     }
-    if (result.success) return 0;
+    if (json_write_failed) return 3;
+    if (result.success) return output_error.empty() ? 0 : 3;
     if (result.outcome == "unsupported-backend" ||
         result.outcome == "invalid-input") {
         return 2;
