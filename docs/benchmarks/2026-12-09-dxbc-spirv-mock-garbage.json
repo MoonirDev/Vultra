@@ -1,11 +1,11 @@
 {
-  "backend_arguments": "garbage C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\Vultra\\dxbc-spirv\\run-13988486338804254879\\shader.dxbc C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\Vultra\\dxbc-spirv\\run-13988486338804254879\\shader.spv",
+  "backend_arguments": "garbage C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\Vultra\\dxbc-spirv\\run-6060220876177550351\\shader.dxbc C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\Vultra\\dxbc-spirv\\run-6060220876177550351\\shader.spv",
   "backend_name": "vkd3d-compiler.exe",
   "backend_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-dxbc-evidence\\vkd3d-compiler.exe",
   "backend_stderr": "",
   "backend_stdout": "",
-  "build": "Vultra 0.1.0 (Release, build 2026-12-09T15:27:43Z 968c76c5c1e9-dirty)",
-  "duration_ms": 15.7707,
+  "build": "Vultra 0.1.0 (Release, build 2026-12-09T15:28:52Z e7bb1b615b27)",
+  "duration_ms": 16.2324,
   "error": "backend output does not start with the SPIR-V magic",
   "input": "docs\\benchmarks\\2026-12-08-mrt-synthetic-vs.dxbc",
   "input_bytes": 736,
@@ -18,6 +18,6 @@
   "searched": "set VULTRA_DXBC_SPIRV_BACKEND to vkd3d-compiler/dxbc_compiler/dxbc-spirv, or put vkd3d-compiler.exe, dxbc_compiler.exe or dxbc-spirv.exe on PATH",
   "success": false,
   "timeout_ms": 30000,
-  "timestamp": "2026-12-09T15:28:16Z",
+  "timestamp": "2026-12-09T15:29:17Z",
   "tool": "vultra_dxbc_spirv"
 }
