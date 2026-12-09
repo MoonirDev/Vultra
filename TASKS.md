@@ -156,7 +156,7 @@ Other candidates: T-095.
 | T-016b | Improve scheduler accuracy and runtime integration | Agent 6 | T-016a | Calibrate distributed composition/serialization instead of a fixed 0.33 ms, integrate the compute benchmark, add live frame timings/deadlines/utilization/queue/VRAM inputs, and only then allow automatic enforcement. T-016a was over-optimistic on the 4K case and predictions vary with the measured link state. |
 | T-017 | Performance overlay | Agent 8 | No protected-game injection |
 | T-018 | D3D11 translation path (non-protected sample) | Agent 3 | License decision + review required |
-| T-020 | CI pipeline with validation layers | Agent 11/9 | Manual validation smoke run passed; automation pending |
+| T-020 | CI pipeline with validation layers | Agent 11/9 | Added `.github/workflows/ci.yml`: hosted Windows build/test with Vulkan SDK installation, plus a manual-dispatch self-hosted GPU validation job (`vultra-gpu`) that archives a validation-enabled quick benchmark. Not executed from this repository yet; hosted runners have no GPU, and the self-hosted runner must be registered. See `docs/CI.md` |
 | T-024 | Automated launcher UI smoke test | Agent 8/9 | Window creation, report load and button-triggered run verified manually; automation still missing |
 | T-025 | Report history UI (not only newest report) | Agent 8 | Launcher currently loads newest `benchmark-*.json` |
 | T-028 | Automated CLI and report-compatibility tests | Agent 9 | Covers malformed `--gpus`, pass options, skipped-distributed exit codes, legacy reports, launcher parsing and job-attach failure |

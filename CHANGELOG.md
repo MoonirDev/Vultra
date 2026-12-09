@@ -274,7 +274,7 @@
   shader objects via private data (map fallback only). Preload is available
   synchronously (`1`) or asynchronously (`async`/`2`) at device creation; the
   first draw waits. 126 tests.
-- T-019 adds CMake install rules and `scripts/package.ps1`. The verified portable
+- T-020 adds a GitHub Actions workflow: a hosted Windows build/test job with Vulkan SDK installation and an opt-in self-hosted `vultra-gpu` job that runs a validation-enabled quick benchmark and uploads the report. The workflow is configuration only until runners are attached. `docs/CI.md` records the limits.\n- T-019 adds CMake install rules and `scripts/package.ps1`. The verified portable
   zip is 2,402,272 bytes with 12 payload files plus manifest and a `package-manifest.json` carrying the
   git commit, sizes and SHA-256 hashes. It contains the launcher, benchmark,
   DXBC wrapper, live helper, three opt-in proxies, test app, README, licenses and

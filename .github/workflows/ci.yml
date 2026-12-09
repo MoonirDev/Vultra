@@ -1,0 +1,50 @@
+name: Vultra CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-test:
+    name: Windows build and tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Vulkan SDK
+        shell: pwsh
+        run: choco install vulkan-sdk --no-progress -y
+      - name: Build and run tests
+        shell: pwsh
+        run: .\scripts\build.ps1 -Configuration Release -RunTests
+      - name: Run unit tests directly
+        shell: pwsh
+        run: .\build\bin\vultra_tests.exe
+      - name: Check tracked raw-capture hygiene
+        shell: pwsh
+        run: |
+          $bad = git ls-files | Select-String -Pattern '\.bgra$'
+          if ($bad) { throw "tracked raw frame capture: $bad" }
+
+  gpu-validation:
+    name: GPU validation (self-hosted)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, windows, x64, vultra-gpu]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: pwsh
+        run: .\scripts\build.ps1 -Configuration Release
+      - name: Validation-enabled quick benchmark
+        shell: pwsh
+        run: |
+          .\build\bin\vultra_bench.exe --benchmark all --quick --validation `
+            --json ci-validation.json
+      - name: Upload validation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vultra-gpu-validation
+          path: ci-validation.json
+          if-no-files-found: error
