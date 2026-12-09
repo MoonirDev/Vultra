@@ -248,6 +248,15 @@
   including an unsupported-vertex-format early-return cleanup case. Adds
   a malformed-manifest DLL test and a bad-ABI sticky-failure regression test; 122 tests.
   Evidence `docs/benchmarks/2026-12-09-live-shared-t102.{json,txt}`.
+- T-104 hardens the D3D11/Vulkan shared-texture probe: the keyed-mutex device
+  extension is an explicit `Device::Create` opt-in, the probe poisons the shared
+  allocation with a magenta clear before Vulkan writes, requests the D3D11 debug
+  layer only under `--validation` (with fallback and reported status), keeps the
+  final layout at `TRANSFER_DST_OPTIMAL`, and moves LUID formatting and row
+  comparison into tested helpers. Fresh validation-enabled runs on RTX 5060,
+  RTX 3050 and AMD iGPU report `poisoned=true`, debug enabled, `mismatched_pixels=0`
+  and exact content; 123 tests. Evidence
+  `docs/benchmarks/2026-12-09-d3d11-texture-share-t104-gpu*.json`.
 - T-094 (partial) captures a second real-game draw: an Aperture Desk Job
   POSITION/COLOR `DrawIndexed` targeting a 1280x720 4x MSAA
   `R8G8B8A8_UNORM_SRGB` RTV resolved by the proxy. The captured `vs_4_0`/`ps_4_0`

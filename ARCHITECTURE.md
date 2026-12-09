@@ -159,9 +159,13 @@ Texture2D interop. D3D11 creates a `Texture2D` with `SHARED_NTHANDLE` and a
 keyed mutex; Vulkan imports the NT handle with
 `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT`, a dedicated allocation and
 a handle-properties query, clears the image under `VK_KHR_win32_keyed_mutex`,
-and D3D11 reads the same allocation back through staging. The probe is a
-prerequisite for removing CPU readback from the live renderer (T-103), not a
-cross-GPU fabric or a presentation path.
+and D3D11 reads the same allocation back through staging. The keyed-mutex
+extension is an explicit device opt-in; the probe poisons the allocation with a
+magenta D3D11 clear before the Vulkan clear, requests the D3D11 debug layer only
+under `--validation` with a normal-device fallback, and keeps the final image in
+`TRANSFER_DST_OPTIMAL` because D3D11 does not consume Vulkan layouts. The probe
+is a prerequisite for removing CPU readback from the live renderer (T-103), not
+a cross-GPU fabric or a presentation path.
 
 `vultra_bench --bridge-peer-vram` is a CUDA driver-API feasibility probe. It
 matches CUDA devices to Vulkan UUIDs, queries `cuDeviceCanAccessPeer` in both

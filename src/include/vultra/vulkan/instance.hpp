@@ -37,7 +37,8 @@ public:
     static std::vector<const char*> DeviceExtensionsFor(const gpu::GpuInfo& info,
                                                         bool enable_external_memory = false,
                                                         bool enable_host_memory = false,
-                                                        bool enable_swapchain = false);
+                                                        bool enable_swapchain = false,
+                                                        bool enable_keyed_mutex = false);
 
 private:
     Instance() = default;

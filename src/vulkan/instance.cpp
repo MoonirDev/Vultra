@@ -179,7 +179,8 @@ std::vector<gpu::GpuInfo> Instance::EnumerateGpus(std::string* error) {
 }
 
 std::vector<const char*> Instance::DeviceExtensionsFor(const gpu::GpuInfo& info, bool enable_external_memory,
-                                                       bool enable_host_memory, bool enable_swapchain) {
+                                                       bool enable_host_memory, bool enable_swapchain,
+                                                       bool enable_keyed_mutex) {
     std::vector<const char*> extensions;
     if (info.supports_pci_bus_info) extensions.push_back(VK_EXT_PCI_BUS_INFO_EXTENSION_NAME);
     if (enable_swapchain && info.SupportsExtension(VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
@@ -190,7 +191,8 @@ std::vector<const char*> Instance::DeviceExtensionsFor(const gpu::GpuInfo& info,
             extensions.push_back(VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME);
         }
         extensions.push_back(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
-        if (info.SupportsExtension(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME)) {
+        if (enable_keyed_mutex &&
+            info.SupportsExtension(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME)) {
             extensions.push_back(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME);
         }
     }

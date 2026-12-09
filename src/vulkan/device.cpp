@@ -16,7 +16,8 @@ std::string VkError(const char* operation, VkResult result) {
 
 std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info, bool enable_validation,
                                        std::string* error, bool enable_external_memory,
-                                       bool enable_host_memory, bool enable_swapchain) {
+                                       bool enable_host_memory, bool enable_swapchain,
+                                       bool enable_keyed_mutex) {
     if (!info.physical_device) {
         if (error) *error = "invalid physical device";
         return nullptr;
@@ -42,7 +43,7 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
     queue_info.pQueuePriorities = &priority;
 
     const auto extensions = Instance::DeviceExtensionsFor(info, enable_external_memory, enable_host_memory,
-                                                          enable_swapchain);
+                                                          enable_swapchain, enable_keyed_mutex);
     if (enable_external_memory || enable_host_memory) {
         std::string extension_list;
         for (const char* extension : extensions) {

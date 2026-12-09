@@ -8,6 +8,7 @@
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
 #include "vultra/benchmark/d3d11_texture_share.hpp"
+#include "vultra/benchmark/texture_share_helpers.hpp"
 #include "vultra/benchmark/live_shared_harness.hpp"
 #include "vultra/benchmark/host_bridge.hpp"
 #include "vultra/benchmark/d3d12_peer.hpp"
@@ -3840,6 +3841,33 @@ VULTRA_TEST(live_shared_harness_report) {
     CHECK(text.find("\"bad-format\"") != std::string::npos);
 }
 
+VULTRA_TEST(texture_share_helpers) {
+    CHECK_EQ(vultra::bench::FormatLuid(0x00000000000104DCull),
+             std::string("00000000000104DC"));
+    CHECK_EQ(vultra::bench::FormatLuid(0xFFFFFFFFFFFFFFFFull),
+             std::string("FFFFFFFFFFFFFFFF"));
+
+    const uint8_t expected[4] = {17, 34, 51, 255};
+    std::vector<uint8_t> pixels(2 * 4 * 2, 0); // width 2, height 2, pitch 8
+    for (size_t i = 0; i < pixels.size(); i += 4) {
+        std::memcpy(pixels.data() + i, expected, 4);
+    }
+    uint64_t mismatched = 99;
+    std::string first;
+    CHECK(vultra::bench::CompareTextureBytes(pixels.data(), 8, 2, 2,
+                                             expected, &mismatched, &first));
+    CHECK_EQ(mismatched, 0ull);
+    CHECK(first.empty());
+
+    // Change the first channel of pixel (1,0); the comparison must report one
+    // mismatched pixel and preserve the padded row layout.
+    pixels[4] = 18;
+    CHECK(!vultra::bench::CompareTextureBytes(pixels.data(), 8, 2, 2,
+                                              expected, &mismatched, &first));
+    CHECK_EQ(mismatched, 1ull);
+    CHECK(first == "first mismatch at (1,0): 18,34,51,255");
+}
+
 VULTRA_TEST(d3d11_texture_share_report) {
     vultra::bench::D3d11TextureShareResult result;
     result.attempted = true;
@@ -3850,6 +3878,9 @@ VULTRA_TEST(d3d11_texture_share_report) {
     result.keyed_mutex_used = true;
     result.external_memory_importable = true;
     result.dedicated_only = true;
+    result.d3d11_debug_requested = true;
+    result.d3d11_debug_enabled = true;
+    result.poisoned = true;
     result.gpu_index = 2;
     result.gpu_name = "Test GPU";
     result.luid = "00000000000104DC";
@@ -3869,6 +3900,9 @@ VULTRA_TEST(d3d11_texture_share_report) {
     CHECK(text.find("\"keyed_mutex_used\": true") != std::string::npos);
     CHECK(text.find("\"external_memory_importable\": true") != std::string::npos);
     CHECK(text.find("\"dedicated_only\": true") != std::string::npos);
+    CHECK(text.find("\"d3d11_debug_requested\": true") != std::string::npos);
+    CHECK(text.find("\"d3d11_debug_enabled\": true") != std::string::npos);
+    CHECK(text.find("\"poisoned\": true") != std::string::npos);
     CHECK(text.find("\"content_match\": true") != std::string::npos);
     CHECK(text.find("\"roundtrip_ms\": 2.5") != std::string::npos);
     CHECK(text.find("\"outcome\": \"validated\"") != std::string::npos);

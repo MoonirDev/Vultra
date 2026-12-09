@@ -25,6 +25,10 @@ struct D3d11TextureShareResult {
     bool keyed_mutex_used = false;
     bool external_memory_importable = false;
     bool dedicated_only = false;
+    bool d3d11_debug_requested = false;
+    bool d3d11_debug_enabled = false;
+    bool poisoned = false;
+    std::string d3d11_debug_error;
     uint32_t gpu_index = UINT32_MAX;
     std::string gpu_name;
     std::string luid;

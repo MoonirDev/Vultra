@@ -3156,7 +3156,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
     }
     g_last_gpu_name = result.gpu_name;
     auto device = vk::Device::Create(loader, *selected, validation, &error,
-                                     shared_texture != nullptr);
+                                     shared_texture != nullptr, false, false,
+                                     shared_keyed_mutex);
     if (!device) {
         result.error = error;
         return result;

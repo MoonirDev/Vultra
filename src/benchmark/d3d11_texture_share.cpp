@@ -2,6 +2,7 @@
 
 #include "benchmark/common.hpp"
 #include "vultra/benchmark/report.hpp"
+#include "vultra/benchmark/texture_share_helpers.hpp"
 #include "vultra/vulkan/device.hpp"
 
 #include <d3d11.h>
@@ -46,13 +47,6 @@ bool Check(HRESULT hr, const char* operation, std::string* error) {
     if (SUCCEEDED(hr)) return true;
     if (error) *error = std::string(operation) + " failed (" + HrString(hr) + ")";
     return false;
-}
-
-std::string LuidString(uint64_t luid) {
-    char buffer[32];
-    std::snprintf(buffer, sizeof(buffer), "%016llX",
-                  static_cast<unsigned long long>(luid));
-    return buffer;
 }
 
 std::wstring WideName(const gpu::GpuInfo& gpu) {
@@ -192,27 +186,11 @@ void ImageBarrier(const vk::Functions& functions, VkCommandBuffer command,
 bool CompareRows(const D3D11_MAPPED_SUBRESOURCE& mapped, uint32_t width,
                  uint32_t height, uint64_t* mismatched_pixels,
                  std::string* first_mismatch) {
-    uint64_t mismatches = 0;
-    for (uint32_t y = 0; y < height; ++y) {
-        const auto* row = static_cast<const uint8_t*>(mapped.pData) +
-                          static_cast<size_t>(y) * mapped.RowPitch;
-        for (uint32_t x = 0; x < width; ++x) {
-            const uint8_t* pixel = row + static_cast<size_t>(x) * 4;
-            if (pixel[0] != kExpectedRed || pixel[1] != kExpectedGreen ||
-                pixel[2] != kExpectedBlue || pixel[3] != kExpectedAlpha) {
-                if (mismatches == 0 && first_mismatch != nullptr) {
-                    char text[128];
-                    std::snprintf(text, sizeof(text),
-                                  "first mismatch at (%u,%u): %u,%u,%u,%u", x, y,
-                                  pixel[0], pixel[1], pixel[2], pixel[3]);
-                    *first_mismatch = text;
-                }
-                ++mismatches;
-            }
-        }
-    }
-    if (mismatched_pixels != nullptr) *mismatched_pixels = mismatches;
-    return mismatches == 0;
+    const uint8_t expected[4] = {kExpectedRed, kExpectedGreen, kExpectedBlue,
+                                 kExpectedAlpha};
+    return CompareTextureBytes(static_cast<const uint8_t*>(mapped.pData),
+                               mapped.RowPitch, width, height, expected,
+                               mismatched_pixels, first_mismatch);
 }
 
 struct SetupTimer {
@@ -253,7 +231,7 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
     result.attempted = true;
     result.gpu_index = gpu.index;
     result.gpu_name = gpu.name;
-    result.luid = gpu.has_device_luid ? LuidString(gpu.device_luid) : "Unavailable";
+    result.luid = gpu.has_device_luid ? FormatLuid(gpu.device_luid) : "Unavailable";
     result.width = kTextureWidth;
     result.height = kTextureHeight;
     result.bytes = kTextureBytes;
@@ -290,7 +268,7 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
         result.error = error;
         return result;
     }
-    result.dxgi_luid = LuidString(AdapterLuid(adapter.Get()));
+    result.dxgi_luid = FormatLuid(AdapterLuid(adapter.Get()));
     if (gpu.has_device_luid && AdapterLuid(adapter.Get()) != gpu.device_luid) {
         result.outcome = "unsupported";
         result.error = "the DXGI adapter LUID does not match the Vulkan device";
@@ -305,11 +283,31 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
         D3D_FEATURE_LEVEL_11_0,
         D3D_FEATURE_LEVEL_10_1,
     };
+    result.d3d11_debug_requested = instance.validation_enabled();
+    UINT create_flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+    if (result.d3d11_debug_requested) create_flags |= D3D11_CREATE_DEVICE_DEBUG;
     HRESULT hr = d3d11.create(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr,
-                              D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels,
+                              create_flags, levels,
                               static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION,
                               d3d11_device.GetAddressOf(), &feature_level,
                               d3d11_context.GetAddressOf());
+    if (SUCCEEDED(hr)) {
+        result.d3d11_debug_enabled =
+            result.d3d11_debug_requested &&
+            (create_flags & D3D11_CREATE_DEVICE_DEBUG) != 0;
+    } else if (result.d3d11_debug_requested) {
+        // The debug layer is optional. Fall back to a normal device and report
+        // the missing debug layer instead of failing the probe.
+        result.d3d11_debug_error = HrString(hr);
+        d3d11_device.Reset();
+        d3d11_context.Reset();
+        create_flags &= ~D3D11_CREATE_DEVICE_DEBUG;
+        hr = d3d11.create(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr,
+                          create_flags, levels,
+                          static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION,
+                          d3d11_device.GetAddressOf(), &feature_level,
+                          d3d11_context.GetAddressOf());
+    }
     if (!Check(hr, "D3D11CreateDevice", &error)) {
         result.outcome = "setup-failed";
         result.error = error;
@@ -349,6 +347,45 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
         return result;
     }
 
+    // Poison the shared allocation before Vulkan touches it. A stale or
+    // no-op Vulkan clear must reveal this magenta state in the D3D11 readback.
+    D3D11_RENDER_TARGET_VIEW_DESC poison_desc{};
+    poison_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    poison_desc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+    ComPtr<ID3D11RenderTargetView> poison_rtv;
+    hr = d3d11_device->CreateRenderTargetView(shared_texture.Get(), &poison_desc,
+                                              poison_rtv.GetAddressOf());
+    if (!Check(hr, "CreateRenderTargetView (poison)", &error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    const float poison_color[4] = {1.0f, 0.0f, 1.0f, 1.0f};
+    d3d11_context->ClearRenderTargetView(poison_rtv.Get(), poison_color);
+    d3d11_context->Flush();
+    D3D11_QUERY_DESC poison_query_desc{};
+    poison_query_desc.Query = D3D11_QUERY_EVENT;
+    ComPtr<ID3D11Query> poison_query;
+    hr = d3d11_device->CreateQuery(&poison_query_desc,
+                                    poison_query.GetAddressOf());
+    if (!Check(hr, "CreateQuery (poison)", &error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    d3d11_context->End(poison_query.Get());
+    HRESULT poison_wait = S_FALSE;
+    for (int i = 0; i < 5000 && poison_wait == S_FALSE; ++i) {
+        poison_wait = d3d11_context->GetData(poison_query.Get(), nullptr, 0, 0);
+        if (poison_wait == S_FALSE) Sleep(1);
+    }
+    if (poison_wait != S_OK) {
+        result.outcome = "setup-failed";
+        result.error = "poison clear did not complete";
+        return result;
+    }
+    result.poisoned = true;
+
     ComPtr<IDXGIResource1> dxgi_resource;
     hr = shared_texture.As(&dxgi_resource);
     if (!Check(hr, "IDXGIResource1 query", &error)) {
@@ -369,7 +406,8 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
     }
 
     std::unique_ptr<vk::Device> vk_device =
-        vk::Device::Create(instance.loader(), gpu, false, &error, true);
+        vk::Device::Create(instance.loader(), gpu, instance.validation_enabled(),
+                           &error, true, false, false, true);
     if (!vk_device) {
         CloseHandle(shared_handle);
         result.outcome = "setup-failed";
@@ -551,12 +589,9 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
         range.layerCount = 1;
         vk_device->fn().vkCmdClearColorImage(
             command, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1, &range);
-        ImageBarrier(vk_device->fn(), command, image,
-                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-                     VK_PIPELINE_STAGE_TRANSFER_BIT,
-                     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-                     VK_ACCESS_TRANSFER_WRITE_BIT,
-                     VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
+        // D3D11 does not consume Vulkan layouts. The image stays in
+        // TRANSFER_DST_OPTIMAL; the submit plus vkDeviceWaitIdle makes the
+        // clear visible before the external handoff.
         submitted = vk_device->fn().vkEndCommandBuffer(command) == VK_SUCCESS;
     }
     if (!submitted) {
@@ -709,6 +744,10 @@ json::Value D3d11TextureShareToJson(const D3d11TextureShareResult& result,
     root.Set("keyed_mutex_used", result.keyed_mutex_used);
     root.Set("external_memory_importable", result.external_memory_importable);
     root.Set("dedicated_only", result.dedicated_only);
+    root.Set("d3d11_debug_requested", result.d3d11_debug_requested);
+    root.Set("d3d11_debug_enabled", result.d3d11_debug_enabled);
+    root.Set("d3d11_debug_error", result.d3d11_debug_error);
+    root.Set("poisoned", result.poisoned);
     root.Set("content_match", result.content_match);
     root.Set("mismatched_pixels", static_cast<double>(result.mismatched_pixels));
     root.Set("first_mismatch", result.first_mismatch);

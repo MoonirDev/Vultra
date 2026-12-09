@@ -460,6 +460,26 @@ cleanup and calls it on every failure after allocation; the harness records
 `helper_duration_ms` so the synchronous in-process cost is evidence rather than
 an unmeasured claim.
 
+## ADR-055 - Keyed-mutex sharing and D3D11 debug are explicit opt-ins
+Status: accepted as an experimental diagnostic boundary
+
+`VK_KHR_win32_keyed_mutex` is enabled only when `Device::Create` receives
+`enable_keyed_mutex = true`; external-memory devices do not inherit it. The
+D3D11/Vulkan shared-texture probe and the live shared replay opt in because
+their protocol uses the keyed mutex. Bridge transfers and unrelated
+external-memory devices do not. This prevents a driver that exposes the
+extension from changing every external-memory device's enabled-extension set.
+
+The probe requests `D3D11_CREATE_DEVICE_DEBUG` only when the caller's Vulkan
+instance has validation enabled. If the debug layer is unavailable, it retries
+without the flag and records `d3d11_debug_requested`, `d3d11_debug_enabled` and
+`d3d11_debug_error`; a diagnostic run must not fail solely because the optional
+D3D11 SDK layer is missing. Before the Vulkan clear, the probe poisons the
+shared allocation with a magenta D3D11 clear and waits for it to complete, so a
+stale or no-op Vulkan clear is detectable. The image remains in
+`TRANSFER_DST_OPTIMAL`; D3D11 has no Vulkan layout state and the submit plus
+device idle makes the clear visible for the external handoff.
+
 ## ADR-048 - Static stencil captures validate state with seeded bands
 Status: accepted as an experimental diagnostic
 

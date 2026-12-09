@@ -491,8 +491,13 @@
   texture to the game target. Cross-GPU sharing, presentation, mip/array/depth/
   MSAA formats and hardware without
   `VK_KHR_external_memory_win32`/`VK_KHR_win32_keyed_mutex` are not covered. The
-  probe is same-driver/same-adapter interop, not a Bridge transfer or a
-  zero-copy game frame.
+  keyed-mutex device extension is now an explicit `Device::Create` opt-in
+  instead of being enabled for every external-memory device. The probe poisons
+  the allocation before the Vulkan clear, keeps the final image layout at
+  `TRANSFER_DST_OPTIMAL`, and requests the D3D11 debug layer under
+  `--validation` with a normal-device fallback; the JSON records
+  requested/enabled/error. The probe is same-driver/same-adapter interop, not a
+  Bridge transfer or a zero-copy game frame.
 
 - **K-052** `VULTRA_LIVE_RENDER_SHARED=1` uses helper ABI 2/3 to render into a
   keyed-mutex D3D11 shared texture and GPU-copy it to the game RTV. ABI 3

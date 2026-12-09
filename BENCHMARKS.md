@@ -604,6 +604,32 @@ T-103. Archived report:
 `docs/benchmarks/2026-12-07-d3d11-vulkan-shared-texture.json`; details in the
 matching `.txt`.
 
+## Shared-texture probe hardening (T-104)
+
+Command (repeat per GPU; raw per-run JSON is archived):
+
+```powershell
+.\build\bin\vultra_bench.exe --bridge-d3d11-texture --gpus 0 --validation `
+  --json docs\benchmarks\2026-12-09-d3d11-texture-share-t104-gpu0.json
+```
+
+T-104 makes `VK_KHR_win32_keyed_mutex` an explicit `Device::Create` opt-in
+rather than adding it to every external-memory device. The probe requests the
+D3D11 debug layer only when `--validation` is active and falls back to a normal
+D3D11 device if the layer is missing, recording `d3d11_debug_requested`,
+`d3d11_debug_enabled` and `d3d11_debug_error`. Before the Vulkan clear it
+poisons the shared allocation with a magenta D3D11 clear and waits for
+completion, so a stale or no-op Vulkan clear cannot match the expected
+`(17,34,51,255)` readback. The image remains in `TRANSFER_DST_OPTIMAL` for the
+external handoff; D3D11 does not consume Vulkan layouts.
+
+Fresh validation-enabled runs on all three GPUs reported `outcome=validated`,
+`success=true`, `poisoned=true`, `keyed_mutex_used=true`,
+`d3d11_debug_enabled=true`, `mismatched_pixels=0` and exit code 0. Raw per-run
+evidence: `docs/benchmarks/2026-12-09-d3d11-texture-share-t104-gpu{0,1,2}.json`
+and the matching `.txt`. This remains same-adapter/same-driver interop, not
+cross-GPU sharing or zero-copy presentation.
+
 ## Peer-VRAM feasibility (T-045)
 
 Command:
