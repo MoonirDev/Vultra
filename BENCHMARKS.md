@@ -2118,6 +2118,16 @@ replaced before this evidence. This validates slot-aware capture, per-slot
 metadata, two-attachment Vulkan rendering and independent comparison. It is
 **not** a real G-buffer translator: no depth, MSAA, per-slot blending, encoded
 outputs or game shaders. Next steps and risks are in `docs/MRT_REPLAY.md`.
+
+A 2026-12-09 search found no existing real-game MRT capture. Subnautica logged
+577 draws over 25 seconds with `rtv=1` only; Dying Light exited 53 under direct
+launch; Aperture Desk Job (`-dx11`) and Generation Zero stayed alive but
+produced no D3D11 log, window or capture. The `VULTRA_DRAW_CAPTURE` log now
+includes the bound `rtv=N` count for screening. Real-game MRT remains blocked
+on a qualifying two-target capture or approval to extend the path to 3+
+targets and hand-translate the game shader. Derived evidence:
+`docs/benchmarks/2026-12-09-real-mrt-capture-search.json`.
+
 Archived reports: `docs/benchmarks/2026-12-08-mrt-replay-rtx5060.json`,
 `...-mrt-gate-rtx5060.json`, `...-mrt-gate-rtx3050.json`,
 `...-mrt-gate-amd.json`, `...-mrt-replay-control.json`,

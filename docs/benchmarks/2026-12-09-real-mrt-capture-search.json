@@ -1,0 +1,36 @@
+﻿{
+    "tool":  "real_mrt_capture_search",
+    "generated":  "2026-12-09T13:38:57Z",
+    "existing_real_mrt_captures":  0,
+    "search":  "Searched %TEMP%, user profile, D:, G: and E: for rtv1_after.bin / rtv_count=2; only synthetic vultra-mrt-* captures were found.",
+    "attempts":  [
+                     {
+                         "game":  "Subnautica",
+                         "exe":  "Subnautica.exe",
+                         "duration_s":  25,
+                         "draws_with_rtv":  577,
+                         "rtv_histogram":  {
+                                               "1":  577
+                                           },
+                         "result":  "no_draw_with_multiple_targets"
+                     },
+                     {
+                         "game":  "Dying Light",
+                         "exe":  "DyingLightGame.exe",
+                         "result":  "direct_launch_exit_53"
+                     },
+                     {
+                         "game":  "Aperture Desk Job",
+                         "exe":  "deskjob.exe",
+                         "args":  "-dx11",
+                         "result":  "process_alive_no_d3d11_log_window_or_capture"
+                     },
+                     {
+                         "game":  "Generation Zero",
+                         "exe":  "GenerationZero_F.exe",
+                         "duration_s":  30,
+                         "result":  "process_alive_no_d3d11_log"
+                     }
+                 ],
+    "conclusion":  "No existing real-game MRT capture is available. A qualifying capture or approval to extend the MRT path to 3+ targets and hand-translate the game shader is required before real G-buffer replay can be implemented and validated."
+}

@@ -2342,14 +2342,26 @@ inline void LogDraw(ID3D11DeviceContext* context, uint32_t index, const char* ty
     UINT viewport_count = 1;
     D3D11_VIEWPORT viewport{};
     context->RSGetViewports(&viewport_count, &viewport);
+    ID3D11RenderTargetView* rtv_views[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
+    ID3D11DepthStencilView* log_dsv = nullptr;
+    context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,
+                                rtv_views, &log_dsv);
+    UINT bound_rtvs = 0;
+    for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+        if (rtv_views[i] != nullptr) {
+            ++bound_rtvs;
+            rtv_views[i]->Release();
+        }
+    }
+    if (log_dsv != nullptr) log_dsv->Release();
 
-    char line[512] = {};
+    char line[640] = {};
     std::snprintf(
         line, sizeof(line),
-        "index=%u type=%s count=%u start=%u base=%d instances=%u vs=0x%016llx ps=0x%016llx "
+        "index=%u type=%s count=%u start=%u base=%d instances=%u rtv=%u vs=0x%016llx ps=0x%016llx "
         "topo=%u layout=%p vb=%p stride=%u vb_offset=%u ib=%p ib_format=%u ib_offset=%u "
         "viewport=%.0f,%.0f,%.0fx%.0f\n",
-        index, type, count, start, base_vertex, instances,
+        index, type, count, start, base_vertex, instances, bound_rtvs,
         static_cast<unsigned long long>(LookupShaderHash(vs, true)),
         static_cast<unsigned long long>(LookupShaderHash(ps, false)),
         static_cast<unsigned>(topology), static_cast<void*>(layout),

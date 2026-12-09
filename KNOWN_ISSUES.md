@@ -525,7 +525,12 @@
   VS/PS pair. It validates slot-aware capture, per-slot metadata,
   two-attachment Vulkan rendering and independent comparison. It does not
   cover real G-buffer shaders, encoded outputs, per-slot blending, MSAA or
-  variable attachment formats. The constant fullscreen output overwrites every
+  variable attachment formats. A 2026-12-09 capture search found no existing
+  real-game MRT capture: Subnautica logged 577 single-target draws, and the
+  Dying Light/Aperture/Generation Zero direct-launch attempts produced no
+  qualifying capture. Real-game MRT remains blocked on a qualifying capture or
+  approval to extend to 3+ targets and hand-translate the game shader. The
+  constant fullscreen output overwrites every
   pixel, so the before-image `loadOp=LOAD` path and UV orientation are not
   observable in the evidence; the barrier is code-verified. A partial-coverage
   probe is future work.

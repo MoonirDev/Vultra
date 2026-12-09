@@ -1,7 +1,8 @@
 # MRT Capture and Replay — Design (T-121)
 
 Status: synthetic two-target path implemented and exact on RTX 5060, RTX 3050
-and the AMD iGPU. Real-game G-buffer replay is not implemented.
+and the AMD iGPU. Real-game G-buffer replay is not implemented. A 2026-12-09
+capture search found no existing real-game MRT capture; see below.
 
 ## Implemented synthetic path
 
@@ -125,7 +126,24 @@ work.
 
 ## Real-game follow-up
 
-After the synthetic path is exact:
+A 2026-12-09 capture search found no existing real-game MRT draw:
+
+- Searched `%TEMP%`, the user profile and the D:/G:/E: roots for
+  `rtv1_after.bin` or `rtv_count=2`; only the synthetic `vultra-mrt-*` captures
+  were found.
+- Subnautica logged 577 draws over 25 seconds, all with one bound color target
+  (`rtv=1`). Dying Light exited 53 under direct launch. Aperture Desk Job with
+  `-dx11` and Generation Zero stayed alive but produced no D3D11 draw log,
+  window or capture.
+- The `VULTRA_DRAW_CAPTURE` log now includes `rtv=N` (bound color targets) so a
+  game session can be screened before attempting an MRT capture. The MRT
+  filter still requires exactly two targets; a 3+ target G-buffer is refused
+  rather than truncated.
+
+Derived evidence:
+`docs/benchmarks/2026-12-09-real-mrt-capture-search.json`.
+
+After a qualifying capture exists:
 
 1. Find a game draw with exactly two color RTVs and a simple pixel shader (for
    example a deferred G-buffer pass with position/normal outputs). Extend the
@@ -134,6 +152,10 @@ After the synthetic path is exact:
 3. Validate each target independently. If one target is an encoded format or
    depends on state that is not captured, stop and document the gap rather than
    claiming MRT coverage.
+
+Blocked: real-game MRT capture/replay requires either a user-provided
+qualifying capture or approval to extend the path to 3+ targets and
+hand-translate the game shader. No real-game MRT result is claimed.
 
 ## Risks
 
