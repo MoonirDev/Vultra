@@ -625,8 +625,16 @@ external handoff; D3D11 does not consume Vulkan layouts.
 
 Fresh validation-enabled runs on all three GPUs reported `outcome=validated`,
 `success=true`, `poisoned=true`, `keyed_mutex_used=true`,
-`d3d11_debug_enabled=true`, `mismatched_pixels=0` and exit code 0. Raw per-run
-evidence: `docs/benchmarks/2026-12-09-d3d11-texture-share-t104-gpu{0,1,2}.json`
+`d3d11_debug_enabled=true`, `mismatched_pixels=0` and exit code 0:
+
+| GPU | Setup ms | Round-trip ms | Debug | Poisoned | Mismatched |
+|---|---:|---:|---|---|---:|
+| NVIDIA RTX 5060 | 164.97 | 2.11 | enabled | yes | 0 |
+| NVIDIA RTX 3050 | 291.38 | 2.98 | enabled | yes | 0 |
+| AMD Radeon integrated | 58.70 | 3.27 | enabled | yes | 0 |
+
+Raw per-run evidence:
+`docs/benchmarks/2026-12-09-d3d11-texture-share-t104-gpu{0,1,2}.json`
 and the matching `.txt`. This remains same-adapter/same-driver interop, not
 cross-GPU sharing or zero-copy presentation.
 
