@@ -152,8 +152,17 @@ GpuRunInfo MakeGpuRunInfo(const gpu::GpuInfo& info, bool usable, bool selected) 
         }
         result.queue_summary = "graphics family " + std::to_string(info.graphics_family) + " (" +
                                std::to_string(graphics_queues) + " queues)";
+        uint32_t compute_timestamp_bits = info.timestamp_valid_bits;
+        for (const auto& family : info.queue_families) {
+            if (family.index == info.compute_family) {
+                compute_timestamp_bits = family.timestamp_valid_bits;
+                break;
+            }
+        }
         if (info.compute_family != info.graphics_family) {
-            result.queue_summary += ", compute family " + std::to_string(info.compute_family);
+            result.queue_summary += ", compute family " + std::to_string(info.compute_family) +
+                                    " (" + std::to_string(compute_timestamp_bits) +
+                                    "-bit timestamps)";
         }
         if (info.transfer_family != info.graphics_family && info.transfer_family != info.compute_family) {
             result.queue_summary += ", transfer family " + std::to_string(info.transfer_family);

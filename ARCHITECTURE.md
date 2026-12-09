@@ -90,9 +90,10 @@ devices.
 Each `vk::Device` creates a graphics queue and command pool. When the GPU exposes
 a distinct compute family with timestamp support, it also creates a compute queue
 and command pool; compute benchmarks allocate and submit there and use that
-family's timestamp bits. If the split family lacks timestamps, compute falls back
-to the graphics queue. Devices on this machine expose compute on the graphics
-family, so the split path is unit-tested but not hardware-exercised.
+family's timestamp bits. The GPU selector prefers a dedicated compute-only
+family; if the split family lacks timestamps, compute falls back to the graphics
+queue. On this machine NVIDIA uses compute family 2 and the AMD iGPU family 1,
+so the split path is hardware-exercised.
 
 ### Benchmark architecture
 Each benchmark run is a deterministic, self-validating pipeline:

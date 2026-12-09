@@ -28,8 +28,9 @@ struct ImageAllocation {
     VkDeviceSize allocation_size = 0;
 };
 
-// Owns one VkDevice, one queue and one command pool. Vultra creates one Device
-// per physical GPU (independent logical devices).
+// Owns one VkDevice, a graphics queue/command pool and (when available) a
+// distinct compute queue/command pool. Vultra creates one Device per physical
+// GPU (independent logical devices).
 class Device {
 public:
     static std::unique_ptr<Device> Create(Loader& loader, const gpu::GpuInfo& info, bool enable_validation,

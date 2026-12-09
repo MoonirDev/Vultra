@@ -97,6 +97,8 @@ struct GpuInfo {
 };
 
 std::vector<GpuInfo> EnumerateGpus(const vk::Functions& functions, VkInstance instance, std::string* error);
+uint32_t SelectComputeQueueFamily(const std::vector<QueueFamilyInfo>& families,
+                                  uint32_t graphics_family);
 const char* VendorName(uint32_t vendor_id);
 const char* DeviceTypeName(VkPhysicalDeviceType type);
 

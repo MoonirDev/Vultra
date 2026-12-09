@@ -40,10 +40,11 @@
   errors and exact output
   (`docs/benchmarks/2026-12-06-post-review-validation-quick.json`), but CI does
   not yet require this on every change.
-- **K-017** The harness submits compute commands on the graphics queue. Devices
-  whose graphics family does not also advertise compute are now marked
-  unusable; split graphics/compute queue families are not supported yet. This
-  is a deliberate conservative restriction, not a general Vulkan limitation.
+- **K-017** Compute benchmarks use a dedicated compute family and queue when the
+  GPU exposes a distinct timestamp-valid family, and fall back to the graphics
+  queue otherwise. The timestamp-less split-family fallback is not
+  hardware-tested on this machine; devices with no compute-capable family are
+  rejected.
 - **K-018** Schema-1 reports do not contain the `workload`,
   `multi_gpu_requested` or `distributed_validated` fields. Their configuration
   is recorded in `BENCHMARKS.md`; the launcher labels them `unverified` and does
@@ -638,14 +639,15 @@
   unimplemented. Vendoring `vkd3d-shader` or another compiler remains a
   licensing/dependency decision.
 
-- **K-061** Split graphics/compute queue-family support is unit-tested but not
-  hardware-exercised: all three GPUs on this machine report compute family 0,
-  the same family as graphics. When a distinct compute family lacks timestamps,
-  compute falls back to the graphics queue and the device is usable only if that
-  family advertises compute. Compute buffers remain exclusive to the compute
-  queue, so no cross-family ownership transfer is exercised. Hardware with a
-  split family needs a run of `vultra_bench --benchmark compute` to validate the
-  new queue/pool path.
+- **K-061** Split graphics/compute queue-family support is hardware-exercised on
+  this machine: the selector picks dedicated compute families 2 (NVIDIA) and 1
+  (AMD), and a validation-enabled quick compute run is byte-exact. The
+  timestamp-less split-family fallback is not hardware-tested because no such
+  GPU is present; if a distinct compute family lacks timestamps, compute falls
+  back to the graphics queue and the device is usable only if that family
+  advertises compute. Compute buffers remain exclusive to the compute queue, so
+  cross-family ownership transfer and multiple/async compute queues are not
+  exercised.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

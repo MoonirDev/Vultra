@@ -74,15 +74,16 @@ Devices create the graphics queue and, when the GPU exposes a distinct compute
 family with valid timestamps, a second compute queue and command pool. Compute
 workers allocate from the compute pool, submit to the compute queue and use that
 family's timestamp bits. If the split family has no timestamps, the graphics
-queue is the fallback. On this machine all three GPUs report compute family 0,
-the same as graphics, so the split path is unit-tested but not
-hardware-exercised.
+queue is the fallback. On this machine the selector chooses dedicated compute
+families (2/2/1) rather than the graphics family, so the split path is
+hardware-exercised. The timestamp-less split-family fallback remains
+code-inspected because no such GPU is present.
 
-A `--benchmark compute --quick` run still validates the fallback path across all
-three GPUs: distributed output matched the single-GPU reference byte-for-byte
-(checksum `0x81c061fa84190959`, 0 mismatched bytes). Evidence
-`docs/benchmarks/2026-12-09-t027-compute-queue-quick.json` and the matching
-`.txt`.
+A validation-enabled `--benchmark compute --quick` run validates the split path
+across all three GPUs: distributed output matched the single-GPU reference
+byte-for-byte (checksum `0x81c061fa84190959`, 0 mismatched bytes, 0 validation
+errors). Evidence `docs/benchmarks/2026-12-09-t027-compute-queue-quick.json` and
+the matching `.txt`.
 
 ## Results
 

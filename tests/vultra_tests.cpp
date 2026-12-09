@@ -1843,6 +1843,41 @@ VULTRA_TEST(gpu_split_compute_family_is_usable) {
     graphics.flags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
     info.queue_families = {graphics, compute};
     CHECK(info.usable_for_benchmark());
+
+    // A graphics-only device with no compute-capable family is not usable even
+    // though compute_family aliases graphics.
+    vultra::gpu::GpuInfo no_compute;
+    no_compute.physical_device = reinterpret_cast<VkPhysicalDevice>(1);
+    no_compute.graphics_family = 0;
+    no_compute.compute_family = 0;
+    no_compute.timestamp_valid_bits = 64;
+    no_compute.api_version = VK_API_VERSION_1_1;
+    vultra::gpu::QueueFamilyInfo graphics_only;
+    graphics_only.index = 0;
+    graphics_only.queue_count = 1;
+    graphics_only.flags = VK_QUEUE_GRAPHICS_BIT;
+    graphics_only.timestamp_valid_bits = 64;
+    no_compute.queue_families = {graphics_only};
+    CHECK(!no_compute.usable_for_benchmark());
+
+    // The production selector prefers a dedicated compute-only family when it
+    // has timestamps, otherwise falls back to the first compute family.
+    vultra::gpu::QueueFamilyInfo graphics_with_compute;
+    graphics_with_compute.index = 0;
+    graphics_with_compute.flags = VK_QUEUE_GRAPHICS_BIT |
+                                  VK_QUEUE_COMPUTE_BIT;
+    graphics_with_compute.timestamp_valid_bits = 64;
+    vultra::gpu::QueueFamilyInfo dedicated_compute;
+    dedicated_compute.index = 2;
+    dedicated_compute.flags = VK_QUEUE_COMPUTE_BIT;
+    dedicated_compute.timestamp_valid_bits = 64;
+    CHECK_EQ(vultra::gpu::SelectComputeQueueFamily(
+                 {graphics_with_compute, dedicated_compute}, 0),
+             2u);
+    dedicated_compute.timestamp_valid_bits = 0;
+    CHECK_EQ(vultra::gpu::SelectComputeQueueFamily(
+                 {graphics_with_compute, dedicated_compute}, 0),
+             0u);
 }
 
 VULTRA_TEST(gpu_sort_prefers_stable_pci_order) {

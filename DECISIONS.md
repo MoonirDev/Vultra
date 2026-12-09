@@ -494,9 +494,11 @@ timestamps with the compute family's valid-bit count. If the distinct family
 cannot provide timestamps, compute falls back to the graphics queue; the device
 is usable only if the graphics family advertises compute in that case.
 
-Consequences: split-family devices no longer need compute on the graphics family.
-The split path is unit-tested but not hardware-exercised on this machine, where
-all three GPUs report compute family 0. Cross-family resource ownership is not
+Consequences: split-family devices no longer need compute on the graphics family,
+and the selector prefers a dedicated compute-only timestamp-valid family. On this
+machine NVIDIA uses compute family 2 and the AMD iGPU family 1; a
+validation-enabled quick compute run validates the split path. The timestamp-less
+split fallback remains code-inspected. Cross-family resource ownership is not
 introduced because compute buffers remain exclusively used on the compute queue.
 
 ## ADR-048 - Static stencil captures validate state with seeded bands

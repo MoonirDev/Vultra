@@ -94,8 +94,25 @@ bool GpuInfo::SupportsExtension(std::string_view extension) const {
     return std::find(device_extensions.begin(), device_extensions.end(), extension) != device_extensions.end();
 }
 
-bool GpuInfo::usable_for_benchmark() const {
-    // The device creates a graphics queue and, when a distinct compute family
+uint32_t SelectComputeQueueFamily(const std::vector<QueueFamilyInfo>& families,
+                                  uint32_t graphics_family) {
+    uint32_t first_compute = UINT32_MAX;
+    for (const auto& family : families) {
+        if (first_compute == UINT32_MAX &&
+            (family.flags & VK_QUEUE_COMPUTE_BIT) != 0) {
+            first_compute = family.index;
+        }
+        if (family.index != graphics_family &&
+            (family.flags & VK_QUEUE_COMPUTE_BIT) != 0 &&
+            (family.flags & VK_QUEUE_GRAPHICS_BIT) == 0 &&
+            family.timestamp_valid_bits > 0) {
+            return family.index;
+        }
+    }
+    return first_compute != UINT32_MAX ? first_compute : graphics_family;
+}
+
+bool GpuInfo::usable_for_benchmark() const {    // The device creates a graphics queue and, when a distinct compute family
     // with timestamps is available, a second compute queue. If the split
     // family cannot provide timestamps, the graphics family must support
     // compute so the fallback queue can execute compute work.
@@ -106,7 +123,9 @@ bool GpuInfo::usable_for_benchmark() const {
             (family.flags & VK_QUEUE_COMPUTE_BIT) != 0) {
             graphics_supports_compute = true;
         }
-        if (family.index == compute_family &&
+        if (compute_family != graphics_family &&
+            family.index == compute_family &&
+            (family.flags & VK_QUEUE_COMPUTE_BIT) != 0 &&
             family.timestamp_valid_bits > 0) {
             split_compute_with_timestamps = true;
         }
@@ -285,14 +304,12 @@ std::vector<GpuInfo> EnumerateGpus(const vk::Functions& fn, VkInstance instance,
             if (info.graphics_family == UINT32_MAX && (family.flags & VK_QUEUE_GRAPHICS_BIT)) {
                 info.graphics_family = i;
             }
-            if (info.compute_family == UINT32_MAX && (family.flags & VK_QUEUE_COMPUTE_BIT)) {
-                info.compute_family = i;
-            }
             if (info.transfer_family == UINT32_MAX && (family.flags & VK_QUEUE_TRANSFER_BIT)) {
                 info.transfer_family = i;
             }
         }
-        if (info.compute_family == UINT32_MAX) info.compute_family = info.graphics_family;
+        info.compute_family =
+            SelectComputeQueueFamily(info.queue_families, info.graphics_family);
         if (info.transfer_family == UINT32_MAX) info.transfer_family = info.graphics_family;
         if (info.graphics_family != UINT32_MAX) {
             for (const auto& family : info.queue_families) {
@@ -302,7 +319,6 @@ std::vector<GpuInfo> EnumerateGpus(const vk::Functions& fn, VkInstance instance,
                 }
             }
         }
-
         VkPhysicalDeviceMemoryProperties2 memory_properties{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
         fn.vkGetPhysicalDeviceMemoryProperties2(devices[index], &memory_properties);

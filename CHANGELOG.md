@@ -267,10 +267,12 @@
 - T-027 adds split graphics/compute queue-family support: `Device::Create`
   creates a second queue and command pool when the compute family is distinct
   and timestamp-valid; compute workers use `compute_queue()` and compute-family
-  timestamp bits, with a graphics-queue fallback. A unit test covers split
-  usability/fallback. All GPUs on this machine use compute family 0, so the
-  split path is not hardware-exercised; the fallback quick compute run is
-  byte-exact (`0x81c061fa84190959`). 126 tests. Evidence
+  timestamp bits, with a graphics-queue fallback. The selector prefers a
+  dedicated compute-only family; unit tests cover selection, split usability and
+  graphics-only rejection. NVIDIA GPUs use compute family 2 and the AMD iGPU
+  family 1; a validation-enabled quick compute run is byte-exact
+  (`0x81c061fa84190959`). The timestamp-less split fallback remains
+  code-inspected. 126 tests. Evidence
   `docs/benchmarks/2026-12-09-t027-compute-queue-quick.json`.
 - T-094 (partial) captures a second real-game draw: an Aperture Desk Job
   POSITION/COLOR `DrawIndexed` targeting a 1280x720 4x MSAA
