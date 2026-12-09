@@ -402,17 +402,30 @@ LoadResult LoadManifest(std::string_view json_text, const LoadOptions& options) 
         manifest.permissions.push_back(*permission);
     }
 
-    for (const auto permission : manifest.permissions) {
-        const auto granted = std::find(options.granted_permissions.begin(),
-                                       options.granted_permissions.end(), permission);
-        if (granted == options.granted_permissions.end()) {
-            result.error = "permission not granted: " + std::string(PermissionId(permission));
-            return result;
+    if (options.enforce_permissions) {
+        for (const auto permission : manifest.permissions) {
+            const auto granted = std::find(options.granted_permissions.begin(),
+                                           options.granted_permissions.end(), permission);
+            if (granted == options.granted_permissions.end()) {
+                result.error = "permission not granted: " +
+                               std::string(PermissionId(permission));
+                return result;
+            }
+            for (const auto& info : Permissions()) {
+                if (info.permission == permission && info.risky) {
+                    result.warnings.push_back("risky permission granted: " +
+                                              std::string(info.id));
+                }
+            }
         }
-        for (const auto& info : Permissions()) {
-            if (info.permission == permission && info.risky) {
-                result.warnings.push_back("risky permission granted: " +
-                                          std::string(info.id));
+    } else {
+        result.warnings.push_back("permission enforcement disabled for metadata inspection");
+        for (const auto permission : manifest.permissions) {
+            for (const auto& info : Permissions()) {
+                if (info.permission == permission && info.risky) {
+                    result.warnings.push_back("manifest requests risky permission: " +
+                                              std::string(info.id));
+                }
             }
         }
     }
@@ -493,6 +506,7 @@ std::vector<ScanEntry> ScanAddonDirectory(const std::filesystem::path& directory
         entry.ok = loaded.ok;
         entry.error = loaded.error;
         entry.manifest = std::move(loaded.manifest);
+        entry.warnings = std::move(loaded.warnings);
         if (entry.ok) {
             if (!ids.insert(entry.manifest.id).second) {
                 entry.ok = false;

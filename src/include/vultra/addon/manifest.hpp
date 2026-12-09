@@ -85,6 +85,10 @@ struct LoadOptions {
     std::vector<Permission> granted_permissions;
     // Empty means the current Vultra version (0.1.0 in this build).
     std::string host_version;
+    // Metadata-only UI scans set this false to display requested permissions
+    // without treating ungranted permissions as a malformed manifest. Execute
+    // paths must keep the default (true).
+    bool enforce_permissions = true;
 };
 
 struct LoadResult {
@@ -103,6 +107,7 @@ struct ScanEntry {
     bool ok = false;
     Manifest manifest;
     std::string error;
+    std::vector<std::string> warnings;
 };
 
 // Scans immediate subdirectories of `directory`, expecting `<addon>/addon.json`.

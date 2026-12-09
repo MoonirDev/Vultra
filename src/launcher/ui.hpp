@@ -26,6 +26,9 @@ struct UiAction {
         RefreshReports,
         AddGame,
         ScanSteamLibrary,
+        RefreshAddons,
+        ToggleAddonPermission,
+        OpenAddonsFolder,
         RemoveProfile,
         LaunchProfile,
         SaveSettings,
@@ -79,6 +82,7 @@ private:
     void DrawBenchmarkPage(const ViewModel& vm, float x, float y, float width);
     float DrawReportHistory(const ViewModel& vm, float x, float y, float width);
     void DrawLibraryPage(const ViewModel& vm, float x, float y, float width);
+    void DrawAddonsPage(const ViewModel& vm, float x, float y, float width);
     void DrawSettingsPage(const ViewModel& vm, float x, float y, float width);
     void DrawAboutPage(const ViewModel& vm, float x, float y, float width);
 

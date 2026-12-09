@@ -1,5 +1,6 @@
 #include "launcher/ui.hpp"
 
+#include "launcher/addon_view.hpp"
 #include "launcher/benchmark_client.hpp"
 
 #include "vultra/core/platform.hpp"
@@ -9,6 +10,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <filesystem>
 #include <string>
 
 namespace vultra::launcher {
@@ -342,6 +344,7 @@ UiAction Ui::Render(const ViewModel& vm, int mouse_x, int mouse_y, bool clicked,
     case Page::Dashboard: DrawDashboard(vm, content_x, content_y, content_width); break;
     case Page::Benchmark: DrawBenchmarkPage(vm, content_x, content_y, content_width); break;
     case Page::Library: DrawLibraryPage(vm, content_x, content_y, content_width); break;
+    case Page::Addons: DrawAddonsPage(vm, content_x, content_y, content_width); break;
     case Page::Settings: DrawSettingsPage(vm, content_x, content_y, content_width); break;
     case Page::About: DrawAboutPage(vm, content_x, content_y, content_width); break;
     }
@@ -397,7 +400,7 @@ void Ui::DrawSidebar(const ViewModel& vm, float width, float height) {
     };
     const NavItem items[] = {
         {Page::Dashboard, "Dashboard"}, {Page::Benchmark, "Benchmark"}, {Page::Library, "Game library"},
-        {Page::Settings, "Settings"},   {Page::About, "About"},
+        {Page::Addons, "Addons"},       {Page::Settings, "Settings"},   {Page::About, "About"},
     };
     float y = 100.0f;
     for (const auto& item : items) {
@@ -444,6 +447,10 @@ void Ui::DrawHeader(const ViewModel& vm, float width) {
     case Page::Library:
         title = "Game library";
         subtitle = "Profiles and launch settings. Games run unmodified.";
+        break;
+    case Page::Addons:
+        title = "Addons";
+        subtitle = "Validated manifests and explicit permission grants. No native code is executed.";
         break;
     case Page::Settings:
         title = "Settings";
@@ -966,6 +973,139 @@ void Ui::DrawToggleRow(const std::string& title, const std::string& description,
     AddHit(track, action);
 }
 
+void Ui::DrawAddonsPage(const ViewModel& vm, float x, float y, float width) {
+    Text("Installed addons", D2D1::RectF(x, y, x + width - 250.0f, y + 26.0f),
+         heading_format_.Get(), kText);
+    Button(D2D1::RectF(x + width - 236.0f, y - 2.0f, x + width - 128.0f, y + 30.0f),
+           "Refresh", false, true, UiAction{UiAction::Kind::RefreshAddons, 0, {}});
+    Button(D2D1::RectF(x + width - 116.0f, y - 2.0f, x + width, y + 30.0f),
+           "Open folder", false, true, UiAction{UiAction::Kind::OpenAddonsFolder, 0, {}});
+    y += 42.0f;
+
+    Panel(D2D1::RectF(x, y, x + width, y + 64.0f));
+    Text("Manifest metadata only", D2D1::RectF(x + 18.0f, y + 10.0f, x + width - 18.0f, y + 28.0f),
+         small_format_.Get(), kText);
+    Text("The loader validates addon.json but never loads native code or touches a game. Granting a permission "
+         "only records it in config for future capability checks.",
+         D2D1::RectF(x + 18.0f, y + 30.0f, x + width - 18.0f, y + 54.0f), small_format_.Get(), kMuted,
+         DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
+    y += 78.0f;
+
+    if (vm.addons.empty()) {
+        Panel(D2D1::RectF(x, y, x + width, y + 92.0f));
+        Text("No addon manifests found", D2D1::RectF(x + 20.0f, y + 16.0f, x + width - 20.0f, y + 38.0f),
+             card_title_format_.Get(), kMuted);
+        Text("Place an addon folder containing addon.json under the addons directory. Use the example manifest in "
+             "examples/addons/example-telemetry as a starting point.",
+             D2D1::RectF(x + 20.0f, y + 42.0f, x + width - 20.0f, y + 74.0f), small_format_.Get(), kDim,
+             DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
+        TextFitted(vm.addons_note, D2D1::RectF(x + 20.0f, y + 76.0f, x + width - 20.0f, y + 90.0f),
+                   small_format_.Get(), kDim);
+        AdvanceContent(y + 108.0f);
+        return;
+    }
+
+    for (const auto& addon : vm.addons) {
+        float content_y = y + 84.0f;
+        if (!addon.valid) {
+            content_y += 46.0f;
+        } else {
+            if (!addon.description.empty()) content_y += 34.0f;
+            content_y += 20.0f;
+            content_y += 22.0f;
+            content_y += addon.permissions.empty()
+                              ? 26.0f
+                              : 56.0f * static_cast<float>(addon.permissions.size());
+            content_y += 16.0f * static_cast<float>(addon.warnings.size());
+        }
+        const float card_bottom = content_y + 10.0f;
+        Panel(D2D1::RectF(x, y, x + width, card_bottom));
+        const std::string title =
+            addon.name.empty()
+                ? std::filesystem::path(addon.directory).filename().string()
+                : addon.name;
+        TextFitted(title, D2D1::RectF(x + 18.0f, y + 12.0f, x + width - 150.0f, y + 34.0f),
+                   card_title_format_.Get(), kText);
+        Pill(D2D1::RectF(x + width - 136.0f, y + 12.0f, x + width - 18.0f, y + 38.0f),
+             addon.valid ? "valid" : "invalid", addon.valid ? kGreen : kRed);
+        if (addon.valid) {
+            TextFitted(Elide(addon.id + "   " + addon.kind + "   v" + addon.version, 96),
+                       D2D1::RectF(x + 18.0f, y + 38.0f, x + width - 18.0f, y + 56.0f),
+                       small_format_.Get(), kMuted);
+        } else {
+            TextFitted("Manifest rejected: " + addon.error,
+                       D2D1::RectF(x + 18.0f, y + 38.0f, x + width - 18.0f, y + 56.0f),
+                       small_format_.Get(), kRed);
+        }
+        Mono(Elide(addon.directory, 120),
+             D2D1::RectF(x + 18.0f, y + 58.0f, x + width - 18.0f, y + 74.0f), kDim);
+
+        if (!addon.valid) {
+            Text("This manifest is not trusted and no permissions can be granted.",
+                 D2D1::RectF(x + 18.0f, y + 88.0f, x + width - 18.0f, y + 106.0f),
+                 small_format_.Get(), kAmber);
+        } else {
+            float cy = y + 84.0f;
+            if (!addon.description.empty()) {
+                Text(addon.description, D2D1::RectF(x + 18.0f, cy, x + width - 18.0f, cy + 30.0f),
+                     small_format_.Get(), kMuted, DWRITE_TEXT_ALIGNMENT_LEADING,
+                     DWRITE_WORD_WRAPPING_WRAP);
+                cy += 34.0f;
+            }
+            std::string capabilities = "Capabilities: ";
+            if (addon.capabilities.empty()) {
+                capabilities += "none declared";
+            } else {
+                for (size_t i = 0; i < addon.capabilities.size(); ++i) {
+                    if (i != 0) capabilities += ", ";
+                    capabilities += addon.capabilities[i];
+                }
+            }
+            TextFitted(Elide(capabilities, 120),
+                       D2D1::RectF(x + 18.0f, cy, x + width - 18.0f, cy + 18.0f),
+                       small_format_.Get(), kDim);
+            cy += 20.0f;
+            Text("Requested permissions", D2D1::RectF(x + 18.0f, cy, x + width - 18.0f, cy + 18.0f),
+                 small_format_.Get(), kText);
+            cy += 22.0f;
+            if (addon.permissions.empty()) {
+                Text("No permissions requested.", D2D1::RectF(x + 18.0f, cy, x + width - 18.0f, cy + 20.0f),
+                     small_format_.Get(), kMuted);
+            } else {
+                for (const auto& permission : addon.permissions) {
+                    const D2D1_RECT_F row =
+                        D2D1::RectF(x + 12.0f, cy, x + width - 12.0f, cy + 48.0f);
+                    const bool hovered = Hovered(row);
+                    if (hovered) FillRounded(row, 8.0f, Color(0xFFFFFF, 0.025f));
+                    TextFitted(permission.id,
+                               D2D1::RectF(x + 22.0f, cy + 5.0f, x + width - 330.0f, cy + 23.0f),
+                               mono_format_.Get(), kText);
+                    if (permission.risky) {
+                        Pill(D2D1::RectF(x + width - 324.0f, cy + 5.0f, x + width - 254.0f, cy + 27.0f),
+                             "RISKY", kAmber);
+                    }
+                    TextFitted(permission.description,
+                               D2D1::RectF(x + 22.0f, cy + 25.0f, x + width - 150.0f, cy + 43.0f),
+                               small_format_.Get(), kMuted);
+                    Button(D2D1::RectF(x + width - 130.0f, cy + 8.0f, x + width - 22.0f, cy + 38.0f),
+                           permission.granted ? "Revoke" : "Grant", !permission.granted, true,
+                           UiAction{UiAction::Kind::ToggleAddonPermission, 0,
+                                    AddonPermissionAction(addon.id, permission.id)});
+                    cy += 56.0f;
+                }
+            }
+            for (const auto& warning : addon.warnings) {
+                TextFitted(Elide("note: " + warning, 120),
+                           D2D1::RectF(x + 18.0f, cy, x + width - 18.0f, cy + 16.0f),
+                           small_format_.Get(), kAmber);
+                cy += 16.0f;
+            }
+        }
+        y = card_bottom + 12.0f;
+    }
+    AdvanceContent(y);
+}
+
 void Ui::DrawSettingsPage(const ViewModel& vm, float x, float y, float width) {
     Text("Rendering preferences", D2D1::RectF(x, y, x + width, y + 26.0f), heading_format_.Get(), kText);
     y += 34.0f;
@@ -1041,6 +1181,7 @@ void Ui::DrawAboutPage(const ViewModel& vm, float x, float y, float width) {
         "Split-frame render benchmark validated against a single-GPU reference",
         "Measured-throughput weighted row scheduling with largest-remainder assignment",
         "JSON reports, structured logs and a child-process isolation boundary",
+        "Validated addon manifests with explicit, persisted permission grants",
     };
     for (const char* line : verified) {
         Text("-  " + std::string(line), D2D1::RectF(x + 8.0f, y, x + width - 8.0f, y + 22.0f), body_format_.Get(),
@@ -1056,6 +1197,7 @@ void Ui::DrawAboutPage(const ViewModel& vm, float x, float y, float width) {
         "Vultra Bridge external-memory sharing (current validation path stages through host memory)",
         "Shader translation, SPIR-V optimization pipeline and persistent caches",
         "Frame pacing, live in-game overlay capture and production game runtime injection",
+        "Native addon execution, stable binary ABI, permission prompt and sandboxing",
 
     };
     for (const char* line : pending) {

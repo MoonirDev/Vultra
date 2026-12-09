@@ -14,6 +14,7 @@ add_executable(vultra_tests vultra_tests.cpp
   ../src/launcher/library.cpp
   ../src/launcher/library_discovery.cpp
   ../src/launcher/report_history.cpp
+  ../src/launcher/addon_view.cpp
   ../src/launcher/overlay_metrics.cpp)
 target_link_libraries(vultra_tests PRIVATE vultra_core)
 add_dependencies(vultra_tests vultra_d3d11_proxy vultra_dxgi_proxy vultra_d3dcompiler_proxy

@@ -55,6 +55,8 @@ private:
     void LoadLatestHostBridge();
     void LoadLatestHostMemoryBridge();
     void RefreshLibrary();
+    void RefreshAddons();
+    void ToggleAddonPermission(const std::string& action_text);
     void AddGame();
     void ScanSteamLibrary();
     void RemoveProfile(const std::string& id);

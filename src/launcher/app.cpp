@@ -1,8 +1,10 @@
 #include "launcher/app.hpp"
 
+#include "launcher/addon_view.hpp"
 #include "launcher/library.hpp"
 #include "launcher/library_discovery.hpp"
 #include "launcher/report_history.hpp"
+#include "vultra/addon/manifest.hpp"
 
 #include "vultra/core/json.hpp"
 #include "vultra/core/logging.hpp"
@@ -151,6 +153,7 @@ int App::Run(HINSTANCE instance, int show_command, const UiSmokeOptions& smoke) 
     LoadLatestHostBridge();
     LoadLatestHostMemoryBridge();
     RefreshLibrary();
+    RefreshAddons();
 
     vm_.status_message = "Ready. Reports are written under " + paths::BenchmarkDir().string();
     vm_.gpu_note = "Scanning Vulkan devices...";
@@ -519,7 +522,7 @@ void App::OnAction(const UiAction& action) {
     case UiAction::Kind::None:
         break;
     case UiAction::Kind::Navigate:
-        vm_.page = static_cast<Page>(std::clamp(action.value, 0, 4));
+        vm_.page = static_cast<Page>(std::clamp(action.value, 0, 5));
         Invalidate();
         break;
     case UiAction::Kind::RefreshGpus:
@@ -556,6 +559,18 @@ void App::OnAction(const UiAction& action) {
         break;
     case UiAction::Kind::ScanSteamLibrary:
         ScanSteamLibrary();
+        break;
+    case UiAction::Kind::RefreshAddons:
+        RefreshAddons();
+        vm_.SetStatus("Addon manifests rescanned: " + std::to_string(vm_.addons.size()) +
+                      " found.");
+        Invalidate();
+        break;
+    case UiAction::Kind::ToggleAddonPermission:
+        ToggleAddonPermission(action.text);
+        break;
+    case UiAction::Kind::OpenAddonsFolder:
+        OpenFolder(paths::AddonsDir());
         break;
     case UiAction::Kind::RemoveProfile:
         RemoveProfile(action.text);
@@ -1034,6 +1049,74 @@ void App::LoadLatestHostMemoryBridge() {
 
 void App::RefreshLibrary() {
     vm_.library = BuildLibraryView(store_);
+}
+
+void App::RefreshAddons() {
+    vultra::addon::LoadOptions options;
+    options.host_version = std::string(vultra::VersionString());
+    options.enforce_permissions = false;
+    const auto entries =
+        vultra::addon::ScanAddonDirectory(paths::AddonsDir(), options);
+    vm_.addons = BuildAddonViews(entries, store_.config().addon_permissions);
+    size_t valid = 0;
+    for (const auto& addon : vm_.addons) {
+        if (addon.valid) ++valid;
+    }
+    vm_.addons_note = std::to_string(valid) + " valid / " +
+                      std::to_string(vm_.addons.size() - valid) +
+                      " invalid manifest(s) in " + paths::AddonsDir().string() +
+                      ". Metadata only; no native code is loaded.";
+}
+
+void App::ToggleAddonPermission(const std::string& action_text) {
+    std::string addon_id;
+    std::string permission_id;
+    if (!ParseAddonPermissionAction(action_text, &addon_id, &permission_id)) {
+        vm_.SetStatus("Invalid addon permission action.", true);
+        return;
+    }
+    const AddonView* target = nullptr;
+    for (const auto& addon : vm_.addons) {
+        if (addon.id == addon_id && addon.valid) {
+            target = &addon;
+            break;
+        }
+    }
+    if (target == nullptr) {
+        vm_.SetStatus("Addon is not installed or its manifest is invalid.", true);
+        return;
+    }
+    const auto requested = std::find_if(
+        target->permissions.begin(), target->permissions.end(),
+        [&](const AddonPermissionView& permission) {
+            return permission.id == permission_id;
+        });
+    if (requested == target->permissions.end()) {
+        vm_.SetStatus("The addon does not request " + permission_id + ".", true);
+        return;
+    }
+
+    const bool granted = IsAddonPermissionGranted(
+        store_.config().addon_permissions, addon_id, permission_id);
+    const auto previous = store_.config().addon_permissions;
+    if (!SetAddonPermission(&store_.config().addon_permissions, addon_id, permission_id,
+                            !granted)) {
+        vm_.SetStatus("Addon permission was already in the requested state.");
+        return;
+    }
+    std::string error;
+    if (!store_.Save(&error)) {
+        store_.config().addon_permissions = previous;
+        vm_.SetStatus("Could not save addon permission: " + error, true);
+        return;
+    }
+    RefreshAddons();
+    vm_.SetStatus(std::string(granted ? "Revoked " : "Granted ") + permission_id +
+                  " for " + addon_id + ". No addon code was executed.");
+    vm_.AddActivity(LocalTimeString() + "  addon permission " +
+                    (granted ? "revoked: " : "granted: ") + addon_id + " / " +
+                    permission_id);
+    Invalidate();
 }
 
 void App::AddGame() {

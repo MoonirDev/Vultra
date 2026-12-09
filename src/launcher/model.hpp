@@ -6,7 +6,14 @@
 
 namespace vultra::launcher {
 
-enum class Page { Dashboard = 0, Benchmark = 1, Library = 2, Settings = 3, About = 4 };
+enum class Page {
+    Dashboard = 0,
+    Benchmark = 1,
+    Library = 2,
+    Settings = 3,
+    About = 4,
+    Addons = 5,
+};
 
 struct GpuView {
     uint32_t index = 0;
@@ -152,6 +159,29 @@ struct ReportHistoryEntry {
     bool selected = false;
 };
 
+struct AddonPermissionView {
+    std::string id;
+    std::string description;
+    bool risky = false;
+    bool granted = false;
+};
+
+struct AddonView {
+    bool valid = false;
+    std::string error;
+    std::string directory;
+    std::string id;
+    std::string name;
+    std::string version;
+    std::string kind;
+    std::string entry_point;
+    std::string description;
+    std::string compatibility;
+    std::vector<AddonPermissionView> permissions;
+    std::vector<std::string> capabilities;
+    std::vector<std::string> warnings;
+};
+
 struct LibraryItemView {
     std::string id;
     std::string name;
@@ -180,6 +210,9 @@ struct ViewModel {
     HostMemoryBridgeView last_host_memory_bridge;
 
     std::vector<LibraryItemView> library;
+
+    std::vector<AddonView> addons;
+    std::string addons_note;
 
     bool multi_gpu_enabled = true;
     bool validation = false;

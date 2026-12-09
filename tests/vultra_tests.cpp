@@ -3,6 +3,7 @@
 #include "benchmark/common.hpp"
 #include "benchmark/internal.hpp"
 #include "vultra/benchmark/captured_afr.hpp"
+#include "launcher/addon_view.hpp"
 #include "launcher/benchmark_client.hpp"
 #include "launcher/library_discovery.hpp"
 #include "vultra/addon/manifest.hpp"
@@ -643,6 +644,7 @@ VULTRA_TEST(config_roundtrip) {
     config.theme = "light";
     config.telemetry = false;
     config.overlay_enabled = true;
+    config.addon_permissions["com.example.telemetry"] = {"telemetry.read"};
     config.rendering.mode = "sfr";
     config.rendering.strategy = "balanced";
     config.rendering.multi_gpu = false;
@@ -661,6 +663,10 @@ VULTRA_TEST(config_roundtrip) {
     CHECK(vultra::config::FromJson(vultra::config::ToJson(config), &parsed, &error));
     CHECK_EQ(parsed.theme, config.theme);
     CHECK_EQ(parsed.overlay_enabled, config.overlay_enabled);
+    CHECK_EQ(parsed.addon_permissions.size(), static_cast<size_t>(1));
+    CHECK_EQ(parsed.addon_permissions["com.example.telemetry"].size(), static_cast<size_t>(1));
+    CHECK_EQ(parsed.addon_permissions["com.example.telemetry"][0],
+             std::string("telemetry.read"));
     CHECK_EQ(parsed.rendering.mode, config.rendering.mode);
     CHECK_EQ(parsed.rendering.strategy, config.rendering.strategy);
     CHECK_EQ(parsed.rendering.multi_gpu, config.rendering.multi_gpu);
@@ -4268,6 +4274,91 @@ VULTRA_TEST(addon_reference_manifest_is_valid) {
     const auto denied = LoadManifestFile(manifest, LoadOptions{});
     CHECK(!denied.ok);
     CHECK(denied.error.find("permission not granted") != std::string::npos);
+}
+
+VULTRA_TEST(addon_metadata_inspection_and_permission_grants) {
+    using vultra::addon::LoadManifest;
+    using vultra::addon::LoadOptions;
+    using vultra::addon::Permission;
+    using vultra::addon::ScanEntry;
+    using vultra::launcher::AddonGrantMap;
+    using vultra::launcher::AddonPermissionAction;
+    using vultra::launcher::BuildAddonViews;
+    using vultra::launcher::IsAddonPermissionGranted;
+    using vultra::launcher::ParseAddonPermissionAction;
+    using vultra::launcher::SetAddonPermission;
+
+    const std::string manifest = R"({
+        "schema_version": 1,
+        "sdk_api_version": 1,
+        "id": "com.example.metadata",
+        "name": "Metadata Addon",
+        "version": "1.0.0",
+        "kind": "performance-monitor",
+        "permissions": ["telemetry.read", "process.spawn"],
+        "capabilities": ["overlay.widgets"]
+    })";
+    LoadOptions inspect;
+    inspect.host_version = "1.0.0";
+    inspect.enforce_permissions = false;
+    const auto loaded = LoadManifest(manifest, inspect);
+    CHECK(loaded.ok);
+    CHECK_EQ(loaded.manifest.permissions.size(), static_cast<size_t>(2));
+    bool enforcement_warning = false;
+    bool risky_warning = false;
+    for (const auto& warning : loaded.warnings) {
+        if (warning.find("permission enforcement disabled") != std::string::npos) {
+            enforcement_warning = true;
+        }
+        if (warning.find("requests risky permission: process.spawn") != std::string::npos) {
+            risky_warning = true;
+        }
+    }
+    CHECK(enforcement_warning);
+    CHECK(risky_warning);
+
+    ScanEntry entry;
+    entry.ok = true;
+    entry.manifest = loaded.manifest;
+    entry.directory = "addons/metadata";
+    entry.warnings = loaded.warnings;
+
+    AddonGrantMap grants;
+    auto views = BuildAddonViews({entry}, grants);
+    CHECK_EQ(views.size(), static_cast<size_t>(1));
+    CHECK(views[0].valid);
+    CHECK_EQ(views[0].name, std::string("Metadata Addon"));
+    CHECK_EQ(views[0].permissions.size(), static_cast<size_t>(2));
+    CHECK_EQ(views[0].permissions[0].id, std::string("telemetry.read"));
+    CHECK(!views[0].permissions[0].granted);
+    CHECK(views[0].permissions[1].risky);
+
+    CHECK(SetAddonPermission(&grants, "com.example.metadata", "telemetry.read", true));
+    CHECK(IsAddonPermissionGranted(grants, "com.example.metadata", "telemetry.read"));
+    views = BuildAddonViews({entry}, grants);
+    CHECK(views[0].permissions[0].granted);
+    CHECK(!views[0].permissions[1].granted);
+    CHECK(SetAddonPermission(&grants, "com.example.metadata", "telemetry.read", false));
+    CHECK(!IsAddonPermissionGranted(grants, "com.example.metadata", "telemetry.read"));
+    CHECK(grants.empty());
+    CHECK(!SetAddonPermission(&grants, "com.example.metadata", "telemetry.read", false));
+
+    const std::string action = AddonPermissionAction("com.example.metadata", "process.spawn");
+    std::string parsed_addon;
+    std::string parsed_permission;
+    CHECK(ParseAddonPermissionAction(action, &parsed_addon, &parsed_permission));
+    CHECK_EQ(parsed_addon, std::string("com.example.metadata"));
+    CHECK_EQ(parsed_permission, std::string("process.spawn"));
+    CHECK(!ParseAddonPermissionAction("missing-separator", &parsed_addon, &parsed_permission));
+
+    ScanEntry invalid;
+    invalid.ok = false;
+    invalid.error = "invalid manifest JSON";
+    invalid.directory = "addons/broken";
+    const auto invalid_views = BuildAddonViews({invalid}, grants);
+    CHECK_EQ(invalid_views.size(), static_cast<size_t>(1));
+    CHECK(!invalid_views[0].valid);
+    CHECK_EQ(invalid_views[0].error, std::string("invalid manifest JSON"));
 }
 
 VULTRA_TEST(report_helpers) {

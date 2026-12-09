@@ -588,6 +588,7 @@ add_executable(Vultra WIN32
   src/launcher/library_discovery.cpp
   src/launcher/benchmark_client.cpp
   src/launcher/report_history.cpp
+  src/launcher/addon_view.cpp
   src/launcher/overlay_metrics.cpp
   src/launcher/overlay_telemetry.cpp
   src/launcher/overlay_window.cpp)

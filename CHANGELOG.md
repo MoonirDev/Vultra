@@ -1108,9 +1108,26 @@
 - Tests: valid/no-permission/ungranted/unknown/risky/duplicate permissions,
   schema/API and host-version mismatches, malformed versions/kinds/IDs and
   traversal entry points, the reference manifest, plus directory scanning.
-  132 tests; CTest 2/2.
+  133 tests; CTest 2/2.
 - Reference manifest `examples/addons/example-telemetry/addon.json`; schema and
   security notes `docs/ADDONS.md`.
+
+### Launcher Addons page and permission grants (T-126)
+- Added an Addons navigation page that scans `%LOCALAPPDATA%\Vultra\addons`
+  through `ScanAddonDirectory` with permission enforcement disabled for
+  metadata inspection.
+- Cards show valid/invalid manifests, ID/kind/version, capabilities, warnings,
+  requested permissions, risky badges and a Grant/Revoke button. Invalid
+  manifests cannot be granted.
+- Grants update and persist `addon_permissions` in config immediately through
+  `ConfigStore::Save`; ungranted manifests remain visible without being treated
+  as malformed. The page never executes addon code.
+- Added `addon_view` helpers and tests for grant toggling, view construction,
+  risky flags, action encoding and invalid entries; config roundtrip covers
+  permission persistence. 133 tests; CTest 2/2.
+- UI evidence: `docs/evidence/launcher-addons-2026-12-09.png` (broken manifest,
+  valid example, risky permissions, telemetry grant persisted and shown as
+  Revoke).
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

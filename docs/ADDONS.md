@@ -1,9 +1,9 @@
 # Addon manifest schema and validated loader
 
-Status: first SDK/addon milestone. This implements metadata validation only. It
-does **not** load native addon code, execute addons, attach to games or provide a
-sandbox. Third-party native code remains untrusted. The loader is not yet wired
-into a launcher addon page, permission prompt or installation flow.
+Status: metadata validation and a launcher management page. It does **not**
+load native addon code, execute addons, attach to games or provide a sandbox.
+Third-party native code remains untrusted. There is no installation flow,
+binary ABI or permission prompt beyond the launcher page.
 
 ## Layout
 
@@ -115,6 +115,26 @@ the project must disclose that arbitrary native code cannot be fully sandboxed
 without an implemented security boundary and should prefer process isolation.
 No game is injected, modified or intercepted by this module.
 
+## Launcher Addons page (T-126)
+
+The launcher scans the addons directory with permission enforcement disabled so
+it can display requested permissions instead of rejecting every manifest that
+is not yet granted. Cards show:
+
+- valid/invalid status and the loader error;
+- addon ID, kind, version, path, capabilities and warnings;
+- each requested permission with its description and a `RISKY` badge;
+- Grant/Revoke buttons.
+
+Grants are stored as `addon_permissions` in the launcher config and saved
+immediately. Grant/Revoke is only accepted for a permission the manifest
+actually requests. Invalid manifests cannot be granted. The page never executes
+addon code.
+
+UI evidence: `docs/evidence/launcher-addons-2026-12-09.png` shows a rejected
+manifest, the valid example, risky permissions and a persisted
+`telemetry.read` grant rendered as Revoke.
+
 ## Tests
 
 `vultra_tests` covers:
@@ -129,4 +149,4 @@ No game is injected, modified or intercepted by this module.
 
 Reference manifest: `examples/addons/example-telemetry/addon.json`.
 
-Current suite: 132 unit tests and CTest 2/2.
+Current suite: 133 unit tests and CTest 2/2.

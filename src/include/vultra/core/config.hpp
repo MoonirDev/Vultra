@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,6 +38,9 @@ struct AppConfig {
     bool safe_mode = false;
     bool overlay_enabled = false;
     bool developer_mode = false;
+    // Addon id -> explicitly granted permission ids. The launcher only writes
+    // strings here; addon code is not executed by this build.
+    std::map<std::string, std::vector<std::string>> addon_permissions;
     RenderingPreferences rendering;
     BenchmarkPreferences benchmark;
 };

@@ -135,6 +135,14 @@ std::string ToJson(const AppConfig& c) {
     root.Set("overlay_enabled", c.overlay_enabled);
     root.Set("developer_mode", c.developer_mode);
 
+    json::Value addon_permissions = json::Value::Object{};
+    for (const auto& [id, permissions] : c.addon_permissions) {
+        json::Value list = json::Value::Array{};
+        for (const auto& permission : permissions) list.Push(permission);
+        addon_permissions.Set(id, std::move(list));
+    }
+    root.Set("addon_permissions", std::move(addon_permissions));
+
     json::Value rendering = json::Value::Object{};
     rendering.Set("mode", c.rendering.mode);
     rendering.Set("strategy", c.rendering.strategy);
@@ -175,6 +183,26 @@ bool FromJson(const std::string& text, AppConfig* config, std::string* error) {
     if (const auto* v = parsed->Find("safe_mode")) c.safe_mode = v->AsBool(false);
     if (const auto* v = parsed->Find("overlay_enabled")) c.overlay_enabled = v->AsBool(false);
     if (const auto* v = parsed->Find("developer_mode")) c.developer_mode = v->AsBool(false);
+    if (const auto* addons = parsed->Find("addon_permissions");
+        addons && addons->IsObject()) {
+        for (const auto& [id, value] : addons->AsObject()) {
+            if (id.empty() || id.size() > 64 || !value.IsArray()) continue;
+            std::vector<std::string> permissions;
+            for (const auto& item : value.AsArray()) {
+                if (!item.IsString()) continue;
+                const std::string permission = item.AsString();
+                if (permission.empty() || permission.size() > 64) continue;
+                if (permissions.size() >= 32) break;
+                if (std::find(permissions.begin(), permissions.end(), permission) ==
+                    permissions.end()) {
+                    permissions.push_back(permission);
+                }
+            }
+            if (!permissions.empty()) {
+                c.addon_permissions[id] = std::move(permissions);
+            }
+        }
+    }
 
     if (const auto* r = parsed->Find("rendering"); r && r->IsObject()) {
         if (const auto* v = r->Find("mode")) c.rendering.mode = v->AsString("auto");
