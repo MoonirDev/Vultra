@@ -1,0 +1,22 @@
+{
+  "backend_arguments": "",
+  "backend_name": "",
+  "backend_path": "",
+  "backend_stderr": "",
+  "backend_stdout": "",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-09T14:22:15Z 0bcd01ce46ee)",
+  "duration_ms": 0,
+  "error": "no DXBC-to-SPIR-V backend is installed",
+  "input": "docs\\benchmarks\\2026-12-08-mrt-synthetic-vs.dxbc",
+  "input_bytes": 736,
+  "input_checksum": "0xc24cda9fb6e606e2",
+  "outcome": "unsupported-backend",
+  "output_bytes": 0,
+  "output_checksum": "0x0000000000000000",
+  "profile": "vs_5_0",
+  "schema": 1,
+  "searched": "set VULTRA_DXBC_SPIRV_BACKEND to vkd3d-compiler/dxbc-spirv, or put vkd3d-compiler.exe or dxbc-spirv.exe on PATH",
+  "success": false,
+  "timestamp": "2026-12-09T14:22:50Z",
+  "tool": "vultra_dxbc_spirv"
+}

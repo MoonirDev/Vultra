@@ -1,0 +1,22 @@
+{
+  "backend_arguments": "garbage C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\Vultra\\dxbc-spirv\\dxbc-5382958090100.dxbc C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\Vultra\\dxbc-spirv\\dxbc-5382958090100.spv",
+  "backend_name": "vultra_mock_dxbc_backend.exe",
+  "backend_path": "C:\\Users\\LocalAcnt\\Documents\\Claude Projects\\Vultra\\build\\bin\\vultra_mock_dxbc_backend.exe",
+  "backend_stderr": "",
+  "backend_stdout": "",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-09T14:22:15Z 0bcd01ce46ee)",
+  "duration_ms": 14.5034,
+  "error": "backend output does not start with the SPIR-V magic",
+  "input": "docs\\benchmarks\\2026-12-08-mrt-synthetic-vs.dxbc",
+  "input_bytes": 736,
+  "input_checksum": "0xc24cda9fb6e606e2",
+  "outcome": "invalid-output",
+  "output_bytes": 0,
+  "output_checksum": "0x0000000000000000",
+  "profile": "vs_5_0",
+  "schema": 1,
+  "searched": "set VULTRA_DXBC_SPIRV_BACKEND to vkd3d-compiler/dxbc-spirv, or put vkd3d-compiler.exe or dxbc-spirv.exe on PATH",
+  "success": false,
+  "timestamp": "2026-12-09T14:22:51Z",
+  "tool": "vultra_dxbc_spirv"
+}
