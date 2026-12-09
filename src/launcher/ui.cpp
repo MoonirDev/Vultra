@@ -981,6 +981,11 @@ void Ui::DrawSettingsPage(const ViewModel& vm, float x, float y, float width) {
     DrawToggleRow("V-Sync preference",
                   "Stored for future presentation work. Benchmarks render offscreen and are not v-synced.",
                   vm.vsync, UiAction{UiAction::Kind::ToggleVsync, 0, {}}, x, y, width);
+    y += 78.0f;
+    DrawToggleRow("Performance overlay",
+                  "Separate always-on-top window: last benchmark FPS, frame lows, measured GPU busy/VRAM and live "
+                  "CPU/RAM. No game injection or live game FPS.",
+                  vm.overlay_enabled, UiAction{UiAction::Kind::ToggleOverlay, 0, {}}, x, y, width);
     y += 86.0f;
 
     Text("Rendering mode", D2D1::RectF(x, y, x + width, y + 24.0f), heading_format_.Get(), kText);
@@ -1050,7 +1055,8 @@ void Ui::DrawAboutPage(const ViewModel& vm, float x, float y, float width) {
         "D3D11/D3D12/OpenGL interception and Vulkan translation",
         "Vultra Bridge external-memory sharing (current validation path stages through host memory)",
         "Shader translation, SPIR-V optimization pipeline and persistent caches",
-        "Frame pacing, overlays and production game runtime injection",
+        "Frame pacing, live in-game overlay capture and production game runtime injection",
+
     };
     for (const char* line : pending) {
         Text("-  " + std::string(line), D2D1::RectF(x + 8.0f, y, x + width - 8.0f, y + 22.0f), body_format_.Get(),

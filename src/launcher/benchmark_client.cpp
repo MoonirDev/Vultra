@@ -23,6 +23,22 @@ BenchSideView ParseSide(const json::Value* value) {
     if (const auto* v = value->Find("compose_ms")) side.compose_ms = v->AsDouble();
     if (const auto* v = value->Find("fps")) side.fps = v->AsDouble();
     if (const auto* v = value->Find("checksum")) side.checksum = v->AsString();
+    if (const auto* samples = value->Find("samples"); samples && samples->IsArray()) {
+        for (const auto& entry : samples->AsArray()) {
+            if (!entry.IsObject()) continue;
+            FrameSampleView sample;
+            if (const auto* v = entry.Find("wall_ms")) sample.wall_ms = v->AsDouble();
+            if (const auto* v = entry.Find("gpu_busy_ms")) sample.gpu_busy_ms = v->AsDouble();
+            if (const auto* v = entry.Find("transfer_ms")) sample.transfer_ms = v->AsDouble();
+            if (const auto* per_gpu = entry.Find("per_gpu_ms");
+                per_gpu && per_gpu->IsArray()) {
+                for (const auto& ms : per_gpu->AsArray()) {
+                    sample.per_gpu_ms.push_back(ms.AsDouble());
+                }
+            }
+            side.samples.push_back(std::move(sample));
+        }
+    }
     return side;
 }
 

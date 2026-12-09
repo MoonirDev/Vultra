@@ -37,6 +37,13 @@ struct WorkloadView {
     uint32_t seed = 0;
 };
 
+struct FrameSampleView {
+    double wall_ms = 0.0;
+    double gpu_busy_ms = 0.0;
+    double transfer_ms = 0.0;
+    std::vector<double> per_gpu_ms;
+};
+
 struct BenchSideView {
     bool executed = false;
     double median_wall_ms = 0.0;
@@ -45,6 +52,7 @@ struct BenchSideView {
     double compose_ms = 0.0;
     double fps = 0.0;
     std::string checksum;
+    std::vector<FrameSampleView> samples;
 };
 
 struct BenchView {
@@ -176,6 +184,7 @@ struct ViewModel {
     bool multi_gpu_enabled = true;
     bool validation = false;
     bool vsync = true;
+    bool overlay_enabled = false;
     std::string rendering_mode = "auto";
     std::string data_directory;
     std::string config_path;

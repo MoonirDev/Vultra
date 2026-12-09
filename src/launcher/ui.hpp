@@ -32,6 +32,7 @@ struct UiAction {
         ToggleMultiGpu,
         ToggleValidation,
         ToggleVsync,
+        ToggleOverlay,
         SelectMode,
         OpenDataFolder,
     };

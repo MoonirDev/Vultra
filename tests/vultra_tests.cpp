@@ -5,6 +5,7 @@
 #include "vultra/benchmark/captured_afr.hpp"
 #include "launcher/benchmark_client.hpp"
 #include "launcher/library_discovery.hpp"
+#include "launcher/overlay_metrics.hpp"
 #include "launcher/report_history.hpp"
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
@@ -640,6 +641,7 @@ VULTRA_TEST(config_roundtrip) {
     vultra::config::AppConfig config;
     config.theme = "light";
     config.telemetry = false;
+    config.overlay_enabled = true;
     config.rendering.mode = "sfr";
     config.rendering.strategy = "balanced";
     config.rendering.multi_gpu = false;
@@ -657,6 +659,7 @@ VULTRA_TEST(config_roundtrip) {
     std::string error;
     CHECK(vultra::config::FromJson(vultra::config::ToJson(config), &parsed, &error));
     CHECK_EQ(parsed.theme, config.theme);
+    CHECK_EQ(parsed.overlay_enabled, config.overlay_enabled);
     CHECK_EQ(parsed.rendering.mode, config.rendering.mode);
     CHECK_EQ(parsed.rendering.strategy, config.rendering.strategy);
     CHECK_EQ(parsed.rendering.multi_gpu, config.rendering.multi_gpu);
@@ -3893,6 +3896,114 @@ VULTRA_TEST(report_history_discovery_and_selection) {
     CHECK(!entries[1].selected);
 
     fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(overlay_frame_stats_and_metrics) {
+    vultra::launcher::BenchSideView side;
+    for (int i = 1; i <= 200; ++i) {
+        vultra::launcher::FrameSampleView sample;
+        sample.wall_ms = static_cast<double>(i);
+        sample.gpu_busy_ms = i * 0.5;
+        sample.transfer_ms = i * 0.1;
+        sample.per_gpu_ms = {i * 0.5, i * 0.25};
+        side.samples.push_back(std::move(sample));
+    }
+    const auto stats = vultra::launcher::ComputeFrameStats(side);
+    CHECK_EQ(stats.sample_count, static_cast<size_t>(200));
+    CHECK_NEAR(stats.average_ms, 100.5, 1e-9);
+    CHECK_NEAR(stats.fps, 1000.0 / 100.5, 1e-9);
+    CHECK_NEAR(stats.low_1pct_ms, 199.5, 1e-9);
+    CHECK_NEAR(stats.low_0_1pct_ms, 200.0, 1e-9);
+    CHECK_EQ(stats.samples.size(), static_cast<size_t>(200));
+
+    vultra::launcher::BenchSideView empty_side;
+    const auto empty = vultra::launcher::ComputeFrameStats(empty_side);
+    CHECK_EQ(empty.sample_count, static_cast<size_t>(0));
+    CHECK_NEAR(empty.fps, 0.0, 1e-12);
+    vultra::launcher::FrameSampleView invalid;
+    invalid.wall_ms = 0.0;
+    empty_side.samples.push_back(invalid);
+    CHECK_EQ(vultra::launcher::ComputeFrameStats(empty_side).sample_count, static_cast<size_t>(0));
+
+    CHECK_NEAR(vultra::launcher::CpuPercentFromDeltas(25, 100), 25.0, 1e-9);
+    CHECK_NEAR(vultra::launcher::CpuPercentFromDeltas(0, 0), 0.0, 1e-12);
+    CHECK_NEAR(vultra::launcher::CpuPercentFromDeltas(200, 100), 100.0, 1e-9);
+
+    vultra::launcher::BenchmarkSummaryView report;
+    report.available = true;
+    report.all_valid = true;
+    report.timestamp = "2026-01-01T00:00:00Z";
+    vultra::launcher::GpuView gpu0;
+    gpu0.index = 0;
+    gpu0.name = "GPU Zero";
+    gpu0.memory_bytes = 8ull * 1024 * 1024 * 1024;
+    gpu0.participated = true;
+    vultra::launcher::GpuView gpu1;
+    gpu1.index = 1;
+    gpu1.name = "GPU One";
+    gpu1.memory_bytes = 4ull * 1024 * 1024 * 1024;
+    gpu1.participated = true;
+    report.gpus = {gpu0, gpu1};
+
+    vultra::launcher::BenchView result;
+    result.kind = "render";
+    result.status = "validated";
+    result.success = true;
+    result.distributed = true;
+    result.distributed_validated = true;
+    result.speedup = 0.8;
+    result.mismatched_pixels = 0;
+    result.weights = {0.6, 0.4};
+    result.multi.executed = true;
+    result.multi.samples = side.samples;
+    result.single.executed = true;
+    result.single.samples = side.samples;
+    report.results = {result};
+
+    vultra::launcher::SystemMetrics system;
+    system.cpu_valid = true;
+    system.cpu_percent = 12.5;
+    system.memory_valid = true;
+    system.system_total_bytes = 16ull * 1024 * 1024 * 1024;
+    system.system_available_bytes = 4ull * 1024 * 1024 * 1024;
+
+    const auto distributed =
+        vultra::launcher::BuildOverlayMetrics(report, system, true);
+    CHECK(distributed.report_available);
+    CHECK(distributed.validated);
+    CHECK(distributed.distributed);
+    CHECK_EQ(distributed.mode, std::string("distributed"));
+    CHECK_EQ(distributed.result_kind, std::string("render"));
+    CHECK_EQ(distributed.gpus.size(), static_cast<size_t>(2));
+    CHECK_NEAR(distributed.gpus[0].busy_percent, 50.0, 1e-9);
+    CHECK_NEAR(distributed.gpus[1].busy_percent, 25.0, 1e-9);
+    CHECK(distributed.gpus[0].busy_available);
+    CHECK(distributed.gpus[1].busy_available);
+    CHECK_EQ(distributed.gpus[0].memory_bytes, gpu0.memory_bytes);
+    CHECK_NEAR(distributed.gpus[0].weight, 0.6, 1e-9);
+    CHECK_NEAR(distributed.gpus[1].weight, 0.4, 1e-9);
+    CHECK_NEAR(distributed.system.cpu_percent, 12.5, 1e-9);
+    CHECK_EQ(vultra::launcher::FormatOverlayBytes(8ull * 1024 * 1024 * 1024),
+             std::string("8.0 GiB"));
+
+    const auto single = vultra::launcher::BuildOverlayMetrics(report, system, false);
+    CHECK(!single.distributed);
+    CHECK_EQ(single.mode, std::string("single GPU"));
+    CHECK_NEAR(single.gpus[0].weight, 1.0, 1e-9);
+    CHECK_NEAR(single.gpus[1].weight, 0.0, 1e-12);
+
+    auto multi_only = report;
+    multi_only.results[0].single.executed = false;
+    const auto multi_fallback =
+        vultra::launcher::BuildOverlayMetrics(multi_only, system, false);
+    CHECK(multi_fallback.distributed);
+    CHECK_EQ(multi_fallback.mode, std::string("distributed"));
+    CHECK_NEAR(multi_fallback.gpus[0].weight, 0.6, 1e-9);
+
+    vultra::launcher::BenchmarkSummaryView unavailable;
+    const auto none = vultra::launcher::BuildOverlayMetrics(unavailable, system, true);
+    CHECK(!none.report_available);
+    CHECK(none.gpus.empty());
 }
 
 VULTRA_TEST(report_helpers) {

@@ -202,6 +202,10 @@ int App::Run(HINSTANCE instance, int show_command, const UiSmokeOptions& smoke) 
     UpdateWindow(window_);
     SetTimer(window_, kPollTimer, kPollIntervalMs, nullptr);
     UpdateDpi();
+    if (vm_.overlay_enabled && !EnsureOverlay()) {
+        vm_.overlay_enabled = false;
+        vm_.SetStatus("The performance overlay window could not be created.", true);
+    }
     if (platform::FileExists(bench_executable_)) RefreshGpus();
 
     MSG message{};
@@ -214,6 +218,7 @@ int App::Run(HINSTANCE instance, int show_command, const UiSmokeOptions& smoke) 
     if (smoke_stage_ != SmokeStage::Off && smoke_stage_ != SmokeStage::Done) {
         FinishUiSmoke(false, "launcher exited before the smoke sequence completed");
     }
+    overlay_.Destroy();
     if (initialized_) ui_.Shutdown();
     client_.Poll(nullptr);
     log::Write(log::Level::Info, "launcher", "launcher exiting");
@@ -338,7 +343,28 @@ void App::OnPaint() {
 
 void App::OnTimer() {
     PollClient();
+    if (vm_.overlay_enabled) RefreshOverlay();
     if (smoke_stage_ != SmokeStage::Off) DriveUiSmoke();
+}
+
+bool App::EnsureOverlay() {
+    if (overlay_.hwnd() != nullptr) {
+        overlay_.Show();
+        return true;
+    }
+    std::string error;
+    if (!overlay_.Create(instance_, window_, &error)) {
+        log::Write(log::Level::Warn, "launcher", "overlay create failed: " + error);
+        return false;
+    }
+    overlay_.Show();
+    return true;
+}
+
+void App::RefreshOverlay() {
+    if (!vm_.overlay_enabled || overlay_.hwnd() == nullptr) return;
+    const SystemMetrics system = telemetry_.Sample();
+    overlay_.Update(BuildOverlayMetrics(vm_.last_benchmark, system));
 }
 
 bool App::ClickUiHit(UiAction::Kind kind, int value, const std::string& text) {
@@ -555,6 +581,28 @@ void App::OnAction(const UiAction& action) {
     case UiAction::Kind::ToggleVsync:
         vm_.vsync = !vm_.vsync;
         vm_.SetStatus("V-Sync preference updated. Benchmarks are offscreen and unaffected.");
+        Invalidate();
+        break;
+    case UiAction::Kind::ToggleOverlay:
+        vm_.overlay_enabled = !vm_.overlay_enabled;
+        if (vm_.overlay_enabled) {
+            if (!EnsureOverlay()) {
+                vm_.overlay_enabled = false;
+                store_.config().overlay_enabled = false;
+                vm_.SetStatus("The performance overlay window could not be created.", true);
+                vm_.AddActivity(LocalTimeString() + "  overlay create failed");
+            } else {
+                store_.config().overlay_enabled = true;
+                RefreshOverlay();
+                vm_.SetStatus("Performance overlay enabled. It is a separate topmost window; no game injection.");
+                vm_.AddActivity(LocalTimeString() + "  overlay enabled");
+            }
+        } else {
+            overlay_.Hide();
+            store_.config().overlay_enabled = false;
+            vm_.SetStatus("Performance overlay disabled.");
+            vm_.AddActivity(LocalTimeString() + "  overlay disabled");
+        }
         Invalidate();
         break;
     case UiAction::Kind::SelectMode: {
@@ -1095,6 +1143,7 @@ void App::SaveSettings() {
     rendering.vsync = vm_.vsync;
     rendering.mode = vm_.rendering_mode;
     store_.config().benchmark.validation = vm_.validation;
+    store_.config().overlay_enabled = vm_.overlay_enabled;
     std::string error;
     if (!store_.Save(&error)) {
         vm_.SetStatus("Could not save settings: " + error, true);
@@ -1122,6 +1171,7 @@ void App::ApplyConfig() {
     vm_.multi_gpu_enabled = config.rendering.multi_gpu;
     vm_.validation = config.benchmark.validation;
     vm_.vsync = config.rendering.vsync;
+    vm_.overlay_enabled = config.overlay_enabled;
     vm_.rendering_mode = config.rendering.mode;
     vm_.data_directory = paths::DataDir().string();
     vm_.config_path = store_.path().string();

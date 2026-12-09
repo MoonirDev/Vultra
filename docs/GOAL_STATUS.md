@@ -22,12 +22,12 @@ status index, not a claim of completeness.
 | Distributed VRAM management | Not implemented | No general per-GPU residency, migration, eviction or unified pool claims. |
 | Advanced rendering compatibility | Not implemented | No TAA/temporal history, motion vectors, depth distribution, ray tracing, mesh shaders, bindless, GPU-driven rendering, VRS, HDR or VRR handling. |
 | Launcher and game library | MVP + Steam discovery | Native Win32/D2D launcher, manual profiles, Steam library scan/import, benchmark runner and report loading. GOG/Epic/console discovery, launch URIs, runtime version management and safe rollback are not implemented. |
-| UI tabs and per-game profiles | Partial | Dashboard/benchmark/settings/profile surfaces exist; compiler, overlay, addon and compatibility-management surfaces are not implemented. |
-| Performance overlay | Absent | No in-game overlay; protected games must remain unmodified. |
+| UI tabs and per-game profiles | Partial | Dashboard/benchmark/settings/profile surfaces exist, with report history and an automated UI smoke test; compiler, addon and compatibility-management surfaces are not implemented. |
+| Performance overlay | Partial, experimental | Separate topmost launcher-owned benchmark/telemetry overlay with no game injection: parsed benchmark FPS/frame time, 1%/0.1% lows, graph, GPU busy/VRAM/weights, transfer/compose medians, live CPU/RAM. Temperature, power, live game FPS, live VRAM usage and sync overhead are unavailable (`docs/OVERLAY.md`). |
 | Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
-| Benchmarks, correctness, regression tests | Partial | 107 unit tests, CTest, deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, scheduler-plan evidence, independent reviews. No CI, automated launcher UI test or broad game regression suite. |
-| Packaging/distribution | Not implemented | No installer, portable package, signing, update/rollback or third-party binary licensing decision. |
+| Benchmarks, correctness, regression tests | Partial | 128 unit tests and CTest 2/2 (unit + automated real-window launcher smoke), deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, scheduler-plan evidence and independent reviews. CI workflows are configured but not executed; no broad game regression suite. |
+| Packaging/distribution | Partial | Portable zip with static MSVC runtime and SHA-256 manifest; no MSI, signing, auto-update, uninstaller or runtime version management. |
 
 ## Current experimental milestones
 
@@ -167,7 +167,9 @@ status index, not a claim of completeness.
    compression.
 8. Game library discovery, runtime management, rollback and compatibility
    profiles.
-9. Performance overlay and SDK/addon ecosystem.
+9. Performance overlay and SDK/addon ecosystem. T-017 adds a non-injected
+   benchmark/telemetry overlay (`docs/OVERLAY.md`); live in-game FPS, vendor
+   temperature/power and the SDK/addon ecosystem remain absent.
 10. Packaging, CI, licensing and broad compatibility validation.
 
 No item above is claimed complete because of the experimental one-draw work.

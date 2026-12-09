@@ -64,7 +64,10 @@ all affected numbers must be re-measured afterwards.
 
 No game-specific compatibility profile is claimed. The library supports manually
 adding an executable; the launcher launches it unmodified with no injection,
-hooking, DLL replacement or translation layer. The separate opt-in
+hooking, DLL replacement or translation layer. The optional performance overlay
+is a separate topmost launcher-owned window: it reads the last benchmark report
+and standard Windows CPU/RAM counters, not game frames, and never attaches to a
+game process. The separate opt-in
 `--translation-game-capture` probe does stage app-local proxy DLLs beside a
 game executable and removes them afterwards; it is not used by the launcher and
 does not provide translation. The shader-extraction probe has inventoried

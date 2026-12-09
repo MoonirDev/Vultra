@@ -1071,6 +1071,24 @@
   (4.2 s unit + 2.4 s UI smoke); 127 unit tests remain. Evidence
   `docs/benchmarks/2026-12-09-t024-ui-smoke/`; design `docs/UI_SMOKE.md`.
 
+### Performance overlay (T-017)
+- Added an opt-in Settings toggle (`overlay_enabled`) and a separate topmost,
+  no-activate tool-window overlay owned by the launcher. It does not inject into
+  games, hook swapchains or read another process.
+- The overlay shows the last parsed benchmark's average FPS/frame time, 1% and
+  0.1% lows and frame-time graph from the new iteration-sample parser, result
+  kind/mode/validation/legacy/mismatches, GPU/transfer/compose medians, speedup,
+  participating GPUs with measured busy fraction, total VRAM and workload
+  weight, plus live CPU and system RAM from standard Windows counters.
+- Temperature, power, live game FPS, live VRAM usage and cross-GPU sync overhead
+  are explicitly marked unavailable; no vendor telemetry SDK is bundled.
+- Added `overlay_frame_stats_and_metrics` (lows, CPU delta math, GPU busy
+  fractions, weights, single/distributed selection, empty report) and
+  `overlay_enabled` config coverage. 128 tests; CTest 2/2.
+- Evidence: `docs/evidence/launcher-overlay-settings-2026-12-09.png` and
+  `docs/evidence/launcher-perf-overlay-2026-12-09.png`; design
+  `docs/OVERLAY.md`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

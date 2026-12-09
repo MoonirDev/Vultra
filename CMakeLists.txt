@@ -586,7 +586,10 @@ add_executable(Vultra WIN32
   src/launcher/library.cpp
   src/launcher/library_discovery.cpp
   src/launcher/benchmark_client.cpp
-  src/launcher/report_history.cpp)
+  src/launcher/report_history.cpp
+  src/launcher/overlay_metrics.cpp
+  src/launcher/overlay_telemetry.cpp
+  src/launcher/overlay_window.cpp)
 target_link_libraries(Vultra PRIVATE
   vultra_core
   d2d1

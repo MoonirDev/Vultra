@@ -2,6 +2,8 @@
 
 #include "launcher/benchmark_client.hpp"
 #include "launcher/model.hpp"
+#include "launcher/overlay_telemetry.hpp"
+#include "launcher/overlay_window.hpp"
 #include "launcher/ui.hpp"
 
 #include "vultra/core/config.hpp"
@@ -39,6 +41,8 @@ private:
     void DriveUiSmoke();
     bool ClickUiHit(UiAction::Kind kind, int value, const std::string& text);
     void FinishUiSmoke(bool passed, const std::string& error);
+    bool EnsureOverlay();
+    void RefreshOverlay();
 
     void RefreshGpus();
     void StartBenchmark(bool quick);
@@ -65,6 +69,8 @@ private:
     HWND window_ = nullptr;
     HINSTANCE instance_ = nullptr;
     Ui ui_;
+    OverlayWindow overlay_;
+    SystemTelemetrySampler telemetry_;
     config::ConfigStore store_;
     BenchmarkClient client_;
     ViewModel vm_;
