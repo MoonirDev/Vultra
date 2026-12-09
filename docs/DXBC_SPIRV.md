@@ -25,8 +25,10 @@ The dedicated CLI is:
   [--timeout-ms 30000] [--output <shader.spv>] [--json <report.json>]
 ```
 
-Exit codes: `0` translated, `2` unsupported backend or invalid input, `3`
-backend/output/report I/O failure.
+Exit codes: `0` translated, `2` unsupported backend, invalid input or invalid
+usage (including colliding paths), `3` backend/output/report I/O failure.
+`--output` and `--json` must be distinct files; the CLI also refuses to
+overwrite the `--input` file.
 
 ## Backend selection
 
@@ -37,7 +39,7 @@ backend/output/report I/O failure.
 3. `VULTRA_DXBC_SPIRV_ARGS` optionally overrides the argument list. Supported
    placeholders are `{input}`, `{output}` and `{profile}`.
 4. Built-in defaults:
-   - vkd3d-compiler: `-b spirv -o <output> <input>`;
+   - vkd3d-compiler 2.1/2.2: `-b spirv-binary -o <output> <input>`;
    - doitsujin/dxbc-spirv (`dxbc_compiler`): `<input> --spv <output>`.
    - The built-in defaults let the backend detect the shader profile. Use a
      custom `VULTRA_DXBC_SPIRV_ARGS` containing `{profile}` when a backend
@@ -53,8 +55,10 @@ output; the directory is removed on normal return. Removal errors are ignored.
 - `dxbc_spirv_accepts_checked_mock_backend` uses the test-only
   `vultra_mock_dxbc_backend.exe` to verify argument expansion, process launch,
   output readback and SPIR-V header validation.
-- `dxbc_spirv_default_backend_arguments` covers the vkd3d `-b spirv -o` and
-  dxbc `--spv` default argument shapes, plus PATH discovery.
+- `dxbc_spirv_default_backend_arguments` asserts the exact vkd3d
+  `-b spirv-binary -o` and dxbc `<input> --spv` shapes, and discovers each of
+  `vkd3d-compiler.exe`, `dxbc_compiler.exe` and `dxbc-spirv.exe` from an isolated
+  PATH directory.
 - `dxbc_spirv_timeout` covers the configurable process timeout.
 - `dxbc_spirv_rejects_bad_backend_results` covers bad magic, empty output and a
   nonzero backend exit code.
@@ -66,6 +70,12 @@ output; the directory is removed on normal return. Removal errors are ignored.
 - `dxbc_spirv_rejects_non_dxbc` rejects a non-DXBC input before launch.
 - `dxbc_spirv_cli_translates_with_mock_backend` exercises the CLI, JSON report
   and output file.
+- `dxbc_spirv_cli_rejects_colliding_paths` verifies that equal
+  `--output`/`--json` paths and an output equal to the input are rejected with
+  exit 2 without overwriting anything.
+- `2026-12-09-dxbc-spirv-mock-vkd3d-default.json` captures the corrected
+  `-b spirv-binary -o` default using the mock renamed `vkd3d-compiler.exe`;
+  this is still process/argument plumbing, not translation.
 - Evidence: `docs/benchmarks/2026-12-09-dxbc-spirv-*`.
 
 The mock translation is **not** shader-translation evidence. It writes a
@@ -82,6 +92,8 @@ installed.
   accepted by design.
 - A unit test for `backend-launch-failed`; the mapping is code-inspected, but
   an artificial invalid-EXE launch was removed because it hung under CTest.
+- Automated CLI tests for output/report write failures; they were verified
+  manually (exit 3 with a report) but are not unit-tested.
 - Automatic pipeline creation from the translated module, shader cache,
   interface matching or replay integration.
 - Real-game DXBC translation evidence; captured game DXBC remains external and

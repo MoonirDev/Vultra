@@ -244,8 +244,8 @@ DxbcSpirvResult TranslateDxbcToSpirv(const DxbcSpirvRequest& request) {
     if (configured_args && !configured_args->empty()) {
         pattern = Tokenize(platform::WideFromUtf8(*configured_args));
     } else if (ContainsFold(backend_name, L"vkd3d-compiler")) {
-        // Upstream syntax: vkd3d-compiler -b spirv -o <output> <input>.
-        pattern = {L"-b", L"spirv", L"-o", L"{output}", L"{input}"};
+        // vkd3d 2.1/2.2 target name: spirv-binary.
+        pattern = {L"-b", L"spirv-binary", L"-o", L"{output}", L"{input}"};
     } else {
         // doitsujin/dxbc-spirv: dxbc_compiler <input> --spv <output>.
         pattern = {L"{input}", L"--spv", L"{output}"};

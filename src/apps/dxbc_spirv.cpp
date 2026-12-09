@@ -6,6 +6,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <cwchar>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -24,6 +25,19 @@ bool ReadBinary(const std::filesystem::path& path, std::vector<uint8_t>* data) {
     input.read(reinterpret_cast<char*>(data->data()),
                static_cast<std::streamsize>(data->size()));
     return input.good() || input.eof();
+}
+
+bool SamePath(const std::string& left_utf8, const std::string& right_utf8) {
+    std::error_code ec;
+    const auto left =
+        std::filesystem::absolute(vultra::platform::WideFromUtf8(left_utf8), ec)
+            .lexically_normal();
+    if (ec) return false;
+    const auto right =
+        std::filesystem::absolute(vultra::platform::WideFromUtf8(right_utf8), ec)
+            .lexically_normal();
+    if (ec) return false;
+    return _wcsicmp(left.c_str(), right.c_str()) == 0;
 }
 
 bool WriteBinary(const std::filesystem::path& path,
@@ -86,6 +100,18 @@ int main(int argc, char** argv) {
     if (input_path.empty()) {
         std::cerr << "--input is required\n";
         Usage();
+        return 2;
+    }
+    for (const auto* other : {&output_path, &json_path}) {
+        if (!other->empty() && SamePath(input_path, *other)) {
+            std::cerr << "refusing to overwrite the input with an output: "
+                      << *other << "\n";
+            return 2;
+        }
+    }
+    if (!output_path.empty() && !json_path.empty() &&
+        SamePath(output_path, json_path)) {
+        std::cerr << "--output and --json must name different files\n";
         return 2;
     }
 

@@ -418,9 +418,12 @@ cannot silently claim another shader's draw.
 ## ADR-053 - DXBC translation uses a checked external backend
 Status: accepted as an experimental integration point
 
-`vultra_dxbc_spirv` invokes an external `vkd3d-compiler` or `dxbc-spirv`
-process. The backend is selected from `VULTRA_DXBC_SPIRV_BACKEND` or PATH; a
-configured path that is missing fails closed rather than silently searching.
+`vultra_dxbc_spirv` invokes an external `vkd3d-compiler`,
+`dxbc_compiler`/`dxbc-spirv` process. The backend is selected from
+`VULTRA_DXBC_SPIRV_BACKEND` or PATH; a configured path that is missing fails
+closed rather than silently searching. Built-in defaults use the upstream
+syntax: `vkd3d-compiler -b spirv-binary -o <output> <input>` and
+`dxbc_compiler <input> --spv <output>`.
 Arguments are passed as separate process arguments with `{input}`, `{output}`
 and `{profile}` placeholders, so file paths with spaces are not re-parsed by a
 shell. The process has a 30-second timeout, and the returned file is rejected

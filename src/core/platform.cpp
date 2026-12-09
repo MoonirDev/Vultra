@@ -304,8 +304,9 @@ ProcessResult RunProcess(const std::filesystem::path& application,
     }
 
     // Create the kill-on-close job before the process. The child is created
-    // suspended so it cannot run before it has been attached; if job setup
-    // fails, fall back to a normal unsuspended process and report the flag.
+    // suspended so it cannot run before it has been attached; if job setup or
+    // assignment fails, it is still resumed without a job and the flag is
+    // reported.
     HANDLE job = CreateJobObjectW(nullptr, nullptr);
     if (job) {
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};

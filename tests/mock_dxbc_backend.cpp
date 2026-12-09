@@ -13,9 +13,9 @@ int main(int argc, char** argv) {
     std::string input_path;
     std::string output_path;
     if (argc == 6 && std::strcmp(argv[1], "-b") == 0 &&
-        std::strcmp(argv[2], "spirv") == 0 &&
+        std::strcmp(argv[2], "spirv-binary") == 0 &&
         std::strcmp(argv[3], "-o") == 0) {
-        // vkd3d-compiler -b spirv -o <output> <input>
+        // vkd3d-compiler -b spirv-binary -o <output> <input>
         mode = "valid";
         output_path = argv[4];
         input_path = argv[5];

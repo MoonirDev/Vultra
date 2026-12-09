@@ -849,23 +849,27 @@
 ### DXBC-to-SPIR-V backend interface (T-012)
 - Added `vultra::translate::TranslateDxbcToSpirv` and the
   `vultra_dxbc_spirv` CLI. The wrapper selects
-  `VULTRA_DXBC_SPIRV_BACKEND` or PATH `vkd3d-compiler`/`dxbc-spirv`, expands
+  `VULTRA_DXBC_SPIRV_BACKEND` or PATH `vkd3d-compiler`/`dxbc_compiler`/
+  `dxbc-spirv`, expands
   `{input}`/`{output}`/`{profile}` as separate process arguments, uses a
   configurable timeout (30 s default), and validates the SPIR-V magic/
   alignment/version/bound/schema before returning bytes.
-- Built-in defaults match upstream tools: `vkd3d-compiler -b spirv -o
+- Built-in defaults match upstream tools: `vkd3d-compiler -b spirv-binary -o
   <output> <input>` and `dxbc_compiler <input> --spv <output>`; PATH discovery
   includes `vkd3d-compiler.exe`, `dxbc_compiler.exe` and `dxbc-spirv.exe`.
 - Missing configured backends fail closed with `unsupported-backend`; malformed
   or empty output and nonzero backend exits are reported distinctly.
+- CLI output/report writes still emit the JSON report on failure; `--output`
+  and `--json` colliding, or an output equal to the input, are rejected with
+  exit 2 before anything is overwritten.
 - No backend is installed on this machine. The archived captured synthetic
-  DXBC reports `unsupported-backend`; the mock backend tests default args, PATH
-  discovery, timeout, bad headers, CLI and process/argument/output plumbing
-  only and is not shader-translation evidence. No real-game DXBC, semantic
-  validation, pipeline creation, cache or replay integration. 119 tests. Fixed
-  `RunProcess` to resume a suspended child even when job assignment fails
-  (surfaced by the timeout test). Docs `docs/DXBC_SPIRV.md`; evidence
-  `docs/benchmarks/2026-12-09-dxbc-spirv-*`.
+  DXBC reports `unsupported-backend`; the mock backend tests exact default
+  argument shapes, isolated PATH discovery, timeout, bad headers, CLI and
+  process/argument/output plumbing only and is not shader-translation evidence.
+  No real-game DXBC, semantic validation, pipeline creation, cache or replay
+  integration. 120 tests. Fixed `RunProcess` to resume a suspended child even
+  when job assignment fails (surfaced by the timeout test). Docs
+  `docs/DXBC_SPIRV.md`; evidence `docs/benchmarks/2026-12-09-dxbc-spirv-*`.
 
 ### Steam library discovery (T-014)
 - Added `DiscoverSteamLibrary`/`DiscoverSteamLibraryFromRegistry`: Steam root via

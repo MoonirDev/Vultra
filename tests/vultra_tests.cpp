@@ -1636,7 +1636,15 @@ VULTRA_TEST(dxbc_spirv_default_backend_arguments) {
         const ScopedEnv args("VULTRA_DXBC_SPIRV_ARGS", "");
         const auto result = vultra::translate::TranslateDxbcToSpirv(request);
         CHECK(result.success);
-        CHECK(result.backend_arguments.find("--spv") != std::string::npos);
+        const auto spv = result.backend_arguments.find(" --spv ");
+        CHECK(spv != std::string::npos);
+        const auto input = result.backend_arguments.find("shader.dxbc");
+        const auto output = result.backend_arguments.find("shader.spv");
+        CHECK(input != std::string::npos);
+        CHECK(output != std::string::npos);
+        CHECK(input < spv);
+        CHECK(spv < output);
+        CHECK(result.backend_arguments.rfind("-b ", 0) != 0);
     }
     {
         const ScopedEnv backend(
@@ -1645,17 +1653,36 @@ VULTRA_TEST(dxbc_spirv_default_backend_arguments) {
         const ScopedEnv args("VULTRA_DXBC_SPIRV_ARGS", "");
         const auto result = vultra::translate::TranslateDxbcToSpirv(request);
         CHECK(result.success);
-        CHECK(result.backend_arguments.find("-b") != std::string::npos);
-        CHECK(result.backend_arguments.find("-o") != std::string::npos);
+        CHECK(result.backend_arguments.rfind("-b spirv-binary -o ", 0) == 0);
+        const auto output = result.backend_arguments.find("shader.spv");
+        const auto input = result.backend_arguments.find("shader.dxbc");
+        CHECK(output != std::string::npos);
+        CHECK(input != std::string::npos);
+        CHECK(output < input);
+        CHECK(result.backend_arguments.find("--spv") == std::string::npos);
     }
-    {
+    const auto run_path_case = [&](const wchar_t* name, const char* expected) {
+        const auto path_dir = directory / (std::wstring(name) + L"-only");
+        std::error_code path_ec;
+        std::filesystem::create_directories(path_dir, path_ec);
+        CHECK(!path_ec);
+        const auto backend_copy = path_dir / name;
+        CHECK(std::filesystem::copy_file(
+            mock, backend_copy,
+            std::filesystem::copy_options::overwrite_existing, path_ec));
+        CHECK(!path_ec);
         const ScopedEnv backend("VULTRA_DXBC_SPIRV_BACKEND", "");
         const ScopedEnv args("VULTRA_DXBC_SPIRV_ARGS", "");
         const ScopedEnv path(
-            "PATH", vultra::platform::Utf8FromWide(directory.wstring()));
+            "PATH", vultra::platform::Utf8FromWide(path_dir.wstring()));
         const auto result = vultra::translate::TranslateDxbcToSpirv(request);
         CHECK(result.success);
-    }
+        CHECK(result.backend_name == vultra::platform::Utf8FromWide(name));
+        CHECK(result.backend_arguments.find(expected) != std::string::npos);
+    };
+    run_path_case(L"vkd3d-compiler.exe", "spirv-binary");
+    run_path_case(L"dxbc_compiler.exe", "--spv");
+    run_path_case(L"dxbc-spirv.exe", "--spv");
     std::filesystem::remove_all(directory, ec);
 }
 
@@ -1732,6 +1759,57 @@ VULTRA_TEST(dxbc_spirv_cli_translates_with_mock_backend) {
     const auto text = vultra::platform::ReadTextFile(report);
     CHECK(text.has_value());
     CHECK(text->find("\"translated\"") != std::string::npos);
+    std::filesystem::remove_all(directory, ec);
+}
+
+VULTRA_TEST(dxbc_spirv_cli_rejects_colliding_paths) {
+    const auto mock = vultra::paths::ExecutableDir() /
+                      "vultra_mock_dxbc_backend.exe";
+    CHECK(vultra::platform::FileExists(mock));
+    const auto input = vultra::paths::ExecutableDir().parent_path().parent_path() /
+                       "docs/benchmarks/2026-12-08-mrt-synthetic-vs.dxbc";
+    CHECK(vultra::platform::FileExists(input));
+    const auto directory =
+        std::filesystem::temp_directory_path() /
+        ("vultra-dxbc-collision-" + std::to_string(GetCurrentProcessId()) +
+         "-" + vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    std::filesystem::create_directories(directory, ec);
+    CHECK(!ec);
+    const ScopedEnv backend(
+        "VULTRA_DXBC_SPIRV_BACKEND",
+        vultra::platform::Utf8FromWide(mock.wstring()));
+    const ScopedEnv args("VULTRA_DXBC_SPIRV_ARGS",
+                         "valid {input} {output}");
+    const auto collision = directory / "collision.bin";
+    {
+        const auto process = vultra::platform::RunProcess(
+            vultra::paths::ExecutableDir() / "vultra_dxbc_spirv.exe",
+            {L"--input", input.wstring(), L"--output", collision.wstring(),
+             L"--json", collision.wstring()},
+            30000);
+        CHECK(process.launched);
+        CHECK_EQ(process.exit_code, 2);
+        CHECK(!vultra::platform::FileExists(collision));
+    }
+    {
+        const auto copy = directory / "shader.dxbc";
+        std::filesystem::copy_file(input, copy,
+                                   std::filesystem::copy_options::overwrite_existing,
+                                   ec);
+        CHECK(!ec);
+        const auto before = std::filesystem::file_size(copy, ec);
+        CHECK(!ec);
+        const auto process = vultra::platform::RunProcess(
+            vultra::paths::ExecutableDir() / "vultra_dxbc_spirv.exe",
+            {L"--input", copy.wstring(), L"--output", copy.wstring()},
+            30000);
+        CHECK(process.launched);
+        CHECK_EQ(process.exit_code, 2);
+        const auto after = std::filesystem::file_size(copy, ec);
+        CHECK(!ec);
+        CHECK_EQ(before, after);
+    }
     std::filesystem::remove_all(directory, ec);
 }
 
