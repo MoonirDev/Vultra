@@ -9573,7 +9573,9 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
         const auto it = values.find(key);
         if (it == values.end()) return false;
         try {
-            return std::stoull(it->second, nullptr, 0) == 0;
+            size_t consumed = 0;
+            const auto value = std::stoull(it->second, &consumed, 0);
+            return consumed == it->second.size() && value == 0;
         } catch (...) {
             return false;
         }

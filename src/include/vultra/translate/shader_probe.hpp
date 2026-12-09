@@ -312,9 +312,14 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
                                               int gpu_index = -1);
 
 // Replays the synthetic DrawInstanced probe (six vertices, three instances by
-// default). The capture must contain instances/start_instance and a 640x360
-// RGBA8 rtv_after.bin. instance_override/start_override >= 0 replace the
-// captured values and are used as mismatch controls.
+// Replays a synthetic DrawInstanced, DrawIndexedInstanced,
+// DrawIndexedInstancedIndirect or DrawInstancedIndirect capture. The capture
+// must contain instances/start_instance and a 640x360 RGBA8 rtv_after.bin;
+// indirect types add a 16-byte (non-indexed) or 20-byte (indexed)
+// indirect_args.bin. instance_override/start_override >= 0 replace the captured
+// values and act as mismatch controls. index_count_override applies only to
+// indexed indirect captures and vertex_count_override only to non-indexed
+// indirect captures.
 CapturedDrawReplayResult RunCapturedInstancedReplay(
     const std::string& capture_dir, bool validation,
     int instance_override = -1, int start_override = -1,

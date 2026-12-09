@@ -1435,6 +1435,56 @@ VULTRA_TEST(instanced_replay_rejects_unsupported_capture) {
         -1, -1, 7);
     CHECK_EQ(result.outcome, std::string("instanced-replay-failed"));
     CHECK(result.error.find("vertex-count override") != std::string::npos);
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false, 0);
+    CHECK_EQ(result.outcome, std::string("instanced-replay-failed"));
+    CHECK(result.error.find("instance count is out of range") !=
+          std::string::npos);
+
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "draw_index=0 type=DrawInstancedIndirect vertex_count=6 "
+        "instances=3 start_instance=0 indirect=1 indirect_bytes=16 " +
+            indirect_vertices_state));
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("missing required fields") != std::string::npos);
+
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "draw_index=0 type=DrawInstancedIndirect vertex_count=6 "
+        "start_vertex=1 instances=3 start_instance=0 indirect=1 "
+        "indirect_bytes=16 " +
+            indirect_vertices_state));
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("start_vertex 0") != std::string::npos);
+
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        indirect_vertices_prefix + "indirect=0 indirect_bytes=0 " +
+            indirect_vertices_state));
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("indirect capture requires") != std::string::npos);
+
+    std::string junk_state = indirect_vertices_state;
+    const auto vs_pos = junk_state.find("vs=0x0");
+    CHECK(vs_pos != std::string::npos);
+    if (vs_pos != std::string::npos) {
+        junk_state.replace(vs_pos, 6, "vs=0junk");
+    }
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        indirect_vertices_prefix + "indirect=1 indirect_bytes=16 " +
+            junk_state));
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("synthetic shader pair") != std::string::npos);
     std::filesystem::remove_all(directory, ec);
 }
 
