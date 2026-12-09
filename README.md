@@ -324,6 +324,17 @@ Outputs go to `build\bin\`:
 - `vultra_bench.exe` — benchmark/CLI harness;
 - `vultra_tests.exe` — unit tests.
 
+Portable package:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\package.ps1 -Configuration Release
+```
+
+This writes `artifacts\Vultra-<version>-win64.zip` with the launcher, CLI,
+live/proxy DLLs, docs and a `package-manifest.json` containing the git commit and
+per-file SHA-256 hashes. See `docs/PACKAGING.md`. No MSI, signing or auto-update
+is implemented yet.
+
 ## Run
 
 ```powershell
