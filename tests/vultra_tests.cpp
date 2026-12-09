@@ -4054,7 +4054,7 @@ VULTRA_TEST(addon_manifest_permissions_and_validation) {
     CHECK_EQ(loaded.manifest.permissions.size(), static_cast<size_t>(1));
     CHECK_EQ(loaded.manifest.capabilities.size(), static_cast<size_t>(1));
     CHECK_EQ(loaded.warnings.size(), static_cast<size_t>(1));
-    CHECK(loaded.warnings[0].find("metadata only") != std::string::npos);
+    CHECK(loaded.warnings[0].find("isolated addon host") != std::string::npos);
 
     const std::string unknown_permission =
         R"({"schema_version":1,"sdk_api_version":1,"id":"com.example.unknown","name":"Unknown","version":"1.0.0","kind":"scheduler","permissions":["root.admin"]})";

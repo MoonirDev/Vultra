@@ -476,6 +476,28 @@ if(VULTRA_WARNINGS_AS_ERRORS)
 endif()
 
 # ---------------------------------------------------------------------------
+# Process-isolated addon host and example addon
+# ---------------------------------------------------------------------------
+add_executable(vultra_addon_host src/addon/host.cpp)
+target_link_libraries(vultra_addon_host PRIVATE vultra_core)
+set_target_properties(vultra_addon_host PROPERTIES
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_compile_options(vultra_addon_host PRIVATE /W4 /permissive- /utf-8 /EHsc)
+if(VULTRA_WARNINGS_AS_ERRORS)
+  target_compile_options(vultra_addon_host PRIVATE /WX)
+endif()
+
+add_library(vultra_example_addon SHARED examples/addons/example-telemetry/addon.cpp)
+target_include_directories(vultra_example_addon PRIVATE
+  ${CMAKE_SOURCE_DIR}/src/include)
+set_target_properties(vultra_example_addon PROPERTIES
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_compile_options(vultra_example_addon PRIVATE /W4 /permissive- /utf-8 /EHsc)
+if(VULTRA_WARNINGS_AS_ERRORS)
+  target_compile_options(vultra_example_addon PRIVATE /WX)
+endif()
+
+# ---------------------------------------------------------------------------
 # In-process live Vulkan renderer loaded by the D3D11 proxy
 # ---------------------------------------------------------------------------
 add_library(vultra_live_render SHARED src/translate/live_render.cpp)

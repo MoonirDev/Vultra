@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-09, after the Addons launcher page (T-126).
+Last updated: 2026-12-09, after the isolated addon ABI host (T-127).
 Goal.md status matrix: `docs/GOAL_STATUS.md`.
 
 ## Summary
@@ -69,7 +69,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
 | CI pipeline | Configuration added, not run | Hosted Windows build/test + manual-dispatch self-hosted `vultra-gpu` validation job; see `docs/CI.md`; T-020 |
-| Unit tests | 133/133 pass | `vultra_tests.exe`; CTest 2/2 passed (unit + launcher UI smoke) |
+| Unit tests | 133/133 pass | `vultra_tests.exe`; CTest 3/3 passed (unit + launcher UI smoke + isolated addon host) |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Graphics/compute queue split | T-027: `Device::Create` creates a second queue and command pool when `compute_family` differs from graphics and has timestamps; compute benchmarks submit to the compute queue and use compute-family timestamp bits. The selector prefers a dedicated compute-only timestamp-valid family. Unit tests cover selection, split/fallback and graphics-only rejection; NVIDIA GPUs use compute family 2 and the AMD iGPU family 1. A validation-enabled quick compute run is byte-exact (`0x81c061fa84190959`, 0 mismatches); the timestamp-less split fallback remains code-inspected. 126 tests | `docs/benchmarks/2026-12-09-t027-compute-queue-quick.json`; T-027 |
@@ -87,6 +87,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Legacy report handling | Schema-1 report shown as `unverified`; with no live scan, GPU cards show UNKNOWN | `docs/evidence/launcher-legacy-report-2026-12-06.png`, `docs/evidence/launcher-legacy-unknown-2026-12-06.png` |
 | Report history | Benchmark page lists the ten newest `benchmark-*.json` reports with timestamp, host, workload and validation/legacy status; selecting a row loads it through the existing parser, merges GPU participation by UUID/PCI and marks the row selected. Discovery/selection helper unit-tested; 127 tests | `docs/evidence/launcher-report-history-2026-12-09.png`; T-025 |
 | Addon manifest loader | Schema/API v1 metadata validation with fail-closed permissions, dotted host/addon version ranges, path-safe IDs/entry points, duplicate-ID rejection and immediate-subdirectory scanning. Reads only `addon.json`; skips symlinks/reparse points; never loads native code, creates processes or touches games. Native-code sandboxing is not claimed | `docs/ADDONS.md`; `examples/addons/example-telemetry/addon.json`; T-125 |
+| Addon ABI/host | ABI v1 sized C structs and four exports; `vultra_addon_host.exe` alone loads the DLL. It enforces manifest permissions before load, entry-point containment/reparse rejection, ABI/ID/version match, capability-gated telemetry and clean shutdown. Example addon and bad-ABI fixture; granted/denied/bad-ABI/traversal CTest. Process isolation contains crashes; no OS sandbox is claimed | `docs/ADDON_ABI.md`; `docs/benchmarks/2026-12-09-t127-addon-host/`; T-127 |
 | Launcher Addons page | Scans addons in metadata-inspection mode, shows valid/invalid manifests, requested permissions and risky badges. Grant/Revoke updates and persists `addon_permissions`; permissions not requested by the manifest are rejected. No addon code executes | `docs/evidence/launcher-addons-2026-12-09.png`; T-126 |
 | Performance overlay | Separate topmost launcher-owned tool window; no injection or cross-process reads. Shows last benchmark FPS/frame time, 1%/0.1% lows and iteration graph from parsed samples, result/mode/validation/mismatches, GPU/transfer/compose medians, speedup, participating GPUs with measured busy fraction/total VRAM/weight, and live CPU/system RAM. Temperature/power/live game FPS/live VRAM/sync overhead are explicitly unavailable | `docs/evidence/launcher-overlay-settings-2026-12-09.png`; `docs/evidence/launcher-perf-overlay-2026-12-09.png`; `docs/OVERLAY.md`; T-017 |
 | Automated launcher UI smoke | `VULTRA_DATA_DIR`-isolated real launcher window uses `Ui::FindHit` for the Benchmark nav and a report-history row, posts click messages, verifies page/selected row/Last report/status/visible window, writes JSON and exits cleanly. CTest `vultra_launcher_smoke` (label `ui`) skips non-interactive sessions; CTest 2/2 locally | `docs/benchmarks/2026-12-09-t024-ui-smoke/`; `docs/UI_SMOKE.md`; T-024 |

@@ -1,0 +1,5 @@
+result=pass
+granted=permission granted, isolated host loaded/runs example DLL
+denied=refused before LoadLibrary
+badabi=loaded then ABI 2 rejected
+traversal=rejected before LoadLibrary

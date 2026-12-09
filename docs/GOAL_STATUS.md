@@ -24,7 +24,7 @@ status index, not a claim of completeness.
 | Launcher and game library | MVP + Steam discovery | Native Win32/D2D launcher, manual profiles, Steam library scan/import, benchmark runner and report loading. GOG/Epic/console discovery, launch URIs, runtime version management and safe rollback are not implemented. |
 | UI tabs and per-game profiles | Partial | Dashboard/benchmark/settings/profile surfaces exist, with report history and an automated UI smoke test; compiler, addon and compatibility-management surfaces are not implemented. |
 | Performance overlay | Partial, experimental | Separate topmost launcher-owned benchmark/telemetry overlay with no game injection: parsed benchmark FPS/frame time, 1%/0.1% lows, graph, GPU busy/VRAM/weights, transfer/compose medians, live CPU/RAM. Temperature, power, live game FPS, live VRAM usage and sync overhead are unavailable (`docs/OVERLAY.md`). |
-| Addon ecosystem / SDK | Manifest loader + launcher permission page | T-125 defines schema/API v1 manifests with fail-closed permissions, compatibility ranges and a read-only validated loader. T-126 adds a launcher page with valid/invalid cards and explicit persisted Grant/Revoke controls. No stable binary ABI, addon execution, example native code, installation flow or sandbox exists (`docs/ADDONS.md`). |
+| Addon ecosystem / SDK | Manifest loader + permission page + isolated ABI host | T-125 defines schema/API v1 manifests with fail-closed permissions. T-126 adds persisted Grant/Revoke controls. T-127 adds ABI v1, a minimal example addon and `vultra_addon_host.exe`, which alone loads addon DLLs and enforces manifest/ABI/ID/path/capability checks. Process isolation is not an OS sandbox; there is no launcher Run button, installation flow, signing or restricted-token boundary yet (`docs/ADDONS.md`, `docs/ADDON_ABI.md`). |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
 | Benchmarks, correctness, regression tests | Partial | 128 unit tests and CTest 2/2 (unit + automated real-window launcher smoke), deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, scheduler-plan evidence and independent reviews. CI workflows are configured but not executed; no broad game regression suite. |
 | Packaging/distribution | Partial | Portable zip with static MSVC runtime and SHA-256 manifest; no MSI, signing, auto-update, uninstaller or runtime version management. |
@@ -171,8 +171,10 @@ status index, not a claim of completeness.
    benchmark/telemetry overlay (`docs/OVERLAY.md`); live in-game FPS and vendor
    temperature/power remain absent. T-125 adds a validated manifest schema and
    read-only loader; T-126 adds launcher Grant/Revoke controls persisted in
-   config (`docs/ADDONS.md`). Binary interfaces, addon execution, native example
-   code, installation flow and process isolation remain absent.
+   config; T-127 adds ABI v1, a native example and an out-of-process host that is
+   the only loader of addon DLLs (`docs/ADDONS.md`, `docs/ADDON_ABI.md`). The
+   host is not OS-sandboxed, the launcher cannot run addons yet, and signing,
+   installation and restricted-token boundaries remain absent.
 10. Packaging, CI, licensing and broad compatibility validation.
 
 No item above is claimed complete because of the experimental one-draw work.

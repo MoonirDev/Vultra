@@ -1,0 +1,2 @@
+{"abi_version":1,"addon_id":"","addon_loaded":false,"addon_name":"","addon_version":"","error":"permission not granted: telemetry.read","granted_permissions":[],"host_pid":12224,"initialized":false,"loaded":false,"manifest":"C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-addon-host-85ae7b697cd24d7b80ff7ccccb7b5960\\example\\addon.json","passed":false,"permissions":[],"process_isolation":true,"response":null,"result":0,"tool":"vultra_addon_host","warnings":["entry_point is metadata; only the isolated addon host may load it"]}
+

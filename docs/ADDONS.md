@@ -1,9 +1,10 @@
 # Addon manifest schema and validated loader
 
-Status: metadata validation and a launcher management page. It does **not**
-load native addon code, execute addons, attach to games or provide a sandbox.
-Third-party native code remains untrusted. There is no installation flow,
-binary ABI or permission prompt beyond the launcher page.
+Status: metadata validation, a launcher management page, and an experimental
+versioned binary ABI executed only by a separate host process. The launcher and
+game processes never load addon DLLs. Third-party native code remains untrusted
+and is **not** OS-sandboxed. There is no installation flow or launcher "Run
+addon" button yet.
 
 ## Layout
 
@@ -32,7 +33,7 @@ to 256 KiB.
   "kind": "performance-monitor",
   "min_host_version": "0.1.0",
   "max_host_version": "2.0.0",
-  "entry_point": "bin/addon.dll",
+  "entry_point": "vultra_example_addon.dll",
   "permissions": ["telemetry.read"],
   "capabilities": ["overlay.widgets"],
   "description": "Reads benchmark and overlay telemetry.",
@@ -56,8 +57,9 @@ Required fields: `schema_version`, `sdk_api_version`, `id`, `name`, `version`,
   `performance-monitor`, `compatibility-profiles`, `launcher-integration`,
   `post-process`.
 - `entry_point` is optional metadata. It must be a relative path inside the
-  addon directory, with no drive/UNC prefix, no empty/`.`/`..` segments. It is
-  never loaded by this milestone; a warning records that.
+  addon directory, with no drive/UNC prefix, no empty/`.`/`..` segments. Only
+  `vultra_addon_host.exe` may load it, and only after manifest validation,
+  path-containment checks and ABI/ID/version checks.
 - `capabilities` is an optional array of up to 64 short non-empty strings.
 - Unknown top-level fields are ignored for forward compatibility.
 
@@ -108,12 +110,26 @@ The host version comes from `LoadOptions::host_version`; an empty value uses
 
 ## Security statement
 
-This is not a sandbox. The loader only prevents malformed metadata, path-like
-`entry_point` strings and ungranted permissions from being accepted. When addon
-execution is added, native code must be treated as untrusted executable code;
-the project must disclose that arbitrary native code cannot be fully sandboxed
-without an implemented security boundary and should prefer process isolation.
-No game is injected, modified or intercepted by this module.
+This is not a sandbox. The loader prevents malformed metadata, path-like
+`entry_point` strings and ungranted permissions from being accepted. Native
+addons are untrusted executable code. They are loaded only by the separate
+`vultra_addon_host.exe`, never by the launcher or a game, but the host runs as
+the current user and arbitrary native code can still access files, network and
+Win32 APIs directly. Permissions are API-level capability declarations, not OS
+restrictions. No game is injected, modified or intercepted.
+
+## Binary ABI and host boundary
+
+`docs/ADDON_ABI.md` defines ABI v1, the four DLL exports, the host API callbacks,
+the host command line, and the enforcement order. The host validates the
+manifest and entry-point containment, loads the DLL in its own process, rejects
+ABI/ID/version mismatches, and gates `has_permission`/`read_telemetry` by the
+granted manifest permissions. The example addon proves `process.spawn` is
+unavailable when only `telemetry.read` is granted.
+
+The host is not launched by the launcher yet; addon execution from the Addons
+page remains a future integration. Process isolation contains crashes but is not
+a security boundary.
 
 ## Launcher Addons page (T-126)
 
@@ -146,7 +162,13 @@ manifest, the valid example, risky permissions and a persisted
   entry points, invalid IDs and malformed JSON.
 - `addon_manifest_directory_scan` - valid/invalid addons, ignored folders,
   duplicate IDs, root manifest not treated as an addon and missing directory.
+- `addon_reference_manifest_is_valid` - the shipped example manifest.
+- `addon_metadata_inspection_and_permission_grants` - metadata mode, risky
+  warnings, view construction, grant/revoke persistence and action encoding.
+- CTest `vultra_addon_host_smoke` - granted run, pre-load permission refusal,
+  ABI v2 rejection and traversal rejection through the real host process.
 
-Reference manifest: `examples/addons/example-telemetry/addon.json`.
+Reference manifest/example code:
+`examples/addons/example-telemetry/addon.json` and `addon.cpp`.
 
-Current suite: 133 unit tests and CTest 2/2.
+Current suite: 133 unit tests and CTest 3/3.

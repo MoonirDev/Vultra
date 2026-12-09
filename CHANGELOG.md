@@ -1129,6 +1129,28 @@
   valid example, risky permissions, telemetry grant persisted and shown as
   Revoke).
 
+### Versioned addon ABI and process-isolated host (T-127)
+- Added `vultra/addon/abi.h` ABI v1: sized `VultraAddonInfo`/`VultraHostApiV1`
+  structs, four DLL exports (`Query`, `Initialize`, `Run`, `Shutdown`) and
+  capability-gated `has_permission`, `read_telemetry` and `log` callbacks.
+- Added `vultra_addon_host.exe`, the only process that loads addon DLLs. It
+  validates the manifest with fail-closed permissions, rejects traversal,
+  reparse points, non-regular entry points, missing exports, ABI/ID/version
+  mismatches, then runs/shuts down/unloads. Addon code is never loaded by the
+  launcher or a game process.
+- Added the minimal `example-telemetry` addon and a bad-ABI v2 test fixture. The
+  example proves only `telemetry.read` is available when granted; `process.spawn`
+  remains false.
+- Added CTest `vultra_addon_host_smoke` covering granted execution in a
+  separate PID, pre-load permission refusal, bad-ABI rejection and `..`
+  traversal rejection. 133 unit tests; CTest 3/3.
+- Evidence `docs/benchmarks/2026-12-09-t127-addon-host/`; design
+  `docs/ADDON_ABI.md`.
+- Process isolation contains crashes and keeps code out of the launcher, but it
+  is not an OS sandbox. Permissions are API-level declarations; native code can
+  still use user-level Win32/filesystem/network access. No launcher "Run addon"
+  integration yet.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

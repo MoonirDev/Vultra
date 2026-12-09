@@ -359,7 +359,7 @@ LoadResult LoadManifest(std::string_view json_text, const LoadOptions& options) 
             return result;
         }
         result.warnings.push_back(
-            "entry_point is metadata only; native code is not loaded by this build");
+            "entry_point is metadata; only the isolated addon host may load it");
     }
     if (const auto* value = parsed->Find("description")) {
         if (!ReadString(value, &manifest.description, kMaxDescriptionLength)) {
