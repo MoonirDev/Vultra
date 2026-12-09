@@ -38,6 +38,11 @@ commit `2ecf5bc90a18faf8ed54d2e54f5bb973fdfc445f`, binary SHA-256
 `31656A62A86E2D6CC41D97500388E5062F4A7454FBFAF0606A26AB349B2B1FB2`.
 It is not committed.
 
+The committed `shader_4_vs.spv`/`shader_5_ps.spv` files are the backend outputs
+before the runtime PS set-0→set-1 remap and the 32-bit denorm strip. The hashes
+in `replay.json` identify those pre-runtime modules; the remap and strip are
+deterministic replay steps.
+
 ## Command
 
 ```powershell
