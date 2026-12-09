@@ -1228,6 +1228,37 @@ VULTRA_TEST(instanced_replay_rejects_unsupported_capture) {
 
     CHECK(vultra::platform::WriteTextFile(
         directory / "manifest.txt",
+        "draw_index=0 type=DrawInstancedIndirect index_count=0 "
+        "vertex_count=0 instances=0 start_instance=0 rtv_format=28 "
+        "rtv_width=640 rtv_height=360\n"));
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("non-indexed DrawInstancedIndirect") !=
+          std::string::npos);
+
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "draw_index=0 type=DrawInstanced vertex_count=6 instances=3 "
+        "start_instance=0 rtv_format=28 rtv_width=640 rtv_height=360 "
+        "indirect_bytes=20\n"));
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("indirect_bytes is nonzero") !=
+          std::string::npos);
+
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        "draw_index=0 type=DrawInstanced vertex_count=6x instances=3 "
+        "start_instance=0 rtv_format=28 rtv_width=640 rtv_height=360\n"));
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("missing required fields") != std::string::npos);
+
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
         "draw_index=0 type=DrawInstanced vertex_count=6 instances=0 "
         "start_instance=0 rtv_format=28 rtv_width=640 rtv_height=360\n"));
     result = vultra::translate::RunCapturedInstancedReplay(

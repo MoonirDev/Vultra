@@ -1318,6 +1318,7 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     static std::atomic<bool> captured{false};
     if (captured.exchange(true)) return false;
     if (!CreateDirectoryW(directory, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
+        captured.store(false);
         return false;
     }
     g_full_draw = {};
@@ -1370,8 +1371,11 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         return false;
     }
     if (indirect_buffer != nullptr) {
-        WriteRawFile(std::wstring(directory) + L"\\indirect_args.bin",
-                     captured_args.data(), captured_args.size());
+        if (!WriteRawFile(std::wstring(directory) + L"\\indirect_args.bin",
+                          captured_args.data(), captured_args.size())) {
+            captured.store(false);
+            return false;
+        }
     }
     g_full_draw.active = true;
 

@@ -980,7 +980,12 @@ bool ParseU32(const std::unordered_map<std::string, std::string>& values,
     const auto found = values.find(key);
     if (found == values.end()) return false;
     try {
-        *out = static_cast<uint32_t>(std::stoul(found->second, nullptr, 10));
+        size_t consumed = 0;
+        const unsigned long value = std::stoul(found->second, &consumed, 10);
+        if (consumed != found->second.size() || value > 0xFFFFFFFFul) {
+            return false;
+        }
+        *out = static_cast<uint32_t>(value);
     } catch (...) {
         return false;
     }
@@ -1000,7 +1005,10 @@ bool ParseI32(const std::unordered_map<std::string, std::string>& values,
     const auto found = values.find(key);
     if (found == values.end()) return false;
     try {
-        *out = static_cast<int32_t>(std::stol(found->second, nullptr, 10));
+        size_t consumed = 0;
+        const long value = std::stol(found->second, &consumed, 10);
+        if (consumed != found->second.size()) return false;
+        *out = static_cast<int32_t>(value);
     } catch (...) {
         return false;
     }
@@ -9427,6 +9435,12 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
     }
     const auto values = ParseTokens(manifest);
     const auto type = values.find("type");
+    if (type != values.end() && type->second == "DrawInstancedIndirect") {
+        result.error =
+            "non-indexed DrawInstancedIndirect replay is not supported";
+        result.outcome = "unsupported-instanced-capture";
+        return result;
+    }
     const bool indirect =
         type != values.end() && type->second == "DrawIndexedInstancedIndirect";
     const bool indexed =
@@ -9487,6 +9501,14 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
         result.error = "indirect flag does not match the draw type";
         result.outcome = "unsupported-instanced-capture";
         return result;
+    } else {
+        uint32_t direct_indirect_bytes = 0;
+        if (ParseU32(values, "indirect_bytes", &direct_indirect_bytes) &&
+            direct_indirect_bytes != 0) {
+            result.error = "indirect_bytes is nonzero for a direct capture";
+            result.outcome = "unsupported-instanced-capture";
+            return result;
+        }
     }
     if (!indexed && result.vertex_count != 6) {
         result.error = "instanced probe requires exactly six vertices";

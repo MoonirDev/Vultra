@@ -330,7 +330,8 @@ recorded without adjustment in `BENCHMARKS.md`.
   (`--stencil-readback-probe`) and a synthetic two-target MRT capture/replay
   (`--mrt` + `--translation-mrt-replay`). Still not covered: per-sample MSAA
   rasterization, a game-authored stencil change, real-game MRT/G-buffer draws,
-  per-slot blending, instancing, indirect draws and varied D32 depth. A
+  per-slot blending, real-game instancing and indirect draws and varied D32
+  depth. A
   deferred-context staging
   path exists only as an uninstalled prototype; it lacks constant-buffer/blend
   capture and is not hooked (T-095).

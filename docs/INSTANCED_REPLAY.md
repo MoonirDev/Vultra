@@ -50,6 +50,10 @@ argument buffer, not the hook's placeholder count. The existing
 captured as zero and the loader requires both to be zero for this synthetic
 path; it does not pin real shader hashes.
 
+Use a fresh empty `VULTRA_DRAW_FULL_DIR` for each capture: a filtered or
+rejected attempt does not delete artifacts left by an earlier capture in the
+same directory, and the loader reads the manifest that is present.
+
 ## Replay
 
 `vultra_bench --translation-instanced-replay --draw-capture-dir <dir>` reads the
