@@ -72,7 +72,8 @@ if ($processes.Count -ne 0) {
 # it is the only allowed tracked DXBC.
 $allowedDxbc = @(
     'docs/benchmarks/2026-12-08-mrt-synthetic-vs.dxbc',
-    'docs/benchmarks/2026-12-08-mrt-synthetic-ps.dxbc'
+    'docs/benchmarks/2026-12-08-mrt-synthetic-ps.dxbc',
+    'docs/benchmarks/2026-12-08-mrt-synthetic-multi-ps.dxbc'
 )
 $trackedDxbc = @(git -C $repoRoot ls-files '*.dxbc' | Where-Object {
     $_ -notin $allowedDxbc
@@ -83,6 +84,7 @@ if ($trackedDxbc.Count -ne 0) {
 $allowedDxbcHashes = @{
     'docs/benchmarks/2026-12-08-mrt-synthetic-vs.dxbc' = 'DCC60D3F5F9E552E691124677E28A3EA87BC3C2FA17ED93C2FD8353AF1550169'
     'docs/benchmarks/2026-12-08-mrt-synthetic-ps.dxbc' = '090AC0AC29532247BE920267A9DDD112B3DADEF0A68E2A412F617B48C728774C'
+    'docs/benchmarks/2026-12-08-mrt-synthetic-multi-ps.dxbc' = 'F6CE4D7060FB645CE052D7797F1CCFD82DD3B9CF44EFB2E6E238D9E6FC5CB9F1'
 }
 foreach ($allowed in $allowedDxbc) {
     $path = Join-Path $repoRoot $allowed
