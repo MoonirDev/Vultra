@@ -443,6 +443,22 @@ bool RunInstancedProbe(D3DCompileFn compile, ID3D11Device* device,
                     context->DrawIndexedInstanced(6, 3, 0, 0, 0);
                 }
             }
+        } else if (indirect) {
+            const UINT args[4] = {6, 3, 0, 0};
+            D3D11_BUFFER_DESC args_desc{};
+            args_desc.ByteWidth = sizeof(args);
+            args_desc.Usage = D3D11_USAGE_DEFAULT;
+            args_desc.BindFlags = 0;
+            args_desc.MiscFlags = D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS;
+            D3D11_SUBRESOURCE_DATA args_data{};
+            args_data.pSysMem = args;
+            if (FAILED(device->CreateBuffer(&args_desc, &args_data,
+                                            &indirect_buffer)) ||
+                indirect_buffer == nullptr) {
+                ok = false;
+            } else {
+                context->DrawInstancedIndirect(indirect_buffer, 0);
+            }
         } else {
             context->DrawInstanced(6, 3, 0, 0);
         }
@@ -495,6 +511,10 @@ int main(int argc, char** argv) {
         } else if (std::strcmp(argv[i], "--instanced-indirect") == 0) {
             instanced_mode = true;
             instanced_indexed = true;
+            instanced_indirect = true;
+        } else if (std::strcmp(argv[i], "--instanced-indirect-vertices") == 0) {
+            instanced_mode = true;
+            instanced_indexed = false;
             instanced_indirect = true;
         } else if (std::strcmp(argv[i], "--instanced-output-dir") == 0 &&
                    i + 1 < argc) {

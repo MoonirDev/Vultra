@@ -577,8 +577,14 @@ VulkanRenderResult RenderSpirv(
                                     first_instance);
             }
         } else {
-            fn.vkCmdDraw(command_buffer, vertex_count, instance_count, 0,
-                         first_instance);
+            if (indirect_buffer.buffer) {
+                fn.vkCmdDrawIndirect(
+                    command_buffer, indirect_buffer.buffer, 0, 1,
+                    sizeof(VkDrawIndirectCommand));
+            } else {
+                fn.vkCmdDraw(command_buffer, vertex_count, instance_count, 0,
+                             first_instance);
+            }
         }
         fn.vkCmdEndRenderPass(command_buffer);
         VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
@@ -9420,7 +9426,8 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
 
 CapturedDrawReplayResult RunCapturedInstancedReplay(
     const std::string& capture_dir, bool validation, int instance_override,
-    int start_override, int gpu_index, int index_count_override) {
+    int start_override, int gpu_index, int index_count_override,
+    int vertex_count_override) {
     CapturedDrawReplayResult result;
     result.capture_dir = capture_dir;
     result.draw_type = "DrawInstanced";
@@ -9435,30 +9442,26 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
     }
     const auto values = ParseTokens(manifest);
     const auto type = values.find("type");
-    if (type != values.end() && type->second == "DrawInstancedIndirect") {
-        result.error =
-            "non-indexed DrawInstancedIndirect replay is not supported";
-        result.outcome = "unsupported-instanced-capture";
-        return result;
-    }
     const bool indirect =
-        type != values.end() && type->second == "DrawIndexedInstancedIndirect";
+        type != values.end() &&
+        (type->second == "DrawIndexedInstancedIndirect" ||
+         type->second == "DrawInstancedIndirect");
     const bool indexed =
-        indirect || (type != values.end() && type->second == "DrawIndexedInstanced");
+        type != values.end() &&
+        (type->second == "DrawIndexedInstanced" ||
+         type->second == "DrawIndexedInstancedIndirect");
     if (type == values.end() ||
-        (!indexed && type->second != "DrawInstanced")) {
+        (!indirect && !indexed && type->second != "DrawInstanced")) {
         result.error =
             "capture is not a DrawInstanced/DrawIndexedInstanced(Indirect) capture";
         result.outcome = "unsupported-instanced-capture";
         return result;
     }
-    if (indexed) {
-        result.draw_type =
-            indirect ? "DrawIndexedInstancedIndirect" : "DrawIndexedInstanced";
-    }
+    result.draw_type = type->second;
     result.indirect = indirect;
     uint32_t instances = 0;
     uint32_t start_instance = 0;
+    uint32_t start_vertex = 0;
     uint32_t rtv_format = 0;
     uint32_t index_count = 0;
     uint32_t start_index = 0;
@@ -9466,6 +9469,7 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
     int32_t base_vertex = 0;
     if (!ParseU32(values, "draw_index", &result.draw_index) ||
         !ParseU32(values, "vertex_count", &result.vertex_count) ||
+        !ParseU32(values, "start_vertex", &start_vertex) ||
         !ParseU32(values, "instances", &instances) ||
         !ParseU32(values, "start_instance", &start_instance) ||
         !ParseU32(values, "rtv_format", &rtv_format) ||
@@ -9487,12 +9491,14 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
     }
     uint32_t indirect_flag = 0;
     uint32_t indirect_bytes = 0;
+    const uint32_t expected_indirect_bytes = indexed ? 20u : 16u;
     if (indirect) {
         if (!ParseU32(values, "indirect", &indirect_flag) ||
             !ParseU32(values, "indirect_bytes", &indirect_bytes) ||
-            indirect_flag != 1 || indirect_bytes != 20) {
+            indirect_flag != 1 ||
+            indirect_bytes != expected_indirect_bytes) {
             result.error =
-                "indirect capture requires indirect=1 and a 20-byte argument buffer";
+                "indirect capture requires indirect=1 and a 16/20-byte argument buffer";
             result.outcome = "unsupported-instanced-capture";
             return result;
         }
@@ -9510,8 +9516,10 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
             return result;
         }
     }
-    if (!indexed && result.vertex_count != 6) {
-        result.error = "instanced probe requires exactly six vertices";
+    if (!indexed &&
+        (result.vertex_count != 6 || start_vertex != 0)) {
+        result.error =
+            "instanced probe requires exactly six vertices and start_vertex 0";
         result.outcome = "unsupported-instanced-capture";
         return result;
     }
@@ -9609,42 +9617,69 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
     result.rtv_samples = rtv_samples;
     result.start_index = indexed ? start_index : 0;
     result.base_vertex = indexed ? base_vertex : 0;
+    result.start_vertex = indexed ? 0 : start_vertex;
     std::vector<uint8_t> indirect_args;
     if (indirect) {
         if (!ReadFile(root / "indirect_args.bin", &indirect_args) ||
-            indirect_args.size() != 20) {
+            indirect_args.size() != expected_indirect_bytes) {
             result.error =
                 "indirect_args.bin is missing or has the wrong size";
             result.outcome = "unsupported-instanced-capture";
             return result;
         }
         uint32_t recorded[5] = {};
-        std::memcpy(recorded, indirect_args.data(), sizeof(recorded));
-        const uint32_t expected_args[5] = {
-            index_count, instances, start_index,
-            static_cast<uint32_t>(base_vertex), start_instance};
-        if (!std::equal(std::begin(recorded), std::end(recorded),
-                        std::begin(expected_args))) {
+        std::memcpy(recorded, indirect_args.data(),
+                    expected_indirect_bytes);
+        uint32_t expected_args[5] = {};
+        size_t expected_count = 0;
+        if (indexed) {
+            expected_args[0] = index_count;
+            expected_args[1] = instances;
+            expected_args[2] = start_index;
+            expected_args[3] = static_cast<uint32_t>(base_vertex);
+            expected_args[4] = start_instance;
+            expected_count = 5;
+        } else {
+            expected_args[0] = result.vertex_count;
+            expected_args[1] = instances;
+            expected_args[2] = start_vertex;
+            expected_args[3] = start_instance;
+            expected_count = 4;
+        }
+        if (!std::equal(recorded, recorded + expected_count, expected_args)) {
             result.error =
                 "indirect_args.bin does not match the manifest draw arguments";
             result.outcome = "unsupported-instanced-capture";
             return result;
         }
-        result.indirect_bytes = 20;
+        result.indirect_bytes = expected_indirect_bytes;
     }
     const uint32_t effective_index_count =
         index_count_override >= 0
             ? static_cast<uint32_t>(index_count_override)
             : index_count;
     if (index_count_override >= 0 &&
-        (!indirect || effective_index_count == 0 ||
+        (!indexed || !indirect || effective_index_count == 0 ||
          effective_index_count > index_count)) {
         result.error =
-            "index-count override requires an indirect capture and must not exceed the captured index count";
+            "index-count override requires an index-indirect capture and must not exceed the captured index count";
+        result.outcome = "instanced-replay-failed";
+        return result;
+    }
+    const uint32_t effective_vertex_count =
+        vertex_count_override >= 0
+            ? static_cast<uint32_t>(vertex_count_override)
+            : result.vertex_count;
+    if (vertex_count_override >= 0 &&
+        (indexed || !indirect || effective_vertex_count == 0 ||
+         effective_vertex_count > result.vertex_count)) {
+        result.error =
+            "vertex-count override requires a non-indexed indirect capture and must not exceed the captured vertex count";
         result.outcome = "instanced-replay-failed";
         return result;
     }
     result.index_count = indexed ? effective_index_count : 0;
+    if (!indexed) result.vertex_count = effective_vertex_count;
     const uint32_t instance_count =
         instance_override >= 0 ? static_cast<uint32_t>(instance_override)
                                : instances;
@@ -9657,17 +9692,21 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
         return result;
     }
     if (indirect) {
-        if (index_count_override >= 0) {
+        if (indexed && index_count_override >= 0) {
             std::memcpy(indirect_args.data(), &effective_index_count,
                         sizeof(effective_index_count));
+        }
+        if (!indexed && vertex_count_override >= 0) {
+            std::memcpy(indirect_args.data(), &effective_vertex_count,
+                        sizeof(effective_vertex_count));
         }
         if (instance_override >= 0) {
             std::memcpy(indirect_args.data() + 4, &instance_count,
                         sizeof(instance_count));
         }
         if (start_override >= 0) {
-            std::memcpy(indirect_args.data() + 16, &first_instance,
-                        sizeof(first_instance));
+            std::memcpy(indirect_args.data() + (indexed ? 16u : 12u),
+                        &first_instance, sizeof(first_instance));
         }
     }
     result.instance_count = instance_count;
@@ -9934,6 +9973,7 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("indirect", result.indirect);
     root.Set("indirect_bytes", result.indirect_bytes);
     root.Set("vertex_count", result.vertex_count);
+    root.Set("start_vertex", result.start_vertex);
     root.Set("instance_count", result.instance_count);
     root.Set("start_instance", result.start_instance);
     root.Set("width", result.width);

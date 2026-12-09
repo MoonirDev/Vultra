@@ -2411,46 +2411,53 @@ plausible `.exe`; users can remove or edit profiles.
 
 ### T-124: Instanced draw capture and replay
 
-The immediate `DrawInstanced`, `DrawIndexedInstanced` and
-`DrawIndexedInstancedIndirect` hooks capture full draws. The non-indexed
-manifest records `type=DrawInstanced`, six vertices, three instances and a
-640x360 RGBA8 RTV; the indexed mode records `type=DrawIndexedInstanced`, six R16
-indices (`ib.bin`, 12 bytes) and the same six vertices/three instances; the
-indirect mode records `type=DrawIndexedInstancedIndirect`, the same indices and
-a 20-byte `indirect_args.bin` (`{6,3,0,0,0}`) with `indirect=1`. All app modes
-produce three non-overlapping quads with `SV_InstanceID` offsets and flat
-red/green/blue output; no constant buffer, texture, depth or blending is
-involved. `VULTRA_DRAW_FULL_MIN_INSTANCES` filters captures by the instance
-count read from the argument buffer for indirect draws.
+The immediate `DrawInstanced`, `DrawIndexedInstanced`,
+`DrawIndexedInstancedIndirect` and `DrawInstancedIndirect` hooks capture full
+draws. The non-indexed manifest records `type=DrawInstanced`, six vertices,
+three instances and a 640x360 RGBA8 RTV; the indexed mode records
+`type=DrawIndexedInstanced`, six R16 indices (`ib.bin`, 12 bytes) and the same
+six vertices/three instances; the indexed indirect mode records
+`type=DrawIndexedInstancedIndirect`, the same indices and a 20-byte
+`indirect_args.bin` (`{6,3,0,0,0}`); the non-indexed indirect mode records
+`type=DrawInstancedIndirect` and a 16-byte `indirect_args.bin` (`{6,3,0,0}`),
+both with `indirect=1`. All app modes produce three non-overlapping quads with
+`SV_InstanceID` offsets and flat red/green/blue output; no constant buffer,
+texture, depth or blending is involved. `VULTRA_DRAW_FULL_MIN_INSTANCES` filters
+captures by the instance count read from the argument buffer for indirect
+draws.
 
 `--translation-instanced-replay` maps them to `vkCmdDraw(6,3,0,0)`,
-`vkCmdDrawIndexed(6,3,0,0,0)` or `vkCmdDrawIndexedIndirect(...,20)` with a
-zero-based instance index. All are byte-exact on every GPU:
+`vkCmdDrawIndexed(6,3,0,0,0)`, `vkCmdDrawIndexedIndirect(...,20)` or
+`vkCmdDrawIndirect(...,16)` with a zero-based instance index. All are byte-exact
+on every GPU:
 
 | Mode / Replay GPU | Checksum | Mismatched pixels | Max delta |
 |---|---|---:|---:|
 | DrawInstanced: RTX 5060 / 3050 / AMD | `0xb4475d7c25a9e625` | 0 / 230,400 | 0 |
 | DrawIndexedInstanced: RTX 5060 / 3050 / AMD | `0xb4475d7c25a9e625` | 0 / 230,400 | 0 |
 | DrawIndexedInstancedIndirect: RTX 5060 / 3050 / AMD | `0xb4475d7c25a9e625` | 0 / 230,400 | 0 |
+| DrawInstancedIndirect: RTX 5060 / 3050 / AMD | `0xb4475d7c25a9e625` | 0 / 230,400 | 0 |
 
 Controls: instance count 2 mismatches 43,200 pixels (max 255, exit 3) in all
-three modes; for the indirect mode the override patches the uploaded argument
-buffer. Mutating `indexCount` to 3 in the indirect args mismatches 64,800 pixels
-(max 255, exit 3). Starting at instance 1 is an equivalence control (0
-mismatches, exit 0): D3D `SV_InstanceID` is zero-based and the probe has no
-per-instance inputs, so the Vulkan shader subtracts a push-constant base from
-`gl_InstanceIndex`; for indirect draws `drawIndirectFirstInstance` is enabled
-where supported so the test also checks `firstInstance`.
+four modes; for indirect modes the override patches the uploaded argument
+buffer. Mutating `indexCount` to 3 in the indexed indirect args mismatches
+64,800 pixels; mutating `vertexCount` to 3 in the non-indexed indirect args also
+mismatches 64,800 pixels (both max 255, exit 3). Starting at instance 1 is an
+equivalence control (0 mismatches, exit 0): D3D `SV_InstanceID` is zero-based
+and the probe has no per-instance inputs, so the Vulkan shader subtracts a
+push-constant base from `gl_InstanceIndex`; for indirect draws
+`drawIndirectFirstInstance` is enabled where supported so the test also checks
+`firstInstance`.
 
 Evidence: `docs/benchmarks/2026-12-08-instanced-replay-{5060,3050,amd,control-instances2,control-start-equivalence}.json`,
 `...-indexed-{5060,3050,amd,control-instances2,control-start-equivalence}.json`,
 `...-indirect-{5060,3050,amd,control-instances2,control-index3,control-start-equivalence}.json`,
+`...-indirect-vertices-{5060,3050,amd,control-instances2,control-vertices3,control-start-equivalence}.json`,
 and the synthetic manifests `...-manifest.txt` / `...-indexed-manifest.txt` /
-`...-indirect-manifest.txt`.
+`...-indirect-manifest.txt` / `...-indirect-vertices-manifest.txt`.
 Design `docs/INSTANCED_REPLAY.md`. Scope: synthetic instanced probes only;
-non-indexed indirect replay, arbitrary/per-instance index buffers, multiple
-argument records, depth/blend/MSAA and real-game captures remain open
-(T-094/T-095).
+multiple indirect argument records, arbitrary/per-instance index buffers,
+depth/blend/MSAA and real-game captures remain open (T-094/T-095).
 
 ## How to reproduce
 

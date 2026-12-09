@@ -72,6 +72,7 @@ namespace vultra::vk {
     X(vkCmdEndRenderPass)                          \
     X(vkCmdDraw)                                   \
     X(vkCmdDrawIndexed)                            \
+    X(vkCmdDrawIndirect)                           \
     X(vkCmdDrawIndexedIndirect)                    \
     X(vkCmdSetViewport)                            \
     X(vkCmdSetScissor)                             \

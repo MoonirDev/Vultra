@@ -141,6 +141,7 @@ struct CapturedDrawReplayResult {
     bool indirect = false;
     uint32_t indirect_bytes = 0;
     uint32_t vertex_count = 0;
+    uint32_t start_vertex = 0;
     uint32_t instance_count = 1;
     uint32_t start_instance = 0;
     uint32_t width = 0;
@@ -317,7 +318,8 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
 CapturedDrawReplayResult RunCapturedInstancedReplay(
     const std::string& capture_dir, bool validation,
     int instance_override = -1, int start_override = -1,
-    int gpu_index = -1, int index_count_override = -1);
+    int gpu_index = -1, int index_count_override = -1,
+    int vertex_count_override = -1);
 
 // Renders the captured draw through Vulkan and returns the pixels without
 // comparing them. Used by the in-process live renderer DLL.

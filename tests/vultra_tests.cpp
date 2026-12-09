@@ -1208,6 +1208,35 @@ VULTRA_TEST(instanced_replay_indirect_report_shape) {
     CHECK_EQ(parsed->Find("index_count")->AsUInt32(), 6u);
 }
 
+VULTRA_TEST(instanced_replay_draw_indirect_report_shape) {
+    vultra::translate::CapturedDrawReplayResult result;
+    result.success = true;
+    result.outcome = "instanced-replay-validated";
+    result.draw_type = "DrawInstancedIndirect";
+    result.vertex_count = 6;
+    result.start_vertex = 0;
+    result.indirect = true;
+    result.indirect_bytes = 16;
+    result.instance_count = 3;
+    result.width = 640;
+    result.height = 360;
+    result.pixels_match = true;
+    result.reference_checksum = 0xb4475d7c25a9e625ull;
+    result.rendered_checksum = result.reference_checksum;
+
+    const auto json = vultra::translate::CapturedDrawReplayToJson(
+        result, "test build", "2026-01-01T00:00:00Z");
+    const auto text = vultra::json::Serialize(json, true);
+    std::string error;
+    const auto parsed = vultra::json::Parse(text, &error);
+    CHECK(parsed.has_value());
+    CHECK_EQ(parsed->Find("draw_type")->AsString(), "DrawInstancedIndirect");
+    CHECK(parsed->Find("indirect")->AsBool());
+    CHECK_EQ(parsed->Find("indirect_bytes")->AsUInt32(), 16u);
+    CHECK_EQ(parsed->Find("vertex_count")->AsUInt32(), 6u);
+    CHECK_EQ(parsed->Find("start_vertex")->AsUInt32(), 0u);
+}
+
 VULTRA_TEST(instanced_replay_rejects_unsupported_capture) {
     const auto directory =
         std::filesystem::temp_directory_path() /
@@ -1226,22 +1255,30 @@ VULTRA_TEST(instanced_replay_rejects_unsupported_capture) {
     CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
     CHECK(!result.success);
 
+    const std::string indirect_vertices_prefix =
+        "draw_index=0 type=DrawInstancedIndirect vertex_count=6 "
+        "start_vertex=0 instances=3 start_instance=0 ";
+    const std::string indirect_vertices_state =
+        "stride=0 vb_offset=0 vb_bytes=0 ib_format=0 ib_offset=0 ib_bytes=0 "
+        "input_elements=0 viewport=0,0,640x360 topology=4 rtv_format=28 "
+        "rtv_width=640 rtv_height=360 rtv_samples=1 rtv_ok=1 rtv_count=1 "
+        "blend=0 write_mask=15 src_blend=2 dest_blend=1 blend_op=1 "
+        "src_blend_alpha=2 dest_blend_alpha=1 blend_op_alpha=1 depth=0 "
+        "depth_write=0 depth_func=8 fill=3 cull=1 scissor=0 texture_ok=0 "
+        "stencil=0 sample_mask=4294967295 vs=0x0 ps=0x0\n";
     CHECK(vultra::platform::WriteTextFile(
         directory / "manifest.txt",
-        "draw_index=0 type=DrawInstancedIndirect index_count=0 "
-        "vertex_count=0 instances=0 start_instance=0 rtv_format=28 "
-        "rtv_width=640 rtv_height=360\n"));
+        indirect_vertices_prefix + indirect_vertices_state));
     result = vultra::translate::RunCapturedInstancedReplay(
         vultra::platform::Utf8FromWide(directory.wstring()), false);
     CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
-    CHECK(result.error.find("non-indexed DrawInstancedIndirect") !=
-          std::string::npos);
+    CHECK(result.error.find("indirect capture requires") != std::string::npos);
 
     CHECK(vultra::platform::WriteTextFile(
         directory / "manifest.txt",
         "draw_index=0 type=DrawInstanced vertex_count=6 instances=3 "
-        "start_instance=0 rtv_format=28 rtv_width=640 rtv_height=360 "
-        "indirect_bytes=20\n"));
+        "start_vertex=0 start_instance=0 rtv_format=28 rtv_width=640 "
+        "rtv_height=360 indirect_bytes=20\n"));
     result = vultra::translate::RunCapturedInstancedReplay(
         vultra::platform::Utf8FromWide(directory.wstring()), false);
     CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
@@ -1251,7 +1288,8 @@ VULTRA_TEST(instanced_replay_rejects_unsupported_capture) {
     CHECK(vultra::platform::WriteTextFile(
         directory / "manifest.txt",
         "draw_index=0 type=DrawInstanced vertex_count=6x instances=3 "
-        "start_instance=0 rtv_format=28 rtv_width=640 rtv_height=360\n"));
+        "start_vertex=0 start_instance=0 rtv_format=28 rtv_width=640 "
+        "rtv_height=360\n"));
     result = vultra::translate::RunCapturedInstancedReplay(
         vultra::platform::Utf8FromWide(directory.wstring()), false);
     CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
@@ -1260,7 +1298,8 @@ VULTRA_TEST(instanced_replay_rejects_unsupported_capture) {
     CHECK(vultra::platform::WriteTextFile(
         directory / "manifest.txt",
         "draw_index=0 type=DrawInstanced vertex_count=6 instances=0 "
-        "start_instance=0 rtv_format=28 rtv_width=640 rtv_height=360\n"));
+        "start_vertex=0 start_instance=0 rtv_format=28 rtv_width=640 "
+        "rtv_height=360\n"));
     result = vultra::translate::RunCapturedInstancedReplay(
         vultra::platform::Utf8FromWide(directory.wstring()), false);
     CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
@@ -1269,7 +1308,8 @@ VULTRA_TEST(instanced_replay_rejects_unsupported_capture) {
     CHECK(vultra::platform::WriteTextFile(
         directory / "manifest.txt",
         "draw_index=0 type=DrawInstanced vertex_count=6 instances=3 "
-        "start_instance=0 rtv_format=28 rtv_width=640 rtv_height=360\n"));
+        "start_vertex=0 start_instance=0 rtv_format=28 rtv_width=640 "
+        "rtv_height=360\n"));
     result = vultra::translate::RunCapturedInstancedReplay(
         vultra::platform::Utf8FromWide(directory.wstring()), false);
     CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
@@ -1343,6 +1383,58 @@ VULTRA_TEST(instanced_replay_rejects_unsupported_capture) {
     CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
     CHECK(result.error.find("does not match the manifest") !=
           std::string::npos);
+
+    std::filesystem::remove(directory / "indirect_args.bin", ec);
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        indirect_vertices_prefix + "indirect=1 indirect_bytes=16 " +
+            indirect_vertices_state));
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("indirect_args.bin is missing") !=
+          std::string::npos);
+
+    {
+        std::ofstream args(directory / "indirect_args.bin", std::ios::binary);
+        const uint32_t wrong[4] = {6, 3, 1, 0};
+        args.write(reinterpret_cast<const char*>(wrong), sizeof(wrong));
+        CHECK(args.good());
+    }
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("does not match the manifest") !=
+          std::string::npos);
+
+    {
+        std::ofstream args(directory / "indirect_args.bin", std::ios::binary);
+        const uint32_t oversized[5] = {6, 3, 0, 0, 0};
+        args.write(reinterpret_cast<const char*>(oversized),
+                   sizeof(oversized));
+        CHECK(args.good());
+    }
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("wrong size") != std::string::npos);
+
+    {
+        std::ofstream args(directory / "indirect_args.bin", std::ios::binary);
+        const uint32_t correct[4] = {6, 3, 0, 0};
+        args.write(reinterpret_cast<const char*>(correct), sizeof(correct));
+        CHECK(args.good());
+    }
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false, -1, -1,
+        -1, 3);
+    CHECK_EQ(result.outcome, std::string("instanced-replay-failed"));
+    CHECK(result.error.find("index-count override") != std::string::npos);
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false, -1, -1,
+        -1, -1, 7);
+    CHECK_EQ(result.outcome, std::string("instanced-replay-failed"));
+    CHECK(result.error.find("vertex-count override") != std::string::npos);
     std::filesystem::remove_all(directory, ec);
 }
 

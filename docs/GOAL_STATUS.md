@@ -141,7 +141,7 @@ status index, not a claim of completeness.
    background, additional-SRV UI text replay, the six-VS/three-PS-CB preview,
    seeded non-trivial stencil state (T-118), the stencil readback/capture-state
    checks (T-119/T-120), a synthetic two-target MRT capture/replay (T-121) and a
-   synthetic non-indexed, indexed and indexed-indirect instanced
+   synthetic non-indexed, indexed, indexed-indirect and non-indexed-indirect instanced
    capture/replay (T-124). Four games are
    represented by specialized paths, not a shared translator; more than six VS
    or three PS CBs is untested.

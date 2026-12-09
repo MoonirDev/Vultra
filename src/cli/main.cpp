@@ -88,7 +88,7 @@ void PrintUsage() {
         "  vultra_bench --translation-stencil-replay --draw-capture-dir <dir> [--stencil-replay-seed] [--stencil-replay-force-fail] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-stencil-replay-gate --draw-capture-dir <dir> [--stencil-replay-seed] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-mrt-replay --draw-capture-dir <dir> [--draw-replay-control] [--gpus n] [--json <path>]\n"
-        "  vultra_bench --translation-instanced-replay --draw-capture-dir <dir> [--instanced-replay-instances n] [--instanced-replay-start n] [--instanced-replay-index-count n] [--gpus n] [--json <path>]\n"
+        "  vultra_bench --translation-instanced-replay --draw-capture-dir <dir> [--instanced-replay-instances n] [--instanced-replay-start n] [--instanced-replay-index-count n] [--instanced-replay-vertex-count n] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-mrt-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --stencil-readback-probe [--stencil-readback-value 0x5A] [--stencil-readback-warp] [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --translation-vgir --draw-capture-dir <dir> [--json <path>]\n"
@@ -149,6 +149,7 @@ void PrintUsage() {
         "  --instanced-replay-instances <n>  Override the replay instance count (expected-mismatch control)\n"
         "  --instanced-replay-start <n>      Override StartInstance (equivalence control)\n"
         "  --instanced-replay-index-count <n>  Override indexCount in an indirect capture (expected-mismatch control)\n"
+        "  --instanced-replay-vertex-count <n>  Override vertexCount in a non-indexed indirect capture (expected-mismatch control)\n"
         "  --translation-mrt-replay-gate  Require an exact two-target MRT replay with zero validation errors\n"
         "  --stencil-readback-probe    Clear a synthetic D32S8 texture and verify the proxy readback sees nonzero stencil\n"
         "  --stencil-readback-value <n> Stencil clear value for the probe (0-255, default 0x5A)\n"
@@ -772,9 +773,11 @@ int wmain(int argc, wchar_t** argv) {
     bool instanced_replay_instances_set = false;
     bool instanced_replay_start_set = false;
     bool instanced_replay_index_count_set = false;
+    bool instanced_replay_vertex_count_set = false;
     int instanced_replay_instances = -1;
     int instanced_replay_start = -1;
     int instanced_replay_index_count = -1;
+    int instanced_replay_vertex_count = -1;
     bool stencil_replay_force_fail = false;
     bool stencil_replay_seed = false;
     bool stencil_readback_probe = false;
@@ -954,6 +957,15 @@ int wmain(int argc, wchar_t** argv) {
             }
             instanced_replay_index_count = static_cast<int>(*parsed);
             instanced_replay_index_count_set = true;
+        } else if (arg == "--instanced-replay-vertex-count") {
+            const auto v = value("instanced-replay-vertex-count");
+            const auto parsed = v ? ParseU32(*v, 6) : std::nullopt;
+            if (!parsed || *parsed == 0) {
+                std::cerr << "invalid --instanced-replay-vertex-count\n";
+                return 2;
+            }
+            instanced_replay_vertex_count = static_cast<int>(*parsed);
+            instanced_replay_vertex_count_set = true;
         } else if (arg == "--translation-mrt-replay-gate") {
             translation_mrt_replay_gate = true;
         } else if (arg == "--stencil-replay-force-fail") {
@@ -1375,9 +1387,11 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (!translation_instanced_replay &&
         (instanced_replay_instances_set || instanced_replay_start_set ||
-         instanced_replay_index_count_set)) {
+         instanced_replay_index_count_set ||
+         instanced_replay_vertex_count_set)) {
         std::cerr << "--instanced-replay-instances/--instanced-replay-start/"
-                     "--instanced-replay-index-count require "
+                     "--instanced-replay-index-count/"
+                     "--instanced-replay-vertex-count require "
                      "--translation-instanced-replay\n";
         return 2;
     }
@@ -2045,7 +2059,7 @@ int wmain(int argc, wchar_t** argv) {
         const auto result = vultra::translate::RunCapturedInstancedReplay(
             draw_capture_dir, validation, instanced_replay_instances,
             instanced_replay_start, replay_gpu,
-            instanced_replay_index_count);
+            instanced_replay_index_count, instanced_replay_vertex_count);
         const std::string serialized = vultra::json::Serialize(
             vultra::translate::CapturedDrawReplayToJson(
                 result, vultra::BuildInfoSummary(),
