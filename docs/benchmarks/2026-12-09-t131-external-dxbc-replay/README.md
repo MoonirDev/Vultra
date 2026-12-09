@@ -23,7 +23,7 @@ or in-game draw replacement.
 | Denorm fix-up | applied, `denorm_flush_fallback=true` |
 | D3D11 adapter / feature level | NVIDIA GeForce RTX 5060 / `0xB100` |
 | Vulkan GPU / format | NVIDIA GeForce RTX 5060 / `R8G8B8A8_UNORM` |
-| Build | `2026-12-09T22:14:53Z c45538577c52-dirty` |
+| Build | `2026-12-09T22:17:11Z 0e9365553d57` |
 
 Inputs and pre-fix-up SPIR-V identity:
 
