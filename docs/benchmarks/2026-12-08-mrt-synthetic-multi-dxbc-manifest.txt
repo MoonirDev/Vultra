@@ -1,0 +1,2 @@
+stage=vs file=shader_0_vs.dxbc size=736 hash=0xc24cda9fb6e606e2
+stage=ps file=shader_1_ps.dxbc size=728 hash=0x12eccd4ccf645a7b

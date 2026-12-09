@@ -2140,20 +2140,24 @@ Archived reports: `docs/benchmarks/2026-12-08-mrt-replay-rtx5060.json`,
 `...-mrt-gate-rtx5060.json`, `...-mrt-gate-rtx3050.json`,
 `...-mrt-gate-amd.json`, `...-mrt-replay-control.json`,
 `...-mrt-gate-badref-fail.json`, `...-mrt-gate-missing-slot-fail.json`,
-`...-mrt-capture-manifest.txt`, the two slot probe texts,
+`...-mrt-capture-manifest.txt`, the slot probe texts,
 `...-mrt-direct-check.txt` (capture-vs-app SHA-256 for both slots),
 `...-mrt3-replay-{rtx5060,rtx3050,amd}.json`,
 `...-mrt3-gate-{rtx5060,rtx3050,amd}.json`,
 `...-mrt3-replay-control.json`, `...-mrt3-gate-badref.json`,
+`...-mrt3-gate-missing-slot-fail.json`,
 `...-mrt4-replay-{rtx5060,rtx3050,amd}.json`,
 `...-mrt4-gate-{rtx5060,rtx3050,amd}.json`,
-`...-mrt4-replay-control.json`, `...-mrt3-capture-manifest.txt`,
-`...-mrt4-capture-manifest.txt`,
+`...-mrt4-replay-control.json`, `...-mrt4-gate-badref.json`,
+`...-mrt3-capture-manifest.txt`, `...-mrt4-capture-manifest.txt`,
+`...-mrt3-direct-check.txt`, `...-mrt4-direct-check.txt`,
+`...-mrt-filter-controls.json` (app/filter count mismatch rejections),
 `...-mrt-synthetic-vs.dxbc`, `...-mrt-synthetic-ps.dxbc`,
-`...-mrt-synthetic-multi-ps.dxbc` and
-`...-mrt-synthetic-dxbc-manifest.txt`. The synthetic DXBC is generated from the
-in-repo HLSL and its manifest hashes match the pinned loader pairs. New tests
-`mrt_replay_gate_policy`, `mrt_multi_target_gate_policy`,
+`...-mrt-synthetic-multi-ps.dxbc`,
+`...-mrt-synthetic-dxbc-manifest.txt` and
+`...-mrt-synthetic-multi-dxbc-manifest.txt`. The synthetic DXBC is generated
+from the in-repo HLSL and its manifest hashes match the pinned loader pairs.
+New tests `mrt_replay_gate_policy`, `mrt_multi_target_gate_policy`,
 `mrt_multi_target_report_shape` and
 `mrt_replay_rejects_unsupported_capture` (111 tests; the latter also covers
 scissor, sample mask, fill, cull, independent-blend, missing slot state and

@@ -1,0 +1,46 @@
+﻿{
+    "tool":  "mrt_filter_control",
+    "generated":  "2026-12-09T13:54:59Z",
+    "results":  [
+                    {
+                        "app_targets":  3,
+                        "filter":  "2",
+                        "description":  "3-target draw with filter 2",
+                        "captured":  false,
+                        "rtv_count":  0,
+                        "expected_capture":  false
+                    },
+                    {
+                        "app_targets":  2,
+                        "filter":  "3",
+                        "description":  "2-target draw with filter 3",
+                        "captured":  false,
+                        "rtv_count":  0,
+                        "expected_capture":  false
+                    },
+                    {
+                        "app_targets":  2,
+                        "filter":  "1",
+                        "description":  "2-target draw with legacy filter 1",
+                        "captured":  true,
+                        "rtv_count":  2,
+                        "expected_capture":  true
+                    },
+                    {
+                        "app_targets":  3,
+                        "filter":  "3",
+                        "description":  "3-target draw with filter 3",
+                        "captured":  true,
+                        "rtv_count":  3,
+                        "expected_capture":  true
+                    },
+                    {
+                        "app_targets":  4,
+                        "filter":  "4",
+                        "description":  "4-target draw with filter 4",
+                        "captured":  true,
+                        "rtv_count":  4,
+                        "expected_capture":  true
+                    }
+                ]
+}

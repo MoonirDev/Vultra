@@ -1,0 +1,1 @@
+texture_format=28 rtv_format=28 width=640 height=360 samples=1 bind=0x28 misc=0x0

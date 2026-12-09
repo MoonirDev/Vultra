@@ -1,8 +1,0 @@
-MRT three-target filter check
-date=2026-12-08
-command=vultra_d3d11_app.exe --mrt --mrt-extra-target --mrt-output-dir <temp>
-env=VULTRA_DRAW_FULL_MRT=1 VULTRA_DRAW_FULL_DIR=<temp>
-app_exit=0
-direct_outputs=mrt0.bin,mrt1.bin (third target not written)
-capture_manifest_present=False
-result=three-target draw correctly not captured
