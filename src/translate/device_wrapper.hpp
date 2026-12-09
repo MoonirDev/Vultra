@@ -2879,6 +2879,22 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
     return true;
 }
 
+// Optional synchronous preload at device creation, before the first draw. It
+// moves file I/O and checksum preparation off the first matching draw; it is not
+// a background thread.
+inline void PreloadReplacementIfRequested() {
+    wchar_t text[8] = {};
+    const DWORD length =
+        GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_PRELOAD", text, 8);
+    if (length != 1 || text[0] != L'1') return;
+    ReplacementCapture& state = ReplacementState();
+    if (EnsureReplacementLoaded(&state)) {
+        WriteDrawLine("replace-preloaded\n");
+    } else {
+        WriteDrawLine("replace-preload-failed\n");
+    }
+}
+
 inline bool ReplacementMatchesDraw(ID3D11DeviceContext* context, UINT index_count,
                                    UINT start_index, INT base_vertex) {
     ReplacementCapture& state = ReplacementState();

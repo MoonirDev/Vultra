@@ -24,6 +24,7 @@ using vultra::translate::ProxyInterceptStats;
 using vultra::translate::detail::ProxyInterceptCounters;
 using vultra::translate::detail::WrapDevice;
 using vultra::translate::detail::WrapSwapChain;
+using vultra::translate::detail::PreloadReplacementIfRequested;
 
 struct RealD3D11State {
     HMODULE module = nullptr;
@@ -114,6 +115,7 @@ extern "C" HRESULT WINAPI D3D11CreateDevice(
             }
             return wrap;
         }
+        PreloadReplacementIfRequested();
         if (context != nullptr && *context != nullptr) {
             vultra::translate::detail::InstallDrawHooks(*context);
         }
@@ -177,6 +179,7 @@ extern "C" HRESULT WINAPI D3D11CreateDeviceAndSwapChain(
             }
             return wrap;
         }
+        PreloadReplacementIfRequested();
         if (context != nullptr && *context != nullptr) {
             vultra::translate::detail::InstallDrawHooks(*context);
         }
@@ -212,6 +215,7 @@ extern "C" HRESULT WINAPI D3D11On12CreateDevice(
             }
             return wrap;
         }
+        PreloadReplacementIfRequested();
         if (context != nullptr && *context != nullptr) {
             vultra::translate::detail::InstallDrawHooks(*context);
         }
