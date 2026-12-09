@@ -2,31 +2,36 @@ Vultra T-027 split graphics/compute queue-family evidence
 ========================================================
 
 Date: 2026-12-09
-Build: Vultra 0.1.0 (Release, build 2026-12-09T17:43:18Z 03879b8eb2f9)
+Build: Vultra 0.1.0 (Release, build 2026-12-09T18:01:13Z d2a622ca2281)
 
 Command:
 
-  .\build\bin\vultra_bench.exe --benchmark compute --quick `
+  .\build\bin\vultra_bench.exe --benchmark compute --quick --validation `
     --json docs\benchmarks\2026-12-09-t027-compute-queue-quick.json
 
-Result: exit 0, distributed validated across 3 GPUs
+Result: exit 0, validation enabled, distributed validated across 3 GPUs
   Reference GPU:        NVIDIA GeForce RTX 5060
   Distributed checksum: 0x81c061fa84190959
   Single checksum:      0x81c061fa84190959
   Mismatched pixels:    0
 
-Queue families on this machine:
+Selected queue families:
 
-| GPU | Graphics family | Compute family |
-|---|---:|---:|
-| NVIDIA RTX 5060 | 0 | 0 |
-| NVIDIA RTX 3050 | 0 | 0 |
-| AMD Radeon integrated | 0 | 0 |
+| GPU | Graphics family | Compute family | Compute timestamps |
+|---|---:|---:|---:|
+| NVIDIA RTX 5060 | 0 | 2 | 64-bit |
+| NVIDIA RTX 3050 | 0 | 2 | 64-bit |
+| AMD Radeon integrated | 0 | 1 | 64-bit |
 
-All three GPUs expose compute on the graphics family, so this run exercises the
-fallback path. T-027's split queue/pool path is unit-tested (`gpu_split_compute_family_is_usable`)
-and code-inspected, but not hardware-exercised. The compute benchmark now
-allocates from the compute pool, submits to `compute_queue()`, and uses
-compute-family timestamp bits when a distinct timestamp-valid family exists.
+The selector now prefers a dedicated compute-only timestamp-valid family, so
+this run exercises the split queue and command-pool path rather than the
+graphics-queue fallback. Compute workers allocate from the compute pool, submit
+to the compute queue, and convert timestamps with the compute family's valid-bit
+count. The report's `queue_summary` records the selected compute family and
+timestamp bits.
+
+The timestamp-less split-family fallback remains code-inspected because no such
+GPU is present. Cross-family ownership transfer and multiple/async compute queues
+are not exercised; compute buffers remain exclusive to the compute queue.
 
 126 tests pass; CTest 1/1.
