@@ -39,7 +39,7 @@ public:
         fn.vkDeviceWaitIdle(device_->handle());
         if (query_pool_ != VK_NULL_HANDLE) fn.vkDestroyQueryPool(device_->handle(), query_pool_, nullptr);
         if (fence_ != VK_NULL_HANDLE) fn.vkDestroyFence(device_->handle(), fence_, nullptr);
-        if (command_buffer_ != VK_NULL_HANDLE) device_->FreeCommandBuffer(command_buffer_);
+        if (command_buffer_ != VK_NULL_HANDLE) device_->FreeComputeCommandBuffer(command_buffer_);
         if (descriptor_pool_ != VK_NULL_HANDLE) {
             fn.vkDestroyDescriptorPool(device_->handle(), descriptor_pool_, nullptr);
         }
@@ -151,7 +151,7 @@ public:
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount = 1;
         submit.pCommandBuffers = &command_buffer_;
-        const VkResult vk = fn.vkQueueSubmit(device_->queue(), 1, &submit, fence_);
+        const VkResult vk = fn.vkQueueSubmit(device_->compute_queue(), 1, &submit, fence_);
         if (vk != VK_SUCCESS) {
             if (error) *error = "vkQueueSubmit failed (VkResult " + std::to_string(static_cast<int>(vk)) + ")";
             return false;
@@ -268,7 +268,7 @@ private:
             return false;
         }
 
-        command_buffer_ = device_->AllocateCommandBuffer(error);
+        command_buffer_ = device_->AllocateComputeCommandBuffer(error);
         if (!command_buffer_) return false;
         fence_ = device_->CreateFence(false, error);
         if (!fence_) return false;
@@ -314,9 +314,9 @@ bool RunSingleIterations(ComputeWorker& worker, uint32_t iterations, uint32_t pa
 
         IterationSample sample;
         sample.wall_ms = wall_ms;
-        const double exec_ms = TicksToMs(capture.mid - capture.start, worker.device().timestamp_valid_bits(),
+        const double exec_ms = TicksToMs(capture.mid - capture.start, worker.device().compute_timestamp_valid_bits(),
                                          worker.device().info().timestamp_period);
-        const double copy_ms = TicksToMs(capture.end - capture.mid, worker.device().timestamp_valid_bits(),
+        const double copy_ms = TicksToMs(capture.end - capture.mid, worker.device().compute_timestamp_valid_bits(),
                                          worker.device().info().timestamp_period);
         sample.gpu_busy_ms = exec_ms;
         sample.transfer_ms = copy_ms;
@@ -598,10 +598,10 @@ BenchmarkResult RunComputeBenchmark(vk::Loader& loader, const std::vector<gpu::G
                 break;
             }
             const double exec_ms =
-                TicksToMs(captures[i].mid - captures[i].start, active[i]->device().timestamp_valid_bits(),
+                TicksToMs(captures[i].mid - captures[i].start, active[i]->device().compute_timestamp_valid_bits(),
                           active[i]->device().info().timestamp_period);
             const double copy_ms =
-                TicksToMs(captures[i].end - captures[i].mid, active[i]->device().timestamp_valid_bits(),
+                TicksToMs(captures[i].end - captures[i].mid, active[i]->device().compute_timestamp_valid_bits(),
                           active[i]->device().info().timestamp_period);
             max_exec = std::max(max_exec, exec_ms);
             max_copy = std::max(max_copy, copy_ms);

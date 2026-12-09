@@ -482,6 +482,23 @@ control rather than a guarantee that discarded contents survive. The image
 remains in `TRANSFER_DST_OPTIMAL`; D3D11 has no Vulkan layout state and the
 submit plus device idle makes the clear visible for the external handoff.
 
+## ADR-057 - Compute uses a distinct queue family when timestamps are valid
+Status: accepted as an experimental device capability
+
+`vk::Device` always creates the graphics queue and command pool used by render,
+presentation and transfer probes. If `GpuInfo.compute_family` is distinct from
+the graphics family and that family reports timestamp-valid bits, the device also
+creates a second queue and command pool. The compute benchmark allocates its
+command buffer from the compute pool, submits to the compute queue, and converts
+timestamps with the compute family's valid-bit count. If the distinct family
+cannot provide timestamps, compute falls back to the graphics queue; the device
+is usable only if the graphics family advertises compute in that case.
+
+Consequences: split-family devices no longer need compute on the graphics family.
+The split path is unit-tested but not hardware-exercised on this machine, where
+all three GPUs report compute family 0. Cross-family resource ownership is not
+introduced because compute buffers remain exclusively used on the compute queue.
+
 ## ADR-048 - Static stencil captures validate state with seeded bands
 Status: accepted as an experimental diagnostic
 

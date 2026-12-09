@@ -87,6 +87,13 @@ differing-architecture systems cannot form a device group. The MVP validates
 that the two GPUs are in separate device groups and executes on independent
 devices.
 
+Each `vk::Device` creates a graphics queue and command pool. When the GPU exposes
+a distinct compute family with timestamp support, it also creates a compute queue
+and command pool; compute benchmarks allocate and submit there and use that
+family's timestamp bits. If the split family lacks timestamps, compute falls back
+to the graphics queue. Devices on this machine expose compute on the graphics
+family, so the split path is unit-tested but not hardware-exercised.
+
 ### Benchmark architecture
 Each benchmark run is a deterministic, self-validating pipeline:
 1. Enumerate devices and select participating GPUs.

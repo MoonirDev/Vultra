@@ -1815,6 +1815,36 @@ VULTRA_TEST(dxbc_spirv_cli_rejects_colliding_paths) {
     std::filesystem::remove_all(directory, ec);
 }
 
+VULTRA_TEST(gpu_split_compute_family_is_usable) {
+    vultra::gpu::GpuInfo info;
+    info.physical_device = reinterpret_cast<VkPhysicalDevice>(1);
+    info.graphics_family = 0;
+    info.compute_family = 1;
+    info.timestamp_valid_bits = 64;
+    info.api_version = VK_API_VERSION_1_1;
+    vultra::gpu::QueueFamilyInfo graphics;
+    graphics.index = 0;
+    graphics.queue_count = 1;
+    graphics.flags = VK_QUEUE_GRAPHICS_BIT;
+    graphics.timestamp_valid_bits = 64;
+    vultra::gpu::QueueFamilyInfo compute;
+    compute.index = 1;
+    compute.queue_count = 1;
+    compute.flags = VK_QUEUE_COMPUTE_BIT;
+    compute.timestamp_valid_bits = 64;
+    info.queue_families = {graphics, compute};
+    CHECK(info.usable_for_benchmark());
+
+    // A split compute family without timestamps is only usable when the
+    // graphics family can execute compute as the fallback.
+    compute.timestamp_valid_bits = 0;
+    info.queue_families = {graphics, compute};
+    CHECK(!info.usable_for_benchmark());
+    graphics.flags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
+    info.queue_families = {graphics, compute};
+    CHECK(info.usable_for_benchmark());
+}
+
 VULTRA_TEST(gpu_sort_prefers_stable_pci_order) {
     std::vector<vultra::gpu::GpuInfo> gpus(2);
     gpus[0].index = 0;

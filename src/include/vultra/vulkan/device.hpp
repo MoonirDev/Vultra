@@ -43,6 +43,11 @@ public:
     VkDevice handle() const { return device_; }
     VkQueue queue() const { return queue_; }
     uint32_t queue_family() const { return queue_family_; }
+    VkQueue compute_queue() const { return compute_queue_; }
+    uint32_t compute_queue_family() const { return compute_queue_family_; }
+    uint32_t compute_timestamp_valid_bits() const {
+        return compute_timestamp_valid_bits_;
+    }
     const gpu::GpuInfo& info() const { return info_; }
     const Functions& fn() const { return functions_; }
     VkCommandPool command_pool() const { return command_pool_; }
@@ -58,6 +63,8 @@ public:
     VkShaderModule CreateShaderModule(const void* data, size_t size, std::string* error);
     VkCommandBuffer AllocateCommandBuffer(std::string* error);
     void FreeCommandBuffer(VkCommandBuffer command_buffer);
+    VkCommandBuffer AllocateComputeCommandBuffer(std::string* error);
+    void FreeComputeCommandBuffer(VkCommandBuffer command_buffer);
     VkFence CreateFence(bool signaled, std::string* error);
     VkQueryPool CreateTimestampQueryPool(uint32_t query_count, std::string* error);
     uint32_t FindMemoryType(uint32_t type_bits, VkMemoryPropertyFlags required) const;
@@ -72,7 +79,11 @@ private:
     VkDevice device_ = VK_NULL_HANDLE;
     VkQueue queue_ = VK_NULL_HANDLE;
     uint32_t queue_family_ = UINT32_MAX;
+    VkQueue compute_queue_ = VK_NULL_HANDLE;
+    uint32_t compute_queue_family_ = UINT32_MAX;
+    uint32_t compute_timestamp_valid_bits_ = 0;
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
+    VkCommandPool compute_command_pool_ = VK_NULL_HANDLE;
     VkPhysicalDeviceMemoryProperties memory_properties_{};
 };
 

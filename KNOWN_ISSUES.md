@@ -638,6 +638,15 @@
   unimplemented. Vendoring `vkd3d-shader` or another compiler remains a
   licensing/dependency decision.
 
+- **K-061** Split graphics/compute queue-family support is unit-tested but not
+  hardware-exercised: all three GPUs on this machine report compute family 0,
+  the same family as graphics. When a distinct compute family lacks timestamps,
+  compute falls back to the graphics queue and the device is usable only if that
+  family advertises compute. Compute buffers remain exclusive to the compute
+  queue, so no cross-family ownership transfer is exercised. Hardware with a
+  split family needs a run of `vultra_bench --benchmark compute` to validate the
+  new queue/pool path.
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

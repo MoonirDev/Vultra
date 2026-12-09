@@ -68,6 +68,22 @@ including that bottleneck.
   build ID and `distributed_validated` state; schema-1 reports rely on this file
   for their configuration and are labelled legacy by the launcher (K-018).
 
+## Graphics/compute queue families (T-027)
+
+Devices create the graphics queue and, when the GPU exposes a distinct compute
+family with valid timestamps, a second compute queue and command pool. Compute
+workers allocate from the compute pool, submit to the compute queue and use that
+family's timestamp bits. If the split family has no timestamps, the graphics
+queue is the fallback. On this machine all three GPUs report compute family 0,
+the same as graphics, so the split path is unit-tested but not
+hardware-exercised.
+
+A `--benchmark compute --quick` run still validates the fallback path across all
+three GPUs: distributed output matched the single-GPU reference byte-for-byte
+(checksum `0x81c061fa84190959`, 0 mismatched bytes). Evidence
+`docs/benchmarks/2026-12-09-t027-compute-queue-quick.json` and the matching
+`.txt`.
+
 ## Results
 
 ### 4K full suite — 3840x2160, full defaults, 5 measured iterations

@@ -95,18 +95,26 @@ bool GpuInfo::SupportsExtension(std::string_view extension) const {
 }
 
 bool GpuInfo::usable_for_benchmark() const {
-    // Vultra submits both compute and graphics commands on graphics_family.
-    // Split graphics/compute families are not yet supported, so require the
-    // graphics family itself to advertise compute.
+    // The device creates a graphics queue and, when a distinct compute family
+    // with timestamps is available, a second compute queue. If the split
+    // family cannot provide timestamps, the graphics family must support
+    // compute so the fallback queue can execute compute work.
     bool graphics_supports_compute = false;
+    bool split_compute_with_timestamps = false;
     for (const auto& family : queue_families) {
-        if (family.index == graphics_family && (family.flags & VK_QUEUE_COMPUTE_BIT) != 0) {
+        if (family.index == graphics_family &&
+            (family.flags & VK_QUEUE_COMPUTE_BIT) != 0) {
             graphics_supports_compute = true;
-            break;
+        }
+        if (family.index == compute_family &&
+            family.timestamp_valid_bits > 0) {
+            split_compute_with_timestamps = true;
         }
     }
-    return physical_device != VK_NULL_HANDLE && graphics_family != UINT32_MAX && compute_family != UINT32_MAX &&
-           graphics_supports_compute && timestamp_valid_bits > 0 && api_version >= VK_API_VERSION_1_1;
+    return physical_device != VK_NULL_HANDLE && graphics_family != UINT32_MAX &&
+           compute_family != UINT32_MAX && timestamp_valid_bits > 0 &&
+           api_version >= VK_API_VERSION_1_1 &&
+           (graphics_supports_compute || split_compute_with_timestamps);
 }
 
 std::string GpuInfo::ApiVersionString() const { return ::vultra::gpu::ApiVersionString(api_version); }

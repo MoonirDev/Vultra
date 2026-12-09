@@ -3,6 +3,7 @@
 #include "vultra/vulkan/instance.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 
 namespace vultra::vk {
@@ -37,10 +38,35 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
     result->queue_family_ = info.graphics_family;
 
     const float priority = 1.0f;
-    VkDeviceQueueCreateInfo queue_info{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
-    queue_info.queueFamilyIndex = info.graphics_family;
-    queue_info.queueCount = 1;
-    queue_info.pQueuePriorities = &priority;
+    uint32_t compute_timestamp_bits = info.timestamp_valid_bits;
+    for (const auto& family : info.queue_families) {
+        if (family.index == info.compute_family) {
+            compute_timestamp_bits = family.timestamp_valid_bits;
+            break;
+        }
+    }
+    const bool split_compute =
+        info.compute_family != UINT32_MAX &&
+        info.compute_family != info.graphics_family &&
+        compute_timestamp_bits > 0;
+    result->compute_queue_family_ =
+        split_compute ? info.compute_family : info.graphics_family;
+    result->compute_timestamp_valid_bits_ =
+        split_compute ? compute_timestamp_bits : info.timestamp_valid_bits;
+
+    std::array<VkDeviceQueueCreateInfo, 2> queue_infos{};
+    queue_infos[0].sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+    queue_infos[0].queueFamilyIndex = info.graphics_family;
+    queue_infos[0].queueCount = 1;
+    queue_infos[0].pQueuePriorities = &priority;
+    uint32_t queue_count = 1;
+    if (split_compute) {
+        queue_infos[1].sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+        queue_infos[1].queueFamilyIndex = info.compute_family;
+        queue_infos[1].queueCount = 1;
+        queue_infos[1].pQueuePriorities = &priority;
+        queue_count = 2;
+    }
 
     const auto extensions = Instance::DeviceExtensionsFor(info, enable_external_memory, enable_host_memory,
                                                           enable_swapchain, enable_keyed_mutex);
@@ -59,8 +85,8 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
         info.supports_draw_indirect_first_instance ? VK_TRUE : VK_FALSE;
 
     VkDeviceCreateInfo create_info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
-    create_info.queueCreateInfoCount = 1;
-    create_info.pQueueCreateInfos = &queue_info;
+    create_info.queueCreateInfoCount = queue_count;
+    create_info.pQueueCreateInfos = queue_infos.data();
     create_info.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
     create_info.ppEnabledExtensionNames = extensions.empty() ? nullptr : extensions.data();
     create_info.pEnabledFeatures = &features;
@@ -89,6 +115,16 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
         if (error) *error = "vkGetDeviceQueue returned a null queue";
         return nullptr;
     }
+    if (split_compute) {
+        result->functions_.vkGetDeviceQueue(result->device_, info.compute_family, 0,
+                                             &result->compute_queue_);
+        if (!result->compute_queue_) {
+            if (error) *error = "vkGetDeviceQueue returned a null compute queue";
+            return nullptr;
+        }
+    } else {
+        result->compute_queue_ = result->queue_;
+    }
 
     VkCommandPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     pool_info.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -98,6 +134,19 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
         if (error) *error = VkError("vkCreateCommandPool", vk);
         return nullptr;
     }
+    if (split_compute) {
+        VkCommandPoolCreateInfo compute_pool_info = pool_info;
+        compute_pool_info.queueFamilyIndex = info.compute_family;
+        vk = result->functions_.vkCreateCommandPool(
+            result->device_, &compute_pool_info, nullptr,
+            &result->compute_command_pool_);
+        if (vk != VK_SUCCESS) {
+            if (error) *error = VkError("vkCreateCommandPool (compute)", vk);
+            return nullptr;
+        }
+    } else {
+        result->compute_command_pool_ = result->command_pool_;
+    }
 
     VkPhysicalDeviceMemoryProperties2 memory_properties{
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
@@ -105,14 +154,21 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
     result->memory_properties_ = memory_properties.memoryProperties;
 
     log::Write(log::Level::Info, "vulkan",
-               "created logical device for " + info.name + " (queue family " +
-                   std::to_string(info.graphics_family) + ")");
+               "created logical device for " + info.name + " (graphics family " +
+                   std::to_string(info.graphics_family) + ", compute family " +
+                   std::to_string(result->compute_queue_family_) + ")");
     return result;
 }
 
 Device::~Device() {
     if (!device_) return;
     if (functions_.vkDeviceWaitIdle) functions_.vkDeviceWaitIdle(device_);
+    if (compute_command_pool_ != VK_NULL_HANDLE &&
+        compute_command_pool_ != command_pool_ &&
+        functions_.vkDestroyCommandPool) {
+        functions_.vkDestroyCommandPool(device_, compute_command_pool_, nullptr);
+        compute_command_pool_ = VK_NULL_HANDLE;
+    }
     if (command_pool_ != VK_NULL_HANDLE && functions_.vkDestroyCommandPool) {
         functions_.vkDestroyCommandPool(device_, command_pool_, nullptr);
         command_pool_ = VK_NULL_HANDLE;
@@ -347,6 +403,32 @@ void Device::FreeCommandBuffer(VkCommandBuffer command_buffer) {
     if (command_buffer != VK_NULL_HANDLE) {
         functions_.vkFreeCommandBuffers(device_, command_pool_, 1, &command_buffer);
     }
+}
+
+VkCommandBuffer Device::AllocateComputeCommandBuffer(std::string* error) {
+    VkCommandPool pool = compute_command_pool_ != VK_NULL_HANDLE
+                             ? compute_command_pool_
+                             : command_pool_;
+    VkCommandBufferAllocateInfo info{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+    info.commandPool = pool;
+    info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    info.commandBufferCount = 1;
+    VkCommandBuffer command_buffer = VK_NULL_HANDLE;
+    const VkResult vk = functions_.vkAllocateCommandBuffers(device_, &info,
+                                                             &command_buffer);
+    if (vk != VK_SUCCESS) {
+        if (error) *error = VkError("vkAllocateCommandBuffers (compute)", vk);
+        return VK_NULL_HANDLE;
+    }
+    return command_buffer;
+}
+
+void Device::FreeComputeCommandBuffer(VkCommandBuffer command_buffer) {
+    if (command_buffer == VK_NULL_HANDLE) return;
+    VkCommandPool pool = compute_command_pool_ != VK_NULL_HANDLE
+                             ? compute_command_pool_
+                             : command_pool_;
+    functions_.vkFreeCommandBuffers(device_, pool, 1, &command_buffer);
 }
 
 VkFence Device::CreateFence(bool signaled, std::string* error) {
