@@ -38,6 +38,7 @@ struct LiveSharedHarnessResult {
     bool keyed_mutex_release_ok = true;
     bool validation_requested = false;
     bool validation_enabled = false;
+    double helper_duration_ms = 0.0;
     uint64_t mismatched_bytes = 0;
     uint32_t max_delta = 0;
     std::vector<LiveSharedCase> negative_cases;

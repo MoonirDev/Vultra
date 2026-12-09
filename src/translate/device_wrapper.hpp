@@ -2922,6 +2922,14 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         if (error) *error = "VULTRA_LIVE_RENDERER must be an absolute path";
         return false;
     }
+    std::wstring file_name(path);
+    const auto separator = file_name.find_last_of(L"\\/");
+    if (separator != std::wstring::npos) file_name.erase(0, separator + 1);
+    if (_wcsicmp(file_name.c_str(), L"vultra_live_render.dll") != 0) {
+        WriteDrawLine("live-render-path-rejected\n");
+        if (error) *error = "VULTRA_LIVE_RENDERER must name vultra_live_render.dll";
+        return false;
+    }
     live.module = LoadLibraryW(path);
     if (live.module == nullptr) {
         WriteDrawLine("live-render-load-failed\n");
@@ -2948,6 +2956,11 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         if (error) *error = "VultraLiveRender ABI version is unsupported";
         return false;
     }
+    // The helper stays loaded until process exit. After the first render it may
+    // own Vulkan state and callbacks that cannot be safely torn down by
+    // FreeLibrary while the game is still running. Initialization failure is
+    // sticky for the same reason.
+    WriteDrawLine("live-render-module-retained\n");
     live.shared = reinterpret_cast<LiveRendererState::SharedFn>(
         GetProcAddress(live.module, "VultraLiveRenderShared"));
     live.shared_gpu = reinterpret_cast<LiveRendererState::SharedGpuFn>(

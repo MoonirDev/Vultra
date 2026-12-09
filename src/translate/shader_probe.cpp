@@ -3164,119 +3164,19 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
     const auto& fn = device->fn();
     const VkDevice handle = device->handle();
 
-    bool rt_srgb = false;
-    bool texture_srgb = false;
-    const VkFormat rt_format = ToVkFormat(draw.rtv_format, &rt_srgb);
-    const VkFormat texture_format = ToVkFormat(draw.texture_format, &texture_srgb);
-    if (rt_format == VK_FORMAT_UNDEFINED || texture_format == VK_FORMAT_UNDEFINED) {
-        result.error = "captured RTV or texture format is not supported";
-        return result;
-    }
-    if (ToVkBlend(draw.src_blend) == VK_BLEND_FACTOR_MAX_ENUM ||
-        ToVkBlend(draw.dest_blend) == VK_BLEND_FACTOR_MAX_ENUM ||
-        ToVkBlend(draw.src_blend_alpha) == VK_BLEND_FACTOR_MAX_ENUM ||
-        ToVkBlend(draw.dest_blend_alpha) == VK_BLEND_FACTOR_MAX_ENUM ||
-        ToVkBlendOp(draw.blend_op) == VK_BLEND_OP_MAX_ENUM ||
-        ToVkBlendOp(draw.blend_op_alpha) == VK_BLEND_OP_MAX_ENUM) {
-        result.error = "captured blend state is not supported";
-        return result;
-    }
-
-    VkShaderModule vs = device->CreateShaderModule(vs_spirv.data(), vs_spirv.size(), &error);
-    VkShaderModule ps = device->CreateShaderModule(ps_spirv.data(), ps_spirv.size(), &error);
-    if (vs == VK_NULL_HANDLE || ps == VK_NULL_HANDLE) {
-        result.error = error.empty() ? "vkCreateShaderModule failed" : error;
-        if (vs) fn.vkDestroyShaderModule(handle, vs, nullptr);
-        if (ps) fn.vkDestroyShaderModule(handle, ps, nullptr);
-        return result;
-    }
-
-    auto color_image = device->CreateImage2D(
-        draw.width, draw.height, rt_format,
-        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-            VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-        VK_IMAGE_ASPECT_COLOR_BIT, &error);
-    auto texture_image = device->CreateImage2D(
-        draw.texture_width, draw.texture_height, texture_format,
-        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-        VK_IMAGE_ASPECT_COLOR_BIT, &error);
-    auto color_upload = device->CreateBuffer(
-        draw.before.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    auto texture_upload = device->CreateBuffer(
-        draw.texture_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    const bool use_gpu_checksum = gpu_checksum_output != nullptr;
-    auto readback = use_gpu_checksum
-                        ? vk::BufferAllocation{}
-                        : device->CreateBuffer(
-                              draw.before.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                                  VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                              &error, true);
-    auto vertex_buffer = device->CreateBuffer(
-        draw.vertex_data.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    auto index_buffer = device->CreateBuffer(
-        draw.index_data.size(), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    auto uniform0 = device->CreateBuffer(
-        draw.constant_buffers[0].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    auto uniform1 = device->CreateBuffer(
-        draw.constant_buffers[1].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    auto uniform2 = device->CreateBuffer(
-        draw.constant_buffers[2].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    if (!color_image.image || !texture_image.image || !color_upload.buffer ||
-        !texture_upload.buffer || (!use_gpu_checksum && !readback.buffer) ||
-        !vertex_buffer.buffer || !index_buffer.buffer || !uniform0.buffer ||
-        !uniform1.buffer || !uniform2.buffer) {
-        result.error = error.empty() ? "Vulkan buffer/image creation failed" : error;
-        return result;
-    }
-    std::memcpy(color_upload.mapped, draw.before.data(), draw.before.size());
-    std::memcpy(texture_upload.mapped, draw.texture_data.data(), draw.texture_data.size());
-    std::memcpy(vertex_buffer.mapped, draw.vertex_data.data(), draw.vertex_data.size());
-    std::memcpy(index_buffer.mapped, draw.index_data.data(), draw.index_data.size());
-    std::memcpy(uniform0.mapped, draw.constant_buffers[0].data(), draw.constant_buffers[0].size());
-    std::memcpy(uniform1.mapped, draw.constant_buffers[1].data(), draw.constant_buffers[1].size());
-    std::memcpy(uniform2.mapped, draw.constant_buffers[2].data(), draw.constant_buffers[2].size());
-
+    VkShaderModule vs = VK_NULL_HANDLE;
+    VkShaderModule ps = VK_NULL_HANDLE;
+    vk::ImageAllocation color_image;
+    vk::ImageAllocation texture_image;
+    vk::BufferAllocation color_upload;
+    vk::BufferAllocation texture_upload;
+    vk::BufferAllocation readback;
+    vk::BufferAllocation vertex_buffer;
+    vk::BufferAllocation index_buffer;
+    vk::BufferAllocation uniform0;
+    vk::BufferAllocation uniform1;
+    vk::BufferAllocation uniform2;
     VkSampler sampler = VK_NULL_HANDLE;
-    VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-    const bool anisotropic = (draw.sampler_filter & 0x40u) != 0;
-    const bool comparison = (draw.sampler_filter & 0x80u) != 0;
-    if (comparison) {
-        result.error = "comparison samplers are not supported";
-        return result;
-    }
-    const uint32_t base_filter = draw.sampler_filter & 0x3fu;
-    const bool min_linear = base_filter == 16 || base_filter == 17 || base_filter == 20 ||
-                            base_filter == 21 || anisotropic;
-    const bool mag_linear = base_filter == 4 || base_filter == 5 || base_filter == 20 ||
-                            base_filter == 21 || anisotropic;
-    const bool mip_linear = base_filter == 1 || base_filter == 5 || base_filter == 17 ||
-                            base_filter == 21 || anisotropic;
-    sampler_info.magFilter = mag_linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
-    sampler_info.minFilter = min_linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
-    sampler_info.mipmapMode =
-        mip_linear ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
-    sampler_info.addressModeU = ToVkAddress(draw.address_u);
-    sampler_info.addressModeV = ToVkAddress(draw.address_v);
-    sampler_info.addressModeW = ToVkAddress(draw.address_w);
-    sampler_info.minLod = (std::max)(0.0f, draw.sampler_min_lod);
-    sampler_info.maxLod = (std::min)(16.0f, draw.sampler_max_lod);
-    if (anisotropic) {
-        sampler_info.anisotropyEnable = VK_TRUE;
-        sampler_info.maxAnisotropy = 16.0f;
-    }
-    if (fn.vkCreateSampler(handle, &sampler_info, nullptr, &sampler) != VK_SUCCESS) {
-        result.error = "vkCreateSampler failed";
-        return result;
-    }
-
     VkDescriptorSetLayout ubo_layout = VK_NULL_HANDLE;
     VkDescriptorSetLayout texture_layout = VK_NULL_HANDLE;
     VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
@@ -3295,7 +3195,10 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
     vk::BufferAllocation checksum_source;
     vk::BufferAllocation checksum_result;
     vk::BufferAllocation checksum_readback;
+    const bool use_gpu_checksum = gpu_checksum_output != nullptr;
 
+    // Every allocation below is released through this single cleanup path.
+    // Early returns after any resource creation must call cleanup().
     const auto cleanup = [&]() {
         if (checksum_pipeline != VK_NULL_HANDLE) {
             fn.vkDestroyPipeline(handle, checksum_pipeline, nullptr);
@@ -3345,9 +3248,122 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
         device->DestroyBuffer(uniform0);
         device->DestroyBuffer(uniform1);
         device->DestroyBuffer(uniform2);
-        fn.vkDestroyShaderModule(handle, vs, nullptr);
-        fn.vkDestroyShaderModule(handle, ps, nullptr);
+        if (vs != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, vs, nullptr);
+        if (ps != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, ps, nullptr);
     };
+
+    bool rt_srgb = false;
+    bool texture_srgb = false;
+    const VkFormat rt_format = ToVkFormat(draw.rtv_format, &rt_srgb);
+    const VkFormat texture_format = ToVkFormat(draw.texture_format, &texture_srgb);
+    if (rt_format == VK_FORMAT_UNDEFINED || texture_format == VK_FORMAT_UNDEFINED) {
+        result.error = "captured RTV or texture format is not supported";
+        return result;
+    }
+    if (ToVkBlend(draw.src_blend) == VK_BLEND_FACTOR_MAX_ENUM ||
+        ToVkBlend(draw.dest_blend) == VK_BLEND_FACTOR_MAX_ENUM ||
+        ToVkBlend(draw.src_blend_alpha) == VK_BLEND_FACTOR_MAX_ENUM ||
+        ToVkBlend(draw.dest_blend_alpha) == VK_BLEND_FACTOR_MAX_ENUM ||
+        ToVkBlendOp(draw.blend_op) == VK_BLEND_OP_MAX_ENUM ||
+        ToVkBlendOp(draw.blend_op_alpha) == VK_BLEND_OP_MAX_ENUM) {
+        result.error = "captured blend state is not supported";
+        return result;
+    }
+
+    vs = device->CreateShaderModule(vs_spirv.data(), vs_spirv.size(), &error);
+    ps = device->CreateShaderModule(ps_spirv.data(), ps_spirv.size(), &error);
+    if (vs == VK_NULL_HANDLE || ps == VK_NULL_HANDLE) {
+        result.error = error.empty() ? "vkCreateShaderModule failed" : error;
+        cleanup();
+        return result;
+    }
+
+    color_image = device->CreateImage2D(
+        draw.width, draw.height, rt_format,
+        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+            VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        VK_IMAGE_ASPECT_COLOR_BIT, &error);
+    texture_image = device->CreateImage2D(
+        draw.texture_width, draw.texture_height, texture_format,
+        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        VK_IMAGE_ASPECT_COLOR_BIT, &error);
+    color_upload = device->CreateBuffer(
+        draw.before.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    texture_upload = device->CreateBuffer(
+        draw.texture_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    if (!use_gpu_checksum) {
+        readback = device->CreateBuffer(
+            draw.before.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+    }
+    vertex_buffer = device->CreateBuffer(
+        draw.vertex_data.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    index_buffer = device->CreateBuffer(
+        draw.index_data.size(), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    uniform0 = device->CreateBuffer(
+        draw.constant_buffers[0].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    uniform1 = device->CreateBuffer(
+        draw.constant_buffers[1].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    uniform2 = device->CreateBuffer(
+        draw.constant_buffers[2].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    if (!color_image.image || !texture_image.image || !color_upload.buffer ||
+        !texture_upload.buffer || (!use_gpu_checksum && !readback.buffer) ||
+        !vertex_buffer.buffer || !index_buffer.buffer || !uniform0.buffer ||
+        !uniform1.buffer || !uniform2.buffer) {
+        result.error = error.empty() ? "Vulkan buffer/image creation failed" : error;
+        cleanup();
+        return result;
+    }
+    std::memcpy(color_upload.mapped, draw.before.data(), draw.before.size());
+    std::memcpy(texture_upload.mapped, draw.texture_data.data(), draw.texture_data.size());
+    std::memcpy(vertex_buffer.mapped, draw.vertex_data.data(), draw.vertex_data.size());
+    std::memcpy(index_buffer.mapped, draw.index_data.data(), draw.index_data.size());
+    std::memcpy(uniform0.mapped, draw.constant_buffers[0].data(), draw.constant_buffers[0].size());
+    std::memcpy(uniform1.mapped, draw.constant_buffers[1].data(), draw.constant_buffers[1].size());
+    std::memcpy(uniform2.mapped, draw.constant_buffers[2].data(), draw.constant_buffers[2].size());
+
+    VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    const bool anisotropic = (draw.sampler_filter & 0x40u) != 0;
+    const bool comparison = (draw.sampler_filter & 0x80u) != 0;
+    if (comparison) {
+        result.error = "comparison samplers are not supported";
+        cleanup();
+        return result;
+    }
+    const uint32_t base_filter = draw.sampler_filter & 0x3fu;
+    const bool min_linear = base_filter == 16 || base_filter == 17 || base_filter == 20 ||
+                            base_filter == 21 || anisotropic;
+    const bool mag_linear = base_filter == 4 || base_filter == 5 || base_filter == 20 ||
+                            base_filter == 21 || anisotropic;
+    const bool mip_linear = base_filter == 1 || base_filter == 5 || base_filter == 17 ||
+                            base_filter == 21 || anisotropic;
+    sampler_info.magFilter = mag_linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+    sampler_info.minFilter = min_linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+    sampler_info.mipmapMode =
+        mip_linear ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    sampler_info.addressModeU = ToVkAddress(draw.address_u);
+    sampler_info.addressModeV = ToVkAddress(draw.address_v);
+    sampler_info.addressModeW = ToVkAddress(draw.address_w);
+    sampler_info.minLod = (std::max)(0.0f, draw.sampler_min_lod);
+    sampler_info.maxLod = (std::min)(16.0f, draw.sampler_max_lod);
+    if (anisotropic) {
+        sampler_info.anisotropyEnable = VK_TRUE;
+        sampler_info.maxAnisotropy = 16.0f;
+    }
+    if (fn.vkCreateSampler(handle, &sampler_info, nullptr, &sampler) != VK_SUCCESS) {
+        result.error = "vkCreateSampler failed";
+        cleanup();
+        return result;
+    }
 
     if (use_gpu_checksum) {
         const std::vector<uint8_t> checksum_spirv(

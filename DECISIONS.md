@@ -437,6 +437,26 @@ validation, real-game DXBC, pipeline creation and caching remain open (K-060).
 Vendoring `vkd3d-shader`/`dxbc-spirv` or requiring an installed backend is a
 future dependency decision.
 
+## ADR-054 - Live helper lifetime and module loading are explicit
+Status: accepted as an experimental safety boundary
+
+`VULTRA_LIVE_RENDERER` must be an absolute path whose filename is
+`vultra_live_render.dll`. This is a filename allowlist, not an Authenticode or
+publisher check; enabling the path is a developer opt-in and remains a trusted
+local configuration input. The proxy loads the helper once and retains it for
+the process lifetime. It does not call `FreeLibrary` because the helper may own
+Vulkan loader/device state and callbacks after the first render, and because a
+later draw may still call the exported function pointers. Initialization failure
+is sticky for the same lifetime reason. The out-of-game harness owns its module
+and may unload it after all calls complete.
+
+Consequences: a wrongly named helper or a failed initialization falls back to
+the real draw rather than retrying. Signature enforcement and a broader addon
+allowlist remain future work. Shared Vulkan replay code centralizes resource
+cleanup and calls it on every failure after allocation; the harness records
+`helper_duration_ms` so the synchronous in-process cost is evidence rather than
+an unmeasured claim.
+
 ## ADR-048 - Static stencil captures validate state with seeded bands
 Status: accepted as an experimental diagnostic
 

@@ -467,11 +467,16 @@
   full capture directory including `rtv_after.bin` for the correctness gate. The
   helper DLL is built with the dynamic CRT while the proxy is static CRT; they
   exchange a caller-owned byte buffer and/or a shared NT handle. The helper path
-  must be absolute; there is no signature or allowlist check, the module is
-  loaded once and not freed, and a machine without the VC++ runtime falls back to
-  the real draw. A replacement creates a Vulkan device and blocks the render
-  thread with file I/O, GPU work and readback (about 323 ms first call in the
-  reviewer test), so it is a diagnostic one-draw path, not a frame-loop design.
+  must be absolute and name `vultra_live_render.dll`; this is a filename
+  allowlist, not a signature check. The module is loaded once and retained for
+  the process lifetime; initialization failure is sticky and the module is not
+  freed because later draws may still call its state. A machine without the
+  VC++ runtime falls back to the real draw. A replacement creates a Vulkan
+  device and blocks the render thread with file I/O, GPU work and readback
+  (about 201 ms in the out-of-game harness, 323 ms first call in the reviewer
+  test), so it is a diagnostic one-draw path, not a frame-loop design. The
+  shared Vulkan replay releases resources through one cleanup path on every
+  post-allocation failure (T-102).
   Depth/MSAA/BC/mips, MRT, instancing, indirect draws, other games and
   zero-readback live interop remain unimplemented (T-105). The shared-texture
   upload is K-052; the standalone probe is K-051.

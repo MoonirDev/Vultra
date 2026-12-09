@@ -3821,6 +3821,7 @@ VULTRA_TEST(live_shared_harness_report) {
     result.keyed_mutex_release_ok = true;
     result.validation_requested = true;
     result.validation_enabled = true;
+    result.helper_duration_ms = 323.5;
     result.negative_cases.push_back({"bad-format", true, ""});
     const auto json = vultra::bench::LiveSharedHarnessToJson(
         result, "build", "timestamp");
@@ -3832,6 +3833,7 @@ VULTRA_TEST(live_shared_harness_report) {
     CHECK(text.find("\"reference_match\": true") != std::string::npos);
     CHECK(text.find("\"vulkan_gpu\": \"Test Vulkan GPU\"") != std::string::npos);
     CHECK(text.find("\"validation_enabled\": true") != std::string::npos);
+    CHECK(text.find("\"helper_duration_ms\": 323.5") != std::string::npos);
     CHECK(text.find("\"keyed_mutex_release_ok\": true") != std::string::npos);
     CHECK(text.find("\"mismatched_bytes\": 0") != std::string::npos);
     CHECK(text.find("\"bad-format\"") != std::string::npos);
@@ -5289,6 +5291,47 @@ VULTRA_TEST(live_renderer_abi_errors) {
         }
         FreeLibrary(module);
     }
+}
+
+VULTRA_TEST(live_renderer_rejects_malformed_capture) {
+    wchar_t module_path[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, module_path, MAX_PATH);
+    CHECK(length > 0 && length < MAX_PATH);
+    std::filesystem::path directory(module_path);
+    directory = directory.parent_path();
+    const auto dll = directory / L"vultra_live_render.dll";
+    HMODULE module = LoadLibraryW(dll.c_str());
+    CHECK(module != nullptr);
+    if (module == nullptr) return;
+    using SharedGpuFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
+                                unsigned long long, int, int, unsigned*, char*, size_t);
+    const auto shared_gpu = reinterpret_cast<SharedGpuFn>(
+        GetProcAddress(module, "VultraLiveRenderSharedGpu"));
+    CHECK(shared_gpu != nullptr);
+    if (shared_gpu != nullptr) {
+        const auto capture =
+            std::filesystem::temp_directory_path() /
+            ("vultra-live-malformed-" + std::to_string(GetCurrentProcessId()) +
+             "-" + vultra::paths::TimestampForFilename());
+        std::error_code ec;
+        std::filesystem::create_directories(capture, ec);
+        CHECK(!ec);
+        CHECK(vultra::platform::WriteTextFile(capture / "manifest.txt",
+                                              "draw_index=1\n"));
+        unsigned checksum[4] = {};
+        char error[256] = {};
+        const auto capture_text =
+            vultra::platform::Utf8FromWide(capture.wstring());
+        CHECK_EQ(shared_gpu(capture_text.c_str(), reinterpret_cast<void*>(1),
+                            1920, 1080, 28, 0, 0, 1, checksum, error,
+                            sizeof(error)),
+                 0);
+        CHECK(std::string(error).find(
+                  "manifest.txt is missing required draw fields") !=
+              std::string::npos);
+        std::filesystem::remove_all(capture, ec);
+    }
+    FreeLibrary(module);
 }
 
 } // namespace

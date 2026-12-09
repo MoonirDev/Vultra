@@ -237,6 +237,16 @@
   It records the Vulkan GPU/validation state and propagates `--validation`.
   Exact on RTX 5060, RTX 3050 and AMD iGPU; magenta mismatch detected;
   query-timeout/device-loss injection remains out of scope.
+- T-102 hardens the live helper: the shared Vulkan replay releases every
+  post-allocation resource through one cleanup path, including shader-module,
+  image/buffer-creation, comparison-sampler and sampler-failure returns. The
+  proxy accepts only an absolute path named `vultra_live_render.dll`, keeps the
+  module loaded for process lifetime and treats initialization failure as
+  sticky (ADR-054). The harness records `helper_duration_ms`; the RTX 5060
+  one-draw helper call measured 201.2 ms with validation enabled, exact
+  `253801eb...` checksums, 0 mismatched bytes and 8/8 negative/fault cases. Adds
+  a malformed-manifest DLL test; 121 tests.
+  Evidence `docs/benchmarks/2026-12-09-live-shared-t102.{json,txt}`.
 - T-094 (partial) captures a second real-game draw: an Aperture Desk Job
   POSITION/COLOR `DrawIndexed` targeting a 1280x720 4x MSAA
   `R8G8B8A8_UNORM_SRGB` RTV resolved by the proxy. The captured `vs_4_0`/`ps_4_0`

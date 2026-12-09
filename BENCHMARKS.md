@@ -1337,6 +1337,32 @@ injection remain out of scope. This is a reproducibility and fault-injection
 base, not a replacement for the in-game Present evidence.
 Evidence: `docs/benchmarks/2026-12-07-live-shared-harness.{json,txt}`.
 
+## Live-helper lifetime and latency (T-102)
+
+Command:
+
+```powershell
+$env:VULTRA_LIVE_RENDERER = (Resolve-Path .\build\bin\vultra_live_render.dll).Path
+.\build\bin\vultra_bench.exe --translation-live-shared `
+  --draw-capture-dir "$env:TEMP\vultra-20mtd-draw1-final" --gpus 0 --validation `
+  --json docs\benchmarks\2026-12-09-live-shared-t102.json
+```
+
+The shared Vulkan replay now declares every resource before allocation and
+releases it through one cleanup path on every post-allocation early return
+(shader modules, images, buffers, sampler, shared import and checksum objects).
+The harness records `helper_duration_ms` around the ABI-3 call. On the RTX 5060
+the one-draw helper call took **201.2 ms**, with validation enabled, exact
+helper/CPU checksum `253801eb904e01153e44ac6396e10102`, 0 mismatched bytes and
+all 8 negative/fault cases rejected. The log contained no VUID/validation
+errors. This is a synchronous diagnostic latency, not frame-loop performance.
+
+The proxy accepts only an absolute `VULTRA_LIVE_RENDERER` path named
+`vultra_live_render.dll`, loads the module once and retains it for the process
+lifetime; see ADR-054. A malformed-manifest integration test and the existing
+ABI-3 export test run without a GPU; 121 tests. Evidence:
+`docs/benchmarks/2026-12-09-live-shared-t102.{json,txt}`.
+
 ## In-process draw replacement (T-092)
 
 The staged proxy can substitute the validated offline Vulkan result for one

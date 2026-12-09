@@ -360,7 +360,12 @@ multi-frame replacement and a Vultra-presented game frame are future work
 
 With `VULTRA_LIVE_RENDER=1`, the proxy loads `vultra_live_render.dll` from
 `VULTRA_LIVE_RENDERER` and calls `VultraLiveRender` inside the game process. The
-helper creates a Vulkan instance/device, renders the captured snapshot (VB/IB/
+path must be absolute and name `vultra_live_render.dll`; this filename allowlist
+is a developer opt-in, not a signature check. The module is loaded once and
+retained for the process lifetime because the helper may own Vulkan state and
+callbacks after the first render; initialization failure is sticky. The
+out-of-game harness may unload its own copy because it owns the call lifecycle.
+The helper creates a Vulkan instance/device, renders the captured snapshot (VB/IB/
 UBOs/texture/RTV-before from the capture directory) live with the same SPIR-V as
 the offline replay, and returns pixels through a caller-owned buffer. It does
 not read the game's current bound draw state; this is live Vulkan rendering of a
@@ -370,7 +375,10 @@ The normal live checksum matches the offline Vulkan result; a magenta-texture
 live control changes the next Present. This is live Vulkan, but CPU readback +
 staging upload, not shared-texture/GPU interop. It creates a Vulkan device and
 blocks the render thread, so it is a one-draw diagnostic path, not a frame-loop
-design. A same-adapter shared D3D11/Vulkan texture path is validated (T-101),
+design; the automated live-shared harness records the helper call at about
+201 ms on the RTX 5060 (T-102). Shared Vulkan replay resources are released
+through one cleanup path on every post-allocation failure. A same-adapter
+shared D3D11/Vulkan texture path is validated (T-101),
 and `VULTRA_LIVE_RENDER_SHARED=1` now uses it for the live upload: the proxy
 creates a keyed-mutex shared texture, helper ABI 3 (GPU checksum; ABI 2 CPU
 readback fallback) imports it and renders into it, and the proxy GPU-copies it

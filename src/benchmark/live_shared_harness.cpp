@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -406,9 +407,14 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
 
     unsigned checksum[4] = {};
     char message[512] = {};
+    const auto helper_start = std::chrono::steady_clock::now();
     const int helper_status = helper.shared_gpu(
         capture_dir.c_str(), handle, result.width, result.height, result.dxgi_format,
         luid, 1, 1, checksum, message, sizeof(message));
+    result.helper_duration_ms =
+        std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - helper_start)
+            .count();
     if (helper_status == 0) {
         result.outcome = "failed";
         result.error = message[0] != '\0' ? message : "helper GPU round trip failed";
@@ -602,6 +608,7 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("keyed_mutex_release_ok", result.keyed_mutex_release_ok);
     root.Set("validation_requested", result.validation_requested);
     root.Set("validation_enabled", result.validation_enabled);
+    root.Set("helper_duration_ms", result.helper_duration_ms);
     root.Set("mismatched_bytes", static_cast<double>(result.mismatched_bytes));
     root.Set("max_delta", result.max_delta);
     json::Value cases = json::Value::Array{};
