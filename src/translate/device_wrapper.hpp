@@ -287,6 +287,7 @@ struct FullDrawState {
     float slope_scaled_depth_bias = 0.0f;
     float depth_bias_clamp = 0.0f;
     bool scissor_enable = false;
+    D3D11_RECT scissor_rect{};
     bool texture_ok = false;
     UINT texture_width = 0;
     UINT texture_height = 0;
@@ -1535,6 +1536,10 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         g_full_draw.scissor_enable = desc.ScissorEnable != FALSE;
         raster->Release();
     }
+    UINT scissor_count = 1;
+    D3D11_RECT scissor_rect{};
+    context->RSGetScissorRects(&scissor_count, &scissor_rect);
+    if (scissor_count > 0) g_full_draw.scissor_rect = scissor_rect;
 
     CaptureRTVs(context, &g_full_draw, true);
     CaptureDepthStencil(context, g_full_draw.directory + L"\\depth_before.bin",
@@ -1598,7 +1603,7 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         "texture_width=%u texture_height=%u texture_mips=%u texture_srv_most=%u "
         "texture_srv_mips=%u sampler_ok=%d sampler_filter=%u "
         "address_u=%u address_v=%u address_w=%u max_aniso=%u min_lod=%.3f max_lod=%.3f "
-        "vs=0x%016llx ps=0x%016llx\n",
+        "vs=0x%016llx ps=0x%016llx scissor_rect=%ld,%ld,%ld,%ld\n",
         g_full_draw.ordinal,
         g_full_draw.indirect
             ? (g_full_draw.indexed ? "DrawIndexedInstancedIndirect"
@@ -1672,7 +1677,11 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         static_cast<unsigned>(g_full_draw.sampler_address_w),
         g_full_draw.sampler_max_anisotropy, g_full_draw.sampler_min_lod,
         g_full_draw.sampler_max_lod, static_cast<unsigned long long>(g_full_draw.vs_hash),
-        static_cast<unsigned long long>(g_full_draw.ps_hash));
+        static_cast<unsigned long long>(g_full_draw.ps_hash),
+        static_cast<long>(g_full_draw.scissor_rect.left),
+        static_cast<long>(g_full_draw.scissor_rect.top),
+        static_cast<long>(g_full_draw.scissor_rect.right),
+        static_cast<long>(g_full_draw.scissor_rect.bottom));
     WriteRawFile(g_full_draw.directory + L"\\manifest.txt", text, std::strlen(text));
     std::string layout_text;
     for (size_t i = 0; i < g_full_draw.input_elements.size(); ++i) {
@@ -1900,7 +1909,7 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
         "texture_width=%u texture_height=%u texture_mips=%u texture_srv_most=%u "
         "texture_srv_mips=%u sampler_ok=%d sampler_filter=%u "
         "address_u=%u address_v=%u address_w=%u max_aniso=%u min_lod=%.3f max_lod=%.3f "
-        "vs=0x%016llx ps=0x%016llx\n",
+        "vs=0x%016llx ps=0x%016llx scissor_rect=%ld,%ld,%ld,%ld\n",
         state.ordinal,
         state.indirect
             ? (state.indexed ? "DrawIndexedInstancedIndirect"
@@ -1954,7 +1963,11 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
         static_cast<unsigned>(state.sampler_address_w), state.sampler_max_anisotropy,
         state.sampler_min_lod, state.sampler_max_lod,
         static_cast<unsigned long long>(state.vs_hash),
-        static_cast<unsigned long long>(state.ps_hash));
+        static_cast<unsigned long long>(state.ps_hash),
+        static_cast<long>(state.scissor_rect.left),
+        static_cast<long>(state.scissor_rect.top),
+        static_cast<long>(state.scissor_rect.right),
+        static_cast<long>(state.scissor_rect.bottom));
     WriteRawFile(state.directory + L"\\manifest.txt", text, std::strlen(text));
     std::string layout_text;
     for (const auto& element : state.input_elements) {
@@ -2197,6 +2210,10 @@ inline bool BeginDeferredDrawCapture(ID3D11DeviceContext* context, uint32_t ordi
     UINT viewport_count = 1;
     context->RSGetViewports(&viewport_count, &capture.state.viewport);
     context->IAGetPrimitiveTopology(&capture.state.topology);
+    UINT scissor_count = 1;
+    D3D11_RECT scissor_rect{};
+    context->RSGetScissorRects(&scissor_count, &scissor_rect);
+    if (scissor_count > 0) capture.state.scissor_rect = scissor_rect;
     ID3D11BlendState* blend = nullptr;
     FLOAT factor[4] = {};
     UINT sample_mask = 0;
@@ -2673,6 +2690,12 @@ struct ReplacementCapture {
     uint32_t index_count = 0;
     uint32_t start_index = 0;
     int32_t base_vertex = 0;
+    uint32_t topology = 0;
+    bool scissor_enable = false;
+    int32_t scissor_left = 0;
+    int32_t scissor_top = 0;
+    int32_t scissor_right = 0;
+    int32_t scissor_bottom = 0;
     uint64_t vs_hash = 0;
     uint64_t ps_hash = 0;
     uint64_t expected_checksum = 0;
@@ -2746,6 +2769,12 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
     uint32_t base_vertex = 0;
     if (!value("base_vertex", &base_vertex)) return false;
     state->base_vertex = static_cast<int32_t>(base_vertex);
+    uint32_t scissor = 0;
+    if (!value("topology", &state->topology) ||
+        !value("scissor", &scissor)) {
+        return false;
+    }
+    state->scissor_enable = scissor != 0;
     if (manifest.find("type=DrawIndexed ") == std::string::npos) return false;
     const auto parse_hash = [&manifest](const char* key, uint64_t* out) {
         const std::string token = std::string(" ") + key + "=0x";
@@ -2772,6 +2801,19 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
     if (state->viewport_x != 0.0f || state->viewport_y != 0.0f ||
         state->viewport_width != static_cast<float>(state->width) ||
         state->viewport_height != static_cast<float>(state->height)) {
+        return false;
+    }
+    const auto scissor_rect = manifest.find("scissor_rect=");
+    if (scissor_rect == std::string::npos) {
+        if (state->scissor_enable) return false;
+        state->scissor_left = 0;
+        state->scissor_top = 0;
+        state->scissor_right = static_cast<int32_t>(state->width);
+        state->scissor_bottom = static_cast<int32_t>(state->height);
+    } else if (sscanf_s(manifest.c_str() + scissor_rect + 13, "%d,%d,%d,%d",
+                        &state->scissor_left, &state->scissor_top,
+                        &state->scissor_right,
+                        &state->scissor_bottom) != 4) {
         return false;
     }
     if (state->format != 28 && state->format != 29) return false;
@@ -2807,6 +2849,38 @@ inline bool ReplacementMatchesDraw(ID3D11DeviceContext* context, UINT index_coun
         viewport.Height != state.viewport_height) {
         WriteDrawLine("replace-viewport-mismatch\n");
         return false;
+    }
+    D3D11_PRIMITIVE_TOPOLOGY topology = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
+    context->IAGetPrimitiveTopology(&topology);
+    if (static_cast<uint32_t>(topology) != state.topology) {
+        WriteDrawLine("replace-topology-mismatch\n");
+        return false;
+    }
+    ID3D11RasterizerState* rasterizer = nullptr;
+    context->RSGetState(&rasterizer);
+    bool scissor_enable = false;
+    if (rasterizer != nullptr) {
+        D3D11_RASTERIZER_DESC desc{};
+        rasterizer->GetDesc(&desc);
+        scissor_enable = desc.ScissorEnable != FALSE;
+        rasterizer->Release();
+    }
+    if (scissor_enable != state.scissor_enable) {
+        WriteDrawLine("replace-scissor-mismatch\n");
+        return false;
+    }
+    if (scissor_enable) {
+        UINT scissor_count = 1;
+        D3D11_RECT scissor_rect{};
+        context->RSGetScissorRects(&scissor_count, &scissor_rect);
+        if (scissor_count != 1 ||
+            scissor_rect.left != state.scissor_left ||
+            scissor_rect.top != state.scissor_top ||
+            scissor_rect.right != state.scissor_right ||
+            scissor_rect.bottom != state.scissor_bottom) {
+            WriteDrawLine("replace-scissor-mismatch\n");
+            return false;
+        }
     }
     ID3D11VertexShader* vs = nullptr;
     ID3D11PixelShader* ps = nullptr;

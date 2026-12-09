@@ -597,7 +597,7 @@ interop remains T-101; live D3D11 state capture, depth/MSAA/BC/mips, MRT,
 instancing, indirect draws and general game compatibility remain out of scope.
 
 ## ADR-041 - First in-process draw replacement uses precomputed Vulkan RTV output
-Status: experimental (T-092); accepted one-draw scoped result after T-097 review; Low items T-099
+Status: experimental (T-092); accepted one-draw scoped result after T-097 review; T-099 partial (loader tests, topology/scissor signature/capture); raw metadata, hash lifetime and preload remain
 
 The proxy reads the offline replay's `rtv_after.bin`, uploads it to the
 currently bound D3D11 render target through a CPU-write staging texture and

@@ -258,6 +258,12 @@
   RTX 3050 and AMD iGPU report `poisoned=true, poison_verified=true`, debug enabled, `mismatched_pixels=0`
   and exact content; 124 tests. Evidence
   `docs/benchmarks/2026-12-09-d3d11-texture-share-t104-gpu*.json`.
+- T-099 (partial) hardens in-process draw replacement: automated manifest/loader
+  tests cover valid load, truncated RTV, malformed index, instanced type,
+  viewport/format rejection and missing scissor metadata; the signature now
+  checks topology and scissor state/rect; captures record `scissor_rect` with a
+  legacy scissor-disabled fallback. Raw-format metadata, shader-hash lifetime and
+  preload/off-thread I/O remain. 125 tests.
 - T-094 (partial) captures a second real-game draw: an Aperture Desk Job
   POSITION/COLOR `DrawIndexed` targeting a 1280x720 4x MSAA
   `R8G8B8A8_UNORM_SRGB` RTV resolved by the proxy. The captured `vs_4_0`/`ps_4_0`

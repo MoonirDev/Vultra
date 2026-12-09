@@ -3862,6 +3862,119 @@ VULTRA_TEST(device_extensions_keyed_mutex_opt_in) {
     CHECK(contains(with, VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME));
 }
 
+VULTRA_TEST(replacement_loader_rejects_bad_manifests) {
+    const auto directory =
+        std::filesystem::temp_directory_path() /
+        ("vultra-replacement-loader-" + std::to_string(GetCurrentProcessId()) +
+         "-" + vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    std::filesystem::create_directories(directory, ec);
+    CHECK(!ec);
+    const auto manifest_path = directory / "manifest.txt";
+    const auto rtv_path = directory / "rtv_after.bin";
+    const std::string valid =
+        "draw_index=1 type=DrawIndexed index_count=6 start_index=0 "
+        "base_vertex=768 rtv_format=28 rtv_width=2 rtv_height=2 "
+        "viewport=0,0,2x2 topology=4 scissor=0 scissor_rect=0,0,2,2 "
+        "vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2";
+    const auto write_capture = [&](const std::string& manifest,
+                                   size_t rtv_bytes) {
+        CHECK(vultra::platform::WriteTextFile(manifest_path, manifest));
+        std::ofstream rtv(rtv_path, std::ios::binary | std::ios::trunc);
+        const std::vector<uint8_t> zeros(rtv_bytes, 0);
+        rtv.write(reinterpret_cast<const char*>(zeros.data()),
+                  static_cast<std::streamsize>(zeros.size()));
+        CHECK(rtv.good());
+    };
+    const ScopedEnv directory_env(
+        "VULTRA_DRAW_REPLACE_DIR",
+        vultra::platform::Utf8FromWide(directory.wstring()));
+    {
+        const ScopedEnv index("VULTRA_DRAW_REPLACE_INDEX", "1");
+        write_capture(valid, 16);
+        vultra::translate::detail::ReplacementCapture state;
+        CHECK(vultra::translate::detail::EnsureReplacementLoaded(&state));
+        CHECK_EQ(state.width, 2u);
+        CHECK_EQ(state.height, 2u);
+        CHECK_EQ(state.format, 28u);
+        CHECK_EQ(state.index_count, 6u);
+        CHECK_EQ(state.topology, 4u);
+        CHECK(!state.scissor_enable);
+        CHECK(state.expected_checksum != 0);
+    }
+    {
+        const ScopedEnv index("VULTRA_DRAW_REPLACE_INDEX", "not-a-number");
+        CHECK(!vultra::translate::detail::ReplacementConfigured());
+    }
+    {
+        const ScopedEnv index("VULTRA_DRAW_REPLACE_INDEX", "1");
+        write_capture(valid, 15);
+        vultra::translate::detail::ReplacementCapture state;
+        CHECK(!vultra::translate::detail::EnsureReplacementLoaded(&state));
+        write_capture(valid, 16);
+        std::string instanced = valid;
+        instanced.replace(instanced.find("type=DrawIndexed"),
+                          std::string("type=DrawIndexed").size(),
+                          "type=DrawIndexedInstanced");
+        write_capture(instanced, 16);
+        vultra::translate::detail::ReplacementCapture instanced_state;
+        CHECK(!vultra::translate::detail::EnsureReplacementLoaded(
+            &instanced_state));
+        std::string bad_viewport = valid;
+        bad_viewport.replace(bad_viewport.find("viewport=0,0,2x2"),
+                             std::string("viewport=0,0,2x2").size(),
+                             "viewport=0,0,1x1");
+        write_capture(bad_viewport, 16);
+        vultra::translate::detail::ReplacementCapture viewport_state;
+        CHECK(!vultra::translate::detail::EnsureReplacementLoaded(
+            &viewport_state));
+        std::string bad_format = valid;
+        bad_format.replace(bad_format.find("rtv_format=28"),
+                           std::string("rtv_format=28").size(),
+                           "rtv_format=27");
+        write_capture(bad_format, 16);
+        vultra::translate::detail::ReplacementCapture format_state;
+        CHECK(!vultra::translate::detail::EnsureReplacementLoaded(
+            &format_state));
+        std::string missing_rect = valid;
+        const auto rect = missing_rect.find(" scissor_rect=0,0,2,2");
+        CHECK(rect != std::string::npos);
+        missing_rect.erase(rect, std::string(" scissor_rect=0,0,2,2").size());
+        write_capture(missing_rect, 16);
+        vultra::translate::detail::ReplacementCapture legacy_state;
+        CHECK(vultra::translate::detail::EnsureReplacementLoaded(
+            &legacy_state));
+        CHECK_EQ(legacy_state.scissor_right, 2);
+        std::string enabled_without_rect = missing_rect;
+        enabled_without_rect.replace(enabled_without_rect.find("scissor=0"),
+                                     std::string("scissor=0").size(),
+                                     "scissor=1");
+        write_capture(enabled_without_rect, 16);
+        vultra::translate::detail::ReplacementCapture missing_rect_state;
+        CHECK(!vultra::translate::detail::EnsureReplacementLoaded(
+            &missing_rect_state));
+        std::string scissor_capture = valid;
+        scissor_capture.replace(scissor_capture.find("scissor=0"),
+                                std::string("scissor=0").size(), "scissor=1");
+        scissor_capture.replace(scissor_capture.find("scissor_rect=0,0,2,2"),
+                                std::string("scissor_rect=0,0,2,2").size(),
+                                "scissor_rect=1,0,2,2");
+        write_capture(scissor_capture, 16);
+        vultra::translate::detail::ReplacementCapture scissor_state;
+        CHECK(vultra::translate::detail::EnsureReplacementLoaded(
+            &scissor_state));
+        CHECK(scissor_state.scissor_enable);
+        CHECK_EQ(scissor_state.scissor_left, 1);
+        CHECK_EQ(scissor_state.scissor_right, 2);
+        std::filesystem::remove(manifest_path, ec);
+        CHECK(!ec);
+        vultra::translate::detail::ReplacementCapture missing_state;
+        CHECK(!vultra::translate::detail::EnsureReplacementLoaded(
+            &missing_state));
+    }
+    std::filesystem::remove_all(directory, ec);
+}
+
 VULTRA_TEST(texture_share_helpers) {
     CHECK_EQ(vultra::bench::FormatLuid(0x00000000000104DCull),
              std::string("00000000000104DC"));

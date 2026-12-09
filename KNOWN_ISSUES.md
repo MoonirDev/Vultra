@@ -420,10 +420,13 @@
 
 - **K-049** In-process draw replacement is precomputed-output substitution, not
   live in-game Vulkan. `VULTRA_DRAW_REPLACE_DIR/INDEX` loads the validated
-  `rtv_after.bin`, verifies the draw signature (args and VS/PS hashes; requires
+  `rtv_after.bin`, verifies the draw signature (args, VS/PS hashes, topology and
+  scissor state/rect; requires
   `VULTRA_DXBC_CAPTURE_DIR`), requires one Texture2D mip-0/slice-0 RTV with one
   mip/one array slice, a single bound RTV and a full-target viewport, uploads it
-  through a staging texture and skips that immediate-context draw. If the
+  through a staging texture and skips that immediate-context draw. T-099 adds
+  automated manifest/loader rejection tests and scissor-rect capture; legacy
+  scissor-disabled manifests fall back to the full target. If the
   load/signature/target/upload fails, the real draw runs. The normal
   next-Present comparison is **non-diagnostic**: the game's own draw produces
   the same uniform `(35,31,32)` fade, and run-to-run differences are confined to

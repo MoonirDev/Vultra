@@ -1468,9 +1468,12 @@ This is **precomputed-output substitution**, not live Vulkan rendering inside
 the game, not D3D11 state translation and not GPU interop. Only one
 single-sample, full-target RGBA8 immediate draw is replaced; the target must be
 a single Texture2D mip-0/slice-0 view with one mip/one array slice, one RTV and
-a full-target viewport. Depth/MSAA/BC/mips, multiple render targets, instancing,
-indirect draws, non-full-target scissors, other games and a Vultra-presented
-frame remain unimplemented. No exact Present checksum is claimed.
+a full-target viewport. T-099 adds loader/fallback tests and a signature check
+for topology and scissor state/rect; new manifests record `scissor_rect`, while
+legacy scissor-disabled manifests default to the full target. Depth/MSAA/BC/mips,
+multiple render targets, instancing, indirect draws, non-full-target scissors,
+other games and a Vultra-presented frame remain unimplemented. No exact Present
+checksum is claimed.
 
 ## Real-game draw replay (T-091)
 
