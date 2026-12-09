@@ -1,0 +1,32 @@
+Vultra T-027 split graphics/compute queue-family evidence
+========================================================
+
+Date: 2026-12-09
+Build: Vultra 0.1.0 (Release, build 2026-12-09T17:43:18Z 03879b8eb2f9)
+
+Command:
+
+  .\build\bin\vultra_bench.exe --benchmark compute --quick `
+    --json docs\benchmarks\2026-12-09-t027-compute-queue-quick.json
+
+Result: exit 0, distributed validated across 3 GPUs
+  Reference GPU:        NVIDIA GeForce RTX 5060
+  Distributed checksum: 0x81c061fa84190959
+  Single checksum:      0x81c061fa84190959
+  Mismatched pixels:    0
+
+Queue families on this machine:
+
+| GPU | Graphics family | Compute family |
+|---|---:|---:|
+| NVIDIA RTX 5060 | 0 | 0 |
+| NVIDIA RTX 3050 | 0 | 0 |
+| AMD Radeon integrated | 0 | 0 |
+
+All three GPUs expose compute on the graphics family, so this run exercises the
+fallback path. T-027's split queue/pool path is unit-tested (`gpu_split_compute_family_is_usable`)
+and code-inspected, but not hardware-exercised. The compute benchmark now
+allocates from the compute pool, submits to `compute_queue()`, and uses
+compute-family timestamp bits when a distinct timestamp-valid family exists.
+
+126 tests pass; CTest 1/1.
