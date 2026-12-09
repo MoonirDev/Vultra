@@ -275,7 +275,7 @@
   synchronously (`1`) or asynchronously (`async`/`2`) at device creation; the
   first draw waits. 126 tests.
 - T-019 adds CMake install rules and `scripts/package.ps1`. The verified portable
-  zip is 1,845,648 bytes with 12 files and a `package-manifest.json` carrying the
+  zip is 2,402,272 bytes with 12 payload files plus manifest and a `package-manifest.json` carrying the
   git commit, sizes and SHA-256 hashes. It contains the launcher, benchmark,
   DXBC wrapper, live helper, three opt-in proxies, test app, README, licenses and
   packaging doc. All packaged targets use the static MSVC runtime (no MSVCP/VCRUNTIME imports); no MSI, signing, auto-update or uninstaller yet.

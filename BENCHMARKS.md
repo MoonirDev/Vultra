@@ -2637,15 +2637,17 @@ Windows x64 zip. Verified output:
 ```
 package=artifacts\Vultra-0.1.0-win64.zip
 version=0.1.0
-bytes=1845648
-sha256=FA5138310712AB09C7C92736DE1DB09157C0EFF12236A500B3ACB58ECE0C5B7D
+bytes=2402272
+sha256=79ED7042144CD2C8C4BBE0C86C773BC301E36E44D966705D8E0D5ECC2783BF01
 files=12
 ```
 
 The archive contains the launcher, benchmark CLI, DXBC-to-SPIR-V CLI, live
 helper, three opt-in proxy DLLs, synthetic D3D11 test app, README, licenses,
 CHANGELOG, packaging doc and a `package-manifest.json` with per-file SHA-256
-hashes. The extracted `vultra_bench --list-gpus` ran successfully. No MSI, code
+hashes (12 payload files plus the manifest itself). All packaged targets use the
+static MSVC runtime; `dumpbin /dependents` shows no MSVCP/VCRUNTIME imports. The
+extracted `vultra_bench --list-gpus` ran successfully. No MSI, code
 signing, auto-update, uninstaller or runtime version management is implemented;
 see `docs/PACKAGING.md` and T-019.
 

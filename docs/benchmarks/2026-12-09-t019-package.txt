@@ -9,10 +9,10 @@ Command:
 Result:
   package:  artifacts\Vultra-0.1.0-win64.zip
   version:  0.1.0
-  commit:   79b37f88199cd82bc6462e6a1054f15d16b1337b
-  bytes:    1,845,648
-  sha256:   FA5138310712AB09C7C92736DE1DB09157C0EFF12236A500B3ACB58ECE0C5B7D
-  files:    12
+  commit:   bfa2ad732cedf3c2f6f9cd0cb38f1182387c64d4
+  bytes:    2,402,272
+  sha256:   79ED7042144CD2C8C4BBE0C86C773BC301E36E44D966705D8E0D5ECC2783BF01
+  files:    12 payload files plus package-manifest.json
 
 Contents:
   Vultra.exe
@@ -32,8 +32,10 @@ Contents:
 Verification:
   - Extracted archive and ran `vultra_bench.exe --list-gpus`; it reported the
     build and exited normally.
+  - `dumpbin /dependents` shows no MSVCP/VCRUNTIME imports on the launcher,
+    benchmark, DXBC wrapper or live helper; the static MSVC runtime is used.
   - `package-manifest.json` records the git commit, build timestamp and SHA-256
-    for every staged file.
+    for every payload file.
   - Tests, mocks, intermediate shader files and external captures are excluded.
 
 Limitations:
