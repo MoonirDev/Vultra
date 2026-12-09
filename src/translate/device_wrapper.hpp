@@ -37,8 +37,16 @@ inline std::unordered_map<const void*, uint64_t>& PixelShaderHashes() {
     return hashes;
 }
 
-inline void RememberShaderHash(const void* shader, uint64_t hash, bool vertex) {
+inline const GUID& ShaderHashGuid() {
+    static const GUID guid = {
+        0x5f2a7c91, 0x4b3e, 0x4a8d,
+        {0x9c, 0x1e, 0x6b, 0x2f, 0x7a, 0x0d, 0x8e, 0x31}};
+    return guid;
+}
+
+inline void RememberShaderHash(ID3D11DeviceChild* shader, uint64_t hash, bool vertex) {
     if (shader == nullptr || hash == 0) return;
+    shader->SetPrivateData(ShaderHashGuid(), sizeof(hash), &hash);
     std::lock_guard<std::mutex> lock(ShaderHashMutex());
     if (vertex) {
         VertexShaderHashes()[shader] = hash;
@@ -47,8 +55,15 @@ inline void RememberShaderHash(const void* shader, uint64_t hash, bool vertex) {
     }
 }
 
-inline uint64_t LookupShaderHash(const void* shader, bool vertex) {
+inline uint64_t LookupShaderHash(ID3D11DeviceChild* shader, bool vertex) {
     if (shader == nullptr) return 0;
+    uint64_t stored = 0;
+    UINT stored_size = sizeof(stored);
+    if (SUCCEEDED(shader->GetPrivateData(ShaderHashGuid(), &stored_size,
+                                          &stored)) &&
+        stored_size == sizeof(stored)) {
+        return stored;
+    }
     std::lock_guard<std::mutex> lock(ShaderHashMutex());
     const auto& hashes = vertex ? VertexShaderHashes() : PixelShaderHashes();
     const auto found = hashes.find(shader);

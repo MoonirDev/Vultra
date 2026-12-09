@@ -1491,7 +1491,7 @@ legacy manifests without `scissor`/`scissor_rect` are treated as full-target
 scissor-disabled. Scissor-enabled captures with a partial rect are rejected
 because the upload still writes the full target. Raw Present captures write a
 `<path>.json` sidecar with format, dimensions and byte count;
-`scripts/compare-raw.ps1` rejects cross-format pairs. `VULTRA_DRAW_REPLACE_PRELOAD=1` preloads the replacement at device creation (synchronous, before the first draw). Depth/MSAA/BC/mips,
+`scripts/compare-raw.ps1` rejects cross-format pairs. `VULTRA_DRAW_REPLACE_PRELOAD=1` preloads the replacement at device creation (synchronous, before the first draw). Shader hashes are attached to shader objects through private data, so pointer reuse cannot return a stale hash. Depth/MSAA/BC/mips,
 multiple render targets, instancing, indirect draws, non-full-target scissors,
 other games and a Vultra-presented frame remain unimplemented. No exact Present
 checksum is claimed.
