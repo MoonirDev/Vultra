@@ -2,7 +2,7 @@ Vultra T-104 shared-texture probe evidence
 ==========================================
 
 Date: 2026-12-09
-Build: Vultra 0.1.0 (Release, build 2026-12-09T16:51:43Z 65df241a0701)
+Build: Vultra 0.1.0 (Release, build 2026-12-09T17:01:31Z db95e37ae26e)
 Probe: same-adapter D3D11 NT-shared `Texture2D` -> Vulkan import and clear ->
 D3D11 staging readback, 1024x1024 RGBA8.
 
@@ -19,9 +19,9 @@ Results:
 
 | GPU | Keyed mutex | D3D11 debug | Poisoned | Mismatched | Setup ms | Round-trip ms | Exit |
 |---|---|---|---:|---:|---:|---:|---:|
-| NVIDIA RTX 5060 | used | enabled | yes | 0 | 155.08 | 1.97 | 0 |
-| NVIDIA RTX 3050 | used | enabled | yes | 0 | 252.07 | 2.82 | 0 |
-| AMD Radeon integrated | used | enabled | yes | 0 | 53.29 | 2.50 | 0 |
+| NVIDIA RTX 5060 | used | enabled | yes | 0 | 161.27 | 2.17 | 0 |
+| NVIDIA RTX 3050 | used | enabled | yes | 0 | 209.33 | 2.77 | 0 |
+| AMD Radeon integrated | used | enabled | yes | 0 | 55.44 | 2.94 | 0 |
 
 All runs reported `outcome=validated`, `success=true`, `content_match=true`,
 `external_memory_importable=true`, `dedicated_only=true`, `poisoned=true`,
@@ -34,11 +34,12 @@ T-104 behavior:
   devices do not inherit it.
 - The probe requests `D3D11_CREATE_DEVICE_DEBUG` when the Vulkan instance
   reports validation enabled (normally `--validation`), and falls back to a
-  normal D3D11 device if the debug layer is unavailable.
+  normal D3D11 device if debug-device creation fails.
 - Before the Vulkan clear, the probe acquires keyed-mutex key 0, poisons the
   shared allocation with a magenta D3D11 clear, waits for completion, and
   verifies the magenta bytes through a staging readback. It releases key 0
-  before Vulkan imports. The first Vulkan transition still uses `UNDEFINED`, so
+  through a scope guard before Vulkan imports, including on failure paths. The
+  first Vulkan transition still uses `UNDEFINED`, so
   the poison is a verified pre-Vulkan control, not a guarantee that discarded
   contents survive.
 - The final image layout remains `TRANSFER_DST_OPTIMAL`; D3D11 does not consume

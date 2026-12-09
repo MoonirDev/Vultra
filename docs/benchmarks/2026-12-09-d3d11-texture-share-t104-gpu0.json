@@ -1,6 +1,6 @@
 {
   "attempted": true,
-  "build": "Vultra 0.1.0 (Release, build 2026-12-09T16:51:43Z 65df241a0701)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-09T17:01:31Z db95e37ae26e)",
   "bytes": 4194304,
   "content_match": true,
   "d3d11_debug_enabled": true,
@@ -26,12 +26,12 @@
   "outcome": "validated",
   "poison_verified": true,
   "poisoned": true,
-  "roundtrip_ms": 1.9706999999999937,
+  "roundtrip_ms": 2.1735999999999933,
   "schema": 1,
   "setup_complete": true,
-  "setup_ms": 155.0832,
+  "setup_ms": 161.2661,
   "success": true,
-  "timestamp": "2026-12-09T16:52:08Z",
+  "timestamp": "2026-12-09T17:01:55Z",
   "tool": "vultra_shared_texture_probe",
   "width": 1024
 }
