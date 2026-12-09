@@ -132,7 +132,7 @@ status index, not a claim of completeness.
    uploads needs live GPU resource residency (T-109). See
    `docs/T107_ZERO_READBACK.md`.
 2. Broader captured state/geometry: real-game MRT/G-buffer
-   (`docs/MRT_REPLAY.md`), indirect draws, scissor
+   (`docs/MRT_REPLAY.md`), real-game indirect draws, scissor
    rects, a game-authored stencil change and varied nonzero D32 depth (T-094).
    Resolved 4x MSAA POSITION/COLOR, visible BC1/MSAA sprite, depth-tested
    background, additional-SRV UI text replay, the six-VS/three-PS-CB preview,
