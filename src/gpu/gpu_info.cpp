@@ -197,6 +197,12 @@ std::vector<GpuInfo> EnumerateGpus(const vk::Functions& fn, VkInstance instance,
         info.supports_dynamic_rendering = extensions.count("VK_KHR_dynamic_rendering") > 0;
         info.supports_descriptor_indexing = extensions.count("VK_EXT_descriptor_indexing") > 0;
 
+        VkPhysicalDeviceFeatures2 core_features{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        fn.vkGetPhysicalDeviceFeatures2(devices[index], &core_features);
+        info.supports_draw_indirect_first_instance =
+            core_features.features.drawIndirectFirstInstance == VK_TRUE;
+
         VkPhysicalDeviceIDProperties id_properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
         VkPhysicalDevicePCIBusInfoPropertiesEXT pci_properties{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PCI_BUS_INFO_PROPERTIES_EXT};

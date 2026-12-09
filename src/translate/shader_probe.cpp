@@ -194,7 +194,8 @@ VulkanRenderResult RenderSpirv(
     uint32_t instance_count = 1, uint32_t first_instance = 0,
     int gpu_index = -1, const std::vector<uint8_t>& index_data = {},
     uint32_t index_count = 0, uint32_t start_index = 0,
-    int32_t base_vertex = 0) {
+    int32_t base_vertex = 0,
+    const std::vector<uint8_t>& indirect_args = {}) {
     const bool game_vertex_shader = !uniform_data.empty();
     VulkanRenderResult result;
     vk::Loader loader;
@@ -295,15 +296,26 @@ VulkanRenderResult RenderSpirv(
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
     }
+    vk::BufferAllocation indirect_buffer{};
+    if (!indirect_args.empty()) {
+        indirect_buffer = device->CreateBuffer(
+            indirect_args.size(),
+            VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+    }
     if (!image.image || !staging.buffer || !vertex_buffer.buffer ||
         !uniform_buffer.buffer ||
-        (!index_data.empty() && !index_buffer.buffer)) {
+        (!index_data.empty() && !index_buffer.buffer) ||
+        (!indirect_args.empty() && !indirect_buffer.buffer)) {
         result.error = error.empty() ? "Vulkan buffer/image creation failed" : error;
         device->DestroyImage(image);
         device->DestroyBuffer(staging);
         device->DestroyBuffer(vertex_buffer);
         device->DestroyBuffer(uniform_buffer);
         device->DestroyBuffer(index_buffer);
+        device->DestroyBuffer(indirect_buffer);
         fn.vkDestroyShaderModule(handle, vs, nullptr);
         fn.vkDestroyShaderModule(handle, ps, nullptr);
         return result;
@@ -312,6 +324,10 @@ VulkanRenderResult RenderSpirv(
     std::memcpy(uniform_buffer.mapped, uniform_bytes.data(), uniform_bytes.size());
     if (index_buffer.buffer) {
         std::memcpy(index_buffer.mapped, index_data.data(), index_data.size());
+    }
+    if (indirect_buffer.buffer) {
+        std::memcpy(indirect_buffer.mapped, indirect_args.data(),
+                    indirect_args.size());
     }
 
     const auto destroy = [&]() {
@@ -333,6 +349,7 @@ VulkanRenderResult RenderSpirv(
         device->DestroyBuffer(vertex_buffer);
         device->DestroyBuffer(uniform_buffer);
         device->DestroyBuffer(index_buffer);
+        device->DestroyBuffer(indirect_buffer);
         fn.vkDestroyShaderModule(handle, vs, nullptr);
         fn.vkDestroyShaderModule(handle, ps, nullptr);
     };
@@ -550,8 +567,15 @@ VulkanRenderResult RenderSpirv(
         if (index_buffer.buffer) {
             fn.vkCmdBindIndexBuffer(command_buffer, index_buffer.buffer, 0,
                                     VK_INDEX_TYPE_UINT16);
-            fn.vkCmdDrawIndexed(command_buffer, index_count, instance_count,
-                                start_index, base_vertex, first_instance);
+            if (indirect_buffer.buffer) {
+                fn.vkCmdDrawIndexedIndirect(
+                    command_buffer, indirect_buffer.buffer, 0, 1,
+                    sizeof(VkDrawIndexedIndirectCommand));
+            } else {
+                fn.vkCmdDrawIndexed(command_buffer, index_count,
+                                    instance_count, start_index, base_vertex,
+                                    first_instance);
+            }
         } else {
             fn.vkCmdDraw(command_buffer, vertex_count, instance_count, 0,
                          first_instance);
@@ -9388,7 +9412,7 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
 
 CapturedDrawReplayResult RunCapturedInstancedReplay(
     const std::string& capture_dir, bool validation, int instance_override,
-    int start_override, int gpu_index) {
+    int start_override, int gpu_index, int index_count_override) {
     CapturedDrawReplayResult result;
     result.capture_dir = capture_dir;
     result.draw_type = "DrawInstanced";
@@ -9403,15 +9427,22 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
     }
     const auto values = ParseTokens(manifest);
     const auto type = values.find("type");
+    const bool indirect =
+        type != values.end() && type->second == "DrawIndexedInstancedIndirect";
     const bool indexed =
-        type != values.end() && type->second == "DrawIndexedInstanced";
+        indirect || (type != values.end() && type->second == "DrawIndexedInstanced");
     if (type == values.end() ||
         (!indexed && type->second != "DrawInstanced")) {
-        result.error = "capture is not a DrawInstanced/DrawIndexedInstanced capture";
+        result.error =
+            "capture is not a DrawInstanced/DrawIndexedInstanced(Indirect) capture";
         result.outcome = "unsupported-instanced-capture";
         return result;
     }
-    if (indexed) result.draw_type = "DrawIndexedInstanced";
+    if (indexed) {
+        result.draw_type =
+            indirect ? "DrawIndexedInstancedIndirect" : "DrawIndexedInstanced";
+    }
+    result.indirect = indirect;
     uint32_t instances = 0;
     uint32_t start_instance = 0;
     uint32_t rtv_format = 0;
@@ -9439,6 +9470,23 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
             result.outcome = "unsupported-instanced-capture";
             return result;
         }
+    }
+    uint32_t indirect_flag = 0;
+    uint32_t indirect_bytes = 0;
+    if (indirect) {
+        if (!ParseU32(values, "indirect", &indirect_flag) ||
+            !ParseU32(values, "indirect_bytes", &indirect_bytes) ||
+            indirect_flag != 1 || indirect_bytes != 20) {
+            result.error =
+                "indirect capture requires indirect=1 and a 20-byte argument buffer";
+            result.outcome = "unsupported-instanced-capture";
+            return result;
+        }
+    } else if (ParseU32(values, "indirect", &indirect_flag) &&
+               indirect_flag != 0) {
+        result.error = "indirect flag does not match the draw type";
+        result.outcome = "unsupported-instanced-capture";
+        return result;
     }
     if (!indexed && result.vertex_count != 6) {
         result.error = "instanced probe requires exactly six vertices";
@@ -9537,9 +9585,44 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
     result.viewport_height = vh;
     result.format = "R8G8B8A8_UNORM";
     result.rtv_samples = rtv_samples;
-    result.index_count = indexed ? index_count : 0;
     result.start_index = indexed ? start_index : 0;
     result.base_vertex = indexed ? base_vertex : 0;
+    std::vector<uint8_t> indirect_args;
+    if (indirect) {
+        if (!ReadFile(root / "indirect_args.bin", &indirect_args) ||
+            indirect_args.size() != 20) {
+            result.error =
+                "indirect_args.bin is missing or has the wrong size";
+            result.outcome = "unsupported-instanced-capture";
+            return result;
+        }
+        uint32_t recorded[5] = {};
+        std::memcpy(recorded, indirect_args.data(), sizeof(recorded));
+        const uint32_t expected_args[5] = {
+            index_count, instances, start_index,
+            static_cast<uint32_t>(base_vertex), start_instance};
+        if (!std::equal(std::begin(recorded), std::end(recorded),
+                        std::begin(expected_args))) {
+            result.error =
+                "indirect_args.bin does not match the manifest draw arguments";
+            result.outcome = "unsupported-instanced-capture";
+            return result;
+        }
+        result.indirect_bytes = 20;
+    }
+    const uint32_t effective_index_count =
+        index_count_override >= 0
+            ? static_cast<uint32_t>(index_count_override)
+            : index_count;
+    if (index_count_override >= 0 &&
+        (!indirect || effective_index_count == 0 ||
+         effective_index_count > index_count)) {
+        result.error =
+            "index-count override requires an indirect capture and must not exceed the captured index count";
+        result.outcome = "instanced-replay-failed";
+        return result;
+    }
+    result.index_count = indexed ? effective_index_count : 0;
     const uint32_t instance_count =
         instance_override >= 0 ? static_cast<uint32_t>(instance_override)
                                : instances;
@@ -9550,6 +9633,20 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
         result.error = "instanced replay instance count is out of range";
         result.outcome = "instanced-replay-failed";
         return result;
+    }
+    if (indirect) {
+        if (index_count_override >= 0) {
+            std::memcpy(indirect_args.data(), &effective_index_count,
+                        sizeof(effective_index_count));
+        }
+        if (instance_override >= 0) {
+            std::memcpy(indirect_args.data() + 4, &instance_count,
+                        sizeof(instance_count));
+        }
+        if (start_override >= 0) {
+            std::memcpy(indirect_args.data() + 16, &first_instance,
+                        sizeof(first_instance));
+        }
     }
     result.instance_count = instance_count;
     result.start_instance = first_instance;
@@ -9613,7 +9710,7 @@ CapturedDrawReplayResult RunCapturedInstancedReplay(
                                     result.vertex_count, instance_count,
                                     first_instance, gpu_index, index_data,
                                     result.index_count, result.start_index,
-                                    base_vertex);
+                                    base_vertex, indirect_args);
     result.vulkan_gpu = render.gpu_name;
     result.validation_enabled = render.validation_enabled;
     result.validation_note = render.validation_note;
@@ -9812,6 +9909,8 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("index_count", result.index_count);
     root.Set("start_index", result.start_index);
     root.Set("base_vertex", result.base_vertex);
+    root.Set("indirect", result.indirect);
+    root.Set("indirect_bytes", result.indirect_bytes);
     root.Set("vertex_count", result.vertex_count);
     root.Set("instance_count", result.instance_count);
     root.Set("start_instance", result.start_instance);

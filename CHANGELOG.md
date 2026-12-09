@@ -811,20 +811,26 @@
   synthetic distributed-render benchmark.
 
 ### Instanced draw capture and replay (T-124)
-- Immediate `DrawInstanced`/`DrawIndexedInstanced` hooks now capture full draws;
-  manifests record `instances`, `start_instance` and the instanced draw type, and
-  `VULTRA_DRAW_FULL_MIN_INSTANCES` filters captures.
+- Immediate `DrawInstanced`/`DrawIndexedInstanced` and indirect hooks now capture
+  full draws; manifests record `instances`, `start_instance`, the instanced draw
+  type, and for indirect calls `indirect=1`/`indirect_bytes` plus
+  `indirect_args.bin`. `VULTRA_DRAW_FULL_MIN_INSTANCES` filters captures using the
+  argument-buffer instance count for indirect draws.
 - Added `vultra_d3d11_app --instanced` (six vertices, three instances,
-  `SV_InstanceID`) and `--instanced-indexed` (six R16 indices), plus
+  `SV_InstanceID`), `--instanced-indexed` (six R16 indices) and
+  `--instanced-indirect` (20-byte args), plus
   `vultra_bench --translation-instanced-replay` using a zero-based
-  `gl_InstanceIndex` and `vkCmdDraw(6,3,0,0)` / `vkCmdDrawIndexed(6,3,0,0,0)`.
-- Exact `0xb4475d7c25a9e625`, 0/230,400 pixels in both modes on RTX 5060,
-  RTX 3050 and AMD iGPU; instance-count 2 control mismatches; start-instance 1
-  is an equivalence control because the probe has no per-instance inputs. 107
-  tests.
-- Design `docs/INSTANCED_REPLAY.md`. Synthetic instanced probes only; indirect
-  draws, arbitrary/per-instance index buffers, depth/blend/MSAA, real-game
-  capture and deferred contexts remain open (T-094/T-095).
+  `gl_InstanceIndex` and `vkCmdDraw(6,3,0,0)` / `vkCmdDrawIndexed(6,3,0,0,0)` /
+  `vkCmdDrawIndexedIndirect(...,20)`.
+- Exact `0xb4475d7c25a9e625`, 0/230,400 pixels in all three modes on RTX 5060,
+  RTX 3050 and AMD iGPU; instance-count 2 control mismatches in all modes,
+  index-count 3 mismatches 64,800 pixels for the indirect path, and
+  start-instance 1 is an equivalence control because the probe has no
+  per-instance inputs. 108 tests.
+- Design `docs/INSTANCED_REPLAY.md`. Synthetic instanced probes only;
+  non-indexed indirect replay, arbitrary/per-instance index buffers, multiple
+  argument records, depth/blend/MSAA, real-game capture and deferred contexts
+  remain open (T-094/T-095).
 
 ### Steam library discovery (T-014)
 - Added `DiscoverSteamLibrary`/`DiscoverSteamLibraryFromRegistry`: Steam root via

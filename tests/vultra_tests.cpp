@@ -1180,6 +1180,34 @@ VULTRA_TEST(instanced_replay_report_shape) {
     CHECK(parsed->Find("pixels_match")->AsBool());
 }
 
+VULTRA_TEST(instanced_replay_indirect_report_shape) {
+    vultra::translate::CapturedDrawReplayResult result;
+    result.success = true;
+    result.outcome = "instanced-replay-validated";
+    result.draw_type = "DrawIndexedInstancedIndirect";
+    result.index_count = 6;
+    result.indirect = true;
+    result.indirect_bytes = 20;
+    result.instance_count = 3;
+    result.width = 640;
+    result.height = 360;
+    result.pixels_match = true;
+    result.reference_checksum = 0xb4475d7c25a9e625ull;
+    result.rendered_checksum = result.reference_checksum;
+
+    const auto json = vultra::translate::CapturedDrawReplayToJson(
+        result, "test build", "2026-01-01T00:00:00Z");
+    const auto text = vultra::json::Serialize(json, true);
+    std::string error;
+    const auto parsed = vultra::json::Parse(text, &error);
+    CHECK(parsed.has_value());
+    CHECK_EQ(parsed->Find("draw_type")->AsString(),
+             "DrawIndexedInstancedIndirect");
+    CHECK(parsed->Find("indirect")->AsBool());
+    CHECK_EQ(parsed->Find("indirect_bytes")->AsUInt32(), 20u);
+    CHECK_EQ(parsed->Find("index_count")->AsUInt32(), 6u);
+}
+
 VULTRA_TEST(instanced_replay_rejects_unsupported_capture) {
     const auto directory =
         std::filesystem::temp_directory_path() /
@@ -1238,6 +1266,52 @@ VULTRA_TEST(instanced_replay_rejects_unsupported_capture) {
         vultra::platform::Utf8FromWide(directory.wstring()), false);
     CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
     CHECK(result.error.find("synthetic 0..5 index buffer") != std::string::npos);
+
+    {
+        std::ofstream ib(directory / "ib.bin", std::ios::binary);
+        const uint8_t correct[12] = {0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0};
+        ib.write(reinterpret_cast<const char*>(correct), sizeof(correct));
+        CHECK(ib.good());
+    }
+    const std::string indirect_prefix =
+        "draw_index=0 type=DrawIndexedInstancedIndirect index_count=6 "
+        "start_index=0 base_vertex=0 vertex_count=0 start_vertex=0 "
+        "instances=3 start_instance=0 ";
+    const std::string indirect_state =
+        "stride=0 vb_offset=0 vb_bytes=0 ib_format=57 ib_offset=0 ib_bytes=12 "
+        "input_elements=0 viewport=0,0,640x360 topology=4 rtv_format=28 "
+        "rtv_width=640 rtv_height=360 rtv_samples=1 rtv_ok=1 rtv_count=1 "
+        "blend=0 write_mask=15 src_blend=2 dest_blend=1 blend_op=1 "
+        "src_blend_alpha=2 dest_blend_alpha=1 blend_op_alpha=1 depth=0 "
+        "depth_write=0 depth_func=8 fill=3 cull=1 scissor=0 texture_ok=0 "
+        "stencil=0 sample_mask=4294967295 vs=0x0 ps=0x0\n";
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt", indirect_prefix + indirect_state));
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("indirect capture requires") != std::string::npos);
+
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "manifest.txt",
+        indirect_prefix + "indirect=1 indirect_bytes=20 " + indirect_state));
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("indirect_args.bin is missing") !=
+          std::string::npos);
+
+    {
+        std::ofstream args(directory / "indirect_args.bin", std::ios::binary);
+        const uint32_t wrong[5] = {6, 4, 0, 0, 0};
+        args.write(reinterpret_cast<const char*>(wrong), sizeof(wrong));
+        CHECK(args.good());
+    }
+    result = vultra::translate::RunCapturedInstancedReplay(
+        vultra::platform::Utf8FromWide(directory.wstring()), false);
+    CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
+    CHECK(result.error.find("does not match the manifest") !=
+          std::string::npos);
     std::filesystem::remove_all(directory, ec);
 }
 

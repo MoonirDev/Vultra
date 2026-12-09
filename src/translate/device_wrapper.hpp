@@ -219,6 +219,8 @@ struct FullDrawState {
     UINT instance_count = 1;
     UINT start_instance = 0;
     bool instanced = false;
+    bool indirect = false;
+    uint32_t indirect_bytes = 0;
     UINT stride = 0;
     UINT vb_offset = 0;
     DXGI_FORMAT ib_format = DXGI_FORMAT_UNKNOWN;
@@ -332,6 +334,42 @@ inline bool CaptureBuffer(ID3D11DeviceContext* context, ID3D11Buffer* buffer, UI
             const auto* data = static_cast<const uint8_t*>(mapped.pData) + offset;
             *bytes = desc.ByteWidth - offset;
             ok = WriteRawFile(path, data, static_cast<size_t>(*bytes));
+            context->Unmap(staging, 0);
+        }
+    }
+    if (staging) staging->Release();
+    device->Release();
+    return ok;
+}
+
+inline bool ReadBufferBytes(ID3D11DeviceContext* context, ID3D11Buffer* buffer,
+                            UINT offset, UINT bytes,
+                            std::vector<uint8_t>* data) {
+    if (buffer == nullptr || context == nullptr || data == nullptr) return false;
+    D3D11_BUFFER_DESC desc{};
+    buffer->GetDesc(&desc);
+    if (desc.ByteWidth < offset || desc.ByteWidth - offset < bytes) {
+        return false;
+    }
+    ID3D11Device* device = nullptr;
+    context->GetDevice(&device);
+    if (device == nullptr) return false;
+    D3D11_BUFFER_DESC staging_desc = desc;
+    staging_desc.Usage = D3D11_USAGE_STAGING;
+    staging_desc.BindFlags = 0;
+    staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    staging_desc.MiscFlags = 0;
+    ID3D11Buffer* staging = nullptr;
+    bool ok = SUCCEEDED(device->CreateBuffer(&staging_desc, nullptr, &staging)) &&
+              staging != nullptr;
+    if (ok) {
+        context->CopyResource(staging, buffer);
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        ok = SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped));
+        if (ok) {
+            const auto* source =
+                static_cast<const uint8_t*>(mapped.pData) + offset;
+            data->assign(source, source + bytes);
             context->Unmap(staging, 0);
         }
     }
@@ -945,7 +983,9 @@ inline void WriteConstantBufferList(const FullDrawState& state) {
 inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal, bool indexed,
                                  UINT count, UINT start, INT base_vertex,
                                  UINT instance_count = 1, UINT start_instance = 0,
-                                 bool instanced = false) {
+                                 bool instanced = false,
+                                 ID3D11Buffer* indirect_buffer = nullptr,
+                                 UINT indirect_offset = 0) {
     wchar_t directory[MAX_PATH] = {};
     const DWORD length = GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_DIR", directory, MAX_PATH);
     if (length == 0 || length >= MAX_PATH) return false;
@@ -1265,12 +1305,15 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_MIN_INSTANCES",
                                 min_instances_text, 16);
     if (min_instances_length >= 16) return false;
+    unsigned long minimum_instances = 0;
     if (min_instances_length > 0) {
         wchar_t* end = nullptr;
-        const unsigned long minimum =
-            wcstoul(min_instances_text, &end, 10);
+        minimum_instances = wcstoul(min_instances_text, &end, 10);
         if (end == min_instances_text || *end != 0) return false;
-        if (instanced && instance_count < minimum) return false;
+        if (indirect_buffer == nullptr && instanced &&
+            instance_count < minimum_instances) {
+            return false;
+        }
     }
     static std::atomic<bool> captured{false};
     if (captured.exchange(true)) return false;
@@ -1289,6 +1332,47 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     g_full_draw.instance_count = instance_count;
     g_full_draw.start_instance = start_instance;
     g_full_draw.instanced = instanced;
+    std::vector<uint8_t> captured_args;
+    if (indirect_buffer != nullptr) {
+        const UINT args_size = indexed ? 20u : 16u;
+        if (!ReadBufferBytes(context, indirect_buffer, indirect_offset,
+                             args_size, &captured_args) ||
+            captured_args.size() != args_size) {
+            captured.store(false);
+            return false;
+        }
+        g_full_draw.indirect = true;
+        g_full_draw.indirect_bytes =
+            static_cast<uint32_t>(captured_args.size());
+        g_full_draw.instanced = true;
+        uint32_t values[5] = {};
+        std::memcpy(values, captured_args.data(), captured_args.size());
+        if (indexed) {
+            g_full_draw.index_count = values[0];
+            g_full_draw.instance_count = values[1];
+            g_full_draw.start_index = values[2];
+            g_full_draw.base_vertex = static_cast<INT>(values[3]);
+            g_full_draw.start_instance = values[4];
+        } else {
+            g_full_draw.vertex_count = values[0];
+            g_full_draw.instance_count = values[1];
+            g_full_draw.start_vertex = values[2];
+            g_full_draw.start_instance = values[3];
+        }
+        if (g_full_draw.instance_count == 0) {
+            captured.store(false);
+            return false;
+        }
+    }
+    if (indirect_buffer != nullptr && instanced && minimum_instances > 0 &&
+        g_full_draw.instance_count < minimum_instances) {
+        captured.store(false);
+        return false;
+    }
+    if (indirect_buffer != nullptr) {
+        WriteRawFile(std::wstring(directory) + L"\\indirect_args.bin",
+                     captured_args.data(), captured_args.size());
+    }
     g_full_draw.active = true;
 
     ID3D11Buffer* vertex_buffers[16] = {};
@@ -1452,7 +1536,7 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
     std::snprintf(
         text, sizeof(text),
         "draw_index=%u type=%s index_count=%u start_index=%u base_vertex=%d vertex_count=%u "
-        "start_vertex=%u instances=%u start_instance=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
+        "start_vertex=%u instances=%u start_instance=%u indirect=%d indirect_bytes=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
         "ib_bytes=%llu input_elements=%u viewport=%.0f,%.0f,%.0fx%.0f topology=%u "
         "rtv_format=%u rtv_width=%u rtv_height=%u rtv_samples=%u rtv_ok=%d "
         "rtv_count=%u rtv1_format=%u rtv1_width=%u rtv1_height=%u rtv1_samples=%u rtv1_ok=%d "
@@ -1474,13 +1558,18 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         "address_u=%u address_v=%u address_w=%u max_aniso=%u min_lod=%.3f max_lod=%.3f "
         "vs=0x%016llx ps=0x%016llx\n",
         g_full_draw.ordinal,
-        g_full_draw.instanced
-            ? (g_full_draw.indexed ? "DrawIndexedInstanced" : "DrawInstanced")
-            : (g_full_draw.indexed ? "DrawIndexed" : "Draw"),
+        g_full_draw.indirect
+            ? (g_full_draw.indexed ? "DrawIndexedInstancedIndirect"
+                                   : "DrawInstancedIndirect")
+            : (g_full_draw.instanced
+                   ? (g_full_draw.indexed ? "DrawIndexedInstanced"
+                                          : "DrawInstanced")
+                   : (g_full_draw.indexed ? "DrawIndexed" : "Draw")),
         g_full_draw.index_count, g_full_draw.start_index,
         g_full_draw.base_vertex, g_full_draw.vertex_count,
         g_full_draw.start_vertex, g_full_draw.instance_count,
-        g_full_draw.start_instance, g_full_draw.stride,
+        g_full_draw.start_instance, g_full_draw.indirect ? 1 : 0,
+        g_full_draw.indirect_bytes, g_full_draw.stride,
         g_full_draw.vb_offset, static_cast<unsigned long long>(g_full_draw.vb_bytes),
         static_cast<unsigned>(g_full_draw.ib_format), g_full_draw.ib_offset,
         static_cast<unsigned long long>(g_full_draw.ib_bytes),
@@ -1755,7 +1844,7 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
     std::snprintf(
         text, sizeof(text),
         "draw_index=%u type=%s index_count=%u start_index=%u base_vertex=%d vertex_count=%u "
-        "start_vertex=%u instances=%u start_instance=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
+        "start_vertex=%u instances=%u start_instance=%u indirect=%d indirect_bytes=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
         "ib_bytes=%llu input_elements=%u viewport=%.0f,%.0f,%.0fx%.0f topology=%u "
         "rtv_format=%u rtv_width=%u rtv_height=%u rtv_ok=%d blend=%d write_mask=%u "
         "src_blend=%u dest_blend=%u blend_op=%u src_blend_alpha=%u dest_blend_alpha=%u "
@@ -1771,12 +1860,17 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
         "address_u=%u address_v=%u address_w=%u max_aniso=%u min_lod=%.3f max_lod=%.3f "
         "vs=0x%016llx ps=0x%016llx\n",
         state.ordinal,
-        state.instanced
-            ? (state.indexed ? "DrawIndexedInstanced" : "DrawInstanced")
-            : (state.indexed ? "DrawIndexed" : "Draw"),
+        state.indirect
+            ? (state.indexed ? "DrawIndexedInstancedIndirect"
+                             : "DrawInstancedIndirect")
+            : (state.instanced
+                   ? (state.indexed ? "DrawIndexedInstanced" : "DrawInstanced")
+                   : (state.indexed ? "DrawIndexed" : "Draw")),
         state.index_count,
-        state.start_index, state.base_vertex, state.vertex_count, state.start_vertex,
-        state.instance_count, state.start_instance, state.stride, state.vb_offset,
+        state.start_index, state.base_vertex, state.vertex_count,
+        state.start_vertex, state.instance_count, state.start_instance,
+        state.indirect ? 1 : 0, state.indirect_bytes, state.stride,
+        state.vb_offset,
         static_cast<unsigned long long>(state.vb_bytes),
         static_cast<unsigned>(state.ib_format), state.ib_offset,
         static_cast<unsigned long long>(state.ib_bytes),
@@ -2403,18 +2497,24 @@ inline void STDMETHODCALLTYPE HookDrawIndexedInstancedIndirect(ID3D11DeviceConte
                                                                UINT offset) {
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawIndexedInstancedIndirect", 0, offset, 0, 1);
+    const bool full = BeginFullDrawCapture(
+        context, ordinal, true, 0, 0, 0, 1, 0, true, arguments, offset);
     if (g_draw_indexed_instanced_indirect != nullptr) {
         g_draw_indexed_instanced_indirect(context, arguments, offset);
     }
+    if (full) EndFullDrawCapture(context);
 }
 
 inline void STDMETHODCALLTYPE HookDrawInstancedIndirect(ID3D11DeviceContext* context,
                                                         ID3D11Buffer* arguments, UINT offset) {
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawInstancedIndirect", 0, offset, 0, 1);
+    const bool full = BeginFullDrawCapture(
+        context, ordinal, false, 0, 0, 0, 1, 0, true, arguments, offset);
     if (g_draw_instanced_indirect != nullptr) {
         g_draw_instanced_indirect(context, arguments, offset);
     }
+    if (full) EndFullDrawCapture(context);
 }
 
 inline void RepatchDrawHooks(ID3D11DeviceContext* context) {

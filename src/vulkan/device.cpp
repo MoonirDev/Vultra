@@ -54,6 +54,8 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
     }
     VkPhysicalDeviceFeatures features{};
     features.robustBufferAccess = VK_FALSE;
+    features.drawIndirectFirstInstance =
+        info.supports_draw_indirect_first_instance ? VK_TRUE : VK_FALSE;
 
     VkDeviceCreateInfo create_info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     create_info.queueCreateInfoCount = 1;

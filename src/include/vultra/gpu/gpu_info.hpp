@@ -82,6 +82,7 @@ struct GpuInfo {
     bool supports_descriptor_indexing = false;
     bool supports_device_group = false;
 
+    bool supports_draw_indirect_first_instance = false;
     bool is_discrete() const { return device_type == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU; }
     bool is_integrated() const { return device_type == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU; }
     bool SupportsExtension(std::string_view name) const;

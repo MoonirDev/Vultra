@@ -354,7 +354,7 @@ normal-file probe prove the upload reaches the Present. This is
 precomputed-output substitution, not live in-game Vulkan, D3D11 state
 translation or GPU interop. Six VS constant buffers are covered for one ATLYSS
 preview (T-117); non-trivial stencil comparisons/ops, multiple render targets,
-additional PS CBs, indirect captures, non-full-target scissors,
+additional PS CBs, non-indexed indirect replay, non-full-target scissors,
 multi-frame replacement and a Vultra-presented game frame are future work
 (T-094/T-098).
 
@@ -474,8 +474,8 @@ docs/research research database (citations)
   temporary directory, compares direct and forwarded D3D11 device creation, and
   returns a JSON-serializable result.
 - `vultra::translate::RunCapturedInstancedReplay()` — replays synthetic
-  `DrawInstanced`/`DrawIndexedInstanced` captures with a zero-based instance
-  index and compares the RTV exactly.
+  `DrawInstanced`/`DrawIndexedInstanced`/`DrawIndexedInstancedIndirect`
+  captures with a zero-based instance index and compares the RTV exactly.
 - `vultra_d3d11_proxy.dll` — original proxy that forwards D3D11 device-creation
   exports to `System32\d3d11.dll`; never installed over the system DLL.
 - `vultra_dxgi_proxy.dll` — original proxy that forwards DXGI factory-creation

@@ -577,15 +577,17 @@
   (~0.4 s here); the launcher button is covered by discovery/import tests, not
   an automated UI test.
 
-- **K-059** T-124 instanced replay covers synthetic `DrawInstanced` and
-  `DrawIndexedInstanced` probes: six vertices, three instances, 640x360 RGBA8;
-  the indexed probe uses six `R16_UINT` indices, pinned to `0..5`. There is no vertex buffer,
-  constant buffer, texture, depth, blending, MSAA or per-instance vertex data.
-  Indirect draws, `DrawAuto`, instance step-rate semantics, arbitrary index
-  buffers/types, real-game instanced draws and deferred-context capture remain
-  open (T-094/T-095). `StartInstance` is zero-based in the shader
-  (push-constant base); with no per-instance inputs, start=1 is an equivalence
-  control rather than a data-fetch test. The loader requires both synthetic
+- **K-059** T-124 instanced replay covers synthetic `DrawInstanced`,
+  `DrawIndexedInstanced` and `DrawIndexedInstancedIndirect` probes: six
+  vertices, three instances, 640x360 RGBA8; the indexed probes use six
+  `R16_UINT` indices pinned to `0..5`, and the indirect probe adds one 20-byte
+  argument record at offset 0. There is no vertex buffer, constant buffer,
+  texture, depth, blending, MSAA or per-instance vertex data. Non-indexed
+  indirect replay, multiple argument records, `DrawAuto`, instance step-rate
+  semantics, arbitrary index buffers/types, real-game instanced draws and
+  deferred-context capture remain open (T-094/T-095). `StartInstance` is
+  zero-based in the shader (push-constant base); with no per-instance inputs,
+  start=1 is an equivalence control rather than a data-fetch test. The loader requires both synthetic
   shader hashes to be zero; it does not pin real shader hashes.
 
 ## Open technical questions

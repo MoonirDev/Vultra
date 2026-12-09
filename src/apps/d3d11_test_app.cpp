@@ -345,7 +345,8 @@ bool RunMrtProbe(D3DCompileFn compile, ID3D11Device* device,
 
 bool RunInstancedProbe(D3DCompileFn compile, ID3D11Device* device,
                        ID3D11DeviceContext* context,
-                       const std::string& output_dir, bool indexed) {
+                       const std::string& output_dir, bool indexed,
+                       bool indirect) {
     constexpr UINT kProbeWidth = 640;
     constexpr UINT kProbeHeight = 360;
     ID3DBlob* vs_blob = nullptr;
@@ -356,6 +357,7 @@ bool RunInstancedProbe(D3DCompileFn compile, ID3D11Device* device,
     ID3D11Texture2D* target = nullptr;
     ID3D11RenderTargetView* rtv = nullptr;
     ID3D11Buffer* index_buffer = nullptr;
+    ID3D11Buffer* indirect_buffer = nullptr;
 
     bool ok = CompileSource(compile, kInstancedHlsl, "instanced_probe.hlsl",
                             "VSMain", "vs_5_0", &vs_blob) &&
@@ -419,7 +421,27 @@ bool RunInstancedProbe(D3DCompileFn compile, ID3D11Device* device,
             } else {
                 context->IASetIndexBuffer(index_buffer, DXGI_FORMAT_R16_UINT,
                                           0);
-                context->DrawIndexedInstanced(6, 3, 0, 0, 0);
+                if (indirect) {
+                    const UINT args[5] = {6, 3, 0, 0, 0};
+                    D3D11_BUFFER_DESC args_desc{};
+                    args_desc.ByteWidth = sizeof(args);
+                    args_desc.Usage = D3D11_USAGE_DEFAULT;
+                    args_desc.BindFlags = 0;
+                    args_desc.MiscFlags =
+                        D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS;
+                    D3D11_SUBRESOURCE_DATA args_data{};
+                    args_data.pSysMem = args;
+                    if (FAILED(device->CreateBuffer(&args_desc, &args_data,
+                                                    &indirect_buffer)) ||
+                        indirect_buffer == nullptr) {
+                        ok = false;
+                    } else {
+                        context->DrawIndexedInstancedIndirect(
+                            indirect_buffer, 0);
+                    }
+                } else {
+                    context->DrawIndexedInstanced(6, 3, 0, 0, 0);
+                }
             }
         } else {
             context->DrawInstanced(6, 3, 0, 0);
@@ -432,6 +454,7 @@ bool RunInstancedProbe(D3DCompileFn compile, ID3D11Device* device,
     }
     if (rtv) rtv->Release();
     if (index_buffer) index_buffer->Release();
+    if (indirect_buffer) indirect_buffer->Release();
     if (target) target->Release();
     if (rasterizer) rasterizer->Release();
     if (ps) ps->Release();
@@ -454,6 +477,7 @@ int main(int argc, char** argv) {
     std::string mrt_output_dir;
     bool instanced_mode = false;
     bool instanced_indexed = false;
+    bool instanced_indirect = false;
     std::string instanced_output_dir;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--mrt") == 0) {
@@ -468,6 +492,10 @@ int main(int argc, char** argv) {
         } else if (std::strcmp(argv[i], "--instanced-indexed") == 0) {
             instanced_mode = true;
             instanced_indexed = true;
+        } else if (std::strcmp(argv[i], "--instanced-indirect") == 0) {
+            instanced_mode = true;
+            instanced_indexed = true;
+            instanced_indirect = true;
         } else if (std::strcmp(argv[i], "--instanced-output-dir") == 0 &&
                    i + 1 < argc) {
             instanced_output_dir = argv[++i];
@@ -588,7 +616,8 @@ int main(int argc, char** argv) {
     if (instanced_mode) {
         const bool ok = RunInstancedProbe(compile, device, context,
                                           instanced_output_dir,
-                                          instanced_indexed);
+                                          instanced_indexed,
+                                          instanced_indirect);
         swapchain->Release();
         factory->Release();
         context->Release();
