@@ -1,6 +1,7 @@
 param(
     [string]$Configuration = "Release",
-    [string]$Output = ""
+    [string]$Output = "",
+    [switch]$AllowDirty
 )
 
 $ErrorActionPreference = "Stop"
@@ -8,7 +9,12 @@ $repo = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $repo "build"
 $bin = Join-Path $build "bin"
 
-& (Join-Path $PSScriptRoot "build.ps1") -Configuration $Configuration
+$dirty = (& git -C $repo status --porcelain)
+if ($dirty -and -not $AllowDirty) {
+    throw "working tree is dirty; commit the tree or pass -AllowDirty"
+}
+
+& (Join-Path $PSScriptRoot "build.ps1") -Configuration $Configuration -RunTests
 if (-not (Test-Path $bin)) { throw "build output not found: $bin" }
 
 $cmake = Get-Content (Join-Path $repo "CMakeLists.txt") -Raw

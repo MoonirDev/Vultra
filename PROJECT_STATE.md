@@ -323,7 +323,7 @@ recorded without adjustment in `BENCHMARKS.md`.
   mismatch or load/render failure runs the real draw. This is CPU readback +
   D3D11 upload, **not** shared-texture/GPU interop or live state translation,
   and still covers one immediate single-sample full-target draw. The helper DLL
-  uses the dynamic VC runtime (the proxy itself remains static CRT).
+  and proxy both use the static VC runtime.
 - The replay now also covers a resolved 4x MSAA POSITION/COLOR draw, a visible
   BC1/sRGB sprite with a 9-mip chain and PS CB0, a depth-tested 20MTD draw
   with a D32_FLOAT_S8X24 attachment, a BC3 12-mip chain, four VS CBs and three

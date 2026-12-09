@@ -16,13 +16,14 @@ Output: `artifacts\Vultra-<version>-win64.zip` (override with `-Output`).
 
 The script:
 
-1. runs `scripts/build.ps1 -Configuration Release`;
-2. reads the version from `CMakeLists.txt`;
-3. stages only the runtime binaries plus README, LICENSES, CHANGELOG and this
+1. refuses a dirty working tree unless `-AllowDirty` is passed;
+2. runs `scripts/build.ps1 -Configuration Release -RunTests`;
+3. reads the version from `CMakeLists.txt`;
+4. stages only the runtime binaries plus README, LICENSES, CHANGELOG and this
    packaging document;
-4. writes `package-manifest.json` with the git commit, build time, file sizes and
+5. writes `package-manifest.json` with the git commit, build time, file sizes and
    SHA-256 hashes;
-5. creates a deterministic-layout zip and prints its size and SHA-256.
+6. creates a deterministic-layout zip and prints its size and SHA-256.
 
 `cmake --install build --prefix <dir> --config Release` provides the same runtime
 layout without the manifest or zip.

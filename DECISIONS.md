@@ -608,8 +608,8 @@ explicit magenta-texture diagnostic. On success the proxy uploads the pixels via
 a D3D11 staging texture and skips the draw. The normal live checksum exactly
 matches the offline Vulkan checksum; the magenta-texture control matches the
 offline modified render and changes the Present samples. This avoids
-cross-API texture sharing and CRT coupling (the proxy is static CRT, the helper
-dynamic CRT; only a byte buffer crosses). Consequences: it is CPU-readback,
+cross-API texture sharing and CRT coupling (the proxy and helper both use the
+static CRT; only a byte buffer crosses). Consequences: it is CPU-readback,
 snapshot-based, one-draw, blocking on the render thread and not a frame-loop
 architecture. Shared D3D11/Vulkan texture or external-memory zero-readback
 interop remains T-101; live D3D11 state capture, depth/MSAA/BC/mips, MRT,
