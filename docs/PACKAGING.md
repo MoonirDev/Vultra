@@ -44,6 +44,8 @@ Tests, mock backends and intermediate files are not packaged.
 ## Requirements and limitations
 
 - Windows 10/11 x64 and a Vulkan-capable driver for Vulkan benchmarks.
+- The package uses the static MSVC runtime; no VC++ 2015-2022 redistributable is
+  required.
 - The proxies are never installed over System32. They are staged per run under
   unique temporary names and are developer/opt-in only.
 - No code signing, MSI, auto-update, uninstaller, runtime version management or

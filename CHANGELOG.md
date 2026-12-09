@@ -278,7 +278,7 @@
   zip is 1,845,648 bytes with 12 files and a `package-manifest.json` carrying the
   git commit, sizes and SHA-256 hashes. It contains the launcher, benchmark,
   DXBC wrapper, live helper, three opt-in proxies, test app, README, licenses and
-  packaging doc. No MSI, signing, auto-update or uninstaller yet.
+  packaging doc. All packaged targets use the static MSVC runtime (no MSVCP/VCRUNTIME imports); no MSI, signing, auto-update or uninstaller yet.
 - T-027 adds split graphics/compute queue-family support: `Device::Create`
   creates a second queue and command pool when the compute family is distinct
   and timestamp-valid; compute workers use `compute_queue()` and compute-family

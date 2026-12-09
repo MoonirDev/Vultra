@@ -472,8 +472,8 @@
   frame. The CPU path is not shared-texture interop; the shared path is
   same-adapter GPU upload but not zero-readback. The live path still requires the
   full capture directory including `rtv_after.bin` for the correctness gate. The
-  helper DLL is built with the dynamic CRT while the proxy is static CRT; they
-  exchange a caller-owned byte buffer and/or a shared NT handle. The helper path
+  helper and proxy both use the static CRT; they exchange a caller-owned byte
+  buffer and/or a shared NT handle. The helper path
   must be absolute and name `vultra_live_render.dll`; this is a filename
   allowlist, not a signature check. An overlong configured value fails closed
   rather than falling back to the default path. The module is loaded once and

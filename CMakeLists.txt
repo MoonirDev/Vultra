@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.25)
 project(Vultra VERSION 0.1.0 LANGUAGES CXX)
 
+# Ship a self-contained package: all binaries use the static MSVC runtime so
+# the portable zip does not require the VC++ redistributable.
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
