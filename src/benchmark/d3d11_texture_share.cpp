@@ -6,6 +6,7 @@
 #include "vultra/vulkan/device.hpp"
 
 #include <d3d11.h>
+#include <d3d11sdklayers.h>
 #include <dxgi1_2.h>
 #include <dxgi1_6.h>
 #include <wrl/client.h>
@@ -17,6 +18,7 @@
 #include <iterator>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace vultra::bench {
@@ -48,6 +50,54 @@ bool Check(HRESULT hr, const char* operation, std::string* error) {
     if (error) *error = std::string(operation) + " failed (" + HrString(hr) + ")";
     return false;
 }
+
+void CaptureD3d11DebugMessages(ID3D11Device* device,
+                               D3d11TextureShareResult* result) {
+    if (device == nullptr || result == nullptr || !result->d3d11_debug_enabled) {
+        return;
+    }
+    ComPtr<ID3D11InfoQueue> queue;
+    if (FAILED(device->QueryInterface(IID_PPV_ARGS(&queue))) || queue == nullptr) {
+        return;
+    }
+    const UINT64 count = queue->GetNumStoredMessages();
+    result->d3d11_debug_message_count =
+        count > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(count);
+    for (UINT64 i = 0; i < count; ++i) {
+        SIZE_T length = 0;
+        if (FAILED(queue->GetMessage(i, nullptr, &length)) ||
+            length < sizeof(D3D11_MESSAGE)) {
+            continue;
+        }
+        std::vector<char> buffer(length);
+        auto* message = reinterpret_cast<D3D11_MESSAGE*>(buffer.data());
+        if (FAILED(queue->GetMessage(i, message, &length))) continue;
+        const bool error =
+            message->Severity == D3D11_MESSAGE_SEVERITY_ERROR ||
+            message->Severity == D3D11_MESSAGE_SEVERITY_CORRUPTION;
+        if (error) {
+            ++result->d3d11_debug_error_count;
+            if (result->d3d11_debug_first_error.empty() &&
+                message->pDescription != nullptr) {
+                std::string description(message->pDescription,
+                                        message->DescriptionByteLength);
+                while (!description.empty() &&
+                       description.back() == '\0') {
+                    description.pop_back();
+                }
+                result->d3d11_debug_first_error = std::move(description);
+            }
+        } else if (message->Severity == D3D11_MESSAGE_SEVERITY_WARNING) {
+            ++result->d3d11_debug_warning_count;
+        }
+    }
+}
+
+struct DebugMessageGuard {
+    ID3D11Device* device = nullptr;
+    D3d11TextureShareResult* result = nullptr;
+    ~DebugMessageGuard() { CaptureD3d11DebugMessages(device, result); }
+};
 
 std::wstring WideName(const gpu::GpuInfo& gpu) {
     if (gpu.name.empty()) return {};
@@ -313,6 +363,7 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
         result.error = error;
         return result;
     }
+    DebugMessageGuard debug_messages{d3d11_device.Get(), &result};
 
     D3D11_TEXTURE2D_DESC desc{};
     desc.Width = kTextureWidth;
@@ -832,6 +883,10 @@ json::Value D3d11TextureShareToJson(const D3d11TextureShareResult& result,
     root.Set("d3d11_debug_requested", result.d3d11_debug_requested);
     root.Set("d3d11_debug_enabled", result.d3d11_debug_enabled);
     root.Set("d3d11_debug_error", result.d3d11_debug_error);
+    root.Set("d3d11_debug_message_count", result.d3d11_debug_message_count);
+    root.Set("d3d11_debug_error_count", result.d3d11_debug_error_count);
+    root.Set("d3d11_debug_warning_count", result.d3d11_debug_warning_count);
+    root.Set("d3d11_debug_first_error", result.d3d11_debug_first_error);
     root.Set("poisoned", result.poisoned);
     root.Set("poison_verified", result.poison_verified);
     root.Set("content_match", result.content_match);

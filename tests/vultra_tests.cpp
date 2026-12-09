@@ -4140,6 +4140,9 @@ VULTRA_TEST(d3d11_texture_share_report) {
     result.dedicated_only = true;
     result.d3d11_debug_requested = true;
     result.d3d11_debug_enabled = true;
+    result.d3d11_debug_message_count = 2;
+    result.d3d11_debug_error_count = 0;
+    result.d3d11_debug_warning_count = 1;
     result.poisoned = true;
     result.poison_verified = true;
     result.gpu_index = 2;
@@ -4163,6 +4166,9 @@ VULTRA_TEST(d3d11_texture_share_report) {
     CHECK(text.find("\"dedicated_only\": true") != std::string::npos);
     CHECK(text.find("\"d3d11_debug_requested\": true") != std::string::npos);
     CHECK(text.find("\"d3d11_debug_enabled\": true") != std::string::npos);
+    CHECK(text.find("\"d3d11_debug_message_count\": 2") != std::string::npos);
+    CHECK(text.find("\"d3d11_debug_error_count\": 0") != std::string::npos);
+    CHECK(text.find("\"d3d11_debug_warning_count\": 1") != std::string::npos);
     CHECK(text.find("\"poisoned\": true") != std::string::npos);
     CHECK(text.find("\"poison_verified\": true") != std::string::npos);
     CHECK(text.find("\"content_match\": true") != std::string::npos);

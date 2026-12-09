@@ -27,6 +27,10 @@ struct D3d11TextureShareResult {
     bool dedicated_only = false;
     bool d3d11_debug_requested = false;
     bool d3d11_debug_enabled = false;
+    uint32_t d3d11_debug_message_count = 0;
+    uint32_t d3d11_debug_error_count = 0;
+    uint32_t d3d11_debug_warning_count = 0;
+    std::string d3d11_debug_first_error;
     bool poisoned = false;
     bool poison_verified = false;
     std::string d3d11_debug_error;
