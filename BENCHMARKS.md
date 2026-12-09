@@ -2538,7 +2538,7 @@ identity, GPU usability/participation and per-iteration samples.
   conservative pixel-change guard.
 - Transfer-aware scheduling is not integrated: the benchmark planner still uses
   compute-only weights. The T-016 model exists; T-016a tracks wiring it in.
-- Real-game MRT/G-buffer replay. T-121 covers only the synthetic two-target
+- Real-game MRT/G-buffer replay. T-121 covers only the synthetic 2/3/4-target
   probe; per-slot blending, MSAA, depth, encoded outputs and game shaders are
   untested.
 - Any game or translation layer.

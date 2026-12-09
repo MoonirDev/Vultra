@@ -327,7 +327,7 @@ recorded without adjustment in `BENCHMARKS.md`.
   an RGBA8 texture, a six-VS-CB ATLYSS character preview with varied D16 depth,
   and a seeded stencil-state probe using the captured EQUAL/ZERO state. The
   D3D11 capture path also verifies a synthetic nonzero uniform stencil readback
-  (`--stencil-readback-probe`) and a synthetic two-target MRT capture/replay
+  (`--stencil-readback-probe`) and a synthetic 2/3/4-target MRT capture/replay
   (`--mrt` + `--translation-mrt-replay`). Still not covered: per-sample MSAA
   rasterization, a game-authored stencil change, real-game MRT/G-buffer draws,
   per-slot blending, real-game instancing and indirect draws and varied D32

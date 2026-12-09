@@ -4131,6 +4131,13 @@ VULTRA_TEST(mrt_multi_target_gate_policy) {
     gate = vultra::translate::CheckCapturedMrtReplayGate(result);
     CHECK(!gate.passed);
     CHECK(gate.reason.find("did not change") != std::string::npos);
+
+    auto incomplete = result;
+    incomplete.mrt_slot_changed[1] = true;
+    incomplete.mrt_slot_match.resize(2);
+    gate = vultra::translate::CheckCapturedMrtReplayGate(incomplete);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("incomplete MRT slot results") != std::string::npos);
 }
 
 VULTRA_TEST(mrt_multi_target_report_shape) {
@@ -4298,6 +4305,10 @@ VULTRA_TEST(mrt_replay_rejects_unsupported_capture) {
         "single-sample RGBA8 targets");
     run(replace(manifest3, "rtv_count=3", "rtv_count=5"),
         "two to four render targets");
+    run(replace(manifest, "blend=0",
+                "rtv2_format=28 rtv2_width=640 rtv2_height=360 "
+                "rtv2_samples=1 rtv2_ok=0 blend=0"),
+        "unexpected render-target metadata");
     run(replace(manifest3, " rtv2_format=28", ""),
         "missing MRT slot 2 state");
     CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt",

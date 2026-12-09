@@ -8917,6 +8917,15 @@ bool LoadCapturedMrtDraw(const std::string& directory, CapturedMrtDraw* draw,
             return false;
         }
     }
+    for (uint32_t slot = rtv_count; slot < 4; ++slot) {
+        char key_format[32] = {};
+        std::snprintf(key_format, sizeof(key_format), "rtv%u_format", slot);
+        if (values.find(key_format) != values.end()) {
+            *error = "unexpected render-target metadata for slot " +
+                     std::to_string(slot);
+            return false;
+        }
+    }
     const auto viewport = values.find("viewport");
     float viewport_x = 0.0f;
     float viewport_y = 0.0f;
@@ -10315,6 +10324,14 @@ CapturedDrawGateResult CheckCapturedMrtReplayGate(
     }
     if (result.control) {
         gate.reason = "control replay is not a passing gate";
+        return gate;
+    }
+    if (result.mrt_slot_count > 0 &&
+        (result.mrt_slot_changed.size() != result.mrt_slot_count ||
+         result.mrt_slot_match.size() != result.mrt_slot_count ||
+         result.mrt_slot_mismatched.size() != result.mrt_slot_count ||
+         result.mrt_slot_max_delta.size() != result.mrt_slot_count)) {
+        gate.reason = "incomplete MRT slot results";
         return gate;
     }
     const bool all_changed =

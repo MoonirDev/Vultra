@@ -389,7 +389,7 @@ output is host-staged, and there is no temporal-effect detection, concurrent
 submission, zero-copy interop or in-game integration. Those remain T-015
 follow-ups.
 
-## ADR-049 - MRT is validated with a synthetic two-target probe first
+## ADR-049 - MRT is validated with a synthetic 2/3/4-target probe first
 Status: accepted as an experimental diagnostic
 
 The proxy previously captured only RTV slot 0. T-121 adds slot-aware capture:
@@ -397,22 +397,23 @@ The proxy previously captured only RTV slot 0. T-121 adds slot-aware capture:
 the `VULTRA_DRAW_FULL_MRT` filter. Slot 0 keeps the existing filenames and
 fields so the single-RTV paths load unchanged.
 
-The first replay target is a controlled probe, not a game G-buffer. The D3D11
-test app binds two 640x360 RGBA8 targets and writes pure red to target0 and pure
-blue to target1. Pure 0/1 constants avoid cross-vendor UNORM rounding; an
-earlier 0.25/0.5/0.75 gradient differed by one on the AMD iGPU. The Vulkan
-replay binds two attachments in one render pass, compares each target
-independently and gates on both matching and both changing.
+The replay target is a controlled probe, not a game G-buffer. The D3D11 test
+app binds two to four 640x360 RGBA8 targets and writes pure red to target0,
+blue to target1, green to target2 and white to target3. Pure 0/1 constants
+avoid cross-vendor UNORM rounding; an earlier 0.25/0.5/0.75 gradient differed
+by one on the AMD iGPU. The Vulkan replay binds N attachments in one render
+pass, compares each target independently and gates on every target matching
+and changing.
 
-The capture filter requires exactly two bound targets so a 3+ target draw cannot
-be silently truncated; a three-target probe is not captured. Slot-1 blend state
-mirrors slot 0 when `IndependentBlendEnable` is false, matching D3D11.
-Consequences: the synthetic probe validates slot-aware capture, per-slot
-metadata, two-attachment rendering and independent comparison. It does not
-cover real G-buffer shaders, depth, MSAA, per-slot blending, encoded outputs or
-variable attachment formats; those remain T-094/T-121 follow-ups. The fixed
-VS/PS pair is pinned by hash, so the path cannot silently claim another
-shader's draw.
+The capture filter requires the requested 2/3/4 bound-target count so a
+different draw cannot be silently truncated; a mismatched count is not
+captured. Slot-1 blend state mirrors slot 0 when `IndependentBlendEnable` is
+false, matching D3D11. Consequences: the synthetic probe validates slot-aware
+capture, per-slot metadata, N-attachment rendering and independent comparison
+for 2, 3 and 4 targets. It does not cover real G-buffer shaders, depth, MSAA,
+per-slot blending, encoded outputs or variable attachment formats; those remain
+T-094/T-121 follow-ups. The fixed VS/PS pairs are pinned by hash, so the path
+cannot silently claim another shader's draw.
 
 ## ADR-048 - Static stencil captures validate state with seeded bands
 Status: accepted as an experimental diagnostic

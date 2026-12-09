@@ -309,10 +309,10 @@ bool BuildSeededStencilBands(uint32_t width, uint32_t height,
                              float viewport_height, std::vector<uint8_t>* seed,
                              std::vector<uint8_t>* expected);
 
-// Replays the synthetic two-target MRT probe captured through the D3D11 proxy.
-// Both 640x360 RGBA8 targets are uploaded, rendered with the matching MRT
-// shader pair, copied back and compared independently. control=true uses a
-// deliberately wrong fragment shader on both targets.
+// Replays the synthetic 2/3/4-target MRT probe captured through the D3D11 proxy.
+// Every 640x360 RGBA8 target is uploaded, rendered with the matching MRT shader
+// pair, copied back and compared independently. control=true uses a
+// deliberately wrong fragment shader on every target.
 CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
                                               bool validation,
                                               bool control = false,
@@ -387,8 +387,8 @@ CapturedDrawGateResult CheckCapturedDrawReplayGate(const CapturedDrawReplayResul
 CapturedDrawGateResult CheckCapturedStencilReplayGate(
     const CapturedDrawReplayResult& result);
 
-// Gate used by --translation-mrt-replay-gate: requires both targets exact,
-// both before/after changed, zero validation errors and a non-control replay.
+// Gate used by --translation-mrt-replay-gate: requires every target exact,
+// every before/after changed, zero validation errors and a non-control replay.
 CapturedDrawGateResult CheckCapturedMrtReplayGate(
     const CapturedDrawReplayResult& result);
 
