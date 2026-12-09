@@ -9,9 +9,9 @@ Command:
 Result:
   package:  artifacts\Vultra-0.1.0-win64.zip
   version:  0.1.0
-  commit:   ea3d303ac528976ec2bee00f54dc29c729472a6a
-  bytes:    1,845,495
-  sha256:   F3E1ABEB169E5B6274887EFD56A12BB79E9FE7227995BF81125B2CA9481C1D90
+  commit:   79b37f88199cd82bc6462e6a1054f15d16b1337b
+  bytes:    1,845,648
+  sha256:   FA5138310712AB09C7C92736DE1DB09157C0EFF12236A500B3ACB58ECE0C5B7D
   files:    12
 
 Contents:

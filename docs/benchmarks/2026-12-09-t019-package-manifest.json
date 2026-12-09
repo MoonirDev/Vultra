@@ -3,13 +3,13 @@
     "product":  "Vultra",
     "version":  "0.1.0",
     "configuration":  "Release",
-    "commit":  "ea3d303ac528976ec2bee00f54dc29c729472a6a",
-    "built_at_utc":  "2026-12-09T18:57:11Z",
+    "commit":  "79b37f88199cd82bc6462e6a1054f15d16b1337b",
+    "built_at_utc":  "2026-12-09T18:58:02Z",
     "files":  [
                   {
                       "path":  "CHANGELOG.md",
                       "bytes":  66379,
-                      "sha256":  "E110EF3FA055A92412A00F102407F6F9BAD7898A5EFA6390C9B64912DAFDE089"
+                      "sha256":  "2DA0F66E8F6629887F10968510736202E2499C9BC406BBB1D44136C4E2D20907"
                   },
                   {
                       "path":  "LICENSES.md",
@@ -18,18 +18,18 @@
                   },
                   {
                       "path":  "README.md",
-                      "bytes":  27828,
-                      "sha256":  "66B0A2ADC854C76A94CB0073ED44A51AAD2308EB08111A587837377990207783"
+                      "bytes":  28222,
+                      "sha256":  "42BCCF3539ECC652F6838F165439FA62B0175D8218031899D217CD64444FACF0"
                   },
                   {
                       "path":  "Vultra.exe",
                       "bytes":  670720,
-                      "sha256":  "3B282B8DEDD744BD1BDFAC4D6FAF8F30B4528B6B5728159E903F2CDE584FF249"
+                      "sha256":  "ACC500B94D238F61E5B04D4E1603FAF7FD28BBAE0C9C6876000EB1DE4D252AF2"
                   },
                   {
                       "path":  "vultra_bench.exe",
                       "bytes":  1802752,
-                      "sha256":  "0FBC4116020DDBAE5C27102668FFABB2DCC4EBBE6E613602A03314814A65BE57"
+                      "sha256":  "0C3BEE88697F21F29A4AAF104840458DC81AF25D67DF3257679737F38B1ECE59"
                   },
                   {
                       "path":  "vultra_d3d11_app.exe",
@@ -49,7 +49,7 @@
                   {
                       "path":  "vultra_dxbc_spirv.exe",
                       "bytes":  272384,
-                      "sha256":  "6AA6EC56D2C896A2C955D7CD283142B4DA208B22674DF927655C045A3777A240"
+                      "sha256":  "5E93087776125022A4511E7D000D9B664422F33682E61C8EA25213FA0D26BF21"
                   },
                   {
                       "path":  "vultra_dxgi_proxy.dll",
@@ -59,7 +59,7 @@
                   {
                       "path":  "vultra_live_render.dll",
                       "bytes":  344576,
-                      "sha256":  "9C9D0873ABB38A4F5EA02B389391DA9B2A028D3792A757BCCD525CB65711C898"
+                      "sha256":  "0A5EFFDD039B9FC7525B55A5011986854D0A088AA0D75CC878A71044ED151FDC"
                   },
                   {
                       "path":  "docs/PACKAGING.md",
