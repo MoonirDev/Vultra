@@ -58,6 +58,12 @@ public:
     UiAction Render(const ViewModel& vm, int mouse_x, int mouse_y, bool clicked, int client_width,
                     int client_height);
 
+    // Test hook: returns the most recently rendered hit for an action. Value is
+    // ignored when negative; text is ignored when empty. The rectangle is in
+    // logical (96-DPI) UI coordinates.
+    bool FindHit(UiAction::Kind kind, int value, const std::string& text,
+                 D2D1_RECT_F* rect) const;
+
 private:
     struct Hit {
         D2D1_RECT_F rect{};

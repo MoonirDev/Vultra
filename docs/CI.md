@@ -7,7 +7,10 @@
 `build-test` runs on `windows-latest` for pushes, pull requests and manual
 dispatches. It installs the Vulkan SDK with Chocolatey, runs
 `scripts/build.ps1 -Configuration Release -RunTests`, executes
-`vultra_tests.exe` directly, and rejects tracked raw `.bgra` frames.
+`vultra_tests.exe` directly, and rejects tracked raw `.bgra` frames. CTest also
+contains `vultra_launcher_smoke`; on a non-interactive hosted session that
+script reports `ui-smoke=skipped` and exits 0, so it does not create a window or
+fail the job.
 
 The hosted runner has no Vulkan-capable GPU, so it validates compilation and CPU
 tests only. It does not exercise GPU enumeration, Vulkan validation layers,

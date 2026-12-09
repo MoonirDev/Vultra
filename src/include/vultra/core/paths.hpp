@@ -7,7 +7,8 @@
 
 namespace vultra::paths {
 
-// %LOCALAPPDATA%\Vultra
+// %LOCALAPPDATA%\Vultra. VULTRA_DATA_DIR overrides the root for isolated test
+// runs; it must be set before the first paths call in the process.
 std::filesystem::path DataDir();
 std::filesystem::path ConfigFile();
 std::filesystem::path ProfilesDir();

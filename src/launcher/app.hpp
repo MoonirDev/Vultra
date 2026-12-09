@@ -13,11 +13,16 @@
 
 namespace vultra::launcher {
 
+struct UiSmokeOptions {
+    std::filesystem::path report_path;
+    size_t select_index = 1;
+};
+
 class App {
 public:
     static App& Instance();
 
-    int Run(HINSTANCE instance, int show_command);
+    int Run(HINSTANCE instance, int show_command, const UiSmokeOptions& smoke = {});
 
 private:
     App() = default;
@@ -31,6 +36,9 @@ private:
     void OnPaint();
     void OnAction(const UiAction& action);
     void OnTimer();
+    void DriveUiSmoke();
+    bool ClickUiHit(UiAction::Kind kind, int value, const std::string& text);
+    void FinishUiSmoke(bool passed, const std::string& error);
 
     void RefreshGpus();
     void StartBenchmark(bool quick);
@@ -67,6 +75,14 @@ private:
     bool tracking_mouse_ = false;
     UINT dpi_ = 96;
     bool initialized_ = false;
+
+    enum class SmokeStage { Off, WaitForWindow, ClickBenchmark, ClickReport, Verify, Done };
+    UiSmokeOptions smoke_;
+    SmokeStage smoke_stage_ = SmokeStage::Off;
+    int smoke_ticks_ = 0;
+    int smoke_attempts_ = 0;
+    bool smoke_failed_ = false;
+    std::string smoke_initial_latest_path_;
 };
 
 } // namespace vultra::launcher

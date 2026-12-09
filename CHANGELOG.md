@@ -1055,6 +1055,22 @@
   second-newest report selected and loaded, with the Last report panel and
   status bar updated.
 
+### Automated launcher UI smoke test (T-024)
+- Added `VULTRA_DATA_DIR` as an isolated data-root override for test/portable
+  launcher runs; the normal `%LOCALAPPDATA%\Vultra` path is unchanged when unset.
+- Added `Vultra.exe --ui-smoke <report.json> [--ui-smoke-select N]`. The real
+  window uses `Ui::FindHit` to locate the Benchmark navigation and a specific
+  report-history row, posts real `WM_LBUTTONDOWN`/`WM_LBUTTONUP` clicks at their
+  logical centers, then verifies the active page, selected row, Last report
+  path/timestamp, status bar, visible window and exactly-one-selection state.
+  It writes `vultra_ui_smoke` JSON and posts `WM_CLOSE`; pass exits 0, failure 2.
+- Added `scripts/smoke-launcher-ui.ps1`, which copies two archived reports into
+  a temporary data root, runs the smoke mode, checks every JSON field and the
+  process exit code, archives the result, and skips non-interactive sessions.
+- Added CTest `vultra_launcher_smoke` (label `ui`). Locally CTest is 2/2
+  (4.2 s unit + 2.4 s UI smoke); 127 unit tests remain. Evidence
+  `docs/benchmarks/2026-12-09-t024-ui-smoke/`; design `docs/UI_SMOKE.md`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

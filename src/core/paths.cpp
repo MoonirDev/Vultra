@@ -5,6 +5,7 @@
 #include <chrono>
 #include <ctime>
 #include <iomanip>
+#include <iterator>
 #include <sstream>
 
 #ifdef _WIN32
@@ -17,6 +18,17 @@ namespace {
 
 std::filesystem::path ComputeDataDir() {
 #ifdef _WIN32
+    // Isolated data root for the automated launcher UI smoke test and portable
+    // test runs. Normal launches leave this unset.
+    wchar_t override_path[32768] = {};
+    const DWORD override_length =
+        GetEnvironmentVariableW(L"VULTRA_DATA_DIR", override_path,
+                                static_cast<DWORD>(std::size(override_path)));
+    if (override_length > 0 && override_length < std::size(override_path)) {
+        std::error_code ec;
+        const auto absolute = std::filesystem::absolute(override_path, ec);
+        return ec ? std::filesystem::path(override_path) : absolute;
+    }
     PWSTR raw = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &raw)) && raw) {
         std::filesystem::path base(raw);

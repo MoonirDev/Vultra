@@ -1,0 +1,9 @@
+result=pass
+window_created=True
+history_count=2
+selected_index=1
+selected=benchmark-20260101-000000.json
+initial_latest=benchmark-20260101-000002.json
+last_report_timestamp=2026-12-09T18:16:21Z
+status=Loaded benchmark-20260101-000000.json.
+evidence=automated Vultra --ui-smoke real-window run

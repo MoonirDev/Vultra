@@ -1,11 +1,30 @@
 #include "launcher/app.hpp"
 
 #include <objbase.h>
+#include <shellapi.h>
 #include <windows.h>
 
 #include <cstdint>
+#include <cstdlib>
+#include <cwchar>
 
 namespace {
+
+vultra::launcher::UiSmokeOptions ParseUiSmokeOptions() {
+    vultra::launcher::UiSmokeOptions options;
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argv == nullptr) return options;
+    for (int i = 1; i < argc; ++i) {
+        if (std::wcscmp(argv[i], L"--ui-smoke") == 0 && i + 1 < argc) {
+            options.report_path = argv[++i];
+        } else if (std::wcscmp(argv[i], L"--ui-smoke-select") == 0 && i + 1 < argc) {
+            options.select_index = static_cast<size_t>(std::wcstoul(argv[++i], nullptr, 10));
+        }
+    }
+    LocalFree(argv);
+    return options;
+}
 
 void EnableDpiAwareness() {
     using SetDpiContextFn = BOOL(WINAPI*)(DPI_AWARENESS_CONTEXT);
@@ -27,7 +46,8 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line
     EnableDpiAwareness();
 
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-    const int result = vultra::launcher::App::Instance().Run(instance, show_command);
+    const auto smoke = ParseUiSmokeOptions();
+    const int result = vultra::launcher::App::Instance().Run(instance, show_command, smoke);
     if (SUCCEEDED(com)) CoUninitialize();
     return result;
 }

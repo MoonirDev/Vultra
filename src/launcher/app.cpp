@@ -129,8 +129,10 @@ App& App::Instance() {
     return app;
 }
 
-int App::Run(HINSTANCE instance, int show_command) {
+int App::Run(HINSTANCE instance, int show_command, const UiSmokeOptions& smoke) {
     instance_ = instance;
+    smoke_ = smoke;
+    smoke_stage_ = smoke_.report_path.empty() ? SmokeStage::Off : SmokeStage::WaitForWindow;
     paths::EnsureLayout();
     const auto log_path = paths::LogsDir() / ("launcher-" + paths::TimestampForFilename() + ".log");
     log::Initialize(log_path, log::Level::Info);
@@ -143,6 +145,9 @@ int App::Run(HINSTANCE instance, int show_command) {
     store_.LoadProfiles(nullptr);
     ApplyConfig();
     LoadLatestReport();
+    if (smoke_stage_ != SmokeStage::Off) {
+        smoke_initial_latest_path_ = vm_.last_benchmark.json_path;
+    }
     LoadLatestHostBridge();
     LoadLatestHostMemoryBridge();
     RefreshLibrary();
@@ -206,11 +211,14 @@ int App::Run(HINSTANCE instance, int show_command) {
     }
 
     KillTimer(window_, kPollTimer);
+    if (smoke_stage_ != SmokeStage::Off && smoke_stage_ != SmokeStage::Done) {
+        FinishUiSmoke(false, "launcher exited before the smoke sequence completed");
+    }
     if (initialized_) ui_.Shutdown();
     client_.Poll(nullptr);
     log::Write(log::Level::Info, "launcher", "launcher exiting");
     log::Shutdown();
-    return static_cast<int>(message.wParam);
+    return smoke_failed_ ? 2 : static_cast<int>(message.wParam);
 }
 
 LRESULT CALLBACK App::WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -330,6 +338,154 @@ void App::OnPaint() {
 
 void App::OnTimer() {
     PollClient();
+    if (smoke_stage_ != SmokeStage::Off) DriveUiSmoke();
+}
+
+bool App::ClickUiHit(UiAction::Kind kind, int value, const std::string& text) {
+    D2D1_RECT_F rect{};
+    if (!ui_.FindHit(kind, value, text, &rect)) return false;
+    const float scale = static_cast<float>(dpi_) / 96.0f;
+    const int x = static_cast<int>((rect.left + rect.right) * 0.5f * scale);
+    const int y = static_cast<int>((rect.top + rect.bottom) * 0.5f * scale);
+    const LPARAM point = MAKELPARAM(x, y);
+    PostMessage(window_, WM_LBUTTONDOWN, MK_LBUTTON, point);
+    PostMessage(window_, WM_LBUTTONUP, 0, point);
+    return true;
+}
+
+void App::DriveUiSmoke() {
+    if (!initialized_) return;
+    ++smoke_ticks_;
+    switch (smoke_stage_) {
+    case SmokeStage::WaitForWindow:
+        if (smoke_ticks_ < 4) return;
+        if (vm_.report_history.size() < 2) {
+            FinishUiSmoke(false, "smoke test needs at least two benchmark reports");
+            return;
+        }
+        if (!ClickUiHit(UiAction::Kind::Navigate, static_cast<int>(Page::Benchmark), {})) {
+            if (++smoke_attempts_ > 10) {
+                FinishUiSmoke(false, "Benchmark navigation hit region was not found");
+                return;
+            }
+            return;
+        }
+        smoke_stage_ = SmokeStage::ClickBenchmark;
+        smoke_ticks_ = 0;
+        smoke_attempts_ = 0;
+        break;
+    case SmokeStage::ClickBenchmark:
+        if (smoke_ticks_ < 1) return;
+        smoke_stage_ = SmokeStage::ClickReport;
+        smoke_ticks_ = 0;
+        break;
+    case SmokeStage::ClickReport: {
+        if (smoke_ticks_ < 1 && smoke_attempts_ == 0) return;
+        const size_t index = std::min(smoke_.select_index, vm_.report_history.size() - 1);
+        const std::string& target = vm_.report_history[index].path;
+        if (!ClickUiHit(UiAction::Kind::SelectReport, -1, target)) {
+            if (++smoke_attempts_ > 10) {
+                FinishUiSmoke(false, "report-history hit region was not found");
+                return;
+            }
+            return;
+        }
+        smoke_stage_ = SmokeStage::Verify;
+        smoke_ticks_ = 0;
+        smoke_attempts_ = 0;
+        break;
+    }
+    case SmokeStage::Verify: {
+        if (smoke_ticks_ < 1) return;
+        const size_t index = std::min(smoke_.select_index, vm_.report_history.size() - 1);
+        const std::string& expected = vm_.report_history[index].path;
+        const std::string file_name = std::filesystem::path(expected).filename().string();
+        size_t selected_count = 0;
+        bool expected_selected = false;
+        for (const auto& entry : vm_.report_history) {
+            if (entry.selected) ++selected_count;
+            if (entry.selected && entry.path == expected) expected_selected = true;
+        }
+        const bool page_ok = vm_.page == Page::Benchmark;
+        const bool last_ok = vm_.last_benchmark.available &&
+                             vm_.last_benchmark.json_path == expected;
+        const bool status_ok =
+            vm_.status_message.find(file_name) != std::string::npos;
+        const bool selected_ok = selected_count == 1 && expected_selected;
+        const bool passed = page_ok && last_ok && status_ok && selected_ok;
+        if (!passed && ++smoke_attempts_ <= 5) {
+            smoke_ticks_ = 0;
+            return;
+        }
+        std::string error;
+        if (!page_ok) error = "Benchmark page was not active";
+        else if (!last_ok) error = "Last report did not switch to the selected report";
+        else if (!status_ok) error = "Status bar did not report the selected report";
+        else if (!selected_ok) error = "Exactly one history row was not marked selected";
+        FinishUiSmoke(passed, error);
+        break;
+    }
+    case SmokeStage::Off:
+    case SmokeStage::Done:
+        break;
+    }
+}
+
+void App::FinishUiSmoke(bool passed, const std::string& error) {
+    if (smoke_stage_ == SmokeStage::Done) return;
+    smoke_stage_ = SmokeStage::Done;
+    smoke_failed_ = !passed;
+
+    size_t selected_index = 0;
+    size_t selected_count = 0;
+    std::string selected_path;
+    for (size_t i = 0; i < vm_.report_history.size(); ++i) {
+        if (!vm_.report_history[i].selected) continue;
+        ++selected_count;
+        selected_index = i;
+        selected_path = vm_.report_history[i].path;
+    }
+    const std::string expected =
+        vm_.report_history.empty()
+            ? std::string()
+            : vm_.report_history[std::min(smoke_.select_index,
+                                          vm_.report_history.size() - 1)]
+                  .path;
+
+    json::Value root = json::Value::Object{};
+    root.Set("tool", "vultra_ui_smoke");
+    root.Set("passed", passed);
+    root.Set("error", error);
+    root.Set("window_created", window_ != nullptr && IsWindow(window_) != FALSE);
+    root.Set("window_visible", window_ != nullptr && IsWindowVisible(window_) != FALSE);
+    root.Set("status_is_error", vm_.status_is_error);
+    root.Set("last_report_available", vm_.last_benchmark.available);
+    root.Set("last_report_timestamp", vm_.last_benchmark.timestamp);
+    root.Set("history_count", static_cast<uint64_t>(vm_.report_history.size()));
+    root.Set("select_index", static_cast<uint64_t>(smoke_.select_index));
+    root.Set("selected_index", static_cast<uint64_t>(selected_index));
+    root.Set("selected_count", static_cast<uint64_t>(selected_count));
+    root.Set("initial_latest_path", smoke_initial_latest_path_);
+    root.Set("expected_path", expected);
+    root.Set("selected_path", selected_path);
+    root.Set("last_benchmark_path", vm_.last_benchmark.json_path);
+    root.Set("status_message", vm_.status_message);
+    root.Set("page", vm_.page == Page::Benchmark ? "benchmark" : "other");
+    root.Set("timestamp", paths::TimestampForFilename());
+    std::error_code ec;
+    if (!smoke_.report_path.parent_path().empty()) {
+        std::filesystem::create_directories(smoke_.report_path.parent_path(), ec);
+    }
+    const std::string text = json::Serialize(root);
+    if (!platform::WriteTextFile(smoke_.report_path, text)) {
+        log::Write(log::Level::Error, "launcher",
+                   "could not write UI smoke report: " + smoke_.report_path.string());
+        smoke_failed_ = true;
+    }
+    log::Write(passed ? log::Level::Info : log::Level::Error, "launcher",
+               std::string("UI smoke ") + (passed ? "passed" : "failed") +
+                   (error.empty() ? "" : ": " + error));
+    if (window_ != nullptr) PostMessage(window_, WM_CLOSE, 0, 0);
 }
 
 void App::OnAction(const UiAction& action) {

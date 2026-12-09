@@ -283,6 +283,18 @@ bool Ui::Hovered(D2D1_RECT_F rect) const {
     return PointInside(rect, mouse_x_, mouse_y_);
 }
 
+bool Ui::FindHit(UiAction::Kind kind, int value, const std::string& text,
+                 D2D1_RECT_F* rect) const {
+    for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+        if (it->action.kind != kind) continue;
+        if (value >= 0 && it->action.value != value) continue;
+        if (!text.empty() && it->action.text != text) continue;
+        if (rect != nullptr) *rect = it->rect;
+        return true;
+    }
+    return false;
+}
+
 float Ui::ContentWidth(float window_width) const {
     return window_width - kSidebarWidth - kContentPad * 2.0f;
 }
