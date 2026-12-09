@@ -3983,6 +3983,12 @@ VULTRA_TEST(replacement_loader_rejects_bad_manifests) {
         CHECK(text->find("replace-preload-async") != std::string::npos);
     }
     {
+        vultra::translate::detail::ReplacementCapture local;
+        local.preload_future = std::async(
+            std::launch::async,
+            vultra::translate::detail::PreloadReplacementWorker, &local);
+    }
+    {
         const ScopedEnv index("VULTRA_DRAW_REPLACE_INDEX", "not-a-number");
         CHECK(!vultra::translate::detail::ReplacementConfigured());
     }
