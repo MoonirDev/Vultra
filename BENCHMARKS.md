@@ -1357,6 +1357,7 @@ live-render-shared-gpu-checksum=253801eb904e01153e44ac6396e10102
 live-render-shared-validation=enabled
 live-render-shared-validation-errors=0
 live-render-shared-translator=external-backend
+live-render-shared-external=verified
 live-render-shared-denorm-fallback=1
 live-render-shared-status=ok luid=00000000000104dd keyed_mutex=used
 replace-shared-upload
@@ -1375,15 +1376,21 @@ the full 1920x1080 shared texture back and compared it with `rtv_after.bin`:
 | Mismatched bytes | 0 |
 | `max_delta` | 0 |
 | Validation | enabled/clean, `validation_error_count=0` |
-| Translator | `external-backend` |
+| Translator | `external-backend`, `external_verified=true` |
 | Denorm fix-up | true |
-| Helper duration | 211.34 ms |
+| Helper duration | ~210 ms |
 
-The opt-in device path now enables `vulkanMemoryModelDeviceScope`, required by
-the GPU-checksum compute shader. This is still one captured draw/snapshot, one
+The opt-in device path now enables `vulkanMemoryModelDeviceScope`: the generated
+GPU-checksum compute SPIR-V contains Device-scope `OpAtomicIAdd` on the result
+storage buffer, which VUID-RuntimeSpirv-vulkanMemoryModel-06265 requires once
+`vulkanMemoryModel` is enabled. This is still one captured draw/snapshot, one
 1920x1080 RGBA8 target and a shared-texture path with a 16-byte checksum
 readback; T-107 zero-readback and general game compatibility remain open. The
 secondary `dxbc-spirv` backend is used; `vkd3d-compiler` remains unavailable.
+A deliberate missing-shader-dir run logged `live-render-shared-gpu-failed`,
+`live-render-shared-external-unverified`, `validation=unavailable` and
+`status=failed` with zero `replace-skip`, proving external mode does not fall
+back to the hand-written CPU path. 139 unit tests; CTest 3/3.
 Evidence: `docs/benchmarks/2026-12-09-t133-live-external-draw/`.
 
 ## Live in-process Vulkan draw replacement (T-098)

@@ -24,6 +24,15 @@
 #include <vector>
 
 namespace vultra::bench {
+
+bool ExternalLiveEvidenceMatches(bool external_requested,
+                                 bool translator_export_present,
+                                 const char* translator) {
+    if (!external_requested) return true;
+    return translator_export_present && translator != nullptr &&
+           std::strcmp(translator, "external-backend") == 0;
+}
+
 namespace {
 
 using Microsoft::WRL::ComPtr;
@@ -313,21 +322,38 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
     result.capture_dir = capture_dir;
     result.gpu_index = gpu_index;
     result.validation_requested = validation;
-    result.translator = external_backend ? "external-backend" : "hand-written";
+    result.translator = "unknown";
     if (external_backend) {
         if (shader_dir.empty()) {
             result.outcome = "setup-failed";
             result.error = "external live-shared run requires a shader directory";
             return result;
         }
-        SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_EXTERNAL", L"1");
+        if (!SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_EXTERNAL", L"1")) {
+            result.outcome = "setup-failed";
+            result.error = "could not enable external live shaders";
+            return result;
+        }
         const std::wstring wide_dir = platform::WideFromUtf8(shader_dir);
-        SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_SHADER_DIR", wide_dir.c_str());
+        if (!SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_SHADER_DIR",
+                                     wide_dir.c_str())) {
+            result.outcome = "setup-failed";
+            result.error = "could not set the live shader directory";
+            return result;
+        }
     } else {
-        SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_EXTERNAL", L"0");
+        if (!SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_EXTERNAL", L"0") ||
+            !SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_SHADER_DIR", L"")) {
+            result.outcome = "setup-failed";
+            result.error = "could not clear external live-shader settings";
+            return result;
+        }
     }
-    if (validation) {
-        SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", L"1");
+    if (!SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION",
+                                 validation ? L"1" : L"0")) {
+        result.outcome = "setup-failed";
+        result.error = "could not set the live validation flag";
+        return result;
     }
     std::string error;
     const std::filesystem::path capture = platform::WideFromUtf8(capture_dir);
@@ -513,9 +539,20 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
     if (helper.denorm != nullptr) {
         result.denorm_fallback = helper.denorm() != 0;
     }
+    const bool translator_ok = ExternalLiveEvidenceMatches(
+        external_backend, helper.translator != nullptr,
+        helper.translator != nullptr ? result.translator.c_str() : nullptr);
+    const bool validation_export_ok =
+        !validation || helper.validation_errors != nullptr;
+    result.external_verified = translator_ok && validation_export_ok;
     result.validation_clean =
-        !validation ||
-        (result.validation_enabled && result.validation_error_count == 0);
+        validation_export_ok &&
+        (!validation ||
+         (result.validation_enabled && result.validation_error_count == 0));
+    if (!result.external_verified && result.error.empty()) {
+        result.error =
+            "external live renderer did not prove external shader use";
+    }
     if (helper_status == 0) {
         result.outcome = "failed";
         result.error = message[0] != '\0' ? message : "helper GPU round trip failed";
@@ -678,7 +715,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
     result.success = result.checksum_match && result.reference_match &&
                      result.keyed_mutex_release_ok && timeout_case_ran &&
                      vertex_format_case_ran && vertex_format_cleanup_ok &&
-                     negatives_ok && case_count_ok && result.validation_clean;
+                     negatives_ok && case_count_ok && result.validation_clean &&
+                     result.external_verified;
     result.outcome = result.success ? "validated" : "failed";
     if (!result.success && result.error.empty()) {
         if (!result.checksum_match) {
@@ -693,6 +731,10 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
             result.error = "unsupported-vertex-format cleanup case did not run";
         } else if (!negatives_ok) {
             result.error = "one or more negative helper cases were not rejected";
+        } else if (!result.validation_clean) {
+            result.error = "Vulkan validation was not clean or validation exports were missing";
+        } else if (!result.external_verified) {
+            result.error = "external live renderer did not prove external shader use";
         } else {
             result.error = "negative-case count was unexpected";
         }
@@ -736,6 +778,7 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("validation_enabled", result.validation_enabled);
     root.Set("validation_error_count", result.validation_error_count);
     root.Set("validation_clean", result.validation_clean);
+    root.Set("external_verified", result.external_verified);
     root.Set("translator", result.translator);
     root.Set("denorm_flush_fallback", result.denorm_fallback);
     root.Set("helper_duration_ms", result.helper_duration_ms);

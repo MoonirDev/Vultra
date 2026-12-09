@@ -1252,17 +1252,22 @@
   shared-texture path.
 - Reused the external draw layout: PS sampler/image at set 1, cb0/cb1/cb2 at
   set 0, and the reported 32-bit denorm fix-up.
-- Enabled `vulkanMemoryModelDeviceScope` for the GPU-checksum compute shader's
-  device-scope atomics.
+- Enabled `vulkanMemoryModelDeviceScope` because the generated GPU-checksum
+  compute SPIR-V contains Device-scope `OpAtomicIAdd` on the result storage
+  buffer (VUID-RuntimeSpirv-vulkanMemoryModel-06265).
 - Added DLL exports for validation count, translator, backend path and denorm
-  fallback; the proxy logs them.
+  fallback; the proxy logs them and requires `translator=external-backend` plus
+  the validation export in external mode, refusing the hand-written CPU
+  fallback when external output is unverified.
 - In-game 20MTD draw 1: `live-render-shared-status=ok`, GPU checksum
   `253801eb904e01153e44ac6396e10102`, `validation-errors=0`,
-  `translator=external-backend`, `denorm-fallback=1`,
+  `translator=external-backend`, `external=verified`, `denorm-fallback=1`,
   `replace-shared-upload`/`replace-skip`.
+- A missing-shader-dir control logged `external-unverified`, `status=failed`
+  and no `replace-skip`; the original D3D draw ran.
 - ABI-3 shared-texture harness full readback: `reference_match=true`,
   `mismatched_bytes=0`, `max_delta=0`, checksum match, validation clean,
-  translator external. 136 tests; CTest 3/3.
+  `external_verified=true`, translator external. 139 tests; CTest 3/3.
 - Evidence: `docs/benchmarks/2026-12-09-t133-live-external-draw/`.
 
 ### Known limitations

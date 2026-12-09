@@ -39,7 +39,8 @@ struct LiveSharedHarnessResult {
     bool validation_requested = false;
     bool validation_enabled = false;
     uint32_t validation_error_count = 0;
-    bool validation_clean = true;
+    bool validation_clean = false;
+    bool external_verified = false;
     std::string translator;
     bool denorm_fallback = false;
     double helper_duration_ms = 0.0;
@@ -47,6 +48,13 @@ struct LiveSharedHarnessResult {
     uint32_t max_delta = 0;
     std::vector<LiveSharedCase> negative_cases;
 };
+
+// Boundary rule shared with the tests: if external shaders were requested, the
+// renderer must expose the translator export and report exactly
+// "external-backend". A missing/empty export is not evidence.
+bool ExternalLiveEvidenceMatches(bool external_requested,
+                                 bool translator_export_present,
+                                 const char* translator);
 
 // Out-of-game ABI-3 round trip: create a typeless keyed-mutex D3D11 texture,
 // call VultraLiveRenderSharedGpu from vultra_live_render.dll, read the shared

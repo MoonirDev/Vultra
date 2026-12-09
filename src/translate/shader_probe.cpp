@@ -5388,7 +5388,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.vulkan_gpu = render.gpu_name;
     result.validation_enabled = render.validation_enabled;
     result.validation_note = render.validation_note;
-    result.validation_error_count = render.validation_error_count;
+    result.validation_error_count = LiveRenderLastValidationErrorCount();
     result.denorm_fallback = render.denorm_fallback;
     result.pipeline_created = render.pipeline_created;
     result.render_ok = render.render_ok;
@@ -10437,7 +10437,7 @@ bool RenderCapturedDrawPixels(const std::string& capture_dir, std::vector<uint8_
         return false;
     }
     if (validation &&
-        (!render.validation_enabled || render.validation_error_count != 0)) {
+        (!render.validation_enabled || LiveRenderLastValidationErrorCount() != 0)) {
         if (error) {
             *error = render.validation_enabled
                          ? "Vulkan validation reported errors in the live render"
@@ -10501,7 +10501,7 @@ bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_han
         return false;
     }
     if (validation &&
-        (!render.validation_enabled || render.validation_error_count != 0)) {
+        (!render.validation_enabled || LiveRenderLastValidationErrorCount() != 0)) {
         if (error) {
             *error = render.validation_enabled
                          ? "Vulkan validation reported errors in the live render"
@@ -10570,7 +10570,7 @@ bool RenderCapturedDrawToSharedGpuChecksum(
         return false;
     }
     if (validation &&
-        (!render.validation_enabled || render.validation_error_count != 0)) {
+        (!render.validation_enabled || LiveRenderLastValidationErrorCount() != 0)) {
         if (error) {
             *error = render.validation_enabled
                          ? "Vulkan validation reported errors in the live render"

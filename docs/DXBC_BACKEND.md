@@ -84,16 +84,22 @@ and one synthetic harness scene, not into a game's render path.
   `translator=external-backend` and `denorm-fallback=1`; the ABI harness full
   readback matched `rtv_after.bin` with 0 mismatched bytes. The opt-in device
   path also enables `vulkanMemoryModelDeviceScope` for the GPU-checksum compute
-  shader. Evidence:
+  shader's Device-scope `OpAtomicIAdd` on the result storage buffer
+  (VUID-RuntimeSpirv-vulkanMemoryModel-06265). External mode fails closed at
+  the proxy and harness boundaries: the renderer must expose the translator
+  export and report `external-backend`, otherwise the proxy logs
+  `external-unverified`, leaves the original draw in place and does not use the
+  hand-written CPU fallback. Evidence:
   `docs/benchmarks/2026-12-09-t133-live-external-draw/`.
 - NVIDIA does not advertise `shaderDenormFlushToZeroFloat32` (or preserve).
   `StripDenormFlushToZero32` removes the unsupported 32-bit execution mode and
   capability and reports `denorm_flush_fallback=true`. The harness has no
   denormal inputs, but this is a semantic compatibility path, not exact
   float-control translation.
-- T-086/T-088 remain the hand-translated evidence. T-131 now provides
+- T-086/T-088 remain the hand-translated evidence. T-131 provides
   external-backend pixel equality for the same pair; T-132 adds one real
-  captured draw, not a full game frame or in-game replacement.
+  captured draw; T-133 runs that draw through the live in-process DLL. This is
+  still not a full game frame or general compatibility.
 
 ## Current external-path assumptions
 

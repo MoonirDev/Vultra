@@ -3425,6 +3425,13 @@ inline bool LiveRenderValidationRequested() {
     return length == 1 && text[0] == L'1';
 }
 
+inline bool LiveRenderExternalRequested() {
+    wchar_t text[8] = {};
+    const DWORD length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_EXTERNAL", text, 8);
+    return length == 1 && text[0] == L'1';
+}
+
 struct LiveRendererState {
     std::mutex mutex;
     bool attempted = false;
@@ -3722,6 +3729,13 @@ inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
             }
         }
     }
+    if (ok && !helper_ok && LiveRenderExternalRequested()) {
+        WriteDrawLine("live-render-shared-external-unverified\n");
+        if (error) {
+            *error = "external live renderer did not prove external shader use";
+        }
+        ok = false;
+    }
     if (ok && !helper_ok && live.shared != nullptr) {
         if (live.shared(state->directory.c_str(), shared_handle, state->width,
                         state->height, state->format, luid, 1, 1, &hash, message,
@@ -3775,10 +3789,17 @@ inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
             }
         }
         if (live.validation_errors != nullptr) {
+            const bool validation_enabled =
+                live.validation != nullptr && live.validation() != 0;
             char errors_line[96] = {};
-            std::snprintf(errors_line, sizeof(errors_line),
-                          "live-render-shared-validation-errors=%u\n",
-                          live.validation_errors());
+            if (validation_enabled) {
+                std::snprintf(errors_line, sizeof(errors_line),
+                              "live-render-shared-validation-errors=%u\n",
+                              live.validation_errors());
+            } else {
+                std::snprintf(errors_line, sizeof(errors_line),
+                              "live-render-shared-validation-errors=disabled\n");
+            }
             WriteDrawLine(errors_line);
         }
         if (live.translator != nullptr) {
@@ -3805,6 +3826,26 @@ inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
                           "live-render-shared-denorm-fallback=%d\n",
                           live.denorm() != 0 ? 1 : 0);
             WriteDrawLine(denorm_line);
+        }
+        if (LiveRenderExternalRequested()) {
+            const char* translator =
+                live.translator != nullptr ? live.translator() : nullptr;
+            const bool translator_ok =
+                translator != nullptr &&
+                _stricmp(translator, "external-backend") == 0;
+            const bool validation_export_ok =
+                !LiveRenderValidationRequested() ||
+                live.validation_errors != nullptr;
+            if (!translator_ok || !validation_export_ok) {
+                WriteDrawLine("live-render-shared-external-unverified\n");
+                if (error) {
+                    *error = "external live renderer did not prove external shader use";
+                }
+                ok = false;
+                helper_ok = false;
+            } else {
+                WriteDrawLine("live-render-shared-external=verified\n");
+            }
         }
     } else if (live.validation != nullptr) {
         WriteDrawLine("live-render-shared-validation=unavailable\n");

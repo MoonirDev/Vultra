@@ -1,12 +1,14 @@
 # Live in-process external-shader draw replacement (T-133)
 
 Date: 2026-12-09
-Status: completed for one captured 20 Minutes Till Dawn draw through the staged
-D3D11 proxy and `vultra_live_render.dll`. The live DLL translated the captured
-VS/PS with the secondary MIT `dxbc-spirv` backend, replaced the draw in the game
-process, and matched the captured RTV with zero validation errors. `vkd3d` is
-still unavailable. This is one draw/snapshot, not live D3D11 state translation
-or a complete frame.
+Status: experimental, implemented for one captured 20 Minutes Till Dawn draw
+through the staged D3D11 proxy and `vultra_live_render.dll`. The live DLL
+translated the captured VS/PS with the secondary MIT `dxbc-spirv` backend,
+replaced the draw in the game process, and matched the captured RTV with zero
+validation errors. `vkd3d` is still unavailable. This is one draw/snapshot, not
+live D3D11 state translation or a complete frame. Independent review was a
+conditional accept with no Critical findings; the boundary and fail-closed
+findings are addressed below.
 
 ## Results
 
@@ -22,6 +24,7 @@ live-render-shared-gpu-checksum=253801eb904e01153e44ac6396e10102
 live-render-shared-validation=enabled
 live-render-shared-validation-errors=0
 live-render-shared-translator=external-backend
+live-render-shared-external=verified
 live-render-shared-backend=<temp>\dxbc-spirv-src\build\tools\dxbc_compiler.exe
 live-render-shared-denorm-fallback=1
 live-render-shared-status=ok luid=00000000000104dd keyed_mutex=used
@@ -31,9 +34,9 @@ replace-skip
 
 The GPU checksum is the expected reduction of `rtv_after.bin`; `status=ok` means
 the proxy gated the replacement on that checksum. The game ran unmodified and
-the real draw was skipped after the shared upload. The live Vulkan log records
-the 1.3 instance, memory-model/device-address enablement and denorm strip, with
-no validation errors.
+the real draw was skipped after the shared upload. The proxy log records
+`validation-errors=0`; the live Vulkan log records the 1.3 instance,
+memory-model/device-address enablement and denorm strip.
 
 ### Full-pixel ABI harness
 
@@ -50,14 +53,33 @@ compares it byte-for-byte with `rtv_after.bin`:
 | `max_delta` | 0 |
 | Helper / CPU checksum | `253801eb904e01153e44ac6396e10102` |
 | Validation | requested/enabled/clean, `validation_error_count=0` |
-| Translator | `external-backend` |
+| Translator | `external-backend`, `external_verified=true` |
 | Denorm fix-up | true |
-| Helper duration | 211.34 ms |
+| Helper duration | ~210 ms |
 
 The harness also passed its fault-injection cases (null capture/handle, missing
 capture, bad format, wrong LUID, keyed-mutex timeout, unsupported vertex format
-and cross-adapter LUID). Build: `2026-12-09T23:06:33Z f9be74f60a60`.
+and cross-adapter LUID). Build: `2026-12-09T23:30:00Z bf275c0b9e82-dirty`.
 `verification.txt` summarizes the key result fields.
+
+### Fail-closed control
+
+The same in-game path was run with `VULTRA_LIVE_RENDER_SHADER_DIR` pointing at a
+missing inventory. The GPU helper failed and the proxy logged:
+
+```text
+live-render-shared-gpu-failed
+live-render-shared-gpu-error=shader manifest was not created
+live-render-shared-external-unverified
+live-render-shared-validation=unavailable
+live-render-shared-status=failed
+```
+
+There were zero `replace-shared-upload` and zero `replace-skip` lines, so the
+original D3D11 draw ran. External mode does not fall back to the hand-written
+CPU path; the harness requires the translator and validation exports and the
+`external-backend` value before it reports success. Raw control:
+`ingame-failclosed.txt`.
 
 ## Inputs
 
@@ -113,18 +135,22 @@ $env:VULTRA_DRAW_CAPTURE = "$env:TEMP\t133-ingame-draw.txt"
 - The DLL uses the existing external draw path: PS sampler/image descriptors
   move to set 1, cb0/cb1/cb2 stay at set 0, and the 32-bit denorm fix-up is
   applied.
-- The opt-in device path now enables
-  `VkPhysicalDeviceVulkan12Features::vulkanMemoryModelDeviceScope` so the
-  GPU-checksum compute shader's device-scope atomics validate cleanly.
+- The GPU-checksum compute shader's generated SPIR-V contains four
+  `OpAtomicIAdd` instructions with Device scope (`%uint_1`) targeting the
+  result storage buffer. Because the external path enables `vulkanMemoryModel`,
+  VUID-RuntimeSpirv-vulkanMemoryModel-06265 requires
+  `vulkanMemoryModelDeviceScope`; the opt-in device enables it.
 - New DLL exports expose the last validation count, translator, backend path and
-  denorm fallback. The proxy logs them for in-game evidence.
-- The ABI harness accepts the external flags and records the full-pixel and
-  zero-validation fields.
+  denorm fallback. The proxy logs them and, in external mode, refuses the
+  replacement unless the translator reports `external-backend` and the
+  validation export is present. The CPU hand-written fallback is skipped.
+- The ABI harness accepts the external flags and records `external_verified`
+  plus the full-pixel and zero-validation fields.
 
 ## Verification
 
 ```text
-136 unit tests, 0 failures
+139 unit tests, 0 failures
 CTest 3/3 passed
 cleanup-check=ok
 staged-proxies=0, game-processes=0, tracked-dxbc=0

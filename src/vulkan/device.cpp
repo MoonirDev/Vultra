@@ -129,6 +129,10 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
             }
             return nullptr;
         }
+        // The generated GPU-checksum compute SPIR-V contains Device-scope
+        // OpAtomicIAdd on the result storage buffer. With vulkanMemoryModel
+        // enabled, VUID-RuntimeSpirv-vulkanMemoryModel-06265 requires this
+        // feature.
         if (!supported12.vulkanMemoryModelDeviceScope) {
             if (error) *error = "GPU lacks vulkanMemoryModelDeviceScope support";
             return nullptr;
@@ -172,7 +176,8 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
     }
     if (translation_features_enabled) {
         log::Write(log::Level::Info, "vulkan",
-                   "enabled Vulkan 1.2 memory model and buffer device address for " +
+                   "enabled Vulkan 1.2 memory model, device scope and buffer "
+                   "device address for " +
                        info.name);
     }
 

@@ -4629,6 +4629,11 @@ VULTRA_TEST(live_shared_harness_report) {
     result.keyed_mutex_release_ok = true;
     result.validation_requested = true;
     result.validation_enabled = true;
+    result.validation_clean = true;
+    result.validation_error_count = 0;
+    result.external_verified = true;
+    result.translator = "external-backend";
+    result.denorm_fallback = true;
     result.helper_duration_ms = 323.5;
     result.negative_cases.push_back({"bad-format", true, ""});
     const auto json = vultra::bench::LiveSharedHarnessToJson(
@@ -4641,10 +4646,41 @@ VULTRA_TEST(live_shared_harness_report) {
     CHECK(text.find("\"reference_match\": true") != std::string::npos);
     CHECK(text.find("\"vulkan_gpu\": \"Test Vulkan GPU\"") != std::string::npos);
     CHECK(text.find("\"validation_enabled\": true") != std::string::npos);
+    CHECK(text.find("\"validation_clean\": true") != std::string::npos);
+    CHECK(text.find("\"validation_error_count\": 0") != std::string::npos);
+    CHECK(text.find("\"external_verified\": true") != std::string::npos);
+    CHECK(text.find("\"translator\": \"external-backend\"") != std::string::npos);
+    CHECK(text.find("\"denorm_flush_fallback\": true") != std::string::npos);
     CHECK(text.find("\"helper_duration_ms\": 323.5") != std::string::npos);
     CHECK(text.find("\"keyed_mutex_release_ok\": true") != std::string::npos);
     CHECK(text.find("\"mismatched_bytes\": 0") != std::string::npos);
     CHECK(text.find("\"bad-format\"") != std::string::npos);
+}
+
+VULTRA_TEST(live_shared_external_requires_shader_dir) {
+    const auto result = vultra::bench::RunLiveSharedHarness(
+        "C:/nonexistent", 0, true, "", true);
+    CHECK(!result.success);
+    CHECK_EQ(result.outcome, std::string("setup-failed"));
+    CHECK(result.error.find("shader") != std::string::npos);
+}
+
+VULTRA_TEST(live_external_evidence_requires_exported_backend) {
+    CHECK(vultra::bench::ExternalLiveEvidenceMatches(false, false, nullptr));
+    CHECK(!vultra::bench::ExternalLiveEvidenceMatches(true, false, nullptr));
+    CHECK(!vultra::bench::ExternalLiveEvidenceMatches(true, true, nullptr));
+    CHECK(!vultra::bench::ExternalLiveEvidenceMatches(true, true, ""));
+    CHECK(!vultra::bench::ExternalLiveEvidenceMatches(true, true, "hand-written"));
+    CHECK(vultra::bench::ExternalLiveEvidenceMatches(true, true,
+                                                    "external-backend"));
+}
+
+VULTRA_TEST(live_shared_external_setup_failure_is_not_verified) {
+    const auto result = vultra::bench::RunLiveSharedHarness(
+        "C:/nonexistent", 0, false, "C:/nonexistent-shaders", true);
+    CHECK(!result.success);
+    CHECK(!result.external_verified);
+    CHECK_EQ(result.translator, std::string("unknown"));
 }
 
 VULTRA_TEST(device_extensions_keyed_mutex_opt_in) {
@@ -6335,6 +6371,8 @@ VULTRA_TEST(live_renderer_abi_errors) {
                                     unsigned long long, int, int, unsigned*, char*,
                                     size_t);
         using ValidationFn = int (*)();
+        using ValidationCountFn = unsigned (*)();
+        using TextFn = const char* (*)();
         const auto version =
             reinterpret_cast<VersionFn>(GetProcAddress(module, "VultraLiveRenderAbiVersion"));
         const auto render =
@@ -6345,16 +6383,39 @@ VULTRA_TEST(live_renderer_abi_errors) {
             reinterpret_cast<SharedGpuFn>(GetProcAddress(module, "VultraLiveRenderSharedGpu"));
         const auto validation = reinterpret_cast<ValidationFn>(
             GetProcAddress(module, "VultraLiveRenderLastValidationEnabled"));
+        const auto validation_count = reinterpret_cast<ValidationCountFn>(
+            GetProcAddress(module, "VultraLiveRenderLastValidationErrorCount"));
+        const auto translator = reinterpret_cast<TextFn>(
+            GetProcAddress(module, "VultraLiveRenderLastTranslator"));
+        const auto backend = reinterpret_cast<TextFn>(
+            GetProcAddress(module, "VultraLiveRenderLastBackendPath"));
+        const auto denorm = reinterpret_cast<ValidationFn>(
+            GetProcAddress(module, "VultraLiveRenderLastDenormFallback"));
         CHECK(version != nullptr);
         CHECK(render != nullptr);
         CHECK(shared != nullptr);
         CHECK(shared_gpu != nullptr);
         CHECK(validation != nullptr);
+        CHECK(validation_count != nullptr);
+        CHECK(translator != nullptr);
+        CHECK(backend != nullptr);
+        CHECK(denorm != nullptr);
         if (version != nullptr) CHECK_EQ(version(), 3u);
         if (validation != nullptr) {
             const int state = validation();
             CHECK(state == 0 || state == 1);
         }
+        if (validation_count != nullptr) CHECK_EQ(validation_count(), 0u);
+        if (denorm != nullptr) {
+            const int state = denorm();
+            CHECK(state == 0 || state == 1);
+        }
+        if (translator != nullptr) {
+            const char* name = translator();
+            CHECK(name != nullptr);
+            if (name != nullptr) CHECK(std::string(name) != "external-backend");
+        }
+        if (backend != nullptr) CHECK(backend() != nullptr);
         if (shared != nullptr) {
             unsigned long long checksum = 0;
             char error[256] = {};
