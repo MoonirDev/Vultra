@@ -24,7 +24,7 @@ compatibility claim.
 | Denorm fix-up | `denorm_flush_fallback=true` |
 | Draw | `DrawIndexed`, 6 indices, 1920x1080 `R8G8B8A8_UNORM` |
 | Vulkan GPU | NVIDIA GeForce RTX 5060 |
-| Build | `2026-12-09T22:29:20Z 006bd0bd7f49-dirty` |
+| Build | `2026-12-09T22:30:51Z 74ff5b42ce6a` |
 
 Shader identity:
 
