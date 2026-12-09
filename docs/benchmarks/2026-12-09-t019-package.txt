@@ -1,0 +1,43 @@
+Vultra T-019 portable package evidence
+======================================
+
+Date: 2026-12-09
+Command:
+
+  .\scripts\package.ps1 -Configuration Release
+
+Result:
+  package:  artifacts\Vultra-0.1.0-win64.zip
+  version:  0.1.0
+  commit:   ea3d303ac528976ec2bee00f54dc29c729472a6a
+  bytes:    1,845,495
+  sha256:   F3E1ABEB169E5B6274887EFD56A12BB79E9FE7227995BF81125B2CA9481C1D90
+  files:    12
+
+Contents:
+  Vultra.exe
+  vultra_bench.exe
+  vultra_dxbc_spirv.exe
+  vultra_live_render.dll
+  vultra_d3d11_proxy.dll
+  vultra_dxgi_proxy.dll
+  vultra_d3dcompiler_proxy.dll
+  vultra_d3d11_app.exe
+  README.md
+  LICENSES.md
+  CHANGELOG.md
+  docs/PACKAGING.md
+  package-manifest.json (per-file size and SHA-256)
+
+Verification:
+  - Extracted archive and ran `vultra_bench.exe --list-gpus`; it reported the
+    build and exited normally.
+  - `package-manifest.json` records the git commit, build timestamp and SHA-256
+    for every staged file.
+  - Tests, mocks, intermediate shader files and external captures are excluded.
+
+Limitations:
+  - Portable zip only; no MSI/installer, code signing, auto-update, uninstaller,
+    runtime version management or rollback.
+  - Built for the current Windows x64 architecture and Vulkan driver.
+  - Proxy DLLs remain opt-in and are never installed over System32.
