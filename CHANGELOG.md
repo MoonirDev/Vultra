@@ -1001,6 +1001,44 @@
   include capture dir, thresholds and force flags; allowed synthetic DXBC files
   are hash-pinned.
 
+### Deferred-context draw capture (T-095)
+- Replaced the process-wide D3D11 original draw table with one
+  `ContextHookOriginals` table per patched vtable; hooks resolve the table from
+  the calling context's live vtable, so immediate and deferred contexts cannot
+  consume each other's original pointers (T-091 review H1).
+- Installed the draw/state/indirect/`ExecuteCommandList`/`FinishCommandList`
+  hooks on deferred contexts from `VultraDevice::CreateDeferredContext`, and
+  kept the state-binding re-patch for restored vtable entries.
+- Deferred `Draw`/`DrawIndexed` capture now stages vertex buffer 0, the index
+  buffer, VS/PS constant buffers 0-7, the PS texture and the RTV before/after
+  into the game's command list; it captures full blend state (including the
+  second target and sample mask), depth/stencil state and rasterizer state.
+- `FinishCommandList` attaches the produced command list without writing a
+  manifest. `ExecuteCommandList` completes the capture only when the executed
+  list matches; an unrelated decoy list does not publish or complete it.
+  Manifests and `deferred_status.txt` are written only after execution, and
+  failed staging reads zero their manifest byte counts.
+- Added `vultra_d3d11_app --deferred` and
+  `scripts/verify-deferred-capture.ps1`, which stage the proxies, record a
+  64x64 indexed draw with blend-factor state, execute a decoy list first, and
+  assert the capture association, constant-buffer bytes, full blend fields and
+  centre pixels. Evidence:
+  `docs/benchmarks/2026-12-09-t095-deferred-capture/`; design
+  `docs/DEFERRED_CAPTURE.md`.
+- Experimental and synthetic-only: no real-game deferred capture or Vulkan
+  replay, single vertex-buffer slot, no deferred instanced/indirect capture, no
+  depth/stencil readback, one capture slot at a time, and only base-device
+  `CreateDeferredContext` is wrapped (K-062).
+- Independent review accepted the scope as experimental
+  (`docs/reviews/2026-12-09-agent-10-deferred-context-t095.md`). Follow-up fixes:
+  vtable patching is serialized with a syscall-free fast path, the capture
+  `AddRef`s the recording context (the probe releases it before execution),
+  status counts successful CB readbacks, missing originals are logged, and the
+  install path checks/logs completeness. The probe now also gates
+  depth/stencil/raster state; 65/65 assertions. Remaining Low follow-ups are
+  immediate/deferred directory collision, record-vs-execute staging timing and
+  broader failure-path tests.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

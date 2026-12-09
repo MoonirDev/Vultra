@@ -154,7 +154,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Synthetic MRT capture/replay | Slot-aware RTV capture records `rtv_count=2..4`, per-slot format/extent/probe and per-slot blend state for slot 1. `vultra_d3d11_app --mrt --mrt-count N` draws red/blue/green/white into N 640x360 RGBA8 targets; the proxy captures all before/after planes with `VULTRA_DRAW_FULL_MRT=1/2/3/4` and refuses a mismatched count. The Vulkan replay binds N attachments and compares each target. Exact `0x9d121f29b37f2b25`/`0x459a5e98ca69cb25`/`0x24ec3681a1754325`/`0xb3f01229fd7df325`, 0/230,400 each, every target changed, zero validation errors on RTX 5060, RTX 3050 and AMD iGPU for 2/3/4 targets; control 230,400 px/target max 255; altered target2 byte fails the 3-target gate at 1 px; missing slot/filter mismatch rejected. Synthetic only: no depth, MSAA, per-slot blending or real G-buffer | `docs/benchmarks/2026-12-08-mrt-*`; T-121 |
 | DSV read-only stencil/sample mask | The full-draw manifest and `depth_probe.txt` record `stencil_read_only` and the OM sample mask; the stencil loader requires writable stencil and `0xFFFFFFFF`. A fresh Lethal Company capture (draw 926) records `read_only_stencil=0 sample_mask=4294967295`; mutating either is rejected. | `docs/benchmarks/2026-12-08-stencil-*.json`; T-120 |
 | VGIR single-draw MVP | `vultra_bench --translation-vgir --draw-capture-dir <dir>` parses a captured draw (manifest, input layout, CBs, SRV, RTV checksums) into a single-pass graph with `pass0`, typed resources (`vb0`, `ib0`, `cb_*`, `srv0`, `rtv0`) and conservative read/write edges; emits JSON. Tracks `samples`, `resolved_on_capture` and `changed`. Does not yet model frame order, queues, barriers, aliasing or multi-pass dependencies | `docs/benchmarks/2026-12-08-aperture-vgir.json`; T-013 |
-| Draw replay review | Accepted as experimental for the immediate-context 20MTD replay, no Critical. High H1 fixed by removing deferred/device hook installation; M1 cleanup script and fresh capture verification; M2 deferred path demoted; L1-L6 addressed | `docs/reviews/2026-12-07-agent-10-game-draw-replay.md`; follow-up `...-followup.md`; T-096 |
+| Draw replay review | Accepted as experimental for the immediate-context 20MTD replay, no Critical. High H1 was initially fixed by removing deferred/device hook installation; T-095 now re-enables deferred hooks with per-vtable originals and synthetic association evidence. M1 cleanup script and fresh capture verification; M2 deferred path demoted; L1-L6 addressed | `docs/reviews/2026-12-07-agent-10-game-draw-replay.md`; follow-up `...-followup.md`; T-096/T-095 |
 | In-process draw replacement | Proxy verifies draw args/VS-PS hashes, topology, scissor state/rect and a single Texture2D mip-0/slice-0 1-mip/1-array full-target RTV, uploads the validated 20MTD `rtv_after.bin` and skips draw ordinal 1 (`replace-upload`, `replace-skip`). Normal Present comparison is non-diagnostic (identical uniform fade + spinner phase); diagnostic evidence is the magenta control (6,220,800 bytes/max 223) and a distinct-image normal-file probe (top cyan/bottom magenta, 99.55% match, 9,373 spinner pixels). T-099 adds manifest/loader rejection tests (the real-draw fallback remains code-inspected), topology/scissor signature checks and scissor-rect capture; legacy manifests default to full-target scissor-disabled and partial-scissor captures are rejected. Raw Present captures write a format/size sidecar and `compare-raw.ps1` rejects cross-format pairs; shader hashes are stored on shader objects via private data; preload is synchronous (`1`) or asynchronous (`async`/`2`) at device creation. 126 tests. Precomputed output only, not live in-game Vulkan | `docs/benchmarks/2026-12-07-translation-game-draw-replacement.*`; T-092/T-099 |
 | Replacement review | Accepted as experimental one-draw precomputed substitution, no Critical. High H1 (normal Present comparison non-diagnostic) addressed in docs with distinct-image normal-branch probe; M1 RTV mip/array/view checks, M2 MRT rejection, M3 full-target viewport requirement, M4 cleanup recursion/marker/raw-skip fixed. Low items T-099 | `docs/reviews/2026-12-07-agent-10-game-draw-replacement.md`; T-097 |
 | Live in-process Vulkan replacement | `vultra_live_render.dll` loaded into the game process renders the captured snapshot and returns pixels; proxy gates the live checksum against the captured RTV, uploads via D3D11 staging + CopyResource and skips only on gate success; mismatch/failure runs the real draw. Normal live checksum `0xd3bee66eb0f86325` matches offline; magenta-texture live control `0x7da76a5755f46b25` matches offline and changes Present samples (35,31,32)->(35,0,32); no-control magenta run logs mismatch/fallback and does not skip. ABI 1 at the time; helper now ABI 3 (ABI 2 CPU-readback fallback); CPU readback + upload, not shared texture or state translation; one draw | `docs/benchmarks/2026-12-07-translation-game-live-render.*`; T-098/T-100 |
@@ -336,17 +336,24 @@ recorded without adjustment in `BENCHMARKS.md`.
   (`--mrt` + `--translation-mrt-replay`). Still not covered: per-sample MSAA
   rasterization, a game-authored stencil change, real-game MRT/G-buffer draws,
   per-slot blending, real-game instancing and indirect draws and varied D32
-  depth. A
-  deferred-context staging
-  path exists only as an uninstalled prototype; it lacks constant-buffer/blend
-  capture and is not hooked (T-095).
+  depth. T-095 adds an opt-in deferred-context capture path with per-vtable
+  originals, constant-buffer staging, full blend state and
+  `FinishCommandList`/`ExecuteCommandList` association, validated with the
+  synthetic deferred probe; independent review accepted it as experimental and
+  closed the two Medium findings (patch serialization/fast path, recorder
+  lifetime). It captures only vertex-buffer slot 0, does not capture deferred
+  instanced/indirect draws or depth resources, and has no real-game or
+  Vulkan-replay evidence (`docs/DEFERRED_CAPTURE.md`, K-062,
+  `docs/reviews/2026-12-09-agent-10-deferred-context-t095.md`).
 - The proxy re-patches `Draw`/`DrawIndexed` vtable entries at state-binding
   calls because the D3D11 runtime or an overlay restores them after install.
   The re-patch chains to the current entry and is required for interception.
-  Only immediate contexts are instrumented; deferred/device
-  `CreateDeferredContext*` hooks were removed because global originals are
-  unsafe across vtables (review H1, T-095). This is validated on the installed
-  Windows/NVIDIA runtime only.
+  Original pointers are stored per patched vtable and resolved from each
+  context's live vtable, so immediate and deferred contexts cannot consume each
+  other's pointers (review H1). Deferred contexts are instrumented from
+  `VultraDevice::CreateDeferredContext`; deferred full capture is opt-in and
+  synthetic-validated. This is validated on the installed Windows/NVIDIA
+  runtime only.
 - Swapchain interception is limited to the `IDXGISwapChain` returned by
   `D3D11CreateDeviceAndSwapChain` through the staged proxy. The wrapper
   implements `IDXGISwapChain` and `IDXGISwapChain1`, so `Present` and `Present1`

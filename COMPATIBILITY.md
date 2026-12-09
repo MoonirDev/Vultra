@@ -80,8 +80,11 @@ before skipping; the normal live checksum matches the offline Vulkan result, and
 a magenta-texture live control changes the Present. Both modes are one-draw
 diagnostics, not general game compatibility or shared-texture/GPU interop. The
 independent reviews accepted the replay and the one-draw replacement as
-experimental; deferred-context capture is not accepted (review H1/M2, T-095),
-and T-100 covers the live mode. The rest of the bytecode has not been
+experimental. T-095 adds deferred-context capture with per-vtable originals and
+synthetic Finish/Execute association evidence; it is accepted as experimental
+but has no real-game or Vulkan-replay evidence (review
+`docs/reviews/2026-12-09-agent-10-deferred-context-t095.md`). T-100 covers the
+live mode. The rest of the bytecode has not been
 translated or rendered by Vultra. The captured DXBC is supplied externally and
 is not embedded. Direct launch was
 refused by Fallout 4 and Dying Light (exit 53), and Generation Zero/Turbo

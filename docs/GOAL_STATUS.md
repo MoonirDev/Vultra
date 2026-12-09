@@ -145,7 +145,13 @@ status index, not a claim of completeness.
    capture/replay (T-124). Four games are
    represented by specialized paths, not a shared translator; more than six VS
    or three PS CBs is untested.
-3. Deferred-context capture with per-vtable original functions (T-095).
+3. Deferred-context capture: T-095 implements per-vtable original functions,
+   constant-buffer staging, full blend state and Finish/Execute command-list
+   association with a synthetic end-to-end probe; independent review accepted it
+   as experimental. It captures vertex-buffer slot 0 only, excludes deferred
+   instanced/indirect draws and depth resources, and has no real-game or
+   Vulkan-replay evidence yet (`docs/DEFERRED_CAPTURE.md`,
+   `docs/reviews/2026-12-09-agent-10-deferred-context-t095.md`).
 4. VGIR and command/dependency analysis: the single-captured-draw graph is an
    MVP; frame ordering, queues, barriers, aliasing and multi-pass are pending.
 5. Automatic DXBC/DXIL ingestion and shader translation/optimization, pipeline

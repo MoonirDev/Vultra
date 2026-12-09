@@ -1,0 +1,2 @@
+stage=vs slot=0 bytes=16 file=vs_cb0.bin
+stage=ps slot=0 bytes=16 file=ps_cb0.bin

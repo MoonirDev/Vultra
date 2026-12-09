@@ -418,11 +418,13 @@ Next steps for presentation:
 8. Support split graphics/compute queue families or keep the conservative
    restriction documented (T-027).
 9. Expand draw replay coverage beyond the visible BC1/MSAA sprite, resolved
-   POSITION/COLOR draw and depth-tested background (T-094: additional
-   SRVs/CBs, stencil, instancing, indirect, multiple games) and implement
-   per-vtable original function tables plus constant-buffer/blend capture before
-   re-enabling deferred-context instrumentation (T-095, review H1/M2).
-   Independent review of the replay/VGIR work is T-111.
+   POSITION/COLOR draw and depth-tested background (T-094: real-game MRT,
+   stencil change, instancing, indirect, multiple games). T-095 now implements
+   per-vtable original tables, deferred constant-buffer/full-blend capture and
+   Finish/Execute association with a synthetic end-to-end probe; remaining work
+   is real-game deferred evidence, deferred instanced/indirect capture, depth
+   readback and Vulkan replay. Independent review of the replay/VGIR work is
+   T-111.
 
 ## Session limits
 

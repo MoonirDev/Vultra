@@ -19,6 +19,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace vultra::translate::detail {
@@ -1925,7 +1926,10 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
         "ib_bytes=%llu input_elements=%u viewport=%.0f,%.0f,%.0fx%.0f topology=%u "
         "rtv_format=%u rtv_width=%u rtv_height=%u rtv_ok=%d blend=%d write_mask=%u "
         "src_blend=%u dest_blend=%u blend_op=%u src_blend_alpha=%u dest_blend_alpha=%u "
-        "blend_op_alpha=%u blend_factor=%.3f,%.3f,%.3f,%.3f "
+        "blend_op_alpha=%u independent_blend=%d blend1=%d write_mask1=%u "
+        "src_blend1=%u dest_blend1=%u blend_op1=%u src_blend_alpha1=%u "
+        "dest_blend_alpha1=%u blend_op_alpha1=%u sample_mask=%u "
+        "blend_factor=%.3f,%.3f,%.3f,%.3f "
         "depth=%d depth_write=%d depth_func=%u dsv_ok=%d depth_format=%u depth_width=%u "
         "depth_height=%u depth_samples=%u depth_read_only=%d depth_mip_slice=%u stencil=%d "
         "stencil_read=%u stencil_write=%u stencil_ref=%u front_func=%u front_pass=%u "
@@ -1960,8 +1964,16 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
         static_cast<unsigned>(state.blend_op),
         static_cast<unsigned>(state.src_blend_alpha),
         static_cast<unsigned>(state.dest_blend_alpha),
-        static_cast<unsigned>(state.blend_op_alpha), state.blend_factor[0],
-        state.blend_factor[1], state.blend_factor[2], state.blend_factor[3],
+        static_cast<unsigned>(state.blend_op_alpha),
+        state.independent_blend ? 1 : 0, state.blend1_enable ? 1 : 0,
+        state.blend1_write_mask, static_cast<unsigned>(state.src_blend1),
+        static_cast<unsigned>(state.dest_blend1),
+        static_cast<unsigned>(state.blend_op1),
+        static_cast<unsigned>(state.src_blend_alpha1),
+        static_cast<unsigned>(state.dest_blend_alpha1),
+        static_cast<unsigned>(state.blend_op_alpha1), state.om_sample_mask,
+        state.blend_factor[0], state.blend_factor[1], state.blend_factor[2],
+        state.blend_factor[3],
         state.depth_enable ? 1 : 0, state.depth_write ? 1 : 0,
         static_cast<unsigned>(state.depth_func), state.dsv_ok ? 1 : 0,
         static_cast<unsigned>(state.depth_format), state.depth_width, state.depth_height,
@@ -2011,23 +2023,32 @@ inline void WriteFullDrawManifest(const FullDrawState& state) {
     WriteConstantBufferList(state);
 }
 
-// STAGING PROTOTYPE ONLY (T-095): deferred-context capture is not installed.
-// A single global set of original function pointers is unsafe across immediate
-// and deferred vtables (review H1), so hook installation is immediate-only.
-// This path also does not capture constant buffers or full blend state and
-// cannot produce a replayable capture today. T-095 must add per-vtable
-// originals and complete the state capture before re-enabling it.
+struct DeferredBufferReadback {
+    ID3D11Buffer* staging = nullptr;
+    uint64_t bytes = 0;
+    uint32_t stage = 0;
+    uint32_t slot = 0;
+    std::wstring file_name;
+};
+
+// Deferred-context capture uses one diagnostic slot at a time. Resource copies
+// are recorded into the game's command list and read back only after
+// ExecuteCommandList on an immediate context has completed, because Map on a
+// deferred context would observe unexecuted data.
 struct DeferredDrawCapture {
     bool active = false;
     bool finished_recording = false;
     std::wstring directory;
     FullDrawState state;
+    // Holds a reference for the capture lifetime so an app-released context
+    // cannot be destroyed and have its address reused by another context.
     ID3D11DeviceContext* recorder = nullptr;
     ID3D11CommandList* command_list = nullptr;
     ID3D11Buffer* vb_staging = nullptr;
     ID3D11Buffer* ib_staging = nullptr;
     uint64_t vb_bytes = 0;
     uint64_t ib_bytes = 0;
+    std::vector<DeferredBufferReadback> constant_buffers;
     TextureReadback texture;
     TextureReadback before;
     TextureReadback after;
@@ -2051,11 +2072,70 @@ inline std::atomic<bool>& DeferredCaptureClaimed() {
 inline void ReleaseDeferredCapture(DeferredDrawCapture* capture) {
     if (capture->vb_staging != nullptr) capture->vb_staging->Release();
     if (capture->ib_staging != nullptr) capture->ib_staging->Release();
+    for (auto& constant_buffer : capture->constant_buffers) {
+        if (constant_buffer.staging != nullptr) constant_buffer.staging->Release();
+    }
     if (capture->command_list != nullptr) capture->command_list->Release();
+    if (capture->recorder != nullptr) capture->recorder->Release();
     ReleaseTextureReadback(&capture->texture);
     ReleaseTextureReadback(&capture->before);
     ReleaseTextureReadback(&capture->after);
     *capture = {};
+}
+
+inline void RemoveDeferredCaptureFiles(const std::wstring& directory) {
+    const wchar_t* const fixed_names[] = {
+        L"manifest.txt", L"deferred_status.txt", L"vb.bin", L"ib.bin",
+        L"texture.bin", L"rtv_before.bin", L"rtv_after.bin",
+        L"constant_buffers.txt", L"input_layout.txt"};
+    for (const wchar_t* name : fixed_names) {
+        DeleteFileW((directory + L"\\" + name).c_str());
+    }
+    for (UINT stage = 0; stage < 2; ++stage) {
+        for (UINT slot = 0; slot < 8; ++slot) {
+            wchar_t name[32] = {};
+            std::swprintf(name, 32, L"\\%s_cb%u.bin",
+                          stage == 0 ? L"vs" : L"ps", slot);
+            DeleteFileW((directory + name).c_str());
+        }
+    }
+}
+
+inline void PrepareDeferredConstantBuffers(ID3D11DeviceContext* context,
+                                           DeferredDrawCapture* capture) {
+    for (UINT stage = 0; stage < 2; ++stage) {
+        ID3D11Buffer* buffers[8] = {};
+        if (stage == 0) {
+            context->VSGetConstantBuffers(0, 8, buffers);
+        } else {
+            context->PSGetConstantBuffers(0, 8, buffers);
+        }
+        for (UINT slot = 0; slot < 8; ++slot) {
+            ID3D11Buffer* buffer = buffers[slot];
+            if (buffer == nullptr) continue;
+            D3D11_BUFFER_DESC desc{};
+            buffer->GetDesc(&desc);
+            ID3D11Buffer* staging = PrepareBufferReadback(context, buffer);
+            if (staging != nullptr) {
+                DeferredBufferReadback entry;
+                entry.staging = staging;
+                entry.bytes = desc.ByteWidth;
+                entry.stage = stage;
+                entry.slot = slot;
+                wchar_t name[32] = {};
+                std::swprintf(name, 32, L"%s_cb%u.bin",
+                              stage == 0 ? L"vs" : L"ps", slot);
+                entry.file_name = name;
+                capture->constant_buffers.push_back(std::move(entry));
+                if (stage == 0) {
+                    capture->state.vs_cb_bytes[slot] = desc.ByteWidth;
+                } else {
+                    capture->state.ps_cb_bytes[slot] = desc.ByteWidth;
+                }
+            }
+            buffer->Release();
+        }
+    }
 }
 
 inline bool DeferredCaptureCandidate(ID3D11DeviceContext* context) {
@@ -2073,7 +2153,11 @@ inline bool DeferredCaptureCandidate(ID3D11DeviceContext* context) {
         D3D11_TEXTURE2D_DESC desc{};
         texture->GetDesc(&desc);
         uint32_t rows = 0;
-        ok = TextureRowBytes(rtv_desc.Format, desc.Width, desc.Height, &rows) != 0;
+        // The deferred readback copies the whole resource. Reject views that
+        // would make the manifest describe a different subresource.
+        ok = rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D &&
+             rtv_desc.Texture2D.MipSlice == 0 && desc.ArraySize == 1 &&
+             TextureRowBytes(rtv_desc.Format, desc.Width, desc.Height, &rows) != 0;
     }
     if (texture != nullptr) texture->Release();
     if (resource != nullptr) resource->Release();
@@ -2096,7 +2180,9 @@ inline bool DeferredCaptureCandidate(ID3D11DeviceContext* context) {
             D3D11_TEXTURE2D_DESC desc{};
             srv_texture->GetDesc(&desc);
             uint32_t rows = 0;
-            ok = TextureRowBytes(srv_desc.Format, desc.Width, desc.Height, &rows) != 0;
+            ok = srv_desc.Texture2D.MostDetailedMip == 0 &&
+                 srv_desc.Texture2D.MipLevels == 1 && desc.ArraySize == 1 &&
+                 TextureRowBytes(srv_desc.Format, desc.Width, desc.Height, &rows) != 0;
             srv_texture->Release();
         } else {
             ok = false;
@@ -2139,6 +2225,8 @@ inline bool BeginDeferredDrawCapture(ID3D11DeviceContext* context, uint32_t ordi
     }
     std::lock_guard<std::mutex> lock(DeferredCaptureMutex());
     DeferredDrawCapture& capture = DeferredCaptureState();
+    if (capture.active) return false;
+    RemoveDeferredCaptureFiles(directory);
     capture = {};
     capture.active = true;
     capture.directory = directory;
@@ -2146,6 +2234,7 @@ inline bool BeginDeferredDrawCapture(ID3D11DeviceContext* context, uint32_t ordi
     capture.state.directory = directory;
     capture.state.ordinal = ordinal;
     capture.state.indexed = indexed;
+    context->AddRef();
     capture.state.index_count = indexed ? count : 0;
     capture.state.start_index = indexed ? start : 0;
     capture.state.base_vertex = indexed ? base_vertex : 0;
@@ -2161,6 +2250,7 @@ inline bool BeginDeferredDrawCapture(ID3D11DeviceContext* context, uint32_t ordi
         if (desc.ByteWidth > capture.state.vb_offset) {
             capture.vb_staging = PrepareBufferReadback(context, vertex_buffer);
             capture.vb_bytes = desc.ByteWidth - capture.state.vb_offset;
+            capture.state.vb_bytes = capture.vb_bytes;
         }
         vertex_buffer->Release();
     }
@@ -2174,6 +2264,7 @@ inline bool BeginDeferredDrawCapture(ID3D11DeviceContext* context, uint32_t ordi
             if (desc.ByteWidth > capture.state.ib_offset) {
                 capture.ib_staging = PrepareBufferReadback(context, index_buffer);
                 capture.ib_bytes = desc.ByteWidth - capture.state.ib_offset;
+                capture.state.ib_bytes = capture.ib_bytes;
             }
             index_buffer->Release();
         }
@@ -2192,6 +2283,7 @@ inline bool BeginDeferredDrawCapture(ID3D11DeviceContext* context, uint32_t ordi
     capture.state.ps_hash = LookupShaderHash(ps, false);
     if (vs != nullptr) vs->Release();
     if (ps != nullptr) ps->Release();
+    PrepareDeferredConstantBuffers(context, &capture);
 
     ID3D11ShaderResourceView* srv = nullptr;
     context->PSGetShaderResources(0, 1, &srv);
@@ -2211,6 +2303,11 @@ inline bool BeginDeferredDrawCapture(ID3D11DeviceContext* context, uint32_t ordi
                 capture.state.texture_height = desc.Height;
                 capture.state.texture_format = srv_desc.Format;
                 capture.state.texture_mips = desc.MipLevels;
+                if (srv_desc.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D) {
+                    capture.state.texture_srv_most_detailed_mip =
+                        srv_desc.Texture2D.MostDetailedMip;
+                    capture.state.texture_srv_mips = srv_desc.Texture2D.MipLevels;
+                }
             }
             texture->Release();
         }
@@ -2241,14 +2338,33 @@ inline bool BeginDeferredDrawCapture(ID3D11DeviceContext* context, uint32_t ordi
     context->RSGetScissorRects(&scissor_count, &scissor_rect);
     if (scissor_count > 0) capture.state.scissor_rect = scissor_rect;
     ID3D11BlendState* blend = nullptr;
-    FLOAT factor[4] = {};
-    UINT sample_mask = 0;
+    FLOAT factor[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    UINT sample_mask = 0xFFFFFFFFu;
     context->OMGetBlendState(&blend, factor, &sample_mask);
+    capture.state.om_sample_mask = sample_mask;
     if (blend != nullptr) {
         D3D11_BLEND_DESC desc{};
         blend->GetDesc(&desc);
         capture.state.blend_enable = desc.RenderTarget[0].BlendEnable != FALSE;
         capture.state.blend_write_mask = desc.RenderTarget[0].RenderTargetWriteMask;
+        capture.state.src_blend = desc.RenderTarget[0].SrcBlend;
+        capture.state.dest_blend = desc.RenderTarget[0].DestBlend;
+        capture.state.blend_op = desc.RenderTarget[0].BlendOp;
+        capture.state.src_blend_alpha = desc.RenderTarget[0].SrcBlendAlpha;
+        capture.state.dest_blend_alpha = desc.RenderTarget[0].DestBlendAlpha;
+        capture.state.blend_op_alpha = desc.RenderTarget[0].BlendOpAlpha;
+        for (int i = 0; i < 4; ++i) capture.state.blend_factor[i] = factor[i];
+        const bool independent = desc.IndependentBlendEnable != FALSE;
+        const auto& rt1 = desc.RenderTarget[independent ? 1 : 0];
+        capture.state.independent_blend = independent;
+        capture.state.blend1_enable = rt1.BlendEnable != FALSE;
+        capture.state.blend1_write_mask = rt1.RenderTargetWriteMask;
+        capture.state.src_blend1 = rt1.SrcBlend;
+        capture.state.dest_blend1 = rt1.DestBlend;
+        capture.state.blend_op1 = rt1.BlendOp;
+        capture.state.src_blend_alpha1 = rt1.SrcBlendAlpha;
+        capture.state.dest_blend_alpha1 = rt1.DestBlendAlpha;
+        capture.state.blend_op_alpha1 = rt1.BlendOpAlpha;
         blend->Release();
     }
     ID3D11DepthStencilState* depth = nullptr;
@@ -2260,6 +2376,18 @@ inline bool BeginDeferredDrawCapture(ID3D11DeviceContext* context, uint32_t ordi
         capture.state.depth_enable = desc.DepthEnable != FALSE;
         capture.state.depth_write = desc.DepthWriteMask == D3D11_DEPTH_WRITE_MASK_ALL;
         capture.state.depth_func = desc.DepthFunc;
+        capture.state.stencil_enable = desc.StencilEnable != FALSE;
+        capture.state.stencil_read_mask = desc.StencilReadMask;
+        capture.state.stencil_write_mask = desc.StencilWriteMask;
+        capture.state.stencil_ref = stencil_ref;
+        capture.state.front_stencil_func = desc.FrontFace.StencilFunc;
+        capture.state.front_stencil_pass_op = desc.FrontFace.StencilPassOp;
+        capture.state.front_stencil_fail_op = desc.FrontFace.StencilFailOp;
+        capture.state.front_stencil_depth_fail_op = desc.FrontFace.StencilDepthFailOp;
+        capture.state.back_stencil_func = desc.BackFace.StencilFunc;
+        capture.state.back_stencil_pass_op = desc.BackFace.StencilPassOp;
+        capture.state.back_stencil_fail_op = desc.BackFace.StencilFailOp;
+        capture.state.back_stencil_depth_fail_op = desc.BackFace.StencilDepthFailOp;
         depth->Release();
     }
     ID3D11RasterizerState* raster = nullptr;
@@ -2269,6 +2397,10 @@ inline bool BeginDeferredDrawCapture(ID3D11DeviceContext* context, uint32_t ordi
         raster->GetDesc(&desc);
         capture.state.fill_mode = desc.FillMode;
         capture.state.cull_mode = desc.CullMode;
+        capture.state.front_counter_clockwise = desc.FrontCounterClockwise != FALSE;
+        capture.state.depth_bias = desc.DepthBias;
+        capture.state.slope_scaled_depth_bias = desc.SlopeScaledDepthBias;
+        capture.state.depth_bias_clamp = desc.DepthBiasClamp;
         capture.state.scissor_enable = desc.ScissorEnable != FALSE;
         raster->Release();
     }
@@ -2320,30 +2452,76 @@ inline void EndDeferredDrawCapture(ID3D11DeviceContext* context) {
         if (resource != nullptr) resource->Release();
         rtv->Release();
     }
-    WriteFullDrawManifest(capture.state);
     capture.finished_recording = true;
+}
+
+inline void AbandonDeferredDrawCapture(ID3D11DeviceContext* context) {
+    std::lock_guard<std::mutex> lock(DeferredCaptureMutex());
+    DeferredDrawCapture& capture = DeferredCaptureState();
+    if (!capture.active || capture.recorder != context) return;
+    ReleaseDeferredCapture(&capture);
+    DeferredCaptureClaimed().store(false);
 }
 
 inline void CompleteDeferredDrawCapture(ID3D11DeviceContext* context,
                                         ID3D11CommandList* command_list) {
     std::lock_guard<std::mutex> lock(DeferredCaptureMutex());
     DeferredDrawCapture& capture = DeferredCaptureState();
-    if (!capture.active || capture.command_list == nullptr ||
+    if (!capture.active || !capture.finished_recording || capture.command_list == nullptr ||
         capture.command_list != command_list) {
         return;
     }
-    if (capture.vb_staging != nullptr) {
-        ReadBufferReadback(context, capture.vb_staging, capture.state.vb_offset, capture.vb_bytes,
-                           capture.directory + L"\\vb.bin");
+    if (capture.vb_staging == nullptr ||
+        !ReadBufferReadback(context, capture.vb_staging, capture.state.vb_offset,
+                            capture.vb_bytes, capture.directory + L"\\vb.bin")) {
+        capture.state.vb_bytes = 0;
     }
-    if (capture.ib_staging != nullptr) {
-        ReadBufferReadback(context, capture.ib_staging, capture.state.ib_offset, capture.ib_bytes,
-                           capture.directory + L"\\ib.bin");
+    if (capture.ib_staging == nullptr ||
+        !ReadBufferReadback(context, capture.ib_staging, capture.state.ib_offset,
+                            capture.ib_bytes, capture.directory + L"\\ib.bin")) {
+        capture.state.ib_bytes = 0;
     }
-    ReadTextureReadback(context, &capture.texture, capture.directory + L"\\texture.bin");
-    ReadTextureReadback(context, &capture.before, capture.directory + L"\\rtv_before.bin");
-    ReadTextureReadback(context, &capture.after, capture.directory + L"\\rtv_after.bin");
+    uint32_t constant_buffers_written = 0;
+    for (const auto& constant_buffer : capture.constant_buffers) {
+        if (ReadBufferReadback(context, constant_buffer.staging, 0, constant_buffer.bytes,
+                               capture.directory + L"\\" + constant_buffer.file_name)) {
+            ++constant_buffers_written;
+        } else if (constant_buffer.stage == 0) {
+            capture.state.vs_cb_bytes[constant_buffer.slot] = 0;
+        } else {
+            capture.state.ps_cb_bytes[constant_buffer.slot] = 0;
+        }
+    }
+    if (!ReadTextureReadback(context, &capture.texture,
+                             capture.directory + L"\\texture.bin")) {
+        capture.state.texture_ok = false;
+    }
+    if (!ReadTextureReadback(context, &capture.before,
+                             capture.directory + L"\\rtv_before.bin")) {
+        capture.state.rtv_ok = false;
+    }
+    if (!ReadTextureReadback(context, &capture.after,
+                             capture.directory + L"\\rtv_after.bin")) {
+        capture.state.rtv_ok = false;
+    }
+    // The manifest is written only after ExecuteCommandList has completed, so a
+    // captured directory never advertises data that was still queued.
+    WriteFullDrawManifest(capture.state);
+    char status[256] = {};
+    std::snprintf(status, sizeof(status),
+                  "draw_index=%u finished=1 executed=1 blend=%d src_blend=%u "
+                  "dest_blend=%u blend_op=%u blend_factor=%.3f,%.3f,%.3f,%.3f "
+                  "constant_buffers=%u\n",
+                  capture.state.ordinal, capture.state.blend_enable ? 1 : 0,
+                  static_cast<unsigned>(capture.state.src_blend),
+                  static_cast<unsigned>(capture.state.dest_blend),
+                  static_cast<unsigned>(capture.state.blend_op),
+                  capture.state.blend_factor[0], capture.state.blend_factor[1],
+                  capture.state.blend_factor[2], capture.state.blend_factor[3],
+                  constant_buffers_written);
+    WriteRawFile(capture.directory + L"\\deferred_status.txt", status, std::strlen(status));
     ReleaseDeferredCapture(&capture);
+    DeferredCaptureClaimed().store(false);
 }
 
 inline void AttachDeferredCommandList(ID3D11DeviceContext* context,
@@ -2353,6 +2531,7 @@ inline void AttachDeferredCommandList(ID3D11DeviceContext* context,
     if (!capture.active || capture.recorder != context || capture.command_list != nullptr) return;
     if (command_list == nullptr) {
         ReleaseDeferredCapture(&capture);
+        DeferredCaptureClaimed().store(false);
         return;
     }
     capture.command_list = command_list;
@@ -2468,24 +2647,72 @@ using DrawIndexedInstancedIndirectFn =
     void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Buffer*, UINT);
 using DrawInstancedIndirectFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Buffer*,
                                                          UINT);
-inline DrawIndexedFn g_draw_indexed = nullptr;
-inline DrawFn g_draw = nullptr;
-inline DrawIndexedInstancedFn g_draw_indexed_instanced = nullptr;
-inline DrawInstancedFn g_draw_instanced = nullptr;
-inline DrawAutoFn g_draw_auto = nullptr;
-inline DrawIndexedInstancedIndirectFn g_draw_indexed_instanced_indirect = nullptr;
-inline DrawInstancedIndirectFn g_draw_instanced_indirect = nullptr;
 using OMSetRenderTargetsFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT,
                                                       ID3D11RenderTargetView* const*,
                                                       ID3D11DepthStencilView*);
-inline OMSetRenderTargetsFn g_om_set_render_targets = nullptr;
 using VSSetShaderFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11VertexShader*,
                                                ID3D11ClassInstance* const*, UINT);
-inline VSSetShaderFn g_vs_set_shader = nullptr;
 using IASetVertexBuffersFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT,
                                                       ID3D11Buffer* const*, const UINT*,
                                                       const UINT*);
-inline IASetVertexBuffersFn g_ia_set_vertex_buffers = nullptr;
+using ExecuteCommandListFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11CommandList*,
+                                                      BOOL);
+using FinishCommandListFn = HRESULT(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, BOOL,
+                                                       ID3D11CommandList**);
+
+// Every patched vtable gets its own original table. A lookup always follows the
+// live vtable of the calling context, so an immediate and a deferred context
+// cannot consume each other's originals even if their tables are distinct.
+struct ContextHookOriginals {
+    void** vtable = nullptr;
+    DrawIndexedFn draw_indexed = nullptr;
+    DrawFn draw = nullptr;
+    DrawIndexedInstancedFn draw_indexed_instanced = nullptr;
+    DrawInstancedFn draw_instanced = nullptr;
+    DrawAutoFn draw_auto = nullptr;
+    DrawIndexedInstancedIndirectFn draw_indexed_instanced_indirect = nullptr;
+    DrawInstancedIndirectFn draw_instanced_indirect = nullptr;
+    OMSetRenderTargetsFn om_set_render_targets = nullptr;
+    VSSetShaderFn vs_set_shader = nullptr;
+    IASetVertexBuffersFn ia_set_vertex_buffers = nullptr;
+    ExecuteCommandListFn execute_command_list = nullptr;
+    FinishCommandListFn finish_command_list = nullptr;
+};
+
+inline std::mutex& HookTableMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+inline std::unordered_map<void**, ContextHookOriginals>& HookTables() {
+    static std::unordered_map<void**, ContextHookOriginals> tables;
+    return tables;
+}
+
+inline ContextHookOriginals* OriginalsForContext(ID3D11DeviceContext* context) {
+    if (context == nullptr) return nullptr;
+    // Resolve through the live vtable rather than caching by context address.
+    // A destroyed context can have its address reused by a different vtable,
+    // and a stale context-keyed entry would forward through the wrong
+    // original functions.
+    void** vtable = *reinterpret_cast<void***>(context);
+    static thread_local void** cached_vtable = nullptr;
+    static thread_local ContextHookOriginals* cached_originals = nullptr;
+    if (vtable == cached_vtable) return cached_originals;
+    std::lock_guard<std::mutex> lock(HookTableMutex());
+    auto& tables = HookTables();
+    const auto table = tables.find(vtable);
+    if (table == tables.end()) return nullptr;
+    cached_vtable = vtable;
+    cached_originals = &table->second;
+    return cached_originals;
+}
+
+inline void ReportMissingHook(const char* name) {
+    char line[96] = {};
+    std::snprintf(line, sizeof(line), "hook-missing=%s\n", name);
+    WriteDrawLine(line);
+}
 
 inline void STDMETHODCALLTYPE HookDraw(ID3D11DeviceContext* context, UINT vertex_count,
                                        UINT start_vertex);
@@ -2496,7 +2723,12 @@ inline void STDMETHODCALLTYPE HookVSSetShader(ID3D11DeviceContext* context,
                                               ID3D11ClassInstance* const* instances,
                                               UINT count) {
     RepatchDrawHooks(context);
-    if (g_vs_set_shader != nullptr) g_vs_set_shader(context, shader, instances, count);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->vs_set_shader != nullptr) {
+        originals->vs_set_shader(context, shader, instances, count);
+    } else {
+        ReportMissingHook("VSSetShader");
+    }
 }
 
 inline void STDMETHODCALLTYPE HookIASetVertexBuffers(ID3D11DeviceContext* context, UINT start,
@@ -2504,8 +2736,11 @@ inline void STDMETHODCALLTYPE HookIASetVertexBuffers(ID3D11DeviceContext* contex
                                                      const UINT* strides,
                                                      const UINT* offsets) {
     RepatchDrawHooks(context);
-    if (g_ia_set_vertex_buffers != nullptr) {
-        g_ia_set_vertex_buffers(context, start, count, buffers, strides, offsets);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->ia_set_vertex_buffers != nullptr) {
+        originals->ia_set_vertex_buffers(context, start, count, buffers, strides, offsets);
+    } else {
+        ReportMissingHook("IASetVertexBuffers");
     }
 }
 
@@ -2513,7 +2748,12 @@ inline void STDMETHODCALLTYPE HookOMSetRenderTargets(ID3D11DeviceContext* contex
                                                      ID3D11RenderTargetView* const* views,
                                                      ID3D11DepthStencilView* depth) {
     RepatchDrawHooks(context);
-    if (g_om_set_render_targets != nullptr) g_om_set_render_targets(context, count, views, depth);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->om_set_render_targets != nullptr) {
+        originals->om_set_render_targets(context, count, views, depth);
+    } else {
+        ReportMissingHook("OMSetRenderTargets");
+    }
 }
 
 inline uint32_t NextDrawOrdinal(ID3D11DeviceContext* context) {
@@ -2531,26 +2771,56 @@ inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT
                                                UINT start_index, INT base_vertex) {
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawIndexed", index_count, start_index, base_vertex, 1);
-    if (ReplacementConfigured() && ordinal == ReplacementIndex() &&
+    const bool deferred = context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED;
+    if (!deferred && ReplacementConfigured() && ordinal == ReplacementIndex() &&
         ReplacementMatchesDraw(context, index_count, start_index, base_vertex) &&
         ReplaceCurrentRenderTarget(context)) {
         WriteDrawLine("replace-skip\n");
         return;
     }
     const bool full =
-        BeginFullDrawCapture(context, ordinal, true, index_count, start_index, base_vertex);
-    if (g_draw_indexed != nullptr) g_draw_indexed(context, index_count, start_index, base_vertex);
-    if (full) EndFullDrawCapture(context);
+        deferred ? BeginDeferredDrawCapture(context, ordinal, true, index_count,
+                                            start_index, base_vertex)
+                 : BeginFullDrawCapture(context, ordinal, true, index_count,
+                                        start_index, base_vertex);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->draw_indexed != nullptr) {
+        originals->draw_indexed(context, index_count, start_index, base_vertex);
+    } else {
+        ReportMissingHook("DrawIndexed");
+    }
+    if (full) {
+        if (deferred) {
+            EndDeferredDrawCapture(context);
+        } else {
+            EndFullDrawCapture(context);
+        }
+    }
 }
 
 inline void STDMETHODCALLTYPE HookDraw(ID3D11DeviceContext* context, UINT vertex_count,
                                        UINT start_vertex) {
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "Draw", vertex_count, start_vertex, 0, 1);
+    const bool deferred = context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED;
     const bool full =
-        BeginFullDrawCapture(context, ordinal, false, vertex_count, start_vertex, 0);
-    if (g_draw != nullptr) g_draw(context, vertex_count, start_vertex);
-    if (full) EndFullDrawCapture(context);
+        deferred ? BeginDeferredDrawCapture(context, ordinal, false, vertex_count,
+                                            start_vertex, 0)
+                 : BeginFullDrawCapture(context, ordinal, false, vertex_count,
+                                        start_vertex, 0);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->draw != nullptr) {
+        originals->draw(context, vertex_count, start_vertex);
+    } else {
+        ReportMissingHook("Draw");
+    }
+    if (full) {
+        if (deferred) {
+            EndDeferredDrawCapture(context);
+        } else {
+            EndFullDrawCapture(context);
+        }
+    }
 }
 
 inline void STDMETHODCALLTYPE HookDrawIndexedInstanced(ID3D11DeviceContext* context,
@@ -2560,12 +2830,17 @@ inline void STDMETHODCALLTYPE HookDrawIndexedInstanced(ID3D11DeviceContext* cont
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawIndexedInstanced", index_count, start_index, base_vertex,
             instance_count);
-    const bool full = BeginFullDrawCapture(
+    const bool deferred = context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED;
+    if (deferred) WriteDrawLine("defer-unsupported-instanced\n");
+    const bool full = !deferred && BeginFullDrawCapture(
         context, ordinal, true, index_count, start_index, base_vertex,
         instance_count, start_instance, true);
-    if (g_draw_indexed_instanced != nullptr) {
-        g_draw_indexed_instanced(context, index_count, instance_count, start_index, base_vertex,
-                                 start_instance);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->draw_indexed_instanced != nullptr) {
+        originals->draw_indexed_instanced(context, index_count, instance_count,
+                                          start_index, base_vertex, start_instance);
+    } else {
+        ReportMissingHook("DrawIndexedInstanced");
     }
     if (full) EndFullDrawCapture(context);
 }
@@ -2575,11 +2850,17 @@ inline void STDMETHODCALLTYPE HookDrawInstanced(ID3D11DeviceContext* context,
                                                 UINT start_vertex, UINT start_instance) {
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawInstanced", vertex_count, start_vertex, 0, instance_count);
-    const bool full = BeginFullDrawCapture(
+    const bool deferred = context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED;
+    if (deferred) WriteDrawLine("defer-unsupported-instanced\n");
+    const bool full = !deferred && BeginFullDrawCapture(
         context, ordinal, false, vertex_count, start_vertex, 0, instance_count,
         start_instance, true);
-    if (g_draw_instanced != nullptr) {
-        g_draw_instanced(context, vertex_count, instance_count, start_vertex, start_instance);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->draw_instanced != nullptr) {
+        originals->draw_instanced(context, vertex_count, instance_count, start_vertex,
+                                  start_instance);
+    } else {
+        ReportMissingHook("DrawInstanced");
     }
     if (full) EndFullDrawCapture(context);
 }
@@ -2587,7 +2868,12 @@ inline void STDMETHODCALLTYPE HookDrawInstanced(ID3D11DeviceContext* context,
 inline void STDMETHODCALLTYPE HookDrawAuto(ID3D11DeviceContext* context) {
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawAuto", 0, 0, 0, 1);
-    if (g_draw_auto != nullptr) g_draw_auto(context);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->draw_auto != nullptr) {
+        originals->draw_auto(context);
+    } else {
+        ReportMissingHook("DrawAuto");
+    }
 }
 
 inline void STDMETHODCALLTYPE HookDrawIndexedInstancedIndirect(ID3D11DeviceContext* context,
@@ -2597,8 +2883,11 @@ inline void STDMETHODCALLTYPE HookDrawIndexedInstancedIndirect(ID3D11DeviceConte
     LogDraw(context, ordinal, "DrawIndexedInstancedIndirect", 0, offset, 0, 1);
     const bool full = BeginFullDrawCapture(
         context, ordinal, true, 0, 0, 0, 1, 0, true, arguments, offset);
-    if (g_draw_indexed_instanced_indirect != nullptr) {
-        g_draw_indexed_instanced_indirect(context, arguments, offset);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->draw_indexed_instanced_indirect != nullptr) {
+        originals->draw_indexed_instanced_indirect(context, arguments, offset);
+    } else {
+        ReportMissingHook("DrawIndexedInstancedIndirect");
     }
     if (full) EndFullDrawCapture(context);
 }
@@ -2609,65 +2898,137 @@ inline void STDMETHODCALLTYPE HookDrawInstancedIndirect(ID3D11DeviceContext* con
     LogDraw(context, ordinal, "DrawInstancedIndirect", 0, offset, 0, 1);
     const bool full = BeginFullDrawCapture(
         context, ordinal, false, 0, 0, 0, 1, 0, true, arguments, offset);
-    if (g_draw_instanced_indirect != nullptr) {
-        g_draw_instanced_indirect(context, arguments, offset);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->draw_instanced_indirect != nullptr) {
+        originals->draw_instanced_indirect(context, arguments, offset);
+    } else {
+        ReportMissingHook("DrawInstancedIndirect");
     }
     if (full) EndFullDrawCapture(context);
+}
+
+inline void STDMETHODCALLTYPE HookExecuteCommandList(ID3D11DeviceContext* context,
+                                                     ID3D11CommandList* command_list,
+                                                     BOOL restore_state) {
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals == nullptr || originals->execute_command_list == nullptr) {
+        ReportMissingHook("ExecuteCommandList");
+        return;
+    }
+    originals->execute_command_list(context, command_list, restore_state);
+    CompleteDeferredDrawCapture(context, command_list);
+}
+
+inline HRESULT STDMETHODCALLTYPE HookFinishCommandList(ID3D11DeviceContext* context,
+                                                       BOOL restore_state,
+                                                       ID3D11CommandList** command_list) {
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals == nullptr || originals->finish_command_list == nullptr) {
+        ReportMissingHook("FinishCommandList");
+        return E_FAIL;
+    }
+    const HRESULT hr =
+        originals->finish_command_list(context, restore_state, command_list);
+    if (SUCCEEDED(hr)) {
+        AttachDeferredCommandList(context,
+                                  command_list != nullptr ? *command_list : nullptr);
+    } else {
+        AbandonDeferredDrawCapture(context);
+    }
+    return hr;
+}
+
+inline ContextHookOriginals* EnsureHookTable(void** vtable, bool* created = nullptr) {
+    if (created != nullptr) *created = false;
+    if (vtable == nullptr) return nullptr;
+    std::lock_guard<std::mutex> lock(HookTableMutex());
+    auto& tables = HookTables();
+    const auto found = tables.find(vtable);
+    if (found != tables.end()) return &found->second;
+    ContextHookOriginals originals;
+    originals.vtable = vtable;
+    ContextHookOriginals* inserted =
+        &tables.emplace(vtable, std::move(originals)).first->second;
+    if (created != nullptr) *created = true;
+    return inserted;
+}
+
+// Callers hold HookTableMutex. The equality check keeps the common
+// already-patched state syscall-free (no VirtualProtect on every state set).
+template <typename Fn>
+inline bool PatchHookSlot(void** vtable, size_t index, Fn hook, Fn* original) {
+    if (vtable[index] == reinterpret_cast<void*>(hook)) return false;
+    DWORD old_protection = 0;
+    if (!VirtualProtect(&vtable[index], sizeof(void*), PAGE_READWRITE, &old_protection)) {
+        return false;
+    }
+    bool replaced = false;
+    const Fn current = reinterpret_cast<Fn>(vtable[index]);
+    if (current != hook && current != nullptr) {
+        *original = current;
+        vtable[index] = reinterpret_cast<void*>(hook);
+        replaced = true;
+    }
+    VirtualProtect(&vtable[index], sizeof(void*), old_protection, &old_protection);
+    if (replaced) {
+        FlushInstructionCache(GetCurrentProcess(), &vtable[index], sizeof(void*));
+    }
+    return replaced;
+}
+
+inline bool HookSlotsComplete(void** vtable) {
+    return vtable[12] == reinterpret_cast<void*>(&HookDrawIndexed) &&
+           vtable[13] == reinterpret_cast<void*>(&HookDraw) &&
+           vtable[20] == reinterpret_cast<void*>(&HookDrawIndexedInstanced) &&
+           vtable[21] == reinterpret_cast<void*>(&HookDrawInstanced) &&
+           vtable[38] == reinterpret_cast<void*>(&HookDrawAuto) &&
+           vtable[39] == reinterpret_cast<void*>(&HookDrawIndexedInstancedIndirect) &&
+           vtable[40] == reinterpret_cast<void*>(&HookDrawInstancedIndirect) &&
+           vtable[11] == reinterpret_cast<void*>(&HookVSSetShader) &&
+           vtable[18] == reinterpret_cast<void*>(&HookIASetVertexBuffers) &&
+           vtable[33] == reinterpret_cast<void*>(&HookOMSetRenderTargets) &&
+           vtable[58] == reinterpret_cast<void*>(&HookExecuteCommandList) &&
+           vtable[114] == reinterpret_cast<void*>(&HookFinishCommandList);
+}
+
+inline bool PatchAllHookSlots(void** vtable, ContextHookOriginals* originals) {
+    bool changed = false;
+    changed |= PatchHookSlot(vtable, 12, &HookDrawIndexed, &originals->draw_indexed);
+    changed |= PatchHookSlot(vtable, 13, &HookDraw, &originals->draw);
+    changed |= PatchHookSlot(vtable, 20, &HookDrawIndexedInstanced,
+                             &originals->draw_indexed_instanced);
+    changed |= PatchHookSlot(vtable, 21, &HookDrawInstanced, &originals->draw_instanced);
+    changed |= PatchHookSlot(vtable, 38, &HookDrawAuto, &originals->draw_auto);
+    changed |= PatchHookSlot(vtable, 39, &HookDrawIndexedInstancedIndirect,
+                             &originals->draw_indexed_instanced_indirect);
+    changed |= PatchHookSlot(vtable, 40, &HookDrawInstancedIndirect,
+                             &originals->draw_instanced_indirect);
+    changed |= PatchHookSlot(vtable, 11, &HookVSSetShader, &originals->vs_set_shader);
+    changed |= PatchHookSlot(vtable, 18, &HookIASetVertexBuffers,
+                             &originals->ia_set_vertex_buffers);
+    changed |= PatchHookSlot(vtable, 33, &HookOMSetRenderTargets,
+                             &originals->om_set_render_targets);
+    changed |= PatchHookSlot(vtable, 58, &HookExecuteCommandList,
+                             &originals->execute_command_list);
+    changed |= PatchHookSlot(vtable, 114, &HookFinishCommandList,
+                             &originals->finish_command_list);
+    return changed;
 }
 
 inline void RepatchDrawHooks(ID3D11DeviceContext* context) {
     if (context == nullptr) return;
     void** vtable = *reinterpret_cast<void***>(context);
     if (vtable == nullptr) return;
-    if (vtable[12] == reinterpret_cast<void*>(&HookDrawIndexed) &&
-        vtable[13] == reinterpret_cast<void*>(&HookDraw) &&
-        vtable[20] == reinterpret_cast<void*>(&HookDrawIndexedInstanced) &&
-        vtable[21] == reinterpret_cast<void*>(&HookDrawInstanced) &&
-        vtable[38] == reinterpret_cast<void*>(&HookDrawAuto) &&
-        vtable[39] == reinterpret_cast<void*>(&HookDrawIndexedInstancedIndirect) &&
-        vtable[40] == reinterpret_cast<void*>(&HookDrawInstancedIndirect)) {
-        return;
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals == nullptr) return;
+    bool changed = false;
+    {
+        std::lock_guard<std::mutex> lock(HookTableMutex());
+        changed = PatchAllHookSlots(vtable, originals);
     }
-    DWORD protection = 0;
-    if (!VirtualProtect(&vtable[12], sizeof(void*) * 10, PAGE_READWRITE, &protection)) return;
     static std::atomic<uint32_t> repatched{0};
-    if (repatched.fetch_add(1, std::memory_order_relaxed) == 0) {
+    if (changed && repatched.fetch_add(1, std::memory_order_relaxed) == 0) {
         WriteDrawLine("draw-hooks-repatched\n");
-    }
-    if (vtable[12] != reinterpret_cast<void*>(&HookDrawIndexed)) {
-        g_draw_indexed = reinterpret_cast<DrawIndexedFn>(vtable[12]);
-    }
-    if (vtable[13] != reinterpret_cast<void*>(&HookDraw)) {
-        g_draw = reinterpret_cast<DrawFn>(vtable[13]);
-    }
-    if (vtable[20] != reinterpret_cast<void*>(&HookDrawIndexedInstanced)) {
-        g_draw_indexed_instanced = reinterpret_cast<DrawIndexedInstancedFn>(vtable[20]);
-    }
-    if (vtable[21] != reinterpret_cast<void*>(&HookDrawInstanced)) {
-        g_draw_instanced = reinterpret_cast<DrawInstancedFn>(vtable[21]);
-    }
-    vtable[12] = reinterpret_cast<void*>(&HookDrawIndexed);
-    vtable[13] = reinterpret_cast<void*>(&HookDraw);
-    vtable[20] = reinterpret_cast<void*>(&HookDrawIndexedInstanced);
-    vtable[21] = reinterpret_cast<void*>(&HookDrawInstanced);
-    VirtualProtect(&vtable[12], sizeof(void*) * 10, protection, &protection);
-    DWORD indirect_protection = 0;
-    if (VirtualProtect(&vtable[38], sizeof(void*) * 3, PAGE_READWRITE, &indirect_protection)) {
-        if (vtable[38] != reinterpret_cast<void*>(&HookDrawAuto)) {
-            g_draw_auto = reinterpret_cast<DrawAutoFn>(vtable[38]);
-        }
-        if (vtable[39] != reinterpret_cast<void*>(&HookDrawIndexedInstancedIndirect)) {
-            g_draw_indexed_instanced_indirect =
-                reinterpret_cast<DrawIndexedInstancedIndirectFn>(vtable[39]);
-        }
-        if (vtable[40] != reinterpret_cast<void*>(&HookDrawInstancedIndirect)) {
-            g_draw_instanced_indirect = reinterpret_cast<DrawInstancedIndirectFn>(vtable[40]);
-        }
-        vtable[38] = reinterpret_cast<void*>(&HookDrawAuto);
-        vtable[39] = reinterpret_cast<void*>(&HookDrawIndexedInstancedIndirect);
-        vtable[40] = reinterpret_cast<void*>(&HookDrawInstancedIndirect);
-        VirtualProtect(&vtable[38], sizeof(void*) * 3, indirect_protection,
-                       &indirect_protection);
     }
 }
 
@@ -3617,70 +3978,27 @@ inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {
 
 inline void InstallDrawHooks(ID3D11DeviceContext* context) {
     if (context == nullptr) return;
-    // Deferred-context hooks are intentionally not installed: a single global
-    // set of original function pointers is unsafe across context types
-    // (review H1). T-095 must add per-vtable originals before re-enabling them.
-    if (context->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE) return;
     if (DrawLogPath().empty() && !FullDrawCaptureConfigured() &&
         !ReplacementConfigured()) {
         return;
     }
-    static std::mutex vtable_mutex;
-    static std::unordered_set<void**> patched_vtables;
     void** vtable = *reinterpret_cast<void***>(context);
     if (vtable == nullptr) return;
+    const bool deferred = context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED;
+    bool created = false;
+    ContextHookOriginals* originals = EnsureHookTable(vtable, &created);
+    if (originals == nullptr) return;
+    bool complete = false;
     {
-        std::lock_guard<std::mutex> lock(vtable_mutex);
-        if (!patched_vtables.insert(vtable).second) return;
+        std::lock_guard<std::mutex> lock(HookTableMutex());
+        PatchAllHookSlots(vtable, originals);
+        complete = HookSlotsComplete(vtable);
     }
-    WriteDrawLine("install immediate\n");
-    DWORD old_protection = 0;
-    if (!VirtualProtect(&vtable[12], sizeof(void*) * 10, PAGE_READWRITE, &old_protection)) {
-        return;
+    if (created) {
+        WriteDrawLine(deferred ? "install deferred\n" : "install immediate\n");
     }
-    g_draw_indexed = reinterpret_cast<DrawIndexedFn>(vtable[12]);
-    g_draw = reinterpret_cast<DrawFn>(vtable[13]);
-    g_draw_indexed_instanced = reinterpret_cast<DrawIndexedInstancedFn>(vtable[20]);
-    g_draw_instanced = reinterpret_cast<DrawInstancedFn>(vtable[21]);
-    vtable[12] = reinterpret_cast<void*>(&HookDrawIndexed);
-    vtable[13] = reinterpret_cast<void*>(&HookDraw);
-    vtable[20] = reinterpret_cast<void*>(&HookDrawIndexedInstanced);
-    vtable[21] = reinterpret_cast<void*>(&HookDrawInstanced);
-    VirtualProtect(&vtable[12], sizeof(void*) * 10, old_protection, &old_protection);
-    FlushInstructionCache(GetCurrentProcess(), &vtable[12], sizeof(void*) * 10);
-
-    DWORD indirect_protection = 0;
-    if (VirtualProtect(&vtable[38], sizeof(void*) * 3, PAGE_READWRITE, &indirect_protection)) {
-        g_draw_auto = reinterpret_cast<DrawAutoFn>(vtable[38]);
-        g_draw_indexed_instanced_indirect =
-            reinterpret_cast<DrawIndexedInstancedIndirectFn>(vtable[39]);
-        g_draw_instanced_indirect = reinterpret_cast<DrawInstancedIndirectFn>(vtable[40]);
-        vtable[38] = reinterpret_cast<void*>(&HookDrawAuto);
-        vtable[39] = reinterpret_cast<void*>(&HookDrawIndexedInstancedIndirect);
-        vtable[40] = reinterpret_cast<void*>(&HookDrawInstancedIndirect);
-        VirtualProtect(&vtable[38], sizeof(void*) * 3, indirect_protection,
-                       &indirect_protection);
-        FlushInstructionCache(GetCurrentProcess(), &vtable[38], sizeof(void*) * 3);
-    }
-
-    DWORD canary_protection = 0;
-    if (VirtualProtect(&vtable[33], sizeof(void*), PAGE_READWRITE, &canary_protection)) {
-        g_om_set_render_targets = reinterpret_cast<OMSetRenderTargetsFn>(vtable[33]);
-        vtable[33] = reinterpret_cast<void*>(&HookOMSetRenderTargets);
-        VirtualProtect(&vtable[33], sizeof(void*), canary_protection, &canary_protection);
-        FlushInstructionCache(GetCurrentProcess(), &vtable[33], sizeof(void*));
-    }
-    if (VirtualProtect(&vtable[11], sizeof(void*), PAGE_READWRITE, &canary_protection)) {
-        g_vs_set_shader = reinterpret_cast<VSSetShaderFn>(vtable[11]);
-        vtable[11] = reinterpret_cast<void*>(&HookVSSetShader);
-        VirtualProtect(&vtable[11], sizeof(void*), canary_protection, &canary_protection);
-        FlushInstructionCache(GetCurrentProcess(), &vtable[11], sizeof(void*));
-    }
-    if (VirtualProtect(&vtable[18], sizeof(void*), PAGE_READWRITE, &canary_protection)) {
-        g_ia_set_vertex_buffers = reinterpret_cast<IASetVertexBuffersFn>(vtable[18]);
-        vtable[18] = reinterpret_cast<void*>(&HookIASetVertexBuffers);
-        VirtualProtect(&vtable[18], sizeof(void*), canary_protection, &canary_protection);
-        FlushInstructionCache(GetCurrentProcess(), &vtable[18], sizeof(void*));
+    if (!complete) {
+        WriteDrawLine("install-incomplete\n");
     }
 }
 
@@ -3879,9 +4197,11 @@ public:
 
     HRESULT STDMETHODCALLTYPE CreateDeferredContext(UINT flags,
                                                      ID3D11DeviceContext** context) override {
-        // Deferred contexts are not instrumented until per-vtable originals
-        // exist (T-095, review H1).
-        return real_->CreateDeferredContext(flags, context);
+        const HRESULT hr = real_->CreateDeferredContext(flags, context);
+        if (SUCCEEDED(hr) && context != nullptr && *context != nullptr) {
+            InstallDrawHooks(*context);
+        }
+        return hr;
     }
 
     HRESULT STDMETHODCALLTYPE OpenSharedResource(HANDLE resource, REFIID riid,

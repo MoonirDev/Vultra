@@ -1,0 +1,4 @@
+install immediate
+install deferred
+install deferred
+index=0 type=DrawIndexed count=3 start=0 base=0 instances=1 rtv=1 vs=0x0000000000000000 ps=0x0000000000000000 topo=4 layout=0000022C724E9208 vb=0000022C7251DEE0 stride=28 vb_offset=0 ib=0000022C7254ACE0 ib_format=57 ib_offset=0 viewport=0,0,64x64

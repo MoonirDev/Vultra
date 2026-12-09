@@ -1,0 +1,2 @@
+semantic=POSITION semantic_index=0 format=6 slot=0 offset=0 classification=0 step=0
+semantic=COLOR semantic_index=0 format=2 slot=0 offset=12 classification=0 step=0

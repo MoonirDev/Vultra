@@ -1,0 +1,2 @@
+adapter=NVIDIA GeForce RTX 5060
+feature=0xB100

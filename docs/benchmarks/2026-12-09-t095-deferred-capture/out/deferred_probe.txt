@@ -1,0 +1,6 @@
+deferred=ok
+decoy_status_absent=1
+capture_status_present=1
+manifest_present=1
+target_written=1
+passed=1

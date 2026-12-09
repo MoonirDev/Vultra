@@ -381,15 +381,14 @@
   and `OMSetRenderTargets` calls and chains to the restored entry. Before this
   was handled, 20 Minutes Till Dawn logged zero draws; after it, the menu
   produced 1,000 immediate-context draws. Aperture Desk Job still exposes only
-  two immediate draws (its visible scene is not reaching these hooks). Only
-  immediate contexts are instrumented: deferred-context and device
-  `CreateDeferredContext*` hooks were removed because a single global set of
-  original function pointers is unsafe across different context vtables
-  (review H1). The deferred staging code remains as an uninstalled prototype and
-  does not capture constant buffers or full blend state (T-095). Indirect/auto
-  draw entry points are logged. `VULTRA_DRAW_CAPTURE` remains metadata-only and
-  contains process-local pointers. No game frame is rendered through Vultra and
-  no draw is replaced in-process.
+  two immediate draws (its visible scene is not reaching these hooks). T-095
+  adds per-vtable original tables, so immediate and deferred contexts no longer
+  share a single global pointer set; deferred hooks are installed from
+  `VultraDevice::CreateDeferredContext` and the deferred full-capture path is
+  opt-in. That path is synthetic-validated only and remains limited (K-062).
+  Indirect/auto draw entry points are logged. `VULTRA_DRAW_CAPTURE` remains
+  metadata-only and contains process-local pointers. No game frame is rendered
+  through Vultra and no draw is replaced in-process.
 
 - **K-048** The T-091 replay is a one-draw offline prototype, not in-process
   replacement or D3D11 writeback. It captures one immediate `DrawIndexed`, its
@@ -413,9 +412,9 @@
   independently observable. Scissor is assumed to be the full target. Shader
   hashes are captured only through the base `ID3D11Device` `Create*Shader`
   methods; games that create shaders through `ID3D11Device1/2/3` record hash 0
-  and are rejected. Deferred-context hooks and device `CreateDeferredContext*`
-  hooks are intentionally not installed (review H1); T-095 must add per-vtable
-  originals and complete constant-buffer/blend capture before re-enabling them.
+  and are rejected. T-095 adds deferred hooks with per-vtable originals and
+  captures deferred constant buffers and full blend state, but deferred
+  captures are synthetic-only and are not yet replayed through Vulkan (K-062).
   The game draw is still executed normally; no Vulkan output is substituted or
   presented.
 
@@ -618,8 +617,10 @@
   probes add one 20-byte (indexed) or 16-byte (non-indexed) argument record at
   offset 0. There is no vertex buffer, constant buffer, texture, depth, blending,
   MSAA or per-instance vertex data. Multiple argument records, `DrawAuto`,
-  instance step-rate semantics, arbitrary index buffers/types, real-game
-  instanced draws and deferred-context capture remain open (T-094/T-095).
+  instance step-rate semantics, arbitrary index buffers/types and real-game
+  instanced draws remain open. T-095 captures deferred `Draw`/`DrawIndexed`
+  only; deferred instanced/indirect draws are forwarded but not captured
+  (K-062).
   `StartInstance` is zero-based in the shader (push-constant base); with no
   per-instance inputs, start=1 is an equivalence control rather than a
   data-fetch test. The loader requires both synthetic
@@ -653,6 +654,39 @@
   because render timing uses them; split compute timestamps only cover compute.
   Reports record `validation_enabled` but not a validation-error count, so a
   zero-error claim also relies on logs.
+
+- **K-062** T-095 deferred-context capture is synthetic-only. With
+  `VULTRA_DRAW_FULL_DIR` and `VULTRA_DRAW_FULL_DEFERRED=1`, a deferred
+  `Draw`/`DrawIndexed` records staging copies for vertex-buffer slot 0, the index
+  buffer, VS/PS constant buffers 0-7, the PS texture and the RTV before/after;
+  it captures full blend, depth/stencil and rasterizer state. The manifest and
+  `deferred_status.txt` are written only after the immediate
+  `ExecuteCommandList` executes the command list returned by
+  `FinishCommandList`; an unrelated list does not complete the capture. The
+  candidate filter requires single-mip, single-slice `Texture2D` SRV/RTV views;
+  multi-mip/array/3D/cube views are rejected. Only vertex-buffer slot 0 is
+  captured on the deferred path (the immediate path captures 16). Only contexts
+  from the base `ID3D11Device::CreateDeferredContext` are hooked;
+  `QueryInterface` forwards `ID3D11Device1/2/3`, so `CreateDeferredContext1/2/3`
+  bypass the wrapper. Deferred instanced/indirect draws are forwarded but not
+  captured, deferred ordinals are assigned at record time, and the immediate
+  capture filters/`VULTRA_DRAW_FULL_INDEX` do not select deferred draws. Depth
+  and stencil resources are not read back, so depth-tested deferred captures
+  cannot be replayed. One diagnostic slot exists at a time; only the first
+  `FinishCommandList` after the selected draw is associated. A command list that
+  is recorded but never executed keeps the slot and staging resources until
+  process exit. The capture holds a reference on the recording context, so an
+  app that releases the context before execution cannot cause address reuse;
+  the capture and its context remain alive until execution or process exit.
+  Staging copies execute at `ExecuteCommandList` time, so a dynamic/constant
+  buffer update between `FinishCommandList` and execution changes the captured
+  bytes (the same bytes the draw consumes). Immediate and deferred capture share
+  `VULTRA_DRAW_FULL_DIR` and file names; do not enable both at once. No real
+  game has exercised the path, and it is validated only on the installed
+  NVIDIA runtime. Shader hashes remain zero unless a compiler proxy is staged,
+  and the deferred capture has not been replayed through Vulkan. Evidence:
+  `docs/benchmarks/2026-12-09-t095-deferred-capture/`; verification:
+  `scripts/verify-deferred-capture.ps1`.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

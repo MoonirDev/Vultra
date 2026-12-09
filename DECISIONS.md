@@ -921,3 +921,30 @@ the real COM objects. It is still pass-through: HLSL is compiled by D3DCompile,
 no game shader is translated and no game swapchain is intercepted; the separate
 T-065 probe wraps only the D3D11-created swapchain. No game process is involved.
 The probe is opt-in, requires an interactive desktop and briefly shows a window.
+
+## ADR-058 - Deferred-context hooks resolve originals by live vtable
+Status: experimental, accepted after independent review; synthetic end-to-end
+validation (T-095)
+
+The D3D11 capture path keeps one original-function table per patched vtable.
+A hook resolves its table from the calling context's live vtable instead of a
+single process-wide global or a context-address map, so an immediate and a
+deferred context cannot consume each other's draw, state-binding,
+`ExecuteCommandList` or `FinishCommandList` pointers. The proxy installs the
+immediate context hooks after device creation and `VultraDevice` installs the
+same table on each deferred context.
+
+Deferred capture records staging copies into the game's command list for
+vertex buffer 0, the index buffer, VS/PS constant buffers 0-7, the PS texture
+and the RTV before/after images. `FinishCommandList` attaches the returned list
+without publishing a manifest. After `ExecuteCommandList` forwards, the hook
+completes the capture only if the executed list is the attached one, maps the
+staging resources and then writes `manifest.txt` and `deferred_status.txt`.
+
+Rationale: vtable layout is the stable unit for original-pointer ownership, and
+mapping a deferred context before its command list has executed is illegal or
+observes stale data. Consequences: the synthetic probe proves decoy-list
+rejection, full blend/CB capture and correct pixels; the path remains limited to
+one capture slot, vertex-buffer slot 0, non-instanced deferred draws and
+non-depth replay, with no real-game evidence. See `docs/DEFERRED_CAPTURE.md` and
+K-062.

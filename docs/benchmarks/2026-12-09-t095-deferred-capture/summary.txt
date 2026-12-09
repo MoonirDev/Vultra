@@ -1,0 +1,7 @@
+result=pass
+adapter=NVIDIA GeForce RTX 5060
+deferred=DrawIndexed
+association=decoy-command-list-did-not-complete-capture
+blend=src14-dest15-factor-0.250,0.500,0.750,1.000
+constant-buffers=vs0,ps0
+center-pixel=64,0,191,255

@@ -1600,12 +1600,14 @@ Evidence: `docs/benchmarks/2026-12-07-translation-game-draw-replay.json`,
 `...txt`. The captured DXBC is external and is not tracked, embedded or
 redistributed.
 
-Only immediate contexts are instrumented. The fresh post-review capture log
-contains only `install immediate`; deferred-context and device
-`CreateDeferredContext*` hooks were removed because global original function
-pointers are unsafe across context vtables (review H1). Post-capture cleanup is
-checked with `scripts/verify-cleanup.ps1`, which reported no staged proxies, no
-game processes, no tracked DXBC and no temporary BGRA files.
+At the time of this T-091 run only immediate contexts were instrumented. The
+fresh post-review capture log contains only `install immediate`;
+deferred-context and device `CreateDeferredContext*` hooks had been removed
+because global original function pointers were unsafe across context vtables
+(review H1). T-095 later re-enabled them with per-vtable originals; see the
+deferred-context section above. Post-capture cleanup is checked with
+`scripts/verify-cleanup.ps1`, which reported no staged proxies, no game
+processes, no tracked DXBC and no temporary BGRA files.
 
 The independent review accepted the immediate-context result as experimental
 and did not accept deferred-context capture:
@@ -2629,6 +2631,71 @@ Design `docs/INSTANCED_REPLAY.md`. Scope: synthetic instanced probes only;
 multiple indirect argument records, arbitrary/per-instance index buffers,
 depth/blend/MSAA and real-game captures remain open (T-094/T-095).
 
+## Deferred-context draw capture (T-095)
+
+Status: experimental, accepted by independent review
+(`docs/reviews/2026-12-09-agent-10-deferred-context-t095.md`); synthetic probe
+only. Run on 2026-12-09 on the installed
+NVIDIA GeForce RTX 5060 (feature level 11_1) with the staged opt-in D3D11/DXGI
+proxies. No game process was involved.
+
+Command:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\verify-deferred-capture.ps1 `
+  -EvidenceDir docs\benchmarks\2026-12-09-t095-deferred-capture
+```
+
+The standalone app records a `DrawIndexed` (3 indices, stride 28, 64x64 RGBA8,
+one 4x4 RGBA8 SRV) on a deferred context, finishes the command list,
+executes an unrelated decoy command list first, then executes the recording
+list. The capture uses blend-factor state `src_blend=14`, `dest_blend=15`,
+operations ADD, `src_blend_alpha=2`, `dest_blend_alpha=1`, blend factor
+`0.25,0.5,0.75,1.0`, write mask 15 and no depth.
+
+Results:
+
+- 65/65 assertions passed in the verification script; app exit code 0. The
+  probe releases the app's deferred-context reference after
+  `FinishCommandList` and before `ExecuteCommandList`; the capture keeps the
+  context alive and still completes, covering the context-lifetime case.
+- The decoy command list did not create `manifest.txt` or
+  `deferred_status.txt`; only the recording list did. This validates the
+  `FinishCommandList`/`ExecuteCommandList` association.
+- `deferred_status.txt`:
+  `draw_index=0 finished=1 executed=1 blend=1 src_blend=14 dest_blend=15 blend_op=1 blend_factor=0.250,0.500,0.750,1.000 constant_buffers=2`.
+- `vs_cb0.bin` and `ps_cb0.bin` are 16 bytes each and byte-equal to the expected
+  tint `{1.0, 0.0, 1.0, 1.0}` (little-endian `00 00 80 3F 00 00 00 00
+  00 00 80 3F 00 00 80 3F`).
+- `vb.bin` is 84 bytes, `ib.bin` 6 bytes, `texture.bin` 64 bytes,
+  `rtv_before.bin` and `rtv_after.bin` 16,384 bytes each.
+- Centre pixel: `rtv_before=(0,0,0,255)`, `rtv_after=(64,0,191,255)`,
+  target readback `(64,0,191,255)`. This is the expected per-channel
+  `BLEND_FACTOR`/`INV_BLEND_FACTOR` result on the black clear.
+- Manifest records the full blend state, including the independent-blend flag
+  (0), second-target fields, sample mask `4294967295`, scissor state, sampler
+  and input-layout elements.
+- `vultra_bench --translation-vgir` loads the deferred capture with
+  `valid=true` and emits `pass0` reading `vb0`, `ib0`, `cb_vs_0`, `cb_ps_0`,
+  `srv0` and `rtv0`. This proves structural compatibility with the existing
+  manifest/loader; it is not a Vulkan replay.
+
+Evidence: `docs/benchmarks/2026-12-09-t095-deferred-capture/` (`summary.txt`,
+`capture/`, `out/`, `draw.log`). Unit tests: 126/126; CTest 1/1.
+
+Immediate-path regression sanity after the per-vtable refactor: running the
+default 256x256 `vultra_d3d11_app` through the same staged proxies captured
+`Draw` (3 vertices, stride 12) with `manifest.txt`, `vb.bin`, `vs_cb0.bin`,
+`ps_cb0.bin`, `rtv_before.bin` and `rtv_after.bin`; the draw log shows
+`install immediate`, five immediate draws and a `draw-hooks-repatched` event
+when the runtime restored an entry.
+
+Not measured or supported: real-game deferred captures, more than vertex-buffer
+slot 0, deferred instanced/indirect draws, depth/stencil resource replay, a
+command list discarded without execution, a context destroyed before
+`FinishCommandList`, or non-NVIDIA runtimes. A deferred capture is not yet
+replayed through the Vulkan path. See `docs/DEFERRED_CAPTURE.md` and K-062.
+
 ## Portable package (T-019)
 
 `scripts/package.ps1 -Configuration Release` builds and stages a portable
@@ -2669,6 +2736,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1 -Configuration Rele
 .\build\bin\vultra_bench.exe --bridge-host-memory --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --bridge-peer-d3d12 --gpus 1,2 --iterations 5 --validation
 .\build\bin\vultra_bench.exe --bridge-peer-vram --gpus 1,0 --iterations 5
+powershell -ExecutionPolicy Bypass -File .\scripts\verify-deferred-capture.ps1 -EvidenceDir <dir>
 .\build\bin\Vultra.exe
 ```
 

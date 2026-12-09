@@ -97,6 +97,24 @@ float4 PSMain(VSOutput input) : SV_TARGET {
 }
 )";
 
+const char* kDeferredHlsl = R"(
+cbuffer DeferredConstants : register(b0) { float4 tint; };
+struct VSInput { float3 position : POSITION; float4 color : COLOR0; };
+struct VSOutput {
+    float4 position : SV_POSITION;
+    float4 color : COLOR0;
+};
+VSOutput VSMain(VSInput input) {
+    VSOutput output;
+    output.position = float4(input.position, 1.0);
+    output.color = input.color * tint;
+    return output;
+}
+float4 PSMain(VSOutput input) : SV_TARGET {
+    return input.color;
+}
+)";
+
 const char* kMrtMultiHlsl = R"(
 struct VSOutput {
     float4 position : SV_POSITION;
@@ -289,6 +307,277 @@ bool WriteTextureBytes(ID3D11Device* device, ID3D11DeviceContext* context,
     }
     if (staging) staging->Release();
     return ok;
+}
+
+bool RunDeferredProbe(D3DCompileFn compile, ID3D11Device* device,
+                      ID3D11DeviceContext* context, const std::string& output_dir) {
+    constexpr UINT kProbeWidth = 64;
+    constexpr UINT kProbeHeight = 64;
+    wchar_t capture_directory[MAX_PATH] = {};
+    if (GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_DIR", capture_directory, MAX_PATH) == 0 ||
+        capture_directory[0] == 0) {
+        std::fprintf(stderr, "VULTRA_DRAW_FULL_DIR is required for --deferred\n");
+        return false;
+    }
+    const std::wstring status_path =
+        std::wstring(capture_directory) + L"\\deferred_status.txt";
+    const std::wstring manifest_path = std::wstring(capture_directory) + L"\\manifest.txt";
+    DeleteFileW(status_path.c_str());
+    DeleteFileW(manifest_path.c_str());
+    const std::string stage_path =
+        output_dir.empty() ? std::string("deferred_stages.txt")
+                           : output_dir + "\\deferred_stages.txt";
+    if (!output_dir.empty()) CreateDirectoryA(output_dir.c_str(), nullptr);
+    const auto stage = [&stage_path](const char* name) {
+        std::ofstream output(stage_path, std::ios::app);
+        output << name << "\n";
+    };
+    stage("start");
+
+    ID3DBlob* vs_blob = nullptr;
+    ID3DBlob* ps_blob = nullptr;
+    ID3D11VertexShader* vs = nullptr;
+    ID3D11PixelShader* ps = nullptr;
+    ID3D11InputLayout* input_layout = nullptr;
+    ID3D11Buffer* vertex_buffer = nullptr;
+    ID3D11Buffer* index_buffer = nullptr;
+    ID3D11Buffer* constant_buffer = nullptr;
+    ID3D11Texture2D* target = nullptr;
+    ID3D11RenderTargetView* rtv = nullptr;
+    ID3D11Texture2D* source_texture = nullptr;
+    ID3D11ShaderResourceView* srv = nullptr;
+    ID3D11SamplerState* sampler = nullptr;
+    ID3D11BlendState* blend = nullptr;
+    ID3D11DepthStencilState* depth = nullptr;
+    ID3D11RasterizerState* rasterizer = nullptr;
+    ID3D11DeviceContext* deferred_main = nullptr;
+    ID3D11DeviceContext* deferred_decoy = nullptr;
+    ID3D11CommandList* command_list = nullptr;
+    ID3D11CommandList* decoy_list = nullptr;
+
+    bool ok = CompileSource(compile, kDeferredHlsl, "deferred_probe.hlsl", "VSMain",
+                            "vs_5_0", &vs_blob) &&
+              CompileSource(compile, kDeferredHlsl, "deferred_probe.hlsl", "PSMain",
+                            "ps_5_0", &ps_blob);
+    if (ok) {
+        ok = SUCCEEDED(device->CreateVertexShader(vs_blob->GetBufferPointer(),
+                                                  vs_blob->GetBufferSize(), nullptr, &vs)) &&
+             SUCCEEDED(device->CreatePixelShader(ps_blob->GetBufferPointer(),
+                                                 ps_blob->GetBufferSize(), nullptr, &ps));
+    }
+    stage("shaders");
+    const D3D11_INPUT_ELEMENT_DESC layout[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, sizeof(float) * 3,
+         D3D11_INPUT_PER_VERTEX_DATA, 0},
+    };
+    if (ok) {
+        ok = SUCCEEDED(device->CreateInputLayout(layout, 2, vs_blob->GetBufferPointer(),
+                                                 vs_blob->GetBufferSize(), &input_layout));
+    }
+    const float vertices[] = {
+        -0.75f, -0.75f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+        0.75f,  -0.75f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+        0.0f,   0.75f,  0.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+    };
+    const uint16_t indices[] = {0, 1, 2};
+    const float tint[4] = {1.0f, 0.0f, 1.0f, 1.0f};
+    D3D11_BUFFER_DESC buffer_desc{};
+    buffer_desc.Usage = D3D11_USAGE_DEFAULT;
+    buffer_desc.ByteWidth = sizeof(vertices);
+    buffer_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+    D3D11_SUBRESOURCE_DATA vertex_data{};
+    vertex_data.pSysMem = vertices;
+    if (ok) {
+        ok = SUCCEEDED(device->CreateBuffer(&buffer_desc, &vertex_data, &vertex_buffer));
+    }
+    buffer_desc.ByteWidth = sizeof(indices);
+    buffer_desc.BindFlags = D3D11_BIND_INDEX_BUFFER;
+    D3D11_SUBRESOURCE_DATA index_data{};
+    index_data.pSysMem = indices;
+    if (ok) {
+        ok = SUCCEEDED(device->CreateBuffer(&buffer_desc, &index_data, &index_buffer));
+    }
+    buffer_desc.ByteWidth = sizeof(tint);
+    buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    D3D11_SUBRESOURCE_DATA tint_data{};
+    tint_data.pSysMem = tint;
+    if (ok) {
+        ok = SUCCEEDED(device->CreateBuffer(&buffer_desc, &tint_data, &constant_buffer));
+    }
+    stage("buffers");
+
+    D3D11_TEXTURE2D_DESC target_desc{};
+    target_desc.Width = kProbeWidth;
+    target_desc.Height = kProbeHeight;
+    target_desc.MipLevels = 1;
+    target_desc.ArraySize = 1;
+    target_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    target_desc.SampleDesc.Count = 1;
+    target_desc.Usage = D3D11_USAGE_DEFAULT;
+    target_desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    if (ok) {
+        ok = SUCCEEDED(device->CreateTexture2D(&target_desc, nullptr, &target)) &&
+             SUCCEEDED(device->CreateRenderTargetView(target, nullptr, &rtv));
+    }
+    stage("target");
+    D3D11_TEXTURE2D_DESC source_desc = target_desc;
+    source_desc.Width = 4;
+    source_desc.Height = 4;
+    const float source_pixels[4 * 4 * 4] = {};
+    D3D11_SUBRESOURCE_DATA source_data{};
+    source_data.pSysMem = source_pixels;
+    source_data.SysMemPitch = 4 * 4;
+    if (ok) {
+        ok = SUCCEEDED(device->CreateTexture2D(&source_desc, &source_data, &source_texture)) &&
+             SUCCEEDED(device->CreateShaderResourceView(source_texture, nullptr, &srv));
+    }
+    D3D11_SAMPLER_DESC sampler_desc{};
+    sampler_desc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    sampler_desc.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sampler_desc.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sampler_desc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sampler_desc.MaxLOD = D3D11_FLOAT32_MAX;
+    if (ok) ok = SUCCEEDED(device->CreateSamplerState(&sampler_desc, &sampler));
+    stage("source");
+
+    D3D11_BLEND_DESC blend_desc{};
+    blend_desc.RenderTarget[0].BlendEnable = TRUE;
+    blend_desc.RenderTarget[0].SrcBlend = D3D11_BLEND_BLEND_FACTOR;
+    blend_desc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_BLEND_FACTOR;
+    blend_desc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    blend_desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    blend_desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
+    blend_desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    blend_desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    const float blend_factor[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+    if (ok) ok = SUCCEEDED(device->CreateBlendState(&blend_desc, &blend));
+    D3D11_DEPTH_STENCIL_DESC depth_desc{};
+    depth_desc.DepthEnable = FALSE;
+    depth_desc.StencilEnable = FALSE;
+    if (ok) ok = SUCCEEDED(device->CreateDepthStencilState(&depth_desc, &depth));
+    D3D11_RASTERIZER_DESC rasterizer_desc{};
+    rasterizer_desc.FillMode = D3D11_FILL_SOLID;
+    rasterizer_desc.CullMode = D3D11_CULL_NONE;
+    rasterizer_desc.DepthClipEnable = TRUE;
+    if (ok) ok = SUCCEEDED(device->CreateRasterizerState(&rasterizer_desc, &rasterizer));
+    stage("states");
+
+    if (ok) ok = SUCCEEDED(device->CreateDeferredContext(0, &deferred_main));
+    if (ok) ok = SUCCEEDED(device->CreateDeferredContext(0, &deferred_decoy));
+    stage("deferred-contexts");
+    const float clear[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    const D3D11_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(kProbeWidth),
+                                  static_cast<float>(kProbeHeight), 0.0f, 1.0f};
+    const UINT stride = sizeof(float) * 7;
+    const UINT vertex_offset = 0;
+    if (ok) {
+        stage("record-clear");
+        deferred_main->ClearRenderTargetView(rtv, clear);
+        stage("record-rtv");
+        deferred_main->OMSetRenderTargets(1, &rtv, nullptr);
+        stage("record-viewport");
+        deferred_main->RSSetViewports(1, &viewport);
+        deferred_main->RSSetState(rasterizer);
+        stage("record-blend");
+        deferred_main->OMSetBlendState(blend, blend_factor, 0xFFFFFFFFu);
+        deferred_main->OMSetDepthStencilState(depth, 0);
+        stage("record-input");
+        deferred_main->IASetInputLayout(input_layout);
+        deferred_main->IASetVertexBuffers(0, 1, &vertex_buffer, &stride, &vertex_offset);
+        deferred_main->IASetIndexBuffer(index_buffer, DXGI_FORMAT_R16_UINT, 0);
+        deferred_main->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        stage("record-vs-shader");
+        deferred_main->VSSetShader(vs, nullptr, 0);
+        stage("record-ps-shader");
+        deferred_main->PSSetShader(ps, nullptr, 0);
+        stage("record-vs-cb");
+        deferred_main->VSSetConstantBuffers(0, 1, &constant_buffer);
+        stage("record-ps-cb");
+        deferred_main->PSSetConstantBuffers(0, 1, &constant_buffer);
+        stage("record-ps-srv");
+        deferred_main->PSSetShaderResources(0, 1, &srv);
+        stage("record-ps-sampler");
+        deferred_main->PSSetSamplers(0, 1, &sampler);
+        stage("record-before-draw");
+        deferred_main->DrawIndexed(3, 0, 0);
+        stage("record-after-draw");
+        ok = SUCCEEDED(deferred_main->FinishCommandList(FALSE, &command_list)) &&
+             command_list != nullptr;
+        stage("finish-main");
+    }
+    if (ok) {
+        deferred_decoy->ClearRenderTargetView(rtv, clear);
+        ok = SUCCEEDED(deferred_decoy->FinishCommandList(FALSE, &decoy_list)) &&
+             decoy_list != nullptr;
+        stage("finish-decoy");
+    }
+    if (ok) {
+        // The capture must keep the recording context alive until the
+        // command list is executed; releasing the app's reference early must
+        // not lose or misassociate the capture.
+        deferred_main->Release();
+        deferred_main = nullptr;
+        stage("release-recorder");
+    }
+
+    bool decoy_status_absent = false;
+    bool capture_status_present = false;
+    bool manifest_present = false;
+    if (ok) {
+        // Executing an unrelated command list first must not complete or write
+        // the capture. Only the command list returned by FinishCommandList for
+        // the recording context may finish it.
+        context->ExecuteCommandList(decoy_list, FALSE);
+        stage("execute-decoy");
+        decoy_status_absent =
+            GetFileAttributesW(status_path.c_str()) == INVALID_FILE_ATTRIBUTES &&
+            GetFileAttributesW(manifest_path.c_str()) == INVALID_FILE_ATTRIBUTES;
+        context->ExecuteCommandList(command_list, FALSE);
+        stage("execute-main");
+        capture_status_present =
+            GetFileAttributesW(status_path.c_str()) != INVALID_FILE_ATTRIBUTES;
+        manifest_present =
+            GetFileAttributesW(manifest_path.c_str()) != INVALID_FILE_ATTRIBUTES;
+    }
+    const bool target_written =
+        output_dir.empty() ||
+        WriteTextureBytes(device, context, target, output_dir + "\\deferred_target.bin");
+    stage("target-readback");
+    const bool passed = ok && decoy_status_absent && capture_status_present &&
+                        manifest_present && target_written;
+    if (!output_dir.empty()) {
+        std::ofstream report(output_dir + "\\deferred_probe.txt");
+        report << "deferred=" << (ok ? "ok" : "failed") << "\n"
+               << "decoy_status_absent=" << (decoy_status_absent ? 1 : 0) << "\n"
+               << "capture_status_present=" << (capture_status_present ? 1 : 0) << "\n"
+               << "manifest_present=" << (manifest_present ? 1 : 0) << "\n"
+               << "target_written=" << (target_written ? 1 : 0) << "\n"
+               << "passed=" << (passed ? 1 : 0) << "\n";
+    }
+    stage("done");
+
+    if (decoy_list) decoy_list->Release();
+    if (command_list) command_list->Release();
+    if (deferred_decoy) deferred_decoy->Release();
+    if (deferred_main) deferred_main->Release();
+    if (rasterizer) rasterizer->Release();
+    if (depth) depth->Release();
+    if (blend) blend->Release();
+    if (sampler) sampler->Release();
+    if (srv) srv->Release();
+    if (source_texture) source_texture->Release();
+    if (rtv) rtv->Release();
+    if (target) target->Release();
+    if (constant_buffer) constant_buffer->Release();
+    if (index_buffer) index_buffer->Release();
+    if (vertex_buffer) vertex_buffer->Release();
+    if (input_layout) input_layout->Release();
+    if (ps) ps->Release();
+    if (vs) vs->Release();
+    if (ps_blob) ps_blob->Release();
+    if (vs_blob) vs_blob->Release();
+    return passed;
 }
 
 bool RunMrtProbe(D3DCompileFn compile, ID3D11Device* device,
@@ -527,6 +816,8 @@ int main(int argc, char** argv) {
     bool instanced_indexed = false;
     bool instanced_indirect = false;
     std::string instanced_output_dir;
+    bool deferred_mode = false;
+    std::string deferred_output_dir;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--mrt") == 0) {
             mrt_mode = true;
@@ -559,6 +850,11 @@ int main(int argc, char** argv) {
         } else if (std::strcmp(argv[i], "--instanced-output-dir") == 0 &&
                    i + 1 < argc) {
             instanced_output_dir = argv[++i];
+        } else if (std::strcmp(argv[i], "--deferred") == 0) {
+            deferred_mode = true;
+        } else if (std::strcmp(argv[i], "--deferred-output-dir") == 0 &&
+                   i + 1 < argc) {
+            deferred_output_dir = argv[++i];
         }
     }
     for (int i = 1; i + 1 < argc; ++i) {
@@ -688,6 +984,15 @@ int main(int argc, char** argv) {
     if (mrt_mode) {
         const bool ok = RunMrtProbe(compile, device, context, mrt_output_dir,
                                     mrt_target_count);
+        swapchain->Release();
+        factory->Release();
+        context->Release();
+        device->Release();
+        FreeLibrary(compiler_module);
+        return ok ? 0 : 1;
+    }
+    if (deferred_mode) {
+        const bool ok = RunDeferredProbe(compile, device, context, deferred_output_dir);
         swapchain->Release();
         factory->Release();
         context->Release();
