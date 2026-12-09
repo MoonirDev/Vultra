@@ -180,6 +180,23 @@ struct AddonView {
     std::vector<AddonPermissionView> permissions;
     std::vector<std::string> capabilities;
     std::vector<std::string> warnings;
+    bool all_permissions_granted = true;
+    bool host_available = false;
+    bool runnable = false;
+};
+
+struct AddonRunView {
+    bool available = false;
+    std::string addon_id;
+    std::string addon_name;
+    std::string response_json;
+    std::string error;
+    bool passed = false;
+    bool loaded = false;
+    bool timed_out = false;
+    bool kill_on_close = false;
+    int exit_code = 0;
+    double duration_ms = 0.0;
 };
 
 struct LibraryItemView {
@@ -213,6 +230,9 @@ struct ViewModel {
 
     std::vector<AddonView> addons;
     std::string addons_note;
+    AddonRunView addon_run;
+    bool addon_running = false;
+    std::string addon_run_label;
 
     bool multi_gpu_enabled = true;
     bool validation = false;

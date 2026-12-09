@@ -78,6 +78,10 @@ std::filesystem::path BenchmarkExecutable() {
     return ExecutableDir() / "vultra_bench.exe";
 }
 
+std::filesystem::path AddonHostExecutable() {
+    return ExecutableDir() / "vultra_addon_host.exe";
+}
+
 void EnsureLayout() {
     std::error_code ec;
     for (const auto& dir : {DataDir(), ProfilesDir(), BenchmarkDir(), CacheDir(), LogsDir(), AddonsDir(), RuntimeDir()}) {

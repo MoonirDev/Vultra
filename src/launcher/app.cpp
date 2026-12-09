@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <exception>
 #include <iterator>
 #include <memory>
 #include <sstream>
@@ -221,6 +222,7 @@ int App::Run(HINSTANCE instance, int show_command, const UiSmokeOptions& smoke) 
     if (smoke_stage_ != SmokeStage::Off && smoke_stage_ != SmokeStage::Done) {
         FinishUiSmoke(false, "launcher exited before the smoke sequence completed");
     }
+    if (addon_run_future_.valid()) addon_run_future_.wait();
     overlay_.Destroy();
     if (initialized_) ui_.Shutdown();
     client_.Poll(nullptr);
@@ -346,6 +348,7 @@ void App::OnPaint() {
 
 void App::OnTimer() {
     PollClient();
+    PollAddonRun();
     if (vm_.overlay_enabled) RefreshOverlay();
     if (smoke_stage_ != SmokeStage::Off) DriveUiSmoke();
 }
@@ -571,6 +574,9 @@ void App::OnAction(const UiAction& action) {
         break;
     case UiAction::Kind::OpenAddonsFolder:
         OpenFolder(paths::AddonsDir());
+        break;
+    case UiAction::Kind::RunAddon:
+        StartAddonRun(action.text);
         break;
     case UiAction::Kind::RemoveProfile:
         RemoveProfile(action.text);
@@ -1051,6 +1057,145 @@ void App::RefreshLibrary() {
     vm_.library = BuildLibraryView(store_);
 }
 
+void App::StartAddonRun(const std::string& addon_id) {
+    if (addon_run_future_.valid()) {
+        vm_.SetStatus("An isolated addon run is already in progress.", true);
+        return;
+    }
+    const AddonView* target = nullptr;
+    for (const auto& addon : vm_.addons) {
+        if (addon.id == addon_id) {
+            target = &addon;
+            break;
+        }
+    }
+    if (target == nullptr || !target->valid) {
+        vm_.SetStatus("Addon is not installed or its manifest is invalid.", true);
+        return;
+    }
+    if (target->entry_point.empty()) {
+        vm_.SetStatus("Addon has no native entry point.", true);
+        return;
+    }
+    bool all_granted = true;
+    for (const auto& permission : target->permissions) {
+        if (!permission.granted) all_granted = false;
+    }
+    if (!all_granted) {
+        vm_.SetStatus("Grant every requested permission before running this addon.", true);
+        return;
+    }
+    const auto host = paths::AddonHostExecutable();
+    if (!platform::FileExists(host)) {
+        vm_.SetStatus("vultra_addon_host.exe is missing next to the launcher.", true);
+        return;
+    }
+
+    std::vector<std::wstring> arguments;
+    arguments.push_back(L"--manifest");
+    arguments.push_back(
+        (std::filesystem::path(target->directory) / "addon.json").wstring());
+    for (const auto& permission : target->permissions) {
+        arguments.push_back(L"--grant");
+        arguments.push_back(platform::WideFromUtf8(permission.id));
+    }
+    arguments.push_back(L"--request");
+    arguments.push_back(L"{}");
+
+    addon_run_id_ = target->id;
+    addon_run_name_ = target->name;
+    vm_.addon_running = true;
+    vm_.addon_run_label = "Running " + target->name + " in vultra_addon_host.exe";
+    vm_.SetStatus("Running " + target->name +
+                  " out-of-process with a 10 s job-object timeout...");
+    vm_.AddActivity(LocalTimeString() + "  isolated addon start: " + target->name);
+    try {
+        const auto directory = std::filesystem::path(target->directory);
+        addon_run_future_ = std::async(
+            std::launch::async,
+            [host, arguments, directory]() {
+                return platform::RunProcess(host, arguments, 10000, directory);
+            });
+    } catch (const std::exception& error) {
+        vm_.addon_running = false;
+        vm_.SetStatus(std::string("Could not start the addon host: ") + error.what(), true);
+        vm_.AddActivity(LocalTimeString() + "  isolated addon start failed");
+        Invalidate();
+        return;
+    }
+    Invalidate();
+}
+
+void App::PollAddonRun() {
+    if (!addon_run_future_.valid()) return;
+    if (addon_run_future_.wait_for(std::chrono::milliseconds(0)) !=
+        std::future_status::ready) {
+        return;
+    }
+    const platform::ProcessResult result = addon_run_future_.get();
+    vm_.addon_running = false;
+
+    AddonRunView view;
+    view.available = true;
+    view.addon_id = addon_run_id_;
+    view.addon_name = addon_run_name_;
+    view.timed_out = result.timed_out;
+    view.kill_on_close = result.kill_on_close;
+    view.exit_code = result.exit_code;
+    view.duration_ms = result.duration_ms;
+    view.passed = false;
+    view.loaded = false;
+
+    std::string parse_error;
+    const auto parsed = vultra::json::Parse(result.stdout_text, &parse_error);
+    if (parsed && parsed->IsObject()) {
+        if (const auto* value = parsed->Find("passed")) view.passed = value->AsBool(false);
+        if (const auto* value = parsed->Find("loaded")) view.loaded = value->AsBool(false);
+        if (const auto* value = parsed->Find("error")) view.error = value->AsString();
+        if (const auto* response = parsed->Find("response")) {
+            view.response_json = vultra::json::Serialize(*response, true);
+        } else {
+            view.response_json = "null";
+        }
+    } else {
+        view.response_json = result.stdout_text;
+        view.error = "host output is not JSON: " + parse_error;
+    }
+    if (result.timed_out) {
+        view.passed = false;
+        view.error = "isolated host exceeded 10 s and was terminated";
+    } else if (!result.launched && view.error.empty()) {
+        view.error = "isolated host could not be launched";
+    } else if (!view.error.empty() && view.passed) {
+        view.passed = false;
+    }
+    if (!view.passed && view.error.empty() && !result.stderr_text.empty()) {
+        view.error = "host stderr: " + result.stderr_text;
+    }
+
+    vm_.addon_run = std::move(view);
+    if (vm_.addon_run.timed_out) {
+        vm_.SetStatus(vm_.addon_run.addon_name +
+                          " was terminated after the isolated-host timeout.",
+                      true);
+        vm_.AddActivity(LocalTimeString() + "  isolated addon timeout: " +
+                        vm_.addon_run.addon_name);
+    } else if (vm_.addon_run.passed) {
+        vm_.SetStatus(vm_.addon_run.addon_name + " ran in the isolated host and passed.");
+        vm_.AddActivity(LocalTimeString() + "  isolated addon passed: " +
+                        vm_.addon_run.addon_name);
+    } else {
+        vm_.SetStatus(vm_.addon_run.addon_name + " isolated run failed: " +
+                          (vm_.addon_run.error.empty() ? "unknown error" : vm_.addon_run.error),
+                      true);
+        vm_.AddActivity(LocalTimeString() + "  isolated addon failed: " +
+                        vm_.addon_run.addon_name);
+    }
+    addon_run_id_.clear();
+    addon_run_name_.clear();
+    Invalidate();
+}
+
 void App::RefreshAddons() {
     vultra::addon::LoadOptions options;
     options.host_version = std::string(vultra::VersionString());
@@ -1058,9 +1203,12 @@ void App::RefreshAddons() {
     const auto entries =
         vultra::addon::ScanAddonDirectory(paths::AddonsDir(), options);
     vm_.addons = BuildAddonViews(entries, store_.config().addon_permissions);
+    const bool host_available = platform::FileExists(paths::AddonHostExecutable());
     size_t valid = 0;
-    for (const auto& addon : vm_.addons) {
+    for (auto& addon : vm_.addons) {
         if (addon.valid) ++valid;
+        addon.host_available = host_available;
+        addon.runnable = addon.runnable && host_available;
     }
     vm_.addons_note = std::to_string(valid) + " valid / " +
                       std::to_string(vm_.addons.size() - valid) +

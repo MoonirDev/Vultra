@@ -29,6 +29,7 @@ struct UiAction {
         RefreshAddons,
         ToggleAddonPermission,
         OpenAddonsFolder,
+        RunAddon,
         RemoveProfile,
         LaunchProfile,
         SaveSettings,

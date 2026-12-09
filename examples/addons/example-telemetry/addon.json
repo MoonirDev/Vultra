@@ -10,6 +10,6 @@
   "entry_point": "vultra_example_addon.dll",
   "permissions": ["telemetry.read"],
   "capabilities": ["overlay.widgets"],
-  "description": "Example manifest only. No native code is included or loaded.",
+  "description": "Example native addon; loaded only by the isolated vultra_addon_host.exe.",
   "compatibility": "Windows 11 x64"
 }

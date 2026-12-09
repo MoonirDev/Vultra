@@ -36,7 +36,7 @@ to 256 KiB.
   "entry_point": "vultra_example_addon.dll",
   "permissions": ["telemetry.read"],
   "capabilities": ["overlay.widgets"],
-  "description": "Reads benchmark and overlay telemetry.",
+  "description": "Example native addon; loaded only by the isolated host.",
   "compatibility": "Windows 11 x64"
 }
 ```
@@ -127,9 +127,10 @@ ABI/ID/version mismatches, and gates `has_permission`/`read_telemetry` by the
 granted manifest permissions. The example addon proves `process.spawn` is
 unavailable when only `telemetry.read` is granted.
 
-The host is not launched by the launcher yet; addon execution from the Addons
-page remains a future integration. Process isolation contains crashes but is not
-a security boundary.
+The launcher can start the host for a valid addon only when every requested
+permission is granted. Runs use a background `RunProcess` call with a 10 s
+timeout and a kill-on-close job; the launcher never loads the DLL. Process
+isolation contains crashes but is not a security boundary.
 
 ## Launcher Addons page (T-126)
 
@@ -144,12 +145,19 @@ is not yet granted. Cards show:
 
 Grants are stored as `addon_permissions` in the launcher config and saved
 immediately. Grant/Revoke is only accepted for a permission the manifest
-actually requests. Invalid manifests cannot be granted. The page never executes
-addon code.
+actually requests. Invalid manifests cannot be granted.
 
-UI evidence: `docs/evidence/launcher-addons-2026-12-09.png` shows a rejected
-manifest, the valid example, risky permissions and a persisted
-`telemetry.read` grant rendered as Revoke.
+`Run isolated` is enabled only when the entry point exists, the host binary is
+present and every requested permission is granted. The run executes in
+`vultra_addon_host.exe` with a 10 s job-object timeout; the page displays the
+host exit/duration/job fields and the pretty JSON response. The launcher never
+loads the DLL.
+
+UI evidence: `docs/evidence/launcher-addons-2026-12-09.png` shows manifests and
+grants; `docs/evidence/launcher-addon-isolated-gate-2026-12-09.png` shows the
+disabled run before a grant; `docs/evidence/launcher-addon-isolated-run-2026-12-09.png`
+shows a granted example, job attached and the JSON result with
+`process_granted=false`.
 
 ## Tests
 

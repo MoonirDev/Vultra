@@ -78,15 +78,16 @@ An addon whose manifest requests an ungranted permission is rejected before
   use the network or call Win32 APIs directly. A future boundary would need a
   restricted token/job object, filesystem/network policy, signed manifests and
   IPC rather than direct function calls.
-- The host trusts its `--grant` arguments; a launcher integration must pass only
-  the grants persisted in the T-126 config. The launcher does not yet have a
-  "Run addon" button.
+- The host trusts its `--grant` arguments; the launcher passes only the grants
+  persisted in config and enables the run only when every requested permission
+  is granted.
 - DLL dependencies use the addon directory plus System32 search paths; no
   arbitrary search-path injection is accepted by this command.
-- The host and example DLL are built under `build/bin` but are not yet included
-  in the portable package/installer or launched by the launcher.
-- A launcher-side timeout/job object is not implemented yet; the CTest harness
-  kills a hung host after 15 seconds.
+- The host and example DLL are built under `build/bin`; they are not yet included
+  in the portable package/installer.
+- The launcher uses `platform::RunProcess` with a 10 s timeout and a
+  kill-on-close job. The CTest harness independently kills a hung host after
+  15 seconds.
 - No game process is touched or injected.
 
 ## Tests

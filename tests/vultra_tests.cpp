@@ -4295,6 +4295,7 @@ VULTRA_TEST(addon_metadata_inspection_and_permission_grants) {
         "name": "Metadata Addon",
         "version": "1.0.0",
         "kind": "performance-monitor",
+        "entry_point": "vultra_test_addon.dll",
         "permissions": ["telemetry.read", "process.spawn"],
         "capabilities": ["overlay.widgets"]
     })";
@@ -4332,12 +4333,23 @@ VULTRA_TEST(addon_metadata_inspection_and_permission_grants) {
     CHECK_EQ(views[0].permissions[0].id, std::string("telemetry.read"));
     CHECK(!views[0].permissions[0].granted);
     CHECK(views[0].permissions[1].risky);
+    CHECK(!views[0].all_permissions_granted);
+    CHECK(!views[0].runnable);
 
     CHECK(SetAddonPermission(&grants, "com.example.metadata", "telemetry.read", true));
     CHECK(IsAddonPermissionGranted(grants, "com.example.metadata", "telemetry.read"));
     views = BuildAddonViews({entry}, grants);
     CHECK(views[0].permissions[0].granted);
     CHECK(!views[0].permissions[1].granted);
+    CHECK(!views[0].all_permissions_granted);
+    CHECK(!views[0].runnable);
+
+    auto all_grants = grants;
+    CHECK(SetAddonPermission(&all_grants, "com.example.metadata", "process.spawn", true));
+    const auto all_views = BuildAddonViews({entry}, all_grants);
+    CHECK(all_views[0].all_permissions_granted);
+    CHECK(all_views[0].runnable);
+
     CHECK(SetAddonPermission(&grants, "com.example.metadata", "telemetry.read", false));
     CHECK(!IsAddonPermissionGranted(grants, "com.example.metadata", "telemetry.read"));
     CHECK(grants.empty());

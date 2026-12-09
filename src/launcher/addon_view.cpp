@@ -75,8 +75,11 @@ std::vector<AddonView> BuildAddonViews(
             }
             permission_view.granted = IsAddonPermissionGranted(
                 grants, view.id, permission_view.id);
+            if (!permission_view.granted) view.all_permissions_granted = false;
             view.permissions.push_back(std::move(permission_view));
         }
+        view.runnable = view.valid && !view.entry_point.empty() &&
+                        view.all_permissions_granted;
         views.push_back(std::move(view));
     }
     return views;

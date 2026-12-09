@@ -7,10 +7,12 @@
 #include "launcher/ui.hpp"
 
 #include "vultra/core/config.hpp"
+#include "vultra/core/platform.hpp"
 
 #include <windows.h>
 
 #include <filesystem>
+#include <future>
 #include <string>
 
 namespace vultra::launcher {
@@ -57,6 +59,8 @@ private:
     void RefreshLibrary();
     void RefreshAddons();
     void ToggleAddonPermission(const std::string& action_text);
+    void StartAddonRun(const std::string& addon_id);
+    void PollAddonRun();
     void AddGame();
     void ScanSteamLibrary();
     void RemoveProfile(const std::string& id);
@@ -85,6 +89,10 @@ private:
     bool initialized_ = false;
 
     enum class SmokeStage { Off, WaitForWindow, ClickBenchmark, ClickReport, Verify, Done };
+    std::future<platform::ProcessResult> addon_run_future_;
+    std::string addon_run_id_;
+    std::string addon_run_name_;
+
     UiSmokeOptions smoke_;
     SmokeStage smoke_stage_ = SmokeStage::Off;
     int smoke_ticks_ = 0;

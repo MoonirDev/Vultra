@@ -15,7 +15,7 @@ status index, not a claim of completeness.
 | Vultra Core / Translate / Compiler / Fusion / Scheduler / Bridge / Memory / Sync / Adaptive / Cache / Inspector / Benchmark / Compatibility / Launcher / Overlay / SDK | Partial | Core, scheduler prototype, Bridge probes, benchmark, launcher and experimental Translate exist. Compiler pipeline, Fusion render modes, Sync/Adaptive/Cache/Inspector, overlay, SDK and general compatibility are not implemented; VGIR is a single-draw MVP. |
 | API translation: D3D8/9/10/11/12, OpenGL, native Vulkan | Very partial | D3D11 app-local proxy pass-through, DXBC capture and one-draw replay/substitution; DXGI swapchain/Present interception. No D3D8/9/10/12, OpenGL or native Vulkan translation; no general DXVK/VKD3D integration. |
 | Automatic pipeline recompilation and VGIR | VGIR MVP only | `--translation-vgir` parses one captured draw into a single-pass graph (resources, state, read/write edges). No frame graph, queue/barrier model, aliasing, automatic pipeline recompilation or multi-pass dependency analysis. |
-| Shader compiler/optimizer | External backend interface; no bundled translator | One captured Unity VS/PS pair (`shader_4_vs`/`shader_5_ps`) was manually translated to GLSL/SPIR-V and replayed exactly; earlier 20MTD pair also translated. Added `vultra_dxbc_spirv` and a checked external DXBC-to-SPIR-V wrapper (`VULTRA_DXBC_SPIRV_BACKEND`/PATH vkd3d-compiler, dxbc_compiler or dxbc-spirv, configurable timeout, SPIR-V header validation). No backend is installed here: captured synthetic DXBC reports `unsupported-backend`; mock tests cover default args, PATH discovery, timeout and plumbing only. No real-game DXBC has been translated through this interface; no semantic validation, optimizer, pipeline cache or general compiler. |
+| Shader compiler/optimizer | External backend interface; no bundled translator | One captured Unity VS/PS pair (`shader_4_vs`/`shader_5_ps`) was manually translated to GLSL/SPIR-V and replayed exactly; earlier 20MTD pair also translated. Added `vultra_dxbc_spirv` and a checked external DXBC-to-SPIR-V wrapper (`VULTRA_DXBC_SPIRV_BACKEND`/PATH vkd3d-compiler, dxbc_compiler or dxbc-spirv, configurable timeout, SPIR-V header validation). T-129/ADR-059 selects `vkd3d-compiler` as the primary optional external backend and keeps `dxbc-spirv`/`dxbc_compiler` as secondary, unbundled and process-isolated. No backend is installed here: captured synthetic DXBC reports `unsupported-backend`; mock tests cover default args, PATH discovery, timeout and plumbing only. No real-game DXBC has been translated through this interface; no semantic validation, optimizer, pipeline cache or general compiler. |
 | Multi-GPU rendering: AFR/SFR/RPD/AMGR/HDR | Partial, experimental | Deterministic compute/render distribution, weighted render tiles and distributed presentation validate exactly. T-122 adds synthetic precomputed AFR; T-123 adds real captured consecutive frames with a conservative inter-frame temporal guard, per-assigned-GPU round-trip validation, primary-only fallback, pacing and per-frame readback. No live in-game AFR, TAA/motion-vector analysis, RPD/AMGR/HDR or concurrent/zero-copy submission. |
 | Adaptive scheduler / cost model | Prototype + model + experimental render integration | Weighted row-tile scheduler and synthetic benchmark weights. T-016 adds a deterministic transfer-aware cost model, five target policies and confirmation/cooldown hysteresis with a measured-calibration CLI. T-016a adds an opt-in render-benchmark planner with per-run compute/link calibration and an enforce-single control; predictions can disagree with measured results (K-057), and compute/runtime integration remains T-016b. |
 | Inter-GPU communication/compression | Probes and baselines | Same-device external memory, host-staged, shared-host-memory, D3D12 cross-adapter and same-adapter D3D11/Vulkan Texture2D import probes validated; true peer VRAM unavailable on this hardware (no CUDA peer access/NVLink); no adaptive compression. |
@@ -24,7 +24,7 @@ status index, not a claim of completeness.
 | Launcher and game library | MVP + Steam discovery | Native Win32/D2D launcher, manual profiles, Steam library scan/import, benchmark runner and report loading. GOG/Epic/console discovery, launch URIs, runtime version management and safe rollback are not implemented. |
 | UI tabs and per-game profiles | Partial | Dashboard/benchmark/settings/profile surfaces exist, with report history and an automated UI smoke test; compiler, addon and compatibility-management surfaces are not implemented. |
 | Performance overlay | Partial, experimental | Separate topmost launcher-owned benchmark/telemetry overlay with no game injection: parsed benchmark FPS/frame time, 1%/0.1% lows, graph, GPU busy/VRAM/weights, transfer/compose medians, live CPU/RAM. Temperature, power, live game FPS, live VRAM usage and sync overhead are unavailable (`docs/OVERLAY.md`). |
-| Addon ecosystem / SDK | Manifest loader + permission page + isolated ABI host | T-125 defines schema/API v1 manifests with fail-closed permissions. T-126 adds persisted Grant/Revoke controls. T-127 adds ABI v1, a minimal example addon and `vultra_addon_host.exe`, which alone loads addon DLLs and enforces manifest/ABI/ID/path/capability checks. Process isolation is not an OS sandbox; there is no launcher Run button, installation flow, signing or restricted-token boundary yet (`docs/ADDONS.md`, `docs/ADDON_ABI.md`). |
+| Addon ecosystem / SDK | Manifest loader + permissions + isolated host + launcher run | T-125 defines schema/API v1 manifests with fail-closed permissions. T-126 adds persisted Grant/Revoke controls. T-127 adds ABI v1, a minimal example addon and `vultra_addon_host.exe`, which alone loads addon DLLs. T-128 adds launcher **Run isolated**, gated on all grants, with a 10 s kill-on-close job and JSON result display. Process isolation is not an OS sandbox; signing, installer integration and a restricted-token boundary remain absent (`docs/ADDONS.md`, `docs/ADDON_ABI.md`). |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
 | Benchmarks, correctness, regression tests | Partial | 128 unit tests and CTest 2/2 (unit + automated real-window launcher smoke), deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, scheduler-plan evidence and independent reviews. CI workflows are configured but not executed; no broad game regression suite. |
 | Packaging/distribution | Partial | Portable zip with static MSVC runtime and SHA-256 manifest; no MSI, signing, auto-update, uninstaller or runtime version management. |
@@ -156,8 +156,9 @@ status index, not a claim of completeness.
    MVP; frame ordering, queues, barriers, aliasing and multi-pass are pending.
 5. Automatic DXBC/DXIL ingestion and shader translation/optimization, pipeline
    cache and fallback validation. A checked external DXBC-to-SPIR-V interface
-   exists, but no backend is installed, no real captured DXBC has been
-   translated through it, and optimization/caching remain pending.
+   exists and ADR-059 selects `vkd3d-compiler` as the optional primary backend,
+   but no backend is installed, no real captured DXBC has been translated
+   through it, and optimization/caching remain pending.
 6. Game-scale multi-GPU modes (AFR/SFR/RPD/AMGR/HDR) with temporal/dependency
    safety and measured frame pacing. T-122 is a deterministic precomputed AFR
    probe; T-123 adds offline captured real frames with a pixel-change temporal
@@ -172,9 +173,10 @@ status index, not a claim of completeness.
    temperature/power remain absent. T-125 adds a validated manifest schema and
    read-only loader; T-126 adds launcher Grant/Revoke controls persisted in
    config; T-127 adds ABI v1, a native example and an out-of-process host that is
-   the only loader of addon DLLs (`docs/ADDONS.md`, `docs/ADDON_ABI.md`). The
-   host is not OS-sandboxed, the launcher cannot run addons yet, and signing,
-   installation and restricted-token boundaries remain absent.
+   the only loader of addon DLLs; T-128 adds launcher-driven runs behind an
+   all-grants check with a 10 s job timeout and JSON result display
+   (`docs/ADDONS.md`, `docs/ADDON_ABI.md`). The host is not OS-sandboxed, and
+   signing, installation and restricted-token boundaries remain absent.
 10. Packaging, CI, licensing and broad compatibility validation.
 
 No item above is claimed complete because of the experimental one-draw work.

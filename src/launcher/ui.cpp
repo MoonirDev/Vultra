@@ -450,7 +450,7 @@ void Ui::DrawHeader(const ViewModel& vm, float width) {
         break;
     case Page::Addons:
         title = "Addons";
-        subtitle = "Validated manifests and explicit permission grants. No native code is executed.";
+        subtitle = "Validated manifests, explicit grants and out-of-process execution.";
         break;
     case Page::Settings:
         title = "Settings";
@@ -982,14 +982,22 @@ void Ui::DrawAddonsPage(const ViewModel& vm, float x, float y, float width) {
            "Open folder", false, true, UiAction{UiAction::Kind::OpenAddonsFolder, 0, {}});
     y += 42.0f;
 
-    Panel(D2D1::RectF(x, y, x + width, y + 64.0f));
-    Text("Manifest metadata only", D2D1::RectF(x + 18.0f, y + 10.0f, x + width - 18.0f, y + 28.0f),
+    Panel(D2D1::RectF(x, y, x + width, y + 82.0f));
+    Text("Isolated native execution", D2D1::RectF(x + 18.0f, y + 10.0f, x + width - 18.0f, y + 28.0f),
          small_format_.Get(), kText);
-    Text("The loader validates addon.json but never loads native code or touches a game. Granting a permission "
-         "only records it in config for future capability checks.",
-         D2D1::RectF(x + 18.0f, y + 30.0f, x + width - 18.0f, y + 54.0f), small_format_.Get(), kMuted,
+    Text("The launcher validates addon.json but never loads addon DLLs. A run is allowed only when every "
+         "requested permission is granted and executes in vultra_addon_host.exe under a 10 s kill-on-close job. "
+         "The host is process-isolated, not an OS sandbox.",
+         D2D1::RectF(x + 18.0f, y + 30.0f, x + width - 18.0f, y + 72.0f), small_format_.Get(), kMuted,
          DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
-    y += 78.0f;
+    y += 98.0f;
+
+    if (vm.addon_running) {
+        Panel(D2D1::RectF(x, y, x + width, y + 46.0f), true);
+        Text(vm.addon_run_label, D2D1::RectF(x + 18.0f, y + 12.0f, x + width - 18.0f, y + 32.0f),
+             body_format_.Get(), kAmber);
+        y += 58.0f;
+    }
 
     if (vm.addons.empty()) {
         Panel(D2D1::RectF(x, y, x + width, y + 92.0f));
@@ -1017,6 +1025,7 @@ void Ui::DrawAddonsPage(const ViewModel& vm, float x, float y, float width) {
                               ? 26.0f
                               : 56.0f * static_cast<float>(addon.permissions.size());
             content_y += 16.0f * static_cast<float>(addon.warnings.size());
+            content_y += 46.0f;
         }
         const float card_bottom = content_y + 10.0f;
         Panel(D2D1::RectF(x, y, x + width, card_bottom));
@@ -1100,8 +1109,78 @@ void Ui::DrawAddonsPage(const ViewModel& vm, float x, float y, float width) {
                            small_format_.Get(), kAmber);
                 cy += 16.0f;
             }
+
+            std::string run_note;
+            if (addon.entry_point.empty()) {
+                run_note = "No native entry point declared.";
+            } else if (!addon.all_permissions_granted) {
+                run_note = "Grant every requested permission to enable the isolated run.";
+            } else if (!addon.host_available) {
+                run_note = "vultra_addon_host.exe is missing next to the launcher.";
+            } else {
+                run_note = "Runs only in vultra_addon_host.exe (10 s job-object timeout).";
+            }
+            TextFitted(run_note,
+                       D2D1::RectF(x + 18.0f, cy + 8.0f, x + width - 196.0f, cy + 30.0f),
+                       small_format_.Get(), addon.runnable ? kMuted : kDim);
+            const bool run_enabled = addon.runnable && !vm.addon_running;
+            const bool running_this =
+                vm.addon_running && vm.addon_run_label.find(addon.name) != std::string::npos;
+            Button(D2D1::RectF(x + width - 178.0f, cy + 5.0f, x + width - 18.0f, cy + 37.0f),
+                   running_this ? "Running..." : "Run isolated", true, run_enabled,
+                   UiAction{UiAction::Kind::RunAddon, 0, addon.id});
+            cy += 46.0f;
         }
         y = card_bottom + 12.0f;
+    }
+
+    if (vm.addon_run.available) {
+        std::vector<std::string> lines;
+        size_t start = 0;
+        while (start <= vm.addon_run.response_json.size() && lines.size() < 10) {
+            const size_t end = vm.addon_run.response_json.find('\n', start);
+            const std::string line = vm.addon_run.response_json.substr(
+                start, end == std::string::npos ? std::string::npos : end - start);
+            lines.push_back(line);
+            if (end == std::string::npos) break;
+            start = end + 1;
+        }
+        const float error_height = vm.addon_run.error.empty() ? 0.0f : 18.0f;
+        const float panel_height =
+            76.0f + error_height + 16.0f * static_cast<float>(lines.size());
+        Panel(D2D1::RectF(x, y, x + width, y + panel_height), vm.addon_run.passed);
+        Text("Last isolated addon run",
+             D2D1::RectF(x + 18.0f, y + 10.0f, x + width - 160.0f, y + 32.0f),
+             card_title_format_.Get(), kText);
+        const char* status = vm.addon_run.timed_out
+                                 ? "timeout"
+                                 : (vm.addon_run.passed ? "passed" : "failed");
+        const D2D1_COLOR_F status_color = vm.addon_run.timed_out
+                                              ? kAmber
+                                              : (vm.addon_run.passed ? kGreen : kRed);
+        Pill(D2D1::RectF(x + width - 136.0f, y + 10.0f, x + width - 18.0f, y + 34.0f),
+             status, status_color);
+        char details[256] = {};
+        std::snprintf(details, sizeof(details),
+                      "%s   exit %d   %.0f ms   kill-on-close job %s",
+                      vm.addon_run.addon_name.c_str(), vm.addon_run.exit_code,
+                      vm.addon_run.duration_ms,
+                      vm.addon_run.kill_on_close ? "attached" : "unavailable");
+        TextFitted(details, D2D1::RectF(x + 18.0f, y + 34.0f, x + width - 18.0f, y + 52.0f),
+                   small_format_.Get(), kMuted);
+        float line_y = y + 56.0f;
+        if (!vm.addon_run.error.empty()) {
+            TextFitted(Elide("error: " + vm.addon_run.error, 120),
+                       D2D1::RectF(x + 18.0f, line_y, x + width - 18.0f, line_y + 16.0f),
+                       small_format_.Get(), kRed);
+            line_y += 18.0f;
+        }
+        for (const auto& line : lines) {
+            Mono(Elide(line, 120),
+                 D2D1::RectF(x + 18.0f, line_y, x + width - 18.0f, line_y + 16.0f), kDim);
+            line_y += 16.0f;
+        }
+        y += panel_height + 12.0f;
     }
     AdvanceContent(y);
 }

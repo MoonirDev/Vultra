@@ -948,3 +948,25 @@ rejection, full blend/CB capture and correct pixels; the path remains limited to
 one capture slot, vertex-buffer slot 0, non-instanced deferred draws and
 non-depth replay, with no real-game evidence. See `docs/DEFERRED_CAPTURE.md` and
 K-062.
+
+## ADR-059 - DXBC translation uses an optional external backend, primary vkd3d-compiler
+Status: accepted for implementation planning; no backend is bundled or installed
+
+Vultra standardizes on the existing checked external-process DXBC-to-SPIR-V
+boundary. The primary reference backend is `vkd3d-compiler` from vkd3d-shader,
+invoked as `-b spirv-binary -o <output> <input>`; `dxbc-spirv` / `dxbc_compiler`
+remain supported secondary CLI backends through the same wrapper. Backends are
+resolved from `VULTRA_DXBC_SPIRV_BACKEND` or PATH, run with a timeout and output
+size/magic/version validation, and never linked into the launcher or game
+process.
+
+Rationale: vkd3d-shader has broad DXBC coverage, but is LGPL-2.1 and would
+create distribution and crash-isolation obligations if vendored or linked.
+The documented wrapper already validates external output and has negative tests;
+process isolation matches the addon-host boundary. ADR-009 (no bundled
+third-party binaries) remains in force. Consequences: real-game shader
+translation remains unavailable until an operator installs an approved backend
+binary; vkd3d must be treated as a separate executable, not copied into this
+repository or packaged without a licensing/distribution review. A future
+translator host may add IPC/caching, but not in-process loading. See
+`docs/DXBC_BACKEND.md` and T-129.

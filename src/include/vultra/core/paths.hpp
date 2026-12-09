@@ -21,6 +21,7 @@ std::filesystem::path RuntimeDir();
 std::filesystem::path ExecutablePath();
 std::filesystem::path ExecutableDir();
 std::filesystem::path BenchmarkExecutable();
+std::filesystem::path AddonHostExecutable();
 
 void EnsureLayout();
 std::string TimestampForFilename();

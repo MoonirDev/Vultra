@@ -1151,6 +1151,45 @@
   still use user-level Win32/filesystem/network access. No launcher "Run addon"
   integration yet.
 
+### Launcher-driven isolated addon execution (T-128)
+- The Addons page now enables **Run isolated** only when a valid manifest declares
+  an entry point, `vultra_addon_host.exe` is present and every requested
+  permission is granted. The button stays disabled with the gate reason
+  otherwise.
+- Runs execute on a background future through `platform::RunProcess` with a 10 s
+  timeout and a kill-on-close job. The launcher never loads the addon DLL.
+- On completion the page shows the host pass/loaded/exit/duration/job status and
+  the pretty-printed addon JSON response; host stderr is only treated as an
+  error on failure. The activity log records pass, timeout and failure.
+- Added `all_permissions_granted`/`runnable` coverage to the addon view tests.
+  133 unit tests; CTest 3/3.
+- Evidence: `docs/evidence/launcher-addon-isolated-gate-2026-12-09.png` (disabled
+  before grant) and `docs/evidence/launcher-addon-isolated-run-2026-12-09.png`
+  (granted example, job attached, JSON result, `process_granted=false`).
+
+### Launcher-driven isolated addon execution (T-128)
+- Addons page **Run isolated** is enabled only for a valid entry point, an
+  available `vultra_addon_host.exe`, and every requested permission granted.
+  Otherwise the page states why the run is disabled.
+- Runs use a background future and `platform::RunProcess` with a 10 s timeout and
+  a kill-on-close job; the launcher never loads the addon DLL.
+- The result panel shows pass/loaded/exit/duration/job status and the
+  pretty-printed addon JSON response; host stderr is only treated as an error on
+  failure. Activity/status record pass, timeout and failure.
+- Unit coverage adds `all_permissions_granted`/`runnable`. 133 tests; CTest 3/3.
+- Evidence: `docs/evidence/launcher-addon-isolated-gate-2026-12-09.png` and
+  `docs/evidence/launcher-addon-isolated-run-2026-12-09.png`.
+
+### DXBC backend decision (T-129)
+- Recorded ADR-059 and `docs/DXBC_BACKEND.md`: keep the checked external-process
+  translator; `vkd3d-compiler` is the primary reference backend, with
+  `dxbc-spirv`/`dxbc_compiler` secondary. Backends are user-supplied, discovered
+  by explicit path/PATH, and validated with timeout/SPIR-V checks.
+- vkd3d-shader is LGPL-2.1 and is not bundled or linked without a
+  licensing/distribution review; ADR-009 remains in force. No backend is
+  installed here, so real-game DXBC translation remains blocked and no claim of
+  a working real backend is made.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed
