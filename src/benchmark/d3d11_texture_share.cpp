@@ -349,24 +349,40 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
 
     // Poison the shared allocation before Vulkan touches it. A stale or
     // no-op Vulkan clear must reveal this magenta state in the D3D11 readback.
-    // The D3D11 device must own key 0 while clearing a keyed-mutex texture.
-    ComPtr<IDXGIKeyedMutex> poison_mutex;
-    bool poison_mutex_acquired = false;
+    // The D3D11 device must own key 0 while clearing a keyed-mutex texture;
+    // the guard releases it on every failure path.
+    struct PoisonMutexGuard {
+        ComPtr<IDXGIKeyedMutex> mutex;
+        bool acquired = false;
+        HRESULT release_result = S_OK;
+        ~PoisonMutexGuard() {
+            if (acquired && mutex != nullptr) {
+                release_result = mutex->ReleaseSync(0);
+            }
+        }
+        bool Release() {
+            if (!acquired) return true;
+            release_result = mutex != nullptr ? mutex->ReleaseSync(0) : E_FAIL;
+            acquired = false;
+            return SUCCEEDED(release_result);
+        }
+    };
+    PoisonMutexGuard poison_guard;
     if (result.keyed_mutex) {
-        hr = shared_texture.As(&poison_mutex);
+        hr = shared_texture.As(&poison_guard.mutex);
         if (!Check(hr, "IDXGIKeyedMutex query (poison)", &error) ||
-            poison_mutex == nullptr) {
+            poison_guard.mutex == nullptr) {
             result.outcome = "setup-failed";
             result.error = error.empty() ? "IDXGIKeyedMutex query failed" : error;
             return result;
         }
-        hr = poison_mutex->AcquireSync(0, 5000);
+        hr = poison_guard.mutex->AcquireSync(0, 5000);
         if (hr != S_OK && hr != WAIT_ABANDONED) {
             result.outcome = "setup-failed";
             result.error = "poison AcquireSync failed (" + HrString(hr) + ")";
             return result;
         }
-        poison_mutex_acquired = true;
+        poison_guard.acquired = true;
     }
     D3D11_RENDER_TARGET_VIEW_DESC poison_desc{};
     poison_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -448,13 +464,11 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
         return result;
     }
     result.poison_verified = true;
-    if (poison_mutex_acquired) {
-        hr = poison_mutex->ReleaseSync(0);
-        if (FAILED(hr)) {
-            result.outcome = "setup-failed";
-            result.error = "poison ReleaseSync failed (" + HrString(hr) + ")";
-            return result;
-        }
+    if (!poison_guard.Release()) {
+        result.outcome = "setup-failed";
+        result.error = "poison ReleaseSync failed (" +
+                       HrString(poison_guard.release_result) + ")";
+        return result;
     }
 
     ComPtr<IDXGIResource1> dxgi_resource;

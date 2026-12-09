@@ -471,9 +471,10 @@ external-memory devices do not. This prevents a driver that exposes the
 extension from changing every external-memory device's enabled-extension set.
 
 The probe requests `D3D11_CREATE_DEVICE_DEBUG` only when the caller's Vulkan
-instance has validation enabled. If the debug layer is unavailable, it retries
-without the flag and records requested/enabled/error; a diagnostic run must not
-fail solely because the optional D3D11 SDK layer is missing. Before the Vulkan
+instance has validation enabled. If debug-device creation fails (for example,
+the layer is unavailable), it retries without the flag and records
+requested/enabled/error; a diagnostic run must not fail solely because the
+optional D3D11 SDK layer is missing. Before the Vulkan
 clear, the probe poisons the shared allocation with a magenta D3D11 clear, waits
 for completion and verifies the magenta bytes through a D3D11 staging readback.
 Because the first Vulkan transition uses `UNDEFINED`, this is a pre-Vulkan
