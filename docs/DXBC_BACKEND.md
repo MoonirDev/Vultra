@@ -1,10 +1,10 @@
-# DXBC-to-SPIR-V backend decision and exercise (T-129/T-130)
+# DXBC-to-SPIR-V backend decision and replay (T-129/T-130/T-131)
 
-Status: decided and partially exercised. No backend is bundled or redistributed
-in this repository. The MIT-licensed `dxbc-spirv` secondary backend was built
-from source outside the repo and translated the captured 20MTD VS/PS pair
-through the checked wrapper (T-130). `vkd3d-compiler` is still unavailable, and
-the generated modules have not been replayed through the Vultra render path.
+Status: decided and exercised through pixel replay for the secondary MIT
+backend. No backend is bundled or redistributed in this repository. The
+`dxbc-spirv` secondary backend translated and replayed the captured 20MTD VS/PS
+pair through Vultra's Vulkan probe (T-130/T-131). `vkd3d-compiler` is still
+unavailable, and this is a harness scene, not a game draw.
 
 ## Decision
 
@@ -31,9 +31,10 @@ Recorded as ADR-059.
   (T-127/T-128).
 - ADR-009 prohibits bundling third-party binaries by default.
 
-This is a decision to use an external dependency, **not** a claim of runtime
-integration. T-130 exercises the compiler/wrapper boundary but does not
-integrate the result into the render path.
+This is a decision to use an external dependency, **not** a claim of game
+runtime integration. T-130 exercises the compiler/wrapper boundary; T-131
+integrates that boundary into the game-shader probe for one captured VS/PS pair
+and one synthetic harness scene, not into a game's render path.
 
 ## Not chosen
 
@@ -61,21 +62,29 @@ integrate the result into the render path.
   SPIR-V 1.6 and `spirv-val --target-env vulkan1.3` exits 0 for both.
 - The backend binary is not committed. Evidence:
   `docs/benchmarks/2026-12-09-t130-real-dxbc-backend/`.
-- The compiler output declares `PhysicalStorageBufferAddresses`,
-  `VulkanMemoryModel`, `RoundingModeRTE` and `DenormFlushToZero`. Vultra's
-  current `vk::Device::Create` enables only base features, so a render replay
-  needs those features enabled and validated first.
-- The T-086/T-088 hand-translated 20MTD shaders remain the only real-game
-  pixel-equality evidence; T-130 is a real compiler/wrapper result, not a
-  runtime translation result.
+- T-131 adds `--game-shader-backend`, an opt-in Vulkan 1.3 instance/device
+  (`bufferDeviceAddress` + `vulkanMemoryModel`), cb0/cb1 bindings and the
+  external wrapper in the game-shader probe. The captured pair renders exactly
+  against the D3D11 reference: `max_delta=0`, `validation_error_count=0`,
+  D3D11 `0x7e74e026bf3a2325`, Vulkan `0xca838611e1922325`. Evidence:
+  `docs/benchmarks/2026-12-09-t131-external-dxbc-replay/`.
+- NVIDIA does not advertise `shaderDenormFlushToZeroFloat32` (or preserve).
+  `StripDenormFlushToZero32` removes the unsupported 32-bit execution mode and
+  capability and reports `denorm_flush_fallback=true`. The harness has no
+  denormal inputs, but this is a semantic compatibility path, not exact
+  float-control translation.
+- T-086/T-088 remain the hand-translated evidence. T-131 now provides
+  external-backend pixel equality for the same pair; neither is a game draw or
+  in-game replacement.
 
 ## Next implementation steps
 
-1. Enable the required Vulkan memory-model/buffer-device-address features and
-   replay the T-130 modules through the existing game-shader probe, comparing
-   against the D3D11 reference with `max_delta=0`.
-2. Supply an approved `vkd3d-compiler` executable and repeat the T-130 run with
-   the primary backend, recording hashes and SPIR-V validation.
+1. Supply an approved `vkd3d-compiler` executable and repeat the T-130/T-131
+   translation and replay with the primary backend, recording hashes, SPIR-V
+   validation and pixel equality.
+2. Define a denormal policy: prefer a backend/device that supports
+   `DenormFlushToZero`, or expose the Vultra fix-up as an explicit compatibility
+   mode with correctness tests for denormal inputs.
 3. Add a launcher/CLI backend-status surface that reports found/missing and the
    exact discovery path without claiming translation.
 4. If process-per-shader spawning is too slow, move the external backend into a
@@ -87,5 +96,6 @@ integrate the result into the render path.
 ## Blocker
 
 Providing or approving the remaining primary (`vkd3d-compiler`) backend binary
-is an operator/user action. The secondary `dxbc-spirv` path is exercised, but
-runtime replay and primary-backend parity are still open.
+is an operator/user action. The secondary `dxbc-spirv` path is translated and
+replayed pixel-exactly, but primary-backend parity and game-draw integration
+remain open.

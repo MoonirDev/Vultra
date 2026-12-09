@@ -77,7 +77,7 @@ void PrintUsage() {
         "  vultra_bench --translation-game-capture --game-exe <path> [--game-args <args>] [--json <path>]\n"
         "  vultra_bench --translation-game-shaders --game-exe <path> [--game-args <args>] [--json <path>]\n"
         "  vultra_bench --translation-shader [--json <path>]\n"
-        "  vultra_bench --translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path> [--json <path>]\n"
+        "  vultra_bench --translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path> [--game-shader-backend] [--json <path>]\n"
         "  vultra_bench --translation-draw-replay --draw-capture-dir <dir> [--draw-replay-control] [--draw-replay-perturb-texture] [--draw-replay-perturb-ubo] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-depth-replay --draw-capture-dir <dir> [--draw-replay-control] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-depth-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
@@ -133,6 +133,7 @@ void PrintUsage() {
         "  --translation-game-shaders  Run a real game and capture its DXBC shader inventory\n"
         "  --translation-shader        Capture the standalone app's HLSL/DXBC, compile SPIR-V and render it\n"
         "  --translation-game-shader   Use captured game DXBC VS/PS as the D3D11 reference; render translated SPIR-V\n"
+        "  --game-shader-backend       Translate captured DXBC through VULTRA_DXBC_SPIRV_BACKEND instead of the hand-written shaders\n"
         "  --translation-draw-replay   Replay a captured real-game D3D11 draw through Vulkan and compare RTVs\n"
         "  --translation-depth-replay  Replay a captured depth-tested draw through Vulkan and compare RTVs\n"
         "  --translation-depth-replay-gate  Require an exact depth replay with zero Vulkan validation errors\n"
@@ -758,6 +759,7 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_game_shaders = false;
     bool translation_shader = false;
     bool translation_game_shader = false;
+    bool game_shader_backend = false;
     bool translation_draw_replay = false;
     bool translation_depth_replay = false;
     bool translation_depth_replay_gate = false;
@@ -908,6 +910,8 @@ int wmain(int argc, wchar_t** argv) {
             translation_shader = true;
         } else if (arg == "--translation-game-shader") {
             translation_game_shader = true;
+        } else if (arg == "--game-shader-backend") {
+            game_shader_backend = true;
         } else if (arg == "--translation-draw-replay") {
             translation_draw_replay = true;
         } else if (arg == "--translation-depth-replay") {
@@ -1361,6 +1365,14 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (!translation_game_shader && (!game_vs_dxbc.empty() || !game_ps_dxbc.empty())) {
         std::cerr << "--game-vs-dxbc/--game-ps-dxbc require --translation-game-shader\n";
+        return 2;
+    }
+    if (game_shader_backend && !translation_game_shader) {
+        std::cerr << "--game-shader-backend requires --translation-game-shader\n";
+        return 2;
+    }
+    if (game_shader_backend && game_vs_dxbc.empty()) {
+        std::cerr << "--game-shader-backend requires --game-vs-dxbc <path>\n";
         return 2;
     }
     if (!translation_draw_replay && !translation_live_shared && !translation_vgir &&
@@ -2371,7 +2383,8 @@ int wmain(int argc, wchar_t** argv) {
             return 2;
         }
         const auto result =
-            vultra::translate::RunGameShaderProbe(game_vs_dxbc, game_ps_dxbc, validation);
+            vultra::translate::RunGameShaderProbe(game_vs_dxbc, game_ps_dxbc, validation,
+                                                  game_shader_backend);
         const std::string serialized = vultra::json::Serialize(
             vultra::translate::GameShaderProbeToJson(result, vultra::BuildInfoSummary(),
                                                      vultra::bench::UtcTimestamp()),

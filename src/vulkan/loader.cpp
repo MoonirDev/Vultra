@@ -210,7 +210,7 @@ bool Loader::Initialize(std::string* error) {
         functions_.vkEnumerateInstanceVersion(&version);
     }
     log::Write(log::Level::Info, "vulkan",
-               "instance API version " + std::to_string(VK_API_VERSION_MAJOR(version)) + "." +
+               "loader API version " + std::to_string(VK_API_VERSION_MAJOR(version)) + "." +
                    std::to_string(VK_API_VERSION_MINOR(version)) + "." +
                    std::to_string(VK_API_VERSION_PATCH(version)));
     return true;

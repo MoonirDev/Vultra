@@ -47,4 +47,11 @@ DxbcSpirvResult TranslateDxbcToSpirv(const DxbcSpirvRequest& request);
 // Human-readable description of the configured/discovered backend search.
 std::string DxbcSpirvBackendSearch();
 
+// Removes the 32-bit DenormFlushToZero execution mode and, when no other
+// DenormFlushToZero width remains, its capability from a SPIR-V module. Used
+// only when the target device does not advertise that execution mode. The
+// rewrite is reported so callers do not claim exact float-control semantics.
+// Returns false if the module is malformed.
+bool StripDenormFlushToZero32(std::vector<uint8_t>* spirv, bool* changed);
+
 } // namespace vultra::translate

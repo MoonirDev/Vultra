@@ -62,7 +62,10 @@ std::unique_ptr<Instance> Instance::Create(Loader& loader, const Options& option
         if (error) *error = "Vulkan loader/instance version 1.1 or newer is required";
         return nullptr;
     }
-    const uint32_t requested_version = std::min(loader_version, static_cast<uint32_t>(VK_API_VERSION_1_2));
+    const uint32_t requested_version = std::min(
+        loader_version,
+        static_cast<uint32_t>(options.request_vulkan_1_3 ? VK_API_VERSION_1_3
+                                                         : VK_API_VERSION_1_2));
 
     const auto available_extensions = EnumerateInstanceExtensions(fn);
     const auto available_layers = EnumerateInstanceLayers(fn);
@@ -118,6 +121,7 @@ std::unique_ptr<Instance> Instance::Create(Loader& loader, const Options& option
 
     auto result = std::unique_ptr<Instance>(new Instance());
     result->loader_ = &loader;
+    result->api_version_ = requested_version;
     result->validation_enabled_ = validation;
     result->surface_enabled_ = surface_enabled;
     result->validation_note_ = std::move(validation_note);
@@ -127,6 +131,11 @@ std::unique_ptr<Instance> Instance::Create(Loader& loader, const Options& option
         if (error) *error = "vkCreateInstance failed (VkResult " + std::to_string(static_cast<int>(vk)) + ")";
         return nullptr;
     }
+    log::Write(log::Level::Info, "vulkan",
+               "instance API version " +
+                   std::to_string(VK_API_VERSION_MAJOR(requested_version)) + "." +
+                   std::to_string(VK_API_VERSION_MINOR(requested_version)) + "." +
+                   std::to_string(VK_API_VERSION_PATCH(requested_version)));
 
     if (!loader.LoadInstanceFunctions(result->instance_, error)) {
         return nullptr;

@@ -88,9 +88,15 @@ struct GameShaderProbeResult {
     uint32_t vs_dxbc_bytes = 0;
     std::string vs_dxbc_hash;
     std::string translated_vs;
+    std::string translator;
+    std::string backend_name;
+    std::string backend_path;
+    std::string backend_arguments;
     std::string ps_dxbc_path;
     uint32_t ps_dxbc_bytes = 0;
     std::string ps_dxbc_hash;
+    uint32_t vs_spirv_bytes = 0;
+    uint32_t ps_spirv_bytes = 0;
     std::string vs_spirv_hash;
     std::string ps_spirv_hash;
     std::string format;
@@ -107,13 +113,16 @@ struct GameShaderProbeResult {
     bool pixels_match = false;
     bool pipeline_created = false;
     bool render_ok = false;
+    bool denorm_fallback = false;
     bool validation_requested = false;
     bool validation_enabled = false;
+    uint32_t validation_error_count = 0;
     std::string validation_note;
 };
 
 GameShaderProbeResult RunGameShaderProbe(const std::string& vs_dxbc_path,
-                                         const std::string& ps_dxbc_path, bool validation);
+                                         const std::string& ps_dxbc_path, bool validation,
+                                         bool use_external_backend = false);
 
 // 400-byte std140 UBO: cb0[4] followed by cb1[21], with cb0 and cb1[17..20]
 // set to identity. Exposed for unit tests of the offset layout.

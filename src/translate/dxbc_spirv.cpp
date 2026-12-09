@@ -13,6 +13,7 @@
 #include <optional>
 #include <random>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace vultra::translate {
@@ -23,6 +24,10 @@ namespace fs = std::filesystem;
 constexpr const char* kBackendEnv = "VULTRA_DXBC_SPIRV_BACKEND";
 constexpr const char* kArgsEnv = "VULTRA_DXBC_SPIRV_ARGS";
 constexpr uint32_t kSpirvMagic = 0x07230203u;
+constexpr uint32_t kOpExecutionMode = 16u;
+constexpr uint32_t kOpCapability = 17u;
+constexpr uint32_t kExecutionModeDenormFlushToZero = 4460u;
+constexpr uint32_t kCapabilityDenormFlushToZero = 4465u;
 
 std::wstring Lower(std::wstring value) {
     std::transform(value.begin(), value.end(), value.begin(),
@@ -191,6 +196,65 @@ std::string DxbcSpirvBackendSearch() {
         text += "; configured backend: " + *configured;
     }
     return text;
+}
+
+bool StripDenormFlushToZero32(std::vector<uint8_t>* spirv, bool* changed) {
+    if (changed) *changed = false;
+    if (spirv == nullptr || spirv->size() < 5 * sizeof(uint32_t) ||
+        spirv->size() % sizeof(uint32_t) != 0) {
+        return false;
+    }
+    const size_t word_count = spirv->size() / sizeof(uint32_t);
+    std::vector<uint32_t> words(word_count);
+    std::memcpy(words.data(), spirv->data(), spirv->size());
+    if (words[0] != kSpirvMagic) return false;
+
+    std::vector<uint32_t> output;
+    output.reserve(words.size());
+    output.insert(output.end(), words.begin(), words.begin() + 5);
+
+    bool removed_capability = false;
+    bool removed_mode = false;
+    bool other_flush_mode = false;
+    for (size_t i = 5; i < words.size();) {
+        const uint32_t instruction = words[i];
+        const uint32_t count = instruction >> 16;
+        const uint32_t opcode = instruction & 0xFFFFu;
+        if (count == 0 || i + count > words.size()) return false;
+
+        if (opcode == kOpCapability && count >= 2 &&
+            words[i + 1] == kCapabilityDenormFlushToZero) {
+            removed_capability = true;
+            i += count;
+            continue;
+        }
+        if (opcode == kOpExecutionMode && count >= 4 &&
+            words[i + 2] == kExecutionModeDenormFlushToZero) {
+            if (words[i + 3] == 32) {
+                removed_mode = true;
+                i += count;
+                continue;
+            }
+            other_flush_mode = true;
+        }
+        output.insert(output.end(), words.begin() + i,
+                      words.begin() + i + count);
+        i += count;
+    }
+
+    if (!removed_mode) return true;
+    if (removed_capability && other_flush_mode) {
+        // Capabilities must precede the rest of the instruction stream.
+        output.insert(output.begin() + 5,
+                      (2u << 16) | kOpCapability);
+        output.insert(output.begin() + 6, kCapabilityDenormFlushToZero);
+    }
+
+    std::vector<uint8_t> bytes(output.size() * sizeof(uint32_t));
+    std::memcpy(bytes.data(), output.data(), bytes.size());
+    *spirv = std::move(bytes);
+    if (changed) *changed = true;
+    return true;
 }
 
 DxbcSpirvResult TranslateDxbcToSpirv(const DxbcSpirvRequest& request) {

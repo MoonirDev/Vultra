@@ -18,7 +18,7 @@ std::string VkError(const char* operation, VkResult result) {
 std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info, bool enable_validation,
                                        std::string* error, bool enable_external_memory,
                                        bool enable_host_memory, bool enable_swapchain,
-                                       bool enable_keyed_mutex) {
+                                       bool enable_keyed_mutex, bool enable_translation_features) {
     if (!info.physical_device) {
         if (error) *error = "invalid physical device";
         return nullptr;
@@ -98,18 +98,75 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
     features.drawIndirectFirstInstance =
         info.supports_draw_indirect_first_instance ? VK_TRUE : VK_FALSE;
 
+    // External DXBC backends such as dxbc-spirv emit SPIR-V 1.6 with the
+    // Vulkan memory model, physical-storage-buffer addressing and explicit
+    // float-control execution modes. Keep this opt-in so ordinary devices and
+    // probes do not depend on Vulkan 1.3 instance/device support.
+    VkPhysicalDeviceVulkan12Features enabled_vulkan12{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+    bool translation_features_enabled = false;
+    if (enable_translation_features) {
+        if (info.api_version < VK_API_VERSION_1_3) {
+            if (error) *error = "GPU does not support Vulkan 1.3 translation features";
+            return nullptr;
+        }
+        if (!loader.functions().vkGetPhysicalDeviceFeatures2 ||
+            !loader.functions().vkGetPhysicalDeviceProperties2) {
+            if (error) *error = "Vulkan feature/property queries are unavailable";
+            return nullptr;
+        }
+        VkPhysicalDeviceVulkan12Features supported12{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+        VkPhysicalDeviceFeatures2 features2{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        features2.pNext = &supported12;
+        loader.functions().vkGetPhysicalDeviceFeatures2(info.physical_device, &features2);
+        if (!supported12.bufferDeviceAddress || !supported12.vulkanMemoryModel) {
+            if (error) {
+                *error = "GPU lacks bufferDeviceAddress or vulkanMemoryModel support";
+            }
+            return nullptr;
+        }
+        VkPhysicalDeviceFloatControlsProperties float_controls{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT_CONTROLS_PROPERTIES};
+        VkPhysicalDeviceProperties2 properties2{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+        properties2.pNext = &float_controls;
+        loader.functions().vkGetPhysicalDeviceProperties2(info.physical_device, &properties2);
+        if (!float_controls.shaderRoundingModeRTEFloat32) {
+            if (error) *error = "GPU lacks RoundingModeRTE float32 support";
+            return nullptr;
+        }
+        result->supports_denorm_flush_f32_ =
+            float_controls.shaderDenormFlushToZeroFloat32 != VK_FALSE;
+        if (!result->supports_denorm_flush_f32_) {
+            log::Write(log::Level::Warn, "vulkan",
+                       "GPU does not advertise shaderDenormFlushToZeroFloat32; "
+                       "external SPIR-V will be checked for a denorm fix-up");
+        }
+        enabled_vulkan12.bufferDeviceAddress = VK_TRUE;
+        enabled_vulkan12.vulkanMemoryModel = VK_TRUE;
+        translation_features_enabled = true;
+    }
+
     VkDeviceCreateInfo create_info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     create_info.queueCreateInfoCount = queue_count;
     create_info.pQueueCreateInfos = queue_infos.data();
     create_info.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
     create_info.ppEnabledExtensionNames = extensions.empty() ? nullptr : extensions.data();
     create_info.pEnabledFeatures = &features;
+    if (translation_features_enabled) create_info.pNext = &enabled_vulkan12;
     (void)enable_validation;
 
     VkResult vk = loader.functions().vkCreateDevice(info.physical_device, &create_info, nullptr, &result->device_);
     if (vk != VK_SUCCESS) {
         if (error) *error = VkError("vkCreateDevice", vk);
         return nullptr;
+    }
+    if (translation_features_enabled) {
+        log::Write(log::Level::Info, "vulkan",
+                   "enabled Vulkan 1.2 memory model and buffer device address for " +
+                       info.name);
     }
 
     if (!loader.LoadDeviceFunctions(result->device_, &result->functions_, error)) {

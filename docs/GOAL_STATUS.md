@@ -1,6 +1,6 @@
 # Vultra — Goal.md status
 
-Updated: 2026-12-08
+Updated: 2026-12-09
 Authoritative detail: `PROJECT_STATE.md`, `ROADMAP.md`, `TASKS.md`,
 `KNOWN_ISSUES.md`, `BENCHMARKS.md`, `COMPATIBILITY.md`.
 
@@ -15,7 +15,7 @@ status index, not a claim of completeness.
 | Vultra Core / Translate / Compiler / Fusion / Scheduler / Bridge / Memory / Sync / Adaptive / Cache / Inspector / Benchmark / Compatibility / Launcher / Overlay / SDK | Partial | Core, scheduler prototype, Bridge probes, benchmark, launcher and experimental Translate exist. Compiler pipeline, Fusion render modes, Sync/Adaptive/Cache/Inspector, overlay, SDK and general compatibility are not implemented; VGIR is a single-draw MVP. |
 | API translation: D3D8/9/10/11/12, OpenGL, native Vulkan | Very partial | D3D11 app-local proxy pass-through, DXBC capture and one-draw replay/substitution; DXGI swapchain/Present interception. No D3D8/9/10/12, OpenGL or native Vulkan translation; no general DXVK/VKD3D integration. |
 | Automatic pipeline recompilation and VGIR | VGIR MVP only | `--translation-vgir` parses one captured draw into a single-pass graph (resources, state, read/write edges). No frame graph, queue/barrier model, aliasing, automatic pipeline recompilation or multi-pass dependency analysis. |
-| Shader compiler/optimizer | External backend interface; no bundled translator | One captured Unity VS/PS pair (`shader_4_vs`/`shader_5_ps`) was manually translated to GLSL/SPIR-V and replayed exactly; earlier 20MTD pair also translated. Added `vultra_dxbc_spirv` and a checked external DXBC-to-SPIR-V wrapper (`VULTRA_DXBC_SPIRV_BACKEND`/PATH vkd3d-compiler, dxbc_compiler or dxbc-spirv, configurable timeout, SPIR-V header validation). T-129/ADR-059 selects `vkd3d-compiler` as the primary optional external backend and keeps `dxbc-spirv`/`dxbc_compiler` as secondary, unbundled and process-isolated. T-130 built the MIT `dxbc-spirv` secondary backend at commit `2ecf5bc` in a temporary tree and translated the real captured 20MTD VS/PS pair through the wrapper: both report `translated`, output SPIR-V 1.6 modules (4,388/852 bytes), and both pass `spirv-val --target-env vulkan1.3`. The backend binary is not committed and `vkd3d-compiler` remains absent. No pixel replay yet: the modules declare memory-model/BDA/float-control capabilities that Vultra's device creation does not enable. No semantic validation, optimizer, pipeline cache or general compiler. |
+| Shader compiler/optimizer | External backend; one captured pair replayed | One captured Unity VS/PS pair (`shader_4_vs`/`shader_5_ps`) was manually translated to GLSL/SPIR-V and replayed exactly; earlier 20MTD pair also translated. Added `vultra_dxbc_spirv` and a checked external DXBC-to-SPIR-V wrapper (`VULTRA_DXBC_SPIRV_BACKEND`/PATH vkd3d-compiler, dxbc_compiler or dxbc-spirv, configurable timeout, SPIR-V header validation). T-129/ADR-059 selects `vkd3d-compiler` as the primary optional external backend and keeps `dxbc-spirv`/`dxbc_compiler` as secondary, unbundled and process-isolated. T-130 built the MIT `dxbc-spirv` secondary backend at commit `2ecf5bc` in a temporary tree and translated the real captured 20MTD VS/PS pair through the wrapper: both report `translated`, output SPIR-V 1.6 modules (4,388/852 bytes), and both pass `spirv-val --target-env vulkan1.3`. The backend binary is not committed and `vkd3d-compiler` remains absent. T-131 adds `--game-shader-backend`, an opt-in Vulkan 1.3 device with memory-model/BDA features, cb0/cb1 bindings and a reported denorm fix-up; the real 20MTD pair replays against D3D11 with `max_delta=0` and zero validation errors. NVIDIA lacks `DenormFlushToZero`, so the fallback is not exact float-control semantics. No real game draw, optimizer, pipeline cache or general compiler. |
 | Multi-GPU rendering: AFR/SFR/RPD/AMGR/HDR | Partial, experimental | Deterministic compute/render distribution, weighted render tiles and distributed presentation validate exactly. T-122 adds synthetic precomputed AFR; T-123 adds real captured consecutive frames with a conservative inter-frame temporal guard, per-assigned-GPU round-trip validation, primary-only fallback, pacing and per-frame readback. No live in-game AFR, TAA/motion-vector analysis, RPD/AMGR/HDR or concurrent/zero-copy submission. |
 | Adaptive scheduler / cost model | Prototype + model + experimental render integration | Weighted row-tile scheduler and synthetic benchmark weights. T-016 adds a deterministic transfer-aware cost model, five target policies and confirmation/cooldown hysteresis with a measured-calibration CLI. T-016a adds an opt-in render-benchmark planner with per-run compute/link calibration and an enforce-single control; predictions can disagree with measured results (K-057), and compute/runtime integration remains T-016b. |
 | Inter-GPU communication/compression | Probes and baselines | Same-device external memory, host-staged, shared-host-memory, D3D12 cross-adapter and same-adapter D3D11/Vulkan Texture2D import probes validated; true peer VRAM unavailable on this hardware (no CUDA peer access/NVLink); no adaptive compression. |
@@ -158,9 +158,11 @@ status index, not a claim of completeness.
    cache and fallback validation. A checked external DXBC-to-SPIR-V interface
    exists and ADR-059 selects `vkd3d-compiler` as the optional primary backend.
    T-130 exercised the MIT `dxbc-spirv` secondary backend on the real captured
-   20MTD VS/PS pair through the wrapper and both modules pass `spirv-val`, but
-   `vkd3d-compiler` is absent, the generated modules are not yet replayed
-   through Vultra's render path, and optimization/caching remain pending.
+   20MTD VS/PS pair through the wrapper and both modules pass `spirv-val`.
+   T-131 replays them through Vultra's Vulkan pipeline with `max_delta=0` and
+   zero validation errors, with a reported denorm compatibility fix-up.
+   `vkd3d-compiler` is still absent, and real game draws, optimization and
+   caching remain pending.
 6. Game-scale multi-GPU modes (AFR/SFR/RPD/AMGR/HDR) with temporal/dependency
    safety and measured frame pacing. T-122 is a deterministic precomputed AFR
    probe; T-123 adds offline captured real frames with a pixel-change temporal

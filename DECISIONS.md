@@ -971,9 +971,13 @@ repository or packaged without a licensing/distribution review. A future
 translator host may add IPC/caching, but not in-process loading. See
 `docs/DXBC_BACKEND.md` and T-129.
 
-Update (2026-12-09, T-130): the MIT secondary backend `doitsujin/dxbc-spirv`
-was built from source outside the repository and exercised through the wrapper
-on the real captured 20MTD VS/PS pair; both modules pass `spirv-val`. This does
-not change the primary-backend decision or the no-bundling rule.
-`vkd3d-compiler` remains uninstalled and unexercised, and the generated modules
-have not been replayed through the render path.
+Update (2026-12-09, T-130/T-131): the MIT secondary backend
+`doitsujin/dxbc-spirv` was built from source outside the repository and
+exercised through the wrapper on the real captured 20MTD VS/PS pair; both
+modules pass `spirv-val`. T-131 adds an opt-in Vulkan 1.3 instance/device with
+`bufferDeviceAddress`/`vulkanMemoryModel`, binds cb0/cb1 separately and replays
+the backend output against the D3D11 reference with `max_delta=0` and zero
+validation errors. NVIDIA lacks `DenormFlushToZero`, so the 32-bit mode is
+stripped and reported; this is a compatibility path, not exact float-control
+semantics. This does not change the primary-backend decision or the
+no-bundling rule. `vkd3d-compiler` remains uninstalled and unexercised.

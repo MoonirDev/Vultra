@@ -1203,6 +1203,24 @@
   runtime translation claim is made.
 - Evidence: `docs/benchmarks/2026-12-09-t130-real-dxbc-backend/`.
 
+### External-backend game-shader replay (T-131)
+- Added `--game-shader-backend` to `--translation-game-shader`: captured DXBC
+  is translated through `VULTRA_DXBC_SPIRV_BACKEND` and rendered with cb0/cb1
+  bindings instead of the embedded hand-written GLSL. The D3D11 reference
+  still loads the captured DXBC unchanged.
+- Added an opt-in Vulkan 1.3 instance/device path for the backend's SPIR-V 1.6,
+  enabling `bufferDeviceAddress`/`vulkanMemoryModel` and requiring
+  `RoundingModeRTE`; existing probes remain on the 1.2 default.
+- Added `StripDenormFlushToZero32` for devices that do not advertise
+  `DenormFlushToZero`. NVIDIA exposes neither denorm mode, so the 32-bit
+  execution mode/capability is removed and `denorm_flush_fallback=true` is
+  reported. This is a compatibility path, not exact float-control semantics;
+  it is unit-tested and the harness scene has no denormal inputs.
+- Real 20MTD VS/PS replay: `game-shader-translated`, `max_delta=0`,
+  `validation_error_count=0`, D3D11 reference `0x7e74e026bf3a2325`, Vulkan
+  `0xca838611e1922325`. 134 tests; CTest 3/3.
+- Evidence: `docs/benchmarks/2026-12-09-t131-external-dxbc-replay/`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

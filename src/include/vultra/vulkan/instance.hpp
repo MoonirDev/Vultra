@@ -16,6 +16,9 @@ public:
         bool enable_validation = false;
         bool enable_debug_messages = false;
         bool enable_surface = false;
+        // SPIR-V 1.6 modules require a Vulkan 1.3 instance/device. Keep the
+        // default at 1.2 for the existing probes.
+        bool request_vulkan_1_3 = false;
     };
 
     static std::unique_ptr<Instance> Create(Loader& loader, const Options& options, std::string* error);
@@ -28,6 +31,7 @@ public:
     const Loader& loader() const { return *loader_; }
     bool validation_enabled() const { return validation_enabled_; }
     bool surface_enabled() const { return surface_enabled_; }
+    uint32_t api_version() const { return api_version_; }
     std::string_view validation_note() const { return validation_note_; }
     uint32_t validation_error_count() const;
     std::vector<gpu::GpuInfo> EnumerateGpus(std::string* error);
@@ -47,6 +51,7 @@ private:
     VkDebugUtilsMessengerEXT messenger_ = VK_NULL_HANDLE;
     bool validation_enabled_ = false;
     bool surface_enabled_ = false;
+    uint32_t api_version_ = VK_API_VERSION_1_0;
     std::string validation_note_;
     std::atomic<uint32_t> validation_error_count_{0};
 };

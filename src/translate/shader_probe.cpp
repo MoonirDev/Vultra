@@ -7,6 +7,7 @@
 #include "vultra/gpu/gpu_info.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/translate/app_capture.hpp"
+#include "vultra/translate/dxbc_spirv.hpp"
 #include "vultra/vulkan/device.hpp"
 #include "vultra/vulkan/instance.hpp"
 #include "vultra/vulkan/loader.hpp"
@@ -27,6 +28,7 @@
 #include <string>
 #include <system_error>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace vultra::translate {
@@ -174,6 +176,7 @@ struct VulkanRenderResult {
     bool pipeline_created = false;
     bool render_ok = false;
     bool pixels_match = false;
+    bool denorm_fallback = false;
     std::string gpu_name;
     bool validation_enabled = false;
     uint32_t validation_error_count = 0;
@@ -195,8 +198,11 @@ VulkanRenderResult RenderSpirv(
     int gpu_index = -1, const std::vector<uint8_t>& index_data = {},
     uint32_t index_count = 0, uint32_t start_index = 0,
     int32_t base_vertex = 0,
-    const std::vector<uint8_t>& indirect_args = {}) {
+    const std::vector<uint8_t>& indirect_args = {},
+    const std::vector<uint8_t>& uniform_data1 = {},
+    bool enable_translation_features = false) {
     const bool game_vertex_shader = !uniform_data.empty();
+    const bool has_second_uniform = !uniform_data1.empty();
     VulkanRenderResult result;
     vk::Loader loader;
     std::string error;
@@ -207,9 +213,15 @@ VulkanRenderResult RenderSpirv(
     vk::Instance::Options instance_options;
     instance_options.enable_validation = validation;
     instance_options.enable_debug_messages = validation;
+    instance_options.request_vulkan_1_3 = enable_translation_features;
     auto instance = vk::Instance::Create(loader, instance_options, &error);
     if (!instance) {
         result.error = error;
+        return result;
+    }
+    if (enable_translation_features &&
+        instance->api_version() < VK_API_VERSION_1_3) {
+        result.error = "Vulkan 1.3 instance support is required for the external backend";
         return result;
     }
     result.validation_enabled = instance->validation_enabled();
@@ -230,7 +242,9 @@ VulkanRenderResult RenderSpirv(
         result.error = "no usable Vulkan GPU found";
         return result;
     }
-    auto device = vk::Device::Create(loader, *selected, validation, &error);
+    auto device = vk::Device::Create(loader, *selected, validation, &error, false,
+                                     false, false, false,
+                                     enable_translation_features);
     if (!device) {
         result.error = error;
         return result;
@@ -243,8 +257,26 @@ VulkanRenderResult RenderSpirv(
     VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
     VkPipeline pipeline = VK_NULL_HANDLE;
 
-    VkShaderModule vs = device->CreateShaderModule(vs_spirv.data(), vs_spirv.size(), &error);
-    VkShaderModule ps = device->CreateShaderModule(ps_spirv.data(), ps_spirv.size(), &error);
+    std::vector<uint8_t> vs_module = vs_spirv;
+    std::vector<uint8_t> ps_module = ps_spirv;
+    if (enable_translation_features && !device->supports_denorm_flush_f32()) {
+        bool vs_changed = false;
+        bool ps_changed = false;
+        if (!StripDenormFlushToZero32(&vs_module, &vs_changed) ||
+            !StripDenormFlushToZero32(&ps_module, &ps_changed)) {
+            result.error = "external SPIR-V denorm fix-up failed";
+            return result;
+        }
+        if (vs_changed || ps_changed) {
+            result.denorm_fallback = true;
+            log::Write(log::Level::Warn, "vulkan",
+                       "stripped unsupported 32-bit DenormFlushToZero from "
+                       "external SPIR-V");
+        }
+    }
+
+    VkShaderModule vs = device->CreateShaderModule(vs_module.data(), vs_module.size(), &error);
+    VkShaderModule ps = device->CreateShaderModule(ps_module.data(), ps_module.size(), &error);
     if (vs == VK_NULL_HANDLE || ps == VK_NULL_HANDLE) {
         result.error = error.empty() ? "vkCreateShaderModule failed" : error;
         if (vs) fn.vkDestroyShaderModule(handle, vs, nullptr);
@@ -288,6 +320,14 @@ VulkanRenderResult RenderSpirv(
     auto uniform_buffer = device->CreateBuffer(
         uniform_bytes.size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    vk::BufferAllocation uniform_buffer1{};
+    if (has_second_uniform) {
+        uniform_buffer1 = device->CreateBuffer(
+            uniform_data1.size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+    }
     vk::BufferAllocation index_buffer{};
     if (!index_data.empty() && index_count > 0) {
         index_buffer = device->CreateBuffer(
@@ -307,6 +347,7 @@ VulkanRenderResult RenderSpirv(
     }
     if (!image.image || !staging.buffer || !vertex_buffer.buffer ||
         !uniform_buffer.buffer ||
+        (has_second_uniform && !uniform_buffer1.buffer) ||
         (!index_data.empty() && !index_buffer.buffer) ||
         (!indirect_args.empty() && !indirect_buffer.buffer)) {
         result.error = error.empty() ? "Vulkan buffer/image creation failed" : error;
@@ -314,6 +355,7 @@ VulkanRenderResult RenderSpirv(
         device->DestroyBuffer(staging);
         device->DestroyBuffer(vertex_buffer);
         device->DestroyBuffer(uniform_buffer);
+        device->DestroyBuffer(uniform_buffer1);
         device->DestroyBuffer(index_buffer);
         device->DestroyBuffer(indirect_buffer);
         fn.vkDestroyShaderModule(handle, vs, nullptr);
@@ -322,6 +364,10 @@ VulkanRenderResult RenderSpirv(
     }
     std::memcpy(vertex_buffer.mapped, vertices.data(), vertices.size() * sizeof(float));
     std::memcpy(uniform_buffer.mapped, uniform_bytes.data(), uniform_bytes.size());
+    if (uniform_buffer1.buffer) {
+        std::memcpy(uniform_buffer1.mapped, uniform_data1.data(),
+                    uniform_data1.size());
+    }
     if (index_buffer.buffer) {
         std::memcpy(index_buffer.mapped, index_data.data(), index_data.size());
     }
@@ -348,6 +394,7 @@ VulkanRenderResult RenderSpirv(
         device->DestroyBuffer(staging);
         device->DestroyBuffer(vertex_buffer);
         device->DestroyBuffer(uniform_buffer);
+        device->DestroyBuffer(uniform_buffer1);
         device->DestroyBuffer(index_buffer);
         device->DestroyBuffer(indirect_buffer);
         fn.vkDestroyShaderModule(handle, vs, nullptr);
@@ -398,15 +445,19 @@ VulkanRenderResult RenderSpirv(
         destroy(); return result;
     }
 
-    VkDescriptorSetLayoutBinding binding{};
-    binding.binding = 0;
-    binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    binding.descriptorCount = 1;
-    binding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    VkDescriptorSetLayoutBinding bindings[2]{};
+    const uint32_t binding_count = has_second_uniform ? 2u : 1u;
+    for (uint32_t i = 0; i < binding_count; ++i) {
+        bindings[i].binding = i;
+        bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        bindings[i].descriptorCount = 1;
+        bindings[i].stageFlags =
+            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
     VkDescriptorSetLayoutCreateInfo set_layout_info{
         VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    set_layout_info.bindingCount = 1;
-    set_layout_info.pBindings = &binding;
+    set_layout_info.bindingCount = binding_count;
+    set_layout_info.pBindings = bindings;
     vk = fn.vkCreateDescriptorSetLayout(handle, &set_layout_info, nullptr, &set_layout);
     if (vk != VK_SUCCESS) {
         result.error = "vkCreateDescriptorSetLayout failed";
@@ -496,7 +547,8 @@ VulkanRenderResult RenderSpirv(
     result.pipeline_created = true;
 
     {
-        VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1};
+        VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+                                       has_second_uniform ? 2u : 1u};
         VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         pool_info.maxSets = 1;
         pool_info.poolSizeCount = 1;
@@ -520,13 +572,22 @@ VulkanRenderResult RenderSpirv(
             destroy(); return result;
         }
         VkDescriptorBufferInfo buffer_info{uniform_buffer.buffer, 0, uniform_bytes.size()};
-        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        write.dstSet = descriptor_set;
-        write.dstBinding = 0;
-        write.descriptorCount = 1;
-        write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        write.pBufferInfo = &buffer_info;
-        fn.vkUpdateDescriptorSets(handle, 1, &write, 0, nullptr);
+        VkDescriptorBufferInfo buffer_info1{};
+        VkWriteDescriptorSet writes[2]{};
+        const uint32_t write_count = has_second_uniform ? 2u : 1u;
+        for (uint32_t i = 0; i < write_count; ++i) {
+            writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[i].dstSet = descriptor_set;
+            writes[i].dstBinding = i;
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        }
+        writes[0].pBufferInfo = &buffer_info;
+        if (has_second_uniform) {
+            buffer_info1 = {uniform_buffer1.buffer, 0, uniform_data1.size()};
+            writes[1].pBufferInfo = &buffer_info1;
+        }
+        fn.vkUpdateDescriptorSets(handle, write_count, writes, 0, nullptr);
 
         VkCommandBuffer command_buffer = device->AllocateCommandBuffer(&error);
         VkFence fence = command_buffer ? device->CreateFence(false, &error) : VK_NULL_HANDLE;
@@ -4435,11 +4496,13 @@ std::vector<uint8_t> GameMatrixIdentityUniformData() {
 }
 
 GameShaderProbeResult RunGameShaderProbe(const std::string& vs_dxbc_path,
-                                         const std::string& ps_dxbc_path, bool validation) {
+                                         const std::string& ps_dxbc_path, bool validation,
+                                         bool use_external_backend) {
     GameShaderProbeResult result;
     result.outcome = "game-shader-probe";
     result.validation_requested = validation;
     result.translated_vs = vs_dxbc_path.empty() ? "harness-vs" : "supplied-vs";
+    result.translator = use_external_backend ? "external-backend" : "hand-written";
 
     std::error_code ec;
     std::filesystem::path vs_input_path;
@@ -4496,6 +4559,59 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& vs_dxbc_path,
     result.ps_dxbc_bytes = static_cast<uint32_t>(ps_bytes.size());
     result.ps_dxbc_hash =
         HexHash(checksum::Fnv1a64(ps_bytes.data(), ps_bytes.size()));
+
+    std::vector<uint8_t> external_vs_spirv;
+    std::vector<uint8_t> external_ps_spirv;
+    std::vector<uint8_t> external_uniform0;
+    std::vector<uint8_t> external_uniform1;
+    if (use_external_backend) {
+        if (vs_bytes.empty()) {
+            result.outcome = "setup-failed";
+            result.error = "external translation requires --game-vs-dxbc <path>";
+            return result;
+        }
+        DxbcSpirvRequest vs_request;
+        vs_request.dxbc = vs_bytes;
+        // Informational only: dxbc-spirv detects the bytecode version itself.
+        vs_request.profile = "vs_5_0";
+        vs_request.timeout_ms = 30000;
+        auto vs_translation = TranslateDxbcToSpirv(vs_request);
+        result.backend_name = vs_translation.backend_name;
+        result.backend_path = vs_translation.backend_path;
+        result.backend_arguments = vs_translation.backend_arguments;
+        if (!vs_translation.success) {
+            result.outcome = "translation-failed";
+            result.error = "external vertex shader translation failed (" +
+                           vs_translation.outcome + ")";
+            result.error_detail = vs_translation.error;
+            return result;
+        }
+
+        DxbcSpirvRequest ps_request;
+        ps_request.dxbc = ps_bytes;
+        ps_request.profile = "ps_5_0";
+        ps_request.timeout_ms = 30000;
+        auto ps_translation = TranslateDxbcToSpirv(ps_request);
+        if (!ps_translation.success) {
+            result.outcome = "translation-failed";
+            result.error = "external pixel shader translation failed (" +
+                           ps_translation.outcome + ")";
+            result.error_detail = ps_translation.error;
+            return result;
+        }
+
+        external_vs_spirv = std::move(vs_translation.spirv);
+        external_ps_spirv = std::move(ps_translation.spirv);
+        const auto uniform = GameMatrixIdentityUniformData();
+        constexpr size_t kCb0Bytes = 64;
+        if (uniform.size() < kCb0Bytes) {
+            result.outcome = "setup-failed";
+            result.error = "identity constant-buffer data is too small";
+            return result;
+        }
+        external_uniform0.assign(uniform.begin(), uniform.begin() + kCb0Bytes);
+        external_uniform1.assign(uniform.begin() + kCb0Bytes, uniform.end());
+    }
 
     const auto app = paths::ExecutableDir() / L"vultra_d3d11_app.exe";
     if (!platform::FileExists(app)) {
@@ -4580,27 +4696,42 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& vs_dxbc_path,
     result.d3d11_feature_level = extract_line("feature=");
 
     std::vector<uint8_t> vs_spirv;
+    std::vector<uint8_t> ps_spirv;
     std::vector<uint8_t> uniform_data;
-    if (!vs_bytes.empty()) {
+    std::vector<uint8_t> uniform_data1;
+    if (use_external_backend) {
+        vs_spirv = std::move(external_vs_spirv);
+        ps_spirv = std::move(external_ps_spirv);
+        uniform_data = std::move(external_uniform0);
+        uniform_data1 = std::move(external_uniform1);
+    } else if (!vs_bytes.empty()) {
         vs_spirv.assign(vultra::shaders::game_matrix_vert.begin(),
                         vultra::shaders::game_matrix_vert.end());
+        ps_spirv.assign(vultra::shaders::game_passthrough_frag.begin(),
+                        vultra::shaders::game_passthrough_frag.end());
         uniform_data = GameMatrixIdentityUniformData();
     } else {
         vs_spirv.assign(vultra::shaders::game_passthrough_vert.begin(),
                         vultra::shaders::game_passthrough_vert.end());
+        ps_spirv.assign(vultra::shaders::game_passthrough_frag.begin(),
+                        vultra::shaders::game_passthrough_frag.end());
     }
-    const std::vector<uint8_t> ps_spirv(vultra::shaders::game_passthrough_frag.begin(),
-                                        vultra::shaders::game_passthrough_frag.end());
+    result.vs_spirv_bytes = static_cast<uint32_t>(vs_spirv.size());
+    result.ps_spirv_bytes = static_cast<uint32_t>(ps_spirv.size());
     result.vs_spirv_hash = HexHash(checksum::Fnv1a64(vs_spirv.data(), vs_spirv.size()));
     result.ps_spirv_hash = HexHash(checksum::Fnv1a64(ps_spirv.data(), ps_spirv.size()));
     const VulkanRenderResult render =
         RenderSpirv(vs_spirv, ps_spirv, "main", "main", validation,
-                    {0.1f, 0.2f, 0.3f, 1.0f}, uniform_data);
+                    {0.1f, 0.2f, 0.3f, 1.0f}, uniform_data,
+                    kWidth, kHeight, 3, 1, 0, -1, {}, 0, 0, 0, {},
+                    uniform_data1, use_external_backend);
     result.vulkan_gpu = render.gpu_name;
     result.validation_enabled = render.validation_enabled;
     result.validation_note = render.validation_note;
     result.pipeline_created = render.pipeline_created;
     result.render_ok = render.render_ok;
+    result.denorm_fallback = render.denorm_fallback;
+    result.validation_error_count = render.validation_error_count;
     result.rendered_checksum = render.checksum;
     result.error_detail = render.error;
 
@@ -4621,7 +4752,7 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& vs_dxbc_path,
         result.comparison_ran = true;
         result.max_delta = max_delta;
         result.pixels_match = max_delta == 0;
-    } else if (result.reference_available) {
+    } else if (result.reference_available && result.pipeline_created && result.render_ok) {
         result.error_detail = "reference/render extent mismatch";
     }
 
@@ -4658,12 +4789,18 @@ json::Value GameShaderProbeToJson(const GameShaderProbeResult& result, const std
     root.Set("error", result.error);
     root.Set("error_detail", result.error_detail);
     root.Set("translated_vs", result.translated_vs);
+    root.Set("translator", result.translator);
+    root.Set("backend_name", result.backend_name);
+    root.Set("backend_path", result.backend_path);
+    root.Set("backend_arguments", result.backend_arguments);
     root.Set("vs_dxbc_path", result.vs_dxbc_path);
     root.Set("vs_dxbc_bytes", result.vs_dxbc_bytes);
     root.Set("vs_dxbc_hash", result.vs_dxbc_hash);
     root.Set("ps_dxbc_path", result.ps_dxbc_path);
     root.Set("ps_dxbc_bytes", result.ps_dxbc_bytes);
     root.Set("ps_dxbc_hash", result.ps_dxbc_hash);
+    root.Set("vs_spirv_bytes", result.vs_spirv_bytes);
+    root.Set("ps_spirv_bytes", result.ps_spirv_bytes);
     root.Set("vs_spirv_hash", result.vs_spirv_hash);
     root.Set("ps_spirv_hash", result.ps_spirv_hash);
     root.Set("format", result.format);
@@ -4680,23 +4817,37 @@ json::Value GameShaderProbeToJson(const GameShaderProbeResult& result, const std
     root.Set("pixels_match", result.pixels_match);
     root.Set("pipeline_created", result.pipeline_created);
     root.Set("render_ok", result.render_ok);
+    root.Set("denorm_flush_fallback", result.denorm_fallback);
     root.Set("validation_requested", result.validation_requested);
     root.Set("validation_enabled", result.validation_enabled);
+    root.Set("validation_error_count", result.validation_error_count);
     root.Set("validation_note", result.validation_note);
-    root.Set("note",
-             result.translated_vs == "supplied-vs"
-                 ? "Prototype real-game VS/PS translation. The supplied DXBC vertex and pixel "
-                   "shaders are used unchanged in the D3D11 reference app; game_matrix.vert and "
-                   "game_passthrough.frag are the hand-written Vulkan translations. D3D11 uses "
-                   "POSITION/COLOR and identity CB0/CB1; both exercise the same 256x256 harness "
-                   "scene and compare BGRA/RGBA pixels. A supplied control VS may change the "
-                   "reference geometry; vs_dxbc_hash identifies it. The bytecode is supplied "
-                   "externally and is not embedded or redistributed."
-                 : "Prototype real-game pixel-shader translation. The supplied DXBC pixel shader "
-                   "is used unchanged in the D3D11 reference app; game_passthrough.frag is the "
-                   "hand-written Vulkan translation. The harness vertex shader emits a constant "
-                   "color; both render the same fullscreen triangle and compare BGRA/RGBA pixels. "
-                   "The bytecode is supplied externally and is not embedded or redistributed.");
+    if (result.translator == "external-backend") {
+        root.Set("note",
+                 "Prototype real-game VS/PS translation through the external DXBC-to-SPIR-V "
+                 "backend. The supplied DXBC is used unchanged in the D3D11 reference app and "
+                 "translated by the configured external backend for Vulkan; both exercise the "
+                 "same 256x256 harness scene and compare BGRA/RGBA pixels. Devices that do not "
+                 "support DenormFlushToZero get the 32-bit execution mode stripped, reported by "
+                 "denorm_flush_fallback; that is not an exact float-control match. No backend "
+                 "binary is embedded or redistributed.");
+    } else if (result.translated_vs == "supplied-vs") {
+        root.Set("note",
+                 "Prototype real-game VS/PS translation. The supplied DXBC vertex and pixel "
+                 "shaders are used unchanged in the D3D11 reference app; game_matrix.vert and "
+                 "game_passthrough.frag are the hand-written Vulkan translations. D3D11 uses "
+                 "POSITION/COLOR and identity CB0/CB1; both exercise the same 256x256 harness "
+                 "scene and compare BGRA/RGBA pixels. A supplied control VS may change the "
+                 "reference geometry; vs_dxbc_hash identifies it. The bytecode is supplied "
+                 "externally and is not embedded or redistributed.");
+    } else {
+        root.Set("note",
+                 "Prototype real-game pixel-shader translation. The supplied DXBC pixel shader "
+                 "is used unchanged in the D3D11 reference app; game_passthrough.frag is the "
+                 "hand-written Vulkan translation. The harness vertex shader emits a constant "
+                 "color; both render the same fullscreen triangle and compare BGRA/RGBA pixels. "
+                 "The bytecode is supplied externally and is not embedded or redistributed.");
+    }
     return root;
 }
 

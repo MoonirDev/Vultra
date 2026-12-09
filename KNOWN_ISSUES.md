@@ -632,14 +632,18 @@
   `dxbc_compiler`/`dxbc-spirv` (`<input> --spv <output>`) from
   `VULTRA_DXBC_SPIRV_BACKEND` or PATH, with a configurable timeout (30 s
   default) and SPIR-V magic/size/version/bound/schema validation. A configured
-  missing backend fails closed. No such backend is installed on this machine,
-  so captured synthetic DXBC currently reports `unsupported-backend`; the mock
-  backend only tests process, argument and output plumbing and does not
-  translate shader code. Validation is header-only; the launch-failure mapping
-  and CLI output/report write failures are manually verified but not
-  unit-tested. Semantic validation, real-game
-  DXBC translation, pipeline creation, a shader cache and replay integration are
-  unimplemented. Vendoring `vkd3d-shader` or another compiler remains a
+  missing backend fails closed. T-130 built the MIT `dxbc-spirv` backend
+  outside the repository and translated the real captured 20MTD VS/PS pair;
+  T-131 added `--game-shader-backend`, an opt-in Vulkan 1.3 device with
+  `bufferDeviceAddress`/`vulkanMemoryModel`, separate cb0/cb1 bindings and a
+  game-shader replay that matches the D3D11 reference with `max_delta=0` and
+  zero validation errors. NVIDIA does not advertise `DenormFlushToZero`, so
+  the 32-bit execution mode/capability is stripped and reported; that is a
+  compatibility path, not exact float-control semantics for arbitrary
+  shaders. `vkd3d-compiler` remains unavailable, and there is still no general
+  shader translator, real game-draw replay, optimization, cache or in-game
+  replacement. Validation remains header-only plus the device/pipeline checks
+  exercised here. Vendoring `vkd3d-shader` or another compiler remains a
   licensing/dependency decision.
 
 - **K-061** Split graphics/compute queue-family support is hardware-exercised on

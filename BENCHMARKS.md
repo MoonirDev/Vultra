@@ -1253,11 +1253,48 @@ vultra_dxbc_spirv.exe --input <shader_3_ps.dxbc> --profile ps_5_0 `
 Both wrapper JSON reports have `success=true` and empty backend stdout/stderr.
 A VS rerun reproduced the 4,388-byte count and `0xa8cde844ddce139b` checksum. The
 modules are SPIR-V 1.6 and declare `PhysicalStorageBufferAddresses`,
-`VulkanMemoryModel`, `RoundingModeRTE` and `DenormFlushToZero`. Vultra's current
-`vk::Device::Create` enables only base features, so these modules have **not**
-been replayed through the Vulkan pipeline; no pixel-equality or runtime
-translation result is claimed. Evidence:
+`VulkanMemoryModel`, `RoundingModeRTE` and `DenormFlushToZero`. At T-130 time
+Vultra's device creation enabled only base features; T-131 adds an opt-in
+Vulkan 1.3 path and replays these modules (below). Evidence:
 `docs/benchmarks/2026-12-09-t130-real-dxbc-backend/`.
+
+## External-backend DXBC replay (T-131)
+
+This is the pixel-equality counterpart to T-130. The same MIT `dxbc-spirv`
+build translates the real captured 20MTD VS/PS pair; `--game-shader-backend`
+selects the external wrapper instead of the embedded hand-written GLSL. The
+D3D11 reference app loads the captured DXBC unchanged. The probe uses an opt-in
+Vulkan 1.3 instance/device so the backend's SPIR-V 1.6 is accepted, enables
+`bufferDeviceAddress`/`vulkanMemoryModel`, and binds cb0/cb1 separately.
+
+```powershell
+$env:VULTRA_DXBC_SPIRV_BACKEND = "<temp>\dxbc-spirv-src\build\tools\dxbc_compiler.exe"
+vultra_bench.exe --translation-game-shader --game-shader-backend `
+  --game-vs-dxbc <shader_2_vs.dxbc> --game-ps-dxbc <shader_3_ps.dxbc> `
+  --validation --json <report.json>
+```
+
+| Field | Value |
+|---|---|
+| Outcome | `game-shader-translated` |
+| Pipeline / render / comparison | true / true / true |
+| Pixel comparison | exact, `max_delta=0`, `pixels_match=true` |
+| D3D11 reference checksum | `0x7e74e026bf3a2325` |
+| Vulkan rendered checksum | `0xca838611e1922325` |
+| Validation | requested/enabled, `validation_error_count=0` |
+| Denorm fix-up | `denorm_flush_fallback=true` |
+| D3D11 adapter / feature level | NVIDIA GeForce RTX 5060 / `0xB100` |
+| Inputs | VS 636 B / `0x9a2a922d7dd90590`; PS 244 B / `0x391092b7a0b9817f` |
+| Backend SPIR-V | VS 4,388 B / `0xa8cde844ddce139b`; PS 852 B / `0xd6cb7af2f74b58e2` |
+
+NVIDIA does not advertise `shaderDenormFlushToZeroFloat32` (or the preserve
+mode), so Vultra removes the unsupported 32-bit `DenormFlushToZero` execution
+mode/capability and reports the rewrite. The scene has no denormal inputs and
+matches exactly, but this is **not** an exact float-control translation for
+arbitrary shaders. `vkd3d-compiler` remains unavailable; this is the secondary
+backend, one synthetic harness triangle, not a game draw or in-game
+replacement. Report: `docs/benchmarks/2026-12-09-t131-external-dxbc-replay/`
+(`replay.json`, `run.log`). 134 tests; CTest 3/3.
 
 ## Live in-process Vulkan draw replacement (T-098)
 

@@ -52,6 +52,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -1526,6 +1527,86 @@ VULTRA_TEST(dxbc_spirv_rejects_non_dxbc) {
     const auto result = vultra::translate::TranslateDxbcToSpirv(request);
     CHECK_EQ(result.outcome, std::string("invalid-input"));
     CHECK(result.error.find("DXBC") != std::string::npos);
+}
+
+VULTRA_TEST(spirv_strip_denorm_flush_32) {
+    const auto to_bytes = [](const std::vector<uint32_t>& words) {
+        std::vector<uint8_t> bytes(words.size() * sizeof(uint32_t));
+        std::memcpy(bytes.data(), words.data(), bytes.size());
+        return bytes;
+    };
+    const auto to_words = [](const std::vector<uint8_t>& bytes) {
+        std::vector<uint32_t> words(bytes.size() / sizeof(uint32_t));
+        std::memcpy(words.data(), bytes.data(), bytes.size());
+        return words;
+    };
+    const auto has_capability = [](const std::vector<uint32_t>& words,
+                                   uint32_t capability) {
+        for (size_t i = 5; i < words.size();) {
+            const uint32_t instruction = words[i];
+            const uint32_t length = instruction >> 16;
+            if (length == 0 || i + length > words.size()) return false;
+            if ((instruction & 0xFFFFu) == 17u && length >= 2 &&
+                words[i + 1] == capability) {
+                return true;
+            }
+            i += length;
+        }
+        return false;
+    };
+    const auto has_execution_mode = [](const std::vector<uint32_t>& words,
+                                       uint32_t mode, uint32_t width) {
+        for (size_t i = 5; i < words.size();) {
+            const uint32_t instruction = words[i];
+            const uint32_t length = instruction >> 16;
+            if (length == 0 || i + length > words.size()) return false;
+            if ((instruction & 0xFFFFu) == 16u && length >= 4 &&
+                words[i + 2] == mode && words[i + 3] == width) {
+                return true;
+            }
+            i += length;
+        }
+        return false;
+    };
+
+    // A 32-bit flush is the only denorm mode: capability and mode both go.
+    std::vector<uint32_t> only32 = {
+        0x07230203u, 0x00010600u, 0u, 64u, 0u,
+        (2u << 16) | 17u, 1u,              // OpCapability Shader
+        (2u << 16) | 17u, 4465u,           // OpCapability DenormFlushToZero
+        (4u << 16) | 16u, 7u, 4460u, 32u,  // OpExecutionMode ... 32
+    };
+    auto bytes = to_bytes(only32);
+    bool changed = false;
+    CHECK(vultra::translate::StripDenormFlushToZero32(&bytes, &changed));
+    CHECK(changed);
+    auto words = to_words(bytes);
+    CHECK_EQ(words[0], 0x07230203u);
+    CHECK(!has_capability(words, 4465u));
+    CHECK(!has_execution_mode(words, 4460u, 32u));
+    CHECK(has_capability(words, 1u));
+
+    // A 64-bit flush remains: keep the capability, remove only the 32-bit mode.
+    std::vector<uint32_t> mixed = {
+        0x07230203u, 0x00010600u, 0u, 64u, 0u,
+        (2u << 16) | 17u, 1u,
+        (2u << 16) | 17u, 4465u,
+        (4u << 16) | 16u, 7u, 4460u, 32u,
+        (4u << 16) | 16u, 7u, 4460u, 64u,
+    };
+    bytes = to_bytes(mixed);
+    changed = false;
+    CHECK(vultra::translate::StripDenormFlushToZero32(&bytes, &changed));
+    CHECK(changed);
+    words = to_words(bytes);
+    CHECK(has_capability(words, 4465u));
+    CHECK(!has_execution_mode(words, 4460u, 32u));
+    CHECK(has_execution_mode(words, 4460u, 64u));
+
+    std::vector<uint8_t> malformed = {1, 2, 3};
+    changed = false;
+    CHECK(!vultra::translate::StripDenormFlushToZero32(&malformed, &changed));
+    CHECK(!changed);
 }
 
 VULTRA_TEST(dxbc_spirv_reports_missing_backend_for_captured_dxbc) {
@@ -3682,12 +3763,17 @@ VULTRA_TEST(translation_game_shader_json) {
     result.success = true;
     result.outcome = "game-shader-translated";
     result.translated_vs = "supplied-vs";
+    result.translator = "external-backend";
+    result.backend_name = "dxbc_compiler.exe";
+    result.backend_path = "C:\\tools\\dxbc_compiler.exe";
     result.vs_dxbc_path = "C:\\capture\\shader_2_vs.dxbc";
     result.vs_dxbc_bytes = 636;
     result.vs_dxbc_hash = "0x9a2a922d7dd90590";
     result.ps_dxbc_path = "C:\\capture\\shader_3_ps.dxbc";
     result.ps_dxbc_bytes = 244;
     result.ps_dxbc_hash = "0x391092b7a0b9817f";
+    result.vs_spirv_bytes = 4388;
+    result.ps_spirv_bytes = 852;
     result.vs_spirv_hash = "0xaaaaaaaaaaaaaaaa";
     result.ps_spirv_hash = "0xbbbbbbbbbbbbbbbb";
     result.format = "R8G8B8A8_UNORM";
@@ -3704,8 +3790,10 @@ VULTRA_TEST(translation_game_shader_json) {
     result.pixels_match = true;
     result.pipeline_created = true;
     result.render_ok = true;
+    result.denorm_fallback = true;
     result.validation_requested = true;
     result.validation_enabled = true;
+    result.validation_error_count = 0;
     result.validation_note = "validation layer enabled";
 
     const auto report = vultra::translate::GameShaderProbeToJson(result, "test build",
@@ -3715,10 +3803,15 @@ VULTRA_TEST(translation_game_shader_json) {
     CHECK(report.Find("success")->AsBool());
     CHECK_EQ(report.Find("outcome")->AsString(), "game-shader-translated");
     CHECK_EQ(report.Find("translated_vs")->AsString(), "supplied-vs");
+    CHECK_EQ(report.Find("translator")->AsString(), "external-backend");
+    CHECK_EQ(report.Find("backend_name")->AsString(), "dxbc_compiler.exe");
+    CHECK_EQ(report.Find("backend_path")->AsString(), "C:\\tools\\dxbc_compiler.exe");
     CHECK_EQ(report.Find("vs_dxbc_bytes")->AsUInt32(), 636u);
     CHECK_EQ(report.Find("vs_dxbc_hash")->AsString(), "0x9a2a922d7dd90590");
     CHECK_EQ(report.Find("ps_dxbc_bytes")->AsUInt32(), 244u);
     CHECK_EQ(report.Find("ps_dxbc_hash")->AsString(), "0x391092b7a0b9817f");
+    CHECK_EQ(report.Find("vs_spirv_bytes")->AsUInt32(), 4388u);
+    CHECK_EQ(report.Find("ps_spirv_bytes")->AsUInt32(), 852u);
     CHECK_EQ(report.Find("vs_spirv_hash")->AsString(), "0xaaaaaaaaaaaaaaaa");
     CHECK_EQ(report.Find("ps_spirv_hash")->AsString(), "0xbbbbbbbbbbbbbbbb");
     CHECK_EQ(report.Find("format")->AsString(), "R8G8B8A8_UNORM");
@@ -3731,6 +3824,8 @@ VULTRA_TEST(translation_game_shader_json) {
     CHECK_EQ(report.Find("max_delta")->AsUInt32(), 0u);
     CHECK_EQ(report.Find("reference_checksum")->AsString(), "0x1111111111111111");
     CHECK_EQ(report.Find("rendered_checksum")->AsString(), "0x2222222222222222");
+    CHECK(report.Find("denorm_flush_fallback")->AsBool());
+    CHECK_EQ(report.Find("validation_error_count")->AsUInt32(), 0u);
     CHECK(report.Find("validation_enabled")->AsBool());
 }
 

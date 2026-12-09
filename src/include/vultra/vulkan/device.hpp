@@ -36,7 +36,8 @@ public:
     static std::unique_ptr<Device> Create(Loader& loader, const gpu::GpuInfo& info, bool enable_validation,
                                           std::string* error, bool enable_external_memory = false,
                                           bool enable_host_memory = false, bool enable_swapchain = false,
-                                          bool enable_keyed_mutex = false);
+                                          bool enable_keyed_mutex = false,
+                                          bool enable_translation_features = false);
     ~Device();
     Device(const Device&) = delete;
     Device& operator=(const Device&) = delete;
@@ -53,6 +54,9 @@ public:
     const Functions& fn() const { return functions_; }
     VkCommandPool command_pool() const { return command_pool_; }
     uint32_t timestamp_valid_bits() const { return info_.timestamp_valid_bits; }
+    bool supports_denorm_flush_f32() const {
+        return supports_denorm_flush_f32_;
+    }
 
     BufferAllocation CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags memory_flags,
                                   std::string* error, bool map_memory = false);
@@ -83,6 +87,7 @@ private:
     VkQueue compute_queue_ = VK_NULL_HANDLE;
     uint32_t compute_queue_family_ = UINT32_MAX;
     uint32_t compute_timestamp_valid_bits_ = 0;
+    bool supports_denorm_flush_f32_ = false;
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
     VkCommandPool compute_command_pool_ = VK_NULL_HANDLE;
     VkPhysicalDeviceMemoryProperties memory_properties_{};
