@@ -641,11 +641,16 @@
   hash-matched shader inventory; the captured full 20MTD draw (1920x1080,
   RTV changed) replays with `max_delta=0`, zero mismatched pixels and zero
   validation errors after remapping the PS sampler/image descriptors to set 1.
-  NVIDIA does not advertise `DenormFlushToZero`, so the 32-bit execution
-  mode/capability is stripped and reported; that is a compatibility path, not
-  exact float-control semantics for arbitrary shaders. `vkd3d-compiler`
-  remains unavailable, and there is still no general shader translator, full
-  game-frame replay, optimization, cache or in-game replacement. Validation remains header-only plus the device/pipeline checks
+  T-133 adds external shader selection to the live in-process
+  `vultra_live_render.dll`; the in-game proxy logged the expected GPU checksum,
+  zero validation errors, `translator=external-backend` and the denorm
+  fallback, while the ABI harness matched the full shared-texture readback with
+  zero mismatched bytes. NVIDIA does not advertise `DenormFlushToZero`, so the
+  32-bit execution mode/capability is stripped and reported; that is a
+  compatibility path, not exact float-control semantics for arbitrary shaders.
+  `vkd3d-compiler` remains unavailable, and there is still no general shader
+  translator, full game-frame replay, optimization, cache or in-game
+  replacement beyond the one captured draw. Validation remains header-only plus the device/pipeline checks
   exercised here. Vendoring `vkd3d-shader` or another compiler remains a
   licensing/dependency decision.
 

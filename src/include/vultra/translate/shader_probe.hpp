@@ -389,6 +389,12 @@ bool RenderCapturedDrawToSharedGpuChecksum(
 bool LiveRenderLastValidationEnabled();
 // GPU name selected by the last captured-draw Vulkan render (empty before one).
 const char* LiveRenderLastGpuName();
+// Validation count, translator identity and denorm fix-up from the last live
+// render. Used by the in-game proxy log and the shared-texture harness.
+uint32_t LiveRenderLastValidationErrorCount();
+const char* LiveRenderLastTranslator();
+const char* LiveRenderLastBackendPath();
+bool LiveRenderLastDenormFallback();
 
 json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
                                      const std::string& build, const std::string& timestamp);

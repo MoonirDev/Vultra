@@ -38,6 +38,10 @@ struct LiveSharedHarnessResult {
     bool keyed_mutex_release_ok = true;
     bool validation_requested = false;
     bool validation_enabled = false;
+    uint32_t validation_error_count = 0;
+    bool validation_clean = true;
+    std::string translator;
+    bool denorm_fallback = false;
     double helper_duration_ms = 0.0;
     uint64_t mismatched_bytes = 0;
     uint32_t max_delta = 0;
@@ -52,7 +56,9 @@ struct LiveSharedHarnessResult {
 // in-game evidence; it is a reproducible correctness/fault-injection base.
 LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              uint32_t gpu_index,
-                                             bool validation = false);
+                                             bool validation = false,
+                                             const std::string& shader_dir = {},
+                                             bool external_backend = false);
 
 json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
                                     const std::string& build,

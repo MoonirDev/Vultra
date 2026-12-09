@@ -3438,11 +3438,19 @@ struct LiveRendererState {
                                 unsigned long long, int, int, unsigned*, char*, size_t);
     using VersionFn = unsigned (*)();
     using ValidationFn = int (*)();
+    using ValidationErrorsFn = unsigned (*)();
+    using TranslatorFn = const char* (*)();
+    using BackendPathFn = const char* (*)();
+    using DenormFn = int (*)();
     RenderFn render = nullptr;
     SharedFn shared = nullptr;
     SharedGpuFn shared_gpu = nullptr;
     VersionFn version = nullptr;
     ValidationFn validation = nullptr;
+    ValidationErrorsFn validation_errors = nullptr;
+    TranslatorFn translator = nullptr;
+    BackendPathFn backend_path = nullptr;
+    DenormFn denorm = nullptr;
     unsigned abi_version = 0;
 };
 
@@ -3547,6 +3555,14 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         GetProcAddress(live.module, "VultraLiveRenderSharedGpu"));
     live.validation = reinterpret_cast<LiveRendererState::ValidationFn>(
         GetProcAddress(live.module, "VultraLiveRenderLastValidationEnabled"));
+    live.validation_errors = reinterpret_cast<LiveRendererState::ValidationErrorsFn>(
+        GetProcAddress(live.module, "VultraLiveRenderLastValidationErrorCount"));
+    live.translator = reinterpret_cast<LiveRendererState::TranslatorFn>(
+        GetProcAddress(live.module, "VultraLiveRenderLastTranslator"));
+    live.backend_path = reinterpret_cast<LiveRendererState::BackendPathFn>(
+        GetProcAddress(live.module, "VultraLiveRenderLastBackendPath"));
+    live.denorm = reinterpret_cast<LiveRendererState::DenormFn>(
+        GetProcAddress(live.module, "VultraLiveRenderLastDenormFallback"));
     char abi_line[64] = {};
     std::snprintf(abi_line, sizeof(abi_line), "live-render-abi=%u\n", live.abi_version);
     WriteDrawLine(abi_line);
@@ -3757,6 +3773,38 @@ inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
             } else {
                 WriteDrawLine("live-render-shared-validation=disabled\n");
             }
+        }
+        if (live.validation_errors != nullptr) {
+            char errors_line[96] = {};
+            std::snprintf(errors_line, sizeof(errors_line),
+                          "live-render-shared-validation-errors=%u\n",
+                          live.validation_errors());
+            WriteDrawLine(errors_line);
+        }
+        if (live.translator != nullptr) {
+            const char* translator = live.translator();
+            if (translator != nullptr && translator[0] != '\0') {
+                std::string line = "live-render-shared-translator=";
+                line += translator;
+                line += "\n";
+                WriteDrawLine(line.c_str());
+            }
+        }
+        if (live.backend_path != nullptr) {
+            const char* backend = live.backend_path();
+            if (backend != nullptr && backend[0] != '\0') {
+                std::string line = "live-render-shared-backend=";
+                line += backend;
+                line += "\n";
+                WriteDrawLine(line.c_str());
+            }
+        }
+        if (live.denorm != nullptr) {
+            char denorm_line[96] = {};
+            std::snprintf(denorm_line, sizeof(denorm_line),
+                          "live-render-shared-denorm-fallback=%d\n",
+                          live.denorm() != 0 ? 1 : 0);
+            WriteDrawLine(denorm_line);
         }
     } else if (live.validation != nullptr) {
         WriteDrawLine("live-render-shared-validation=unavailable\n");

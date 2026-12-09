@@ -137,10 +137,16 @@ struct LiveHelper {
     using SharedGpuFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
                                 unsigned long long, int, int, unsigned*, char*, size_t);
     using ValidationFn = int (*)();
+    using ValidationErrorsFn = unsigned (*)();
+    using TranslatorFn = const char* (*)();
+    using DenormFn = int (*)();
     using GpuNameFn = const char* (*)();
     VersionFn version = nullptr;
     SharedGpuFn shared_gpu = nullptr;
     ValidationFn validation = nullptr;
+    ValidationErrorsFn validation_errors = nullptr;
+    TranslatorFn translator = nullptr;
+    DenormFn denorm = nullptr;
     GpuNameFn gpu_name = nullptr;
 
     ~LiveHelper() {
@@ -198,6 +204,12 @@ struct LiveHelper {
             GetProcAddress(module, "VultraLiveRenderSharedGpu"));
         validation = reinterpret_cast<ValidationFn>(
             GetProcAddress(module, "VultraLiveRenderLastValidationEnabled"));
+        validation_errors = reinterpret_cast<ValidationErrorsFn>(
+            GetProcAddress(module, "VultraLiveRenderLastValidationErrorCount"));
+        translator = reinterpret_cast<TranslatorFn>(
+            GetProcAddress(module, "VultraLiveRenderLastTranslator"));
+        denorm = reinterpret_cast<DenormFn>(
+            GetProcAddress(module, "VultraLiveRenderLastDenormFallback"));
         gpu_name = reinterpret_cast<GpuNameFn>(
             GetProcAddress(module, "VultraLiveRenderLastGpuName"));
         if (version == nullptr || shared_gpu == nullptr) {
@@ -294,11 +306,26 @@ bool RunNegativeCase(const char* name, LiveHelper& helper, const char* capture,
 } // namespace
 
 LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
-                                             uint32_t gpu_index, bool validation) {
+                                             uint32_t gpu_index, bool validation,
+                                             const std::string& shader_dir,
+                                             bool external_backend) {
     LiveSharedHarnessResult result;
     result.capture_dir = capture_dir;
     result.gpu_index = gpu_index;
     result.validation_requested = validation;
+    result.translator = external_backend ? "external-backend" : "hand-written";
+    if (external_backend) {
+        if (shader_dir.empty()) {
+            result.outcome = "setup-failed";
+            result.error = "external live-shared run requires a shader directory";
+            return result;
+        }
+        SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_EXTERNAL", L"1");
+        const std::wstring wide_dir = platform::WideFromUtf8(shader_dir);
+        SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_SHADER_DIR", wide_dir.c_str());
+    } else {
+        SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_EXTERNAL", L"0");
+    }
     if (validation) {
         SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", L"1");
     }
@@ -466,17 +493,33 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - helper_start)
             .count();
-    if (helper_status == 0) {
-        result.outcome = "failed";
-        result.error = message[0] != '\0' ? message : "helper GPU round trip failed";
-        return result;
-    }
+    result.validation_clean = !validation;
     if (helper.gpu_name != nullptr) {
         const char* gpu = helper.gpu_name();
         if (gpu != nullptr) result.vulkan_gpu = gpu;
     }
     if (helper.validation != nullptr) {
         result.validation_enabled = helper.validation() != 0;
+    }
+    if (helper.validation_errors != nullptr) {
+        result.validation_error_count = helper.validation_errors();
+    }
+    if (helper.translator != nullptr) {
+        const char* translator = helper.translator();
+        if (translator != nullptr && translator[0] != '\0') {
+            result.translator = translator;
+        }
+    }
+    if (helper.denorm != nullptr) {
+        result.denorm_fallback = helper.denorm() != 0;
+    }
+    result.validation_clean =
+        !validation ||
+        (result.validation_enabled && result.validation_error_count == 0);
+    if (helper_status == 0) {
+        result.outcome = "failed";
+        result.error = message[0] != '\0' ? message : "helper GPU round trip failed";
+        return result;
     }
     std::memcpy(result.helper_checksum.values, checksum, sizeof(checksum));
     result.cpu_checksum =
@@ -635,7 +678,7 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
     result.success = result.checksum_match && result.reference_match &&
                      result.keyed_mutex_release_ok && timeout_case_ran &&
                      vertex_format_case_ran && vertex_format_cleanup_ok &&
-                     negatives_ok && case_count_ok;
+                     negatives_ok && case_count_ok && result.validation_clean;
     result.outcome = result.success ? "validated" : "failed";
     if (!result.success && result.error.empty()) {
         if (!result.checksum_match) {
@@ -691,6 +734,10 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("keyed_mutex_release_ok", result.keyed_mutex_release_ok);
     root.Set("validation_requested", result.validation_requested);
     root.Set("validation_enabled", result.validation_enabled);
+    root.Set("validation_error_count", result.validation_error_count);
+    root.Set("validation_clean", result.validation_clean);
+    root.Set("translator", result.translator);
+    root.Set("denorm_flush_fallback", result.denorm_fallback);
     root.Set("helper_duration_ms", result.helper_duration_ms);
     root.Set("mismatched_bytes", static_cast<double>(result.mismatched_bytes));
     root.Set("max_delta", result.max_delta);

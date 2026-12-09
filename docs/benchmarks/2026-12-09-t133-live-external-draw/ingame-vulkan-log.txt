@@ -1,0 +1,11 @@
+2026-12-09 17:02:01.441 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-09 17:02:01.442 [INFO] [vulkan] loader API version 1.4.309
+2026-12-09 17:02:01.535 [INFO] [vulkan] instance API version 1.3.0
+2026-12-09 17:02:01.543 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-09 17:02:01.544 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-09 17:02:01.544 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-09 17:02:01.544 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
+2026-12-09 17:02:01.544 [WARN] [vulkan] GPU does not advertise shaderDenormFlushToZeroFloat32; external SPIR-V will be checked for a denorm fix-up
+2026-12-09 17:02:01.587 [INFO] [vulkan] enabled Vulkan 1.2 memory model and buffer device address for NVIDIA GeForce RTX 5060
+2026-12-09 17:02:01.587 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-09 17:02:01.587 [WARN] [vulkan] stripped unsupported 32-bit DenormFlushToZero from external draw SPIR-V

@@ -129,6 +129,10 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
             }
             return nullptr;
         }
+        if (!supported12.vulkanMemoryModelDeviceScope) {
+            if (error) *error = "GPU lacks vulkanMemoryModelDeviceScope support";
+            return nullptr;
+        }
         VkPhysicalDeviceFloatControlsProperties float_controls{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT_CONTROLS_PROPERTIES};
         VkPhysicalDeviceProperties2 properties2{
@@ -148,6 +152,7 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
         }
         enabled_vulkan12.bufferDeviceAddress = VK_TRUE;
         enabled_vulkan12.vulkanMemoryModel = VK_TRUE;
+        enabled_vulkan12.vulkanMemoryModelDeviceScope = VK_TRUE;
         translation_features_enabled = true;
     }
 

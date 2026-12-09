@@ -26,6 +26,22 @@ extern "C" __declspec(dllexport) const char* VultraLiveRenderLastGpuName() {
     return vultra::translate::LiveRenderLastGpuName();
 }
 
+extern "C" __declspec(dllexport) unsigned VultraLiveRenderLastValidationErrorCount() {
+    return vultra::translate::LiveRenderLastValidationErrorCount();
+}
+
+extern "C" __declspec(dllexport) const char* VultraLiveRenderLastTranslator() {
+    return vultra::translate::LiveRenderLastTranslator();
+}
+
+extern "C" __declspec(dllexport) const char* VultraLiveRenderLastBackendPath() {
+    return vultra::translate::LiveRenderLastBackendPath();
+}
+
+extern "C" __declspec(dllexport) int VultraLiveRenderLastDenormFallback() {
+    return vultra::translate::LiveRenderLastDenormFallback() ? 1 : 0;
+}
+
 extern "C" __declspec(dllexport) int VultraLiveRender(const char* capture_dir,
                                                       unsigned char* pixels,
                                                       size_t pixel_buffer_size,

@@ -1421,11 +1421,12 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--translation-draw-replay requires --draw-capture-dir <dir>\n";
         return 2;
     }
-    if (!translation_draw_replay && draw_replay_external) {
-        std::cerr << "--draw-replay-external-backend requires --translation-draw-replay\n";
+    if (!translation_draw_replay && !translation_live_shared && draw_replay_external) {
+        std::cerr << "--draw-replay-external-backend requires --translation-draw-replay or --translation-live-shared\n";
         return 2;
     }
-    if (translation_draw_replay && draw_replay_external && draw_replay_shader_dir.empty()) {
+    if ((translation_draw_replay || translation_live_shared) &&
+        draw_replay_external && draw_replay_shader_dir.empty()) {
         std::cerr << "--draw-replay-external-backend requires --draw-replay-shader-dir <dir>\n";
         return 2;
     }
@@ -1929,7 +1930,9 @@ int wmain(int argc, wchar_t** argv) {
         const uint32_t gpu_index =
             options.gpu_indices.empty() ? 0u : options.gpu_indices.front();
         const auto result =
-            vultra::bench::RunLiveSharedHarness(draw_capture_dir, gpu_index, validation);
+            vultra::bench::RunLiveSharedHarness(draw_capture_dir, gpu_index, validation,
+                                                draw_replay_shader_dir,
+                                                draw_replay_external);
         const std::string serialized = vultra::json::Serialize(
             vultra::bench::LiveSharedHarnessToJson(result, vultra::BuildInfoSummary(),
                                                   vultra::bench::UtcTimestamp()),

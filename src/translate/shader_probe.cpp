@@ -36,7 +36,11 @@ namespace vultra::translate {
 namespace {
 
 std::atomic<int> g_last_validation_enabled{-1};
+std::atomic<uint32_t> g_last_validation_error_count{0};
+std::atomic<bool> g_last_denorm_fallback{false};
 std::string g_last_gpu_name;
+std::string g_last_live_translator{"none"};
+std::string g_last_live_backend_path;
 
 void InitializeLiveRenderLog() {
     static std::once_flag once;
@@ -3191,6 +3195,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
     GpuChecksum* gpu_checksum_output = nullptr,
     bool external_backend_shaders = false) {
     CapturedDrawRenderResult result;
+    g_last_validation_error_count.store(0);
+    g_last_denorm_fallback.store(false);
     vk::Loader loader;
     std::string error;
     if (!loader.Initialize(&error)) {
@@ -3216,6 +3222,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
         CapturedDrawRenderResult& result;
         ~ValidationCountGuard() {
             result.validation_error_count = instance.validation_error_count();
+            g_last_validation_error_count.store(result.validation_error_count);
         }
     } validation_count_guard{*instance, result};
     result.validation_enabled = instance->validation_enabled();
@@ -3374,6 +3381,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
                 return result;
             }
             result.denorm_fallback = vs_changed || ps_changed;
+            g_last_denorm_fallback.store(result.denorm_fallback);
             if (result.denorm_fallback) {
                 log::Write(log::Level::Warn, "vulkan",
                            "stripped unsupported 32-bit DenormFlushToZero from "
@@ -5129,6 +5137,65 @@ bool LoadShaderFromInventory(const std::string& directory,
     return true;
 }
 
+bool LoadLiveShaderPair(const CapturedDrawData& draw,
+                        std::vector<uint8_t>* vs_spirv,
+                        std::vector<uint8_t>* ps_spirv, bool* external,
+                        std::string* error) {
+    wchar_t text[8] = {};
+    DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_EXTERNAL", text, 8);
+    const bool use_external = length == 1 && text[0] == L'1';
+    if (external) *external = use_external;
+    if (!use_external) {
+        g_last_live_translator = "hand-written";
+        g_last_live_backend_path.clear();
+        vs_spirv->assign(vultra::shaders::unity_sprite_vert.begin(),
+                         vultra::shaders::unity_sprite_vert.end());
+        ps_spirv->assign(vultra::shaders::unity_sprite_frag.begin(),
+                         vultra::shaders::unity_sprite_frag.end());
+        return true;
+    }
+    g_last_live_translator = "external-backend-error";
+    g_last_live_backend_path.clear();
+    wchar_t directory[MAX_PATH] = {};
+    length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_SHADER_DIR", directory,
+                                     MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
+        *error =
+            "VULTRA_LIVE_RENDER_SHADER_DIR is required for external live shaders";
+        return false;
+    }
+    const std::string shader_dir = platform::Utf8FromWide(directory);
+    std::vector<uint8_t> vs_dxbc;
+    std::vector<uint8_t> ps_dxbc;
+    if (!LoadShaderFromInventory(shader_dir, "vs", draw.vs_hash, &vs_dxbc, error) ||
+        !LoadShaderFromInventory(shader_dir, "ps", draw.ps_hash, &ps_dxbc, error)) {
+        return false;
+    }
+    DxbcSpirvRequest vs_request;
+    vs_request.dxbc = std::move(vs_dxbc);
+    vs_request.profile = "vs_5_0";
+    auto vs_translation = TranslateDxbcToSpirv(vs_request);
+    if (!vs_translation.success) {
+        *error = "external live VS translation failed (" + vs_translation.outcome +
+                 "): " + vs_translation.error;
+        return false;
+    }
+    DxbcSpirvRequest ps_request;
+    ps_request.dxbc = std::move(ps_dxbc);
+    ps_request.profile = "ps_5_0";
+    auto ps_translation = TranslateDxbcToSpirv(ps_request);
+    if (!ps_translation.success) {
+        *error = "external live PS translation failed (" + ps_translation.outcome +
+                 "): " + ps_translation.error;
+        return false;
+    }
+    *vs_spirv = std::move(vs_translation.spirv);
+    *ps_spirv = std::move(ps_translation.spirv);
+    g_last_live_translator = "external-backend";
+    g_last_live_backend_path = vs_translation.backend_path;
+    return true;
+}
+
 CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, bool validation,
                                                bool control, bool perturb_texture,
                                                bool perturb_ubo, int gpu_index,
@@ -5429,6 +5496,22 @@ bool LiveRenderLastValidationEnabled() {
 
 const char* LiveRenderLastGpuName() {
     return g_last_gpu_name.c_str();
+}
+
+uint32_t LiveRenderLastValidationErrorCount() {
+    return g_last_validation_error_count.load();
+}
+
+const char* LiveRenderLastTranslator() {
+    return g_last_live_translator.c_str();
+}
+
+const char* LiveRenderLastBackendPath() {
+    return g_last_live_backend_path.c_str();
+}
+
+bool LiveRenderLastDenormFallback() {
+    return g_last_denorm_fallback.load();
 }
 
 CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_dir,
@@ -10333,15 +10416,32 @@ bool RenderCapturedDrawPixels(const std::string& capture_dir, std::vector<uint8_
         if (error) *error = "no translated shader pair for the captured VS/PS hashes";
         return false;
     }
-    const std::vector<uint8_t> vs_spirv(vultra::shaders::unity_sprite_vert.begin(),
-                                        vultra::shaders::unity_sprite_vert.end());
-    const std::vector<uint8_t> ps_spirv(vultra::shaders::unity_sprite_frag.begin(),
-                                        vultra::shaders::unity_sprite_frag.end());
-    const CapturedDrawRenderResult render =
-        RenderCapturedDrawVulkan(draw, vs_spirv, ps_spirv, false);
+    std::vector<uint8_t> vs_spirv;
+    std::vector<uint8_t> ps_spirv;
+    bool external = false;
+    if (!LoadLiveShaderPair(draw, &vs_spirv, &ps_spirv, &external, error)) {
+        return false;
+    }
+    wchar_t validation_text[8] = {};
+    const DWORD validation_length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", validation_text, 8);
+    const bool validation =
+        validation_length == 1 && validation_text[0] == L'1';
+    const CapturedDrawRenderResult render = RenderCapturedDrawVulkan(
+        draw, vs_spirv, ps_spirv, validation, nullptr, 0, 0, false, 0, false,
+        nullptr, external);
     if (!render.render_ok || render.pixels.size() != draw.before.size()) {
         if (error) {
             *error = render.error.empty() ? "Vulkan replay failed" : render.error;
+        }
+        return false;
+    }
+    if (validation &&
+        (!render.validation_enabled || render.validation_error_count != 0)) {
+        if (error) {
+            *error = render.validation_enabled
+                         ? "Vulkan validation reported errors in the live render"
+                         : "Vulkan validation was requested but not enabled";
         }
         return false;
     }
@@ -10378,22 +10478,34 @@ bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_han
         if (error) *error = "the shared texture extent does not match the captured draw";
         return false;
     }
-    const std::vector<uint8_t> vs_spirv(vultra::shaders::unity_sprite_vert.begin(),
-                                        vultra::shaders::unity_sprite_vert.end());
-    const std::vector<uint8_t> ps_spirv(vultra::shaders::unity_sprite_frag.begin(),
-                                        vultra::shaders::unity_sprite_frag.end());
+    std::vector<uint8_t> vs_spirv;
+    std::vector<uint8_t> ps_spirv;
+    bool external = false;
+    if (!LoadLiveShaderPair(draw, &vs_spirv, &ps_spirv, &external, error)) {
+        return false;
+    }
     wchar_t validation_text[8] = {};
     const DWORD validation_length =
         GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", validation_text, 8);
     const bool validation =
         validation_length == 1 && validation_text[0] == L'1';
     const CapturedDrawRenderResult render = RenderCapturedDrawVulkan(
-        draw, vs_spirv, ps_spirv, validation, static_cast<HANDLE>(shared_handle), width,
-        height, keyed_mutex, adapter_luid, has_adapter_luid);
+        draw, vs_spirv, ps_spirv, validation, static_cast<HANDLE>(shared_handle),
+        width, height, keyed_mutex, adapter_luid, has_adapter_luid, nullptr,
+        external);
     if (!render.render_ok || !render.shared_texture_ok) {
         if (error) {
             *error = render.error.empty() ? "Vulkan shared-texture replay failed"
                                           : render.error;
+        }
+        return false;
+    }
+    if (validation &&
+        (!render.validation_enabled || render.validation_error_count != 0)) {
+        if (error) {
+            *error = render.validation_enabled
+                         ? "Vulkan validation reported errors in the live render"
+                         : "Vulkan validation was requested but not enabled";
         }
         return false;
     }
@@ -10434,10 +10546,12 @@ bool RenderCapturedDrawToSharedGpuChecksum(
         if (error) *error = "the shared texture extent does not match the captured draw";
         return false;
     }
-    const std::vector<uint8_t> vs_spirv(vultra::shaders::unity_sprite_vert.begin(),
-                                        vultra::shaders::unity_sprite_vert.end());
-    const std::vector<uint8_t> ps_spirv(vultra::shaders::unity_sprite_frag.begin(),
-                                        vultra::shaders::unity_sprite_frag.end());
+    std::vector<uint8_t> vs_spirv;
+    std::vector<uint8_t> ps_spirv;
+    bool external = false;
+    if (!LoadLiveShaderPair(draw, &vs_spirv, &ps_spirv, &external, error)) {
+        return false;
+    }
     wchar_t validation_text[8] = {};
     const DWORD validation_length =
         GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", validation_text, 8);
@@ -10445,12 +10559,22 @@ bool RenderCapturedDrawToSharedGpuChecksum(
         validation_length == 1 && validation_text[0] == L'1';
     GpuChecksum gpu_checksum;
     const CapturedDrawRenderResult render = RenderCapturedDrawVulkan(
-        draw, vs_spirv, ps_spirv, validation, static_cast<HANDLE>(shared_handle), width,
-        height, keyed_mutex, adapter_luid, has_adapter_luid, &gpu_checksum);
+        draw, vs_spirv, ps_spirv, validation, static_cast<HANDLE>(shared_handle),
+        width, height, keyed_mutex, adapter_luid, has_adapter_luid, &gpu_checksum,
+        external);
     if (!render.render_ok || !render.shared_texture_ok || !render.gpu_checksum_ok) {
         if (error) {
             *error = render.error.empty() ? "Vulkan GPU-checksum shared replay failed"
                                           : render.error;
+        }
+        return false;
+    }
+    if (validation &&
+        (!render.validation_enabled || render.validation_error_count != 0)) {
+        if (error) {
+            *error = render.validation_enabled
+                         ? "Vulkan validation reported errors in the live render"
+                         : "Vulkan validation was requested but not enabled";
         }
         return false;
     }

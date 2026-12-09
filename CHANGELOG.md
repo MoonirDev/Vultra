@@ -1244,6 +1244,27 @@
   CTest 3/3.
 - Evidence: `docs/benchmarks/2026-12-09-t132-external-draw-replay/`.
 
+### Live in-process external-shader replacement (T-133)
+- `VULTRA_LIVE_RENDER_EXTERNAL=1` and
+  `VULTRA_LIVE_RENDER_SHADER_DIR=<dir>` make `vultra_live_render.dll` load the
+  captured draw's VS/PS from the shader inventory, translate both through
+  `VULTRA_DXBC_SPIRV_BACKEND`, and use the external SPIR-V in the in-game
+  shared-texture path.
+- Reused the external draw layout: PS sampler/image at set 1, cb0/cb1/cb2 at
+  set 0, and the reported 32-bit denorm fix-up.
+- Enabled `vulkanMemoryModelDeviceScope` for the GPU-checksum compute shader's
+  device-scope atomics.
+- Added DLL exports for validation count, translator, backend path and denorm
+  fallback; the proxy logs them.
+- In-game 20MTD draw 1: `live-render-shared-status=ok`, GPU checksum
+  `253801eb904e01153e44ac6396e10102`, `validation-errors=0`,
+  `translator=external-backend`, `denorm-fallback=1`,
+  `replace-shared-upload`/`replace-skip`.
+- ABI-3 shared-texture harness full readback: `reference_match=true`,
+  `mismatched_bytes=0`, `max_delta=0`, checksum match, validation clean,
+  translator external. 136 tests; CTest 3/3.
+- Evidence: `docs/benchmarks/2026-12-09-t133-live-external-draw/`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

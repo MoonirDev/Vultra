@@ -1338,6 +1338,54 @@ or general compatibility. The secondary `dxbc-spirv` backend is used;
 path, not exact float-control semantics. Report:
 `docs/benchmarks/2026-12-09-t132-external-draw-replay/`. 136 tests; CTest 3/3.
 
+## Live in-process external-shader replacement (T-133)
+
+The live in-process DLL can now use the external backend. Set
+`VULTRA_LIVE_RENDER_EXTERNAL=1` and
+`VULTRA_LIVE_RENDER_SHADER_DIR=<shader inventory>` together with the normal
+`VULTRA_LIVE_RENDER_SHARED=1`, `VULTRA_LIVE_RENDER_VALIDATION=1` and draw
+replacement variables. The DLL loads the captured VS/PS by hash, translates
+them through `VULTRA_DXBC_SPIRV_BACKEND`, remaps the PS sampler/image to set 1,
+and applies the reported denorm fix-up.
+
+The actual 20MTD process, run through the staged proxies, logged:
+
+```text
+index=1 ... vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2 ...
+live-render-shared-mode=gpu-checksum
+live-render-shared-gpu-checksum=253801eb904e01153e44ac6396e10102
+live-render-shared-validation=enabled
+live-render-shared-validation-errors=0
+live-render-shared-translator=external-backend
+live-render-shared-denorm-fallback=1
+live-render-shared-status=ok luid=00000000000104dd keyed_mutex=used
+replace-shared-upload
+replace-skip
+```
+
+The GPU checksum is the expected reduction of `rtv_after.bin`; the proxy skipped
+the real draw only after the shared upload. The ABI-3 harness independently read
+the full 1920x1080 shared texture back and compared it with `rtv_after.bin`:
+
+| Field | Value |
+|---|---|
+| Outcome | `validated` |
+| Checksum match | true |
+| Full reference match | true |
+| Mismatched bytes | 0 |
+| `max_delta` | 0 |
+| Validation | enabled/clean, `validation_error_count=0` |
+| Translator | `external-backend` |
+| Denorm fix-up | true |
+| Helper duration | 211.34 ms |
+
+The opt-in device path now enables `vulkanMemoryModelDeviceScope`, required by
+the GPU-checksum compute shader. This is still one captured draw/snapshot, one
+1920x1080 RGBA8 target and a shared-texture path with a 16-byte checksum
+readback; T-107 zero-readback and general game compatibility remain open. The
+secondary `dxbc-spirv` backend is used; `vkd3d-compiler` remains unavailable.
+Evidence: `docs/benchmarks/2026-12-09-t133-live-external-draw/`.
+
 ## Live in-process Vulkan draw replacement (T-098)
 
 The proxy can render the captured draw on a Vulkan device created **inside the

@@ -1,4 +1,4 @@
-# DXBC-to-SPIR-V backend decision and replay (T-129/T-130/T-131/T-132)
+# DXBC-to-SPIR-V backend decision and replay (T-129/T-130/T-131/T-132/T-133)
 
 Status: decided and exercised through pixel replay for the secondary MIT
 backend. No backend is bundled or redistributed in this repository. The
@@ -77,6 +77,15 @@ and one synthetic harness scene, not into a game's render path.
   `max_delta=0`, `mismatched_pixels=0`, `validation_error_count=0`, both
   checksums `0xd3bee66eb0f86325`. Evidence:
   `docs/benchmarks/2026-12-09-t132-external-draw-replay/`.
+- T-133 wires the same external shader path into the live in-process
+  `vultra_live_render.dll` shared-texture replacement. The actual 20MTD process
+  logged `live-render-shared-status=ok`, GPU checksum
+  `253801eb904e01153e44ac6396e10102`, `validation-errors=0`,
+  `translator=external-backend` and `denorm-fallback=1`; the ABI harness full
+  readback matched `rtv_after.bin` with 0 mismatched bytes. The opt-in device
+  path also enables `vulkanMemoryModelDeviceScope` for the GPU-checksum compute
+  shader. Evidence:
+  `docs/benchmarks/2026-12-09-t133-live-external-draw/`.
 - NVIDIA does not advertise `shaderDenormFlushToZeroFloat32` (or preserve).
   `StripDenormFlushToZero32` removes the unsupported 32-bit execution mode and
   capability and reports `denorm_flush_fallback=true`. The harness has no
@@ -92,7 +101,9 @@ and one synthetic harness scene, not into a game's render path.
 buffers of 64/336 bytes. `--draw-replay-external-backend` assumes `main` entry
 points, VS cb0/cb1/cb2 declared views of 48/64/336 bytes at set 0 (captured
 files 48/176/368), and a PS
-sampler/image pair that can be moved from set 0 to set 1. A different backend,
+sampler/image pair that can be moved from set 0 to set 1. The live path uses
+`VULTRA_LIVE_RENDER_EXTERNAL`/`VULTRA_LIVE_RENDER_SHADER_DIR` and the same
+assumptions. A different backend,
 entry point, binding assignment or UBO layout needs reflection/mapping before
 these paths can be generalized. The primary `vkd3d-compiler` output shape is
 therefore untested.
