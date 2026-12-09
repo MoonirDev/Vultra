@@ -13,6 +13,20 @@ if ($a.Length -ne $b.Length) {
     throw "size mismatch: $($a.Length) vs $($b.Length)"
 }
 
+$referenceFormat = $null
+$candidateFormat = $null
+$referenceMetadata = "$Reference.json"
+$candidateMetadata = "$Candidate.json"
+if (Test-Path $referenceMetadata) {
+    $referenceFormat = (Get-Content $referenceMetadata -Raw | ConvertFrom-Json).format_name
+}
+if (Test-Path $candidateMetadata) {
+    $candidateFormat = (Get-Content $candidateMetadata -Raw | ConvertFrom-Json).format_name
+}
+if ($referenceFormat -and $candidateFormat -and $referenceFormat -ne $candidateFormat) {
+    throw "format mismatch: $referenceFormat vs $candidateFormat"
+}
+
 $differences = 0
 $maxDelta = 0
 for ($i = 0; $i -lt $a.Length; ++$i) {
@@ -24,6 +38,8 @@ for ($i = 0; $i -lt $a.Length; ++$i) {
 Write-Output "reference_sha256=$((Get-FileHash $Reference -Algorithm SHA256).Hash)"
 Write-Output "candidate_sha256=$((Get-FileHash $Candidate -Algorithm SHA256).Hash)"
 Write-Output "bytes=$($a.Length)"
+if ($referenceFormat) { Write-Output "reference_format=$referenceFormat" }
+if ($candidateFormat) { Write-Output "candidate_format=$candidateFormat" }
 Write-Output "byte_differences=$differences"
 Write-Output "max_channel_delta=$maxDelta"
 if ($differences -eq 0) {

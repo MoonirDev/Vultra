@@ -326,6 +326,35 @@ private:
                 }
                 if (!written_ok) {
                     counters_->raw_capture_written.store(0, std::memory_order_relaxed);
+                } else {
+                    const char* format_name =
+                        desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM
+                            ? "B8G8R8A8_UNORM"
+                            : "R8G8B8A8_UNORM";
+                    char metadata[512] = {};
+                    std::snprintf(
+                        metadata, sizeof(metadata),
+                        "{\n  \"schema\": 1,\n  \"source\": "
+                        "\"first-present-call-backbuffer\",\n  \"format\": %u,\n"
+                        "  \"format_name\": \"%s\",\n  \"width\": %u,\n"
+                        "  \"height\": %u,\n  \"bytes\": %llu,\n"
+                        "  \"row_pitch\": %u\n}\n",
+                        static_cast<unsigned>(desc.Format), format_name,
+                        desc.Width, desc.Height,
+                        static_cast<unsigned long long>(pixels.size()),
+                        mapped.RowPitch);
+                    std::wstring sidecar(raw_path);
+                    sidecar += L".json";
+                    HANDLE metadata_file = CreateFileW(
+                        sidecar.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                        FILE_ATTRIBUTE_NORMAL, nullptr);
+                    if (metadata_file != INVALID_HANDLE_VALUE) {
+                        DWORD metadata_written = 0;
+                        ::WriteFile(metadata_file, metadata,
+                                    static_cast<DWORD>(std::strlen(metadata)),
+                                    &metadata_written, nullptr);
+                        CloseHandle(metadata_file);
+                    }
                 }
             }
             wchar_t capture_dir[MAX_PATH] = {};

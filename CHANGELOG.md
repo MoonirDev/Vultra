@@ -262,8 +262,10 @@
   tests cover valid load, truncated RTV, malformed index/numeric token, instanced
   type, viewport/format rejection, legacy manifests without scissor metadata,
   full-target scissor acceptance and partial-scissor rejection; the signature now
-  checks topology and scissor state/rect; captures record `scissor_rect`. Raw-
-  format metadata, shader-hash lifetime and preload/off-thread I/O remain. 125 tests.
+  checks topology and scissor state/rect; captures record `scissor_rect`. Raw
+  Present captures now write a `<path>.json` sidecar with format/dimensions and
+  `compare-raw.ps1` rejects cross-format pairs; shader-hash lifetime and
+  preload/off-thread I/O remain. 126 tests.
 - T-027 adds split graphics/compute queue-family support: `Device::Create`
   creates a second queue and command pool when the compute family is distinct
   and timestamp-valid; compute workers use `compute_queue()` and compute-family

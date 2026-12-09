@@ -1489,7 +1489,9 @@ a full-target viewport. T-099 adds manifest/loader rejection tests (the real-dra
 for topology and scissor state/rect; new manifests record `scissor_rect`, while
 legacy manifests without `scissor`/`scissor_rect` are treated as full-target
 scissor-disabled. Scissor-enabled captures with a partial rect are rejected
-because the upload still writes the full target. Depth/MSAA/BC/mips,
+because the upload still writes the full target. Raw Present captures write a
+`<path>.json` sidecar with format, dimensions and byte count;
+`scripts/compare-raw.ps1` rejects cross-format pairs. Depth/MSAA/BC/mips,
 multiple render targets, instancing, indirect draws, non-full-target scissors,
 other games and a Vultra-presented frame remain unimplemented. No exact Present
 checksum is claimed.
