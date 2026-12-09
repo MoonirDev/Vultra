@@ -2943,8 +2943,7 @@ inline void PreloadReplacementIfRequested() {
         }
         return;
     }
-    std::wstring mode(text, length);
-    if (mode == L"async") {
+    if (_wcsicmp(text, L"async") == 0) {
         try {
             std::lock_guard<std::mutex> lock(state.preload_mutex);
             state.preload_future = std::async(
@@ -2955,7 +2954,7 @@ inline void PreloadReplacementIfRequested() {
         }
         return;
     }
-    if (mode != L"1") return;
+    if (length != 1 || text[0] != L'1') return;
     try {
         if (EnsureReplacementLoaded(&state)) {
             WriteDrawLine("replace-preloaded\n");

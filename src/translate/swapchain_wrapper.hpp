@@ -348,12 +348,22 @@ private:
                     HANDLE metadata_file = CreateFileW(
                         sidecar.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                         FILE_ATTRIBUTE_NORMAL, nullptr);
+                    bool metadata_ok = false;
                     if (metadata_file != INVALID_HANDLE_VALUE) {
                         DWORD metadata_written = 0;
-                        ::WriteFile(metadata_file, metadata,
-                                    static_cast<DWORD>(std::strlen(metadata)),
-                                    &metadata_written, nullptr);
+                        metadata_ok =
+                            ::WriteFile(metadata_file, metadata,
+                                        static_cast<DWORD>(std::strlen(metadata)),
+                                        &metadata_written, nullptr) != FALSE &&
+                            metadata_written == std::strlen(metadata);
                         CloseHandle(metadata_file);
+                    }
+                    if (!metadata_ok) {
+                        // Do not leave a raw frame without its format sidecar.
+                        DeleteFileW(sidecar.c_str());
+                        DeleteFileW(raw_path);
+                        counters_->raw_capture_written.store(
+                            0, std::memory_order_relaxed);
                     }
                 }
             }
