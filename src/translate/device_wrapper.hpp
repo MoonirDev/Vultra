@@ -2892,7 +2892,12 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
     live.attempted = true;
     wchar_t path[MAX_PATH] = {};
     DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDERER", path, MAX_PATH);
-    if (length == 0 || length >= MAX_PATH) {
+    if (length >= MAX_PATH) {
+        WriteDrawLine("live-render-path-too-long\n");
+        if (error) *error = "VULTRA_LIVE_RENDERER is too long";
+        return false;
+    }
+    if (length == 0) {
         HMODULE self = nullptr;
         if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                                    GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,

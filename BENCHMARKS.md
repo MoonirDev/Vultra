@@ -1331,10 +1331,13 @@ validation state; `--validation` is propagated to the helper.
 | RTX 3050 | `253801eb...` | same | 0 | 0 | 8/8 rejected |
 | AMD iGPU | `253801eb...` | same | 0 | 0 | 8/8 rejected |
 
-The magenta capture is correctly detected as a mismatch (`0a417992...` vs the
-normal `rtv_after.bin`, all pixels differ). Query-timeout and device-loss
-injection remain out of scope. This is a reproducibility and fault-injection
-base, not a replacement for the in-game Present evidence.
+The 8/8 table is the historical T-106 matrix. T-102 extends it to 9 cases with
+an unsupported-vertex-format capture that reaches a post-allocation cleanup
+return; the T-102 evidence below records 9/9. The magenta capture is correctly
+detected as a mismatch (`0a417992...` vs the normal `rtv_after.bin`, all pixels
+differ). Query-timeout and device-loss injection remain out of scope. This is a
+reproducibility and fault-injection base, not a replacement for the in-game
+Present evidence.
 Evidence: `docs/benchmarks/2026-12-07-live-shared-harness.{json,txt}`.
 
 ## Live-helper lifetime and latency (T-102)
@@ -1343,6 +1346,7 @@ Command:
 
 ```powershell
 $env:VULTRA_LIVE_RENDERER = (Resolve-Path .\build\bin\vultra_live_render.dll).Path
+$env:VULTRA_LIVE_RENDER_LOG = "docs\benchmarks\2026-12-09-live-shared-t102-helper.txt"
 .\build\bin\vultra_bench.exe --translation-live-shared `
   --draw-capture-dir "$env:TEMP\vultra-20mtd-draw1-final" --gpus 0 --validation `
   --json docs\benchmarks\2026-12-09-live-shared-t102.json
@@ -1354,18 +1358,17 @@ releases it through one cleanup path on every post-allocation early return
 The harness records `helper_duration_ms` around the ABI-3 call. On the RTX 5060
 the one-draw helper call took **155.3 ms**, with validation enabled, exact
 helper/CPU checksum `253801eb904e01153e44ac6396e10102`, 0 mismatched bytes and
-all 9 negative/fault cases rejected, including a comparison-sampler capture that
-fails after Vulkan resources are created. The archived helper log (26 lines,
-produced with `VULTRA_LIVE_RENDER_LOG`) contains no ERROR/WARN/VUID lines. This
-is a synchronous diagnostic latency, not frame-loop performance.
+all 9 negative/fault cases rejected, including an unsupported-vertex-format
+capture that fails after Vulkan resources are created. The archived helper log
+(33 lines, produced with `VULTRA_LIVE_RENDER_LOG`) contains no ERROR/WARN/VUID
+lines. This is a synchronous diagnostic latency, not frame-loop performance.
 
 The proxy accepts only an absolute `VULTRA_LIVE_RENDERER` path named
 `vultra_live_render.dll`, loads the module once and retains it for the process
 lifetime; see ADR-054. The loader's `ready` flag is set only after ABI/export
 validation, so a bad-ABI helper is rejected every time rather than invoked on a
 later draw. A malformed-manifest test and a bad-ABI sticky-failure regression
-test run without a GPU; 122 tests. The archived helper log (26 lines, produced
-with `VULTRA_LIVE_RENDER_LOG`) contains no ERROR/WARN/VUID lines. Evidence:
+test run without a GPU; 122 tests. Evidence:
 `docs/benchmarks/2026-12-09-live-shared-t102.{json,txt}` and
 `docs/benchmarks/2026-12-09-live-shared-t102-helper.txt`.
 

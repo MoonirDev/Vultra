@@ -468,9 +468,10 @@
   helper DLL is built with the dynamic CRT while the proxy is static CRT; they
   exchange a caller-owned byte buffer and/or a shared NT handle. The helper path
   must be absolute and name `vultra_live_render.dll`; this is a filename
-  allowlist, not a signature check. The module is loaded once and retained for
-  the process lifetime; initialization failure is sticky and the module is not
-  freed because later draws may still call its state. The loader sets `ready`
+  allowlist, not a signature check. An overlong configured value fails closed
+  rather than falling back to the default path. The module is loaded once and
+  retained for the process lifetime; initialization failure is sticky and the
+  module is not freed because later draws may still call its state. The loader sets `ready`
   only after the ABI and export checks, so a rejected helper is not called on a
   later draw through a partially resolved function table. A machine without the
   VC++ runtime falls back to the real draw. A replacement creates a Vulkan

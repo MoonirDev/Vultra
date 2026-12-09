@@ -21,10 +21,10 @@ Result: validated, exit 0
   Helper duration:      155.2756 ms
   Validation enabled:   true
   Validation errors:    0 ERROR/WARN/VUID lines in the archived helper log
-                        (26 lines)
+                        (33 lines)
   Negative/fault cases: 9/9 rejected
     null-capture, missing-capture, bad-format, bad-extent, null-handle,
-    wrong-luid, comparison-sampler-cleanup, keyed-mutex-timeout,
+    wrong-luid, unsupported-vertex-format-cleanup, keyed-mutex-timeout,
     cross-adapter-luid
 
 This is a synchronous one-draw diagnostic call: the helper loads the capture,

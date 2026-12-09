@@ -443,8 +443,9 @@ Status: accepted as an experimental safety boundary
 `VULTRA_LIVE_RENDERER` must be an absolute path whose filename is
 `vultra_live_render.dll`. This is a filename allowlist, not an Authenticode or
 publisher check; enabling the path is a developer opt-in and remains a trusted
-local configuration input. The proxy loads the helper once and retains it for
-the process lifetime. It does not call `FreeLibrary` because the helper may own
+local configuration input. An overlong value fails closed instead of falling
+back to the executable-directory default. The proxy loads the helper once and
+retains it for the process lifetime. It does not call `FreeLibrary` because the helper may own
 Vulkan loader/device state and callbacks after the first render, and because a
 later draw may still call the exported function pointers. Initialization failure
 is sticky for the same lifetime reason. The `ready` flag is set only after the

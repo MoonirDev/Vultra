@@ -212,39 +212,40 @@ struct LiveHelper {
     }
 };
 
-bool CreateComparisonCapture(const std::filesystem::path& source,
-                             const std::filesystem::path& destination,
-                             std::string* error) {
+bool CreateUnsupportedVertexFormatCapture(const std::filesystem::path& source,
+                                          const std::filesystem::path& destination,
+                                          std::string* error) {
     std::error_code ec;
     std::filesystem::copy(source, destination,
                           std::filesystem::copy_options::recursive |
                               std::filesystem::copy_options::overwrite_existing,
                           ec);
     if (ec) {
-        if (error) *error = "could not copy the comparison capture";
+        if (error) *error = "could not copy the vertex-format capture";
         std::error_code cleanup_ec;
         std::filesystem::remove_all(destination, cleanup_ec);
         return false;
     }
-    const auto manifest = destination / "manifest.txt";
-    auto text = platform::ReadTextFile(manifest);
+    const auto layout = destination / "input_layout.txt";
+    auto text = platform::ReadTextFile(layout);
     if (!text) {
-        if (error) *error = "could not read the comparison manifest";
+        if (error) *error = "could not read the vertex-format layout";
         std::error_code cleanup_ec;
         std::filesystem::remove_all(destination, cleanup_ec);
         return false;
     }
-    const std::string filter = "sampler_filter=20";
+    const std::string filter = "semantic=POSITION semantic_index=0 format=6";
     const auto position = text->find(filter);
     if (position == std::string::npos) {
-        if (error) *error = "comparison capture has no sampler_filter=20";
+        if (error) *error = "vertex-format capture has no POSITION format=6";
         std::error_code cleanup_ec;
         std::filesystem::remove_all(destination, cleanup_ec);
         return false;
     }
-    text->replace(position, filter.size(), "sampler_filter=148");
-    if (!platform::WriteTextFile(manifest, *text)) {
-        if (error) *error = "could not write the comparison manifest";
+    text->replace(position, filter.size(),
+                  "semantic=POSITION semantic_index=0 format=99");
+    if (!platform::WriteTextFile(layout, *text)) {
+        if (error) *error = "could not write the vertex-format layout";
         std::error_code cleanup_ec;
         std::filesystem::remove_all(destination, cleanup_ec);
         return false;
@@ -553,26 +554,33 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         result.negative_cases.push_back(test_case);
     }
 
-    // Force the comparison-sampler rejection after Vulkan resources have been
-    // created, exercising a second post-allocation cleanup path.
-    bool comparison_case_ran = false;
-    const auto comparison_dir =
+    // Force an unsupported vertex format after Vulkan resources have been
+    // created, exercising a post-allocation cleanup path.
+    bool vertex_format_case_ran = false;
+    bool vertex_format_cleanup_ok = true;
+    const auto vertex_format_dir =
         std::filesystem::temp_directory_path() /
-        ("vultra-live-comparison-" + std::to_string(GetCurrentProcessId()) + "-" +
-         std::to_string(GetTickCount64()));
-    std::string comparison_error;
-    if (CreateComparisonCapture(capture, comparison_dir, &comparison_error)) {
-        const std::string comparison_text = comparison_dir.string();
-        RunNegativeCase("comparison-sampler-cleanup", helper,
-                        comparison_text.c_str(), handle, result.width, result.height,
-                        result.dxgi_format, luid,
-                        "comparison samplers are not supported", &test_case);
+        ("vultra-live-vertex-format-" + std::to_string(GetCurrentProcessId()) +
+         "-" + std::to_string(GetTickCount64()));
+    std::string vertex_format_error;
+    if (CreateUnsupportedVertexFormatCapture(capture, vertex_format_dir,
+                                             &vertex_format_error)) {
+        const std::string vertex_format_text =
+            platform::Utf8FromWide(vertex_format_dir.wstring());
+        RunNegativeCase("unsupported-vertex-format-cleanup", helper,
+                        vertex_format_text.c_str(), handle, result.width,
+                        result.height, result.dxgi_format, luid,
+                        "captured vertex format is not supported", &test_case);
         result.negative_cases.push_back(test_case);
-        comparison_case_ran = true;
+        vertex_format_case_ran = true;
         std::error_code cleanup_ec;
-        std::filesystem::remove_all(comparison_dir, cleanup_ec);
+        std::filesystem::remove_all(vertex_format_dir, cleanup_ec);
+        if (cleanup_ec) {
+            vertex_format_cleanup_ok = false;
+            result.error = "could not remove the vertex-format capture";
+        }
     } else {
-        result.error = comparison_error;
+        result.error = vertex_format_error;
     }
 
     // Fault injection: hold key 0 so the helper's Vulkan keyed-mutex acquire
@@ -626,7 +634,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
     const bool case_count_ok = result.negative_cases.size() == expected_cases;
     result.success = result.checksum_match && result.reference_match &&
                      result.keyed_mutex_release_ok && timeout_case_ran &&
-                     comparison_case_ran && negatives_ok && case_count_ok;
+                     vertex_format_case_ran && vertex_format_cleanup_ok &&
+                     negatives_ok && case_count_ok;
     result.outcome = result.success ? "validated" : "failed";
     if (!result.success && result.error.empty()) {
         if (!result.checksum_match) {
@@ -637,8 +646,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
             result.error = "keyed-mutex release failed";
         } else if (!timeout_case_ran) {
             result.error = "keyed-mutex timeout injection did not run";
-        } else if (!comparison_case_ran) {
-            result.error = "comparison-sampler cleanup case did not run";
+        } else if (!vertex_format_case_ran) {
+            result.error = "unsupported-vertex-format cleanup case did not run";
         } else if (!negatives_ok) {
             result.error = "one or more negative helper cases were not rejected";
         } else {

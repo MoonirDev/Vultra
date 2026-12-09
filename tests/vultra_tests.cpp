@@ -5326,6 +5326,16 @@ VULTRA_TEST(live_renderer_bad_abi_stays_failed) {
         CHECK(!state.ready);
         if (state.module != nullptr) FreeLibrary(state.module);
     }
+    {
+        const ScopedEnv renderer(
+            "VULTRA_LIVE_RENDERER",
+            std::string(static_cast<size_t>(MAX_PATH) * 2, 'A'));
+        vultra::translate::detail::LiveRendererState state;
+        std::string error;
+        CHECK(!vultra::translate::detail::EnsureLiveRendererLoaded(state,
+                                                                   &error));
+        CHECK(error.find("too long") != std::string::npos);
+    }
     std::filesystem::remove_all(directory, ec);
 }
 

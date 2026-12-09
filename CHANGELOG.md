@@ -245,7 +245,7 @@
   sticky (ADR-054). The harness records `helper_duration_ms`; the RTX 5060
   one-draw helper call measured 155.3 ms with validation enabled, exact
   `253801eb...` checksums, 0 mismatched bytes and 9/9 negative/fault cases,
-  including a comparison-sampler early-return cleanup case. Adds
+  including an unsupported-vertex-format early-return cleanup case. Adds
   a malformed-manifest DLL test and a bad-ABI sticky-failure regression test; 122 tests.
   Evidence `docs/benchmarks/2026-12-09-live-shared-t102.{json,txt}`.
 - T-094 (partial) captures a second real-game draw: an Aperture Desk Job
