@@ -75,12 +75,13 @@ exact `shader_4_vs.dxbc`/`shader_5_ps.dxbc` pair is translated.
 - The external path opts into Vulkan 1.3 with
   `bufferDeviceAddress`/`vulkanMemoryModel`, strips the unsupported 32-bit
   `DenormFlushToZero` mode, and gates success on `validation_clean`.
-- The existing hand-written shader path is unchanged.
+- The hand-written shader render path is unchanged; `validation_clean` now gates
+  both the hand-written and external replay branches.
 
 ## Verification
 
 ```text
-135 unit tests, 0 failures
+136 unit tests, 0 failures
 CTest 3/3 passed
 draw replay exit 0
 pixels_match=true, max_delta=0, mismatched_pixels=0
@@ -88,8 +89,9 @@ validation_clean=true, validation_error_count=0
 ```
 
 `run-log.txt` records the Vulkan 1.3 instance, enabled memory-model/device-
-address features, the denorm strip, and no validation errors. `replay.json` is
-the machine report. `shader-inventory.txt` is the captured shader manifest used
+address features and the denorm strip. `replay.json` is the machine report and
+records the validation count, pixel comparison and the fields that drive the
+exit code. `shader-inventory.txt` is the captured shader manifest used
 for hash matching.
 
 ## Limits
@@ -100,6 +102,8 @@ for hash matching.
   multi-pass scene, a game render-path replacement, or general compatibility.
 - The PS descriptor remap assumes dxbc-spirv set-0 sampler/image output and the
   captured cb0/cb1/cb2 UBO layout. Other shaders need reflection/mapping.
+- `--gpus` is not yet wired into the textured/external draw replay; it selects
+  the first usable GPU.
 - The denorm fix-up is a compatibility path, not exact float-control semantics.
 - The captured DXBC/RTV data stays outside the repository; only derived
   evidence and translated modules are committed.

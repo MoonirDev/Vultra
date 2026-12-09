@@ -1232,14 +1232,15 @@
   wrapper.
 - Added `RemapDescriptorSet` and moved the dxbc-spirv PS sampler/image
   decorations from set 0 to set 1, avoiding the VS cb0/cb1/cb2 UBO collision.
-  Set 0 binds the 48/176/368-byte VS UBOs; set 1 binds separate sampler and
+  Set 0 binds the declared 48/64/336-byte VS views (the captured files are
+  48/176/368 bytes); set 1 binds separate sampler and
   sampled-image descriptors.
 - The external draw path opts into Vulkan 1.3, applies the reported 32-bit
   denorm fix-up, and gates success on `validation_clean`.
 - The captured 20MTD draw 1 (`DrawIndexed`, 6 indices, 1920x1080 RGBA8)
   replays exactly: `game-draw-replayed`, `max_delta=0`,
   `mismatched_pixels=0`, `rtv_changed=true`, `validation_error_count=0`, both
-  checksums `0xd3bee66eb0f86325`, `denorm_flush_fallback=true`. 135 tests;
+  checksums `0xd3bee66eb0f86325`, `denorm_flush_fallback=true`. 136 tests;
   CTest 3/3.
 - Evidence: `docs/benchmarks/2026-12-09-t132-external-draw-replay/`.
 

@@ -71,7 +71,8 @@ and one synthetic harness scene, not into a game's render path.
   `docs/benchmarks/2026-12-09-t131-external-dxbc-replay/`.
 - T-132 adds `--draw-replay-external-backend` and a hash-matched shader
   inventory. The captured 20MTD draw 1 translates both DXBC stages, remaps the
-  PS sampler/image descriptors to set 1, binds the 48/176/368-byte VS UBOs at
+  PS sampler/image descriptors to set 1, binds the declared 48/64/336-byte VS
+  views at
   set 0, and replays the 1920x1080 draw exactly against the captured RTV:
   `max_delta=0`, `mismatched_pixels=0`, `validation_error_count=0`, both
   checksums `0xd3bee66eb0f86325`. Evidence:
@@ -82,14 +83,15 @@ and one synthetic harness scene, not into a game's render path.
   denormal inputs, but this is a semantic compatibility path, not exact
   float-control translation.
 - T-086/T-088 remain the hand-translated evidence. T-131 now provides
-  external-backend pixel equality for the same pair; neither is a game draw or
-  in-game replacement.
+  external-backend pixel equality for the same pair; T-132 adds one real
+  captured draw, not a full game frame or in-game replacement.
 
 ## Current external-path assumptions
 
 `--game-shader-backend` assumes dxbc-spirv's `main` entry points and cb0/cb1
 buffers of 64/336 bytes. `--draw-replay-external-backend` assumes `main` entry
-points, VS cb0/cb1/cb2 buffers of 48/176/368 bytes at set 0, and a PS
+points, VS cb0/cb1/cb2 declared views of 48/64/336 bytes at set 0 (captured
+files 48/176/368), and a PS
 sampler/image pair that can be moved from set 0 to set 1. A different backend,
 entry point, binding assignment or UBO layout needs reflection/mapping before
 these paths can be generalized. The primary `vkd3d-compiler` output shape is

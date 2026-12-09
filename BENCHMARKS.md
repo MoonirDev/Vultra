@@ -1314,7 +1314,8 @@ vultra_bench.exe --translation-draw-replay `
 
 The replay matches the captured VS/PS hashes in the inventory, translates both
 DXBC files, remaps the PS sampler/image descriptors from set 0 to set 1, and
-binds the captured 48/176/368-byte VS UBOs at set 0. The external path uses the
+binds the declared 48/64/336-byte VS views at set 0 (the captured files are
+48/176/368 bytes). The external path uses the
 opt-in Vulkan 1.3 memory-model/device-address features and the reported 32-bit
 denorm fix-up.
 
@@ -1335,7 +1336,7 @@ This is one real game draw from one title, not a full frame, a multi-pass scene
 or general compatibility. The secondary `dxbc-spirv` backend is used;
 `vkd3d-compiler` remains unavailable. The denorm fix-up is a compatibility
 path, not exact float-control semantics. Report:
-`docs/benchmarks/2026-12-09-t132-external-draw-replay/`. 135 tests; CTest 3/3.
+`docs/benchmarks/2026-12-09-t132-external-draw-replay/`. 136 tests; CTest 3/3.
 
 ## Live in-process Vulkan draw replacement (T-098)
 

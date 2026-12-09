@@ -1677,6 +1677,24 @@ VULTRA_TEST(spirv_remap_descriptor_set) {
     CHECK(!vultra::translate::RemapDescriptorSet(&malformed, 0u, 1u, &changed));
     CHECK(!changed);
 
+    changed = false;
+    CHECK(!vultra::translate::RemapDescriptorSet(nullptr, 0u, 1u, &changed));
+    CHECK(!changed);
+
+    bytes = to_bytes(words);
+    changed = false;
+    CHECK(vultra::translate::RemapDescriptorSet(&bytes, 1u, 1u, &changed));
+    CHECK(!changed);
+
+    std::vector<uint32_t> truncated = {
+        0x07230203u, 0x00010600u, 0u, 64u, 0u,
+        (4u << 16) | 71u, 1u, 34u,
+    };
+    bytes = to_bytes(truncated);
+    changed = false;
+    CHECK(!vultra::translate::RemapDescriptorSet(&bytes, 0u, 1u, &changed));
+    CHECK(!changed);
+
     std::vector<uint32_t> non_magic = words;
     non_magic[0] = 0u;
     bytes = to_bytes(non_magic);
@@ -4972,9 +4990,25 @@ VULTRA_TEST(captured_draw_replay_report) {
     result.draw_index = 1;
     result.draw_type = "DrawIndexed";
     result.index_count = 6;
+    result.start_index = 6;
+    result.base_vertex = 768;
     result.width = 1920;
     result.height = 1080;
+    result.rtv_samples = 1;
+    result.viewport_x = 0.0f;
+    result.viewport_y = 0.0f;
+    result.viewport_width = 1920.0f;
+    result.viewport_height = 1080.0f;
     result.format = "R8G8B8A8_UNORM";
+    result.translator = "external-backend";
+    result.backend_name = "dxbc_compiler.exe";
+    result.backend_path = "C:\\tools\\dxbc_compiler.exe";
+    result.shader_dir = "C:/shaders";
+    result.validation_requested = true;
+    result.validation_enabled = true;
+    result.validation_clean = true;
+    result.validation_error_count = 0;
+    result.denorm_fallback = true;
     result.pixels_match = true;
     result.comparison_ran = true;
     result.rtv_changed = true;
@@ -5004,6 +5038,13 @@ VULTRA_TEST(captured_draw_replay_report) {
     CHECK(text.find("vultra_translation_game_draw_replay") != std::string::npos);
     CHECK(text.find("\"max_delta\": 0") != std::string::npos);
     CHECK(text.find("\"index_count\": 6") != std::string::npos);
+    CHECK(text.find("\"start_index\": 6") != std::string::npos);
+    CHECK(text.find("\"base_vertex\": 768") != std::string::npos);
+    CHECK(text.find("\"viewport_width\": 1920") != std::string::npos);
+    CHECK(text.find("\"translator\": \"external-backend\"") != std::string::npos);
+    CHECK(text.find("\"backend_name\": \"dxbc_compiler.exe\"") != std::string::npos);
+    CHECK(text.find("\"validation_clean\": true") != std::string::npos);
+    CHECK(text.find("\"denorm_flush_fallback\": true") != std::string::npos);
     CHECK(text.find("\"rtv_changed\": true") != std::string::npos);
     CHECK(text.find("\"perturbation_detected\": true") != std::string::npos);
     CHECK(text.find("\"ubo_perturbation_detected\": true") != std::string::npos);
@@ -5019,6 +5060,16 @@ VULTRA_TEST(captured_draw_replay_report) {
     CHECK(text.find("\"stencil_topology\": 4") != std::string::npos);
     CHECK(text.find("0x0000000000001234") != std::string::npos);
     CHECK(text.find("0x0000000000005678") != std::string::npos);
+}
+
+VULTRA_TEST(captured_draw_external_requires_inventory) {
+    const auto result = vultra::translate::RunCapturedDrawReplay(
+        "C:/nonexistent", true, false, false, false, -1, "", true);
+    CHECK(!result.success);
+    CHECK_EQ(result.outcome, std::string("setup-failed"));
+    CHECK(result.validation_requested);
+    CHECK(!result.validation_clean);
+    CHECK(result.error.find("shader-dir") != std::string::npos);
 }
 
 VULTRA_TEST(captured_frame_temporal_metrics) {

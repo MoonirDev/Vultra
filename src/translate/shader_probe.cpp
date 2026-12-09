@@ -8,6 +8,7 @@
 #include "vultra/present/presenter.hpp"
 #include "vultra/translate/app_capture.hpp"
 #include "vultra/translate/dxbc_spirv.hpp"
+#include "vultra/translate/shader_manifest.hpp"
 #include "vultra/vulkan/device.hpp"
 #include "vultra/vulkan/instance.hpp"
 #include "vultra/vulkan/loader.hpp"
@@ -5069,12 +5070,19 @@ bool LoadShaderFromInventory(const std::string& directory,
                              std::vector<uint8_t>* bytes,
                              std::string* error) {
     const std::filesystem::path root = platform::WideFromUtf8(directory);
+    const auto inventory = ReadShaderInventory(root);
+    if (!inventory.complete) {
+        *error = inventory.error.empty() ? "shader inventory is incomplete"
+                                         : inventory.error;
+        return false;
+    }
     std::string manifest;
     if (!ReadText(root / "manifest.txt", &manifest)) {
         *error = "shader inventory manifest.txt is missing";
         return false;
     }
     std::string file;
+    uint32_t declared_size = 0;
     std::istringstream stream(manifest);
     std::string line;
     while (std::getline(stream, line)) {
@@ -5087,6 +5095,10 @@ bool LoadShaderFromInventory(const std::string& directory,
             continue;
         }
         if (stage_it->second == stage && hash_it->second == hash) {
+            if (!ParseU32(tokens, "size", &declared_size)) {
+                *error = "shader inventory entry has no valid size";
+                return false;
+            }
             file = file_it->second;
             break;
         }
@@ -5095,12 +5107,23 @@ bool LoadShaderFromInventory(const std::string& directory,
         *error = "shader inventory has no matching " + stage + " hash " + hash;
         return false;
     }
-    if (std::filesystem::path(file).filename().string() != file) {
-        *error = "shader inventory file is not a plain filename";
+    if (file == "." || file == ".." || file.find('\\') != std::string::npos ||
+        file.find('/') != std::string::npos || file.find(':') != std::string::npos) {
+        *error = "shader inventory file is not a safe filename";
         return false;
     }
     if (!ReadFile(root / file, bytes) || bytes->empty()) {
         *error = "shader inventory file could not be read: " + file;
+        return false;
+    }
+    if (bytes->size() != declared_size) {
+        *error = "shader inventory file size mismatch: " + file;
+        return false;
+    }
+    const std::string actual_hash =
+        HexHash(checksum::Fnv1a64(bytes->data(), bytes->size()));
+    if (_stricmp(actual_hash.c_str(), hash.c_str()) != 0) {
+        *error = "shader inventory file hash mismatch: " + file;
         return false;
     }
     return true;
@@ -5117,6 +5140,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.shader_dir = shader_dir;
     result.translator = external_backend ? "external-backend" : "hand-written";
     result.validation_requested = validation;
+    result.validation_clean = !validation;
     result.control = control;
     result.perturb_texture = perturb_texture;
     result.perturb_ubo = perturb_ubo;
@@ -5181,8 +5205,15 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.draw_index = draw.draw_index;
     result.draw_type = draw.draw_type;
     result.index_count = draw.index_count;
+    result.start_index = draw.start_index;
+    result.base_vertex = draw.base_vertex;
     result.width = draw.width;
     result.height = draw.height;
+    result.rtv_samples = draw.rtv_samples;
+    result.viewport_x = draw.viewport_x;
+    result.viewport_y = draw.viewport_y;
+    result.viewport_width = draw.viewport_width;
+    result.viewport_height = draw.viewport_height;
     result.vs_dxbc_hash = draw.vs_hash;
     result.ps_dxbc_hash = draw.ps_hash;
     bool rt_srgb = false;
@@ -5299,6 +5330,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.reference_checksum = HashBytes(draw.after);
     if (!render.error.empty()) result.error_detail = render.error;
     if (!render.render_ok || render.pixels.size() != draw.after.size()) {
+        result.outcome = "failed";
         result.error = render.error.empty() ? "Vulkan replay failed" : render.error;
         return result;
     }
@@ -5333,7 +5365,9 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
         result.success = result.pipeline_created && result.render_ok && result.comparison_ran &&
                          detected && result.validation_clean;
     } else {
-        result.outcome = result.pixels_match ? "game-draw-replayed" : "failed";
+        result.outcome = (result.pixels_match && result.validation_clean)
+                             ? "game-draw-replayed"
+                             : "failed";
         result.success = result.pipeline_created && result.render_ok && result.comparison_ran &&
                          result.pixels_match && result.validation_clean;
     }
