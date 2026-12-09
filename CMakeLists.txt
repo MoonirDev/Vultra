@@ -385,6 +385,7 @@ add_custom_target(vultra_shaders DEPENDS "${SHADERS_HEADER}")
 # Core runtime library
 # ---------------------------------------------------------------------------
 set(VULTRA_CORE_SOURCES
+  src/addon/manifest.cpp
   src/core/json.cpp
   src/core/logging.cpp
   src/core/paths.cpp

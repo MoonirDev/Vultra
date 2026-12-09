@@ -1089,6 +1089,29 @@
   `docs/evidence/launcher-perf-overlay-2026-12-09.png`; design
   `docs/OVERLAY.md`.
 
+### Addon manifest schema and validated loader (T-125)
+- Added `vultra/addon/manifest.hpp` and `src/addon/manifest.cpp` with schema
+  version 1 and SDK API version 1. Manifests declare an addon ID, name, dotted
+  numeric version, kind, optional host-version range, optional entry-point
+  metadata, capabilities, description, compatibility and permissions.
+- Permissions are fail-closed: the host must explicitly grant each declared
+  permission. Unknown, ungranted and duplicate permissions are handled
+  explicitly; risky grants add warnings.
+- The loader rejects schema/API mismatches, malformed versions, inverted host
+  ranges, unsafe IDs, absolute or `..` entry points, oversized/non-regular
+  manifests and malformed JSON. Directory scanning reads only
+  `<addon>/addon.json`, skips symlinks/reparse points, ignores non-addon
+  directories and rejects duplicate IDs.
+- The loader never loads a DLL, creates a process, writes files, injects into a
+  game or reads game state. Native addon code is untrusted; no sandbox is
+  claimed.
+- Tests: valid/no-permission/ungranted/unknown/risky/duplicate permissions,
+  schema/API and host-version mismatches, malformed versions/kinds/IDs and
+  traversal entry points, the reference manifest, plus directory scanning.
+  132 tests; CTest 2/2.
+- Reference manifest `examples/addons/example-telemetry/addon.json`; schema and
+  security notes `docs/ADDONS.md`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

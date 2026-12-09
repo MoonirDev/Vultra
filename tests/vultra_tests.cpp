@@ -5,6 +5,7 @@
 #include "vultra/benchmark/captured_afr.hpp"
 #include "launcher/benchmark_client.hpp"
 #include "launcher/library_discovery.hpp"
+#include "vultra/addon/manifest.hpp"
 #include "launcher/overlay_metrics.hpp"
 #include "launcher/report_history.hpp"
 #include "vultra/benchmark/bridge_probe.hpp"
@@ -4004,6 +4005,269 @@ VULTRA_TEST(overlay_frame_stats_and_metrics) {
     const auto none = vultra::launcher::BuildOverlayMetrics(unavailable, system, true);
     CHECK(!none.report_available);
     CHECK(none.gpus.empty());
+}
+
+VULTRA_TEST(addon_manifest_permissions_and_validation) {
+    using vultra::addon::LoadManifest;
+    using vultra::addon::LoadOptions;
+    using vultra::addon::Permission;
+
+    const std::string manifest = R"({
+        "schema_version": 1,
+        "sdk_api_version": 1,
+        "id": "com.example.telemetry",
+        "name": "Example Telemetry",
+        "version": "1.2.3",
+        "kind": "performance-monitor",
+        "min_host_version": "0.1.0",
+        "max_host_version": "2.0.0",
+        "entry_point": "bin/addon.dll",
+        "permissions": ["telemetry.read"],
+        "capabilities": ["overlay.widgets"],
+        "description": "Reads benchmark telemetry.",
+        "compatibility": "Windows 11 x64"
+    })";
+
+    LoadOptions none;
+    none.host_version = "1.0.0";
+    const auto denied = LoadManifest(manifest, none);
+    CHECK(!denied.ok);
+    CHECK(denied.error.find("permission not granted: telemetry.read") != std::string::npos);
+
+    LoadOptions granted;
+    granted.host_version = "1.0.0";
+    granted.granted_permissions = {Permission::TelemetryRead};
+    const auto loaded = LoadManifest(manifest, granted);
+    CHECK(loaded.ok);
+    CHECK_EQ(loaded.manifest.id, std::string("com.example.telemetry"));
+    CHECK_EQ(loaded.manifest.name, std::string("Example Telemetry"));
+    CHECK_EQ(loaded.manifest.version, std::string("1.2.3"));
+    CHECK_EQ(loaded.manifest.sdk_api_version, 1u);
+    CHECK(loaded.manifest.kind == vultra::addon::AddonKind::PerformanceMonitor);
+    CHECK_EQ(loaded.manifest.entry_point, std::string("bin/addon.dll"));
+    CHECK_EQ(loaded.manifest.permissions.size(), static_cast<size_t>(1));
+    CHECK_EQ(loaded.manifest.capabilities.size(), static_cast<size_t>(1));
+    CHECK_EQ(loaded.warnings.size(), static_cast<size_t>(1));
+    CHECK(loaded.warnings[0].find("metadata only") != std::string::npos);
+
+    const std::string unknown_permission =
+        R"({"schema_version":1,"sdk_api_version":1,"id":"com.example.unknown","name":"Unknown","version":"1.0.0","kind":"scheduler","permissions":["root.admin"]})";
+    const auto unknown = LoadManifest(unknown_permission, granted);
+    CHECK(!unknown.ok);
+    CHECK(unknown.error.find("unknown permission: root.admin") != std::string::npos);
+
+    const std::string risky =
+        R"({"schema_version":1,"sdk_api_version":1,"id":"com.example.spawn","name":"Spawn","version":"1.0.0","kind":"launcher-integration","permissions":["process.spawn"]})";
+    LoadOptions risky_options;
+    risky_options.host_version = "1.0.0";
+    risky_options.granted_permissions = {Permission::ProcessSpawn};
+    const auto risky_result = LoadManifest(risky, risky_options);
+    CHECK(risky_result.ok);
+    bool risky_warning = false;
+    for (const auto& warning : risky_result.warnings) {
+        if (warning.find("risky permission granted: process.spawn") != std::string::npos) {
+            risky_warning = true;
+        }
+    }
+    CHECK(risky_warning);
+
+    const std::string duplicate =
+        R"({"schema_version":1,"sdk_api_version":1,"id":"com.example.duplicate","name":"Duplicate","version":"1.0.0","kind":"upscaler","permissions":["telemetry.read","telemetry.read"]})";
+    const auto duplicate_result = LoadManifest(duplicate, granted);
+    CHECK(duplicate_result.ok);
+    CHECK_EQ(duplicate_result.manifest.permissions.size(), static_cast<size_t>(1));
+    CHECK_EQ(duplicate_result.warnings.size(), static_cast<size_t>(1));
+
+    const std::string no_permissions =
+        R"({"schema_version":1,"sdk_api_version":1,"id":"com.example.empty","name":"Empty","version":"1.0.0","kind":"post-process"})";
+    const auto empty = LoadManifest(no_permissions, none);
+    CHECK(empty.ok);
+    CHECK(empty.manifest.permissions.empty());
+}
+
+VULTRA_TEST(addon_manifest_version_and_path_rejections) {
+    using vultra::addon::CompareVersions;
+    using vultra::addon::LoadManifest;
+    using vultra::addon::LoadOptions;
+
+    LoadOptions options;
+    options.host_version = "1.0.0";
+
+    const std::string base =
+        R"({"schema_version":1,"sdk_api_version":1,"id":"com.example.version","name":"Version","version":"1.0.0","kind":"shader-pass"})";
+    const auto valid = LoadManifest(base, options);
+    CHECK(valid.ok);
+
+    auto replace = [](std::string text, const std::string& from, const std::string& to) {
+        const size_t position = text.find(from);
+        if (position == std::string::npos) return text;
+        return text.replace(position, from.size(), to);
+    };
+
+    const auto schema = LoadManifest(replace(base, R"("schema_version":1)", R"("schema_version":2)"),
+                                     options);
+    CHECK(!schema.ok);
+    CHECK(schema.error.find("unsupported manifest schema_version 2") != std::string::npos);
+
+    const auto api = LoadManifest(replace(base, R"("sdk_api_version":1)", R"("sdk_api_version":2)"),
+                                  options);
+    CHECK(!api.ok);
+    CHECK(api.error.find("unsupported sdk_api_version 2") != std::string::npos);
+
+    const auto older = LoadManifest(
+        replace(base, R"("kind":"shader-pass")", R"("kind":"shader-pass","min_host_version":"9.0.0")"),
+        options);
+    CHECK(!older.ok);
+    CHECK(older.error.find("older than min_host_version 9.0.0") != std::string::npos);
+
+    const auto newer = LoadManifest(
+        replace(base, R"("kind":"shader-pass")", R"("kind":"shader-pass","max_host_version":"0.9.9")"),
+        options);
+    CHECK(!newer.ok);
+    CHECK(newer.error.find("newer than max_host_version 0.9.9") != std::string::npos);
+
+    const auto inverted = LoadManifest(
+        replace(base, R"("kind":"shader-pass")",
+                R"("kind":"shader-pass","min_host_version":"2.0.0","max_host_version":"1.0.0")"),
+        options);
+    CHECK(!inverted.ok);
+    CHECK(inverted.error.find("min_host_version is newer than max_host_version") !=
+          std::string::npos);
+
+    const auto bad_version =
+        LoadManifest(replace(base, R"("version":"1.0.0")", R"("version":"1.0.0-beta")"),
+                     options);
+    CHECK(!bad_version.ok);
+    CHECK(bad_version.error.find("dotted numeric") != std::string::npos);
+
+    const auto range = LoadManifest(
+        replace(base, R"("kind":"shader-pass")",
+                R"("kind":"shader-pass","min_host_version":"1.0.0","max_host_version":"2.0.0")"),
+        options);
+    CHECK(range.ok);
+    CHECK_EQ(*CompareVersions("1.2", "1.2.0"), 0);
+    CHECK_EQ(*CompareVersions("1.2.1", "1.2"), 1);
+    CHECK(!CompareVersions("1.2.0-beta", "1.2.0").has_value());
+
+    const std::string kind = base;
+    const auto unknown_kind = LoadManifest(
+        replace(kind, R"("kind":"shader-pass")", R"("kind":"rootkit")"), options);
+    CHECK(!unknown_kind.ok);
+    CHECK(unknown_kind.error.find("unknown addon kind") != std::string::npos);
+
+    const auto absolute_entry = LoadManifest(
+        replace(base, R"("kind":"shader-pass")",
+                R"("kind":"shader-pass","entry_point":"C:\\addon.dll")"),
+        options);
+    CHECK(!absolute_entry.ok);
+    CHECK(absolute_entry.error.find("relative path") != std::string::npos);
+
+    const auto traversal_entry = LoadManifest(
+        replace(base, R"("kind":"shader-pass")",
+                R"("kind":"shader-pass","entry_point":"..\\evil.dll")"),
+        options);
+    CHECK(!traversal_entry.ok);
+    CHECK(traversal_entry.error.find("relative path") != std::string::npos);
+
+    const auto slash_entry = LoadManifest(
+        replace(base, R"("kind":"shader-pass")",
+                R"("kind":"shader-pass","entry_point":"/abs/addon.dll")"),
+        options);
+    CHECK(!slash_entry.ok);
+
+    const auto bad_id = LoadManifest(
+        replace(base, R"("id":"com.example.version")", R"("id":"../escape")"), options);
+    CHECK(!bad_id.ok);
+    CHECK(bad_id.error.find("id is missing or invalid") != std::string::npos);
+
+    const auto malformed = LoadManifest("{not json", options);
+    CHECK(!malformed.ok);
+    CHECK(malformed.error.find("invalid manifest JSON") != std::string::npos);
+
+    const auto empty = LoadManifest("", options);
+    CHECK(!empty.ok);
+    CHECK(empty.error.find("empty") != std::string::npos);
+}
+
+VULTRA_TEST(addon_manifest_directory_scan) {
+    namespace fs = std::filesystem;
+    using vultra::addon::LoadOptions;
+    using vultra::addon::ScanAddonDirectory;
+
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-addon-scan-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+
+    const auto valid_dir = directory / "first";
+    const auto invalid_dir = directory / "second";
+    const auto duplicate_dir = directory / "third";
+    const auto no_manifest_dir = directory / "fourth";
+    fs::create_directories(valid_dir, ec);
+    fs::create_directories(invalid_dir, ec);
+    fs::create_directories(duplicate_dir, ec);
+    fs::create_directories(no_manifest_dir, ec);
+    CHECK(!ec);
+
+    const std::string valid = R"({
+        "schema_version": 1,
+        "sdk_api_version": 1,
+        "id": "com.example.valid",
+        "name": "Valid",
+        "version": "1.0.0",
+        "kind": "launcher-integration"
+    })";
+    CHECK(vultra::platform::WriteTextFile(valid_dir / "addon.json", valid));
+    CHECK(vultra::platform::WriteTextFile(invalid_dir / "addon.json", "{bad"));
+    CHECK(vultra::platform::WriteTextFile(duplicate_dir / "addon.json", valid));
+    CHECK(vultra::platform::WriteTextFile(no_manifest_dir / "readme.txt", "not an addon"));
+    CHECK(vultra::platform::WriteTextFile(directory / "addon.json", valid));
+
+    LoadOptions options;
+    options.host_version = "1.0.0";
+    const auto entries = ScanAddonDirectory(directory, options);
+    CHECK_EQ(entries.size(), static_cast<size_t>(3));
+    CHECK(entries[0].ok);
+    CHECK_EQ(entries[0].manifest.id, std::string("com.example.valid"));
+    CHECK(!entries[1].ok);
+    CHECK(entries[1].error.find("invalid manifest JSON") != std::string::npos);
+    CHECK(!entries[2].ok);
+    CHECK(entries[2].error.find("duplicate addon id") != std::string::npos);
+
+    const auto missing = ScanAddonDirectory(directory / "does-not-exist", options);
+    CHECK(missing.empty());
+
+    fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(addon_reference_manifest_is_valid) {
+    namespace fs = std::filesystem;
+    using vultra::addon::LoadManifestFile;
+    using vultra::addon::LoadOptions;
+    using vultra::addon::Permission;
+
+    const fs::path root = fs::path(__FILE__).parent_path().parent_path();
+    const fs::path manifest =
+        root / "examples" / "addons" / "example-telemetry" / "addon.json";
+    CHECK(fs::exists(manifest));
+
+    LoadOptions options;
+    options.host_version = "1.0.0";
+    options.granted_permissions = {Permission::TelemetryRead};
+    const auto loaded = LoadManifestFile(manifest, options);
+    CHECK(loaded.ok);
+    CHECK_EQ(loaded.manifest.id, std::string("com.example.telemetry"));
+    CHECK(loaded.manifest.kind == vultra::addon::AddonKind::PerformanceMonitor);
+    CHECK_EQ(loaded.manifest.permissions.size(), static_cast<size_t>(1));
+    CHECK(loaded.manifest.permissions[0] == Permission::TelemetryRead);
+
+    const auto denied = LoadManifestFile(manifest, LoadOptions{});
+    CHECK(!denied.ok);
+    CHECK(denied.error.find("permission not granted") != std::string::npos);
 }
 
 VULTRA_TEST(report_helpers) {

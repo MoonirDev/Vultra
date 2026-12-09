@@ -24,7 +24,7 @@ status index, not a claim of completeness.
 | Launcher and game library | MVP + Steam discovery | Native Win32/D2D launcher, manual profiles, Steam library scan/import, benchmark runner and report loading. GOG/Epic/console discovery, launch URIs, runtime version management and safe rollback are not implemented. |
 | UI tabs and per-game profiles | Partial | Dashboard/benchmark/settings/profile surfaces exist, with report history and an automated UI smoke test; compiler, addon and compatibility-management surfaces are not implemented. |
 | Performance overlay | Partial, experimental | Separate topmost launcher-owned benchmark/telemetry overlay with no game injection: parsed benchmark FPS/frame time, 1%/0.1% lows, graph, GPU busy/VRAM/weights, transfer/compose medians, live CPU/RAM. Temperature, power, live game FPS, live VRAM usage and sync overhead are unavailable (`docs/OVERLAY.md`). |
-| Addon ecosystem / SDK | Absent | No stable SDK, manifests, permissions, versioning or addon loading. |
+| Addon ecosystem / SDK | Manifest loader only | T-125 defines schema/API v1 manifests with fail-closed permissions, compatibility ranges and a read-only validated loader. No stable binary ABI, addon execution, permission UI, example code or sandbox exists (`docs/ADDONS.md`). |
 | Security / DRM / anti-cheat | Guardrails implemented | No DRM/anti-cheat bypass, injection, unsigned drivers or system-wide DLL replacement. Protected games are excluded; app-local opt-in proxies are removed after runs. |
 | Benchmarks, correctness, regression tests | Partial | 128 unit tests and CTest 2/2 (unit + automated real-window launcher smoke), deterministic compute/render benchmarks, an automated out-of-game live-shared harness, Bridge/replay evidence, scheduler-plan evidence and independent reviews. CI workflows are configured but not executed; no broad game regression suite. |
 | Packaging/distribution | Partial | Portable zip with static MSVC runtime and SHA-256 manifest; no MSI, signing, auto-update, uninstaller or runtime version management. |
@@ -168,8 +168,11 @@ status index, not a claim of completeness.
 8. Game library discovery, runtime management, rollback and compatibility
    profiles.
 9. Performance overlay and SDK/addon ecosystem. T-017 adds a non-injected
-   benchmark/telemetry overlay (`docs/OVERLAY.md`); live in-game FPS, vendor
-   temperature/power and the SDK/addon ecosystem remain absent.
+   benchmark/telemetry overlay (`docs/OVERLAY.md`); live in-game FPS and vendor
+   temperature/power remain absent. T-125 adds a validated manifest schema and
+   read-only loader (`docs/ADDONS.md`); binary interfaces, addon execution,
+   permission UI, examples beyond a manifest and process isolation remain
+   absent.
 10. Packaging, CI, licensing and broad compatibility validation.
 
 No item above is claimed complete because of the experimental one-draw work.
