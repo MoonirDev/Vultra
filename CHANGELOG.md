@@ -1220,6 +1220,10 @@
   `validation_error_count=0`, D3D11 reference `0x7e74e026bf3a2325`, Vulkan
   `0xca838611e1922325`. 134 tests; CTest 3/3.
 - Evidence: `docs/benchmarks/2026-12-09-t131-external-dxbc-replay/`.
+- Independent review (`docs/reviews/2026-12-09-agent-10-t131-external-replay.md`)
+  accepted the scope: validation is now a success gate via `validation_clean`,
+  the error count is refreshed on every `RenderSpirv` return, and the
+  dxbc-spirv entry-point/binding assumptions are documented.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

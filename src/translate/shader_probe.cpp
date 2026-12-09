@@ -224,9 +224,15 @@ VulkanRenderResult RenderSpirv(
         result.error = "Vulkan 1.3 instance support is required for the external backend";
         return result;
     }
+    struct ValidationCountGuard {
+        const vk::Instance& instance;
+        VulkanRenderResult& result;
+        ~ValidationCountGuard() {
+            result.validation_error_count = instance.validation_error_count();
+        }
+    } validation_count_guard{*instance, result};
     result.validation_enabled = instance->validation_enabled();
     result.validation_note = std::string(instance->validation_note());
-    result.validation_error_count = instance->validation_error_count();
     const auto gpus = instance->EnumerateGpus(&error);
     const gpu::GpuInfo* selected = nullptr;
     for (const auto& gpu : gpus) {
@@ -695,6 +701,7 @@ VulkanRenderResult RenderSpirv(
             result.height = height;
             result.pixels.assign(pixels, pixels + static_cast<size_t>(width) * height * 4);
         } else {
+            result.render_ok = false;
             result.error = "staging buffer was not mapped";
         }
         device->FreeCommandBuffer(command_buffer);
@@ -703,7 +710,6 @@ VulkanRenderResult RenderSpirv(
     }
 
     destroy();
-    result.validation_error_count = instance->validation_error_count();
     return result;
 }
 
@@ -4756,8 +4762,12 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& vs_dxbc_path,
         result.error_detail = "reference/render extent mismatch";
     }
 
+    result.validation_clean =
+        !validation ||
+        (result.validation_enabled && result.validation_error_count == 0);
     result.success = result.reference_available && result.pipeline_created && result.render_ok &&
-                     result.comparison_ran && result.pixels_match;
+                     result.comparison_ran && result.pixels_match &&
+                     result.validation_clean;
     if (result.outcome != "setup-failed") {
         result.outcome = result.success ? "game-shader-translated" : "failed";
     }
@@ -4770,6 +4780,10 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& vs_dxbc_path,
             result.error = "Vulkan render failed";
         } else if (!result.pixels_match) {
             result.error = "translated game shader did not match the D3D11 reference";
+        } else if (!result.validation_clean) {
+            result.error = result.validation_enabled
+                               ? "Vulkan validation reported errors"
+                               : "Vulkan validation was requested but not enabled";
         } else {
             result.error = "game shader probe failed";
         }
@@ -4820,6 +4834,7 @@ json::Value GameShaderProbeToJson(const GameShaderProbeResult& result, const std
     root.Set("denorm_flush_fallback", result.denorm_fallback);
     root.Set("validation_requested", result.validation_requested);
     root.Set("validation_enabled", result.validation_enabled);
+    root.Set("validation_clean", result.validation_clean);
     root.Set("validation_error_count", result.validation_error_count);
     root.Set("validation_note", result.validation_note);
     if (result.translator == "external-backend") {

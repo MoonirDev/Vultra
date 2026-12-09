@@ -120,6 +120,8 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
         VkPhysicalDeviceFeatures2 features2{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
         features2.pNext = &supported12;
+        // Vulkan 1.1+ feature/property queries return void; unsupported
+        // features remain zero in the output structures.
         loader.functions().vkGetPhysicalDeviceFeatures2(info.physical_device, &features2);
         if (!supported12.bufferDeviceAddress || !supported12.vulkanMemoryModel) {
             if (error) {

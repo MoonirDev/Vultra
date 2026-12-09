@@ -133,7 +133,7 @@ void PrintUsage() {
         "  --translation-game-shaders  Run a real game and capture its DXBC shader inventory\n"
         "  --translation-shader        Capture the standalone app's HLSL/DXBC, compile SPIR-V and render it\n"
         "  --translation-game-shader   Use captured game DXBC VS/PS as the D3D11 reference; render translated SPIR-V\n"
-        "  --game-shader-backend       Translate captured DXBC through VULTRA_DXBC_SPIRV_BACKEND instead of the hand-written shaders\n"
+        "  --game-shader-backend       Translate captured DXBC through VULTRA_DXBC_SPIRV_BACKEND (assumes dxbc-spirv main/cb0/cb1 output)\n"
         "  --translation-draw-replay   Replay a captured real-game D3D11 draw through Vulkan and compare RTVs\n"
         "  --translation-depth-replay  Replay a captured depth-tested draw through Vulkan and compare RTVs\n"
         "  --translation-depth-replay-gate  Require an exact depth replay with zero Vulkan validation errors\n"

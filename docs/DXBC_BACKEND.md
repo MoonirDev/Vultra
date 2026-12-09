@@ -77,6 +77,14 @@ and one synthetic harness scene, not into a game's render path.
   external-backend pixel equality for the same pair; neither is a game draw or
   in-game replacement.
 
+## Current external-path assumptions
+
+`--game-shader-backend` currently assumes dxbc-spirv-style output: `main` entry
+points for both stages, descriptor-set 0 bindings 0/1, and cb0/cb1 buffers of
+64/336 bytes. A different backend or shader interface needs entry-point and
+binding reflection/mapping before this path can be generalized. The primary
+`vkd3d-compiler` output shape is therefore untested.
+
 ## Next implementation steps
 
 1. Supply an approved `vkd3d-compiler` executable and repeat the T-130/T-131

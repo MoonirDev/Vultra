@@ -75,10 +75,12 @@ ShaderProbeResult RunShaderProbe(bool validation, bool present = false);
 json::Value ShaderProbeToJson(const ShaderProbeResult& result, const std::string& build,
                               const std::string& timestamp);
 
-// Uses a captured real-game DXBC pixel shader as the D3D11 reference shader,
-// renders the same fullscreen triangle with a hand-translated GLSL/SPIR-V
-// version on Vulkan, and compares the pixels. The vertex shader is a harness
-// shader in both paths; only the pixel shader is the captured game shader.
+// Uses captured real-game DXBC as the D3D11 reference and renders the same
+// fullscreen triangle on Vulkan. By default the Vulkan stages are the
+// hand-written GLSL translations. With `use_external_backend`, both captured
+// stages are translated through the external DXBC wrapper. That path currently
+// assumes dxbc-spirv-style `main` entry points, descriptor-set 0 bindings 0/1
+// and 64/336-byte cb0/cb1 buffers.
 struct GameShaderProbeResult {
     bool success = false;
     std::string outcome;
@@ -116,6 +118,7 @@ struct GameShaderProbeResult {
     bool denorm_fallback = false;
     bool validation_requested = false;
     bool validation_enabled = false;
+    bool validation_clean = true;
     uint32_t validation_error_count = 0;
     std::string validation_note;
 };
@@ -125,7 +128,8 @@ GameShaderProbeResult RunGameShaderProbe(const std::string& vs_dxbc_path,
                                          bool use_external_backend = false);
 
 // 400-byte std140 UBO: cb0[4] followed by cb1[21], with cb0 and cb1[17..20]
-// set to identity. Exposed for unit tests of the offset layout.
+// set to identity. The external-backend path splits this into 64-byte cb0 and
+// 336-byte cb1 buffers. Exposed for unit tests of the offset layout.
 std::vector<uint8_t> GameMatrixIdentityUniformData();
 
 json::Value GameShaderProbeToJson(const GameShaderProbeResult& result, const std::string& build,

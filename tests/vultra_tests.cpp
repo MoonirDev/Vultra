@@ -1607,6 +1607,43 @@ VULTRA_TEST(spirv_strip_denorm_flush_32) {
     changed = false;
     CHECK(!vultra::translate::StripDenormFlushToZero32(&malformed, &changed));
     CHECK(!changed);
+
+    std::vector<uint32_t> noop = {
+        0x07230203u, 0x00010600u, 0u, 64u, 0u,
+        (2u << 16) | 17u, 1u,
+    };
+    bytes = to_bytes(noop);
+    changed = false;
+    CHECK(vultra::translate::StripDenormFlushToZero32(&bytes, &changed));
+    CHECK(!changed);
+    CHECK_EQ(bytes.size(), noop.size() * sizeof(uint32_t));
+
+    std::vector<uint32_t> capability_only = {
+        0x07230203u, 0x00010600u, 0u, 64u, 0u,
+        (2u << 16) | 17u, 4465u,
+    };
+    bytes = to_bytes(capability_only);
+    changed = false;
+    CHECK(vultra::translate::StripDenormFlushToZero32(&bytes, &changed));
+    CHECK(!changed);
+    words = to_words(bytes);
+    CHECK(has_capability(words, 4465u));
+
+    std::vector<uint32_t> truncated = {
+        0x07230203u, 0x00010600u, 0u, 64u, 0u,
+        (4u << 16) | 16u, 7u,
+    };
+    bytes = to_bytes(truncated);
+    changed = false;
+    CHECK(!vultra::translate::StripDenormFlushToZero32(&bytes, &changed));
+    CHECK(!changed);
+
+    std::vector<uint32_t> non_magic = only32;
+    non_magic[0] = 0u;
+    bytes = to_bytes(non_magic);
+    changed = false;
+    CHECK(!vultra::translate::StripDenormFlushToZero32(&bytes, &changed));
+    CHECK(!changed);
 }
 
 VULTRA_TEST(dxbc_spirv_reports_missing_backend_for_captured_dxbc) {
@@ -3793,6 +3830,7 @@ VULTRA_TEST(translation_game_shader_json) {
     result.denorm_fallback = true;
     result.validation_requested = true;
     result.validation_enabled = true;
+    result.validation_clean = true;
     result.validation_error_count = 0;
     result.validation_note = "validation layer enabled";
 
@@ -3825,8 +3863,11 @@ VULTRA_TEST(translation_game_shader_json) {
     CHECK_EQ(report.Find("reference_checksum")->AsString(), "0x1111111111111111");
     CHECK_EQ(report.Find("rendered_checksum")->AsString(), "0x2222222222222222");
     CHECK(report.Find("denorm_flush_fallback")->AsBool());
+    CHECK(report.Find("validation_clean")->AsBool());
     CHECK_EQ(report.Find("validation_error_count")->AsUInt32(), 0u);
     CHECK(report.Find("validation_enabled")->AsBool());
+    CHECK(report.Find("note")->AsString().find("denorm_flush_fallback") !=
+          std::string::npos);
 }
 
 VULTRA_TEST(report_selection_ignores_host_bridge) {

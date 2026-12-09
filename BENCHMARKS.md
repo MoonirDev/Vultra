@@ -1281,7 +1281,7 @@ vultra_bench.exe --translation-game-shader --game-shader-backend `
 | Pixel comparison | exact, `max_delta=0`, `pixels_match=true` |
 | D3D11 reference checksum | `0x7e74e026bf3a2325` |
 | Vulkan rendered checksum | `0xca838611e1922325` |
-| Validation | requested/enabled, `validation_error_count=0` |
+| Validation | requested/enabled/clean, `validation_error_count=0` |
 | Denorm fix-up | `denorm_flush_fallback=true` |
 | D3D11 adapter / feature level | NVIDIA GeForce RTX 5060 / `0xB100` |
 | Inputs | VS 636 B / `0x9a2a922d7dd90590`; PS 244 B / `0x391092b7a0b9817f` |
@@ -1294,7 +1294,9 @@ matches exactly, but this is **not** an exact float-control translation for
 arbitrary shaders. `vkd3d-compiler` remains unavailable; this is the secondary
 backend, one synthetic harness triangle, not a game draw or in-game
 replacement. Report: `docs/benchmarks/2026-12-09-t131-external-dxbc-replay/`
-(`replay.json`, `run.log`). 134 tests; CTest 3/3.
+(`replay.json`, `run-log.txt`). 134 tests; CTest 3/3. `--game-shader-backend`
+currently assumes dxbc-spirv's `main` entry points and cb0/cb1 bindings;
+`vkd3d-compiler` remains unavailable and untested.
 
 ## Live in-process Vulkan draw replacement (T-098)
 
