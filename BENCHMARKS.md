@@ -1992,7 +1992,13 @@ fullscreen coverage; it does **not** demonstrate a game-authored stencil change.
 All scanned captures (Lethal Company, Fallout Shelter, Subnautica) had all-zero
 stencil at the captured draw; T-119 verifies the D3D11 readback path sees a
 synthetic nonzero uniform stencil, but a game-authored nonzero value is still
-unobserved. One draw, one state. Archived reports:
+unobserved. A 2026-12-08 scan of ten pending Lethal Company captures (draws
+837/890/893/908/926/950/1243/1716) found zero changed stencil bytes in every
+original capture; the one-byte `badref` difference is a disposable test
+mutation. `scripts/scan-stencil-capture.ps1` and
+`docs/STENCIL_CAPTURE.md` record the screening procedure; a gameplay capture
+where a draw actually writes stencil is still required. One draw, one state.
+Archived reports:
 `docs/benchmarks/2026-12-08-stencil-seeded-rtx5060.json`,
 `...-stencil-seeded-rtx3050.json`, `...-stencil-seeded-amd.json`,
 `...-stencil-gate-rtx5060.json`, `...-stencil-gate-rtx3050.json`,

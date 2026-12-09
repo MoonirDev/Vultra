@@ -739,6 +739,10 @@
   `stencil_replay_rejects_unsupported_capture`; 84 tests.
 - This validates stencil state translation with seeded contents, not a
   game-authored stencil change or color output.
+- A 2026-12-08 scan of ten pending Lethal Company captures found zero changed
+  stencil bytes in every original capture; only a disposable mutation differs.
+  Added `scripts/scan-stencil-capture.ps1` and `docs/STENCIL_CAPTURE.md` to
+  screen a new capture. A gameplay draw that writes stencil is still required.
 
 ### D3D11 stencil readback self-test (T-119)
 - Added `--stencil-readback-probe`: clear a synthetic `D32_FLOAT_S8X24` texture

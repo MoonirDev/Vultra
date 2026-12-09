@@ -514,8 +514,11 @@
   1.0 depth word. T-120 records and checks the DSV read-only-stencil flag and
   the OM sample mask; the refreshed capture has writable stencil and the full
   mask. A nonzero game-authored stencil value and partial stencil writes are
-  still unobserved. The replay also has no color attachment and cannot validate
-  pixel-shader or color output for this draw.
+  still unobserved. A 2026-12-08 scan of ten pending Lethal Company captures
+  found zero changed stencil bytes in every original capture; only the
+  disposable `badref` mutation differs by one byte. The replay also has no
+  color attachment and cannot validate pixel-shader or color output for this
+  draw.
 
 - **K-054** T-121 MRT replay is synthetic only: two 640x360 RGBA8 targets, no
   depth, no MSAA, blending disabled, constant red/blue outputs and a fixed

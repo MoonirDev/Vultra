@@ -104,7 +104,10 @@ status index, not a claim of completeness.
   0x12/reference 16, writable stencil and the full sample mask; mutated captures
   are rejected, and the JSON emits the captured state. It matches exactly (`0x5b9d714f89dab325`, 0/2,304,000 bytes,
   `seeded_control_match=true`, `validation_error_count=0`) on RTX 5060, RTX 3050
-  and the AMD iGPU; the gate passes. T-119 adds
+  and the AMD iGPU; the gate passes. A 2026-12-08 scan of ten pending Lethal
+  Company captures found zero changed stencil bytes in every original capture;
+  only the disposable `badref` mutation differs by one byte, so a gameplay
+  capture where the game writes stencil is still required. T-119 adds
   `--stencil-readback-probe`, which clears a synthetic D32S8 texture to a
   nonzero stencil and verifies the proxy's `CaptureDepthStencil` readback byte
   for 0x5A/0xA5 on hardware, 0x3C on WARP and 0x7E at 640x360; all report zero
