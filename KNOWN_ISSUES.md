@@ -602,6 +602,17 @@
   data-fetch test. The loader requires both synthetic
   shader hashes to be zero; it does not pin real shader hashes.
 
+- **K-060** The DXBC-to-SPIR-V path is a checked wrapper, not a bundled
+  translator. It can run `vkd3d-compiler`/`dxbc-spirv` from
+  `VULTRA_DXBC_SPIRV_BACKEND` or PATH, with a 30-second timeout and SPIR-V
+  magic/size/version/bound/schema validation. No such backend is installed on
+  this machine, so captured synthetic DXBC currently reports
+  `unsupported-backend`; the mock backend only tests process, argument and
+  output plumbing and does not translate shader code. Semantic validation,
+  real-game DXBC translation, pipeline creation, a shader cache and replay
+  integration are unimplemented. Vendoring `vkd3d-shader` or another compiler
+  remains a licensing/dependency decision.
+
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan
   interop path) can avoid system memory, since D3D12 cross-adapter resources are

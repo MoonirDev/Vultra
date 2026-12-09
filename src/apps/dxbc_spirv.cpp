@@ -1,0 +1,138 @@
+#include "vultra/core/json.hpp"
+#include "vultra/core/platform.hpp"
+#include "vultra/core/version.hpp"
+#include "vultra/benchmark/report.hpp"
+#include "vultra/translate/dxbc_spirv.hpp"
+
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <vector>
+
+namespace {
+
+bool ReadBinary(const std::filesystem::path& path, std::vector<uint8_t>* data) {
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input) return false;
+    const auto size = input.tellg();
+    if (size <= 0) return false;
+    input.seekg(0, std::ios::beg);
+    data->resize(static_cast<size_t>(size));
+    input.read(reinterpret_cast<char*>(data->data()),
+               static_cast<std::streamsize>(data->size()));
+    return input.good() || input.eof();
+}
+
+bool WriteBinary(const std::filesystem::path& path,
+                 const std::vector<uint8_t>& data) {
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    if (!output) return false;
+    output.write(reinterpret_cast<const char*>(data.data()),
+                 static_cast<std::streamsize>(data.size()));
+    return output.good();
+}
+
+void Usage() {
+    std::cout
+        << "vultra_dxbc_spirv --input <shader.dxbc> [--profile vs_5_0] "
+           "[--output <shader.spv>] [--json <report>]\n"
+        << "Translates a captured DXBC shader through an external "
+           "vkd3d-compiler/dxbc-spirv backend.\n"
+        << "Set VULTRA_DXBC_SPIRV_BACKEND to a backend executable, or put "
+           "vkd3d-compiler.exe/dxbc-spirv.exe on PATH.\n"
+        << "VULTRA_DXBC_SPIRV_ARGS overrides arguments; placeholders are "
+           "{input}, {output}, {profile}.\n";
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    std::string input_path;
+    std::string output_path;
+    std::string json_path;
+    std::string profile;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--input") == 0 && i + 1 < argc) {
+            input_path = argv[++i];
+        } else if (std::strcmp(argv[i], "--output") == 0 && i + 1 < argc) {
+            output_path = argv[++i];
+        } else if (std::strcmp(argv[i], "--json") == 0 && i + 1 < argc) {
+            json_path = argv[++i];
+        } else if (std::strcmp(argv[i], "--profile") == 0 && i + 1 < argc) {
+            profile = argv[++i];
+        } else if (std::strcmp(argv[i], "--help") == 0) {
+            Usage();
+            return 0;
+        } else {
+            std::cerr << "unknown argument: " << argv[i] << "\n";
+            Usage();
+            return 2;
+        }
+    }
+    if (input_path.empty()) {
+        std::cerr << "--input is required\n";
+        Usage();
+        return 2;
+    }
+
+    const std::filesystem::path input =
+        vultra::platform::WideFromUtf8(input_path);
+    std::vector<uint8_t> dxbc;
+    if (!ReadBinary(input, &dxbc)) {
+        std::cerr << "could not read " << input_path << "\n";
+        return 2;
+    }
+    vultra::translate::DxbcSpirvRequest request;
+    request.dxbc = std::move(dxbc);
+    request.profile = profile;
+    const auto result = vultra::translate::TranslateDxbcToSpirv(request);
+
+    vultra::json::Value report;
+    report.MakeObject();
+    report.Set("schema", 1u);
+    report.Set("tool", "vultra_dxbc_spirv");
+    report.Set("build", vultra::BuildInfoSummary());
+    report.Set("timestamp", vultra::bench::UtcTimestamp());
+    report.Set("input", input_path);
+    report.Set("profile", profile);
+    report.Set("input_bytes", result.input_bytes);
+    report.Set("input_checksum", vultra::json::HexU64(result.input_checksum));
+    report.Set("backend_path", result.backend_path);
+    report.Set("backend_name", result.backend_name);
+    report.Set("backend_arguments", result.backend_arguments);
+    report.Set("backend_stdout", result.backend_stdout);
+    report.Set("backend_stderr", result.backend_stderr);
+    report.Set("searched", result.searched);
+    report.Set("outcome", result.outcome);
+    report.Set("success", result.success);
+    report.Set("error", result.error);
+    report.Set("output_bytes", result.output_bytes);
+    report.Set("output_checksum", vultra::json::HexU64(result.output_checksum));
+    report.Set("duration_ms", result.duration_ms);
+    if (result.success && !output_path.empty()) {
+        if (!WriteBinary(vultra::platform::WideFromUtf8(output_path),
+                         result.spirv)) {
+            std::cerr << "could not write " << output_path << "\n";
+            return 2;
+        }
+        report.Set("output", output_path);
+    }
+
+    const std::string serialized = vultra::json::Serialize(report, true);
+    std::cout << serialized << "\n";
+    if (!json_path.empty()) {
+        if (!vultra::platform::WriteTextFile(
+                vultra::platform::WideFromUtf8(json_path), serialized)) {
+            std::cerr << "could not write " << json_path << "\n";
+            return 2;
+        }
+    }
+    if (result.success) return 0;
+    if (result.outcome == "unsupported-backend" ||
+        result.outcome == "invalid-input") {
+        return 2;
+    }
+    return 3;
+}

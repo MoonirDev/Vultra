@@ -846,6 +846,22 @@
   depth/blend/MSAA, real-game capture and deferred contexts remain open
   (T-094/T-095).
 
+### DXBC-to-SPIR-V backend interface (T-012)
+- Added `vultra::translate::TranslateDxbcToSpirv` and the
+  `vultra_dxbc_spirv` CLI. The wrapper selects
+  `VULTRA_DXBC_SPIRV_BACKEND` or PATH `vkd3d-compiler`/`dxbc-spirv`, expands
+  `{input}`/`{output}`/`{profile}` as separate process arguments, uses a
+  30-second timeout, and validates the SPIR-V magic/alignment/version/bound/
+  schema before returning bytes.
+- Missing configured backends fail closed with `unsupported-backend`; malformed
+  or empty output and nonzero backend exits are reported distinctly.
+- No backend is installed on this machine. The archived captured synthetic
+  DXBC reports `unsupported-backend`; the mock backend tests process/argument/
+  output plumbing only and is not shader-translation evidence. No real-game
+  DXBC, semantic validation, pipeline creation, cache or replay integration.
+  115 tests. Docs `docs/DXBC_SPIRV.md`; evidence
+  `docs/benchmarks/2026-12-09-dxbc-spirv-*`.
+
 ### Steam library discovery (T-014)
 - Added `DiscoverSteamLibrary`/`DiscoverSteamLibraryFromRegistry`: Steam root via
   HKCU/HKLM, `libraryfolders.vdf` and `appmanifest_*.acf` parsing, installed-state

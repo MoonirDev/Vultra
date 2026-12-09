@@ -415,6 +415,25 @@ per-slot blending, encoded outputs or variable attachment formats; those remain
 T-094/T-121 follow-ups. The fixed VS/PS pairs are pinned by hash, so the path
 cannot silently claim another shader's draw.
 
+## ADR-050 - DXBC translation uses a checked external backend
+Status: accepted as an experimental integration point
+
+`vultra_dxbc_spirv` invokes an external `vkd3d-compiler` or `dxbc-spirv`
+process. The backend is selected from `VULTRA_DXBC_SPIRV_BACKEND` or PATH; a
+configured path that is missing fails closed rather than silently searching.
+Arguments are passed as separate process arguments with `{input}`, `{output}`
+and `{profile}` placeholders, so file paths with spaces are not re-parsed by a
+shell. The process has a 30-second timeout, and the returned file is rejected
+unless it has a plausible SPIR-V header (magic, word alignment, nonzero
+version/bound, zero schema).
+
+Consequences: the project has a general translation interface and an honest
+`unsupported-backend` result when no compiler is installed, without vendoring a
+compiler. The wrapper does not translate shader code itself; semantic
+validation, real-game DXBC, pipeline creation and caching remain open (K-060).
+Vendoring `vkd3d-shader`/`dxbc-spirv` or requiring an installed backend is a
+future dependency decision.
+
 ## ADR-048 - Static stencil captures validate state with seeded bands
 Status: accepted as an experimental diagnostic
 

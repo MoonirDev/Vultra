@@ -477,6 +477,9 @@ docs/research research database (citations)
   `DrawInstanced`/`DrawIndexedInstanced`/`DrawIndexedInstancedIndirect`/
   `DrawInstancedIndirect` captures with a zero-based instance index and
   compares the RTV exactly.
+- `vultra::translate::TranslateDxbcToSpirv()` / `vultra_dxbc_spirv` — checked
+  external DXBC-to-SPIR-V backend wrapper; no translator is bundled and no
+  backend is installed here, so the fallback is `unsupported-backend`.
 - `vultra_d3d11_proxy.dll` — original proxy that forwards D3D11 device-creation
   exports to `System32\d3d11.dll`; never installed over the system DLL.
 - `vultra_dxgi_proxy.dll` — original proxy that forwards DXGI factory-creation

@@ -25,6 +25,7 @@
 #include "vultra/translate/game_capture.hpp"
 #include "vultra/translate/shader_manifest.hpp"
 #include "vultra/translate/shader_probe.hpp"
+#include "vultra/translate/dxbc_spirv.hpp"
 #include "vultra/translate/vgir.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/present/present_loop.hpp"
@@ -49,10 +50,23 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace {
+
+struct ScopedEnv {
+    std::string name;
+    std::optional<std::string> previous;
+    ScopedEnv(std::string env_name, std::string value)
+        : name(std::move(env_name)), previous(vultra::platform::GetEnv(name)) {
+        vultra::platform::SetEnv(name, value);
+    }
+    ~ScopedEnv() {
+        vultra::platform::SetEnv(name, previous ? *previous : std::string());
+    }
+};
 
 struct TestCase {
     std::string name;
@@ -1486,6 +1500,105 @@ VULTRA_TEST(instanced_replay_rejects_unsupported_capture) {
     CHECK_EQ(result.outcome, std::string("unsupported-instanced-capture"));
     CHECK(result.error.find("synthetic shader pair") != std::string::npos);
     std::filesystem::remove_all(directory, ec);
+}
+
+VULTRA_TEST(dxbc_spirv_rejects_non_dxbc) {
+    vultra::translate::DxbcSpirvRequest request;
+    request.dxbc = {'N', 'O', 'P', 'E', 0, 0, 0, 0};
+    const auto result = vultra::translate::TranslateDxbcToSpirv(request);
+    CHECK_EQ(result.outcome, std::string("invalid-input"));
+    CHECK(result.error.find("DXBC") != std::string::npos);
+}
+
+VULTRA_TEST(dxbc_spirv_reports_missing_backend_for_captured_dxbc) {
+    const auto path = vultra::paths::ExecutableDir().parent_path().parent_path() /
+                      "docs/benchmarks/2026-12-08-mrt-synthetic-vs.dxbc";
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    CHECK(input.good());
+    const auto size = input.tellg();
+    CHECK(size > 0);
+    input.seekg(0, std::ios::beg);
+    vultra::translate::DxbcSpirvRequest request;
+    request.dxbc.resize(static_cast<size_t>(size));
+    input.read(reinterpret_cast<char*>(request.dxbc.data()),
+               static_cast<std::streamsize>(request.dxbc.size()));
+    CHECK(input.good() || input.eof());
+    request.profile = "vs_5_0";
+
+    const ScopedEnv backend(
+        "VULTRA_DXBC_SPIRV_BACKEND",
+        vultra::platform::Utf8FromWide(
+            (vultra::paths::ExecutableDir() / "no-such-dxbc-backend.exe")
+                .wstring()));
+    const auto result = vultra::translate::TranslateDxbcToSpirv(request);
+    CHECK_EQ(result.outcome, std::string("unsupported-backend"));
+    CHECK(result.error.find("configured backend does not exist") !=
+          std::string::npos);
+    CHECK_EQ(result.input_bytes, static_cast<uint32_t>(size));
+    CHECK_EQ(result.input_checksum, 0xc24cda9fb6e606e2ull);
+    CHECK(result.searched.find("vkd3d-compiler") != std::string::npos);
+}
+
+VULTRA_TEST(dxbc_spirv_accepts_checked_mock_backend) {
+    const auto mock = vultra::paths::ExecutableDir() /
+                      "vultra_mock_dxbc_backend.exe";
+    CHECK(vultra::platform::FileExists(mock));
+    const ScopedEnv backend(
+        "VULTRA_DXBC_SPIRV_BACKEND",
+        vultra::platform::Utf8FromWide(mock.wstring()));
+    const ScopedEnv args("VULTRA_DXBC_SPIRV_ARGS",
+                         "valid {input} {output}");
+    vultra::translate::DxbcSpirvRequest request;
+    request.dxbc = {'D', 'X', 'B', 'C', 0, 0, 0, 0};
+    request.profile = "vs_5_0";
+    const auto result = vultra::translate::TranslateDxbcToSpirv(request);
+    CHECK(result.success);
+    CHECK_EQ(result.outcome, std::string("translated"));
+    CHECK_EQ(result.output_bytes, 20u);
+    CHECK_EQ(result.spirv.size(), 20u);
+    CHECK_EQ(result.output_checksum, 0x0806a8c99179cfc2ull);
+    CHECK(result.backend_name.find("vultra_mock_dxbc_backend") !=
+          std::string::npos);
+    CHECK(result.backend_arguments.find("valid") != std::string::npos);
+    CHECK(result.duration_ms >= 0.0);
+}
+
+VULTRA_TEST(dxbc_spirv_rejects_bad_backend_results) {
+    const auto mock = vultra::paths::ExecutableDir() /
+                      "vultra_mock_dxbc_backend.exe";
+    CHECK(vultra::platform::FileExists(mock));
+    vultra::translate::DxbcSpirvRequest request;
+    request.dxbc = {'D', 'X', 'B', 'C', 1, 2, 3, 4};
+    {
+        const ScopedEnv backend(
+            "VULTRA_DXBC_SPIRV_BACKEND",
+            vultra::platform::Utf8FromWide(mock.wstring()));
+        const ScopedEnv args("VULTRA_DXBC_SPIRV_ARGS",
+                             "garbage {input} {output}");
+        const auto result = vultra::translate::TranslateDxbcToSpirv(request);
+        CHECK_EQ(result.outcome, std::string("invalid-output"));
+        CHECK(result.error.find("SPIR-V magic") != std::string::npos);
+    }
+    {
+        const ScopedEnv backend(
+            "VULTRA_DXBC_SPIRV_BACKEND",
+            vultra::platform::Utf8FromWide(mock.wstring()));
+        const ScopedEnv args("VULTRA_DXBC_SPIRV_ARGS",
+                             "empty {input} {output}");
+        const auto result = vultra::translate::TranslateDxbcToSpirv(request);
+        CHECK_EQ(result.outcome, std::string("invalid-output"));
+        CHECK(result.error.find("no SPIR-V output file") != std::string::npos);
+    }
+    {
+        const ScopedEnv backend(
+            "VULTRA_DXBC_SPIRV_BACKEND",
+            vultra::platform::Utf8FromWide(mock.wstring()));
+        const ScopedEnv args("VULTRA_DXBC_SPIRV_ARGS",
+                             "fail {input} {output}");
+        const auto result = vultra::translate::TranslateDxbcToSpirv(request);
+        CHECK_EQ(result.outcome, std::string("backend-failed"));
+        CHECK(result.error.find("code 7") != std::string::npos);
+    }
 }
 
 VULTRA_TEST(gpu_sort_prefers_stable_pci_order) {

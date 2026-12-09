@@ -2159,7 +2159,7 @@ Archived reports: `docs/benchmarks/2026-12-08-mrt-replay-rtx5060.json`,
 from the in-repo HLSL and its manifest hashes match the pinned loader pairs.
 New tests `mrt_replay_gate_policy`, `mrt_multi_target_gate_policy`,
 `mrt_multi_target_report_shape` and
-`mrt_replay_rejects_unsupported_capture` (111 tests; the latter also covers
+`mrt_replay_rejects_unsupported_capture` (115 tests, 111 at MRT acceptance; the latter also covers
 scissor, sample mask, fill, cull, independent-blend, missing slot state and
 identical-target mutations).
 

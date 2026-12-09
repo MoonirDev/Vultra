@@ -1,0 +1,332 @@
+#include "vultra/translate/dxbc_spirv.hpp"
+
+#include "vultra/core/checksum.hpp"
+#include "vultra/core/platform.hpp"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstring>
+#include <cwctype>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <string_view>
+#include <vector>
+
+namespace vultra::translate {
+namespace {
+
+namespace fs = std::filesystem;
+
+constexpr const char* kBackendEnv = "VULTRA_DXBC_SPIRV_BACKEND";
+constexpr const char* kArgsEnv = "VULTRA_DXBC_SPIRV_ARGS";
+constexpr uint32_t kSpirvMagic = 0x07230203u;
+
+std::wstring Lower(std::wstring value) {
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
+    return value;
+}
+
+bool ContainsFold(const std::wstring& haystack, const wchar_t* needle) {
+    return Lower(haystack).find(Lower(needle)) != std::wstring::npos;
+}
+
+std::optional<fs::path> FindOnPath(const std::wstring& name) {
+    const auto path_text = platform::GetEnv("PATH");
+    if (!path_text || path_text->empty()) return std::nullopt;
+    const std::wstring path = platform::WideFromUtf8(*path_text);
+    size_t start = 0;
+    while (start <= path.size()) {
+        const size_t end = path.find(L';', start);
+        std::wstring entry = path.substr(
+            start, end == std::wstring::npos ? std::wstring::npos : end - start);
+        if (!entry.empty() && entry.front() == L'"' && entry.back() == L'"') {
+            entry = entry.substr(1, entry.size() - 2);
+        }
+        if (!entry.empty()) {
+            const fs::path candidate = fs::path(entry) / name;
+            if (platform::FileExists(candidate)) return candidate;
+        }
+        if (end == std::wstring::npos) break;
+        start = end + 1;
+    }
+    return std::nullopt;
+}
+
+std::vector<std::wstring> Tokenize(const std::wstring& text) {
+    std::vector<std::wstring> tokens;
+    std::wstring current;
+    bool quoted = false;
+    for (wchar_t ch : text) {
+        if (ch == L'"') {
+            quoted = !quoted;
+            continue;
+        }
+        if (!quoted && (ch == L' ' || ch == L'\t' || ch == L'\r' ||
+                        ch == L'\n')) {
+            if (!current.empty()) {
+                tokens.push_back(current);
+                current.clear();
+            }
+            continue;
+        }
+        current.push_back(ch);
+    }
+    if (!current.empty()) tokens.push_back(current);
+    return tokens;
+}
+
+void ReplaceAll(std::wstring* text, const std::wstring& from,
+                const std::wstring& to) {
+    size_t position = 0;
+    while ((position = text->find(from, position)) != std::wstring::npos) {
+        text->replace(position, from.size(), to);
+        position += to.size();
+    }
+}
+
+std::vector<std::wstring> ExpandArguments(
+    const std::vector<std::wstring>& pattern, const std::wstring& input,
+    const std::wstring& output, const std::wstring& profile) {
+    std::vector<std::wstring> arguments;
+    for (std::wstring token : pattern) {
+        ReplaceAll(&token, L"{input}", input);
+        ReplaceAll(&token, L"{output}", output);
+        ReplaceAll(&token, L"{profile}", profile);
+        if (!token.empty()) arguments.push_back(std::move(token));
+    }
+    return arguments;
+}
+
+bool ReadBinary(const fs::path& path, std::vector<uint8_t>* data) {
+    if (data == nullptr) return false;
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input) return false;
+    const auto size = input.tellg();
+    if (size <= 0) return false;
+    input.seekg(0, std::ios::beg);
+    data->resize(static_cast<size_t>(size));
+    input.read(reinterpret_cast<char*>(data->data()),
+               static_cast<std::streamsize>(data->size()));
+    return input.good() || input.eof();
+}
+
+bool WriteBinary(const fs::path& path, const std::vector<uint8_t>& data) {
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    if (!output) return false;
+    output.write(reinterpret_cast<const char*>(data.data()),
+                 static_cast<std::streamsize>(data.size()));
+    return output.good();
+}
+
+bool IsDxbc(const std::vector<uint8_t>& data) {
+    return data.size() >= 8 && data[0] == 'D' && data[1] == 'X' &&
+           data[2] == 'B' && data[3] == 'C';
+}
+
+bool ValidateSpirv(const std::vector<uint8_t>& data, std::string* error) {
+    if (data.size() < 5 * sizeof(uint32_t)) {
+        *error = "backend output is shorter than a SPIR-V header";
+        return false;
+    }
+    if (data.size() % sizeof(uint32_t) != 0) {
+        *error = "backend output size is not a multiple of four bytes";
+        return false;
+    }
+    uint32_t words[5] = {};
+    std::memcpy(words, data.data(), sizeof(words));
+    if (words[0] != kSpirvMagic) {
+        *error = "backend output does not start with the SPIR-V magic";
+        return false;
+    }
+    if (words[1] == 0) {
+        *error = "backend output has a zero SPIR-V version";
+        return false;
+    }
+    if (words[3] == 0) {
+        *error = "backend output has a zero SPIR-V bound";
+        return false;
+    }
+    if (words[4] != 0) {
+        *error = "backend output has a nonzero SPIR-V schema";
+        return false;
+    }
+    return true;
+}
+
+std::wstring JoinArguments(const std::vector<std::wstring>& arguments) {
+    std::wstring text;
+    for (const auto& argument : arguments) {
+        if (!text.empty()) text.push_back(L' ');
+        text += platform::QuoteArg(argument);
+    }
+    return text;
+}
+
+std::string SearchedText() {
+    return "set VULTRA_DXBC_SPIRV_BACKEND to vkd3d-compiler/dxbc-spirv, or put "
+           "vkd3d-compiler.exe or dxbc-spirv.exe on PATH";
+}
+
+struct TempPair {
+    fs::path input;
+    fs::path output;
+    ~TempPair() {
+        std::error_code ec;
+        if (!input.empty()) fs::remove(input, ec);
+        if (!output.empty()) fs::remove(output, ec);
+    }
+};
+
+} // namespace
+
+std::string DxbcSpirvBackendSearch() {
+    ::std::string text = SearchedText();
+    const auto configured = platform::GetEnv(kBackendEnv);
+    if (configured && !configured->empty()) {
+        text += "; configured backend: " + *configured;
+    }
+    return text;
+}
+
+DxbcSpirvResult TranslateDxbcToSpirv(const DxbcSpirvRequest& request) {
+    DxbcSpirvResult result;
+    result.input_bytes = static_cast<uint32_t>(request.dxbc.size());
+    result.input_checksum =
+        checksum::Fnv1a64(request.dxbc.data(), request.dxbc.size());
+    result.searched = SearchedText();
+    if (!IsDxbc(request.dxbc)) {
+        result.outcome = "invalid-input";
+        result.error = "input is not a DXBC container";
+        return result;
+    }
+
+    fs::path backend;
+    const auto configured = platform::GetEnv(kBackendEnv);
+    if (configured && !configured->empty()) {
+        const fs::path candidate = platform::WideFromUtf8(*configured);
+        if (!platform::FileExists(candidate)) {
+            result.outcome = "unsupported-backend";
+            result.error = "configured backend does not exist: " + *configured;
+            return result;
+        }
+        backend = candidate;
+    } else {
+        const wchar_t* const candidates[] = {L"vkd3d-compiler.exe",
+                                             L"dxbc-spirv.exe",
+                                             L"vkd3d-compiler",
+                                             L"dxbc-spirv"};
+        for (const wchar_t* name : candidates) {
+            const auto found = FindOnPath(name);
+            if (found) {
+                backend = *found;
+                break;
+            }
+        }
+        if (backend.empty()) {
+            result.outcome = "unsupported-backend";
+            result.error = "no DXBC-to-SPIR-V backend is installed";
+            return result;
+        }
+    }
+    result.backend_path = platform::Utf8FromWide(backend.wstring());
+    const std::wstring backend_name = backend.filename().wstring();
+    result.backend_name = platform::Utf8FromWide(backend_name);
+
+    std::vector<std::wstring> pattern;
+    const auto configured_args = platform::GetEnv(kArgsEnv);
+    if (configured_args && !configured_args->empty()) {
+        pattern = Tokenize(platform::WideFromUtf8(*configured_args));
+    } else if (ContainsFold(backend_name, L"vkd3d-compiler")) {
+        pattern = {L"--target", L"spirv"};
+        if (!request.profile.empty()) {
+            pattern.push_back(L"--profile");
+            pattern.push_back(platform::WideFromUtf8(request.profile));
+        }
+        pattern.push_back(L"{input}");
+        pattern.push_back(L"{output}");
+    } else {
+        pattern = {L"{input}", L"{output}"};
+    }
+
+    std::error_code ec;
+    const fs::path directory =
+        fs::temp_directory_path(ec) / "Vultra" / "dxbc-spirv";
+    if (ec) {
+        result.outcome = "backend-launch-failed";
+        result.error = "could not resolve the temporary directory";
+        return result;
+    }
+    fs::create_directories(directory, ec);
+    if (ec) {
+        result.outcome = "backend-launch-failed";
+        result.error = "could not create the temporary directory";
+        return result;
+    }
+    static std::atomic<uint64_t> sequence{0};
+    const uint64_t id =
+        static_cast<uint64_t>(std::chrono::steady_clock::now()
+                                  .time_since_epoch()
+                                  .count()) +
+        sequence.fetch_add(1);
+    TempPair files;
+    files.input = directory / ("dxbc-" + std::to_string(id) + ".dxbc");
+    files.output = directory / ("dxbc-" + std::to_string(id) + ".spv");
+    if (!WriteBinary(files.input, request.dxbc)) {
+        result.outcome = "backend-launch-failed";
+        result.error = "could not write the temporary DXBC input";
+        return result;
+    }
+
+    const std::wstring input_wide = files.input.wstring();
+    const std::wstring output_wide = files.output.wstring();
+    const auto arguments = ExpandArguments(
+        pattern, input_wide, output_wide, platform::WideFromUtf8(request.profile));
+    result.backend_arguments =
+        platform::Utf8FromWide(JoinArguments(arguments));
+    const auto process = platform::RunProcess(
+        backend, arguments, 30000, backend.parent_path());
+    result.duration_ms = process.duration_ms;
+    result.backend_stdout = process.stdout_text;
+    result.backend_stderr = process.stderr_text;
+    if (!process.launched) {
+        result.outcome = "backend-launch-failed";
+        result.error = "backend process could not be launched";
+        return result;
+    }
+    if (process.timed_out) {
+        result.outcome = "backend-timeout";
+        result.error = "backend exceeded the 30 second timeout";
+        return result;
+    }
+    if (process.exit_code != 0) {
+        result.outcome = "backend-failed";
+        result.error = "backend exited with code " +
+                       std::to_string(process.exit_code);
+        return result;
+    }
+
+    std::vector<uint8_t> spirv;
+    if (!ReadBinary(files.output, &spirv)) {
+        result.outcome = "invalid-output";
+        result.error = "backend produced no SPIR-V output file";
+        return result;
+    }
+    std::string validation_error;
+    if (!ValidateSpirv(spirv, &validation_error)) {
+        result.outcome = "invalid-output";
+        result.error = validation_error;
+        return result;
+    }
+    result.output_bytes = static_cast<uint32_t>(spirv.size());
+    result.output_checksum =
+        checksum::Fnv1a64(spirv.data(), spirv.size());
+    result.spirv = std::move(spirv);
+    result.outcome = "translated";
+    result.success = true;
+    return result;
+}
+
+} // namespace vultra::translate

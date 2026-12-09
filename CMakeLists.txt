@@ -415,6 +415,7 @@ set(VULTRA_CORE_SOURCES
   src/translate/app_capture.cpp
   src/translate/game_capture.cpp
   src/translate/shader_probe.cpp
+  src/translate/dxbc_spirv.cpp
   src/translate/vgir.cpp
   src/present/presenter.cpp
   src/present/present_loop.cpp
@@ -531,6 +532,13 @@ target_compile_definitions(vultra_d3d11_app PRIVATE
 target_compile_options(vultra_d3d11_app PRIVATE /W4 /permissive- /utf-8 /EHsc)
 if(VULTRA_WARNINGS_AS_ERRORS)
   target_compile_options(vultra_d3d11_app PRIVATE /WX)
+endif()
+
+add_executable(vultra_dxbc_spirv src/apps/dxbc_spirv.cpp)
+target_link_libraries(vultra_dxbc_spirv PRIVATE vultra_core)
+target_compile_options(vultra_dxbc_spirv PRIVATE /W4 /permissive- /utf-8 /EHsc)
+if(VULTRA_WARNINGS_AS_ERRORS)
+  target_compile_options(vultra_dxbc_spirv PRIVATE /WX)
 endif()
 
 # Opt-in D3DCompiler shader-capture proxy (never installed over the system DLL)
