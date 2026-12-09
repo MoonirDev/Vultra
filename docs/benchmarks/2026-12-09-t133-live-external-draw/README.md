@@ -55,11 +55,11 @@ compares it byte-for-byte with `rtv_after.bin`:
 | Validation | requested/enabled/clean, `validation_error_count=0` |
 | Translator | `external-backend`, `external_verified=true` |
 | Denorm fix-up | true |
-| Helper duration | ~210 ms |
+| Helper duration | ~214 ms |
 
 The harness also passed its fault-injection cases (null capture/handle, missing
 capture, bad format, wrong LUID, keyed-mutex timeout, unsupported vertex format
-and cross-adapter LUID). Build: `2026-12-09T23:30:00Z bf275c0b9e82-dirty`.
+and cross-adapter LUID). Build: `2026-12-09T23:33:58Z a49c9ed28669`.
 `verification.txt` summarizes the key result fields.
 
 ### Fail-closed control
