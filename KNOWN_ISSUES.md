@@ -475,7 +475,7 @@
   later draw through a partially resolved function table. A machine without the
   VC++ runtime falls back to the real draw. A replacement creates a Vulkan
   device and blocks the render thread with file I/O, GPU work and readback
-  (about 155-201 ms in the out-of-game harness, 323 ms first call in the reviewer
+  (about 157-201 ms in the out-of-game harness, 323 ms first call in the reviewer
   test), so it is a diagnostic one-draw path, not a frame-loop design. The
   shared Vulkan replay releases resources through one cleanup path on every
   post-allocation failure (T-102).

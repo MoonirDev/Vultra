@@ -212,11 +212,50 @@ struct LiveHelper {
     }
 };
 
+bool CreateComparisonCapture(const std::filesystem::path& source,
+                             const std::filesystem::path& destination,
+                             std::string* error) {
+    std::error_code ec;
+    std::filesystem::copy(source, destination,
+                          std::filesystem::copy_options::recursive |
+                              std::filesystem::copy_options::overwrite_existing,
+                          ec);
+    if (ec) {
+        if (error) *error = "could not copy the comparison capture";
+        std::error_code cleanup_ec;
+        std::filesystem::remove_all(destination, cleanup_ec);
+        return false;
+    }
+    const auto manifest = destination / "manifest.txt";
+    auto text = platform::ReadTextFile(manifest);
+    if (!text) {
+        if (error) *error = "could not read the comparison manifest";
+        std::error_code cleanup_ec;
+        std::filesystem::remove_all(destination, cleanup_ec);
+        return false;
+    }
+    const std::string filter = "sampler_filter=20";
+    const auto position = text->find(filter);
+    if (position == std::string::npos) {
+        if (error) *error = "comparison capture has no sampler_filter=20";
+        std::error_code cleanup_ec;
+        std::filesystem::remove_all(destination, cleanup_ec);
+        return false;
+    }
+    text->replace(position, filter.size(), "sampler_filter=148");
+    if (!platform::WriteTextFile(manifest, *text)) {
+        if (error) *error = "could not write the comparison manifest";
+        std::error_code cleanup_ec;
+        std::filesystem::remove_all(destination, cleanup_ec);
+        return false;
+    }
+    return true;
+}
+
 bool CompareReference(const D3D11_MAPPED_SUBRESOURCE& mapped,
                       const std::vector<uint8_t>& reference, uint32_t width,
                       uint32_t height, uint64_t* mismatched_bytes,
-                      uint32_t* max_delta) {
-    uint64_t mismatches = 0;
+                      uint32_t* max_delta) {    uint64_t mismatches = 0;
     uint32_t maximum = 0;
     for (uint32_t y = 0; y < height; ++y) {
         const auto* row = static_cast<const uint8_t*>(mapped.pData) +
@@ -485,7 +524,7 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         return result;
     }
 
-    result.negative_cases.reserve(9);
+    result.negative_cases.reserve(10);
     LiveSharedCase test_case;
     RunNegativeCase("null-capture", helper, nullptr, handle, result.width,
                     result.height, result.dxgi_format, luid,
@@ -512,6 +551,28 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                         luid ^ 0xFFFFFFFFFFFFFFFFull,
                         "no usable Vulkan GPU matches", &test_case);
         result.negative_cases.push_back(test_case);
+    }
+
+    // Force the comparison-sampler rejection after Vulkan resources have been
+    // created, exercising a second post-allocation cleanup path.
+    bool comparison_case_ran = false;
+    const auto comparison_dir =
+        std::filesystem::temp_directory_path() /
+        ("vultra-live-comparison-" + std::to_string(GetCurrentProcessId()) + "-" +
+         std::to_string(GetTickCount64()));
+    std::string comparison_error;
+    if (CreateComparisonCapture(capture, comparison_dir, &comparison_error)) {
+        const std::string comparison_text = comparison_dir.string();
+        RunNegativeCase("comparison-sampler-cleanup", helper,
+                        comparison_text.c_str(), handle, result.width, result.height,
+                        result.dxgi_format, luid,
+                        "comparison samplers are not supported", &test_case);
+        result.negative_cases.push_back(test_case);
+        comparison_case_ran = true;
+        std::error_code cleanup_ec;
+        std::filesystem::remove_all(comparison_dir, cleanup_ec);
+    } else {
+        result.error = comparison_error;
     }
 
     // Fault injection: hold key 0 so the helper's Vulkan keyed-mutex acquire
@@ -561,11 +622,11 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         result.negative_cases.begin(), result.negative_cases.end(),
         [](const LiveSharedCase& item) { return item.passed; });
     const size_t expected_cases =
-        5 + (luid != 0 ? 1 : 0) + 1 + (other_luid != 0 ? 1 : 0);
+        5 + (luid != 0 ? 1 : 0) + 1 + 1 + (other_luid != 0 ? 1 : 0);
     const bool case_count_ok = result.negative_cases.size() == expected_cases;
     result.success = result.checksum_match && result.reference_match &&
                      result.keyed_mutex_release_ok && timeout_case_ran &&
-                     negatives_ok && case_count_ok;
+                     comparison_case_ran && negatives_ok && case_count_ok;
     result.outcome = result.success ? "validated" : "failed";
     if (!result.success && result.error.empty()) {
         if (!result.checksum_match) {
@@ -576,6 +637,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
             result.error = "keyed-mutex release failed";
         } else if (!timeout_case_ran) {
             result.error = "keyed-mutex timeout injection did not run";
+        } else if (!comparison_case_ran) {
+            result.error = "comparison-sampler cleanup case did not run";
         } else if (!negatives_ok) {
             result.error = "one or more negative helper cases were not rejected";
         } else {

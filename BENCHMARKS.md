@@ -1352,17 +1352,22 @@ The shared Vulkan replay now declares every resource before allocation and
 releases it through one cleanup path on every post-allocation early return
 (shader modules, images, buffers, sampler, shared import and checksum objects).
 The harness records `helper_duration_ms` around the ABI-3 call. On the RTX 5060
-the one-draw helper call took **155.1 ms**, with validation enabled, exact
+the one-draw helper call took **157.3 ms**, with validation enabled, exact
 helper/CPU checksum `253801eb904e01153e44ac6396e10102`, 0 mismatched bytes and
-all 8 negative/fault cases rejected. The log contained no VUID/validation
-errors. This is a synchronous diagnostic latency, not frame-loop performance.
+all 9 negative/fault cases rejected, including a comparison-sampler capture that
+fails after Vulkan resources are created. The archived helper log (26 lines,
+produced with `VULTRA_LIVE_RENDER_LOG`) contains no ERROR/WARN/VUID lines. This
+is a synchronous diagnostic latency, not frame-loop performance.
 
-The proxy accepts only an absolute
-`VULTRA_LIVE_RENDERER` path named `vultra_live_render.dll`, loads the module once
-and retains it for the process lifetime; see ADR-054. A malformed-manifest test
-and a bad-ABI sticky-failure regression test (the loader must reject an ABI-4
-helper once and keep rejecting it) run without a GPU; 122 tests. Evidence:
-`docs/benchmarks/2026-12-09-live-shared-t102.{json,txt}`.
+The proxy accepts only an absolute `VULTRA_LIVE_RENDERER` path named
+`vultra_live_render.dll`, loads the module once and retains it for the process
+lifetime; see ADR-054. The loader's `ready` flag is set only after ABI/export
+validation, so a bad-ABI helper is rejected every time rather than invoked on a
+later draw. A malformed-manifest test and a bad-ABI sticky-failure regression
+test run without a GPU; 122 tests. The archived helper log (26 lines, produced
+with `VULTRA_LIVE_RENDER_LOG`) contains no ERROR/WARN/VUID lines. Evidence:
+`docs/benchmarks/2026-12-09-live-shared-t102.{json,txt}` and
+`docs/benchmarks/2026-12-09-live-shared-t102-helper.log`.
 
 ## In-process draw replacement (T-092)
 

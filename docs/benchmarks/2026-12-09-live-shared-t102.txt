@@ -2,12 +2,13 @@ Vultra T-102 live-helper lifetime and latency evidence
 ======================================================
 
 Date: 2026-12-09
-Build: Vultra 0.1.0 (Release, build 2026-12-09T15:40:23Z 076922933a30)
+Build: Vultra 0.1.0 (Release, build 2026-12-09T16:01:20Z e43adefa6bd0)
 Capture: %TEMP%\vultra-20mtd-draw1-final (20 Minutes Till Dawn, DrawIndexed
 ordinal 1, 1920x1080 RGBA8)
 Command:
 
   $env:VULTRA_LIVE_RENDERER = (Resolve-Path .\build\bin\vultra_live_render.dll).Path
+  $env:VULTRA_LIVE_RENDER_LOG = "docs\benchmarks\2026-12-09-live-shared-t102-helper.log"
   .\build\bin\vultra_bench.exe --translation-live-shared `
     --draw-capture-dir "$env:TEMP\vultra-20mtd-draw1-final" --gpus 0 `
     --validation --json docs\benchmarks\2026-12-09-live-shared-t102.json
@@ -17,20 +18,23 @@ Result: validated, exit 0
   Helper/CPU checksum:  253801eb904e01153e44ac6396e10102 (exact)
   Mismatched bytes:     0
   Max delta:            0
-  Helper duration:      155.1043 ms
+  Helper duration:      157.2618 ms
   Validation enabled:   true
-  Validation errors:    0 VUID/ERROR lines in the benchmark log
-  Negative/fault cases: 8/8 rejected
+  Validation errors:    0 ERROR/WARN/VUID lines in the archived helper log
+                        (26 lines)
+  Negative/fault cases: 9/9 rejected
     null-capture, missing-capture, bad-format, bad-extent, null-handle,
-    wrong-luid, keyed-mutex-timeout, cross-adapter-luid
+    wrong-luid, comparison-sampler-cleanup, keyed-mutex-timeout,
+    cross-adapter-luid
 
 This is a synchronous one-draw diagnostic call: the helper loads the capture,
 creates a Vulkan instance/device, renders, computes the GPU checksum and tears
 down. It is not frame-loop performance. The shared Vulkan replay now releases
 resources through one cleanup path on every post-allocation failure. The proxy
 requires an absolute path named vultra_live_render.dll, loads it once and
-retains it for process lifetime (ADR-054). The harness unloads its own module
-after the calls complete.
+retains it for process lifetime (ADR-054); the loader's ready flag is set only
+after ABI/export validation, so a bad-ABI helper stays rejected. The harness
+unloads its own module after the calls complete.
 
 122 tests pass; CTest 1/1. An earlier run of the same build family measured
 201.2 ms; the helper creates a Vulkan device on every call, so the value varies
