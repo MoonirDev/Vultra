@@ -1228,6 +1228,37 @@ build `2026-12-07T17:28:32Z c645f860833a`. Scope: one real VS/PS pair with
 identity matrices and a synthetic draw; no resources, pipeline state or game
 draw (K-046).
 
+## Real external DXBC backend compile (T-130)
+
+This is a correctness/compile probe, not a performance benchmark. The checked
+`vultra_dxbc_spirv` wrapper was run against the same captured 20MTD pair with
+the MIT `doitsujin/dxbc-spirv` `dxbc_compiler.exe` (commit `2ecf5bc`) supplied
+through `VULTRA_DXBC_SPIRV_BACKEND`. The backend was built from source in a
+temporary tree; its binary is not committed and this is not the ADR-059 primary
+`vkd3d-compiler` (which remains unavailable).
+
+```powershell
+$env:VULTRA_DXBC_SPIRV_BACKEND = "<temp>\dxbc-spirv-src\build\tools\dxbc_compiler.exe"
+vultra_dxbc_spirv.exe --input <shader_2_vs.dxbc> --profile vs_5_0 `
+  --output <vs.spv> --json <vs.json>
+vultra_dxbc_spirv.exe --input <shader_3_ps.dxbc> --profile ps_5_0 `
+  --output <ps.spv> --json <ps.json>
+```
+
+| Stage | Input bytes / FNV-1a | Outcome | Output bytes / FNV-1a | Backend time | `spirv-val` Vulkan 1.3 |
+|---|---|---|---|---|---|
+| VS | 636 / `0x9a2a922d7dd90590` | `translated` | 4,388 / `0xa8cde844ddce139b` | 18.2287 ms | exit 0, clean |
+| PS | 244 / `0x391092b7a0b9817f` | `translated` | 852 / `0xd6cb7af2f74b58e2` | 18.4272 ms | exit 0, clean |
+
+Both wrapper JSON reports have `success=true` and empty backend stdout/stderr.
+A VS rerun reproduced the 4,388-byte count and `0xa8cde844ddce139b` checksum. The
+modules are SPIR-V 1.6 and declare `PhysicalStorageBufferAddresses`,
+`VulkanMemoryModel`, `RoundingModeRTE` and `DenormFlushToZero`. Vultra's current
+`vk::Device::Create` enables only base features, so these modules have **not**
+been replayed through the Vulkan pipeline; no pixel-equality or runtime
+translation result is claimed. Evidence:
+`docs/benchmarks/2026-12-09-t130-real-dxbc-backend/`.
+
 ## Live in-process Vulkan draw replacement (T-098)
 
 The proxy can render the captured draw on a Vulkan device created **inside the

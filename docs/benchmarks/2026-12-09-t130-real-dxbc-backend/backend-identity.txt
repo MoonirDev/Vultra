@@ -1,0 +1,13 @@
+﻿backend: doitsujin/dxbc-spirv tools/dxbc_compiler.exe
+source_commit: 2ecf5bc90a18faf8ed54d2e54f5bb973fdfc445f
+source_date: 2026-12-07T19:36:08+01:00
+license: MIT (source LICENSE, Copyright (c) 2025 Philip Rebohle)
+binary_sha256: 31656A62A86E2D6CC41D97500388E5062F4A7454FBFAF0606A26AB349B2B1FB2
+binary_bytes: 1445888
+build: MSVC 19.52.37029 x64, meson 1.12.1, ninja, --buildtype release -Denable_tools=true
+tool_help_excerpt:
+  Usage: C:\Users\LOCALA~1\AppData\Local\Temp\dxbc-spirv-src\build\tools\dxbc_compiler.exe [options] input.dxbc
+  
+  Options:
+      --spv file          Emit SPIR-V to given binary file. If not specified,
+                          no SPIR-V lowering will be performed.

@@ -1,8 +1,10 @@
-# DXBC-to-SPIR-V backend decision (T-129)
+# DXBC-to-SPIR-V backend decision and exercise (T-129/T-130)
 
-Status: decided. No backend is installed, bundled or redistributed in this
-repository. Real-game DXBC translation remains unavailable until an approved
-backend executable is supplied.
+Status: decided and partially exercised. No backend is bundled or redistributed
+in this repository. The MIT-licensed `dxbc-spirv` secondary backend was built
+from source outside the repo and translated the captured 20MTD VS/PS pair
+through the checked wrapper (T-130). `vkd3d-compiler` is still unavailable, and
+the generated modules have not been replayed through the Vultra render path.
 
 ## Decision
 
@@ -29,8 +31,9 @@ Recorded as ADR-059.
   (T-127/T-128).
 - ADR-009 prohibits bundling third-party binaries by default.
 
-This is a decision to use an external dependency, **not** a claim that it has
-been integrated or that real shaders translate today.
+This is a decision to use an external dependency, **not** a claim of runtime
+integration. T-130 exercises the compiler/wrapper boundary but does not
+integrate the result into the render path.
 
 ## Not chosen
 
@@ -47,25 +50,42 @@ been integrated or that real shaders translate today.
 
 - The wrapper and mock backend tests pass; a configured but missing backend
   fails closed and captured synthetic DXBC reports `unsupported-backend`.
-- No `vkd3d-compiler`, `dxbc-spirv` or `dxbc_compiler` executable is installed
-  on this machine. No real-game DXBC has been translated through a real backend.
+- No `vkd3d-compiler` executable is installed on this machine. There is no
+  `winget` package; the vkd3d-proton v3.2 release archive contains only the
+  D3D12 DLLs; the WineHQ source build requires `widl`. The primary backend
+  therefore remains unexercised.
+- T-130 built `doitsujin/dxbc-spirv` at commit
+  `2ecf5bc90a18faf8ed54d2e54f5bb973fdfc445f` (MIT) in a temporary directory and
+  ran the existing wrapper with `VULTRA_DXBC_SPIRV_BACKEND` against the real
+  captured 20MTD VS/PS pair. Both reports are `translated`; the modules are
+  SPIR-V 1.6 and `spirv-val --target-env vulkan1.3` exits 0 for both.
+- The backend binary is not committed. Evidence:
+  `docs/benchmarks/2026-12-09-t130-real-dxbc-backend/`.
+- The compiler output declares `PhysicalStorageBufferAddresses`,
+  `VulkanMemoryModel`, `RoundingModeRTE` and `DenormFlushToZero`. Vultra's
+  current `vk::Device::Create` enables only base features, so a render replay
+  needs those features enabled and validated first.
 - The T-086/T-088 hand-translated 20MTD shaders remain the only real-game
-  translation evidence and are not a backend integration.
+  pixel-equality evidence; T-130 is a real compiler/wrapper result, not a
+  runtime translation result.
 
 ## Next implementation steps
 
-1. Supply an approved `vkd3d-compiler` executable and verify the captured 20MTD
-   VS/PS pair through the real wrapper, recording hashes and SPIR-V validation.
-2. Add a launcher/CLI backend-status surface that reports found/missing and the
+1. Enable the required Vulkan memory-model/buffer-device-address features and
+   replay the T-130 modules through the existing game-shader probe, comparing
+   against the D3D11 reference with `max_delta=0`.
+2. Supply an approved `vkd3d-compiler` executable and repeat the T-130 run with
+   the primary backend, recording hashes and SPIR-V validation.
+3. Add a launcher/CLI backend-status surface that reports found/missing and the
    exact discovery path without claiming translation.
-3. If process-per-shader spawning is too slow, move the external backend into a
+4. If process-per-shader spawning is too slow, move the external backend into a
    persistent translator host with an IPC protocol and cache; keep it out of the
    game process.
-4. Only after a licensing/distribution decision, consider vendoring or shipping
+5. Only after a licensing/distribution decision, consider vendoring or shipping
    a backend.
 
 ## Blocker
 
-Providing the backend binary is an operator/user action. Without it, this
-milestone is a documented architecture decision, not working real-game
-translation.
+Providing or approving the remaining primary (`vkd3d-compiler`) backend binary
+is an operator/user action. The secondary `dxbc-spirv` path is exercised, but
+runtime replay and primary-backend parity are still open.

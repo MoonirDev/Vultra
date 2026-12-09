@@ -970,3 +970,10 @@ binary; vkd3d must be treated as a separate executable, not copied into this
 repository or packaged without a licensing/distribution review. A future
 translator host may add IPC/caching, but not in-process loading. See
 `docs/DXBC_BACKEND.md` and T-129.
+
+Update (2026-12-09, T-130): the MIT secondary backend `doitsujin/dxbc-spirv`
+was built from source outside the repository and exercised through the wrapper
+on the real captured 20MTD VS/PS pair; both modules pass `spirv-val`. This does
+not change the primary-backend decision or the no-bundling rule.
+`vkd3d-compiler` remains uninstalled and unexercised, and the generated modules
+have not been replayed through the render path.

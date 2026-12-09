@@ -1,0 +1,4 @@
+﻿spirv-val: C:\VulkanSDK\1.4.363.0\Bin\spirv-val.exe
+spirv-dis: C:\VulkanSDK\1.4.363.0\Bin\spirv-dis.exe
+20mtd-shader_2_vs: spirv-val --target-env vulkan1.3 exit=0 diagnostics=''
+20mtd-shader_3_ps: spirv-val --target-env vulkan1.3 exit=0 diagnostics=''

@@ -1186,9 +1186,22 @@
   `dxbc-spirv`/`dxbc_compiler` secondary. Backends are user-supplied, discovered
   by explicit path/PATH, and validated with timeout/SPIR-V checks.
 - vkd3d-shader is LGPL-2.1 and is not bundled or linked without a
-  licensing/distribution review; ADR-009 remains in force. No backend is
-  installed here, so real-game DXBC translation remains blocked and no claim of
-  a working real backend is made.
+  licensing/distribution review; ADR-009 remains in force. No `vkd3d-compiler`
+  is installed; T-130 later exercised the secondary `dxbc-spirv` backend.
+
+### Real external DXBC backend exercise (T-130)
+- Built `doitsujin/dxbc-spirv` commit `2ecf5bc` (MIT) in a temporary tree with
+  MSVC 19.52 and meson 1.12.1; the binary is not committed.
+- Ran the real captured 20MTD VS/PS pair through `vultra_dxbc_spirv` with
+  `VULTRA_DXBC_SPIRV_BACKEND` pointing at `dxbc_compiler.exe`. Both reports are
+  `translated`, producing 4,388/852-byte SPIR-V 1.6 modules; `spirv-val
+  --target-env vulkan1.3` passes both with no diagnostics, and a VS rerun
+  reproduced the same output checksum.
+- `vkd3d-compiler` remains unavailable and untested. The generated modules
+  declare memory-model/buffer-device-address/float-control capabilities that
+  Vultra's current device creation does not enable, so no pixel replay or
+  runtime translation claim is made.
+- Evidence: `docs/benchmarks/2026-12-09-t130-real-dxbc-backend/`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
