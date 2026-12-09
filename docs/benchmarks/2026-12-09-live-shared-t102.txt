@@ -2,7 +2,7 @@ Vultra T-102 live-helper lifetime and latency evidence
 ======================================================
 
 Date: 2026-12-09
-Build: Vultra 0.1.0 (Release, build 2026-12-09T15:38:04Z c859827ea056-dirty)
+Build: Vultra 0.1.0 (Release, build 2026-12-09T15:40:23Z 076922933a30)
 Capture: %TEMP%\vultra-20mtd-draw1-final (20 Minutes Till Dawn, DrawIndexed
 ordinal 1, 1920x1080 RGBA8)
 Command:
@@ -17,7 +17,7 @@ Result: validated, exit 0
   Helper/CPU checksum:  253801eb904e01153e44ac6396e10102 (exact)
   Mismatched bytes:     0
   Max delta:            0
-  Helper duration:      201.2241 ms
+  Helper duration:      155.1043 ms
   Validation enabled:   true
   Validation errors:    0 VUID/ERROR lines in the benchmark log
   Negative/fault cases: 8/8 rejected
@@ -32,4 +32,6 @@ requires an absolute path named vultra_live_render.dll, loads it once and
 retains it for process lifetime (ADR-054). The harness unloads its own module
 after the calls complete.
 
-121 tests pass; CTest 1/1.
+121 tests pass; CTest 1/1. An earlier run of the same build family measured
+201.2 ms; the helper creates a Vulkan device on every call, so the value varies
+with loader/device startup.

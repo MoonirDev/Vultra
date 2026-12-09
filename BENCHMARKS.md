@@ -1352,7 +1352,7 @@ The shared Vulkan replay now declares every resource before allocation and
 releases it through one cleanup path on every post-allocation early return
 (shader modules, images, buffers, sampler, shared import and checksum objects).
 The harness records `helper_duration_ms` around the ABI-3 call. On the RTX 5060
-the one-draw helper call took **201.2 ms**, with validation enabled, exact
+the one-draw helper call took **155.1 ms**, with validation enabled, exact
 helper/CPU checksum `253801eb904e01153e44ac6396e10102`, 0 mismatched bytes and
 all 8 negative/fault cases rejected. The log contained no VUID/validation
 errors. This is a synchronous diagnostic latency, not frame-loop performance.

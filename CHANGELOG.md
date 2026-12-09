@@ -243,7 +243,7 @@
   proxy accepts only an absolute path named `vultra_live_render.dll`, keeps the
   module loaded for process lifetime and treats initialization failure as
   sticky (ADR-054). The harness records `helper_duration_ms`; the RTX 5060
-  one-draw helper call measured 201.2 ms with validation enabled, exact
+  one-draw helper call measured 155.1 ms with validation enabled, exact
   `253801eb...` checksums, 0 mismatched bytes and 8/8 negative/fault cases. Adds
   a malformed-manifest DLL test; 121 tests.
   Evidence `docs/benchmarks/2026-12-09-live-shared-t102.{json,txt}`.
