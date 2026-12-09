@@ -26,6 +26,8 @@ constexpr const char* kArgsEnv = "VULTRA_DXBC_SPIRV_ARGS";
 constexpr uint32_t kSpirvMagic = 0x07230203u;
 constexpr uint32_t kOpExecutionMode = 16u;
 constexpr uint32_t kOpCapability = 17u;
+constexpr uint32_t kOpDecorate = 71u;
+constexpr uint32_t kDecorationDescriptorSet = 34u;
 constexpr uint32_t kExecutionModeDenormFlushToZero = 4460u;
 constexpr uint32_t kCapabilityDenormFlushToZero = 4465u;
 
@@ -196,6 +198,39 @@ std::string DxbcSpirvBackendSearch() {
         text += "; configured backend: " + *configured;
     }
     return text;
+}
+
+bool RemapDescriptorSet(std::vector<uint8_t>* spirv, uint32_t from, uint32_t to,
+                        bool* changed) {
+    if (changed) *changed = false;
+    if (spirv == nullptr) return false;
+    if (from == to) return true;
+    if (spirv->size() < 5 * sizeof(uint32_t) ||
+        spirv->size() % sizeof(uint32_t) != 0) {
+        return false;
+    }
+    const size_t word_count = spirv->size() / sizeof(uint32_t);
+    std::vector<uint32_t> words(word_count);
+    std::memcpy(words.data(), spirv->data(), spirv->size());
+    if (words[0] != kSpirvMagic) return false;
+
+    std::vector<size_t> matches;
+    for (size_t i = 5; i < words.size();) {
+        const uint32_t instruction = words[i];
+        const uint32_t count = instruction >> 16;
+        if (count == 0 || i + count > words.size()) return false;
+        if ((instruction & 0xFFFFu) == kOpDecorate && count >= 4 &&
+            words[i + 2] == kDecorationDescriptorSet &&
+            words[i + 3] == from) {
+            matches.push_back(i + 3);
+        }
+        i += count;
+    }
+    if (matches.empty()) return true;
+    for (const size_t index : matches) words[index] = to;
+    std::memcpy(spirv->data(), words.data(), words.size() * sizeof(uint32_t));
+    if (changed) *changed = true;
+    return true;
 }
 
 bool StripDenormFlushToZero32(std::vector<uint8_t>* spirv, bool* changed) {

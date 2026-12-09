@@ -165,11 +165,18 @@ struct CapturedDrawReplayResult {
     std::string ps_dxbc_hash;
     std::string vs_spirv_hash;
     std::string ps_spirv_hash;
+    std::string translator;
+    std::string backend_name;
+    std::string backend_path;
+    std::string backend_arguments;
+    std::string shader_dir;
     std::string vulkan_gpu;
     bool validation_requested = false;
     bool validation_enabled = false;
+    bool validation_clean = true;
     uint32_t validation_error_count = 0;
     std::string validation_note;
+    bool denorm_fallback = false;
     bool pipeline_created = false;
     bool render_ok = false;
     bool reference_available = false;
@@ -249,7 +256,9 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                                                bool control = false,
                                                bool perturb_texture = false,
                                                bool perturb_ubo = false,
-                                               int gpu_index = -1);
+                                               int gpu_index = -1,
+                                               const std::string& shader_dir = {},
+                                               bool external_backend = false);
 
 // Replays a simple POSITION/COLOR DrawIndexed capture (for example the
 // Aperture Desk Job 4x MSAA target captured as a resolved RTV). The RTV is

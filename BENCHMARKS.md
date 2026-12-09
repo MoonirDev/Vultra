@@ -1298,6 +1298,45 @@ replacement. Report: `docs/benchmarks/2026-12-09-t131-external-dxbc-replay/`
 currently assumes dxbc-spirv's `main` entry points and cb0/cb1 bindings;
 `vkd3d-compiler` remains unavailable and untested.
 
+## External-backend real draw replay (T-132)
+
+This is the full-draw counterpart to T-131. The captured 20MTD draw 1 and its
+shader inventory are replayed with the external `dxbc-spirv` backend:
+
+```powershell
+$env:VULTRA_DXBC_SPIRV_BACKEND = "<temp>\dxbc-spirv-src\build\tools\dxbc_compiler.exe"
+vultra_bench.exe --translation-draw-replay `
+  --draw-capture-dir <draw-capture> `
+  --draw-replay-external-backend `
+  --draw-replay-shader-dir <shader-inventory> `
+  --validation --json <report.json>
+```
+
+The replay matches the captured VS/PS hashes in the inventory, translates both
+DXBC files, remaps the PS sampler/image descriptors from set 0 to set 1, and
+binds the captured 48/176/368-byte VS UBOs at set 0. The external path uses the
+opt-in Vulkan 1.3 memory-model/device-address features and the reported 32-bit
+denorm fix-up.
+
+| Field | Value |
+|---|---|
+| Outcome | `game-draw-replayed` |
+| Draw | `DrawIndexed`, 6 indices, 1920x1080 RGBA8 |
+| Pixel comparison | exact, `max_delta=0`, `mismatched_pixels=0` |
+| Captured RTV changed | true |
+| D3D11 reference checksum | `0xd3bee66eb0f86325` |
+| Vulkan rendered checksum | `0xd3bee66eb0f86325` |
+| Validation | requested/enabled/clean, `validation_error_count=0` |
+| Denorm fix-up | `denorm_flush_fallback=true` |
+| VS DXBC / SPIR-V | 784 B / `0x6ac4a20eccdabf3f`; 5,184 B / `0xeec32ca0b3d9fbba` |
+| PS DXBC / SPIR-V | 396 B / `0x376df559ebf1cde2`; 1,672 B / `0x0d00356f4fea7583` |
+
+This is one real game draw from one title, not a full frame, a multi-pass scene
+or general compatibility. The secondary `dxbc-spirv` backend is used;
+`vkd3d-compiler` remains unavailable. The denorm fix-up is a compatibility
+path, not exact float-control semantics. Report:
+`docs/benchmarks/2026-12-09-t132-external-draw-replay/`. 135 tests; CTest 3/3.
+
 ## Live in-process Vulkan draw replacement (T-098)
 
 The proxy can render the captured draw on a Vulkan device created **inside the

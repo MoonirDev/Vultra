@@ -1,0 +1,286 @@
+; SPIR-V
+; Version: 1.6
+; Generator: Khronos; 0
+; Bound: 166
+; Schema: 0
+               OpCapability Shader
+               OpCapability PhysicalStorageBufferAddresses
+               OpCapability VulkanMemoryModel
+               OpCapability RoundingModeRTE
+               OpCapability DenormFlushToZero
+         %64 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel PhysicalStorageBuffer64 Vulkan
+               OpEntryPoint Vertex %main "main" %cb0 %cb1 %cb2 %POSITION %COLOR %TEXCOORD %SV_POSITION %COLOR_0 %TEXCOORD_0
+               OpExecutionMode %main RoundingModeRTE 32
+               OpExecutionMode %main DenormFlushToZero 32
+          %2 = OpString "83010061c3fb1757d2e1fc384afc8ec9"
+               OpSource Unknown 0 %2
+               OpName %cb0_buf "cb0_buf"
+               OpName %cb0 "cb0"
+               OpName %cb1_buf "cb1_buf"
+               OpName %cb1 "cb1"
+               OpName %cb2_buf "cb2_buf"
+               OpName %cb2 "cb2"
+               OpName %POSITION "POSITION"
+               OpName %COLOR "COLOR"
+               OpName %TEXCOORD "TEXCOORD"
+               OpName %SV_POSITION "SV_POSITION"
+               OpName %COLOR_0 "COLOR"
+               OpName %TEXCOORD_0 "TEXCOORD"
+               OpName %main "main"
+               OpMemberDecorate %cb0_buf 0 Offset 0
+               OpMemberDecorate %cb0_buf 1 Offset 16
+               OpMemberDecorate %cb0_buf 2 Offset 32
+               OpMemberDecorate %cb0_buf 3 Offset 40
+               OpDecorate %cb0_buf Block
+               OpDecorate %cb0 DescriptorSet 0
+               OpDecorate %cb0 Binding 0
+               OpMemberDecorate %cb1_buf 0 Offset 0
+               OpMemberDecorate %cb1_buf 1 Offset 16
+               OpMemberDecorate %cb1_buf 2 Offset 32
+               OpMemberDecorate %cb1_buf 3 Offset 48
+               OpDecorate %cb1_buf Block
+               OpDecorate %cb1 DescriptorSet 0
+               OpDecorate %cb1 Binding 1
+               OpMemberDecorate %cb2_buf 0 Offset 0
+               OpMemberDecorate %cb2_buf 1 Offset 16
+               OpMemberDecorate %cb2_buf 2 Offset 32
+               OpMemberDecorate %cb2_buf 3 Offset 48
+               OpMemberDecorate %cb2_buf 4 Offset 64
+               OpMemberDecorate %cb2_buf 5 Offset 80
+               OpMemberDecorate %cb2_buf 6 Offset 96
+               OpMemberDecorate %cb2_buf 7 Offset 112
+               OpMemberDecorate %cb2_buf 8 Offset 128
+               OpMemberDecorate %cb2_buf 9 Offset 144
+               OpMemberDecorate %cb2_buf 10 Offset 160
+               OpMemberDecorate %cb2_buf 11 Offset 176
+               OpMemberDecorate %cb2_buf 12 Offset 192
+               OpMemberDecorate %cb2_buf 13 Offset 208
+               OpMemberDecorate %cb2_buf 14 Offset 224
+               OpMemberDecorate %cb2_buf 15 Offset 240
+               OpMemberDecorate %cb2_buf 16 Offset 256
+               OpMemberDecorate %cb2_buf 17 Offset 272
+               OpMemberDecorate %cb2_buf 18 Offset 288
+               OpMemberDecorate %cb2_buf 19 Offset 304
+               OpMemberDecorate %cb2_buf 20 Offset 320
+               OpDecorate %cb2_buf Block
+               OpDecorate %cb2 DescriptorSet 0
+               OpDecorate %cb2 Binding 2
+               OpDecorate %POSITION Location 0
+               OpDecorate %POSITION Component 0
+               OpDecorate %COLOR Location 1
+               OpDecorate %COLOR Component 0
+               OpDecorate %TEXCOORD Location 2
+               OpDecorate %TEXCOORD Component 0
+               OpDecorate %SV_POSITION BuiltIn Position
+               OpDecorate %SV_POSITION Invariant
+               OpDecorate %COLOR_0 Location 1
+               OpDecorate %COLOR_0 Component 0
+               OpDecorate %TEXCOORD_0 Location 2
+               OpDecorate %TEXCOORD_0 Component 0
+               OpDecorate %51 NoContraction
+               OpDecorate %52 NoContraction
+               OpDecorate %53 NoContraction
+               OpDecorate %54 NoContraction
+               OpDecorate %63 NoContraction
+               OpDecorate %65 NoContraction
+               OpDecorate %66 NoContraction
+               OpDecorate %67 NoContraction
+               OpDecorate %76 NoContraction
+               OpDecorate %77 NoContraction
+               OpDecorate %78 NoContraction
+               OpDecorate %79 NoContraction
+               OpDecorate %86 NoContraction
+               OpDecorate %87 NoContraction
+               OpDecorate %88 NoContraction
+               OpDecorate %89 NoContraction
+               OpDecorate %97 NoContraction
+               OpDecorate %98 NoContraction
+               OpDecorate %99 NoContraction
+               OpDecorate %100 NoContraction
+               OpDecorate %107 NoContraction
+               OpDecorate %108 NoContraction
+               OpDecorate %109 NoContraction
+               OpDecorate %110 NoContraction
+               OpDecorate %117 NoContraction
+               OpDecorate %118 NoContraction
+               OpDecorate %119 NoContraction
+               OpDecorate %120 NoContraction
+               OpDecorate %127 NoContraction
+               OpDecorate %128 NoContraction
+               OpDecorate %129 NoContraction
+               OpDecorate %130 NoContraction
+               OpDecorate %162 NoContraction
+               OpDecorate %163 NoContraction
+       %uint = OpTypeInt 32 0
+     %v4uint = OpTypeVector %uint 4
+      %float = OpTypeFloat 32
+    %v2float = OpTypeVector %float 2
+    %cb0_buf = OpTypeStruct %v4uint %v4uint %v2float %v2float
+%_ptr_Uniform_cb0_buf = OpTypePointer Uniform %cb0_buf
+        %cb0 = OpVariable %_ptr_Uniform_cb0_buf Uniform
+    %v4float = OpTypeVector %float 4
+    %cb1_buf = OpTypeStruct %v4float %v4float %v4float %v4float
+%_ptr_Uniform_cb1_buf = OpTypePointer Uniform %cb1_buf
+        %cb1 = OpVariable %_ptr_Uniform_cb1_buf Uniform
+    %cb2_buf = OpTypeStruct %v4uint %v4uint %v4uint %v4uint %v4uint %v4uint %v4uint %v4uint %v4uint %v4uint %v4uint %v4uint %v4uint %v4uint %v4uint %v4uint %v4uint %v4float %v4float %v4float %v4float
+%_ptr_Uniform_cb2_buf = OpTypePointer Uniform %cb2_buf
+        %cb2 = OpVariable %_ptr_Uniform_cb2_buf Uniform
+    %v3float = OpTypeVector %float 3
+%_ptr_Input_v3float = OpTypePointer Input %v3float
+   %POSITION = OpVariable %_ptr_Input_v3float Input
+%_ptr_Input_v4float = OpTypePointer Input %v4float
+      %COLOR = OpVariable %_ptr_Input_v4float Input
+%_ptr_Input_v2float = OpTypePointer Input %v2float
+   %TEXCOORD = OpVariable %_ptr_Input_v2float Input
+%_ptr_Output_v4float = OpTypePointer Output %v4float
+%SV_POSITION = OpVariable %_ptr_Output_v4float Output
+    %COLOR_0 = OpVariable %_ptr_Output_v4float Output
+%_ptr_Output_v2float = OpTypePointer Output %v2float
+ %TEXCOORD_0 = OpVariable %_ptr_Output_v2float Output
+     %uint_1 = OpConstant %uint 1
+     %uint_0 = OpConstant %uint 0
+     %uint_2 = OpConstant %uint 2
+     %uint_3 = OpConstant %uint 3
+    %uint_18 = OpConstant %uint 18
+    %uint_17 = OpConstant %uint 17
+    %uint_19 = OpConstant %uint 19
+    %uint_20 = OpConstant %uint 20
+       %void = OpTypeVoid
+         %38 = OpTypeFunction %void
+%_ptr_Input_float = OpTypePointer Input %float
+%_ptr_Uniform_v4float = OpTypePointer Uniform %v4float
+%_ptr_Output_float = OpTypePointer Output %float
+%_ptr_Uniform_v2float = OpTypePointer Uniform %v2float
+       %main = OpFunction %void None %38
+         %39 = OpLabel
+         %41 = OpAccessChain %_ptr_Input_float %POSITION %uint_1
+         %42 = OpLoad %float %41
+         %46 = OpAccessChain %_ptr_Uniform_v4float %cb1 %uint_1
+         %44 = OpLoad %v4float %46
+         %47 = OpCompositeExtract %float %44 0
+         %48 = OpCompositeExtract %float %44 1
+         %49 = OpCompositeExtract %float %44 2
+         %50 = OpCompositeExtract %float %44 3
+         %51 = OpFMul %float %42 %47
+         %52 = OpFMul %float %42 %48
+         %53 = OpFMul %float %42 %49
+         %54 = OpFMul %float %42 %50
+         %56 = OpAccessChain %_ptr_Uniform_v4float %cb1 %uint_0
+         %55 = OpLoad %v4float %56
+         %57 = OpCompositeExtract %float %55 0
+         %58 = OpCompositeExtract %float %55 1
+         %59 = OpCompositeExtract %float %55 2
+         %60 = OpCompositeExtract %float %55 3
+         %61 = OpAccessChain %_ptr_Input_float %POSITION %uint_0
+         %62 = OpLoad %float %61
+         %63 = OpExtInst %float %64 Fma %57 %62 %51
+         %65 = OpExtInst %float %64 Fma %58 %62 %52
+         %66 = OpExtInst %float %64 Fma %59 %62 %53
+         %67 = OpExtInst %float %64 Fma %60 %62 %54
+         %69 = OpAccessChain %_ptr_Uniform_v4float %cb1 %uint_2
+         %68 = OpLoad %v4float %69
+         %70 = OpCompositeExtract %float %68 0
+         %71 = OpCompositeExtract %float %68 1
+         %72 = OpCompositeExtract %float %68 2
+         %73 = OpCompositeExtract %float %68 3
+         %74 = OpAccessChain %_ptr_Input_float %POSITION %uint_2
+         %75 = OpLoad %float %74
+         %76 = OpExtInst %float %64 Fma %70 %75 %63
+         %77 = OpExtInst %float %64 Fma %71 %75 %65
+         %78 = OpExtInst %float %64 Fma %72 %75 %66
+         %79 = OpExtInst %float %64 Fma %73 %75 %67
+         %81 = OpAccessChain %_ptr_Uniform_v4float %cb1 %uint_3
+         %80 = OpLoad %v4float %81
+         %82 = OpCompositeExtract %float %80 0
+         %83 = OpCompositeExtract %float %80 1
+         %84 = OpCompositeExtract %float %80 2
+         %85 = OpCompositeExtract %float %80 3
+         %86 = OpFAdd %float %76 %82
+         %87 = OpFAdd %float %77 %83
+         %88 = OpFAdd %float %78 %84
+         %89 = OpFAdd %float %79 %85
+         %92 = OpAccessChain %_ptr_Uniform_v4float %cb2 %uint_18
+         %91 = OpLoad %v4float %92
+         %93 = OpCompositeExtract %float %91 0
+         %94 = OpCompositeExtract %float %91 1
+         %95 = OpCompositeExtract %float %91 2
+         %96 = OpCompositeExtract %float %91 3
+         %97 = OpFMul %float %87 %93
+         %98 = OpFMul %float %87 %94
+         %99 = OpFMul %float %87 %95
+        %100 = OpFMul %float %87 %96
+        %102 = OpAccessChain %_ptr_Uniform_v4float %cb2 %uint_17
+        %101 = OpLoad %v4float %102
+        %103 = OpCompositeExtract %float %101 0
+        %104 = OpCompositeExtract %float %101 1
+        %105 = OpCompositeExtract %float %101 2
+        %106 = OpCompositeExtract %float %101 3
+        %107 = OpExtInst %float %64 Fma %103 %86 %97
+        %108 = OpExtInst %float %64 Fma %104 %86 %98
+        %109 = OpExtInst %float %64 Fma %105 %86 %99
+        %110 = OpExtInst %float %64 Fma %106 %86 %100
+        %112 = OpAccessChain %_ptr_Uniform_v4float %cb2 %uint_19
+        %111 = OpLoad %v4float %112
+        %113 = OpCompositeExtract %float %111 0
+        %114 = OpCompositeExtract %float %111 1
+        %115 = OpCompositeExtract %float %111 2
+        %116 = OpCompositeExtract %float %111 3
+        %117 = OpExtInst %float %64 Fma %113 %88 %107
+        %118 = OpExtInst %float %64 Fma %114 %88 %108
+        %119 = OpExtInst %float %64 Fma %115 %88 %109
+        %120 = OpExtInst %float %64 Fma %116 %88 %110
+        %122 = OpAccessChain %_ptr_Uniform_v4float %cb2 %uint_20
+        %121 = OpLoad %v4float %122
+        %123 = OpCompositeExtract %float %121 0
+        %124 = OpCompositeExtract %float %121 1
+        %125 = OpCompositeExtract %float %121 2
+        %126 = OpCompositeExtract %float %121 3
+        %127 = OpExtInst %float %64 Fma %123 %89 %117
+        %128 = OpExtInst %float %64 Fma %124 %89 %118
+        %129 = OpExtInst %float %64 Fma %125 %89 %119
+        %130 = OpExtInst %float %64 Fma %126 %89 %120
+        %132 = OpAccessChain %_ptr_Output_float %SV_POSITION %uint_0
+               OpStore %132 %127
+        %133 = OpAccessChain %_ptr_Output_float %SV_POSITION %uint_1
+               OpStore %133 %128
+        %134 = OpAccessChain %_ptr_Output_float %SV_POSITION %uint_2
+               OpStore %134 %129
+        %135 = OpAccessChain %_ptr_Output_float %SV_POSITION %uint_3
+               OpStore %135 %130
+        %136 = OpAccessChain %_ptr_Input_float %COLOR %uint_0
+        %137 = OpLoad %float %136
+        %138 = OpAccessChain %_ptr_Input_float %COLOR %uint_1
+        %139 = OpLoad %float %138
+        %140 = OpAccessChain %_ptr_Input_float %COLOR %uint_2
+        %141 = OpLoad %float %140
+        %142 = OpAccessChain %_ptr_Input_float %COLOR %uint_3
+        %143 = OpLoad %float %142
+        %144 = OpAccessChain %_ptr_Output_float %COLOR_0 %uint_0
+               OpStore %144 %137
+        %145 = OpAccessChain %_ptr_Output_float %COLOR_0 %uint_1
+               OpStore %145 %139
+        %146 = OpAccessChain %_ptr_Output_float %COLOR_0 %uint_2
+               OpStore %146 %141
+        %147 = OpAccessChain %_ptr_Output_float %COLOR_0 %uint_3
+               OpStore %147 %143
+        %148 = OpAccessChain %_ptr_Input_float %TEXCOORD %uint_0
+        %149 = OpLoad %float %148
+        %150 = OpAccessChain %_ptr_Input_float %TEXCOORD %uint_1
+        %151 = OpLoad %float %150
+        %155 = OpAccessChain %_ptr_Uniform_v2float %cb0 %uint_2
+        %153 = OpLoad %v2float %155
+        %156 = OpCompositeExtract %float %153 0
+        %157 = OpCompositeExtract %float %153 1
+        %159 = OpAccessChain %_ptr_Uniform_v2float %cb0 %uint_3
+        %158 = OpLoad %v2float %159
+        %160 = OpCompositeExtract %float %158 0
+        %161 = OpCompositeExtract %float %158 1
+        %162 = OpExtInst %float %64 Fma %149 %156 %160
+        %163 = OpExtInst %float %64 Fma %151 %157 %161
+        %164 = OpAccessChain %_ptr_Output_float %TEXCOORD_0 %uint_0
+               OpStore %164 %162
+        %165 = OpAccessChain %_ptr_Output_float %TEXCOORD_0 %uint_1
+               OpStore %165 %163
+               OpReturn
+               OpFunctionEnd

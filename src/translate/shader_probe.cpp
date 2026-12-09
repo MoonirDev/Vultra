@@ -1016,9 +1016,11 @@ struct CapturedDrawRenderResult {
     bool render_ok = false;
     bool shared_texture_ok = false;
     bool gpu_checksum_ok = false;
+    bool denorm_fallback = false;
     GpuChecksum gpu_checksum;
     std::string gpu_name;
     bool validation_enabled = false;
+    uint32_t validation_error_count = 0;
     std::string validation_note;
     std::vector<uint8_t> pixels;
     std::string error;
@@ -3185,7 +3187,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
     HANDLE shared_texture = nullptr, uint32_t shared_width = 0,
     uint32_t shared_height = 0, bool shared_keyed_mutex = false,
     uint64_t required_luid = 0, bool has_required_luid = false,
-    GpuChecksum* gpu_checksum_output = nullptr) {
+    GpuChecksum* gpu_checksum_output = nullptr,
+    bool external_backend_shaders = false) {
     CapturedDrawRenderResult result;
     vk::Loader loader;
     std::string error;
@@ -3196,11 +3199,24 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
     vk::Instance::Options instance_options;
     instance_options.enable_validation = validation;
     instance_options.enable_debug_messages = validation;
+    instance_options.request_vulkan_1_3 = external_backend_shaders;
     auto instance = vk::Instance::Create(loader, instance_options, &error);
     if (!instance) {
         result.error = error;
         return result;
     }
+    if (external_backend_shaders &&
+        instance->api_version() < VK_API_VERSION_1_3) {
+        result.error = "Vulkan 1.3 instance support is required for the external backend";
+        return result;
+    }
+    struct ValidationCountGuard {
+        const vk::Instance& instance;
+        CapturedDrawRenderResult& result;
+        ~ValidationCountGuard() {
+            result.validation_error_count = instance.validation_error_count();
+        }
+    } validation_count_guard{*instance, result};
     result.validation_enabled = instance->validation_enabled();
     result.validation_note = std::string(instance->validation_note());
     g_last_validation_enabled.store(result.validation_enabled ? 1 : 0);
@@ -3224,7 +3240,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
     g_last_gpu_name = result.gpu_name;
     auto device = vk::Device::Create(loader, *selected, validation, &error,
                                      shared_texture != nullptr, false, false,
-                                     shared_keyed_mutex);
+                                     shared_keyed_mutex, external_backend_shaders);
     if (!device) {
         result.error = error;
         return result;
@@ -3338,8 +3354,34 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
         return result;
     }
 
-    vs = device->CreateShaderModule(vs_spirv.data(), vs_spirv.size(), &error);
-    ps = device->CreateShaderModule(ps_spirv.data(), ps_spirv.size(), &error);
+    std::vector<uint8_t> vs_module = vs_spirv;
+    std::vector<uint8_t> ps_module = ps_spirv;
+    if (external_backend_shaders) {
+        bool ps_remapped = false;
+        if (!RemapDescriptorSet(&ps_module, 0, 1, &ps_remapped) || !ps_remapped) {
+            result.error = "could not remap the external PS descriptor set";
+            cleanup();
+            return result;
+        }
+        if (!device->supports_denorm_flush_f32()) {
+            bool vs_changed = false;
+            bool ps_changed = false;
+            if (!StripDenormFlushToZero32(&vs_module, &vs_changed) ||
+                !StripDenormFlushToZero32(&ps_module, &ps_changed)) {
+                result.error = "external SPIR-V denorm fix-up failed";
+                cleanup();
+                return result;
+            }
+            result.denorm_fallback = vs_changed || ps_changed;
+            if (result.denorm_fallback) {
+                log::Write(log::Level::Warn, "vulkan",
+                           "stripped unsupported 32-bit DenormFlushToZero from "
+                           "external draw SPIR-V");
+            }
+        }
+    }
+    vs = device->CreateShaderModule(vs_module.data(), vs_module.size(), &error);
+    ps = device->CreateShaderModule(ps_module.data(), ps_module.size(), &error);
     if (vs == VK_NULL_HANDLE || ps == VK_NULL_HANDLE) {
         result.error = error.empty() ? "vkCreateShaderModule failed" : error;
         cleanup();
@@ -3683,15 +3725,28 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
         cleanup();
         return result;
     }
-    VkDescriptorSetLayoutBinding texture_binding{};
-    texture_binding.binding = 0;
-    texture_binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    texture_binding.descriptorCount = 1;
-    texture_binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    VkDescriptorSetLayoutBinding texture_bindings[2]{};
+    uint32_t texture_binding_count = 1;
+    if (external_backend_shaders) {
+        texture_bindings[0].binding = 0;
+        texture_bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+        texture_bindings[0].descriptorCount = 1;
+        texture_bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        texture_bindings[1].binding = 1;
+        texture_bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+        texture_bindings[1].descriptorCount = 1;
+        texture_bindings[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        texture_binding_count = 2;
+    } else {
+        texture_bindings[0].binding = 0;
+        texture_bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        texture_bindings[0].descriptorCount = 1;
+        texture_bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
     VkDescriptorSetLayoutCreateInfo texture_layout_info{
         VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    texture_layout_info.bindingCount = 1;
-    texture_layout_info.pBindings = &texture_binding;
+    texture_layout_info.bindingCount = texture_binding_count;
+    texture_layout_info.pBindings = texture_bindings;
     if (fn.vkCreateDescriptorSetLayout(handle, &texture_layout_info, nullptr, &texture_layout) !=
         VK_SUCCESS) {
         result.error = "vkCreateDescriptorSetLayout (texture) failed";
@@ -3710,14 +3765,23 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
         return result;
     }
 
-    VkDescriptorPoolSize pool_sizes[2] = {};
+    VkDescriptorPoolSize pool_sizes[3] = {};
     pool_sizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     pool_sizes[0].descriptorCount = 3;
-    pool_sizes[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    pool_sizes[1].descriptorCount = 1;
+    uint32_t pool_size_count = 2;
+    if (external_backend_shaders) {
+        pool_sizes[1].type = VK_DESCRIPTOR_TYPE_SAMPLER;
+        pool_sizes[1].descriptorCount = 1;
+        pool_sizes[2].type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+        pool_sizes[2].descriptorCount = 1;
+        pool_size_count = 3;
+    } else {
+        pool_sizes[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        pool_sizes[1].descriptorCount = 1;
+    }
     VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     pool_info.maxSets = 2;
-    pool_info.poolSizeCount = 2;
+    pool_info.poolSizeCount = pool_size_count;
     pool_info.pPoolSizes = pool_sizes;
     if (fn.vkCreateDescriptorPool(handle, &pool_info, nullptr, &pool) != VK_SUCCESS) {
         result.error = "vkCreateDescriptorPool failed";
@@ -3739,7 +3803,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
         {uniform1.buffer, 0, draw.constant_buffers[1].size()},
         {uniform2.buffer, 0, draw.constant_buffers[2].size()},
     };
-    VkWriteDescriptorSet writes[4] = {};
+    VkWriteDescriptorSet writes[5] = {};
     for (uint32_t i = 0; i < 3; ++i) {
         writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[i].dstSet = sets[0];
@@ -3748,17 +3812,38 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
         writes[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         writes[i].pBufferInfo = &buffer_infos[i];
     }
+    VkDescriptorImageInfo descriptor_sampler_info{};
     VkDescriptorImageInfo image_info{};
-    image_info.sampler = sampler;
-    image_info.imageView = texture_image.view;
-    image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    writes[3].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    writes[3].dstSet = sets[1];
-    writes[3].dstBinding = 0;
-    writes[3].descriptorCount = 1;
-    writes[3].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    writes[3].pImageInfo = &image_info;
-    fn.vkUpdateDescriptorSets(handle, 4, writes, 0, nullptr);
+    uint32_t write_count = 4;
+    if (external_backend_shaders) {
+        descriptor_sampler_info.sampler = sampler;
+        image_info.imageView = texture_image.view;
+        image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        writes[3].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[3].dstSet = sets[1];
+        writes[3].dstBinding = 0;
+        writes[3].descriptorCount = 1;
+        writes[3].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+        writes[3].pImageInfo = &descriptor_sampler_info;
+        writes[4].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[4].dstSet = sets[1];
+        writes[4].dstBinding = 1;
+        writes[4].descriptorCount = 1;
+        writes[4].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+        writes[4].pImageInfo = &image_info;
+        write_count = 5;
+    } else {
+        image_info.sampler = sampler;
+        image_info.imageView = texture_image.view;
+        image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        writes[3].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[3].dstSet = sets[1];
+        writes[3].dstBinding = 0;
+        writes[3].descriptorCount = 1;
+        writes[3].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[3].pImageInfo = &image_info;
+    }
+    fn.vkUpdateDescriptorSets(handle, write_count, writes, 0, nullptr);
 
     VkAttachmentDescription attachment{};
     attachment.format = rt_format;
@@ -4978,16 +5063,84 @@ const gpu::GpuInfo* SelectReplayGpu(const std::vector<gpu::GpuInfo>& gpus, int g
     return usable[static_cast<size_t>(gpu_index)];
 }
 
+bool LoadShaderFromInventory(const std::string& directory,
+                             const std::string& stage,
+                             const std::string& hash,
+                             std::vector<uint8_t>* bytes,
+                             std::string* error) {
+    const std::filesystem::path root = platform::WideFromUtf8(directory);
+    std::string manifest;
+    if (!ReadText(root / "manifest.txt", &manifest)) {
+        *error = "shader inventory manifest.txt is missing";
+        return false;
+    }
+    std::string file;
+    std::istringstream stream(manifest);
+    std::string line;
+    while (std::getline(stream, line)) {
+        const auto tokens = ParseTokens(line);
+        const auto stage_it = tokens.find("stage");
+        const auto hash_it = tokens.find("hash");
+        const auto file_it = tokens.find("file");
+        if (stage_it == tokens.end() || hash_it == tokens.end() ||
+            file_it == tokens.end()) {
+            continue;
+        }
+        if (stage_it->second == stage && hash_it->second == hash) {
+            file = file_it->second;
+            break;
+        }
+    }
+    if (file.empty()) {
+        *error = "shader inventory has no matching " + stage + " hash " + hash;
+        return false;
+    }
+    if (std::filesystem::path(file).filename().string() != file) {
+        *error = "shader inventory file is not a plain filename";
+        return false;
+    }
+    if (!ReadFile(root / file, bytes) || bytes->empty()) {
+        *error = "shader inventory file could not be read: " + file;
+        return false;
+    }
+    return true;
+}
+
 CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, bool validation,
                                                bool control, bool perturb_texture,
-                                               bool perturb_ubo, int gpu_index) {
+                                               bool perturb_ubo, int gpu_index,
+                                               const std::string& shader_dir,
+                                               bool external_backend) {
     CapturedDrawReplayResult result;
     result.outcome = "game-draw-replay";
     result.capture_dir = capture_dir;
+    result.shader_dir = shader_dir;
+    result.translator = external_backend ? "external-backend" : "hand-written";
     result.validation_requested = validation;
     result.control = control;
     result.perturb_texture = perturb_texture;
     result.perturb_ubo = perturb_ubo;
+
+    if (external_backend) {
+        if (shader_dir.empty()) {
+            result.outcome = "setup-failed";
+            result.error = "external draw replay requires --draw-replay-shader-dir <dir>";
+            return result;
+        }
+        if (control || perturb_texture || perturb_ubo) {
+            result.outcome = "unsupported-capture";
+            result.error = "external draw replay does not support control/perturbation modes";
+            return result;
+        }
+        if (IsDepthBackgroundCapture(capture_dir) ||
+            IsApertureSpriteCapture(capture_dir) ||
+            IsColorDrawCapture(capture_dir)) {
+            result.outcome = "unsupported-capture";
+            result.error =
+                "external draw replay currently supports the textured Unity draw only";
+            return result;
+        }
+    }
 
     if (IsDepthBackgroundCapture(capture_dir)) {
         if (perturb_texture || perturb_ubo) {
@@ -5075,21 +5228,70 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
         scale *= 0.5f;
         std::memcpy(element, &scale, sizeof(scale));
     }
-    const std::vector<uint8_t> vs_spirv(vultra::shaders::unity_sprite_vert.begin(),
-                                        vultra::shaders::unity_sprite_vert.end());
-    const std::vector<uint8_t> ps_spirv =
-        control ? std::vector<uint8_t>(vultra::shaders::unity_sprite_control_frag.begin(),
-                                       vultra::shaders::unity_sprite_control_frag.end())
-                : std::vector<uint8_t>(vultra::shaders::unity_sprite_frag.begin(),
-                                       vultra::shaders::unity_sprite_frag.end());
+    std::vector<uint8_t> vs_spirv;
+    std::vector<uint8_t> ps_spirv;
+    if (external_backend) {
+        std::vector<uint8_t> vs_dxbc;
+        std::vector<uint8_t> ps_dxbc;
+        std::string shader_error;
+        if (!LoadShaderFromInventory(shader_dir, "vs", draw.vs_hash, &vs_dxbc,
+                                     &shader_error) ||
+            !LoadShaderFromInventory(shader_dir, "ps", draw.ps_hash, &ps_dxbc,
+                                     &shader_error)) {
+            result.outcome = "unsupported-shaders";
+            result.error = shader_error;
+            return result;
+        }
+        DxbcSpirvRequest vs_request;
+        vs_request.dxbc = std::move(vs_dxbc);
+        vs_request.profile = "vs_5_0";
+        auto vs_translation = TranslateDxbcToSpirv(vs_request);
+        result.backend_name = vs_translation.backend_name;
+        result.backend_path = vs_translation.backend_path;
+        result.backend_arguments = vs_translation.backend_arguments;
+        if (!vs_translation.success) {
+            result.outcome = "translation-failed";
+            result.error = "external vertex shader translation failed (" +
+                           vs_translation.outcome + ")";
+            result.error_detail = vs_translation.error;
+            return result;
+        }
+        DxbcSpirvRequest ps_request;
+        ps_request.dxbc = std::move(ps_dxbc);
+        ps_request.profile = "ps_5_0";
+        auto ps_translation = TranslateDxbcToSpirv(ps_request);
+        if (!ps_translation.success) {
+            result.outcome = "translation-failed";
+            result.error = "external pixel shader translation failed (" +
+                           ps_translation.outcome + ")";
+            result.error_detail = ps_translation.error;
+            return result;
+        }
+        vs_spirv = std::move(vs_translation.spirv);
+        ps_spirv = std::move(ps_translation.spirv);
+    } else {
+        vs_spirv.assign(vultra::shaders::unity_sprite_vert.begin(),
+                        vultra::shaders::unity_sprite_vert.end());
+        ps_spirv = control
+                       ? std::vector<uint8_t>(
+                             vultra::shaders::unity_sprite_control_frag.begin(),
+                             vultra::shaders::unity_sprite_control_frag.end())
+                       : std::vector<uint8_t>(
+                             vultra::shaders::unity_sprite_frag.begin(),
+                             vultra::shaders::unity_sprite_frag.end());
+    }
     result.vs_spirv_hash = HexHash(HashBytes(vs_spirv));
     result.ps_spirv_hash = HexHash(HashBytes(ps_spirv));
 
     const CapturedDrawRenderResult render =
-        RenderCapturedDrawVulkan(draw, vs_spirv, ps_spirv, validation);
+        RenderCapturedDrawVulkan(draw, vs_spirv, ps_spirv, validation,
+                                 nullptr, 0, 0, false, 0, false, nullptr,
+                                 external_backend);
     result.vulkan_gpu = render.gpu_name;
     result.validation_enabled = render.validation_enabled;
     result.validation_note = render.validation_note;
+    result.validation_error_count = render.validation_error_count;
+    result.denorm_fallback = render.denorm_fallback;
     result.pipeline_created = render.pipeline_created;
     result.render_ok = render.render_ok;
     result.reference_available = !draw.after.empty();
@@ -5108,6 +5310,9 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.mismatched_pixels = comparison.mismatched_pixels;
     result.pixels_match = comparison.exact;
     const bool any_control = control || perturb_texture || perturb_ubo;
+    result.validation_clean =
+        !validation ||
+        (result.validation_enabled && result.validation_error_count == 0);
     result.control_detected = control && !comparison.exact;
     result.negative_control_detected = any_control && !comparison.exact;
     result.perturbation_detected = perturb_texture && !comparison.exact;
@@ -5126,22 +5331,35 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                                       : perturb_texture ? result.perturbation_detected
                                                         : result.ubo_perturbation_detected;
         result.success = result.pipeline_created && result.render_ok && result.comparison_ran &&
-                         detected;
+                         detected && result.validation_clean;
     } else {
         result.outcome = result.pixels_match ? "game-draw-replayed" : "failed";
         result.success = result.pipeline_created && result.render_ok && result.comparison_ran &&
-                         result.pixels_match;
+                         result.pixels_match && result.validation_clean;
     }
-    result.note =
-        "Prototype real-game D3D11 draw replay. The staged proxy captured the draw's vertex and "
-        "index buffers, input layout, constant buffers, SRV texture, sampler, blend/raster state "
-        "and the D3D11 render target before and after the draw. unity_sprite.vert/frag are the "
-        "hand-written Vulkan translations of the captured Unity VS/PS. Vulkan starts from the "
-        "captured RTV-before, replays the indexed draw with the captured state, and compares the "
-        "result byte-for-byte with the captured RTV-after. The captured DXBC is external and is "
-        "not embedded or redistributed. This is one draw from one game, not general game "
-        "compatibility; depth-enabled draws, multiple render targets and un-captured resource "
-        "types are out of scope.";
+    if (external_backend) {
+        result.note =
+            "Prototype real-game D3D11 draw replay using the external DXBC-to-SPIR-V backend. "
+            "The staged proxy captured the draw's vertex/index buffers, input layout, constant "
+            "buffers, SRV texture, sampler, blend/raster state and the render target before and "
+            "after the draw. The captured VS/PS DXBC are translated externally; cb0/cb1/cb2 are "
+            "bound as vertex UBOs, and the pixel stage uses separate sampler/image descriptors in "
+            "set 1. Vulkan starts from the captured RTV-before, replays the indexed draw, and "
+            "compares the result byte-for-byte with the captured RTV-after. A reported 32-bit "
+            "denorm fix-up may be applied. The captured DXBC is external and is not embedded or "
+            "redistributed. One draw from one game, not general game compatibility.";
+    } else {
+        result.note =
+            "Prototype real-game D3D11 draw replay. The staged proxy captured the draw's vertex and "
+            "index buffers, input layout, constant buffers, SRV texture, sampler, blend/raster state "
+            "and the D3D11 render target before and after the draw. unity_sprite.vert/frag are the "
+            "hand-written Vulkan translations of the captured Unity VS/PS. Vulkan starts from the "
+            "captured RTV-before, replays the indexed draw with the captured state, and compares the "
+            "result byte-for-byte with the captured RTV-after. The captured DXBC is external and is "
+            "not embedded or redistributed. This is one draw from one game, not general game "
+            "compatibility; depth-enabled draws, multiple render targets and un-captured resource "
+            "types are out of scope.";
+    }
     if (!result.rtv_changed) {
         result.note +=
             " The captured RTV is unchanged by this draw, so the exact match validates the "
@@ -10237,11 +10455,18 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("ps_dxbc_hash", result.ps_dxbc_hash);
     root.Set("vs_spirv_hash", result.vs_spirv_hash);
     root.Set("ps_spirv_hash", result.ps_spirv_hash);
+    root.Set("translator", result.translator);
+    root.Set("backend_name", result.backend_name);
+    root.Set("backend_path", result.backend_path);
+    root.Set("backend_arguments", result.backend_arguments);
+    root.Set("shader_dir", result.shader_dir);
     root.Set("vulkan_gpu", result.vulkan_gpu);
     root.Set("validation_requested", result.validation_requested);
     root.Set("validation_enabled", result.validation_enabled);
+    root.Set("validation_clean", result.validation_clean);
     root.Set("validation_error_count", result.validation_error_count);
     root.Set("validation_note", result.validation_note);
+    root.Set("denorm_flush_fallback", result.denorm_fallback);
     root.Set("pipeline_created", result.pipeline_created);
     root.Set("render_ok", result.render_ok);
     root.Set("reference_available", result.reference_available);

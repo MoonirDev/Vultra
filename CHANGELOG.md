@@ -1225,6 +1225,24 @@
   the error count is refreshed on every `RenderSpirv` return, and the
   dxbc-spirv entry-point/binding assumptions are documented.
 
+### External-backend full-draw replay (T-132)
+- Added `--draw-replay-external-backend` and `--draw-replay-shader-dir` to the
+  captured-draw replay. The captured draw's VS/PS hashes select the exact DXBC
+  pair from the shader inventory; both are translated through the external
+  wrapper.
+- Added `RemapDescriptorSet` and moved the dxbc-spirv PS sampler/image
+  decorations from set 0 to set 1, avoiding the VS cb0/cb1/cb2 UBO collision.
+  Set 0 binds the 48/176/368-byte VS UBOs; set 1 binds separate sampler and
+  sampled-image descriptors.
+- The external draw path opts into Vulkan 1.3, applies the reported 32-bit
+  denorm fix-up, and gates success on `validation_clean`.
+- The captured 20MTD draw 1 (`DrawIndexed`, 6 indices, 1920x1080 RGBA8)
+  replays exactly: `game-draw-replayed`, `max_delta=0`,
+  `mismatched_pixels=0`, `rtv_changed=true`, `validation_error_count=0`, both
+  checksums `0xd3bee66eb0f86325`, `denorm_flush_fallback=true`. 135 tests;
+  CTest 3/3.
+- Evidence: `docs/benchmarks/2026-12-09-t132-external-draw-replay/`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

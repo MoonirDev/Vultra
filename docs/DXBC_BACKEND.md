@@ -1,10 +1,11 @@
-# DXBC-to-SPIR-V backend decision and replay (T-129/T-130/T-131)
+# DXBC-to-SPIR-V backend decision and replay (T-129/T-130/T-131/T-132)
 
 Status: decided and exercised through pixel replay for the secondary MIT
 backend. No backend is bundled or redistributed in this repository. The
 `dxbc-spirv` secondary backend translated and replayed the captured 20MTD VS/PS
-pair through Vultra's Vulkan probe (T-130/T-131). `vkd3d-compiler` is still
-unavailable, and this is a harness scene, not a game draw.
+pair and the captured full 20MTD draw through Vultra's Vulkan paths
+(T-130/T-131/T-132). `vkd3d-compiler` is still unavailable, and these are
+isolated harness/one-draw results, not a game frame.
 
 ## Decision
 
@@ -68,6 +69,13 @@ and one synthetic harness scene, not into a game's render path.
   against the D3D11 reference: `max_delta=0`, `validation_error_count=0`,
   D3D11 `0x7e74e026bf3a2325`, Vulkan `0xca838611e1922325`. Evidence:
   `docs/benchmarks/2026-12-09-t131-external-dxbc-replay/`.
+- T-132 adds `--draw-replay-external-backend` and a hash-matched shader
+  inventory. The captured 20MTD draw 1 translates both DXBC stages, remaps the
+  PS sampler/image descriptors to set 1, binds the 48/176/368-byte VS UBOs at
+  set 0, and replays the 1920x1080 draw exactly against the captured RTV:
+  `max_delta=0`, `mismatched_pixels=0`, `validation_error_count=0`, both
+  checksums `0xd3bee66eb0f86325`. Evidence:
+  `docs/benchmarks/2026-12-09-t132-external-draw-replay/`.
 - NVIDIA does not advertise `shaderDenormFlushToZeroFloat32` (or preserve).
   `StripDenormFlushToZero32` removes the unsupported 32-bit execution mode and
   capability and reports `denorm_flush_fallback=true`. The harness has no
@@ -79,11 +87,13 @@ and one synthetic harness scene, not into a game's render path.
 
 ## Current external-path assumptions
 
-`--game-shader-backend` currently assumes dxbc-spirv-style output: `main` entry
-points for both stages, descriptor-set 0 bindings 0/1, and cb0/cb1 buffers of
-64/336 bytes. A different backend or shader interface needs entry-point and
-binding reflection/mapping before this path can be generalized. The primary
-`vkd3d-compiler` output shape is therefore untested.
+`--game-shader-backend` assumes dxbc-spirv's `main` entry points and cb0/cb1
+buffers of 64/336 bytes. `--draw-replay-external-backend` assumes `main` entry
+points, VS cb0/cb1/cb2 buffers of 48/176/368 bytes at set 0, and a PS
+sampler/image pair that can be moved from set 0 to set 1. A different backend,
+entry point, binding assignment or UBO layout needs reflection/mapping before
+these paths can be generalized. The primary `vkd3d-compiler` output shape is
+therefore untested.
 
 ## Next implementation steps
 

@@ -637,12 +637,15 @@
   T-131 added `--game-shader-backend`, an opt-in Vulkan 1.3 device with
   `bufferDeviceAddress`/`vulkanMemoryModel`, separate cb0/cb1 bindings and a
   game-shader replay that matches the D3D11 reference with `max_delta=0` and
-  zero validation errors. NVIDIA does not advertise `DenormFlushToZero`, so
-  the 32-bit execution mode/capability is stripped and reported; that is a
-  compatibility path, not exact float-control semantics for arbitrary
-  shaders. `vkd3d-compiler` remains unavailable, and there is still no general
-  shader translator, real game-draw replay, optimization, cache or in-game
-  replacement. Validation remains header-only plus the device/pipeline checks
+  zero validation errors. T-132 added `--draw-replay-external-backend` and a
+  hash-matched shader inventory; the captured full 20MTD draw (1920x1080,
+  RTV changed) replays with `max_delta=0`, zero mismatched pixels and zero
+  validation errors after remapping the PS sampler/image descriptors to set 1.
+  NVIDIA does not advertise `DenormFlushToZero`, so the 32-bit execution
+  mode/capability is stripped and reported; that is a compatibility path, not
+  exact float-control semantics for arbitrary shaders. `vkd3d-compiler`
+  remains unavailable, and there is still no general shader translator, full
+  game-frame replay, optimization, cache or in-game replacement. Validation remains header-only plus the device/pipeline checks
   exercised here. Vendoring `vkd3d-shader` or another compiler remains a
   licensing/dependency decision.
 

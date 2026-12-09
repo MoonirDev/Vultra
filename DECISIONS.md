@@ -977,7 +977,10 @@ exercised through the wrapper on the real captured 20MTD VS/PS pair; both
 modules pass `spirv-val`. T-131 adds an opt-in Vulkan 1.3 instance/device with
 `bufferDeviceAddress`/`vulkanMemoryModel`, binds cb0/cb1 separately and replays
 the backend output against the D3D11 reference with `max_delta=0` and zero
-validation errors. NVIDIA lacks `DenormFlushToZero`, so the 32-bit mode is
+validation errors. T-132 adds `--draw-replay-external-backend` and replays the
+captured full 20MTD draw (1920x1080, RTV changed) with the same exact pixel
+match and zero validation errors after remapping the PS sampler/image
+descriptors to set 1. NVIDIA lacks `DenormFlushToZero`, so the 32-bit mode is
 stripped and reported; this is a compatibility path, not exact float-control
 semantics. This does not change the primary-backend decision or the
 no-bundling rule. `vkd3d-compiler` remains uninstalled and unexercised.

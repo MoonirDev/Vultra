@@ -1,0 +1,107 @@
+; SPIR-V
+; Version: 1.6
+; Generator: Khronos; 0
+; Bound: 62
+; Schema: 0
+               OpCapability Shader
+               OpCapability PhysicalStorageBufferAddresses
+               OpCapability VulkanMemoryModel
+               OpCapability RoundingModeRTE
+               OpCapability DenormFlushToZero
+               OpMemoryModel PhysicalStorageBuffer64 Vulkan
+               OpEntryPoint Fragment %main "main" %s0 %t0 %COLOR %TEXCOORD %SV_Target
+               OpExecutionMode %main OriginUpperLeft
+               OpExecutionMode %main RoundingModeRTE 32
+               OpExecutionMode %main DenormFlushToZero 32
+          %2 = OpString "05c5f3d1a3006f5775954658039b103c"
+               OpSource Unknown 0 %2
+               OpName %s0 "s0"
+               OpName %t0 "t0"
+               OpName %COLOR "COLOR"
+               OpName %TEXCOORD "TEXCOORD"
+               OpName %SV_Target "SV_Target"
+               OpName %main "main"
+               OpDecorate %s0 DescriptorSet 0
+               OpDecorate %s0 Binding 0
+               OpDecorate %t0 DescriptorSet 0
+               OpDecorate %t0 Binding 1
+               OpDecorate %COLOR Location 1
+               OpDecorate %COLOR Component 0
+               OpDecorate %TEXCOORD Location 2
+               OpDecorate %TEXCOORD Component 0
+               OpDecorate %SV_Target Location 0
+               OpDecorate %SV_Target Component 0
+               OpDecorate %41 NoContraction
+               OpDecorate %42 NoContraction
+               OpDecorate %43 NoContraction
+               OpDecorate %44 NoContraction
+               OpDecorate %53 NoContraction
+               OpDecorate %54 NoContraction
+               OpDecorate %55 NoContraction
+               OpDecorate %56 NoContraction
+          %3 = OpTypeSampler
+%_ptr_UniformConstant_3 = OpTypePointer UniformConstant %3
+         %s0 = OpVariable %_ptr_UniformConstant_3 UniformConstant
+      %float = OpTypeFloat 32
+          %7 = OpTypeImage %float 2D 0 0 0 1 Unknown
+%_ptr_UniformConstant_7 = OpTypePointer UniformConstant %7
+         %t0 = OpVariable %_ptr_UniformConstant_7 UniformConstant
+    %v4float = OpTypeVector %float 4
+%_ptr_Input_v4float = OpTypePointer Input %v4float
+      %COLOR = OpVariable %_ptr_Input_v4float Input
+    %v2float = OpTypeVector %float 2
+%_ptr_Input_v2float = OpTypePointer Input %v2float
+   %TEXCOORD = OpVariable %_ptr_Input_v2float Input
+%_ptr_Output_v4float = OpTypePointer Output %v4float
+  %SV_Target = OpVariable %_ptr_Output_v4float Output
+       %uint = OpTypeInt 32 0
+     %uint_0 = OpConstant %uint 0
+     %uint_1 = OpConstant %uint 1
+     %uint_2 = OpConstant %uint 2
+     %uint_3 = OpConstant %uint 3
+       %void = OpTypeVoid
+         %24 = OpTypeFunction %void
+%_ptr_Input_float = OpTypePointer Input %float
+         %34 = OpTypeSampledImage %7
+%_ptr_Output_float = OpTypePointer Output %float
+       %main = OpFunction %void None %24
+         %25 = OpLabel
+         %26 = OpLoad %7 %t0
+         %27 = OpLoad %3 %s0
+         %29 = OpAccessChain %_ptr_Input_float %TEXCOORD %uint_0
+         %30 = OpLoad %float %29
+         %31 = OpAccessChain %_ptr_Input_float %TEXCOORD %uint_1
+         %32 = OpLoad %float %31
+         %33 = OpCompositeConstruct %v2float %30 %32
+         %35 = OpSampledImage %34 %26 %27
+         %36 = OpImageSampleImplicitLod %v4float %35 %33
+         %37 = OpCompositeExtract %float %36 0
+         %38 = OpCompositeExtract %float %36 1
+         %39 = OpCompositeExtract %float %36 2
+         %40 = OpCompositeExtract %float %36 3
+         %41 = OpFAdd %float %37 %37
+         %42 = OpFAdd %float %38 %38
+         %43 = OpFAdd %float %39 %39
+         %44 = OpFAdd %float %40 %40
+         %45 = OpAccessChain %_ptr_Input_float %COLOR %uint_0
+         %46 = OpLoad %float %45
+         %47 = OpAccessChain %_ptr_Input_float %COLOR %uint_1
+         %48 = OpLoad %float %47
+         %49 = OpAccessChain %_ptr_Input_float %COLOR %uint_2
+         %50 = OpLoad %float %49
+         %51 = OpAccessChain %_ptr_Input_float %COLOR %uint_3
+         %52 = OpLoad %float %51
+         %53 = OpFMul %float %41 %46
+         %54 = OpFMul %float %42 %48
+         %55 = OpFMul %float %43 %50
+         %56 = OpFMul %float %44 %52
+         %58 = OpAccessChain %_ptr_Output_float %SV_Target %uint_0
+               OpStore %58 %53
+         %59 = OpAccessChain %_ptr_Output_float %SV_Target %uint_1
+               OpStore %59 %54
+         %60 = OpAccessChain %_ptr_Output_float %SV_Target %uint_2
+               OpStore %60 %55
+         %61 = OpAccessChain %_ptr_Output_float %SV_Target %uint_3
+               OpStore %61 %56
+               OpReturn
+               OpFunctionEnd

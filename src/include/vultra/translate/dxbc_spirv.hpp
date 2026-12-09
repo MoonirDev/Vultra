@@ -54,4 +54,11 @@ std::string DxbcSpirvBackendSearch();
 // Returns false if the module is malformed.
 bool StripDenormFlushToZero32(std::vector<uint8_t>* spirv, bool* changed);
 
+// Rewrites OpDecorate DescriptorSet from `from` to `to`. Used to move the
+// dxbc-spirv pixel-stage sampler/image descriptors out of the vertex UBO set.
+// Returns false if the module is malformed; `changed` reports whether any
+// decoration matched.
+bool RemapDescriptorSet(std::vector<uint8_t>* spirv, uint32_t from, uint32_t to,
+                        bool* changed);
+
 } // namespace vultra::translate

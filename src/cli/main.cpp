@@ -78,7 +78,7 @@ void PrintUsage() {
         "  vultra_bench --translation-game-shaders --game-exe <path> [--game-args <args>] [--json <path>]\n"
         "  vultra_bench --translation-shader [--json <path>]\n"
         "  vultra_bench --translation-game-shader [--game-vs-dxbc <path>] --game-ps-dxbc <path> [--game-shader-backend] [--json <path>]\n"
-        "  vultra_bench --translation-draw-replay --draw-capture-dir <dir> [--draw-replay-control] [--draw-replay-perturb-texture] [--draw-replay-perturb-ubo] [--gpus n] [--json <path>]\n"
+        "  vultra_bench --translation-draw-replay --draw-capture-dir <dir> [--draw-replay-external-backend --draw-replay-shader-dir <dir>] [--draw-replay-control] [--draw-replay-perturb-texture] [--draw-replay-perturb-ubo] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-depth-replay --draw-capture-dir <dir> [--draw-replay-control] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-depth-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-atlas-replay --draw-capture-dir <dir> [--draw-replay-control|--atlas-perturb-srv1] [--gpus n] [--json <path>]\n"
@@ -158,6 +158,8 @@ void PrintUsage() {
         "  --translation-vgir          Build a single-draw VGIR dependency graph from a captured draw\n"
         "  --translation-live-shared  ABI-3 live-shared round trip and negative-input harness (one DXGI adapter)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX\n"
+        "  --draw-replay-external-backend  Translate the captured draw's DXBC through the external backend\n"
+        "  --draw-replay-shader-dir <dir>  Shader inventory directory (manifest.txt + shader_N_*.dxbc)\n"
         "  --draw-replay-control       Use the deliberately wrong control pixel shader (expected mismatch)\n"
         "  --atlas-perturb-srv1        Zero the captured second PS SRV (expected mismatch)\n"
         "  --draw-replay-perturb-texture  Replace the captured texture with magenta (expected mismatch)\n"
@@ -761,6 +763,7 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_game_shader = false;
     bool game_shader_backend = false;
     bool translation_draw_replay = false;
+    bool draw_replay_external = false;
     bool translation_depth_replay = false;
     bool translation_depth_replay_gate = false;
     bool translation_atlas_replay = false;
@@ -796,6 +799,7 @@ int wmain(int argc, wchar_t** argv) {
     std::string game_vs_dxbc;
     std::string game_ps_dxbc;
     std::string draw_capture_dir;
+    std::string draw_replay_shader_dir;
     std::string game_exe;
     std::string game_args;
     bool present_distributed = false;
@@ -914,6 +918,8 @@ int wmain(int argc, wchar_t** argv) {
             game_shader_backend = true;
         } else if (arg == "--translation-draw-replay") {
             translation_draw_replay = true;
+        } else if (arg == "--draw-replay-external-backend") {
+            draw_replay_external = true;
         } else if (arg == "--translation-depth-replay") {
             translation_depth_replay = true;
         } else if (arg == "--translation-depth-replay-gate") {
@@ -1005,6 +1011,10 @@ int wmain(int argc, wchar_t** argv) {
             const auto v = value("draw-capture-dir");
             if (!v) { std::cerr << "--draw-capture-dir requires a path\n"; return 2; }
             draw_capture_dir = *v;
+        } else if (arg == "--draw-replay-shader-dir") {
+            const auto v = value("draw-replay-shader-dir");
+            if (!v) { std::cerr << "--draw-replay-shader-dir requires a path\n"; return 2; }
+            draw_replay_shader_dir = *v;
         } else if (arg == "--game-vs-dxbc") {
             const auto v = value("game-vs-dxbc");
             if (!v) { std::cerr << "--game-vs-dxbc requires a path\n"; return 2; }
@@ -1409,6 +1419,23 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (translation_draw_replay && draw_capture_dir.empty()) {
         std::cerr << "--translation-draw-replay requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (!translation_draw_replay && draw_replay_external) {
+        std::cerr << "--draw-replay-external-backend requires --translation-draw-replay\n";
+        return 2;
+    }
+    if (translation_draw_replay && draw_replay_external && draw_replay_shader_dir.empty()) {
+        std::cerr << "--draw-replay-external-backend requires --draw-replay-shader-dir <dir>\n";
+        return 2;
+    }
+    if (!draw_replay_external && !draw_replay_shader_dir.empty()) {
+        std::cerr << "--draw-replay-shader-dir requires --draw-replay-external-backend\n";
+        return 2;
+    }
+    if (draw_replay_external &&
+        (draw_replay_control || draw_replay_perturb_texture || draw_replay_perturb_ubo)) {
+        std::cerr << "--draw-replay-external-backend cannot be combined with control/perturbation modes\n";
         return 2;
     }
     if (translation_depth_replay && draw_capture_dir.empty()) {
@@ -2353,7 +2380,8 @@ int wmain(int argc, wchar_t** argv) {
                                         : static_cast<int>(options.gpu_indices.front());
         const auto result = vultra::translate::RunCapturedDrawReplay(
             draw_capture_dir, validation, draw_replay_control,
-            draw_replay_perturb_texture, draw_replay_perturb_ubo, replay_gpu);
+            draw_replay_perturb_texture, draw_replay_perturb_ubo, replay_gpu,
+            draw_replay_shader_dir, draw_replay_external);
         const std::string serialized = vultra::json::Serialize(
             vultra::translate::CapturedDrawReplayToJson(result, vultra::BuildInfoSummary(),
                                                         vultra::bench::UtcTimestamp()),

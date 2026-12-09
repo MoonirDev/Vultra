@@ -1646,6 +1646,45 @@ VULTRA_TEST(spirv_strip_denorm_flush_32) {
     CHECK(!changed);
 }
 
+VULTRA_TEST(spirv_remap_descriptor_set) {
+    const auto to_bytes = [](const std::vector<uint32_t>& words) {
+        std::vector<uint8_t> bytes(words.size() * sizeof(uint32_t));
+        std::memcpy(bytes.data(), words.data(), bytes.size());
+        return bytes;
+    };
+    std::vector<uint32_t> words = {
+        0x07230203u, 0x00010600u, 0u, 64u, 0u,
+        (4u << 16) | 71u, 1u, 34u, 0u,  // %1 DescriptorSet 0
+        (4u << 16) | 71u, 2u, 34u, 1u,  // %2 DescriptorSet 1
+        (4u << 16) | 71u, 1u, 33u, 0u,  // %1 Binding 0
+    };
+    auto bytes = to_bytes(words);
+    bool changed = false;
+    CHECK(vultra::translate::RemapDescriptorSet(&bytes, 0u, 1u, &changed));
+    CHECK(changed);
+    std::vector<uint32_t> remapped(words.size());
+    std::memcpy(remapped.data(), bytes.data(), bytes.size());
+    CHECK_EQ(remapped[8], 1u);
+    CHECK_EQ(remapped[12], 1u);
+    CHECK_EQ(remapped[16], 0u);
+
+    changed = false;
+    CHECK(vultra::translate::RemapDescriptorSet(&bytes, 2u, 3u, &changed));
+    CHECK(!changed);
+
+    std::vector<uint8_t> malformed = {1, 2, 3};
+    changed = false;
+    CHECK(!vultra::translate::RemapDescriptorSet(&malformed, 0u, 1u, &changed));
+    CHECK(!changed);
+
+    std::vector<uint32_t> non_magic = words;
+    non_magic[0] = 0u;
+    bytes = to_bytes(non_magic);
+    changed = false;
+    CHECK(!vultra::translate::RemapDescriptorSet(&bytes, 0u, 1u, &changed));
+    CHECK(!changed);
+}
+
 VULTRA_TEST(dxbc_spirv_reports_missing_backend_for_captured_dxbc) {
     const auto path = vultra::paths::ExecutableDir().parent_path().parent_path() /
                       "docs/benchmarks/2026-12-08-mrt-synthetic-vs.dxbc";
