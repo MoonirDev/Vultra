@@ -1,0 +1,16 @@
+﻿draw replay exit=0
+success=True
+outcome=game-draw-replayed
+start_index=6
+base_vertex=768
+viewport=0,0 1920x1080
+max_delta=0
+mismatched_pixels=0
+rtv_changed=True
+validation_enabled=True
+validation_clean=True
+validation_error_count=0
+denorm_flush_fallback=True
+reference_checksum=0xd3bee66eb0f86325
+rendered_checksum=0xd3bee66eb0f86325
+build=Vultra 0.1.0 (Release, build 2026-12-09T22:53:06Z 59ea78fcc2e9)

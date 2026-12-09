@@ -24,7 +24,7 @@ compatibility claim.
 | Denorm fix-up | `denorm_flush_fallback=true` |
 | Draw | `DrawIndexed`, 6 indices, 1920x1080 `R8G8B8A8_UNORM` |
 | Vulkan GPU | NVIDIA GeForce RTX 5060 |
-| Build | `2026-12-09T22:30:51Z 74ff5b42ce6a` |
+| Build | `2026-12-09T22:53:06Z 59ea78fcc2e9` |
 
 Shader identity:
 
@@ -91,7 +91,8 @@ validation_clean=true, validation_error_count=0
 `run-log.txt` records the Vulkan 1.3 instance, enabled memory-model/device-
 address features and the denorm strip. `replay.json` is the machine report and
 records the validation count, pixel comparison and the fields that drive the
-exit code. `shader-inventory.txt` is the captured shader manifest used
+exit code; `verification.txt` is a derived summary. `shader-inventory.txt` is
+the captured shader manifest used
 for hash matching.
 
 ## Limits
