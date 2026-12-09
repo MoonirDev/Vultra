@@ -2,13 +2,13 @@ Vultra T-102 live-helper lifetime and latency evidence
 ======================================================
 
 Date: 2026-12-09
-Build: Vultra 0.1.0 (Release, build 2026-12-09T16:01:20Z e43adefa6bd0)
+Build: Vultra 0.1.0 (Release, build 2026-12-09T16:03:48Z 54b77c8aa747)
 Capture: %TEMP%\vultra-20mtd-draw1-final (20 Minutes Till Dawn, DrawIndexed
 ordinal 1, 1920x1080 RGBA8)
 Command:
 
   $env:VULTRA_LIVE_RENDERER = (Resolve-Path .\build\bin\vultra_live_render.dll).Path
-  $env:VULTRA_LIVE_RENDER_LOG = "docs\benchmarks\2026-12-09-live-shared-t102-helper.log"
+  $env:VULTRA_LIVE_RENDER_LOG = "docs\benchmarks\2026-12-09-live-shared-t102-helper.txt"
   .\build\bin\vultra_bench.exe --translation-live-shared `
     --draw-capture-dir "$env:TEMP\vultra-20mtd-draw1-final" --gpus 0 `
     --validation --json docs\benchmarks\2026-12-09-live-shared-t102.json
@@ -18,7 +18,7 @@ Result: validated, exit 0
   Helper/CPU checksum:  253801eb904e01153e44ac6396e10102 (exact)
   Mismatched bytes:     0
   Max delta:            0
-  Helper duration:      157.2618 ms
+  Helper duration:      155.2756 ms
   Validation enabled:   true
   Validation errors:    0 ERROR/WARN/VUID lines in the archived helper log
                         (26 lines)

@@ -378,7 +378,7 @@ live control changes the next Present. This is live Vulkan, but CPU readback +
 staging upload, not shared-texture/GPU interop. It creates a Vulkan device and
 blocks the render thread, so it is a one-draw diagnostic path, not a frame-loop
 design; the automated live-shared harness records the helper call at about
-157.3 ms on the RTX 5060 (T-102). Shared Vulkan replay resources are released
+155.3 ms on the RTX 5060 (T-102). Shared Vulkan replay resources are released
 through one cleanup path on every post-allocation failure. A same-adapter
 shared D3D11/Vulkan texture path is validated (T-101),
 and `VULTRA_LIVE_RENDER_SHARED=1` now uses it for the live upload: the proxy

@@ -1352,7 +1352,7 @@ The shared Vulkan replay now declares every resource before allocation and
 releases it through one cleanup path on every post-allocation early return
 (shader modules, images, buffers, sampler, shared import and checksum objects).
 The harness records `helper_duration_ms` around the ABI-3 call. On the RTX 5060
-the one-draw helper call took **157.3 ms**, with validation enabled, exact
+the one-draw helper call took **155.3 ms**, with validation enabled, exact
 helper/CPU checksum `253801eb904e01153e44ac6396e10102`, 0 mismatched bytes and
 all 9 negative/fault cases rejected, including a comparison-sampler capture that
 fails after Vulkan resources are created. The archived helper log (26 lines,
@@ -1367,7 +1367,7 @@ later draw. A malformed-manifest test and a bad-ABI sticky-failure regression
 test run without a GPU; 122 tests. The archived helper log (26 lines, produced
 with `VULTRA_LIVE_RENDER_LOG`) contains no ERROR/WARN/VUID lines. Evidence:
 `docs/benchmarks/2026-12-09-live-shared-t102.{json,txt}` and
-`docs/benchmarks/2026-12-09-live-shared-t102-helper.log`.
+`docs/benchmarks/2026-12-09-live-shared-t102-helper.txt`.
 
 ## In-process draw replacement (T-092)
 
