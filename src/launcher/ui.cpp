@@ -757,6 +757,8 @@ void Ui::DrawBenchmarkPage(const ViewModel& vm, float x, float y, float width) {
         y += 88.0f;
     }
 
+    y = DrawReportHistory(vm, x, y, width);
+
     if (vm.last_host_bridge.available) {
         const auto& bridge = vm.last_host_bridge;
         Panel(D2D1::RectF(x, y, x + width, y + 104.0f), bridge.content_match);
@@ -818,6 +820,65 @@ void Ui::DrawBenchmarkPage(const ViewModel& vm, float x, float y, float width) {
          DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
     y += 82.0f;
     AdvanceContent(y);
+}
+
+float Ui::DrawReportHistory(const ViewModel& vm, float x, float y, float width) {
+    Text("Report history (" + std::to_string(vm.report_history.size()) + ")",
+         D2D1::RectF(x, y, x + width - 130.0f, y + 24.0f), heading_format_.Get(), kText);
+    Button(D2D1::RectF(x + width - 112.0f, y - 2.0f, x + width, y + 28.0f), "Refresh", false, true,
+           UiAction{UiAction::Kind::RefreshReports, 0, {}});
+    y += 34.0f;
+
+    if (vm.report_history.empty()) {
+        Panel(D2D1::RectF(x, y, x + width, y + 72.0f));
+        Text("No benchmark reports found", D2D1::RectF(x + 20.0f, y + 14.0f, x + width - 20.0f, y + 36.0f),
+             card_title_format_.Get(), kMuted);
+        Text("Run a benchmark or place benchmark-*.json reports in the data directory.",
+             D2D1::RectF(x + 20.0f, y + 40.0f, x + width - 20.0f, y + 60.0f), small_format_.Get(), kDim);
+        return y + 88.0f;
+    }
+
+    for (const auto& entry : vm.report_history) {
+        const D2D1_RECT_F row = D2D1::RectF(x, y, x + width, y + 58.0f);
+        const bool hovered = Hovered(row);
+        Panel(row, entry.selected || hovered);
+        if (entry.selected) {
+            FillRounded(D2D1::RectF(x + 12.0f, y + 12.0f, x + 15.0f, y + 46.0f), 1.5f, kGreen);
+        }
+        Text(entry.timestamp, D2D1::RectF(x + 24.0f, y + 10.0f, x + 280.0f, y + 28.0f),
+             body_format_.Get(), entry.parse_ok ? kText : kMuted);
+        TextFitted(entry.file_name, D2D1::RectF(x + 290.0f, y + 12.0f, x + width - 150.0f, y + 28.0f),
+                   small_format_.Get(), kDim);
+        std::string detail;
+        if (entry.parse_ok) {
+            detail = entry.host.empty() ? "Host not recorded" : entry.host;
+            if (!entry.workload.empty()) detail += "   " + entry.workload;
+        } else {
+            detail = "Unreadable: " + entry.error;
+        }
+        TextFitted(detail, D2D1::RectF(x + 24.0f, y + 32.0f, x + width - 150.0f, y + 48.0f),
+                   small_format_.Get(), kMuted);
+        const char* status = "unreadable";
+        D2D1_COLOR_F status_color = kRed;
+        if (entry.parse_ok && entry.selected) {
+            status = "selected";
+            status_color = kGreen;
+        } else if (entry.parse_ok && entry.legacy) {
+            status = "legacy";
+            status_color = kAmber;
+        } else if (entry.parse_ok && entry.all_valid) {
+            status = "validated";
+            status_color = kGreen;
+        } else if (entry.parse_ok) {
+            status = "review";
+            status_color = kAmber;
+        }
+        Pill(D2D1::RectF(x + width - 130.0f, y + 16.0f, x + width - 20.0f, y + 42.0f), status,
+             status_color);
+        AddHit(row, UiAction{UiAction::Kind::SelectReport, 0, entry.path});
+        y += 66.0f;
+    }
+    return y + 6.0f;
 }
 
 void Ui::DrawLibraryPage(const ViewModel& vm, float x, float y, float width) {

@@ -12,7 +12,8 @@ endif()
 
 add_executable(vultra_tests vultra_tests.cpp
   ../src/launcher/library.cpp
-  ../src/launcher/library_discovery.cpp)
+  ../src/launcher/library_discovery.cpp
+  ../src/launcher/report_history.cpp)
 target_link_libraries(vultra_tests PRIVATE vultra_core)
 add_dependencies(vultra_tests vultra_d3d11_proxy vultra_dxgi_proxy vultra_d3dcompiler_proxy
   vultra_mock_dxbc_backend vultra_mock_live_render_bad_abi vultra_live_render)

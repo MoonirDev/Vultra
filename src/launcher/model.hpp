@@ -131,6 +131,19 @@ struct BenchmarkSummaryView {
     std::vector<BenchView> results;
 };
 
+struct ReportHistoryEntry {
+    std::string path;
+    std::string file_name;
+    std::string timestamp;
+    std::string host;
+    std::string workload;
+    std::string error;
+    bool parse_ok = false;
+    bool legacy = false;
+    bool all_valid = false;
+    bool selected = false;
+};
+
 struct LibraryItemView {
     std::string id;
     std::string name;
@@ -154,6 +167,7 @@ struct ViewModel {
 
     std::vector<std::string> activity;
     BenchmarkSummaryView last_benchmark;
+    std::vector<ReportHistoryEntry> report_history;
     HostBridgeView last_host_bridge;
     HostMemoryBridgeView last_host_memory_bridge;
 

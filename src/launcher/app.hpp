@@ -38,6 +38,8 @@ private:
     void StartHostMemoryBridge();
     void PollClient();
     void LoadLatestReport();
+    bool LoadReport(const std::string& path);
+    void RefreshReportHistory();
     void LoadLatestHostBridge();
     void LoadLatestHostMemoryBridge();
     void RefreshLibrary();

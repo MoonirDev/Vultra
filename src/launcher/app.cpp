@@ -2,6 +2,7 @@
 
 #include "launcher/library.hpp"
 #include "launcher/library_discovery.hpp"
+#include "launcher/report_history.hpp"
 
 #include "vultra/core/json.hpp"
 #include "vultra/core/logging.hpp"
@@ -357,6 +358,17 @@ void App::OnAction(const UiAction& action) {
     case UiAction::Kind::OpenReports:
         OpenFolder(paths::BenchmarkDir());
         break;
+    case UiAction::Kind::SelectReport:
+        LoadReport(action.text);
+        break;
+    case UiAction::Kind::RefreshReports:
+        RefreshReportHistory();
+        vm_.SetStatus("Report history refreshed: " + std::to_string(vm_.report_history.size()) +
+                      " recent report(s).");
+        vm_.AddActivity(LocalTimeString() + "  report history refreshed (" +
+                        std::to_string(vm_.report_history.size()) + ")");
+        Invalidate();
+        break;
     case UiAction::Kind::AddGame:
         AddGame();
         break;
@@ -628,6 +640,7 @@ void App::PollClient() {
             // fallback.
             if (vm_.gpus.empty()) vm_.gpus = vm_.last_benchmark.gpus;
             MergeReportParticipation(vm_);
+            RefreshReportHistory();
             const auto& loaded = vm_.last_benchmark;
             bool any_failure = false;
             bool any_distributed_skipped = false;
@@ -691,30 +704,79 @@ void App::AppendProcessOutput(const platform::ProcessResult& process) {
     if (!tail.empty()) vm_.AddActivity(LocalTimeString() + "  " + tail);
 }
 
-void App::LoadLatestReport() {
-    const auto candidates = paths::FindReportsByPrefix(
-        paths::BenchmarkDir(), reports::Prefix(reports::Kind::Benchmark));
-    for (const auto& candidate : candidates) {
-        const auto text = platform::ReadTextFile(candidate);
+void App::RefreshReportHistory() {
+    vm_.report_history = DiscoverBenchmarkReports(paths::BenchmarkDir());
+    for (auto& entry : vm_.report_history) {
+        const auto text = platform::ReadTextFile(entry.path);
         if (!text) {
-            log::Write(log::Level::Warn, "launcher", "report is unreadable: " + candidate.string());
+            entry.error = "unreadable";
             continue;
         }
         BenchmarkSummaryView summary;
         std::string error;
         if (!ParseBenchmarkReport(*text, &summary, &error)) {
-            log::Write(log::Level::Warn, "launcher",
-                       "skipping unreadable report " + candidate.filename().string() + ": " + error);
+            entry.error = error;
             continue;
         }
-        summary.json_path = candidate.string();
-        vm_.last_benchmark = std::move(summary);
-        if (vm_.gpus.empty()) vm_.gpus = vm_.last_benchmark.gpus;
-        MergeReportParticipation(vm_);
-        vm_.AddActivity(LocalTimeString() + "  loaded report " + candidate.filename().string() +
-                        (vm_.last_benchmark.legacy_report ? " (legacy; unverified)" : ""));
+        entry.parse_ok = true;
+        if (!summary.timestamp.empty()) entry.timestamp = summary.timestamp;
+        entry.host = summary.host;
+        entry.workload = DescribeWorkload(summary.workload);
+        entry.legacy = summary.legacy_report;
+        entry.all_valid = summary.all_valid;
+    }
+    MarkSelectedReport(&vm_.report_history, vm_.last_benchmark.json_path);
+}
+
+bool App::LoadReport(const std::string& path) {
+    const std::filesystem::path report_path(path);
+    const std::string file_name = report_path.filename().string();
+    const auto text = platform::ReadTextFile(report_path);
+    if (!text) {
+        log::Write(log::Level::Warn, "launcher", "report is unreadable: " + path);
+        vm_.SetStatus("Report is unreadable: " + path, true);
+        vm_.AddActivity(LocalTimeString() + "  report is unreadable: " + file_name);
+        Invalidate();
+        return false;
+    }
+    BenchmarkSummaryView summary;
+    std::string error;
+    if (!ParseBenchmarkReport(*text, &summary, &error)) {
+        log::Write(log::Level::Warn, "launcher",
+                   "skipping unreadable report " + file_name + ": " + error);
+        vm_.SetStatus("Report " + file_name + " is unreadable: " + error, true);
+        vm_.AddActivity(LocalTimeString() + "  report parse error: " + error);
+        Invalidate();
+        return false;
+    }
+    summary.json_path = path;
+    vm_.last_benchmark = std::move(summary);
+    if (vm_.gpus.empty()) vm_.gpus = vm_.last_benchmark.gpus;
+    MergeReportParticipation(vm_);
+    MarkSelectedReport(&vm_.report_history, path);
+    if (vm_.last_benchmark.legacy_report) {
+        vm_.SetStatus("Loaded " + file_name + ". This is a legacy report; suite-level validation cannot be "
+                                             "verified.",
+                      true);
+    } else if (!vm_.last_benchmark.all_valid) {
+        vm_.SetStatus("Loaded " + file_name + " with validation failures. Review it before using the results.",
+                      true);
+    } else {
+        vm_.SetStatus("Loaded " + file_name + ".");
+    }
+    vm_.AddActivity(LocalTimeString() + "  loaded report " + file_name +
+                    (vm_.last_benchmark.legacy_report ? " (legacy; unverified)" : ""));
+    Invalidate();
+    return true;
+}
+
+void App::LoadLatestReport() {
+    RefreshReportHistory();
+    if (vm_.report_history.empty()) {
+        log::Write(log::Level::Info, "launcher", "no benchmark reports found");
         return;
     }
+    LoadReport(vm_.report_history.front().path);
 }
 
 void App::LoadLatestHostBridge() {

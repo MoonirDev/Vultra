@@ -69,7 +69,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
 | CI pipeline | Configuration added, not run | Hosted Windows build/test + manual-dispatch self-hosted `vultra-gpu` validation job; see `docs/CI.md`; T-020 |
-| Unit tests | 126/126 pass | `vultra_tests.exe`; CTest 1/1 passed |
+| Unit tests | 127/127 pass | `vultra_tests.exe`; CTest 1/1 passed |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Graphics/compute queue split | T-027: `Device::Create` creates a second queue and command pool when `compute_family` differs from graphics and has timestamps; compute benchmarks submit to the compute queue and use compute-family timestamp bits. The selector prefers a dedicated compute-only timestamp-valid family. Unit tests cover selection, split/fallback and graphics-only rejection; NVIDIA GPUs use compute family 2 and the AMD iGPU family 1. A validation-enabled quick compute run is byte-exact (`0x81c061fa84190959`, 0 mismatches); the timestamp-less split fallback remains code-inspected. 126 tests | `docs/benchmarks/2026-12-09-t027-compute-queue-quick.json`; T-027 |
@@ -85,6 +85,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Launcher quick path | UI run sent 32 compute / 16 render passes; new report loaded; screenshot shows exact 0 px | `docs/evidence/launcher-post-review-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-post-review-quick.json` |
 | Launcher full-suite path | UI run sent 3 compute / 5 render passes and 2 layers; report matches; both validated | `docs/evidence/launcher-full-suite-post-review-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-full-suite-post-review-small.json` |
 | Legacy report handling | Schema-1 report shown as `unverified`; with no live scan, GPU cards show UNKNOWN | `docs/evidence/launcher-legacy-report-2026-12-06.png`, `docs/evidence/launcher-legacy-unknown-2026-12-06.png` |
+| Report history | Benchmark page lists the ten newest `benchmark-*.json` reports with timestamp, host, workload and validation/legacy status; selecting a row loads it through the existing parser, merges GPU participation by UUID/PCI and marks the row selected. Discovery/selection helper unit-tested; 127 tests | `docs/evidence/launcher-report-history-2026-12-09.png`; T-025 |
 | Benchmark isolation | Child process + JSON, timeout, kill-on-close job | `src/launcher/benchmark_client.*`, `src/core/platform.cpp` |
 | Validation-layer run | Layer enabled, no validation errors, outputs still exact | `docs/benchmarks/2026-12-06-post-review-validation-quick.json` |
 | Benchmark/launcher review | Five passes; final has no Critical/High/Medium, conditional experimental acceptance | `docs/reviews/2026-12-06-agent-10-initial-milestone.md`, `docs/reviews/2026-12-06-agent-10-follow-up.md`, `docs/reviews/2026-12-06-agent-10-third.md`, `docs/reviews/2026-12-06-agent-10-fourth.md`, `docs/reviews/2026-12-06-agent-10-fifth.md` |

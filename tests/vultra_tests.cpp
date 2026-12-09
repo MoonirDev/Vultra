@@ -5,6 +5,7 @@
 #include "vultra/benchmark/captured_afr.hpp"
 #include "launcher/benchmark_client.hpp"
 #include "launcher/library_discovery.hpp"
+#include "launcher/report_history.hpp"
 #include "vultra/benchmark/bridge_probe.hpp"
 #include "vultra/benchmark/bridge_transfer.hpp"
 #include "vultra/benchmark/d3d11_texture_share.hpp"
@@ -3821,6 +3822,75 @@ VULTRA_TEST(report_selection_ignores_host_bridge) {
     CHECK_EQ(host_memory_reports.size(), static_cast<size_t>(1));
     CHECK_EQ(host_memory_reports[0].filename().string(),
              std::string("bridge-host-memory-20260101-000003.json"));
+
+    fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(report_history_discovery_and_selection) {
+    namespace fs = std::filesystem;
+    CHECK_EQ(vultra::launcher::ReportDisplayTimestamp("benchmark-20260101-000002.json"),
+             std::string("2026-01-01 00:00:02"));
+    CHECK_EQ(vultra::launcher::ReportDisplayTimestamp("benchmark-not-a-date.json"),
+             std::string("benchmark-not-a-date.json"));
+    CHECK_EQ(vultra::launcher::ReportDisplayTimestamp("gpus-20260101-000002.json"),
+             std::string("gpus-20260101-000002.json"));
+
+    vultra::launcher::WorkloadView workload;
+    workload.recorded = true;
+    workload.width = 1920;
+    workload.height = 1080;
+    workload.iterations = 5;
+    workload.compute_passes = 1;
+    workload.render_passes = 2;
+    CHECK_EQ(vultra::launcher::DescribeWorkload(workload),
+             std::string("1920x1080, 5 iter, 1 compute / 2 render"));
+    workload.recorded = false;
+    CHECK_EQ(vultra::launcher::DescribeWorkload(workload), std::string("legacy workload"));
+
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-report-history-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+
+    const auto old_report = directory / "benchmark-20260101-000000.json";
+    const auto new_report = directory / "benchmark-20260101-000002.json";
+    const auto not_a_report = directory / "benchmark-not-a-date.json";
+    const auto host_bridge = directory / "bridge-host-20260101-000003.json";
+    CHECK(vultra::platform::WriteTextFile(old_report, "{}"));
+    CHECK(vultra::platform::WriteTextFile(new_report, "{}"));
+    CHECK(vultra::platform::WriteTextFile(not_a_report, "{}"));
+    CHECK(vultra::platform::WriteTextFile(host_bridge, "{}"));
+    fs::last_write_time(old_report, fs::file_time_type::clock::now() - std::chrono::hours(3), ec);
+    CHECK(!ec);
+    fs::last_write_time(new_report, fs::file_time_type::clock::now() - std::chrono::hours(2), ec);
+    CHECK(!ec);
+
+    const auto all = vultra::launcher::DiscoverBenchmarkReports(directory);
+    CHECK_EQ(all.size(), static_cast<size_t>(2));
+    CHECK_EQ(all[0].file_name, std::string("benchmark-20260101-000002.json"));
+    CHECK_EQ(all[0].timestamp, std::string("2026-01-01 00:00:02"));
+    CHECK_EQ(all[1].file_name, std::string("benchmark-20260101-000000.json"));
+    CHECK_EQ(all[1].timestamp, std::string("2026-01-01 00:00:00"));
+
+    const auto limited = vultra::launcher::DiscoverBenchmarkReports(directory, 1);
+    CHECK_EQ(limited.size(), static_cast<size_t>(1));
+    CHECK_EQ(limited[0].file_name, std::string("benchmark-20260101-000002.json"));
+    CHECK_EQ(vultra::launcher::DiscoverBenchmarkReports(directory, 0).size(), static_cast<size_t>(0));
+
+    auto entries = all;
+    vultra::launcher::MarkSelectedReport(&entries, new_report.string());
+    CHECK(entries[0].selected);
+    CHECK(!entries[1].selected);
+    vultra::launcher::MarkSelectedReport(&entries, old_report.string());
+    CHECK(!entries[0].selected);
+    CHECK(entries[1].selected);
+    vultra::launcher::MarkSelectedReport(&entries, "");
+    CHECK(!entries[0].selected);
+    CHECK(!entries[1].selected);
 
     fs::remove_all(directory, ec);
 }

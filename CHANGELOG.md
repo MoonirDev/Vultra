@@ -1039,6 +1039,22 @@
   immediate/deferred directory collision, record-vs-execute staging timing and
   broader failure-path tests.
 
+### Launcher report history (T-025)
+- The Benchmark page now lists the ten newest `benchmark-*.json` reports,
+  newest first, with timestamp, filename, host, workload and
+  validated/legacy/review/unreadable status.
+- Selecting a row loads that report through the existing
+  `ParseBenchmarkReport` path, merges GPU participation by UUID/PCI, updates the
+  "Last report" panel, status bar and activity log, and marks the row selected.
+  A Refresh button re-enumerates the directory.
+- Added `src/launcher/report_history.cpp` with bounded discovery, filename
+  timestamp formatting, workload descriptions and selected-path marking, plus
+  `report_history_discovery_and_selection` (ordering, limit, prefix rejection,
+  timestamp formatting and selection). 127 tests.
+- UI evidence: `docs/evidence/launcher-report-history-2026-12-09.png` shows the
+  second-newest report selected and loaded, with the Last report panel and
+  status bar updated.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

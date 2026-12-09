@@ -22,6 +22,8 @@ struct UiAction {
         RunHostBridge,
         RunHostMemoryBridge,
         OpenReports,
+        SelectReport,
+        RefreshReports,
         AddGame,
         ScanSteamLibrary,
         RemoveProfile,
@@ -68,6 +70,7 @@ private:
     void DrawStatusBar(const ViewModel& vm, float width, float height);
     void DrawDashboard(const ViewModel& vm, float x, float y, float width);
     void DrawBenchmarkPage(const ViewModel& vm, float x, float y, float width);
+    float DrawReportHistory(const ViewModel& vm, float x, float y, float width);
     void DrawLibraryPage(const ViewModel& vm, float x, float y, float width);
     void DrawSettingsPage(const ViewModel& vm, float x, float y, float width);
     void DrawAboutPage(const ViewModel& vm, float x, float y, float width);
