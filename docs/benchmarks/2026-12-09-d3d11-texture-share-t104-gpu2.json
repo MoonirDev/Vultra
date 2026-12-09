@@ -1,6 +1,6 @@
 {
   "attempted": true,
-  "build": "Vultra 0.1.0 (Release, build 2026-12-09T16:35:27Z ac75d43f1792)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-09T16:51:43Z 65df241a0701)",
   "bytes": 4194304,
   "content_match": true,
   "d3d11_debug_enabled": true,
@@ -24,13 +24,14 @@
   "mismatched_pixels": 0,
   "note": "Same-adapter D3D11 <-> Vulkan Texture2D sharing. Vulkan imports a D3D11 NT shared texture, clears it, and D3D11 reads the same allocation back. This is not cross-GPU sharing and not a presentation path. The T-103 shared upload uses this import path; the live helper still performs a CPU checksum readback.",
   "outcome": "validated",
+  "poison_verified": true,
   "poisoned": true,
-  "roundtrip_ms": 2.7864000000000004,
+  "roundtrip_ms": 2.5037999999999982,
   "schema": 1,
   "setup_complete": true,
-  "setup_ms": 56.1135,
+  "setup_ms": 53.2907,
   "success": true,
-  "timestamp": "2026-12-09T16:35:52Z",
+  "timestamp": "2026-12-09T16:52:09Z",
   "tool": "vultra_shared_texture_probe",
   "width": 1024
 }

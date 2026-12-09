@@ -632,9 +632,9 @@ exit code 0:
 
 | GPU | Setup ms | Round-trip ms | Debug | Poisoned | Mismatched |
 |---|---:|---:|---|---|---:|
-| NVIDIA RTX 5060 | 148.38 | 2.54 | enabled | yes | 0 |
-| NVIDIA RTX 3050 | 281.77 | 2.90 | enabled | yes | 0 |
-| AMD Radeon integrated | 56.11 | 2.79 | enabled | yes | 0 |
+| NVIDIA RTX 5060 | 155.08 | 1.97 | enabled | yes | 0 |
+| NVIDIA RTX 3050 | 252.07 | 2.82 | enabled | yes | 0 |
+| AMD Radeon integrated | 53.29 | 2.50 | enabled | yes | 0 |
 
 Raw per-run evidence:
 `docs/benchmarks/2026-12-09-d3d11-texture-share-t104-gpu{0,1,2}.json`
