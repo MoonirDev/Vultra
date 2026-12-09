@@ -1995,7 +1995,8 @@ synthetic nonzero uniform stencil, but a game-authored nonzero value is still
 unobserved. A 2026-12-08 scan of ten pending Lethal Company captures (draws
 837/890/893/908/926/950/1243/1716) found zero changed stencil bytes in every
 original capture; the one-byte `badref` difference is a disposable test
-mutation. `scripts/scan-stencil-capture.ps1` and
+mutation. A 2026-12-09 menu retry at draw 1298 also had zero changed bytes.
+`scripts/scan-stencil-capture.ps1` and
 `docs/STENCIL_CAPTURE.md` record the screening procedure; a gameplay capture
 where a draw actually writes stencil is still required. One draw, one state.
 Archived reports:

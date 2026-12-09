@@ -51,6 +51,13 @@ Derived counts are archived in
 `docs/benchmarks/2026-12-08-lethal-stencil-capture-scan.json`; raw game bytes
 remain external.
 
+A 2026-12-09 retry launched Lethal Company with
+`REQUIRE_STENCIL_NONTRIVIAL=1` and `MATCH_SKIP=10` to capture another menu draw.
+It selected draw 1298, still with 0 changed stencil bytes and all-zero
+before/after planes. The game window could not be kept reliably on the
+secondary display, so automated menu capture was stopped; the derived result is
+archived as `docs/benchmarks/2026-12-09-lethal-stencil-menu-retry.json`.
+
 ## Screening a new capture
 
 `scripts/scan-stencil-capture.ps1` reports whether a capture has a stencil
