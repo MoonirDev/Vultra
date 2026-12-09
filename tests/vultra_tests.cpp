@@ -3936,6 +3936,25 @@ VULTRA_TEST(replacement_loader_rejects_bad_manifests) {
         vultra::translate::detail::ReplacementCapture format_state;
         CHECK(!vultra::translate::detail::EnsureReplacementLoaded(
             &format_state));
+        std::string legacy_no_scissor = valid;
+        const auto legacy_tokens =
+            legacy_no_scissor.find(" scissor=0 scissor_rect=0,0,2,2");
+        CHECK(legacy_tokens != std::string::npos);
+        legacy_no_scissor.erase(
+            legacy_tokens, std::string(" scissor=0 scissor_rect=0,0,2,2").size());
+        write_capture(legacy_no_scissor, 16);
+        vultra::translate::detail::ReplacementCapture no_scissor_state;
+        CHECK(vultra::translate::detail::EnsureReplacementLoaded(
+            &no_scissor_state));
+        CHECK(!no_scissor_state.scissor_enable);
+        CHECK_EQ(no_scissor_state.scissor_right, 2);
+        std::string bad_width = valid;
+        bad_width.replace(bad_width.find("rtv_width=2"),
+                          std::string("rtv_width=2").size(), "rtv_width=2x");
+        write_capture(bad_width, 16);
+        vultra::translate::detail::ReplacementCapture bad_width_state;
+        CHECK(!vultra::translate::detail::EnsureReplacementLoaded(
+            &bad_width_state));
         std::string missing_rect = valid;
         const auto rect = missing_rect.find(" scissor_rect=0,0,2,2");
         CHECK(rect != std::string::npos);
@@ -3956,16 +3975,23 @@ VULTRA_TEST(replacement_loader_rejects_bad_manifests) {
         std::string scissor_capture = valid;
         scissor_capture.replace(scissor_capture.find("scissor=0"),
                                 std::string("scissor=0").size(), "scissor=1");
-        scissor_capture.replace(scissor_capture.find("scissor_rect=0,0,2,2"),
-                                std::string("scissor_rect=0,0,2,2").size(),
-                                "scissor_rect=1,0,2,2");
         write_capture(scissor_capture, 16);
         vultra::translate::detail::ReplacementCapture scissor_state;
         CHECK(vultra::translate::detail::EnsureReplacementLoaded(
             &scissor_state));
         CHECK(scissor_state.scissor_enable);
-        CHECK_EQ(scissor_state.scissor_left, 1);
+        CHECK_EQ(scissor_state.scissor_left, 0);
         CHECK_EQ(scissor_state.scissor_right, 2);
+        std::string partial_scissor = valid;
+        partial_scissor.replace(partial_scissor.find("scissor=0"),
+                                std::string("scissor=0").size(), "scissor=1");
+        partial_scissor.replace(partial_scissor.find("scissor_rect=0,0,2,2"),
+                                std::string("scissor_rect=0,0,2,2").size(),
+                                "scissor_rect=1,0,2,2");
+        write_capture(partial_scissor, 16);
+        vultra::translate::detail::ReplacementCapture partial_state;
+        CHECK(!vultra::translate::detail::EnsureReplacementLoaded(
+            &partial_state));
         std::filesystem::remove(manifest_path, ec);
         CHECK(!ec);
         vultra::translate::detail::ReplacementCapture missing_state;

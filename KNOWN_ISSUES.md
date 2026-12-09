@@ -426,8 +426,9 @@
   mip/one array slice, a single bound RTV and a full-target viewport, uploads it
   through a staging texture and skips that immediate-context draw. T-099 adds
   automated manifest/loader rejection tests and scissor-rect capture; legacy
-  scissor-disabled manifests fall back to the full target. If the
-  load/signature/target/upload fails, the real draw runs. The normal
+  manifests without `scissor` are treated as full-target, and scissor-enabled
+  captures with a partial rect are rejected because the upload writes the full
+  target. If the load/signature/target/upload fails, the real draw runs. The normal
   next-Present comparison is **non-diagnostic**: the game's own draw produces
   the same uniform `(35,31,32)` fade, and run-to-run differences are confined to
   a centered post-draw spinner. Diagnostic evidence is the magenta

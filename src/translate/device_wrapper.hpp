@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
@@ -2243,6 +2244,7 @@ inline bool BeginDeferredDrawCapture(ID3D11DeviceContext* context, uint32_t ordi
         raster->GetDesc(&desc);
         capture.state.fill_mode = desc.FillMode;
         capture.state.cull_mode = desc.CullMode;
+        capture.state.scissor_enable = desc.ScissorEnable != FALSE;
         raster->Release();
     }
 
@@ -2754,8 +2756,16 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
         const std::string token = std::string(key) + "=";
         const auto position = manifest.find(token);
         if (position == std::string::npos) return false;
+        const std::string rest = manifest.substr(position + token.size());
+        size_t consumed = 0;
         try {
-            *out = static_cast<uint32_t>(std::stoul(manifest.substr(position + token.size())));
+            const unsigned long parsed = std::stoul(rest, &consumed);
+            if (consumed == 0 ||
+                (consumed < rest.size() &&
+                 !std::isspace(static_cast<unsigned char>(rest[consumed])))) {
+                return false;
+            }
+            *out = static_cast<uint32_t>(parsed);
         } catch (...) {
             return false;
         }
@@ -2770,18 +2780,30 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
     if (!value("base_vertex", &base_vertex)) return false;
     state->base_vertex = static_cast<int32_t>(base_vertex);
     uint32_t scissor = 0;
-    if (!value("topology", &state->topology) ||
-        !value("scissor", &scissor)) {
+    if (!value("topology", &state->topology)) {
         return false;
     }
-    state->scissor_enable = scissor != 0;
+    if (value("scissor", &scissor)) {
+        state->scissor_enable = scissor != 0;
+    } else {
+        // Legacy manifests predate scissor capture and are full-target only.
+        state->scissor_enable = false;
+    }
     if (manifest.find("type=DrawIndexed ") == std::string::npos) return false;
     const auto parse_hash = [&manifest](const char* key, uint64_t* out) {
         const std::string token = std::string(" ") + key + "=0x";
         const auto position = manifest.find(token);
         if (position == std::string::npos) return false;
+        const std::string rest = manifest.substr(position + token.size());
+        size_t consumed = 0;
         try {
-            *out = std::stoull(manifest.substr(position + token.size()), nullptr, 16);
+            const unsigned long long parsed = std::stoull(rest, &consumed, 16);
+            if (consumed == 0 ||
+                (consumed < rest.size() &&
+                 !std::isspace(static_cast<unsigned char>(rest[consumed])))) {
+                return false;
+            }
+            *out = parsed;
         } catch (...) {
             return false;
         }
@@ -2814,6 +2836,14 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
                         &state->scissor_left, &state->scissor_top,
                         &state->scissor_right,
                         &state->scissor_bottom) != 4) {
+        return false;
+    }
+    if (state->scissor_enable &&
+        (state->scissor_left != 0 || state->scissor_top != 0 ||
+         state->scissor_right != static_cast<int32_t>(state->width) ||
+         state->scissor_bottom != static_cast<int32_t>(state->height))) {
+        // The replacement uploads the full target, so a partial scissor would
+        // overwrite pixels the real draw would not touch.
         return false;
     }
     if (state->format != 28 && state->format != 29) return false;
