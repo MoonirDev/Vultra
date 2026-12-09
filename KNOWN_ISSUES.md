@@ -647,7 +647,10 @@
   back to the graphics queue and the device is usable only if that family
   advertises compute. Compute buffers remain exclusive to the compute queue, so
   cross-family ownership transfer and multiple/async compute queues are not
-  exercised.
+  exercised. The usability gate still requires graphics-family timestamps
+  because render timing uses them; split compute timestamps only cover compute.
+  Reports record `validation_enabled` but not a validation-error count, so a
+  zero-error claim also relies on logs.
 
 ## Open technical questions
 - Which true peer-VRAM mechanism (vendor peer APIs, NVLink, or a D3D12/Vulkan

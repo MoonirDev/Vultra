@@ -49,6 +49,20 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
         info.compute_family != UINT32_MAX &&
         info.compute_family != info.graphics_family &&
         compute_timestamp_bits > 0;
+    if (!split_compute) {
+        bool graphics_supports_compute = false;
+        for (const auto& family : info.queue_families) {
+            if (family.index == info.graphics_family &&
+                (family.flags & VK_QUEUE_COMPUTE_BIT) != 0) {
+                graphics_supports_compute = true;
+                break;
+            }
+        }
+        if (!graphics_supports_compute) {
+            if (error) *error = "GPU has no compute-capable queue family";
+            return nullptr;
+        }
+    }
     result->compute_queue_family_ =
         split_compute ? info.compute_family : info.graphics_family;
     result->compute_timestamp_valid_bits_ =

@@ -81,7 +81,7 @@ code-inspected because no such GPU is present.
 
 A validation-enabled `--benchmark compute --quick` run validates the split path
 across all three GPUs: distributed output matched the single-GPU reference
-byte-for-byte (checksum `0x81c061fa84190959`, 0 mismatched bytes, 0 validation
+byte-for-byte (checksum `0x81c061fa84190959`, 0 mismatches, 0 validation
 errors). Evidence `docs/benchmarks/2026-12-09-t027-compute-queue-quick.json` and
 the matching `.txt`.
 
