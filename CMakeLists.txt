@@ -605,4 +605,21 @@ if(VULTRA_BUILD_TESTS)
   add_subdirectory(tests)
 endif()
 
+# ---------------------------------------------------------------------------
+# Portable install layout
+# ---------------------------------------------------------------------------
+install(TARGETS
+  Vultra
+  vultra_bench
+  vultra_dxbc_spirv
+  vultra_live_render
+  vultra_d3d11_proxy
+  vultra_dxgi_proxy
+  vultra_d3dcompiler_proxy
+  vultra_d3d11_app
+  RUNTIME DESTINATION .
+  LIBRARY DESTINATION .)
+install(FILES README.md LICENSES.md CHANGELOG.md DESTINATION .)
+install(FILES docs/PACKAGING.md DESTINATION docs)
+
 message(STATUS "Vultra ${PROJECT_VERSION} configured for ${CMAKE_BUILD_TYPE}")

@@ -2,6 +2,7 @@
 /build/
 /out/
 /vsbuild/
+/artifacts/
 *.user
 *.suo
 

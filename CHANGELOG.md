@@ -274,6 +274,11 @@
   shader objects via private data (map fallback only). Preload is available
   synchronously (`1`) or asynchronously (`async`/`2`) at device creation; the
   first draw waits. 126 tests.
+- T-019 adds CMake install rules and `scripts/package.ps1`. The verified portable
+  zip is 1,845,330 bytes with 12 files and a `package-manifest.json` carrying the
+  git commit, sizes and SHA-256 hashes. It contains the launcher, benchmark,
+  DXBC wrapper, live helper, three opt-in proxies, test app, README, licenses and
+  packaging doc. No MSI, signing, auto-update or uninstaller yet.
 - T-027 adds split graphics/compute queue-family support: `Device::Create`
   creates a second queue and command pool when the compute family is distinct
   and timestamp-valid; compute workers use `compute_queue()` and compute-family

@@ -2629,6 +2629,26 @@ Design `docs/INSTANCED_REPLAY.md`. Scope: synthetic instanced probes only;
 multiple indirect argument records, arbitrary/per-instance index buffers,
 depth/blend/MSAA and real-game captures remain open (T-094/T-095).
 
+## Portable package (T-019)
+
+`scripts/package.ps1 -Configuration Release` builds and stages a portable
+Windows x64 zip. Verified output:
+
+```
+package=artifacts\Vultra-0.1.0-win64.zip
+version=0.1.0
+bytes=1845330
+sha256=2C47E7749AFF09C6BB72D6CFE9C6F276CB605BA42D319949D5FC1169A6CAE829
+files=12
+```
+
+The archive contains the launcher, benchmark CLI, DXBC-to-SPIR-V CLI, live
+helper, three opt-in proxy DLLs, synthetic D3D11 test app, README, licenses,
+CHANGELOG, packaging doc and a `package-manifest.json` with per-file SHA-256
+hashes. The extracted `vultra_bench --list-gpus` ran successfully. No MSI, code
+signing, auto-update, uninstaller or runtime version management is implemented;
+see `docs/PACKAGING.md` and T-019.
+
 ## How to reproduce
 
 ```powershell
