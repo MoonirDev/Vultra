@@ -1389,8 +1389,12 @@ readback; T-107 zero-readback and general game compatibility remain open. The
 secondary `dxbc-spirv` backend is used; `vkd3d-compiler` remains unavailable.
 A deliberate missing-shader-dir run logged `live-render-shared-gpu-failed`,
 `live-render-shared-external-unverified`, `validation=unavailable` and
-`status=failed` with zero `replace-skip`, proving external mode does not fall
-back to the hand-written CPU path. 139 unit tests; CTest 3/3.
+`status=failed` with zero `replace-skip`. A pre-external stale ABI 3 mock DLL
+logged `live-render-external-exports-missing` at load, then
+`live-render-shared-fallback`/`live-render-fallback`, also with zero
+`replace-skip`. The non-shared pixel path, run with the real external DLL,
+logged `live-render-external=verified`, `live-render-checksum=0xd3bee66eb0f86325`
+and `replace-upload`/`replace-skip`. 140 unit tests; CTest 3/3.
 Evidence: `docs/benchmarks/2026-12-09-t133-live-external-draw/`.
 
 ## Live in-process Vulkan draw replacement (T-098)

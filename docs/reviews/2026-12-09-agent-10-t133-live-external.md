@@ -62,9 +62,37 @@ external success path remains evidenced by the 20MTD run and the ABI harness.
 | L4 | Vulkan-log wording implied it contained validation errors | Fixed: validation count attributed to the proxy log |
 | L5 | In-game log lacked timestamp/PID/build | Documented as a limit; build is recorded in the capture JSON |
 | L6 | CLI help omitted external live-shared form | Fixed in usage/help text |
-| L7 | Harness environment leakage/unchecked writes | Fixed: writes checked, non-external branch clears shader dir |
-| L8 | Returned validation count could miss NRVO | Fixed: live gating reads the atomic snapshot; `RenderSpirv` paths keep the struct field |
+| L7 | Harness environment leakage/unchecked writes | Fixed in follow-up: `ScopedEnvironment` restores on every exit |
+| L8 | Returned validation count could miss NRVO | Fixed in follow-up: count captured on the returned object after fence completion for both `RenderSpirv` and `RenderCapturedDrawVulkan` |
 | L9 | Hard-coded Unity hash gate / broad PS remap | Documented as a current assumption; not generalized |
+
+## Follow-up review findings
+
+A second review of `bf275c0..a49c9ed` found one High and two Medium issues. All
+were fixed in the follow-up change set:
+
+- **High — pixel/non-shared bypass.** The external gate only ran inside
+  `RenderLiveDrawShared`; a stale ABI 3 DLL could fail the shared gate, fall
+  through to `RenderLiveDraw`, and use its hand-written shaders if the hash
+  matched. Non-shared mode never reached the gate. Fix: external mode now
+  requires ABI 3 plus translator/validation exports at load
+  (`ExternalLiveAbiSupported`), and `RenderLiveDraw` verifies
+  `external-backend` plus a clean validation count after the render. The
+  hand-written fallbacks are unreachable in external mode. A stale ABI 3 mock
+  DLL test and an in-game control prove the load rejection with zero
+  `replace-skip`.
+- **Medium — Debug NRVO count.** `RenderSpirv` and `RenderCapturedDrawVulkan`
+  set `validation_error_count` from a destructor guard, which can miss the
+  return copy at `/Od`. Fix: capture the count on the returned object after fence
+  completion; the live path also records the atomic export. The destructor
+  guards were removed.
+- **Medium — evidence gap.** The missing-directory control failed before the
+  gate. Fix: added the stale ABI 3 mock DLL test and an in-game stale-DLL run,
+  plus a non-shared external pixel run (`live-render-external=verified` before
+  `replace-upload`).
+- **Low — environment leakage.** Fix: `ScopedEnvironment` in the harness
+  restores `VULTRA_LIVE_RENDER_EXTERNAL`, `VULTRA_LIVE_RENDER_SHADER_DIR` and
+  `VULTRA_LIVE_RENDER_VALIDATION` on all exits.
 
 ## Evidence
 

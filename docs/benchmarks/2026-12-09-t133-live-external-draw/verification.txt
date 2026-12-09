@@ -1,12 +1,15 @@
 ﻿T-133 live external-shader evidence
-build=Vultra 0.1.0 (Release, build 2026-12-09T23:33:58Z a49c9ed28669)
+build=Vultra 0.1.0 (Release, build 2026-12-09T23:51:14Z 89375b3e5774-dirty)
 abi_harness: success=True outcome=validated checksum_match=True reference_match=True mismatched_bytes=0 max_delta=0 validation_clean=True validation_error_count=0 external_verified=True translator=external-backend denorm_fallback=True
-in-game: live-render-shared-status=ok luid=00000000000104dd keyed_mutex=used
-in-game: live-render-shared-external=verified
-in-game: live-render-shared-validation-errors=0
-in-game: live-render-shared-translator=external-backend
-in-game: live-render-shared-denorm-fallback=1
-in-game: replace-shared-upload/replace-skip present
-fail-closed: live-render-shared-external-unverified
-fail-closed: live-render-shared-status=failed
-fail-closed: replace-skip count=0
+in-game shared: live-render-shared-status=ok luid=00000000000104dd keyed_mutex=used
+in-game shared: live-render-shared-external=verified
+in-game shared: live-render-shared-validation-errors=0
+in-game shared: live-render-shared-translator=external-backend
+in-game shared: replace-shared-upload/replace-skip present
+in-game pixel: live-render-external=verified
+in-game pixel: live-render-status=ok
+in-game pixel: replace-upload/replace-skip present
+fail-closed missing dir: live-render-shared-external-unverified
+fail-closed missing dir: replace-skip count=0
+fail-closed stale ABI3: live-render-external-exports-missing
+fail-closed stale ABI3: replace-skip count=0

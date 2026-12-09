@@ -1256,18 +1256,23 @@
   compute SPIR-V contains Device-scope `OpAtomicIAdd` on the result storage
   buffer (VUID-RuntimeSpirv-vulkanMemoryModel-06265).
 - Added DLL exports for validation count, translator, backend path and denorm
-  fallback; the proxy logs them and requires `translator=external-backend` plus
-  the validation export in external mode, refusing the hand-written CPU
-  fallback when external output is unverified.
+  fallback; the proxy logs them. External mode requires ABI 3 plus the
+  translator/validation exports at load, verifies `external-backend` and a clean
+  validation count after the shared or pixel render, and refuses the
+  hand-written CPU/pixel fallbacks.
 - In-game 20MTD draw 1: `live-render-shared-status=ok`, GPU checksum
   `253801eb904e01153e44ac6396e10102`, `validation-errors=0`,
   `translator=external-backend`, `external=verified`, `denorm-fallback=1`,
   `replace-shared-upload`/`replace-skip`.
-- A missing-shader-dir control logged `external-unverified`, `status=failed`
-  and no `replace-skip`; the original D3D draw ran.
+- Missing-shader-dir, stale ABI 3 mock-DLL and non-shared pixel controls:
+  external runs reject unverified helpers with zero `replace-skip`, while the
+  real pixel path logs `live-render-external=verified` before `replace-upload`.
 - ABI-3 shared-texture harness full readback: `reference_match=true`,
   `mismatched_bytes=0`, `max_delta=0`, checksum match, validation clean,
-  `external_verified=true`, translator external. 139 tests; CTest 3/3.
+  `external_verified=true`, translator external. 140 tests; CTest 3/3.
+- Validation-count capture no longer relies on a destructor mutating the return
+  copy (Debug NRVO), and the live-shared harness restores its environment on
+  every exit.
 - Evidence: `docs/benchmarks/2026-12-09-t133-live-external-draw/`.
 
 ### Known limitations

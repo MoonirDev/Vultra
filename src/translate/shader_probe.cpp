@@ -229,13 +229,6 @@ VulkanRenderResult RenderSpirv(
         result.error = "Vulkan 1.3 instance support is required for the external backend";
         return result;
     }
-    struct ValidationCountGuard {
-        const vk::Instance& instance;
-        VulkanRenderResult& result;
-        ~ValidationCountGuard() {
-            result.validation_error_count = instance.validation_error_count();
-        }
-    } validation_count_guard{*instance, result};
     result.validation_enabled = instance->validation_enabled();
     result.validation_note = std::string(instance->validation_note());
     const auto gpus = instance->EnumerateGpus(&error);
@@ -678,6 +671,7 @@ VulkanRenderResult RenderSpirv(
         vk = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
         if (vk != VK_SUCCESS || fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX) !=
                                     VK_SUCCESS) {
+            result.validation_error_count = instance->validation_error_count();
             fn.vkDestroyDescriptorPool(handle, pool, nullptr);
             device->FreeCommandBuffer(command_buffer);
             fn.vkDestroyFence(handle, fence, nullptr);
@@ -685,6 +679,9 @@ VulkanRenderResult RenderSpirv(
             destroy(); return result;
         }
         result.render_ok = true;
+        // Capture the count on the returned object itself. The old destructor
+        // guard updated only the local when the return copy was not elided.
+        result.validation_error_count = instance->validation_error_count();
         const auto* pixels = static_cast<const uint8_t*>(staging.mapped);
         if (pixels != nullptr) {
             bool match = true;
@@ -3196,6 +3193,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
     bool external_backend_shaders = false) {
     CapturedDrawRenderResult result;
     g_last_validation_error_count.store(0);
+    g_last_validation_enabled.store(-1);
     g_last_denorm_fallback.store(false);
     vk::Loader loader;
     std::string error;
@@ -3217,14 +3215,6 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
         result.error = "Vulkan 1.3 instance support is required for the external backend";
         return result;
     }
-    struct ValidationCountGuard {
-        const vk::Instance& instance;
-        CapturedDrawRenderResult& result;
-        ~ValidationCountGuard() {
-            result.validation_error_count = instance.validation_error_count();
-            g_last_validation_error_count.store(result.validation_error_count);
-        }
-    } validation_count_guard{*instance, result};
     result.validation_enabled = instance->validation_enabled();
     result.validation_note = std::string(instance->validation_note());
     g_last_validation_enabled.store(result.validation_enabled ? 1 : 0);
@@ -4192,9 +4182,14 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
         keyed.pReleaseKeys = &release_key;
         submit.pNext = &keyed;
     }
+    const auto capture_validation = [&]() {
+        result.validation_error_count = instance->validation_error_count();
+        g_last_validation_error_count.store(result.validation_error_count);
+    };
     const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
     if (submit_result != VK_SUCCESS) {
         result.error = "Vulkan submit failed";
+        capture_validation();
         fn.vkDeviceWaitIdle(handle);
         fn.vkDestroyFence(handle, fence, nullptr);
         device->FreeCommandBuffer(command_buffer);
@@ -4207,6 +4202,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
         // fence/command buffer; if the wait also fails, the device is treated
         // as lost and its objects are destroyed explicitly.
         result.error = "Vulkan fence wait failed";
+        capture_validation();
         fn.vkDeviceWaitIdle(handle);
         fn.vkDestroyFence(handle, fence, nullptr);
         device->FreeCommandBuffer(command_buffer);
@@ -4214,6 +4210,9 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
         return result;
     }
     result.render_ok = true;
+    // Capture on the returned object rather than relying on a destructor guard,
+    // which can miss the return copy when NRVO is not applied (Debug builds).
+    capture_validation();
     if (use_gpu_checksum) {
         if (checksum_readback.mapped != nullptr) {
             GpuChecksum checksum;

@@ -4673,6 +4673,11 @@ VULTRA_TEST(live_external_evidence_requires_exported_backend) {
     CHECK(!vultra::bench::ExternalLiveEvidenceMatches(true, true, "hand-written"));
     CHECK(vultra::bench::ExternalLiveEvidenceMatches(true, true,
                                                     "external-backend"));
+    CHECK(vultra::translate::detail::ExternalLiveAbiSupported(3, true, true, true));
+    CHECK(!vultra::translate::detail::ExternalLiveAbiSupported(2, true, true, true));
+    CHECK(!vultra::translate::detail::ExternalLiveAbiSupported(3, false, true, true));
+    CHECK(!vultra::translate::detail::ExternalLiveAbiSupported(3, true, false, true));
+    CHECK(!vultra::translate::detail::ExternalLiveAbiSupported(3, true, true, false));
 }
 
 VULTRA_TEST(live_shared_external_setup_failure_is_not_verified) {
@@ -6450,6 +6455,51 @@ VULTRA_TEST(live_renderer_abi_errors) {
         }
         FreeLibrary(module);
     }
+}
+
+VULTRA_TEST(live_renderer_external_rejects_stale_abi3) {
+    const auto mock = vultra::paths::ExecutableDir() /
+                      "vultra_mock_live_render_stale_abi3.dll";
+    CHECK(vultra::platform::FileExists(mock));
+    const auto directory =
+        std::filesystem::temp_directory_path() /
+        ("vultra-live-stale-abi3-" + std::to_string(GetCurrentProcessId()) +
+         "-" + vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    std::filesystem::create_directories(directory, ec);
+    CHECK(!ec);
+    const auto dll = directory / "vultra_live_render.dll";
+    std::filesystem::copy_file(
+        mock, dll, std::filesystem::copy_options::overwrite_existing, ec);
+    CHECK(!ec);
+    const std::string renderer_path =
+        vultra::platform::Utf8FromWide(dll.wstring());
+    {
+        const ScopedEnv renderer("VULTRA_LIVE_RENDERER", renderer_path);
+        const ScopedEnv external("VULTRA_LIVE_RENDER_EXTERNAL", "1");
+        vultra::translate::detail::LiveRendererState state;
+        std::string error;
+        CHECK(!vultra::translate::detail::EnsureLiveRendererLoaded(state,
+                                                                   &error));
+        CHECK(error.find("external") != std::string::npos);
+        CHECK(!state.ready);
+        if (state.module != nullptr) FreeLibrary(state.module);
+    }
+    {
+        const ScopedEnv renderer("VULTRA_LIVE_RENDERER", renderer_path);
+        const ScopedEnv external("VULTRA_LIVE_RENDER_EXTERNAL", "0");
+        vultra::translate::detail::LiveRendererState state;
+        std::string error;
+        CHECK(vultra::translate::detail::EnsureLiveRendererLoaded(state,
+                                                                   &error));
+        CHECK(state.ready);
+        CHECK_EQ(state.abi_version, 3u);
+        CHECK(!vultra::translate::detail::ExternalLiveAbiSupported(
+            state.abi_version, state.translator != nullptr,
+            state.validation != nullptr, state.validation_errors != nullptr));
+        if (state.module != nullptr) FreeLibrary(state.module);
+    }
+    std::filesystem::remove_all(directory, ec);
 }
 
 VULTRA_TEST(live_renderer_bad_abi_stays_failed) {

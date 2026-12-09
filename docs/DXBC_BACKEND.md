@@ -86,10 +86,11 @@ and one synthetic harness scene, not into a game's render path.
   path also enables `vulkanMemoryModelDeviceScope` for the GPU-checksum compute
   shader's Device-scope `OpAtomicIAdd` on the result storage buffer
   (VUID-RuntimeSpirv-vulkanMemoryModel-06265). External mode fails closed at
-  the proxy and harness boundaries: the renderer must expose the translator
-  export and report `external-backend`, otherwise the proxy logs
-  `external-unverified`, leaves the original draw in place and does not use the
-  hand-written CPU fallback. Evidence:
+  the proxy and harness boundaries: the helper must be ABI 3 with translator and
+  validation exports at load, and the backend/fix-up evidence is rechecked after
+  both the shared and pixel renders. A stale ABI 3 DLL or missing shader
+  inventory logs the corresponding rejection, leaves the original draw in place
+  and does not use a hand-written fallback. Evidence:
   `docs/benchmarks/2026-12-09-t133-live-external-draw/`.
 - NVIDIA does not advertise `shaderDenormFlushToZeroFloat32` (or preserve).
   `StripDenormFlushToZero32` removes the unsupported 32-bit execution mode and

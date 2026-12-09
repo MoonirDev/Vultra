@@ -35,6 +35,38 @@ bool ExternalLiveEvidenceMatches(bool external_requested,
 
 namespace {
 
+// Restores a process environment variable on scope exit so repeated harness
+// calls and later tests do not inherit external/validation settings.
+class ScopedEnvironment {
+public:
+    ScopedEnvironment(const wchar_t* name, const wchar_t* value) : name_(name) {
+        const DWORD length = GetEnvironmentVariableW(name, nullptr, 0);
+        if (length > 0) {
+            previous_.resize(length);
+            const DWORD written =
+                GetEnvironmentVariableW(name, previous_.data(), length);
+            if (written > 0 && written < length) {
+                previous_.resize(written);
+                had_previous_ = true;
+            }
+        }
+        set_ok_ = SetEnvironmentVariableW(name, value) != 0;
+    }
+
+    ~ScopedEnvironment() {
+        SetEnvironmentVariableW(name_.c_str(),
+                                had_previous_ ? previous_.c_str() : nullptr);
+    }
+
+    bool set_ok() const { return set_ok_; }
+
+private:
+    std::wstring name_;
+    std::wstring previous_;
+    bool had_previous_ = false;
+    bool set_ok_ = false;
+};
+
 using Microsoft::WRL::ComPtr;
 
 constexpr uint32_t kExpectedFormat = 28; // DXGI_FORMAT_R8G8B8A8_UNORM view
@@ -323,36 +355,25 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
     result.gpu_index = gpu_index;
     result.validation_requested = validation;
     result.translator = "unknown";
+    std::wstring shader_value;
     if (external_backend) {
         if (shader_dir.empty()) {
             result.outcome = "setup-failed";
             result.error = "external live-shared run requires a shader directory";
             return result;
         }
-        if (!SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_EXTERNAL", L"1")) {
-            result.outcome = "setup-failed";
-            result.error = "could not enable external live shaders";
-            return result;
-        }
-        const std::wstring wide_dir = platform::WideFromUtf8(shader_dir);
-        if (!SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_SHADER_DIR",
-                                     wide_dir.c_str())) {
-            result.outcome = "setup-failed";
-            result.error = "could not set the live shader directory";
-            return result;
-        }
-    } else {
-        if (!SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_EXTERNAL", L"0") ||
-            !SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_SHADER_DIR", L"")) {
-            result.outcome = "setup-failed";
-            result.error = "could not clear external live-shader settings";
-            return result;
-        }
+        shader_value = platform::WideFromUtf8(shader_dir);
     }
-    if (!SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION",
-                                 validation ? L"1" : L"0")) {
+    ScopedEnvironment external_env(L"VULTRA_LIVE_RENDER_EXTERNAL",
+                                   external_backend ? L"1" : L"0");
+    ScopedEnvironment shader_env(L"VULTRA_LIVE_RENDER_SHADER_DIR",
+                                 shader_value.c_str());
+    ScopedEnvironment validation_env(L"VULTRA_LIVE_RENDER_VALIDATION",
+                                     validation ? L"1" : L"0");
+    if (!external_env.set_ok() || !shader_env.set_ok() ||
+        !validation_env.set_ok()) {
         result.outcome = "setup-failed";
-        result.error = "could not set the live validation flag";
+        result.error = "could not set the live-render environment";
         return result;
     }
     std::string error;

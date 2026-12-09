@@ -62,7 +62,7 @@ capture, bad format, wrong LUID, keyed-mutex timeout, unsupported vertex format
 and cross-adapter LUID). Build: `2026-12-09T23:33:58Z a49c9ed28669`.
 `verification.txt` summarizes the key result fields.
 
-### Fail-closed control
+### Fail-closed controls
 
 The same in-game path was run with `VULTRA_LIVE_RENDER_SHADER_DIR` pointing at a
 missing inventory. The GPU helper failed and the proxy logged:
@@ -76,10 +76,29 @@ live-render-shared-status=failed
 ```
 
 There were zero `replace-shared-upload` and zero `replace-skip` lines, so the
-original D3D11 draw ran. External mode does not fall back to the hand-written
-CPU path; the harness requires the translator and validation exports and the
-`external-backend` value before it reports success. Raw control:
-`ingame-failclosed.txt`.
+original D3D11 draw ran.
+
+A second control pointed `VULTRA_LIVE_RENDERER` at a pre-external ABI 3 mock DLL
+that has `VultraLiveRender`/`VultraLiveRenderShared`/`VultraLiveRenderSharedGpu`
+but no translator or validation exports. The proxy rejected it at load:
+
+```text
+live-render-module-retained
+live-render-external-exports-missing
+live-render-shared-fallback
+live-render-status=fallback
+live-render-fallback
+```
+
+Again there were zero `replace-shared-upload` and zero `replace-skip` lines. This
+covers the pixel/non-shared bypass: external mode cannot silently use the stale
+DLL's hand-written shaders. Raw controls: `ingame-failclosed.txt` and
+`ingame-stale-abi3.txt`.
+
+The non-shared pixel path with the real external DLL was also run
+(`VULTRA_LIVE_RENDER_SHARED=0`); it logged `live-render-external=verified`,
+`live-render-checksum=0xd3bee66eb0f86325` and `replace-upload`/`replace-skip`.
+Raw control: `ingame-pixel-external.txt`.
 
 ## Inputs
 
@@ -141,16 +160,17 @@ $env:VULTRA_DRAW_CAPTURE = "$env:TEMP\t133-ingame-draw.txt"
   VUID-RuntimeSpirv-vulkanMemoryModel-06265 requires
   `vulkanMemoryModelDeviceScope`; the opt-in device enables it.
 - New DLL exports expose the last validation count, translator, backend path and
-  denorm fallback. The proxy logs them and, in external mode, refuses the
-  replacement unless the translator reports `external-backend` and the
-  validation export is present. The CPU hand-written fallback is skipped.
+  denorm fallback. External mode requires ABI 3 with the translator/validation
+  exports at load, rechecks `external-backend` and a clean count after both the
+  shared and pixel renders, and refuses the hand-written fallbacks.
 - The ABI harness accepts the external flags and records `external_verified`
-  plus the full-pixel and zero-validation fields.
+  plus the full-pixel and zero-validation fields. It restores the environment
+  on every exit.
 
 ## Verification
 
 ```text
-139 unit tests, 0 failures
+140 unit tests, 0 failures
 CTest 3/3 passed
 cleanup-check=ok
 staged-proxies=0, game-processes=0, tracked-dxbc=0

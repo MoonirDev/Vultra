@@ -3432,6 +3432,16 @@ inline bool LiveRenderExternalRequested() {
     return length == 1 && text[0] == L'1';
 }
 
+// External mode reuses ABI 3, so require the ABI 3 evidence exports at load.
+// A stale ABI 3 DLL without them must not reach either the shared or pixel path.
+inline bool ExternalLiveAbiSupported(unsigned abi_version,
+                                    bool has_translator,
+                                    bool has_validation,
+                                    bool has_validation_errors) {
+    return abi_version >= 3 && has_translator && has_validation &&
+           has_validation_errors;
+}
+
 struct LiveRendererState {
     std::mutex mutex;
     bool attempted = false;
@@ -3570,9 +3580,45 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         GetProcAddress(live.module, "VultraLiveRenderLastBackendPath"));
     live.denorm = reinterpret_cast<LiveRendererState::DenormFn>(
         GetProcAddress(live.module, "VultraLiveRenderLastDenormFallback"));
+    if (LiveRenderExternalRequested() &&
+        !ExternalLiveAbiSupported(live.abi_version, live.translator != nullptr,
+                                  live.validation != nullptr,
+                                  live.validation_errors != nullptr)) {
+        WriteDrawLine("live-render-external-exports-missing\n");
+        if (error) {
+            *error =
+                "external live renderer requires ABI 3 translator/validation exports";
+        }
+        live.ready = false;
+        return false;
+    }
     char abi_line[64] = {};
     std::snprintf(abi_line, sizeof(abi_line), "live-render-abi=%u\n", live.abi_version);
     WriteDrawLine(abi_line);
+    return true;
+}
+
+inline bool VerifyExternalLiveRender(const LiveRendererState& live,
+                                     std::string* error) {
+    if (!LiveRenderExternalRequested()) return true;
+    const char* translator =
+        live.translator != nullptr ? live.translator() : nullptr;
+    const bool translator_ok =
+        translator != nullptr && _stricmp(translator, "external-backend") == 0;
+    const bool validation_enabled =
+        live.validation != nullptr && live.validation() != 0;
+    const bool validation_ok =
+        !LiveRenderValidationRequested() ||
+        (validation_enabled && live.validation_errors != nullptr &&
+         live.validation_errors() == 0);
+    if (!translator_ok || !validation_ok) {
+        WriteDrawLine("live-render-external-unverified\n");
+        if (error) {
+            *error = "external live renderer did not prove external shader use";
+        }
+        return false;
+    }
+    WriteDrawLine("live-render-external=verified\n");
     return true;
 }
 
@@ -3594,6 +3640,7 @@ inline bool RenderLiveDraw(ReplacementCapture* state, std::vector<uint8_t>* pixe
         if (error) *error = message[0] != '\0' ? message : "live Vulkan render failed";
         return false;
     }
+    if (!VerifyExternalLiveRender(live, error)) return false;
     pixels->resize(written);
     const uint64_t hash = Fnv1a(pixels->data(), pixels->size());
     char line[128] = {};
@@ -3833,10 +3880,12 @@ inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
             const bool translator_ok =
                 translator != nullptr &&
                 _stricmp(translator, "external-backend") == 0;
-            const bool validation_export_ok =
+            const bool validation_ok =
                 !LiveRenderValidationRequested() ||
-                live.validation_errors != nullptr;
-            if (!translator_ok || !validation_export_ok) {
+                (live.validation != nullptr && live.validation() != 0 &&
+                 live.validation_errors != nullptr &&
+                 live.validation_errors() == 0);
+            if (!translator_ok || !validation_ok) {
                 WriteDrawLine("live-render-shared-external-unverified\n");
                 if (error) {
                     *error = "external live renderer did not prove external shader use";

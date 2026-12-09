@@ -10,6 +10,12 @@ if(VULTRA_WARNINGS_AS_ERRORS)
   target_compile_options(vultra_mock_live_render_bad_abi PRIVATE /WX)
 endif()
 
+add_library(vultra_mock_live_render_stale_abi3 SHARED mock_live_render_stale_abi3.cpp)
+target_compile_options(vultra_mock_live_render_stale_abi3 PRIVATE /W4 /permissive- /utf-8 /EHsc)
+if(VULTRA_WARNINGS_AS_ERRORS)
+  target_compile_options(vultra_mock_live_render_stale_abi3 PRIVATE /WX)
+endif()
+
 add_library(vultra_bad_abi_addon SHARED bad_abi_addon.cpp)
 target_include_directories(vultra_bad_abi_addon PRIVATE
   ${CMAKE_SOURCE_DIR}/src/include)
@@ -28,7 +34,8 @@ add_executable(vultra_tests vultra_tests.cpp
   ../src/launcher/overlay_metrics.cpp)
 target_link_libraries(vultra_tests PRIVATE vultra_core)
 add_dependencies(vultra_tests vultra_d3d11_proxy vultra_dxgi_proxy vultra_d3dcompiler_proxy
-  vultra_mock_dxbc_backend vultra_mock_live_render_bad_abi vultra_live_render Vultra
+  vultra_mock_dxbc_backend vultra_mock_live_render_bad_abi
+  vultra_mock_live_render_stale_abi3 vultra_live_render Vultra
   vultra_addon_host vultra_example_addon vultra_bad_abi_addon)
 target_compile_options(vultra_tests PRIVATE /W4 /permissive- /utf-8 /EHsc)
 if(VULTRA_WARNINGS_AS_ERRORS)
