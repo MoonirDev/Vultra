@@ -2,7 +2,7 @@ Vultra T-027 split graphics/compute queue-family evidence
 ========================================================
 
 Date: 2026-12-09
-Build: Vultra 0.1.0 (Release, build 2026-12-09T18:01:13Z d2a622ca2281)
+Build: Vultra 0.1.0 (Release, build 2026-12-09T18:15:56Z 02cbe467ada2)
 
 Command:
 
