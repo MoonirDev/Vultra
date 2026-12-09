@@ -3968,6 +3968,13 @@ VULTRA_TEST(replacement_loader_rejects_bad_manifests) {
         CHECK(state.expected_checksum != 0);
     }
     {
+        const ScopedEnv preload("VULTRA_DRAW_REPLACE_PRELOAD", "async");
+        vultra::translate::detail::PreloadReplacementIfRequested();
+        auto& global = vultra::translate::detail::ReplacementState();
+        CHECK(vultra::translate::detail::EnsureReplacementLoaded(&global));
+        CHECK(global.ok);
+    }
+    {
         const ScopedEnv index("VULTRA_DRAW_REPLACE_INDEX", "not-a-number");
         CHECK(!vultra::translate::detail::ReplacementConfigured());
     }

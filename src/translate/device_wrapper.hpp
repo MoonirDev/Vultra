@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <future>
 #include <mutex>
 #include <new>
 #include <string>
@@ -2698,8 +2699,10 @@ inline std::string WideToUtf8(const wchar_t* wide) {
 
 struct ReplacementCapture {
     std::mutex mutex;
+    std::mutex preload_mutex;
     bool attempted = false;
     bool ok = false;
+    std::future<void> preload_future;
     std::string directory;
     uint32_t width = 0;
     uint32_t height = 0;
@@ -2755,10 +2758,7 @@ inline bool ReplacementControlEnabled() {
 
 inline uint64_t Fnv1a(const uint8_t* data, size_t size);
 
-inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
-    std::lock_guard<std::mutex> lock(state->mutex);
-    if (state->attempted) return state->ok;
-    state->attempted = true;
+inline bool LoadReplacementCapture(ReplacementCapture* state) {
     wchar_t directory[MAX_PATH] = {};
     const DWORD length = GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_DIR", directory, MAX_PATH);
     if (length == 0 || length >= MAX_PATH) return false;
@@ -2894,15 +2894,57 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
     return true;
 }
 
-// Optional synchronous preload at device creation, before the first draw. It
-// moves file I/O and checksum preparation off the first matching draw; it is not
-// a background thread.
+inline void PreloadReplacementWorker(ReplacementCapture* state) {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    if (state->attempted) return;
+    state->attempted = true;
+    LoadReplacementCapture(state);
+}
+
+inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
+    {
+        std::lock_guard<std::mutex> preload_lock(state->preload_mutex);
+        if (state->preload_future.valid()) state->preload_future.wait();
+    }
+    std::lock_guard<std::mutex> lock(state->mutex);
+    if (state->attempted) return state->ok;
+    state->attempted = true;
+    return LoadReplacementCapture(state);
+}
+
+// Optional preload at device creation, before the first draw. Value 1 loads
+// synchronously; "async" or "2" starts a worker that overlaps file I/O and
+// checksum preparation with game/device startup. The first draw waits for it.
 inline void PreloadReplacementIfRequested() {
-    wchar_t text[8] = {};
+    wchar_t text[16] = {};
     const DWORD length =
-        GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_PRELOAD", text, 8);
-    if (length != 1 || text[0] != L'1') return;
+        GetEnvironmentVariableW(L"VULTRA_DRAW_REPLACE_PRELOAD", text, 16);
+    if (length == 0 || length >= 16) return;
     ReplacementCapture& state = ReplacementState();
+    if (length == 2 && text[0] == L'2' && text[1] == L'\0') {
+        try {
+            std::lock_guard<std::mutex> lock(state.preload_mutex);
+            state.preload_future = std::async(
+                std::launch::async, PreloadReplacementWorker, &state);
+            WriteDrawLine("replace-preload-async\n");
+        } catch (...) {
+            WriteDrawLine("replace-preload-failed\n");
+        }
+        return;
+    }
+    std::wstring mode(text, length);
+    if (mode == L"async") {
+        try {
+            std::lock_guard<std::mutex> lock(state.preload_mutex);
+            state.preload_future = std::async(
+                std::launch::async, PreloadReplacementWorker, &state);
+            WriteDrawLine("replace-preload-async\n");
+        } catch (...) {
+            WriteDrawLine("replace-preload-failed\n");
+        }
+        return;
+    }
+    if (mode != L"1") return;
     if (EnsureReplacementLoaded(&state)) {
         WriteDrawLine("replace-preloaded\n");
     } else {

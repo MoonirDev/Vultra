@@ -264,15 +264,16 @@
   RTX 3050 and AMD iGPU report `poisoned=true, poison_verified=true`, debug enabled, `mismatched_pixels=0`
   and exact content; 124 tests. Evidence
   `docs/benchmarks/2026-12-09-d3d11-texture-share-t104-gpu*.json`.
-- T-099 (partial) hardens in-process draw replacement: automated manifest/loader
+- T-099 hardens in-process draw replacement: automated manifest/loader
   tests cover valid load, truncated RTV, malformed index/numeric token, instanced
   type, viewport/format rejection, legacy manifests without scissor metadata,
   full-target scissor acceptance and partial-scissor rejection; the signature now
   checks topology and scissor state/rect; captures record `scissor_rect`. Raw
   Present captures now write a `<path>.json` sidecar with format/dimensions and
-  `compare-raw.ps1` rejects cross-format pairs; `VULTRA_DRAW_REPLACE_PRELOAD=1`
-  loads the replacement at device creation (synchronous, before the first draw).
-  Shader hashes are now stored on shader objects via private data (map fallback only); true off-thread preload remains. 126 tests.
+  `compare-raw.ps1` rejects cross-format pairs. Shader hashes are stored on
+  shader objects via private data (map fallback only). Preload is available
+  synchronously (`1`) or asynchronously (`async`/`2`) at device creation; the
+  first draw waits. 126 tests.
 - T-027 adds split graphics/compute queue-family support: `Device::Create`
   creates a second queue and command pool when the compute family is distinct
   and timestamp-valid; compute workers use `compute_queue()` and compute-family
