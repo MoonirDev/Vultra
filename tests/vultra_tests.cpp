@@ -3869,21 +3869,24 @@ VULTRA_TEST(texture_share_helpers) {
              std::string("FFFFFFFFFFFFFFFF"));
 
     const uint8_t expected[4] = {17, 34, 51, 255};
-    std::vector<uint8_t> pixels(2 * 4 * 2, 0); // width 2, height 2, pitch 8
-    for (size_t i = 0; i < pixels.size(); i += 4) {
-        std::memcpy(pixels.data() + i, expected, 4);
+    // Two rows with a 16-byte pitch; the last 8 bytes of each row are padding.
+    std::vector<uint8_t> pixels(2 * 16, 0xAA);
+    for (uint32_t y = 0; y < 2; ++y) {
+        for (uint32_t x = 0; x < 2; ++x) {
+            std::memcpy(pixels.data() + y * 16 + x * 4, expected, 4);
+        }
     }
     uint64_t mismatched = 99;
     std::string first;
-    CHECK(vultra::bench::CompareTextureBytes(pixels.data(), 8, 2, 2,
+    CHECK(vultra::bench::CompareTextureBytes(pixels.data(), 16, 2, 2,
                                              expected, &mismatched, &first));
     CHECK_EQ(mismatched, 0ull);
     CHECK(first.empty());
 
     // Change the first channel of pixel (1,0); the comparison must report one
-    // mismatched pixel and preserve the padded row layout.
+    // mismatched pixel and ignore the 0xAA padding bytes.
     pixels[4] = 18;
-    CHECK(!vultra::bench::CompareTextureBytes(pixels.data(), 8, 2, 2,
+    CHECK(!vultra::bench::CompareTextureBytes(pixels.data(), 16, 2, 2,
                                               expected, &mismatched, &first));
     CHECK_EQ(mismatched, 1ull);
     CHECK(first == "first mismatch at (1,0): 18,34,51,255");
@@ -3902,6 +3905,7 @@ VULTRA_TEST(d3d11_texture_share_report) {
     result.d3d11_debug_requested = true;
     result.d3d11_debug_enabled = true;
     result.poisoned = true;
+    result.poison_verified = true;
     result.gpu_index = 2;
     result.gpu_name = "Test GPU";
     result.luid = "00000000000104DC";
@@ -3924,6 +3928,7 @@ VULTRA_TEST(d3d11_texture_share_report) {
     CHECK(text.find("\"d3d11_debug_requested\": true") != std::string::npos);
     CHECK(text.find("\"d3d11_debug_enabled\": true") != std::string::npos);
     CHECK(text.find("\"poisoned\": true") != std::string::npos);
+    CHECK(text.find("\"poison_verified\": true") != std::string::npos);
     CHECK(text.find("\"content_match\": true") != std::string::npos);
     CHECK(text.find("\"roundtrip_ms\": 2.5") != std::string::npos);
     CHECK(text.find("\"outcome\": \"validated\"") != std::string::npos);

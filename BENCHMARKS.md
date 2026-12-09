@@ -615,17 +615,20 @@ Command (repeat per GPU; raw per-run JSON is archived):
 
 T-104 makes `VK_KHR_win32_keyed_mutex` an explicit `Device::Create` opt-in
 rather than adding it to every external-memory device. The probe requests the
-D3D11 debug layer only when `--validation` is active and falls back to a normal
-D3D11 device if the layer is missing, recording `d3d11_debug_requested`,
-`d3d11_debug_enabled` and `d3d11_debug_error`. Before the Vulkan clear it
-poisons the shared allocation with a magenta D3D11 clear and waits for
-completion, so a stale or no-op Vulkan clear cannot match the expected
-`(17,34,51,255)` readback. The image remains in `TRANSFER_DST_OPTIMAL` for the
-external handoff; D3D11 does not consume Vulkan layouts.
+D3D11 debug layer only when the Vulkan instance reports validation enabled
+(normally `--validation`) and falls back to a normal D3D11 device if the layer
+is missing, recording `d3d11_debug_requested`, `d3d11_debug_enabled` and
+`d3d11_debug_error`. Before the Vulkan clear it poisons the shared allocation
+with a magenta D3D11 clear, waits for completion, and verifies the poison
+through a D3D11 staging readback; a no-op measure is therefore a pre-Vulkan
+control, not a guarantee that an `UNDEFINED` transition preserves the bytes.
+The image remains in `TRANSFER_DST_OPTIMAL` for the external handoff; D3D11
+does not consume Vulkan layouts.
 
 Fresh validation-enabled runs on all three GPUs reported `outcome=validated`,
-`success=true`, `poisoned=true`, `keyed_mutex_used=true`,
-`d3d11_debug_enabled=true`, `mismatched_pixels=0` and exit code 0:
+`success=true`, `poisoned=true`, `poison_verified=true`,
+`keyed_mutex_used=true`, `d3d11_debug_enabled=true`, `mismatched_pixels=0` and
+exit code 0:
 
 | GPU | Setup ms | Round-trip ms | Debug | Poisoned | Mismatched |
 |---|---:|---:|---|---|---:|

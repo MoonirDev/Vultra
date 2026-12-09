@@ -25,24 +25,29 @@ Results:
 
 All runs reported `outcome=validated`, `success=true`, `content_match=true`,
 `external_memory_importable=true`, `dedicated_only=true`, `poisoned=true`,
-`d3d11_debug_requested=true`, `d3d11_debug_enabled=true`,
-`d3d11_debug_error=""` and exit code 0.
+`poison_verified=true`, `d3d11_debug_requested=true`,
+`d3d11_debug_enabled=true`, `d3d11_debug_error=""` and exit code 0.
 
 T-104 behavior:
 - `VK_KHR_win32_keyed_mutex` is enabled only through an explicit
   `Device::Create`/`DeviceExtensionsFor` opt-in; unrelated external-memory
   devices do not inherit it.
-- The probe requests `D3D11_CREATE_DEVICE_DEBUG` only when the Vulkan instance
-  has validation enabled, and falls back to a normal D3D11 device if the debug
-  layer is unavailable.
-- Before the Vulkan clear, the shared allocation is poisoned with a magenta
-  D3D11 clear and the probe waits for completion. The expected Vulkan clear is
-  `(17,34,51,255)`; a stale or no-op clear cannot match.
+- The probe requests `D3D11_CREATE_DEVICE_DEBUG` when the Vulkan instance
+  reports validation enabled (normally `--validation`), and falls back to a
+  normal D3D11 device if the debug layer is unavailable.
+- Before the Vulkan clear, the probe acquires keyed-mutex key 0, poisons the
+  shared allocation with a magenta D3D11 clear, waits for completion, and
+  verifies the magenta bytes through a staging readback. It releases key 0
+  before Vulkan imports. The first Vulkan transition still uses `UNDEFINED`, so
+  the poison is a verified pre-Vulkan control, not a guarantee that discarded
+  contents survive.
 - The final image layout remains `TRANSFER_DST_OPTIMAL`; D3D11 does not consume
   Vulkan layouts, and the submit plus device idle makes the clear visible for
   the external handoff.
 
 This remains same-adapter/same-driver D3D11/Vulkan interop, not cross-GPU
-sharing, zero-copy presentation or a Vultra-presented game frame.
+sharing, zero-copy presentation or a Vultra-presented game frame. D3D11
+info-queue messages are not captured, and the missing-debug-layer/non-keyed
+fallbacks remain code-inspected rather than hardware-tested.
 
 124 tests pass; CTest 1/1.

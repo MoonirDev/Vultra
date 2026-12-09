@@ -472,13 +472,14 @@ extension from changing every external-memory device's enabled-extension set.
 
 The probe requests `D3D11_CREATE_DEVICE_DEBUG` only when the caller's Vulkan
 instance has validation enabled. If the debug layer is unavailable, it retries
-without the flag and records `d3d11_debug_requested`, `d3d11_debug_enabled` and
-`d3d11_debug_error`; a diagnostic run must not fail solely because the optional
-D3D11 SDK layer is missing. Before the Vulkan clear, the probe poisons the
-shared allocation with a magenta D3D11 clear and waits for it to complete, so a
-stale or no-op Vulkan clear is detectable. The image remains in
-`TRANSFER_DST_OPTIMAL`; D3D11 has no Vulkan layout state and the submit plus
-device idle makes the clear visible for the external handoff.
+without the flag and records requested/enabled/error; a diagnostic run must not
+fail solely because the optional D3D11 SDK layer is missing. Before the Vulkan
+clear, the probe poisons the shared allocation with a magenta D3D11 clear, waits
+for completion and verifies the magenta bytes through a D3D11 staging readback.
+Because the first Vulkan transition uses `UNDEFINED`, this is a pre-Vulkan
+control rather than a guarantee that discarded contents survive. The image
+remains in `TRANSFER_DST_OPTIMAL`; D3D11 has no Vulkan layout state and the
+submit plus device idle makes the clear visible for the external handoff.
 
 ## ADR-048 - Static stencil captures validate state with seeded bands
 Status: accepted as an experimental diagnostic

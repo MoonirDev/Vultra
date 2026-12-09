@@ -493,9 +493,12 @@
   `VK_KHR_external_memory_win32`/`VK_KHR_win32_keyed_mutex` are not covered. The
   keyed-mutex device extension is now an explicit `Device::Create` opt-in
   instead of being enabled for every external-memory device. The probe poisons
-  the allocation before the Vulkan clear, keeps the final image layout at
-  `TRANSFER_DST_OPTIMAL`, and requests the D3D11 debug layer under
-  `--validation` with a normal-device fallback; the JSON records
+  the allocation before the Vulkan clear and verifies the magenta bytes through
+  a D3D11 staging readback; the first transition uses `UNDEFINED`, so this is a
+  pre-Vulkan control rather than a guaranteed stale-content detector. It keeps
+  the final image layout at `TRANSFER_DST_OPTIMAL` and requests the D3D11 debug
+  layer when the Vulkan instance reports validation enabled (normally
+  `--validation`), with a normal-device fallback; the JSON records
   requested/enabled/error. The probe is same-driver/same-adapter interop, not a
   Bridge transfer or a zero-copy game frame.
 

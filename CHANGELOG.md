@@ -254,7 +254,7 @@
   layer only under `--validation` (with fallback and reported status), keeps the
   final layout at `TRANSFER_DST_OPTIMAL`, and moves LUID formatting and row
   comparison into tested helpers. Fresh validation-enabled runs on RTX 5060,
-  RTX 3050 and AMD iGPU report `poisoned=true`, debug enabled, `mismatched_pixels=0`
+  RTX 3050 and AMD iGPU report `poisoned=true, poison_verified=true`, debug enabled, `mismatched_pixels=0`
   and exact content; 124 tests. Evidence
   `docs/benchmarks/2026-12-09-d3d11-texture-share-t104-gpu*.json`.
 - T-094 (partial) captures a second real-game draw: an Aperture Desk Job

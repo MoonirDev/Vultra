@@ -28,6 +28,7 @@ struct D3d11TextureShareResult {
     bool d3d11_debug_requested = false;
     bool d3d11_debug_enabled = false;
     bool poisoned = false;
+    bool poison_verified = false;
     std::string d3d11_debug_error;
     uint32_t gpu_index = UINT32_MAX;
     std::string gpu_name;

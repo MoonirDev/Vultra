@@ -161,11 +161,13 @@ keyed mutex; Vulkan imports the NT handle with
 a handle-properties query, clears the image under `VK_KHR_win32_keyed_mutex`,
 and D3D11 reads the same allocation back through staging. The keyed-mutex
 extension is an explicit device opt-in; the probe poisons the allocation with a
-magenta D3D11 clear before the Vulkan clear, requests the D3D11 debug layer only
-under `--validation` with a normal-device fallback, and keeps the final image in
-`TRANSFER_DST_OPTIMAL` because D3D11 does not consume Vulkan layouts. The probe
-is a prerequisite for removing CPU readback from the live renderer (T-103), not
-a cross-GPU fabric or a presentation path.
+magenta D3D11 clear before the Vulkan clear and verifies those bytes through a
+D3D11 staging readback, requests the D3D11 debug layer only when the Vulkan
+instance reports validation enabled (normally `--validation`) with a
+normal-device fallback, and keeps the final image in `TRANSFER_DST_OPTIMAL`
+because D3D11 does not consume Vulkan layouts. The probe is a prerequisite for
+removing CPU readback from the live renderer (T-103), not a cross-GPU fabric or
+a presentation path.
 
 `vultra_bench --bridge-peer-vram` is a CUDA driver-API feasibility probe. It
 matches CUDA devices to Vulkan UUIDs, queries `cuDeviceCanAccessPeer` in both

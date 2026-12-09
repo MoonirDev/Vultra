@@ -349,6 +349,25 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
 
     // Poison the shared allocation before Vulkan touches it. A stale or
     // no-op Vulkan clear must reveal this magenta state in the D3D11 readback.
+    // The D3D11 device must own key 0 while clearing a keyed-mutex texture.
+    ComPtr<IDXGIKeyedMutex> poison_mutex;
+    bool poison_mutex_acquired = false;
+    if (result.keyed_mutex) {
+        hr = shared_texture.As(&poison_mutex);
+        if (!Check(hr, "IDXGIKeyedMutex query (poison)", &error) ||
+            poison_mutex == nullptr) {
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "IDXGIKeyedMutex query failed" : error;
+            return result;
+        }
+        hr = poison_mutex->AcquireSync(0, 5000);
+        if (hr != S_OK && hr != WAIT_ABANDONED) {
+            result.outcome = "setup-failed";
+            result.error = "poison AcquireSync failed (" + HrString(hr) + ")";
+            return result;
+        }
+        poison_mutex_acquired = true;
+    }
     D3D11_RENDER_TARGET_VIEW_DESC poison_desc{};
     poison_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     poison_desc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
@@ -385,6 +404,58 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
         return result;
     }
     result.poisoned = true;
+
+    // Verify the poison through a D3D11 staging readback before Vulkan touches
+    // the allocation. This proves the clear, not that a later UNDEFINED
+    // transition preserves it.
+    D3D11_TEXTURE2D_DESC poison_staging_desc = desc;
+    poison_staging_desc.Usage = D3D11_USAGE_STAGING;
+    poison_staging_desc.BindFlags = 0;
+    poison_staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    poison_staging_desc.MiscFlags = 0;
+    ComPtr<ID3D11Texture2D> poison_staging;
+    hr = d3d11_device->CreateTexture2D(&poison_staging_desc, nullptr,
+                                       poison_staging.GetAddressOf());
+    if (!Check(hr, "CreateTexture2D (poison staging)", &error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    d3d11_context->CopyResource(poison_staging.Get(), shared_texture.Get());
+    d3d11_context->Flush();
+    D3D11_MAPPED_SUBRESOURCE poison_mapped{};
+    hr = d3d11_context->Map(poison_staging.Get(), 0, D3D11_MAP_READ, 0,
+                            &poison_mapped);
+    if (!Check(hr, "Map poison staging texture", &error)) {
+        result.outcome = "setup-failed";
+        result.error = error;
+        return result;
+    }
+    const uint8_t poison_expected[4] = {255, 0, 255, 255};
+    uint64_t poison_mismatches = 0;
+    std::string poison_first_mismatch;
+    const bool poison_match = CompareTextureBytes(
+        static_cast<const uint8_t*>(poison_mapped.pData), poison_mapped.RowPitch,
+        kTextureWidth, kTextureHeight, poison_expected, &poison_mismatches,
+        &poison_first_mismatch);
+    d3d11_context->Unmap(poison_staging.Get(), 0);
+    if (!poison_match) {
+        result.outcome = "setup-failed";
+        result.error = "poison readback did not match magenta";
+        if (!poison_first_mismatch.empty()) {
+            result.error += ": " + poison_first_mismatch;
+        }
+        return result;
+    }
+    result.poison_verified = true;
+    if (poison_mutex_acquired) {
+        hr = poison_mutex->ReleaseSync(0);
+        if (FAILED(hr)) {
+            result.outcome = "setup-failed";
+            result.error = "poison ReleaseSync failed (" + HrString(hr) + ")";
+            return result;
+        }
+    }
 
     ComPtr<IDXGIResource1> dxgi_resource;
     hr = shared_texture.As(&dxgi_resource);
@@ -748,6 +819,7 @@ json::Value D3d11TextureShareToJson(const D3d11TextureShareResult& result,
     root.Set("d3d11_debug_enabled", result.d3d11_debug_enabled);
     root.Set("d3d11_debug_error", result.d3d11_debug_error);
     root.Set("poisoned", result.poisoned);
+    root.Set("poison_verified", result.poison_verified);
     root.Set("content_match", result.content_match);
     root.Set("mismatched_pixels", static_cast<double>(result.mismatched_pixels));
     root.Set("first_mismatch", result.first_mismatch);
