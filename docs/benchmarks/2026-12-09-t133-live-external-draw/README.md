@@ -56,7 +56,8 @@ compares it byte-for-byte with `rtv_after.bin`:
 
 The harness also passed its fault-injection cases (null capture/handle, missing
 capture, bad format, wrong LUID, keyed-mutex timeout, unsupported vertex format
-and cross-adapter LUID).
+and cross-adapter LUID). Build: `2026-12-09T23:06:33Z f9be74f60a60`.
+`verification.txt` summarizes the key result fields.
 
 ## Inputs
 

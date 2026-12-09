@@ -1,0 +1,8 @@
+﻿T-133 live external-shader evidence
+build=Vultra 0.1.0 (Release, build 2026-12-09T23:06:33Z f9be74f60a60)
+abi_harness: success=True outcome=validated checksum_match=True reference_match=True mismatched_bytes=0 max_delta=0 validation_clean=True validation_error_count=0 translator=external-backend denorm_fallback=True
+in-game: live-render-shared-status=ok luid=00000000000104dd keyed_mutex=used
+in-game: live-render-shared-validation-errors=0
+in-game: live-render-shared-translator=external-backend
+in-game: live-render-shared-denorm-fallback=1
+in-game: replace-shared-upload/replace-skip present
