@@ -46,7 +46,16 @@ inline const GUID& ShaderHashGuid() {
 }
 
 inline void RememberShaderHash(ID3D11DeviceChild* shader, uint64_t hash, bool vertex) {
-    if (shader == nullptr || hash == 0) return;
+    if (shader == nullptr) return;
+    if (hash == 0) {
+        std::lock_guard<std::mutex> lock(ShaderHashMutex());
+        if (vertex) {
+            VertexShaderHashes().erase(shader);
+        } else {
+            PixelShaderHashes().erase(shader);
+        }
+        return;
+    }
     shader->SetPrivateData(ShaderHashGuid(), sizeof(hash), &hash);
     std::lock_guard<std::mutex> lock(ShaderHashMutex());
     if (vertex) {
@@ -2702,7 +2711,6 @@ struct ReplacementCapture {
     std::mutex preload_mutex;
     bool attempted = false;
     bool ok = false;
-    std::future<void> preload_future;
     std::string directory;
     uint32_t width = 0;
     uint32_t height = 0;
@@ -2725,6 +2733,9 @@ struct ReplacementCapture {
     float viewport_width = 0.0f;
     float viewport_height = 0.0f;
     std::vector<uint8_t> pixels;
+    // Must be the last member: its destructor waits for the async worker, which
+    // may still write the fields above.
+    std::future<void> preload_future;
 };
 
 inline ReplacementCapture& ReplacementState() {
@@ -2945,9 +2956,13 @@ inline void PreloadReplacementIfRequested() {
         return;
     }
     if (mode != L"1") return;
-    if (EnsureReplacementLoaded(&state)) {
-        WriteDrawLine("replace-preloaded\n");
-    } else {
+    try {
+        if (EnsureReplacementLoaded(&state)) {
+            WriteDrawLine("replace-preloaded\n");
+        } else {
+            WriteDrawLine("replace-preload-failed\n");
+        }
+    } catch (...) {
         WriteDrawLine("replace-preload-failed\n");
     }
 }

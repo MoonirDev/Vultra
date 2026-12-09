@@ -23,8 +23,13 @@ if (Test-Path $referenceMetadata) {
 if (Test-Path $candidateMetadata) {
     $candidateFormat = (Get-Content $candidateMetadata -Raw | ConvertFrom-Json).format_name
 }
-if ($referenceFormat -and $candidateFormat -and $referenceFormat -ne $candidateFormat) {
-    throw "format mismatch: $referenceFormat vs $candidateFormat"
+if ($referenceFormat -or $candidateFormat) {
+    if (-not ($referenceFormat -and $candidateFormat)) {
+        throw "format sidecar missing: reference=$([bool]$referenceFormat) candidate=$([bool]$candidateFormat)"
+    }
+    if ($referenceFormat -ne $candidateFormat) {
+        throw "format mismatch: $referenceFormat vs $candidateFormat"
+    }
 }
 
 $differences = 0

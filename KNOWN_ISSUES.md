@@ -431,7 +431,7 @@
   captures with a partial rect are rejected because the upload writes the full
   target. If the load/signature/target/upload fails, the real draw runs. Raw
   Present captures write a `<path>.json` sidecar with format, dimensions and byte
-  count; `scripts/compare-raw.ps1` rejects cross-format pairs. `VULTRA_DRAW_REPLACE_PRELOAD=1` preloads synchronously at device creation; `async`/`2` starts a worker and the first draw waits for it. Shader hashes are stored on the shader objects and mirror the pointer map, avoiding stale hashes after pointer reuse. The normal
+  count; `scripts/compare-raw.ps1` rejects cross-format pairs. `VULTRA_DRAW_REPLACE_PRELOAD=1` preloads synchronously at device creation; `async`/`2` starts a worker and the first draw waits for it. Shader hashes are stored on the shader objects, with the pointer map as a fallback for shaders without private data. The normal
   next-Present comparison is **non-diagnostic**: the game's own draw produces
   the same uniform `(35,31,32)` fade, and run-to-run differences are confined to
   a centered post-draw spinner. Diagnostic evidence is the magenta

@@ -3969,10 +3969,18 @@ VULTRA_TEST(replacement_loader_rejects_bad_manifests) {
     }
     {
         const ScopedEnv preload("VULTRA_DRAW_REPLACE_PRELOAD", "async");
+        const auto log = directory / "preload.log";
+        const ScopedEnv capture(
+            "VULTRA_DRAW_CAPTURE",
+            vultra::platform::Utf8FromWide(log.wstring()));
         vultra::translate::detail::PreloadReplacementIfRequested();
         auto& global = vultra::translate::detail::ReplacementState();
+        CHECK(global.preload_future.valid());
         CHECK(vultra::translate::detail::EnsureReplacementLoaded(&global));
         CHECK(global.ok);
+        const auto text = vultra::platform::ReadTextFile(log);
+        CHECK(text.has_value());
+        CHECK(text->find("replace-preload-async") != std::string::npos);
     }
     {
         const ScopedEnv index("VULTRA_DRAW_REPLACE_INDEX", "not-a-number");
