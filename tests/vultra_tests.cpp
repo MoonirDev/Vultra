@@ -3841,6 +3841,27 @@ VULTRA_TEST(live_shared_harness_report) {
     CHECK(text.find("\"bad-format\"") != std::string::npos);
 }
 
+VULTRA_TEST(device_extensions_keyed_mutex_opt_in) {
+    vultra::gpu::GpuInfo info;
+    info.supports_external_memory_win32 = true;
+    info.device_extensions = {
+        VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME,
+        VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME,
+    };
+    const auto without = vultra::vk::Instance::DeviceExtensionsFor(
+        info, true, false, false, false);
+    const auto with = vultra::vk::Instance::DeviceExtensionsFor(
+        info, true, false, false, true);
+    const auto contains = [](const std::vector<const char*>& list,
+                             const char* name) {
+        return std::find_if(list.begin(), list.end(), [&](const char* item) {
+                   return std::string(item) == name;
+               }) != list.end();
+    };
+    CHECK(!contains(without, VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME));
+    CHECK(contains(with, VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME));
+}
+
 VULTRA_TEST(texture_share_helpers) {
     CHECK_EQ(vultra::bench::FormatLuid(0x00000000000104DCull),
              std::string("00000000000104DC"));
