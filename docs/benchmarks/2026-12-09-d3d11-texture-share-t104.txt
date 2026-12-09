@@ -2,7 +2,7 @@ Vultra T-104 shared-texture probe evidence
 ==========================================
 
 Date: 2026-12-09
-Build: Vultra 0.1.0 (Release, build 2026-12-09T16:33:14Z 6b1b62027233)
+Build: Vultra 0.1.0 (Release, build 2026-12-09T16:35:27Z ac75d43f1792)
 Probe: same-adapter D3D11 NT-shared `Texture2D` -> Vulkan import and clear ->
 D3D11 staging readback, 1024x1024 RGBA8.
 
@@ -19,9 +19,9 @@ Results:
 
 | GPU | Keyed mutex | D3D11 debug | Poisoned | Mismatched | Setup ms | Round-trip ms | Exit |
 |---|---|---|---:|---:|---:|---:|---:|
-| NVIDIA RTX 5060 | used | enabled | yes | 0 | 164.97 | 2.11 | 0 |
-| NVIDIA RTX 3050 | used | enabled | yes | 0 | 291.38 | 2.98 | 0 |
-| AMD Radeon integrated | used | enabled | yes | 0 | 58.70 | 3.27 | 0 |
+| NVIDIA RTX 5060 | used | enabled | yes | 0 | 148.38 | 2.54 | 0 |
+| NVIDIA RTX 3050 | used | enabled | yes | 0 | 281.77 | 2.90 | 0 |
+| AMD Radeon integrated | used | enabled | yes | 0 | 56.11 | 2.79 | 0 |
 
 All runs reported `outcome=validated`, `success=true`, `content_match=true`,
 `external_memory_importable=true`, `dedicated_only=true`, `poisoned=true`,
