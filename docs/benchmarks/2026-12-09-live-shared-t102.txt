@@ -2,7 +2,7 @@ Vultra T-102 live-helper lifetime and latency evidence
 ======================================================
 
 Date: 2026-12-09
-Build: Vultra 0.1.0 (Release, build 2026-12-09T16:03:48Z 54b77c8aa747)
+Build: Vultra 0.1.0 (Release, build 2026-12-09T16:22:26Z edde51789dcc)
 Capture: %TEMP%\vultra-20mtd-draw1-final (20 Minutes Till Dawn, DrawIndexed
 ordinal 1, 1920x1080 RGBA8)
 Command:
@@ -18,7 +18,7 @@ Result: validated, exit 0
   Helper/CPU checksum:  253801eb904e01153e44ac6396e10102 (exact)
   Mismatched bytes:     0
   Max delta:            0
-  Helper duration:      155.2756 ms
+  Helper duration:      161.148 ms
   Validation enabled:   true
   Validation errors:    0 ERROR/WARN/VUID lines in the archived helper log
                         (33 lines)

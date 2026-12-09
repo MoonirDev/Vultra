@@ -1,5 +1,5 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-09T16:03:48Z 54b77c8aa747)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-09T16:22:26Z edde51789dcc)",
   "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-draw1-final",
   "checksum_match": true,
   "cpu_checksum": "253801eb904e01153e44ac6396e10102",
@@ -10,7 +10,7 @@
   "height": 1080,
   "helper_abi": 3,
   "helper_checksum": "253801eb904e01153e44ac6396e10102",
-  "helper_duration_ms": 155.2756,
+  "helper_duration_ms": 161.148,
   "keyed_mutex": true,
   "keyed_mutex_release_ok": true,
   "luid": "00000000000104DD",
@@ -48,8 +48,8 @@
       "passed": true
     },
     {
-      "error": "comparison samplers are not supported",
-      "name": "comparison-sampler-cleanup",
+      "error": "captured vertex format is not supported",
+      "name": "unsupported-vertex-format-cleanup",
       "passed": true
     },
     {
@@ -68,7 +68,7 @@
   "reference_match": true,
   "schema": 1,
   "success": true,
-  "timestamp": "2026-12-09T16:04:21Z",
+  "timestamp": "2026-12-09T16:22:58Z",
   "tool": "vultra_live_shared_harness",
   "validation_enabled": true,
   "validation_requested": true,
