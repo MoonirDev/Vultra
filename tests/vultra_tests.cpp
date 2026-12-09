@@ -30,6 +30,7 @@
 #include "vultra/present/presenter.hpp"
 #include "vultra/present/present_loop.hpp"
 #include "translate/proxy_staging.hpp"
+#include "translate/device_wrapper.hpp"
 #include "vultra/core/checksum.hpp"
 #include "vultra/core/config.hpp"
 #include "vultra/core/json.hpp"
@@ -5291,6 +5292,41 @@ VULTRA_TEST(live_renderer_abi_errors) {
         }
         FreeLibrary(module);
     }
+}
+
+VULTRA_TEST(live_renderer_bad_abi_stays_failed) {
+    const auto mock = vultra::paths::ExecutableDir() /
+                      "vultra_mock_live_render_bad_abi.dll";
+    CHECK(vultra::platform::FileExists(mock));
+    const auto directory =
+        std::filesystem::temp_directory_path() /
+        ("vultra-live-bad-abi-" + std::to_string(GetCurrentProcessId()) +
+         "-" + vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    std::filesystem::create_directories(directory, ec);
+    CHECK(!ec);
+    const auto dll = directory / "vultra_live_render.dll";
+    std::filesystem::copy_file(
+        mock, dll, std::filesystem::copy_options::overwrite_existing, ec);
+    CHECK(!ec);
+    {
+        const ScopedEnv renderer(
+            "VULTRA_LIVE_RENDERER",
+            vultra::platform::Utf8FromWide(dll.wstring()));
+        vultra::translate::detail::LiveRendererState state;
+        std::string error;
+        CHECK(!vultra::translate::detail::EnsureLiveRendererLoaded(state,
+                                                                   &error));
+        CHECK(error.find("ABI") != std::string::npos);
+        CHECK(state.module != nullptr);
+        CHECK(!state.ready);
+        error.clear();
+        CHECK(!vultra::translate::detail::EnsureLiveRendererLoaded(state,
+                                                                   &error));
+        CHECK(!state.ready);
+        if (state.module != nullptr) FreeLibrary(state.module);
+    }
+    std::filesystem::remove_all(directory, ec);
 }
 
 VULTRA_TEST(live_renderer_rejects_malformed_capture) {

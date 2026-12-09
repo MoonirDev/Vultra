@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cwchar>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -149,7 +150,11 @@ struct LiveHelper {
     bool Load(std::string* error) {
         wchar_t path[MAX_PATH] = {};
         DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDERER", path, MAX_PATH);
-        if (length > 0 && length < MAX_PATH) {
+        if (length >= MAX_PATH) {
+            if (error) *error = "VULTRA_LIVE_RENDERER is too long";
+            return false;
+        }
+        if (length > 0) {
             const bool absolute =
                 (length >= 3 && path[1] == L':' &&
                  (path[2] == L'\\' || path[2] == L'/')) ||
@@ -175,6 +180,12 @@ struct LiveHelper {
                 return false;
             }
             wcsncpy_s(path, text.c_str(), _TRUNCATE);
+        }
+        const std::wstring file_name =
+            std::filesystem::path(path).filename().wstring();
+        if (_wcsicmp(file_name.c_str(), L"vultra_live_render.dll") != 0) {
+            if (error) *error = "VULTRA_LIVE_RENDERER must name vultra_live_render.dll";
+            return false;
         }
         module = LoadLibraryW(path);
         if (module == nullptr) {

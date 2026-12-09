@@ -363,7 +363,9 @@ With `VULTRA_LIVE_RENDER=1`, the proxy loads `vultra_live_render.dll` from
 path must be absolute and name `vultra_live_render.dll`; this filename allowlist
 is a developer opt-in, not a signature check. The module is loaded once and
 retained for the process lifetime because the helper may own Vulkan state and
-callbacks after the first render; initialization failure is sticky. The
+callbacks after the first render; initialization failure is sticky. The `ready`
+flag is set only after ABI/export validation, so a rejected helper is never
+called later through a partially resolved table. The
 out-of-game harness may unload its own copy because it owns the call lifecycle.
 The helper creates a Vulkan instance/device, renders the captured snapshot (VB/IB/
 UBOs/texture/RTV-before from the capture directory) live with the same SPIR-V as

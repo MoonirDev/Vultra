@@ -470,7 +470,9 @@
   must be absolute and name `vultra_live_render.dll`; this is a filename
   allowlist, not a signature check. The module is loaded once and retained for
   the process lifetime; initialization failure is sticky and the module is not
-  freed because later draws may still call its state. A machine without the
+  freed because later draws may still call its state. The loader sets `ready`
+  only after the ABI and export checks, so a rejected helper is not called on a
+  later draw through a partially resolved function table. A machine without the
   VC++ runtime falls back to the real draw. A replacement creates a Vulkan
   device and blocks the render thread with file I/O, GPU work and readback
   (about 155-201 ms in the out-of-game harness, 323 ms first call in the reviewer

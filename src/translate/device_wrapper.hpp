@@ -2855,6 +2855,7 @@ inline bool LiveRenderValidationRequested() {
 struct LiveRendererState {
     std::mutex mutex;
     bool attempted = false;
+    bool ready = false;
     HMODULE module = nullptr;
     using RenderFn = int (*)(const char*, unsigned char*, size_t, size_t*, char*, size_t);
     using SharedFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
@@ -2887,7 +2888,7 @@ inline uint64_t Fnv1a(const uint8_t* data, size_t size) {
 }
 
 inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error) {
-    if (live.attempted) return live.render != nullptr;
+    if (live.attempted) return live.ready;
     live.attempted = true;
     wchar_t path[MAX_PATH] = {};
     DWORD length = GetEnvironmentVariableW(L"VULTRA_LIVE_RENDERER", path, MAX_PATH);
@@ -2961,6 +2962,7 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
     // FreeLibrary while the game is still running. Initialization failure is
     // sticky for the same reason.
     WriteDrawLine("live-render-module-retained\n");
+    live.ready = true;
     live.shared = reinterpret_cast<LiveRendererState::SharedFn>(
         GetProcAddress(live.module, "VultraLiveRenderShared"));
     live.shared_gpu = reinterpret_cast<LiveRendererState::SharedGpuFn>(

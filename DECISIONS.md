@@ -447,7 +447,9 @@ local configuration input. The proxy loads the helper once and retains it for
 the process lifetime. It does not call `FreeLibrary` because the helper may own
 Vulkan loader/device state and callbacks after the first render, and because a
 later draw may still call the exported function pointers. Initialization failure
-is sticky for the same lifetime reason. The out-of-game harness owns its module
+is sticky for the same lifetime reason. The `ready` flag is set only after the
+ABI/export checks pass, so a rejected helper is never invoked through a
+partially resolved function table. The out-of-game harness owns its module
 and may unload it after all calls complete.
 
 Consequences: a wrongly named helper or a failed initialization falls back to

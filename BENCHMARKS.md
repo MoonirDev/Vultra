@@ -1357,10 +1357,11 @@ helper/CPU checksum `253801eb904e01153e44ac6396e10102`, 0 mismatched bytes and
 all 8 negative/fault cases rejected. The log contained no VUID/validation
 errors. This is a synchronous diagnostic latency, not frame-loop performance.
 
-The proxy accepts only an absolute `VULTRA_LIVE_RENDERER` path named
-`vultra_live_render.dll`, loads the module once and retains it for the process
-lifetime; see ADR-054. A malformed-manifest integration test and the existing
-ABI-3 export test run without a GPU; 121 tests. Evidence:
+The proxy accepts only an absolute
+`VULTRA_LIVE_RENDERER` path named `vultra_live_render.dll`, loads the module once
+and retains it for the process lifetime; see ADR-054. A malformed-manifest test
+and a bad-ABI sticky-failure regression test (the loader must reject an ABI-4
+helper once and keep rejecting it) run without a GPU; 122 tests. Evidence:
 `docs/benchmarks/2026-12-09-live-shared-t102.{json,txt}`.
 
 ## In-process draw replacement (T-092)

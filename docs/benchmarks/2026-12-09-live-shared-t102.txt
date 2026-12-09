@@ -32,6 +32,6 @@ requires an absolute path named vultra_live_render.dll, loads it once and
 retains it for process lifetime (ADR-054). The harness unloads its own module
 after the calls complete.
 
-121 tests pass; CTest 1/1. An earlier run of the same build family measured
+122 tests pass; CTest 1/1. An earlier run of the same build family measured
 201.2 ms; the helper creates a Vulkan device on every call, so the value varies
 with loader/device startup.
