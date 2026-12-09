@@ -650,18 +650,24 @@ inline bool CaptureRTVSlot(ID3D11DeviceContext* context, uint32_t slot,
     return ok;
 }
 
-inline bool MrtCaptureEnabled() {
+inline uint32_t MrtCaptureCount() {
     wchar_t text[8] = {};
     const DWORD length = GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_MRT", text, 8);
-    if (length == 0 || length >= 8) return false;
-    return wcstoul(text, nullptr, 0) != 0;
+    if (length == 0 || length >= 8) return 0;
+    wchar_t* end = nullptr;
+    const unsigned long value = wcstoul(text, &end, 0);
+    if (end == text || *end != 0 || value == 0) return 0;
+    if (value == 1) return 2;
+    if (value >= 2 && value <= 4) return value;
+    return 0;
 }
 
 inline void CaptureRTVs(ID3D11DeviceContext* context, FullDrawState* state,
                         bool before) {
     if (state == nullptr) return;
-    const bool mrt = MrtCaptureEnabled();
-    const uint32_t requested = mrt ? 2u : 1u;
+    uint32_t requested = MrtCaptureCount();
+    if (requested == 0) requested = 1;
+    if (requested > 4) requested = 4;
     state->rtv_slots.assign(requested, CapturedRTVSlot{});
     state->rtv_count = 0;
     for (uint32_t slot = 0; slot < requested; ++slot) {
@@ -687,7 +693,7 @@ inline void CaptureRTVs(ID3D11DeviceContext* context, FullDrawState* state,
             state->rtv_samples = state->rtv_slots[0].samples;
             state->rtv_ok = state->rtv_slots[0].ok;
         }
-        if (!mrt) break;
+        if (requested == 1) break;
     }
 }
 
@@ -1059,11 +1065,19 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     }
     const DWORD mrt_length = GetEnvironmentVariableW(
         L"VULTRA_DRAW_FULL_MRT", filter_text, 16);
-    bool require_mrt = false;
+    uint32_t mrt_count = 0;
     if (mrt_length > 0) {
         uint32_t value = 0;
-        if (mrt_length >= 16 || !parse_env_u32(filter_text, &value)) return false;
-        require_mrt = value != 0;
+        if (mrt_length >= 16 || !parse_env_u32(filter_text, &value)) {
+            return false;
+        }
+        if (value == 1) {
+            mrt_count = 2;
+        } else if (value >= 2 && value <= 4) {
+            mrt_count = value;
+        } else if (value != 0) {
+            return false;
+        }
     }
     const DWORD vs_cb_length = GetEnvironmentVariableW(
         L"VULTRA_DRAW_FULL_MIN_VS_CBS", filter_text, 16);
@@ -1109,7 +1123,7 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     }
     const bool filtered = require_stencil || require_nontrivial_stencil ||
                           require_stencil_compare || require_capture_targets ||
-                          require_vertex_buffer || require_mrt ||
+                          require_vertex_buffer || mrt_count > 0 ||
                           min_vs_cbs > 0 || min_ps_cbs > 0 || min_srvs > 0 ||
                           require_vs_hash || require_ps_hash;
     if (!filtered && ordinal != target) return false;
@@ -1133,7 +1147,7 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
             }
             if (!depth_desc.StencilEnable) return false;
         }
-        if (require_mrt) {
+        if (mrt_count > 0) {
             ID3D11RenderTargetView* views[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
             ID3D11DepthStencilView* dsv = nullptr;
             context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, views,
@@ -1146,9 +1160,9 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
                 }
             }
             if (dsv != nullptr) dsv->Release();
-            // The synthetic replay captures exactly slots 0 and 1; a 3+ target
-            // draw must not be silently truncated to a two-target pair.
-            if (bound_targets != 2) return false;
+            // The synthetic replay captures slots 0..N-1; a different bound
+            // count must not be silently truncated to this capture shape.
+            if (bound_targets != mrt_count) return false;
         }
         if (require_nontrivial_stencil) {
             ID3D11DepthStencilState* depth_state = nullptr;
@@ -1537,13 +1551,37 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
     const CapturedRTVSlot slot1 =
         g_full_draw.rtv_slots.size() > 1 ? g_full_draw.rtv_slots[1]
                                          : CapturedRTVSlot{};
+    const CapturedRTVSlot slot2 =
+        g_full_draw.rtv_slots.size() > 2 ? g_full_draw.rtv_slots[2]
+                                         : CapturedRTVSlot{};
+    const CapturedRTVSlot slot3 =
+        g_full_draw.rtv_slots.size() > 3 ? g_full_draw.rtv_slots[3]
+                                         : CapturedRTVSlot{};
+    char extra_slots[512] = {};
+    size_t extra_length = 0;
+    if (g_full_draw.rtv_slots.size() > 2) {
+        extra_length += static_cast<size_t>(std::snprintf(
+            extra_slots + extra_length, sizeof(extra_slots) - extra_length,
+            "rtv2_format=%u rtv2_width=%u rtv2_height=%u rtv2_samples=%u "
+            "rtv2_ok=%d ",
+            static_cast<unsigned>(slot2.format), slot2.width, slot2.height,
+            slot2.samples, slot2.ok ? 1 : 0));
+    }
+    if (g_full_draw.rtv_slots.size() > 3) {
+        std::snprintf(
+            extra_slots + extra_length, sizeof(extra_slots) - extra_length,
+            "rtv3_format=%u rtv3_width=%u rtv3_height=%u rtv3_samples=%u "
+            "rtv3_ok=%d ",
+            static_cast<unsigned>(slot3.format), slot3.width, slot3.height,
+            slot3.samples, slot3.ok ? 1 : 0);
+    }
     std::snprintf(
         text, sizeof(text),
         "draw_index=%u type=%s index_count=%u start_index=%u base_vertex=%d vertex_count=%u "
         "start_vertex=%u instances=%u start_instance=%u indirect=%d indirect_bytes=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
         "ib_bytes=%llu input_elements=%u viewport=%.0f,%.0f,%.0fx%.0f topology=%u "
         "rtv_format=%u rtv_width=%u rtv_height=%u rtv_samples=%u rtv_ok=%d "
-        "rtv_count=%u rtv1_format=%u rtv1_width=%u rtv1_height=%u rtv1_samples=%u rtv1_ok=%d "
+        "rtv_count=%u rtv1_format=%u rtv1_width=%u rtv1_height=%u rtv1_samples=%u rtv1_ok=%d %s"
         "blend=%d write_mask=%u src_blend=%u dest_blend=%u blend_op=%u "
         "src_blend_alpha=%u dest_blend_alpha=%u blend_op_alpha=%u "
         "independent_blend=%d blend1=%d write_mask1=%u src_blend1=%u "
@@ -1584,7 +1622,7 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         g_full_draw.rtv_width, g_full_draw.rtv_height, g_full_draw.rtv_samples,
         g_full_draw.rtv_ok ? 1 : 0, g_full_draw.rtv_count,
         static_cast<unsigned>(slot1.format), slot1.width, slot1.height,
-        slot1.samples, slot1.ok ? 1 : 0,
+        slot1.samples, slot1.ok ? 1 : 0, extra_slots,
         g_full_draw.blend_enable ? 1 : 0, g_full_draw.blend_write_mask,
         static_cast<unsigned>(g_full_draw.src_blend),
         static_cast<unsigned>(g_full_draw.dest_blend),

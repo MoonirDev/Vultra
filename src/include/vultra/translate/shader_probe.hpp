@@ -213,6 +213,13 @@ struct CapturedDrawReplayResult {
     uint64_t mrt_rendered0 = 0;
     uint64_t mrt_reference1 = 0;
     uint64_t mrt_rendered1 = 0;
+    uint32_t mrt_slot_count = 0;
+    std::vector<bool> mrt_slot_changed;
+    std::vector<bool> mrt_slot_match;
+    std::vector<uint32_t> mrt_slot_mismatched;
+    std::vector<uint32_t> mrt_slot_max_delta;
+    std::vector<uint64_t> mrt_slot_reference;
+    std::vector<uint64_t> mrt_slot_rendered;
     std::string note;
 };
 

@@ -8822,20 +8822,17 @@ CapturedDrawReplayResult RunCapturedStencilClearReplay(const std::string& captur
 
 struct CapturedMrtDraw {
     uint32_t draw_index = 0;
+    uint32_t slot_count = 0;
     uint32_t width = 0;
     uint32_t height = 0;
-    uint32_t rtv0_format = 0;
-    uint32_t rtv1_format = 0;
     float viewport_x = 0.0f;
     float viewport_y = 0.0f;
     float viewport_width = 0.0f;
     float viewport_height = 0.0f;
     std::string vs_hash;
     std::string ps_hash;
-    std::vector<uint8_t> rtv0_before;
-    std::vector<uint8_t> rtv0_after;
-    std::vector<uint8_t> rtv1_before;
-    std::vector<uint8_t> rtv1_after;
+    std::vector<std::vector<uint8_t>> rtv_before;
+    std::vector<std::vector<uint8_t>> rtv_after;
 };
 
 bool LoadCapturedMrtDraw(const std::string& directory, CapturedMrtDraw* draw,
@@ -8853,12 +8850,10 @@ bool LoadCapturedMrtDraw(const std::string& directory, CapturedMrtDraw* draw,
         return false;
     }
     uint32_t vertex_count = 0, start_vertex = 0, stride = 0, vb_bytes = 0;
-    uint32_t input_elements = 0, rtv_count = 0, rtv_samples = 1, rtv_ok = 0;
-    uint32_t rtv1_samples = 1, rtv1_ok = 0;
+    uint32_t input_elements = 0, rtv_count = 0;
     uint32_t topology = 0, blend = 1, write_mask = 0, blend1 = 1;
     uint32_t write_mask1 = 0, depth = 1, scissor = 1, sample_mask = 0;
     uint32_t fill = 0, cull = 0, independent_blend = 1;
-    uint32_t rtv_width = 0, rtv_height = 0, rtv1_width = 0, rtv1_height = 0;
     if (!ParseU32(values, "draw_index", &draw->draw_index) ||
         !ParseU32(values, "vertex_count", &vertex_count) ||
         !ParseU32(values, "start_vertex", &start_vertex) ||
@@ -8866,16 +8861,6 @@ bool LoadCapturedMrtDraw(const std::string& directory, CapturedMrtDraw* draw,
         !ParseU32(values, "vb_bytes", &vb_bytes) ||
         !ParseU32(values, "input_elements", &input_elements) ||
         !ParseU32(values, "rtv_count", &rtv_count) ||
-        !ParseU32(values, "rtv_format", &draw->rtv0_format) ||
-        !ParseU32(values, "rtv_width", &rtv_width) ||
-        !ParseU32(values, "rtv_height", &rtv_height) ||
-        !ParseU32(values, "rtv_samples", &rtv_samples) ||
-        !ParseU32(values, "rtv_ok", &rtv_ok) ||
-        !ParseU32(values, "rtv1_format", &draw->rtv1_format) ||
-        !ParseU32(values, "rtv1_width", &rtv1_width) ||
-        !ParseU32(values, "rtv1_height", &rtv1_height) ||
-        !ParseU32(values, "rtv1_samples", &rtv1_samples) ||
-        !ParseU32(values, "rtv1_ok", &rtv1_ok) ||
         !ParseU32(values, "topology", &topology) ||
         !ParseU32(values, "blend", &blend) ||
         !ParseU32(values, "write_mask", &write_mask) ||
@@ -8890,6 +8875,48 @@ bool LoadCapturedMrtDraw(const std::string& directory, CapturedMrtDraw* draw,
         *error = "manifest.txt is missing MRT state";
         return false;
     }
+    if (rtv_count < 2 || rtv_count > 4) {
+        *error = "MRT replay requires two to four render targets";
+        return false;
+    }
+    draw->slot_count = rtv_count;
+    draw->rtv_before.assign(rtv_count, {});
+    draw->rtv_after.assign(rtv_count, {});
+    for (uint32_t slot = 0; slot < rtv_count; ++slot) {
+        char key_format[32] = {};
+        char key_width[32] = {};
+        char key_height[32] = {};
+        char key_samples[32] = {};
+        char key_ok[32] = {};
+        if (slot == 0) {
+            std::snprintf(key_format, sizeof(key_format), "rtv_format");
+            std::snprintf(key_width, sizeof(key_width), "rtv_width");
+            std::snprintf(key_height, sizeof(key_height), "rtv_height");
+            std::snprintf(key_samples, sizeof(key_samples), "rtv_samples");
+            std::snprintf(key_ok, sizeof(key_ok), "rtv_ok");
+        } else {
+            std::snprintf(key_format, sizeof(key_format), "rtv%u_format", slot);
+            std::snprintf(key_width, sizeof(key_width), "rtv%u_width", slot);
+            std::snprintf(key_height, sizeof(key_height), "rtv%u_height", slot);
+            std::snprintf(key_samples, sizeof(key_samples), "rtv%u_samples", slot);
+            std::snprintf(key_ok, sizeof(key_ok), "rtv%u_ok", slot);
+        }
+        uint32_t format = 0, width = 0, height = 0, samples = 1, ok = 0;
+        if (!ParseU32(values, key_format, &format) ||
+            !ParseU32(values, key_width, &width) ||
+            !ParseU32(values, key_height, &height) ||
+            !ParseU32(values, key_samples, &samples) ||
+            !ParseU32(values, key_ok, &ok)) {
+            *error = "manifest.txt is missing MRT slot " +
+                     std::to_string(slot) + " state";
+            return false;
+        }
+        if (format != 28 || width != 640 || height != 360 ||
+            samples != 1 || ok != 1) {
+            *error = "MRT replay requires 640x360 single-sample RGBA8 targets";
+            return false;
+        }
+    }
     const auto viewport = values.find("viewport");
     float viewport_x = 0.0f;
     float viewport_y = 0.0f;
@@ -8902,17 +8929,13 @@ bool LoadCapturedMrtDraw(const std::string& directory, CapturedMrtDraw* draw,
         return false;
     }
     if (vertex_count != 3 || start_vertex != 0 || stride != 0 ||
-        vb_bytes != 0 || input_elements != 0 || rtv_count != 2 ||
-        draw->rtv0_format != 28 || draw->rtv1_format != 28 ||
-        rtv_width != 640 || rtv_height != 360 || rtv1_width != 640 ||
-        rtv1_height != 360 || rtv_samples != 1 || rtv1_samples != 1 ||
-        rtv_ok != 1 || rtv1_ok != 1 || topology != 4 || blend != 0 ||
+        vb_bytes != 0 || input_elements != 0 || topology != 4 || blend != 0 ||
         blend1 != 0 || write_mask != 15 || write_mask1 != 15 || depth != 0 ||
         scissor != 0 || sample_mask != 0xFFFFFFFFu || fill != 3 ||
         cull != 1 || independent_blend != 0 ||
         viewport_x != 0.0f || viewport_y != 0.0f ||
         viewport_width != 640.0f || viewport_height != 360.0f) {
-        *error = "MRT replay requires the synthetic 640x360 two-target Draw";
+        *error = "MRT replay requires the synthetic 640x360 two-to-four-target Draw";
         return false;
     }
     draw->width = 640;
@@ -8928,42 +8951,60 @@ bool LoadCapturedMrtDraw(const std::string& directory, CapturedMrtDraw* draw,
     }
     constexpr const char* kMrtVsHash = "0xc24cda9fb6e606e2";
     constexpr const char* kMrtPsHash = "0xa8a7d9a6f76dc561";
-    if (draw->vs_hash != kMrtVsHash || draw->ps_hash != kMrtPsHash) {
-        *error = "MRT replay requires the synthetic probe VS/PS pair";
+    constexpr const char* kMrtMultiPsHash = "0x12eccd4ccf645a7b";
+    if (draw->vs_hash != kMrtVsHash) {
+        *error = "MRT replay requires the synthetic probe vertex shader";
         return false;
     }
-    std::string probe0;
-    std::string probe1;
-    if (!ReadText(root / "rtv_probe.txt", &probe0) ||
-        probe0.find("rtv_format=28") == std::string::npos ||
-        !ReadText(root / "rtv1_probe.txt", &probe1) ||
-        probe1.find("rtv_format=28") == std::string::npos) {
-        *error = "MRT replay requires both RGBA8 RTV probes";
-        return false;
-    }
-    if (!ReadFile(root / "rtv_before.bin", &draw->rtv0_before) ||
-        !ReadFile(root / "rtv_after.bin", &draw->rtv0_after) ||
-        !ReadFile(root / "rtv1_before.bin", &draw->rtv1_before) ||
-        !ReadFile(root / "rtv1_after.bin", &draw->rtv1_after)) {
-        *error = "MRT replay requires four RTV before/after files";
+    if (rtv_count == 2) {
+        if (draw->ps_hash != kMrtPsHash) {
+            *error = "MRT replay requires the synthetic two-target probe PS";
+            return false;
+        }
+    } else if (kMrtMultiPsHash[0] != '\0' &&
+               draw->ps_hash != kMrtMultiPsHash) {
+        *error = "MRT replay requires the synthetic multi-target probe PS";
         return false;
     }
     const size_t expected = static_cast<size_t>(640) * 360 * 4;
-    if (draw->rtv0_before.size() != expected ||
-        draw->rtv0_after.size() != expected ||
-        draw->rtv1_before.size() != expected ||
-        draw->rtv1_after.size() != expected) {
-        *error = "MRT RTV files do not match the 640x360 RGBA8 target";
-        return false;
+    for (uint32_t slot = 0; slot < rtv_count; ++slot) {
+        const std::string probe_name =
+            slot == 0 ? "rtv_probe.txt"
+                      : "rtv" + std::to_string(slot) + "_probe.txt";
+        std::string probe;
+        if (!ReadText(root / probe_name, &probe) ||
+            probe.find("rtv_format=28") == std::string::npos) {
+            *error = "MRT replay requires an RGBA8 RTV probe for every slot";
+            return false;
+        }
+        const std::string before_name =
+            slot == 0 ? "rtv_before.bin"
+                      : "rtv" + std::to_string(slot) + "_before.bin";
+        const std::string after_name =
+            slot == 0 ? "rtv_after.bin"
+                      : "rtv" + std::to_string(slot) + "_after.bin";
+        if (!ReadFile(root / before_name, &draw->rtv_before[slot]) ||
+            !ReadFile(root / after_name, &draw->rtv_after[slot])) {
+            *error = "MRT replay requires before/after files for every slot";
+            return false;
+        }
+        if (draw->rtv_before[slot].size() != expected ||
+            draw->rtv_after[slot].size() != expected) {
+            *error = "MRT RTV files do not match the 640x360 RGBA8 target";
+            return false;
+        }
+        if (draw->rtv_before[slot] == draw->rtv_after[slot]) {
+            *error = "MRT capture did not change every target";
+            return false;
+        }
     }
-    if (draw->rtv0_before == draw->rtv0_after ||
-        draw->rtv1_before == draw->rtv1_after) {
-        *error = "MRT capture did not change both targets";
-        return false;
-    }
-    if (draw->rtv0_after == draw->rtv1_after) {
-        *error = "MRT capture targets are identical";
-        return false;
+    for (uint32_t a = 0; a < rtv_count; ++a) {
+        for (uint32_t b = a + 1; b < rtv_count; ++b) {
+            if (draw->rtv_after[a] == draw->rtv_after[b]) {
+                *error = "MRT capture targets are identical";
+                return false;
+            }
+        }
     }
     return true;
 }
@@ -8989,15 +9030,27 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
     result.width = draw.width;
     result.height = draw.height;
     result.rtv_samples = 1;
-    result.format = "R8G8B8A8_UNORM_MRT2";
+    result.format =
+        "R8G8B8A8_UNORM_MRT" + std::to_string(draw.slot_count);
     result.vs_dxbc_hash = draw.vs_hash;
     result.ps_dxbc_hash = draw.ps_hash;
     result.viewport_x = draw.viewport_x;
     result.viewport_y = draw.viewport_y;
     result.viewport_width = draw.viewport_width;
     result.viewport_height = draw.viewport_height;
-    result.mrt_rtv0_changed = draw.rtv0_before != draw.rtv0_after;
-    result.mrt_rtv1_changed = draw.rtv1_before != draw.rtv1_after;
+    result.mrt_slot_count = draw.slot_count;
+    result.mrt_slot_changed.resize(draw.slot_count, false);
+    result.mrt_slot_match.resize(draw.slot_count, false);
+    result.mrt_slot_mismatched.resize(draw.slot_count, 0);
+    result.mrt_slot_max_delta.resize(draw.slot_count, 0);
+    result.mrt_slot_reference.resize(draw.slot_count, 0);
+    result.mrt_slot_rendered.resize(draw.slot_count, 0);
+    for (uint32_t slot = 0; slot < draw.slot_count; ++slot) {
+        result.mrt_slot_changed[slot] =
+            draw.rtv_before[slot] != draw.rtv_after[slot];
+    }
+    result.mrt_rtv0_changed = result.mrt_slot_changed[0];
+    result.mrt_rtv1_changed = result.mrt_slot_changed[1];
 
     const std::vector<uint8_t> vs_spirv(vultra::shaders::mrt_probe_vert.begin(),
                                         vultra::shaders::mrt_probe_vert.end());
@@ -9006,8 +9059,13 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
             ? std::vector<uint8_t>(
                   vultra::shaders::mrt_probe_control_frag.begin(),
                   vultra::shaders::mrt_probe_control_frag.end())
-            : std::vector<uint8_t>(vultra::shaders::mrt_probe_frag.begin(),
-                                   vultra::shaders::mrt_probe_frag.end());
+            : (draw.slot_count == 2
+                   ? std::vector<uint8_t>(
+                         vultra::shaders::mrt_probe_frag.begin(),
+                         vultra::shaders::mrt_probe_frag.end())
+                   : std::vector<uint8_t>(
+                         vultra::shaders::mrt_probe_multi_frag.begin(),
+                         vultra::shaders::mrt_probe_multi_frag.end()));
     result.vs_spirv_hash = HexHash(HashBytes(vs_spirv));
     result.ps_spirv_hash = HexHash(HashBytes(ps_spirv));
 
@@ -9048,12 +9106,9 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
 
     VkShaderModule vs = VK_NULL_HANDLE;
     VkShaderModule ps = VK_NULL_HANDLE;
-    vk::ImageAllocation image0;
-    vk::ImageAllocation image1;
-    vk::BufferAllocation upload0;
-    vk::BufferAllocation upload1;
-    vk::BufferAllocation readback0;
-    vk::BufferAllocation readback1;
+    std::vector<vk::ImageAllocation> images(draw.slot_count);
+    std::vector<vk::BufferAllocation> uploads(draw.slot_count);
+    std::vector<vk::BufferAllocation> readbacks(draw.slot_count);
     VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
     VkRenderPass render_pass = VK_NULL_HANDLE;
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
@@ -9069,12 +9124,9 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
         if (pipeline_layout != VK_NULL_HANDLE) {
             fn.vkDestroyPipelineLayout(handle, pipeline_layout, nullptr);
         }
-        device->DestroyImage(image0);
-        device->DestroyImage(image1);
-        device->DestroyBuffer(upload0);
-        device->DestroyBuffer(upload1);
-        device->DestroyBuffer(readback0);
-        device->DestroyBuffer(readback1);
+        for (auto& image : images) device->DestroyImage(image);
+        for (auto& upload : uploads) device->DestroyBuffer(upload);
+        for (auto& readback : readbacks) device->DestroyBuffer(readback);
         if (vs != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, vs, nullptr);
         if (ps != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, ps, nullptr);
     };
@@ -9090,38 +9142,36 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
     const VkImageUsageFlags image_usage =
         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
         VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    image0 = device->CreateImage2D(draw.width, draw.height,
-                                   VK_FORMAT_R8G8B8A8_UNORM, image_usage,
-                                   VK_IMAGE_ASPECT_COLOR_BIT, &error);
-    image1 = device->CreateImage2D(draw.width, draw.height,
-                                   VK_FORMAT_R8G8B8A8_UNORM, image_usage,
-                                   VK_IMAGE_ASPECT_COLOR_BIT, &error);
-    const size_t target_bytes = static_cast<size_t>(draw.width) * draw.height * 4;
-    upload0 = device->CreateBuffer(
-        target_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        &error, true);
-    upload1 = device->CreateBuffer(
-        target_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        &error, true);
-    readback0 = device->CreateBuffer(
-        target_bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        &error, true);
-    readback1 = device->CreateBuffer(
-        target_bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        &error, true);
-    if (!image0.image || !image1.image || !upload0.buffer || !upload1.buffer ||
-        !readback0.buffer || !readback1.buffer) {
+    const size_t target_bytes =
+        static_cast<size_t>(draw.width) * draw.height * 4;
+    bool resources_ok = true;
+    for (uint32_t slot = 0; slot < draw.slot_count; ++slot) {
+        images[slot] = device->CreateImage2D(
+            draw.width, draw.height, VK_FORMAT_R8G8B8A8_UNORM, image_usage,
+            VK_IMAGE_ASPECT_COLOR_BIT, &error);
+        uploads[slot] = device->CreateBuffer(
+            target_bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+        readbacks[slot] = device->CreateBuffer(
+            target_bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+        resources_ok = resources_ok && images[slot].image &&
+                       uploads[slot].buffer && readbacks[slot].buffer;
+    }
+    if (!resources_ok) {
         result.outcome = "setup-failed";
         result.error = error.empty() ? "MRT resource creation failed" : error;
         cleanup();
         return result;
     }
-    std::memcpy(upload0.mapped, draw.rtv0_before.data(), target_bytes);
-    std::memcpy(upload1.mapped, draw.rtv1_before.data(), target_bytes);
+    for (uint32_t slot = 0; slot < draw.slot_count; ++slot) {
+        std::memcpy(uploads[slot].mapped, draw.rtv_before[slot].data(),
+                    target_bytes);
+    }
 
     VkPipelineLayoutCreateInfo pipeline_layout_info{
         VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -9132,8 +9182,8 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
         cleanup();
         return result;
     }
-    VkAttachmentDescription attachments[2] = {};
-    for (int i = 0; i < 2; ++i) {
+    VkAttachmentDescription attachments[4] = {};
+    for (uint32_t i = 0; i < draw.slot_count; ++i) {
         attachments[i].format = VK_FORMAT_R8G8B8A8_UNORM;
         attachments[i].samples = VK_SAMPLE_COUNT_1_BIT;
         attachments[i].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
@@ -9143,12 +9193,13 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
         attachments[i].initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         attachments[i].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     }
-    VkAttachmentReference color_references[2] = {
-        {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL},
-        {1, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL}};
+    VkAttachmentReference color_references[4] = {};
+    for (uint32_t i = 0; i < draw.slot_count; ++i) {
+        color_references[i] = {i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    }
     VkSubpassDescription subpass{};
     subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount = 2;
+    subpass.colorAttachmentCount = draw.slot_count;
     subpass.pColorAttachments = color_references;
     VkSubpassDependency dependency{};
     dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
@@ -9159,7 +9210,7 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
     dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
                                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     VkRenderPassCreateInfo render_pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
-    render_pass_info.attachmentCount = 2;
+    render_pass_info.attachmentCount = draw.slot_count;
     render_pass_info.pAttachments = attachments;
     render_pass_info.subpassCount = 1;
     render_pass_info.pSubpasses = &subpass;
@@ -9172,10 +9223,13 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
         cleanup();
         return result;
     }
-    const VkImageView views[2] = {image0.view, image1.view};
+    VkImageView views[4] = {};
+    for (uint32_t i = 0; i < draw.slot_count; ++i) {
+        views[i] = images[i].view;
+    }
     VkFramebufferCreateInfo framebuffer_info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
     framebuffer_info.renderPass = render_pass;
-    framebuffer_info.attachmentCount = 2;
+    framebuffer_info.attachmentCount = draw.slot_count;
     framebuffer_info.pAttachments = views;
     framebuffer_info.width = draw.width;
     framebuffer_info.height = draw.height;
@@ -9219,13 +9273,14 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
     depth_stencil.depthTestEnable = VK_FALSE;
     depth_stencil.depthWriteEnable = VK_FALSE;
     depth_stencil.stencilTestEnable = VK_FALSE;
-    VkPipelineColorBlendAttachmentState blend[2] = {};
-    blend[0].blendEnable = VK_FALSE;
-    blend[0].colorWriteMask = 0xF;
-    blend[1] = blend[0];
+    VkPipelineColorBlendAttachmentState blend[4] = {};
+    for (uint32_t i = 0; i < draw.slot_count; ++i) {
+        blend[i].blendEnable = VK_FALSE;
+        blend[i].colorWriteMask = 0xF;
+    }
     VkPipelineColorBlendStateCreateInfo color_blend{
         VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
-    color_blend.attachmentCount = 2;
+    color_blend.attachmentCount = draw.slot_count;
     color_blend.pAttachments = blend;
     const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT,
                                              VK_DYNAMIC_STATE_SCISSOR};
@@ -9288,36 +9343,30 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     fn.vkBeginCommandBuffer(command, &begin);
-    transition(image0.image, VK_IMAGE_LAYOUT_UNDEFINED,
-               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
-               VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-               VK_PIPELINE_STAGE_TRANSFER_BIT);
-    transition(image1.image, VK_IMAGE_LAYOUT_UNDEFINED,
-               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
-               VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-               VK_PIPELINE_STAGE_TRANSFER_BIT);
+    for (uint32_t slot = 0; slot < draw.slot_count; ++slot) {
+        transition(images[slot].image, VK_IMAGE_LAYOUT_UNDEFINED,
+                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
+                   VK_ACCESS_TRANSFER_WRITE_BIT,
+                   VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT);
+    }
     VkBufferImageCopy copy{};
     copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     copy.imageSubresource.layerCount = 1;
     copy.imageExtent = {draw.width, draw.height, 1};
-    fn.vkCmdCopyBufferToImage(command, upload0.buffer, image0.image,
-                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
-    fn.vkCmdCopyBufferToImage(command, upload1.buffer, image1.image,
-                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
-    transition(image0.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-               VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-               VK_ACCESS_TRANSFER_WRITE_BIT,
-               VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
-                   VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-               VK_PIPELINE_STAGE_TRANSFER_BIT,
-               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
-    transition(image1.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-               VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-               VK_ACCESS_TRANSFER_WRITE_BIT,
-               VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
-                   VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-               VK_PIPELINE_STAGE_TRANSFER_BIT,
-               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+    for (uint32_t slot = 0; slot < draw.slot_count; ++slot) {
+        fn.vkCmdCopyBufferToImage(command, uploads[slot].buffer,
+                                  images[slot].image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                                  &copy);
+        transition(images[slot].image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                   VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                   VK_ACCESS_TRANSFER_WRITE_BIT,
+                   VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                       VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT,
+                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+    }
     VkRenderPassBeginInfo render_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     render_begin.renderPass = render_pass;
     render_begin.framebuffer = framebuffer;
@@ -9332,24 +9381,17 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
     fn.vkCmdSetScissor(command, 0, 1, &scissor);
     fn.vkCmdDraw(command, 3, 1, 0, 0);
     fn.vkCmdEndRenderPass(command);
-    transition(image0.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-               VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-               VK_ACCESS_TRANSFER_READ_BIT,
-               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-               VK_PIPELINE_STAGE_TRANSFER_BIT);
-    transition(image1.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-               VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-               VK_ACCESS_TRANSFER_READ_BIT,
-               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-               VK_PIPELINE_STAGE_TRANSFER_BIT);
-    fn.vkCmdCopyImageToBuffer(command, image0.image,
-                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                              readback0.buffer, 1, &copy);
-    fn.vkCmdCopyImageToBuffer(command, image1.image,
-                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                              readback1.buffer, 1, &copy);
+    for (uint32_t slot = 0; slot < draw.slot_count; ++slot) {
+        transition(images[slot].image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                   VK_ACCESS_TRANSFER_READ_BIT,
+                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT);
+        fn.vkCmdCopyImageToBuffer(command, images[slot].image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                  readbacks[slot].buffer, 1, &copy);
+    }
     fn.vkEndCommandBuffer(command);
     VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount = 1;
@@ -9364,57 +9406,74 @@ CapturedDrawReplayResult RunCapturedMrtReplay(const std::string& capture_dir,
         cleanup();
         return result;
     }
-    const std::vector<uint8_t> rendered0(
-        static_cast<const uint8_t*>(readback0.mapped),
-        static_cast<const uint8_t*>(readback0.mapped) + target_bytes);
-    const std::vector<uint8_t> rendered1(
-        static_cast<const uint8_t*>(readback1.mapped),
-        static_cast<const uint8_t*>(readback1.mapped) + target_bytes);
+    std::vector<std::vector<uint8_t>> rendered(draw.slot_count);
+    bool all_match = true;
+    bool all_changed = true;
+    bool all_mismatch = true;
+    uint32_t total_mismatched = 0;
+    uint32_t max_delta = 0;
     result.render_ok = true;
     result.reference_available = true;
     result.comparison_ran = true;
-    const auto compare0 = CompareCapturedDrawPixels(draw.rtv0_after, rendered0);
-    const auto compare1 = CompareCapturedDrawPixels(draw.rtv1_after, rendered1);
-    result.mrt_match0 = compare0.exact;
-    result.mrt_match1 = compare1.exact;
-    result.mrt_mismatched0 = compare0.mismatched_pixels;
-    result.mrt_mismatched1 = compare1.mismatched_pixels;
-    result.mrt_max_delta0 = compare0.max_delta;
-    result.mrt_max_delta1 = compare1.max_delta;
-    result.pixels_match = compare0.exact && compare1.exact;
-    result.rtv_changed = result.mrt_rtv0_changed && result.mrt_rtv1_changed;
-    result.max_delta = (std::max)(compare0.max_delta, compare1.max_delta);
-    result.mismatched_pixels =
-        compare0.mismatched_pixels + compare1.mismatched_pixels;
-    result.mrt_reference0 = HashBytes(draw.rtv0_after);
-    result.mrt_rendered0 = HashBytes(rendered0);
-    result.mrt_reference1 = HashBytes(draw.rtv1_after);
-    result.mrt_rendered1 = HashBytes(rendered1);
-    result.reference_checksum = result.mrt_reference0;
-    result.rendered_checksum = result.mrt_rendered0;
+    for (uint32_t slot = 0; slot < draw.slot_count; ++slot) {
+        const auto* mapped = static_cast<const uint8_t*>(readbacks[slot].mapped);
+        rendered[slot].assign(mapped, mapped + target_bytes);
+        const auto comparison =
+            CompareCapturedDrawPixels(draw.rtv_after[slot], rendered[slot]);
+        result.mrt_slot_match[slot] = comparison.exact;
+        result.mrt_slot_mismatched[slot] = comparison.mismatched_pixels;
+        result.mrt_slot_max_delta[slot] = comparison.max_delta;
+        result.mrt_slot_reference[slot] = HashBytes(draw.rtv_after[slot]);
+        result.mrt_slot_rendered[slot] = HashBytes(rendered[slot]);
+        all_match = all_match && comparison.exact;
+        all_changed = all_changed && result.mrt_slot_changed[slot];
+        all_mismatch = all_mismatch && !comparison.exact;
+        total_mismatched += comparison.mismatched_pixels;
+        max_delta = (std::max)(max_delta, comparison.max_delta);
+        if (slot == 0) {
+            result.mrt_match0 = comparison.exact;
+            result.mrt_mismatched0 = comparison.mismatched_pixels;
+            result.mrt_max_delta0 = comparison.max_delta;
+            result.mrt_reference0 = result.mrt_slot_reference[0];
+            result.mrt_rendered0 = result.mrt_slot_rendered[0];
+            result.reference_checksum = result.mrt_reference0;
+            result.rendered_checksum = result.mrt_rendered0;
+        } else if (slot == 1) {
+            result.mrt_match1 = comparison.exact;
+            result.mrt_mismatched1 = comparison.mismatched_pixels;
+            result.mrt_max_delta1 = comparison.max_delta;
+            result.mrt_reference1 = result.mrt_slot_reference[1];
+            result.mrt_rendered1 = result.mrt_slot_rendered[1];
+        }
+    }
+    result.pixels_match = all_match;
+    result.rtv_changed = all_changed;
+    result.max_delta = max_delta;
+    result.mismatched_pixels = total_mismatched;
     if (control) {
-        result.control_detected =
-            !compare0.exact && !compare1.exact;
+        result.control_detected = all_mismatch;
         result.negative_control_detected = result.control_detected;
         result.success = result.pipeline_created && result.render_ok &&
                          result.control_detected;
         result.outcome = result.success ? "control-detected" : "control-failed";
         if (!result.success) {
-            result.error = "MRT control did not change both targets";
+            result.error = "MRT control did not change every target";
         }
     } else {
         result.success = result.pipeline_created && result.render_ok &&
                          result.pixels_match && result.rtv_changed;
         result.outcome = result.success ? "mrt-replayed" : "failed";
         if (!result.success) {
-            result.error = "MRT replay did not match both captured targets";
+            result.error = "MRT replay did not match every captured target";
         }
     }
     result.note =
-        "Synthetic two-target MRT probe. The D3D11 app binds two 640x360 RGBA8 "
-        "RTVs and a pixel shader with SV_Target0/SV_Target1; the proxy captures "
-        "both before/after planes. The Vulkan replay uploads both, renders one "
-        "fullscreen triangle with matching MRT shaders, copies both attachments "
+        "Synthetic " + std::to_string(draw.slot_count) +
+        "-target MRT probe. The D3D11 app binds " +
+        std::to_string(draw.slot_count) +
+        " 640x360 RGBA8 RTVs and a matching pixel shader; the proxy captures "
+        "all before/after planes. The Vulkan replay uploads them, renders one "
+        "fullscreen triangle with matching MRT shaders, copies every attachment "
         "back and compares each target byte-for-byte. One synthetic draw, not a "
         "real-game G-buffer translator.";
     device->FreeCommandBuffer(command);
@@ -10047,6 +10106,37 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("mrt_rendered0", json::HexU64(result.mrt_rendered0));
     root.Set("mrt_reference1", json::HexU64(result.mrt_reference1));
     root.Set("mrt_rendered1", json::HexU64(result.mrt_rendered1));
+    root.Set("mrt_slot_count", result.mrt_slot_count);
+    if (!result.mrt_slot_match.empty()) {
+        json::Value::Array slots;
+        for (size_t i = 0; i < result.mrt_slot_match.size(); ++i) {
+            json::Value slot;
+            slot.MakeObject();
+            slot.Set("index", static_cast<uint32_t>(i));
+            slot.Set("changed",
+                     i < result.mrt_slot_changed.size() &&
+                         result.mrt_slot_changed[i]);
+            slot.Set("match", result.mrt_slot_match[i]);
+            slot.Set("mismatched_pixels",
+                     i < result.mrt_slot_mismatched.size()
+                         ? result.mrt_slot_mismatched[i]
+                         : 0u);
+            slot.Set("max_delta",
+                     i < result.mrt_slot_max_delta.size()
+                         ? result.mrt_slot_max_delta[i]
+                         : 0u);
+            slot.Set("reference",
+                     json::HexU64(i < result.mrt_slot_reference.size()
+                                      ? result.mrt_slot_reference[i]
+                                      : 0u));
+            slot.Set("rendered",
+                     json::HexU64(i < result.mrt_slot_rendered.size()
+                                      ? result.mrt_slot_rendered[i]
+                                      : 0u));
+            slots.push_back(slot);
+        }
+        root.Set("mrt_slots", json::Value(slots));
+    }
     root.Set("note", result.note);
     return root;
 }
@@ -10227,11 +10317,26 @@ CapturedDrawGateResult CheckCapturedMrtReplayGate(
         gate.reason = "control replay is not a passing gate";
         return gate;
     }
-    if (!result.mrt_rtv0_changed || !result.mrt_rtv1_changed) {
-        gate.reason = "one or both MRT targets did not change";
+    const bool all_changed =
+        result.mrt_slot_count > 0
+            ? std::all_of(result.mrt_slot_changed.begin(),
+                          result.mrt_slot_changed.end(),
+                          [](bool changed) { return changed; })
+            : (result.mrt_rtv0_changed && result.mrt_rtv1_changed);
+    if (!all_changed) {
+        gate.reason = "one or more MRT targets did not change";
         return gate;
     }
-    if (!result.mrt_match0 || !result.mrt_match1) {
+    if (!result.mrt_slot_match.empty()) {
+        for (size_t i = 0; i < result.mrt_slot_match.size(); ++i) {
+            if (result.mrt_slot_match[i]) continue;
+            gate.reason = "MRT mismatch: target" + std::to_string(i) + " " +
+                          std::to_string(result.mrt_slot_mismatched[i]) +
+                          " bytes/max " +
+                          std::to_string(result.mrt_slot_max_delta[i]);
+            return gate;
+        }
+    } else if (!result.mrt_match0 || !result.mrt_match1) {
         gate.reason = "MRT mismatch: target0 " +
                       std::to_string(result.mrt_mismatched0) + " bytes/max " +
                       std::to_string(result.mrt_max_delta0) + ", target1 " +
@@ -10240,7 +10345,10 @@ CapturedDrawGateResult CheckCapturedMrtReplayGate(
         return gate;
     }
     gate.passed = true;
-    gate.reason = "both MRT targets exact with zero validation errors";
+    gate.reason = result.mrt_slot_count > 0
+                      ? std::to_string(result.mrt_slot_count) +
+                            " MRT targets exact with zero validation errors"
+                      : "both MRT targets exact with zero validation errors";
     return gate;
 }
 

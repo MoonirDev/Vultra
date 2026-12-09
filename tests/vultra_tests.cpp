@@ -4101,6 +4101,67 @@ VULTRA_TEST(mrt_replay_gate_policy) {
     CHECK(gate.reason.find("four RTV") != std::string::npos);
 }
 
+VULTRA_TEST(mrt_multi_target_gate_policy) {
+    vultra::translate::CapturedDrawReplayResult result;
+    result.validation_requested = true;
+    result.validation_enabled = true;
+    result.pipeline_created = true;
+    result.render_ok = true;
+    result.comparison_ran = true;
+    result.mrt_slot_count = 3;
+    result.mrt_slot_changed = {true, true, true};
+    result.mrt_slot_match = {true, true, true};
+    result.mrt_slot_mismatched = {0, 0, 0};
+    result.mrt_slot_max_delta = {0, 0, 0};
+    auto gate = vultra::translate::CheckCapturedMrtReplayGate(result);
+    CHECK(gate.passed);
+    CHECK(gate.reason.find("3 MRT targets exact") != std::string::npos);
+
+    result.mrt_slot_match[2] = false;
+    result.mrt_slot_mismatched[2] = 7;
+    result.mrt_slot_max_delta[2] = 3;
+    gate = vultra::translate::CheckCapturedMrtReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("target2") != std::string::npos);
+    result.mrt_slot_match[2] = true;
+    result.mrt_slot_mismatched[2] = 0;
+    result.mrt_slot_max_delta[2] = 0;
+
+    result.mrt_slot_changed[1] = false;
+    gate = vultra::translate::CheckCapturedMrtReplayGate(result);
+    CHECK(!gate.passed);
+    CHECK(gate.reason.find("did not change") != std::string::npos);
+}
+
+VULTRA_TEST(mrt_multi_target_report_shape) {
+    vultra::translate::CapturedDrawReplayResult result;
+    result.success = true;
+    result.outcome = "mrt-replayed";
+    result.mrt_slot_count = 4;
+    result.mrt_slot_changed = {true, true, true, true};
+    result.mrt_slot_match = {true, true, true, true};
+    result.mrt_slot_mismatched = {0, 0, 0, 0};
+    result.mrt_slot_max_delta = {0, 0, 0, 0};
+    result.mrt_slot_reference = {1, 2, 3, 4};
+    result.mrt_slot_rendered = {1, 2, 3, 4};
+    const auto json = vultra::translate::CapturedDrawReplayToJson(
+        result, "test build", "2026-01-01T00:00:00Z");
+    const auto text = vultra::json::Serialize(json, true);
+    std::string error;
+    const auto parsed = vultra::json::Parse(text, &error);
+    CHECK(parsed.has_value());
+    CHECK_EQ(parsed->Find("mrt_slot_count")->AsUInt32(), 4u);
+    const auto* slots = parsed->Find("mrt_slots");
+    CHECK(slots != nullptr && slots->IsArray());
+    if (slots != nullptr && slots->IsArray()) {
+        CHECK_EQ(slots->AsArray().size(), 4u);
+        CHECK_EQ(slots->At(2)->Find("index")->AsUInt32(), 2u);
+        CHECK(slots->At(2)->Find("match")->AsBool());
+        CHECK_EQ(slots->At(3)->Find("reference")->AsString(),
+                 std::string("0x0000000000000004"));
+    }
+}
+
 VULTRA_TEST(mrt_replay_rejects_unsupported_capture) {
     namespace fs = std::filesystem;
     const auto directory =
@@ -4170,33 +4231,33 @@ VULTRA_TEST(mrt_replay_rejects_unsupported_capture) {
         CHECK(result.error.find(expected) != std::string::npos);
     };
     run(replace(manifest, "rtv_count=2", "rtv_count=1"),
-        "640x360 two-target Draw");
+        "two to four render targets");
     run(replace(manifest, "rtv1_format=28", "rtv1_format=29"),
-        "640x360 two-target Draw");
+        "single-sample RGBA8 targets");
     run(replace(manifest, "rtv1_width=640", "rtv1_width=320"),
-        "640x360 two-target Draw");
+        "single-sample RGBA8 targets");
     run(replace(manifest, "rtv1_ok=1", "rtv1_ok=0"),
-        "640x360 two-target Draw");
+        "single-sample RGBA8 targets");
     run(replace(manifest, "write_mask1=15", "write_mask1=0"),
-        "640x360 two-target Draw");
+        "two-to-four-target Draw");
     run(replace(manifest, "vs=0xc24cda9fb6e606e2", "vs=0x1111111111111111"),
-        "synthetic probe VS/PS pair");
+        "synthetic probe vertex shader");
     run(replace(manifest, "scissor=0", "scissor=1"),
-        "640x360 two-target Draw");
+        "two-to-four-target Draw");
     run(replace(manifest, "sample_mask=4294967295", "sample_mask=0"),
-        "640x360 two-target Draw");
+        "two-to-four-target Draw");
     run(replace(manifest, "fill=3", "fill=1"),
-        "640x360 two-target Draw");
+        "two-to-four-target Draw");
     run(replace(manifest, "cull=1", "cull=3"),
-        "640x360 two-target Draw");
+        "two-to-four-target Draw");
     run(replace(manifest, "independent_blend=0", "independent_blend=1"),
-        "640x360 two-target Draw");
+        "two-to-four-target Draw");
     CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
     fs::remove(directory / "rtv1_after.bin", ec);
     auto result = vultra::translate::RunCapturedMrtReplay(directory.string(),
                                                           false, false, -1);
     CHECK(result.outcome == "unsupported-capture");
-    CHECK(result.error.find("four RTV") != std::string::npos);
+    CHECK(result.error.find("before/after files for every slot") != std::string::npos);
     write_bytes("rtv1_after.bin", 0x7f);
     std::filesystem::copy_file(directory / "rtv1_before.bin",
                                directory / "rtv1_after.bin",
@@ -4205,10 +4266,44 @@ VULTRA_TEST(mrt_replay_rejects_unsupported_capture) {
     result = vultra::translate::RunCapturedMrtReplay(directory.string(), false,
                                                      false, -1);
     CHECK(result.outcome == "unsupported-capture");
-    CHECK(result.error.find("did not change both targets") != std::string::npos);
+    CHECK(result.error.find("did not change every target") != std::string::npos);
     write_bytes("rtv1_after.bin", 0x7f);
     std::filesystem::copy_file(directory / "rtv_after.bin",
                                directory / "rtv1_after.bin",
+                               fs::copy_options::overwrite_existing, ec);
+    CHECK(!ec);
+    result = vultra::translate::RunCapturedMrtReplay(directory.string(), false,
+                                                     false, -1);
+    CHECK(result.outcome == "unsupported-capture");
+    CHECK(result.error.find("targets are identical") != std::string::npos);
+
+    write_bytes("rtv2_before.bin", 0x00);
+    write_bytes("rtv2_after.bin", 0x3f);
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "rtv2_probe.txt",
+        "texture_format=28 rtv_format=28 width=640 height=360 samples=1 "
+        "bind=0x28 misc=0x0\n"));
+    const std::string manifest3 =
+        replace(replace(replace(manifest, "rtv_count=2", "rtv_count=3"),
+                        "ps=0xa8a7d9a6f76dc561",
+                        "ps=0x12eccd4ccf645a7b"),
+                "blend=0",
+                "rtv2_format=28 rtv2_width=640 rtv2_height=360 "
+                "rtv2_samples=1 rtv2_ok=1 blend=0");
+    run(replace(manifest3, "write_mask1=15", "write_mask1=0"),
+        "two-to-four-target Draw");
+    run(replace(manifest3, "rtv2_format=28", "rtv2_format=29"),
+        "single-sample RGBA8 targets");
+    run(replace(manifest3, "rtv2_ok=1", "rtv2_ok=0"),
+        "single-sample RGBA8 targets");
+    run(replace(manifest3, "rtv_count=3", "rtv_count=5"),
+        "two to four render targets");
+    run(replace(manifest3, " rtv2_format=28", ""),
+        "missing MRT slot 2 state");
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt",
+                                           manifest3));
+    std::filesystem::copy_file(directory / "rtv_after.bin",
+                               directory / "rtv2_after.bin",
                                fs::copy_options::overwrite_existing, ec);
     CHECK(!ec);
     result = vultra::translate::RunCapturedMrtReplay(directory.string(), false,

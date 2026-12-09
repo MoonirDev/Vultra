@@ -520,17 +520,20 @@
   color attachment and cannot validate pixel-shader or color output for this
   draw.
 
-- **K-054** T-121 MRT replay is synthetic only: two 640x360 RGBA8 targets, no
-  depth, no MSAA, blending disabled, constant red/blue outputs and a fixed
-  VS/PS pair. It validates slot-aware capture, per-slot metadata,
-  two-attachment Vulkan rendering and independent comparison. It does not
-  cover real G-buffer shaders, encoded outputs, per-slot blending, MSAA or
-  variable attachment formats. A 2026-12-09 capture search found no existing
-  real-game MRT capture: Subnautica logged 577 single-target draws, and the
-  Dying Light/Aperture/Generation Zero direct-launch attempts produced no
-  qualifying capture. Real-game MRT remains blocked on a qualifying capture or
-  approval to extend to 3+ targets and hand-translate the game shader. The
-  constant fullscreen output overwrites every
+- **K-054** T-121 MRT replay is synthetic only: two to four 640x360 RGBA8
+  targets, no depth, no MSAA, blending disabled, constant red/blue/green/white
+  outputs and fixed two-/multi-output VS/PS pairs. It validates slot-aware
+  capture, per-slot metadata, N-attachment Vulkan rendering and independent
+  comparison for 2/3/4 targets (target checksums `0x9d121f29b37f2b25`,
+  `0x459a5e98ca69cb25`, `0x24ec3681a1754325`, `0xb3f01229fd7df325`, exact on
+  all three GPUs; every-target control and 3-target gate failure covered). It
+  does not cover real G-buffer shaders, encoded outputs, per-slot blending,
+  MSAA or variable attachment formats. A 2026-12-09 capture search found no
+  existing real-game MRT capture: Subnautica logged 577 single-target draws,
+  and the Dying Light/Aperture/Generation Zero direct-launch attempts produced
+  no qualifying capture. Real-game MRT remains blocked on a qualifying capture
+  or approval to hand-translate the game shader. The constant fullscreen output
+  overwrites every
   pixel, so the before-image `loadOp=LOAD` path and UV orientation are not
   observable in the evidence; the barrier is code-verified. A partial-coverage
   probe is future work.

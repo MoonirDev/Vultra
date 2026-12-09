@@ -2074,22 +2074,26 @@ gap for this draw. A multi-sample target is rejected by the loader
 (`depth_samples` must be 1); a real game draw with a partial stencil write
 remains untested.
 
-### T-121: Synthetic two-target MRT capture and replay
+### T-121: Synthetic two- to four-target MRT capture and replay
 
-The first MRT path uses a controlled probe rather than a game G-buffer. The
-modified `vultra_d3d11_app --mrt` creates two 640x360 `R8G8B8A8_UNORM`
-offscreen targets, clears both, binds them together and draws one fullscreen
-triangle with a two-output pixel shader:
+The MRT path uses a controlled probe rather than a game G-buffer. The modified
+`vultra_d3d11_app --mrt --mrt-count N` creates N 640x360 `R8G8B8A8_UNORM`
+offscreen targets, clears all, binds them together and draws one fullscreen
+triangle with an N-output pixel shader:
 
 - target0 = red `(1, 0, 0, 1)`
 - target1 = blue `(0, 0, 1, 1)`
+- target2 = green `(0, 1, 0, 1)` (3/4 targets)
+- target3 = white `(1, 1, 1, 1)` (4 targets)
 
-The proxy captures both slots with `VULTRA_DRAW_FULL_MRT=1`: `rtv_count=2`,
-`rtv_before/after.bin`, `rtv1_before/after.bin`, per-slot probes and per-slot
-blend metadata. The captured after images match the app's own staging readbacks
-byte-for-byte. The Vulkan replay creates two color attachments in one render
-pass, uploads both before images, draws the matching `mrt_probe.vert/frag`,
-copies both attachments back and compares each independently.
+The proxy captures N slots with `VULTRA_DRAW_FULL_MRT=1`/`2` (two targets),
+`=3` or `=4`: `rtv_count=N`, `rtv_before/after.bin`, `rtv1_*` through
+`rtv3_*`, per-slot probes and per-slot blend metadata. A mismatched bound count
+is refused. The captured after images match the app's own staging readbacks
+byte-for-byte. The Vulkan replay creates N color attachments in one render
+pass, uploads every before image, draws the matching `mrt_probe.vert/frag`
+(two targets) or `mrt_probe_multi.frag` (three/four), copies every attachment
+back and compares each independently.
 
 Replay commands:
 
@@ -2103,29 +2107,33 @@ Replay commands:
 Evidence:
 
 ```
-RTX 5060: target0 0x9d121f29b37f2b25, target1 0x459a5e98ca69cb25,
-  0/230,400 each, both changed, validation_error_count=0
-RTX 3050: same checksums, 0/230,400 each, validation_error_count=0
-AMD iGPU: same checksums, 0/230,400 each, validation_error_count=0
-Control (magenta/cyan): 230,400 pixels/target, max delta 255
-One altered target0 byte: 1 pixel, max delta 255, gate exit 3
-Missing rtv1_after.bin: unsupported-capture, gate exit 2
+RTX 5060: 2 targets target0 0x9d121f29b37f2b25, target1 0x459a5e98ca69cb25
+          3 targets + target2 0x24ec3681a1754325
+          4 targets + target3 0xb3f01229fd7df325
+          all 0/230,400 each, every target changed, validation_error_count=0
+RTX 3050: same checksums and counts, validation_error_count=0
+AMD iGPU: same checksums and counts, validation_error_count=0
+Control: 230,400 pixels/target, max delta 255 for 2/3/4 targets
+One altered target2 byte (3 targets): 1 pixel, max delta 255, gate exit 3
+Missing rtv2 file or slot state: unsupported-capture, gate exit 2
+Mismatched capture filter (app 3 targets, MRT=2; app 2 targets, MRT=3): no capture
 ```
 
 The outputs are pure 0/1 constants so UNORM conversion is exact on all three
 GPUs; an earlier 0.25/0.5/0.75 gradient differed by 1 on the AMD iGPU and was
 replaced before this evidence. This validates slot-aware capture, per-slot
-metadata, two-attachment Vulkan rendering and independent comparison. It is
-**not** a real G-buffer translator: no depth, MSAA, per-slot blending, encoded
-outputs or game shaders. Next steps and risks are in `docs/MRT_REPLAY.md`.
+metadata, N-attachment Vulkan rendering and independent comparison for 2, 3 and
+4 targets. It is **not** a real G-buffer translator: no depth, MSAA, per-slot
+blending, encoded outputs or game shaders. Next steps and risks are in
+`docs/MRT_REPLAY.md`.
 
 A 2026-12-09 search found no existing real-game MRT capture. Subnautica logged
 577 draws over 25 seconds with `rtv=1` only; Dying Light exited 53 under direct
 launch; Aperture Desk Job (`-dx11`) and Generation Zero stayed alive but
 produced no D3D11 log, window or capture. The `VULTRA_DRAW_CAPTURE` log now
 includes the bound `rtv=N` count for screening. Real-game MRT remains blocked
-on a qualifying two-target capture or approval to extend the path to 3+
-targets and hand-translate the game shader. Derived evidence:
+on a qualifying 2–4 target capture or approval to hand-translate the game
+shader. Derived evidence:
 `docs/benchmarks/2026-12-09-real-mrt-capture-search.json`.
 
 Archived reports: `docs/benchmarks/2026-12-08-mrt-replay-rtx5060.json`,
@@ -2134,19 +2142,28 @@ Archived reports: `docs/benchmarks/2026-12-08-mrt-replay-rtx5060.json`,
 `...-mrt-gate-badref-fail.json`, `...-mrt-gate-missing-slot-fail.json`,
 `...-mrt-capture-manifest.txt`, the two slot probe texts,
 `...-mrt-direct-check.txt` (capture-vs-app SHA-256 for both slots),
-`...-mrt-extra-target-reject.txt` (three-target draw not captured),
-`...-mrt-synthetic-vs.dxbc`, `...-mrt-synthetic-ps.dxbc` and
+`...-mrt3-replay-{rtx5060,rtx3050,amd}.json`,
+`...-mrt3-gate-{rtx5060,rtx3050,amd}.json`,
+`...-mrt3-replay-control.json`, `...-mrt3-gate-badref.json`,
+`...-mrt4-replay-{rtx5060,rtx3050,amd}.json`,
+`...-mrt4-gate-{rtx5060,rtx3050,amd}.json`,
+`...-mrt4-replay-control.json`, `...-mrt3-capture-manifest.txt`,
+`...-mrt4-capture-manifest.txt`,
+`...-mrt-synthetic-vs.dxbc`, `...-mrt-synthetic-ps.dxbc`,
+`...-mrt-synthetic-multi-ps.dxbc` and
 `...-mrt-synthetic-dxbc-manifest.txt`. The synthetic DXBC is generated from the
-in-repo HLSL and its manifest hashes match the pinned loader pair. New tests
-`mrt_replay_gate_policy` and `mrt_replay_rejects_unsupported_capture` (86
-tests; the latter also covers scissor, sample mask, fill, cull,
-independent-blend and identical-target mutations).
+in-repo HLSL and its manifest hashes match the pinned loader pairs. New tests
+`mrt_replay_gate_policy`, `mrt_multi_target_gate_policy`,
+`mrt_multi_target_report_shape` and
+`mrt_replay_rejects_unsupported_capture` (111 tests; the latter also covers
+scissor, sample mask, fill, cull, independent-blend, missing slot state and
+identical-target mutations).
 
 Review fixes: the before-image transition now includes
-`VK_ACCESS_COLOR_ATTACHMENT_READ_BIT`, the proxy filter requires exactly two
-bound targets (a three-target `--mrt-extra-target` draw is not captured), the
-loader pins scissor 0 / full sample mask / SOLID fill / no culling / distinct
-targets, and slot-1 blend state respects `IndependentBlendEnable`. Review:
+`VK_ACCESS_COLOR_ATTACHMENT_READ_BIT`, the proxy filter requires the requested
+2/3/4 target count (a mismatched count is not captured), the loader pins
+scissor 0 / full sample mask / SOLID fill / no culling / distinct targets, and
+slot-1 blend state respects `IndependentBlendEnable`. Review:
 `docs/reviews/2026-12-08-agent-10-mrt-replay.md`.
 
 ### T-122: Deterministic AFR presentation probe

@@ -111,7 +111,7 @@ status index, not a claim of completeness.
   `--stencil-readback-probe`, which clears a synthetic D32S8 texture to a
   nonzero stencil and verifies the proxy's `CaptureDepthStencil` readback byte
   for 0x5A/0xA5 on hardware, 0x3C on WARP and 0x7E at 640x360; all report zero
-  mismatches. An eighth path (T-121) captures a synthetic two-target MRT draw
+  mismatches. An eighth path (T-121) captures a synthetic two- to four-target MRT draw
   (640x360 RGBA8 red/blue) through slot-aware proxy capture and replays both
   attachments exactly (`0x9d121f29b37f2b25`/`0x459a5e98ca69cb25`, 0/230,400
   each, both changed, zero validation errors) on all three GPUs; a control
@@ -140,7 +140,7 @@ status index, not a claim of completeness.
    Resolved 4x MSAA POSITION/COLOR, visible BC1/MSAA sprite, depth-tested
    background, additional-SRV UI text replay, the six-VS/three-PS-CB preview,
    seeded non-trivial stencil state (T-118), the stencil readback/capture-state
-   checks (T-119/T-120), a synthetic two-target MRT capture/replay (T-121) and a
+   checks (T-119/T-120), a synthetic two- to four-target MRT capture/replay (T-121) and a
    synthetic non-indexed, indexed, indexed-indirect and non-indexed-indirect instanced
    capture/replay (T-124). Four games are
    represented by specialized paths, not a shared translator; more than six VS

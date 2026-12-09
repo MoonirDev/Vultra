@@ -97,6 +97,34 @@ float4 PSMain(VSOutput input) : SV_TARGET {
 }
 )";
 
+const char* kMrtMultiHlsl = R"(
+struct VSOutput {
+    float4 position : SV_POSITION;
+    float2 uv : TEXCOORD0;
+};
+VSOutput VSMain(uint id : SV_VertexID) {
+    float2 p = float2((id << 1) & 2, id & 2);
+    VSOutput output;
+    output.position = float4(p * 2.0 - 1.0, 0.0, 1.0);
+    output.uv = p;
+    return output;
+}
+struct PSOutput {
+    float4 target0 : SV_Target0;
+    float4 target1 : SV_Target1;
+    float4 target2 : SV_Target2;
+    float4 target3 : SV_Target3;
+};
+PSOutput PSMain(VSOutput input) {
+    PSOutput output;
+    output.target0 = float4(1.0, 0.0, 0.0, 1.0);
+    output.target1 = float4(0.0, 0.0, 1.0, 1.0);
+    output.target2 = float4(0.0, 1.0, 0.0, 1.0);
+    output.target3 = float4(1.0, 1.0, 1.0, 1.0);
+    return output;
+}
+)";
+
 using D3DCompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*,
                                       LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**, ID3DBlob**);
 
@@ -265,7 +293,7 @@ bool WriteTextureBytes(ID3D11Device* device, ID3D11DeviceContext* context,
 
 bool RunMrtProbe(D3DCompileFn compile, ID3D11Device* device,
                  ID3D11DeviceContext* context, const std::string& output_dir,
-                 bool extra_target) {
+                 int target_count) {
     constexpr UINT kMrtWidth = 640;
     constexpr UINT kMrtHeight = 360;
     ID3DBlob* vs_blob = nullptr;
@@ -273,13 +301,14 @@ bool RunMrtProbe(D3DCompileFn compile, ID3D11Device* device,
     ID3D11VertexShader* vs = nullptr;
     ID3D11PixelShader* ps = nullptr;
     ID3D11RasterizerState* rasterizer = nullptr;
-    ID3D11Texture2D* targets[3] = {};
-    ID3D11RenderTargetView* rtvs[3] = {};
-    const UINT target_count = extra_target ? 3u : 2u;
+    ID3D11Texture2D* targets[4] = {};
+    ID3D11RenderTargetView* rtvs[4] = {};
+    if (target_count < 2 || target_count > 4) return false;
 
-    bool ok = CompileSource(compile, kMrtHlsl, "mrt_probe.hlsl", "VSMain",
+    const char* source = target_count == 2 ? kMrtHlsl : kMrtMultiHlsl;
+    bool ok = CompileSource(compile, source, "mrt_probe.hlsl", "VSMain",
                             "vs_5_0", &vs_blob) &&
-              CompileSource(compile, kMrtHlsl, "mrt_probe.hlsl", "PSMain",
+              CompileSource(compile, source, "mrt_probe.hlsl", "PSMain",
                             "ps_5_0", &ps_blob);
     if (ok) {
         ok = SUCCEEDED(device->CreateVertexShader(vs_blob->GetBufferPointer(),
@@ -296,7 +325,7 @@ bool RunMrtProbe(D3DCompileFn compile, ID3D11Device* device,
     target_desc.SampleDesc.Count = 1;
     target_desc.Usage = D3D11_USAGE_DEFAULT;
     target_desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-    for (UINT i = 0; ok && i < target_count; ++i) {
+    for (UINT i = 0; ok && i < static_cast<UINT>(target_count); ++i) {
         ok = SUCCEEDED(device->CreateTexture2D(&target_desc, nullptr, &targets[i])) &&
              targets[i] != nullptr &&
              SUCCEEDED(device->CreateRenderTargetView(targets[i], nullptr, &rtvs[i])) &&
@@ -311,13 +340,15 @@ bool RunMrtProbe(D3DCompileFn compile, ID3D11Device* device,
     }
     if (ok) {
         const float clear[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-        context->ClearRenderTargetView(rtvs[0], clear);
-        context->ClearRenderTargetView(rtvs[1], clear);
+        for (UINT i = 0; i < static_cast<UINT>(target_count); ++i) {
+            context->ClearRenderTargetView(rtvs[i], clear);
+        }
         D3D11_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(kMrtWidth),
                                 static_cast<float>(kMrtHeight), 0.0f, 1.0f};
         context->RSSetViewports(1, &viewport);
         context->RSSetState(rasterizer);
-        context->OMSetRenderTargets(target_count, rtvs, nullptr);
+        context->OMSetRenderTargets(static_cast<UINT>(target_count), rtvs,
+                                    nullptr);
         context->IASetInputLayout(nullptr);
         context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         context->VSSetShader(vs, nullptr, 0);
@@ -325,13 +356,14 @@ bool RunMrtProbe(D3DCompileFn compile, ID3D11Device* device,
         context->Draw(3, 0);
         if (!output_dir.empty()) {
             CreateDirectoryA(output_dir.c_str(), nullptr);
-            ok = WriteTextureBytes(device, context, targets[0],
-                                   output_dir + "\\mrt0.bin") &&
-                 WriteTextureBytes(device, context, targets[1],
-                                   output_dir + "\\mrt1.bin");
+            for (UINT i = 0; ok && i < static_cast<UINT>(target_count); ++i) {
+                ok = WriteTextureBytes(device, context, targets[i],
+                                       output_dir + "\\mrt" +
+                                           std::to_string(i) + ".bin");
+            }
         }
     }
-    for (UINT i = 0; i < 3; ++i) {
+    for (UINT i = 0; i < 4; ++i) {
         if (rtvs[i]) rtvs[i]->Release();
         if (targets[i]) targets[i]->Release();
     }
@@ -489,7 +521,7 @@ int main(int argc, char** argv) {
     std::string dxbc_ps_path;
     std::string raw_output_path;
     bool mrt_mode = false;
-    bool mrt_extra_target = false;
+    int mrt_target_count = 2;
     std::string mrt_output_dir;
     bool instanced_mode = false;
     bool instanced_indexed = false;
@@ -499,7 +531,15 @@ int main(int argc, char** argv) {
         if (std::strcmp(argv[i], "--mrt") == 0) {
             mrt_mode = true;
         } else if (std::strcmp(argv[i], "--mrt-extra-target") == 0) {
-            mrt_extra_target = true;
+            mrt_target_count = 3;
+        } else if (std::strcmp(argv[i], "--mrt-count") == 0 &&
+                   i + 1 < argc) {
+            const int count = std::atoi(argv[++i]);
+            if (count < 2 || count > 4) {
+                std::fprintf(stderr, "--mrt-count must be 2, 3 or 4\n");
+                return 2;
+            }
+            mrt_target_count = count;
         } else if (std::strcmp(argv[i], "--mrt-output-dir") == 0 &&
                    i + 1 < argc) {
             mrt_output_dir = argv[++i];
@@ -647,7 +687,7 @@ int main(int argc, char** argv) {
     }
     if (mrt_mode) {
         const bool ok = RunMrtProbe(compile, device, context, mrt_output_dir,
-                                    mrt_extra_target);
+                                    mrt_target_count);
         swapchain->Release();
         factory->Release();
         context->Release();

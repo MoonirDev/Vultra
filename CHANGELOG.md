@@ -764,7 +764,7 @@
 - Mutating either field is rejected by
   `stencil_replay_rejects_unsupported_capture`; 84 tests.
 
-### Synthetic two-target MRT capture/replay (T-121)
+### Synthetic MRT capture/replay (T-121)
 - Added slot-aware RTV capture: `rtv_count`, per-slot format/extent/sample
   metadata, `rtvN_before/after.bin`, per-slot probes, per-slot blend state and
   the `VULTRA_DRAW_FULL_MRT` filter. The default write mask is now 15 when no
@@ -782,6 +782,14 @@
   `mrt_replay_rejects_unsupported_capture`; 86 tests.
 - Synthetic only: no depth, MSAA, per-slot blending, encoded outputs or real
   G-buffer shaders. Design and next steps: `docs/MRT_REPLAY.md`.
+- Multi-target follow-up: `vultra_d3d11_app --mrt --mrt-count 3/4`, per-slot
+  `rtv2_*`/`rtv3_*` capture manifests, `VULTRA_DRAW_FULL_MRT=3/4` exact-count
+  filtering, `mrt_probe_multi.frag`, an N-attachment Vulkan render pass, a
+  per-slot `mrt_slots` report and an all-target gate. Exact on RTX 5060, RTX
+  3050 and the AMD iGPU for 2/3/4 targets (`0x9d121f29b37f2b25`/
+  `0x459a5e98ca69cb25`/`0x24ec3681a1754325`/`0xb3f01229fd7df325`, 0/230,400
+  each, every target changed, zero validation errors); every-target controls,
+  one-byte target2 gate failure, filter mismatch rejection. 111 tests.
 - Review fixes: before-image color-attachment read access, exact-two-target
   capture filter, `IndependentBlendEnable` inheritance, pinned
   scissor/sample-mask/rasterizer state, distinct-target rejection, viewport
