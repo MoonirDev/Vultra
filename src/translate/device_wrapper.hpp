@@ -2756,6 +2756,10 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
         const std::string token = std::string(key) + "=";
         const auto position = manifest.find(token);
         if (position == std::string::npos) return false;
+        if (position > 0 &&
+            !std::isspace(static_cast<unsigned char>(manifest[position - 1]))) {
+            return false;
+        }
         const std::string rest = manifest.substr(position + token.size());
         size_t consumed = 0;
         try {
@@ -2783,10 +2787,19 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
     if (!value("topology", &state->topology)) {
         return false;
     }
-    if (value("scissor", &scissor)) {
+    const auto scissor_token = manifest.find("scissor=");
+    const bool has_scissor =
+        scissor_token != std::string::npos &&
+        (scissor_token == 0 ||
+         std::isspace(static_cast<unsigned char>(manifest[scissor_token - 1])));
+    if (has_scissor) {
+        if (!value("scissor", &scissor) || scissor > 1) {
+            return false;
+        }
         state->scissor_enable = scissor != 0;
     } else {
         // Legacy manifests predate scissor capture and are full-target only.
+        WriteDrawLine("replace-legacy-manifest\n");
         state->scissor_enable = false;
     }
     if (manifest.find("type=DrawIndexed ") == std::string::npos) return false;
@@ -2832,11 +2845,19 @@ inline bool EnsureReplacementLoaded(ReplacementCapture* state) {
         state->scissor_top = 0;
         state->scissor_right = static_cast<int32_t>(state->width);
         state->scissor_bottom = static_cast<int32_t>(state->height);
-    } else if (sscanf_s(manifest.c_str() + scissor_rect + 13, "%d,%d,%d,%d",
-                        &state->scissor_left, &state->scissor_top,
-                        &state->scissor_right,
-                        &state->scissor_bottom) != 4) {
-        return false;
+    } else {
+        int consumed = 0;
+        if (sscanf_s(manifest.c_str() + scissor_rect + 13, "%d,%d,%d,%d%n",
+                     &state->scissor_left, &state->scissor_top,
+                     &state->scissor_right, &state->scissor_bottom,
+                     &consumed) != 4) {
+            return false;
+        }
+        const char* tail = manifest.c_str() + scissor_rect + 13 + consumed;
+        if (*tail != '\0' &&
+            !std::isspace(static_cast<unsigned char>(*tail))) {
+            return false;
+        }
     }
     if (state->scissor_enable &&
         (state->scissor_left != 0 || state->scissor_top != 0 ||

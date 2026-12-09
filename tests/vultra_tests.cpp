@@ -3992,6 +3992,38 @@ VULTRA_TEST(replacement_loader_rejects_bad_manifests) {
         vultra::translate::detail::ReplacementCapture partial_state;
         CHECK(!vultra::translate::detail::EnsureReplacementLoaded(
             &partial_state));
+        std::string malformed_scissor = valid;
+        malformed_scissor.replace(malformed_scissor.find("scissor=0"),
+                                  std::string("scissor=0").size(), "scissor=1x");
+        malformed_scissor.replace(
+            malformed_scissor.find("scissor_rect=0,0,2,2"),
+            std::string("scissor_rect=0,0,2,2").size(),
+            "scissor_rect=1,0,2,2");
+        write_capture(malformed_scissor, 16);
+        vultra::translate::detail::ReplacementCapture malformed_state;
+        CHECK(!vultra::translate::detail::EnsureReplacementLoaded(
+            &malformed_state));
+        std::string invalid_scissor = valid;
+        invalid_scissor.replace(invalid_scissor.find("scissor=0"),
+                                std::string("scissor=0").size(), "scissor=2");
+        write_capture(invalid_scissor, 16);
+        vultra::translate::detail::ReplacementCapture invalid_state;
+        CHECK(!vultra::translate::detail::EnsureReplacementLoaded(
+            &invalid_state));
+        std::string bad_rect = valid;
+        bad_rect.replace(bad_rect.find("scissor_rect=0,0,2,2"),
+                         std::string("scissor_rect=0,0,2,2").size(),
+                         "scissor_rect=0,0,2,2garbage");
+        write_capture(bad_rect, 16);
+        vultra::translate::detail::ReplacementCapture rect_tail_state;
+        CHECK(!vultra::translate::detail::EnsureReplacementLoaded(
+            &rect_tail_state));
+        std::string bad_hash = valid;
+        bad_hash += "garbage";
+        write_capture(bad_hash, 16);
+        vultra::translate::detail::ReplacementCapture hash_state;
+        CHECK(!vultra::translate::detail::EnsureReplacementLoaded(
+            &hash_state));
         std::filesystem::remove(manifest_path, ec);
         CHECK(!ec);
         vultra::translate::detail::ReplacementCapture missing_state;
