@@ -1378,7 +1378,7 @@ the full 1920x1080 shared texture back and compared it with `rtv_after.bin`:
 | Validation | enabled/clean, `validation_error_count=0` |
 | Translator | `external-backend`, `external_verified=true` |
 | Denorm fix-up | true |
-| Helper duration | ~214 ms |
+| Helper duration | ~211 ms |
 
 The opt-in device path now enables `vulkanMemoryModelDeviceScope`: the generated
 GPU-checksum compute SPIR-V contains Device-scope `OpAtomicIAdd` on the result
