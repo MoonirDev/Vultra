@@ -94,6 +94,8 @@ installed.
   an artificial invalid-EXE launch was removed because it hung under CTest.
 - Automated CLI tests for output/report write failures; they were verified
   manually (exit 3 with a report) but are not unit-tested.
+- Collision detection resolves absolute lexical paths case-insensitively but
+  not aliases such as 8.3 short names, symlinks or junctions.
 - Automatic pipeline creation from the translated module, shader cache,
   interface matching or replay integration.
 - Real-game DXBC translation evidence; captured game DXBC remains external and

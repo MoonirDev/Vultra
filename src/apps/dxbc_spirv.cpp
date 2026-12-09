@@ -56,9 +56,9 @@ void Usage() {
         << "Translates a captured DXBC shader through an external "
            "vkd3d-compiler/dxbc-spirv backend.\n"
         << "Set VULTRA_DXBC_SPIRV_BACKEND to a backend executable, or put "
-           "vkd3d-compiler.exe/dxbc-spirv.exe on PATH.\n"
+           "vkd3d-compiler.exe, dxbc_compiler.exe or dxbc-spirv.exe on PATH.\n"
         << "VULTRA_DXBC_SPIRV_ARGS overrides arguments; placeholders are "
-           "{input}, {output}, {profile}.\n";
+           "{input}, {output}, {profile}. --output and --json must differ.\n";
 }
 
 } // namespace
