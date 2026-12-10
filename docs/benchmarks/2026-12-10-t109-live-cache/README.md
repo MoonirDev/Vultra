@@ -50,7 +50,7 @@ protocol before the real helper call.
 
 ## Evidence
 
-Build: `PENDING` (re-pinned after the clean rebuild).
+Build: `2026-12-10T05:27:08Z 869a061eefa6` (clean Release build).
 
 ### Draw 1, cache self-test
 
