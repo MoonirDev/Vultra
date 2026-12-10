@@ -139,6 +139,12 @@ FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
             result.error = "frame.txt entry has no dir= field";
             return result;
         }
+        if (directory.find("..") != std::string::npos ||
+            directory.find(':') != std::string::npos ||
+            directory.front() == '\\' || directory.front() == '/') {
+            result.error = "frame.txt entry escapes the capture root";
+            return result;
+        }
         entries.emplace_back(ordinal, directory);
     }
     if (!saw_range) {
@@ -147,6 +153,7 @@ FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
     }
     const uint64_t expected =
         static_cast<uint64_t>(result.range_end) - result.range_start + 1;
+    result.draw_count = static_cast<uint32_t>(entries.size());
     if (entries.size() != expected) {
         result.error = "frame.txt has " + std::to_string(entries.size()) +
                        " draws, expected " + std::to_string(expected) +

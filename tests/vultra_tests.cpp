@@ -7276,6 +7276,35 @@ VULTRA_TEST(frame_capture_validation_checks_rtv_chain) {
     CHECK(!result.valid);
     CHECK_EQ(result.chain_mismatches, 1u);
     CHECK(result.error.find("chain mismatch") != std::string::npos);
+
+    // A missing middle draw must not validate across the gap.
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "frame.txt",
+        "range=2-4\ndraw=2 dir=draw_2\ndraw=3 dir=draw_3\n"));
+    result = vultra::translate::ValidateCapturedFrame(directory.string());
+    CHECK(!result.valid);
+    CHECK(result.error.find("expected 3") != std::string::npos);
+
+    // Duplicate ordinals must not validate.
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "frame.txt",
+        "range=2-3\ndraw=2 dir=draw_2\ndraw=2 dir=draw_2\n"));
+    result = vultra::translate::ValidateCapturedFrame(directory.string());
+    CHECK(!result.valid);
+    CHECK(result.error.find("not contiguous") != std::string::npos);
+
+    // A draw without a captured render target must fail closed.
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "frame.txt",
+        "range=2-3\ndraw=2 dir=draw_2\ndraw=3 dir=draw_3\n"));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "draw_3" / "manifest.txt",
+        "draw_index=3 type=DrawIndexed index_count=6 start_index=0 "
+        "base_vertex=0 rtv_format=29 rtv_width=4 rtv_height=4 rtv_samples=4 "
+        "rtv_ok=0 vs=0x6fcd67ae46a8a71f ps=0x919ce09b6e36b718\n"));
+    result = vultra::translate::ValidateCapturedFrame(directory.string());
+    CHECK(!result.valid);
+    CHECK(result.error.find("no captured render target") != std::string::npos);
     fs::remove_all(directory, ec);
 }
 

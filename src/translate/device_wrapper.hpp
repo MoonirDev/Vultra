@@ -1080,6 +1080,10 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
             ordinal > range_end) {
             return false;
         }
+        if (range_end - range_start + 1 > 512) {
+            // Bound the disk cost of a single range capture.
+            return false;
+        }
         const std::wstring subdirectory =
             std::wstring(directory) + L"\\draw_" + std::to_wstring(ordinal);
         CreateDirectoryW(subdirectory.c_str(), nullptr);
