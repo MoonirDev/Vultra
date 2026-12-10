@@ -26,7 +26,7 @@ Run:
   Start MinutesTillDawn.exe, wait 15 seconds, terminate the process tree.
   Capture: 5 draw directories (~260 MB total), 17 shader files, 3,207 events.
 
-Validation (resource-aware build 2026-12-10T22:33:19Z ddc25f18b1bf-dirty):
+Validation (resource-aware build 2026-12-10T22:46:37Z 57d96d59900d-dirty):
   vultra_bench.exe --translation-frame-validate \
     --draw-capture-dir %TEMP%\vultra-20mtd-clear808 \
     --json %TEMP%\vultra-20mtd-clear808\frame-report.json

@@ -88,7 +88,7 @@
     "limitations":  [
                         "The earlier at_draw=808 clear came from the separate 0-2 process-wide event log and did not reproduce; draw ordinals shift between runs.",
                         "No live between-draw clear was applied; clear application remains validated only by the synthetic test.",
-                        "The validator now reports two target groups; the sequence requires one. The T-140 resource-ID check remains defense-in-depth.",
+                        "The validator now reports two target groups; the sequence requires one. The copy/resolve path still requires resource IDs.",
                         "Two of five draws use an unsupported shader pair.",
                         "One title/range/adapter; ~260 MB draw binaries and the full event log are not committed."
                     ],
