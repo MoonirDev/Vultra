@@ -6440,6 +6440,50 @@ VULTRA_TEST(frame_events_record_clear_copy_resolve_ids) {
             CHECK(copy_subresource);
             CHECK(resolve);
         }
+
+        const auto draw_log_path = directory / "draw-log.txt";
+        ScopedEnv draw_log("VULTRA_DRAW_CAPTURE",
+                           draw_log_path.string());
+        // The draw log now carries stable RTV/resource IDs so a cheap
+        // metadata-only run can find consecutive same-resource ranges.
+        context->OMSetRenderTargets(1, &rtv1, nullptr);
+        context->DrawIndexed(3, 0, 0);
+        context->DrawIndexed(3, 0, 0);
+        context->OMSetRenderTargets(1, &rtv2, nullptr);
+        context->DrawIndexed(3, 0, 0);
+        context->Flush();
+        const auto draw_text =
+            vultra::platform::ReadTextFile(draw_log_path);
+        CHECK(draw_text.has_value());
+        if (draw_text) {
+            std::istringstream draw_lines(*draw_text);
+            std::string line;
+            uint32_t rtv_ids[3] = {};
+            uint32_t resource_ids[3] = {};
+            int draw_count = 0;
+            while (std::getline(draw_lines, line)) {
+                if (line.rfind("index=", 0) != 0 || draw_count >= 3) continue;
+                const auto rtv_pos = line.find("rtv_id=");
+                const auto resource_pos = line.find("rtv_resource_id=");
+                if (rtv_pos == std::string::npos ||
+                    resource_pos == std::string::npos) {
+                    continue;
+                }
+                rtv_ids[draw_count] = static_cast<uint32_t>(
+                    std::strtoul(line.c_str() + rtv_pos + 7, nullptr, 10));
+                resource_ids[draw_count] = static_cast<uint32_t>(
+                    std::strtoul(line.c_str() + resource_pos + 16, nullptr,
+                                 10));
+                ++draw_count;
+            }
+            CHECK_EQ(draw_count, 3);
+            CHECK(rtv_ids[0] != 0);
+            CHECK_EQ(rtv_ids[0], rtv_ids[1]);
+            CHECK(rtv_ids[2] != rtv_ids[0]);
+            CHECK(resource_ids[0] != 0);
+            CHECK_EQ(resource_ids[0], resource_ids[1]);
+            CHECK(resource_ids[2] != resource_ids[0]);
+        }
     }
     if (resolved != nullptr) resolved->Release();
     if (msaa != nullptr) msaa->Release();

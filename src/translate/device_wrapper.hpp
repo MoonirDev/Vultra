@@ -2817,6 +2817,17 @@ inline void LogDraw(ID3D11DeviceContext* context, uint32_t index, const char* ty
     ID3D11DepthStencilView* log_dsv = nullptr;
     context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,
                                 rtv_views, &log_dsv);
+    uint32_t first_rtv_id = 0;
+    uint32_t first_rtv_resource_id = 0;
+    if (rtv_views[0] != nullptr) {
+        first_rtv_id = RenderTargetId(rtv_views[0]);
+        ID3D11Resource* rtv_resource = nullptr;
+        rtv_views[0]->GetResource(&rtv_resource);
+        if (rtv_resource != nullptr) {
+            first_rtv_resource_id = ResourceId(rtv_resource);
+            rtv_resource->Release();
+        }
+    }
     UINT bound_rtvs = 0;
     for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
         if (rtv_views[i] != nullptr) {
@@ -2826,13 +2837,15 @@ inline void LogDraw(ID3D11DeviceContext* context, uint32_t index, const char* ty
     }
     if (log_dsv != nullptr) log_dsv->Release();
 
-    char line[640] = {};
+    char line[768] = {};
     std::snprintf(
         line, sizeof(line),
-        "index=%u type=%s count=%u start=%u base=%d instances=%u rtv=%u vs=0x%016llx ps=0x%016llx "
+        "index=%u type=%s count=%u start=%u base=%d instances=%u rtv=%u "
+        "rtv_id=%u rtv_resource_id=%u vs=0x%016llx ps=0x%016llx "
         "topo=%u layout=%p vb=%p stride=%u vb_offset=%u ib=%p ib_format=%u ib_offset=%u "
         "viewport=%.0f,%.0f,%.0fx%.0f\n",
         index, type, count, start, base_vertex, instances, bound_rtvs,
+        first_rtv_id, first_rtv_resource_id,
         static_cast<unsigned long long>(LookupShaderHash(vs, true)),
         static_cast<unsigned long long>(LookupShaderHash(ps, false)),
         static_cast<unsigned>(topology), static_cast<void*>(layout),
