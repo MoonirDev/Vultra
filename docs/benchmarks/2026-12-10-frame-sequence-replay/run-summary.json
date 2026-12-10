@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "date": "2026-12-10",
+  "title": "Two-draw Vulkan frame-sequence replay",
+  "status": "experimental",
+  "scope": {
+    "game": "20 Minutes Till Dawn",
+    "draws": 2,
+    "draw_1": "Unity sprite (VS 0x6ac4a20eccdabf3f, PS 0x376df559ebf1cde2)",
+    "draw_2": "depth background (VS 0x9d5a11256c26965a, PS 0xd8e97a3256713781)",
+    "resolution": "1920x1080",
+    "rtv_format": 28,
+    "one_title": true,
+    "one_adapter": true,
+    "full_frame": false,
+    "general_translation": false
+  },
+  "source": {
+    "commit": "bd6ca40",
+    "test_binary_sha256": "AB4BB8EA0167F39B1B557652743754E9E175351EEB6CACB1678357679AE58903",
+    "captures": "Existing single-draw captures vultra-20mtd-draw1-final and vultra-20mtd-draw2-depth3 in %TEMP%; not committed"
+  },
+  "chain": {
+    "draw_1_after_sha256": "17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020",
+    "draw_2_before_sha256": "17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020",
+    "byte_identical": true
+  },
+  "execution": {
+    "test": "frame_sequence_replays_opt_in_chain",
+    "env": "VULTRA_FRAME_SEQUENCE_TEST_DIR=%TEMP%\\vultra-20mtd-seq",
+    "result": "frame-sequence-replayed",
+    "draw_1": {
+      "outcome": "game-draw-replayed",
+      "success": true,
+      "pixels_match": true,
+      "max_delta": 0,
+      "mismatched_pixels": 0
+    },
+    "draw_2": {
+      "outcome": "game-depth-background-replayed",
+      "success": true,
+      "pixels_match": true,
+      "max_delta": 0,
+      "mismatched_pixels": 0
+    },
+    "final_match": true
+  },
+  "tests": {
+    "total": 155,
+    "failures": 2,
+    "failure_note": "staged_proxy_stages_and_cleans_up and d3d11_proxy_exports are Smart App Control blocks on freshly linked proxy DLLs (CodeIntegrity event 3077); the sequence test passes",
+    "cli_blocked": "vultra_bench.exe --translation-frame-sequence was blocked by Device Guard (exit 4551); the test harness executed the same RunCapturedFrameSequence function"
+  },
+  "limitations": [
+    "Two draws, one title, one adapter; only the Unity sprite and depth-background paths are covered.",
+    "No clears, copies, resolves or stable render-target identity are captured; the compositor relies on the captured rtv_before chain.",
+    "The intermediate image passes through host memory (file copy), not GPU-to-GPU.",
+    "The captures are from an earlier single-draw session, not a fresh frame-range game run.",
+    "The 18 MB binary captures are not committed; the text evidence and hashes are.",
+    "Captured-state replay, not general translation."
+  ]
+}

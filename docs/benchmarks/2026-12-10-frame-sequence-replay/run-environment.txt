@@ -1,0 +1,39 @@
+Vultra two-draw frame-sequence replay run environment
+Date: 2026-12-10
+Source: commit bd6ca40 (frame-sequence compositor)
+Test binary: build\bin\vultra_tests.exe, SHA-256
+  AB4BB8EA0167F39B1B557652743754E9E175351EEB6CACB1678357679AE58903
+
+Capture provenance:
+  draw 1: %TEMP%\vultra-20mtd-draw1-final (existing single-draw capture)
+    VS 0x6ac4a20eccdabf3f, PS 0x376df559ebf1cde2 (Unity sprite)
+  draw 2: %TEMP%\vultra-20mtd-draw2-depth3 (existing single-draw capture)
+    VS 0x9d5a11256c26965a, PS 0xd8e97a3256713781 (depth background)
+  draw_1/rtv_after.bin and draw_2/rtv_before.bin are byte-identical:
+  17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
+
+Synthetic frame directory:
+  %TEMP%\vultra-20mtd-seq
+  frame.txt:
+    range=1-2
+    draw=1 dir=draw_1
+    draw=2 dir=draw_2
+  draw_1 is vultra-20mtd-draw1-final with rtv_samples=1 added to its manifest
+  (the older capture omits the field; the RTV is single-sample).
+  draw_2 is vultra-20mtd-draw2-depth3.
+
+Test command:
+  $env:VULTRA_FRAME_SEQUENCE_TEST_DIR = "$env:TEMP\vultra-20mtd-seq"
+  build\bin\vultra_tests.exe
+
+CLI (not executed):
+  build\bin\vultra_bench.exe --translation-frame-sequence \
+    --draw-capture-dir %TEMP%\vultra-20mtd-seq --json sequence-report.json
+  vultra_bench.exe is blocked by Smart App Control (Device Guard, exit 4551)
+  in this environment; the opt-in test executes the same function.
+
+Expected sequence result:
+  draw 1: game-draw-replayed, success=1, match=1, delta=0, mismatched=0
+  draw 2: game-depth-background-replayed, success=1, match=1, delta=0,
+          mismatched=0
+  final: frame-sequence-replayed

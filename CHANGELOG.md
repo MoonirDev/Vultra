@@ -1746,6 +1746,27 @@ appeared, at within-frame ordinal 0 (80 resets total).
   reproducible with the recorded environment. 154 tests; the final full rerun passed 154/0, the latest rebuild blocked four freshly linked proxy/CLI binaries under Smart App Control, and the frame test passes.
 - Evidence: `docs/benchmarks/2026-12-10-frame-range-capture/`.
 
+## Two-draw Vulkan frame-sequence replay (T-137, 2026-12-10)
+
+- Added `vultra_bench --translation-frame-sequence --draw-capture-dir <dir>` and
+  `RunCapturedFrameSequence`: the frame validator runs first, then each draw is
+  replayed through the existing per-draw Vulkan paths with the previous rendered
+  image written as the next draw's `rtv_before`; the final image is compared
+  with the last captured `rtv_after`.
+- The replay result exposes `rendered_pixels` for the color, sprite, depth and
+  other paths.
+- Opt-in test `frame_sequence_replays_opt_in_chain` replayed an existing 20MTD
+  draw-1 Unity sprite and draw-2 depth-background chain: draw 1
+  `game-draw-replayed` match=1/delta=0, draw 2 `game-depth-background-replayed`
+  match=1/delta=0, final `frame-sequence-replayed`, zero mismatched pixels. The
+  chain is byte-identical (`17705F08...`).
+- `vultra_bench.exe --translation-frame-sequence` is Smart App Control-blocked
+  (Device Guard exit 4551); the test harness executed the same function. 155
+  tests, 2 failures, both SAC proxy-DLL blocks; the sequence test passes.
+- This is a two-draw host-memory composite, not a general full-frame replay;
+  clears, copies, resolves and a stable target identity are not captured.
+- Evidence: `docs/benchmarks/2026-12-10-frame-sequence-replay/`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

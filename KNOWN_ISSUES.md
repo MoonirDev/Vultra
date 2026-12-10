@@ -981,6 +981,18 @@
   same-format targets in one frame are treated as one group; the chain check is
   necessary but not sufficient proof of a single target. One title/range/adapter.
 
+- **K-064** T-137 frame-sequence replay is a two-draw host-memory composite, not
+  a general full-frame replay. It uses the existing per-draw Vulkan paths for a
+  20MTD Unity sprite and depth-background capture, writes the first rendered
+  image to a temp file, and uses it as the second draw's `rtv_before`; the final
+  comparison is exact. It does not capture or replay clears, copies, resolves,
+  resource transitions or a stable render-target identity, and it does not
+  support arbitrary shader pairs or a frame graph. The 18 MB binary captures are
+  existing local single-draw captures, not a fresh frame-range run. The
+  `vultra_bench.exe` CLI is Smart App Control-blocked (Device Guard exit 4551);
+  the opt-in test harness executes the same function. The test suite has two
+  SAC proxy-DLL failures; the sequence test passes. One title/adapter.
+
 - **K-062** T-095 deferred-context capture is synthetic-only. With
   `VULTRA_DRAW_FULL_DIR` and `VULTRA_DRAW_FULL_DEFERRED=1`, a deferred
   `Draw`/`DrawIndexed` records staging copies for vertex-buffer slot 0, the index

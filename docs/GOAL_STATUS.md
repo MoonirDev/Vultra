@@ -119,7 +119,13 @@ status index, not a claim of completeness.
   (`VULTRA_DRAW_FULL_RANGE`), checks draw order and the `rtv_after` ->
   `rtv_before` chain; a live 20MTD 3-draw range validates (2 chained pairs, 0
   mismatches), while a 5-draw control fails at 2-3 because clears/copies are
-  not captured. This is capture coverage, not frame replay. The new `--translation-vgir` mode
+  not captured. This is capture coverage, not frame replay.
+  `--translation-frame-sequence` then replays a validated two-draw chain
+  through the existing per-draw Vulkan paths, feeding the first rendered image
+  into the second draw's before image; the 20MTD sprite -> depth-background
+  test is exact (both match=1, delta=0, final `frame-sequence-replayed`). This
+  is a two-draw host-memory composite, not a general frame replay;
+  clears/copies/resolves and stable target identity remain uncaptured. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,

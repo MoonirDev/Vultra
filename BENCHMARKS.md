@@ -3385,3 +3385,20 @@ cannot distinguish. This is capture coverage
 and chain validation, not a Vulkan replay/composition of the frame; the 162 MB
 binary capture is not committed. 154 tests; the final full rerun passed 154/0, the latest rebuild blocked four freshly linked proxy/CLI binaries under Smart App Control, and the frame test passes. Evidence:
 `docs/benchmarks/2026-12-10-frame-range-capture/`.
+
+The two-draw frame-sequence replay adds
+`vultra_bench --translation-frame-sequence --draw-capture-dir <dir>`. It runs
+the frame validator, then replays each draw through the existing per-draw
+Vulkan paths, writing the previous rendered image as the next draw's
+`rtv_before`; the final image is compared with the last captured `rtv_after`.
+An opt-in test replayed an existing 20MTD draw-1 Unity sprite and draw-2
+depth-background chain: draw 1 `game-draw-replayed` with `match=1`,
+`max_delta=0`, 0 mismatched pixels; draw 2 `game-depth-background-replayed`
+with `match=1`, `max_delta=0`, 0 mismatched pixels; final
+`frame-sequence-replayed`. The chain is byte-identical (`17705F08...`). The
+`vultra_bench.exe` CLI is Smart App Control-blocked (Device Guard exit 4551),
+so the test harness executed the same `RunCapturedFrameSequence` function. 155
+tests, 2 failures (SAC proxy-DLL blocks); the sequence test passes. This is a
+two-draw host-memory composite, not a general full-frame replay; clears,
+copies, resolves and a stable target identity are not captured. Evidence:
+`docs/benchmarks/2026-12-10-frame-sequence-replay/`.
