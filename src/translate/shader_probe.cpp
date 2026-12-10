@@ -7214,6 +7214,7 @@ CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capt
         static_cast<const uint8_t*>(readback.mapped),
         static_cast<const uint8_t*>(readback.mapped) + draw.after.size());
     result.rendered_checksum = HashBytes(rendered);
+    result.rendered_pixels = rendered;
     const CapturedDrawPixelComparison comparison =
         CompareCapturedDrawPixels(draw.after, rendered);
     result.max_delta = comparison.max_delta;
@@ -13864,6 +13865,325 @@ bool ProbeLiveColorKmtImport(void* color_handle, uint32_t width, uint32_t height
                          : (!instance->debug_messenger_active()
                                 ? "Vulkan validation messenger is not active"
                                 : "Vulkan validation reported errors in the KMT color copy");
+        }
+        return false;
+    }
+    return true;
+}
+
+bool RenderCapturedApertureSpriteToKmt(
+    const std::string& capture_dir, void* color_handle, uint32_t width,
+    uint32_t height, uint32_t dxgi_format, uint64_t adapter_luid,
+    bool has_adapter_luid, GpuChecksum* checksum, std::string* error) {
+    if (color_handle == nullptr || width == 0 || height == 0 ||
+        checksum == nullptr) {
+        if (error) *error = "invalid Aperture sprite-to-KMT arguments";
+        return false;
+    }
+    uint32_t vk_format_value = 0;
+    if (!DxgiColorFormatToVk(dxgi_format, &vk_format_value)) {
+        if (error) *error = "unsupported Aperture sprite format";
+        return false;
+    }
+    wchar_t validation_text[8] = {};
+    const DWORD validation_length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", validation_text, 8);
+    const bool validation_requested =
+        validation_length == 1 && validation_text[0] == L'1';
+    CapturedDrawReplayResult replay = RunCapturedApertureSpriteReplay(
+        capture_dir, validation_requested, false, -1);
+    if (!replay.success || replay.rendered_pixels.empty()) {
+        if (error) {
+            *error = replay.error.empty()
+                         ? "Aperture sprite replay produced no pixels"
+                         : replay.error;
+        }
+        return false;
+    }
+    if (replay.width != width || replay.height != height ||
+        replay.rendered_pixels.size() !=
+            static_cast<size_t>(width) * height * 4) {
+        if (error) *error = "Aperture sprite replay extent mismatch";
+        return false;
+    }
+    const VkFormat format = static_cast<VkFormat>(vk_format_value);
+    InitializeLiveRenderLog();
+    vk::Loader loader;
+    if (!loader.Initialize(error)) return false;
+    vk::Instance::Options options;
+    options.enable_validation = validation_requested;
+    options.enable_debug_messages = validation_requested;
+    auto instance = vk::Instance::Create(loader, options, error);
+    if (!instance) return false;
+    const auto gpus = instance->EnumerateGpus(error);
+    const gpu::GpuInfo* selected = nullptr;
+    for (const auto& gpu : gpus) {
+        if (has_adapter_luid &&
+            (!gpu.has_device_luid || gpu.device_luid != adapter_luid)) {
+            continue;
+        }
+        if (gpu.usable_for_benchmark()) {
+            selected = &gpu;
+            break;
+        }
+    }
+    if (selected == nullptr) {
+        if (error) *error = "no usable Vulkan GPU for Aperture sprite-to-KMT";
+        return false;
+    }
+    auto device = vk::Device::Create(loader, *selected, validation_requested,
+                                     error, true, false, false, false, false);
+    if (!device) return false;
+    const auto& fn = device->fn();
+    const VkDevice handle = device->handle();
+
+    VkPhysicalDeviceExternalImageFormatInfo external_format{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
+    external_format.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT;
+    VkPhysicalDeviceImageFormatInfo2 format_info{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
+    format_info.format = format;
+    format_info.type = VK_IMAGE_TYPE_2D;
+    format_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    format_info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    format_info.pNext = &external_format;
+    VkExternalImageFormatProperties external_properties{
+        VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
+    VkImageFormatProperties2 properties{
+        VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+    properties.pNext = &external_properties;
+    const auto get_format_properties =
+        instance->loader().functions().vkGetPhysicalDeviceImageFormatProperties2;
+    if (get_format_properties == nullptr) {
+        if (error) *error =
+            "vkGetPhysicalDeviceImageFormatProperties2 is unavailable";
+        return false;
+    }
+    const VkResult format_result = get_format_properties(
+        selected->physical_device, &format_info, &properties);
+    if (format_result != VK_SUCCESS ||
+        (external_properties.externalMemoryProperties.externalMemoryFeatures &
+         VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) == 0) {
+        if (error) *error = "KMT sprite image is not importable";
+        return false;
+    }
+    VkExternalMemoryImageCreateInfo external_image{
+        VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO};
+    external_image.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT;
+    VkImageCreateInfo image_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    image_info.pNext = &external_image;
+    image_info.imageType = VK_IMAGE_TYPE_2D;
+    image_info.format = format;
+    image_info.extent = {width, height, 1};
+    image_info.mipLevels = 1;
+    image_info.arrayLayers = 1;
+    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    image_info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImage image = VK_NULL_HANDLE;
+    if (fn.vkCreateImage(handle, &image_info, nullptr, &image) != VK_SUCCESS) {
+        if (error) *error = "vkCreateImage failed for the Aperture sprite target";
+        return false;
+    }
+    VkMemoryRequirements requirements{};
+    fn.vkGetImageMemoryRequirements(handle, image, &requirements);
+    const auto get_handle_properties =
+        reinterpret_cast<PFN_vkGetMemoryWin32HandlePropertiesKHR>(
+            fn.vkGetDeviceProcAddr(handle, "vkGetMemoryWin32HandlePropertiesKHR"));
+    if (get_handle_properties == nullptr) {
+        fn.vkDestroyImage(handle, image, nullptr);
+        if (error) *error = "vkGetMemoryWin32HandlePropertiesKHR is unavailable";
+        return false;
+    }
+    VkMemoryWin32HandlePropertiesKHR handle_properties{
+        VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR};
+    const VkResult handle_result = get_handle_properties(
+        handle, VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT, color_handle,
+        &handle_properties);
+    if (handle_result != VK_SUCCESS) {
+        fn.vkDestroyImage(handle, image, nullptr);
+        if (error) {
+            *error = "vkGetMemoryWin32HandlePropertiesKHR failed for the Aperture sprite target (VkResult " +
+                     std::to_string(static_cast<int>(handle_result)) + ")";
+        }
+        return false;
+    }
+    const uint32_t compatible_types =
+        requirements.memoryTypeBits & handle_properties.memoryTypeBits;
+    uint32_t memory_type = device->FindMemoryType(
+        compatible_types, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (memory_type == UINT32_MAX) {
+        memory_type = device->FindMemoryType(compatible_types, 0);
+    }
+    if (memory_type == UINT32_MAX) {
+        fn.vkDestroyImage(handle, image, nullptr);
+        if (error) *error = "no compatible memory type for the Aperture sprite target";
+        return false;
+    }
+    VkMemoryDedicatedAllocateInfo dedicated{
+        VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
+    dedicated.image = image;
+    VkImportMemoryWin32HandleInfoKHR import{
+        VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR};
+    import.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT;
+    import.handle = color_handle;
+    import.pNext = &dedicated;
+    VkMemoryAllocateInfo allocate{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    allocate.allocationSize = requirements.size;
+    allocate.memoryTypeIndex = memory_type;
+    allocate.pNext = &import;
+    VkDeviceMemory image_memory = VK_NULL_HANDLE;
+    if (fn.vkAllocateMemory(handle, &allocate, nullptr, &image_memory) != VK_SUCCESS) {
+        fn.vkDestroyImage(handle, image, nullptr);
+        if (error) *error = "vkAllocateMemory failed for the Aperture sprite target";
+        return false;
+    }
+    if (fn.vkBindImageMemory(handle, image, image_memory, 0) != VK_SUCCESS) {
+        fn.vkFreeMemory(handle, image_memory, nullptr);
+        fn.vkDestroyImage(handle, image, nullptr);
+        if (error) *error = "vkBindImageMemory failed for the Aperture sprite target";
+        return false;
+    }
+
+    const VkDeviceSize pixel_bytes =
+        static_cast<VkDeviceSize>(width) * height * 4;
+    VkBufferCreateInfo buffer_info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+    buffer_info.size = pixel_bytes;
+    buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkBuffer upload = VK_NULL_HANDLE;
+    VkDeviceMemory upload_memory = VK_NULL_HANDLE;
+    void* mapped = nullptr;
+    const auto release = [&]() {
+        if (upload_memory != VK_NULL_HANDLE) {
+            fn.vkFreeMemory(handle, upload_memory, nullptr);
+            upload_memory = VK_NULL_HANDLE;
+        }
+        if (upload != VK_NULL_HANDLE) {
+            fn.vkDestroyBuffer(handle, upload, nullptr);
+            upload = VK_NULL_HANDLE;
+        }
+        fn.vkFreeMemory(handle, image_memory, nullptr);
+        fn.vkDestroyImage(handle, image, nullptr);
+    };
+    if (fn.vkCreateBuffer(handle, &buffer_info, nullptr, &upload) != VK_SUCCESS) {
+        release();
+        if (error) *error = "vkCreateBuffer failed for the Aperture sprite upload";
+        return false;
+    }
+    VkMemoryRequirements buffer_requirements{};
+    fn.vkGetBufferMemoryRequirements(handle, upload, &buffer_requirements);
+    uint32_t buffer_type = device->FindMemoryType(
+        buffer_requirements.memoryTypeBits,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (buffer_type == UINT32_MAX) {
+        buffer_type = device->FindMemoryType(
+            buffer_requirements.memoryTypeBits,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT);
+    }
+    if (buffer_type == UINT32_MAX) {
+        release();
+        if (error) *error = "no host-visible memory for the Aperture sprite upload";
+        return false;
+    }
+    VkMemoryAllocateInfo buffer_allocate{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    buffer_allocate.allocationSize = buffer_requirements.size;
+    buffer_allocate.memoryTypeIndex = buffer_type;
+    if (fn.vkAllocateMemory(handle, &buffer_allocate, nullptr, &upload_memory) !=
+        VK_SUCCESS) {
+        release();
+        if (error) *error = "vkAllocateMemory failed for the Aperture sprite upload";
+        return false;
+    }
+    if (fn.vkBindBufferMemory(handle, upload, upload_memory, 0) != VK_SUCCESS ||
+        fn.vkMapMemory(handle, upload_memory, 0, pixel_bytes, 0, &mapped) !=
+            VK_SUCCESS ||
+        mapped == nullptr) {
+        release();
+        if (error) *error = "Aperture sprite upload buffer map failed";
+        return false;
+    }
+    std::memcpy(mapped, replay.rendered_pixels.data(),
+                static_cast<size_t>(pixel_bytes));
+    fn.vkUnmapMemory(handle, upload_memory);
+
+    VkCommandBuffer command = device->AllocateCommandBuffer(error);
+    VkFence fence = command ? device->CreateFence(false, error) : VK_NULL_HANDLE;
+    if (command == VK_NULL_HANDLE || fence == VK_NULL_HANDLE) {
+        if (command != VK_NULL_HANDLE) device->FreeCommandBuffer(command);
+        if (fence != VK_NULL_HANDLE) fn.vkDestroyFence(handle, fence, nullptr);
+        release();
+        if (error && error->empty()) *error = "Aperture sprite command/fence creation failed";
+        return false;
+    }
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    fn.vkBeginCommandBuffer(command, &begin);
+    const VkImageSubresourceRange color_range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    VkImageMemoryBarrier to_destination{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    to_destination.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    to_destination.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    to_destination.image = image;
+    to_destination.subresourceRange = color_range;
+    to_destination.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+    to_destination.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    to_destination.srcAccessMask = 0;
+    to_destination.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
+                            1, &to_destination);
+    VkBufferImageCopy copy{};
+    copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    copy.imageSubresource.layerCount = 1;
+    copy.imageExtent = {width, height, 1};
+    fn.vkCmdCopyBufferToImage(command, upload, image,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    VkImageMemoryBarrier to_general{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    to_general.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    to_general.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    to_general.image = image;
+    to_general.subresourceRange = color_range;
+    to_general.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    to_general.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+    to_general.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    to_general.dstAccessMask = 0;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                            VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0,
+                            nullptr, 1, &to_general);
+    fn.vkEndCommandBuffer(command);
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &command;
+    const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
+    const VkResult wait_result =
+        submit_result == VK_SUCCESS
+            ? fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX)
+            : submit_result;
+    if (submit_result != VK_SUCCESS || wait_result != VK_SUCCESS) {
+        fn.vkDeviceWaitIdle(handle);
+        device->FreeCommandBuffer(command);
+        fn.vkDestroyFence(handle, fence, nullptr);
+        release();
+        if (error) *error = "Aperture sprite upload submit failed";
+        return false;
+    }
+    device->FreeCommandBuffer(command);
+    fn.vkDestroyFence(handle, fence, nullptr);
+    release();
+    *checksum = ComputeGpuChecksum(replay.rendered_pixels.data(),
+                                   replay.rendered_pixels.size());
+    if (validation_requested &&
+        (!instance->validation_enabled() ||
+         !instance->debug_messenger_active() ||
+         instance->validation_error_count() != 0)) {
+        if (error) {
+            *error = !instance->validation_enabled()
+                         ? "Vulkan validation was requested but not enabled"
+                         : (!instance->debug_messenger_active()
+                                ? "Vulkan validation messenger is not active"
+                                : "Vulkan validation reported errors in the Aperture sprite upload");
         }
         return false;
     }

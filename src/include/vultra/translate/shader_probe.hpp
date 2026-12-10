@@ -182,6 +182,7 @@ struct CapturedDrawReplayResult {
     bool pipeline_created = false;
     bool render_ok = false;
     bool shared_texture_ok = false;
+    std::vector<uint8_t> rendered_pixels;
     bool flag_texture_ok = false;
     bool reference_available = false;
     bool comparison_ran = false;
@@ -479,6 +480,15 @@ bool ProbeLiveColorKmtImport(void* color_handle, uint32_t width, uint32_t height
 // Maps a supported DXGI color format to its Vulkan format value. Returns false
 // for formats the color-import probe does not support.
 bool DxgiColorFormatToVk(uint32_t dxgi_format, uint32_t* vk_format);
+
+// Test-only Aperture sprite path: replay the captured sprite, upload the
+// rendered RGBA pixels into the imported KMT color texture through Vulkan, and
+// return the rendered checksum. The proxy reads the same texture back through
+// D3D11 and compares it with the live post-draw resolve.
+bool RenderCapturedApertureSpriteToKmt(
+    const std::string& capture_dir, void* color_handle, uint32_t width,
+    uint32_t height, uint32_t dxgi_format, uint64_t adapter_luid,
+    bool has_adapter_luid, GpuChecksum* checksum, std::string* error);
 
 // Effective validation-layer state from the last captured-draw Vulkan instance.
 bool LiveRenderLastValidationEnabled();

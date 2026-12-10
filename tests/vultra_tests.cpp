@@ -6621,6 +6621,9 @@ VULTRA_TEST(live_renderer_abi_errors) {
         using ProbeColorKmtFn = int (*)(void*, unsigned, unsigned, unsigned,
                                         unsigned long long, int, unsigned*, char*,
                                         size_t);
+        using ApertureSpriteFn = int (*)(const char*, void*, unsigned, unsigned,
+                                         unsigned, unsigned long long, int,
+                                         unsigned*, char*, size_t);
         using ValidationFn = int (*)();
         using ValidationCountFn = unsigned (*)();
         using TextFn = const char* (*)();
@@ -6655,6 +6658,8 @@ VULTRA_TEST(live_renderer_abi_errors) {
                                "VultraLiveRenderSharedFlaggedLiveDepthReference"));
         const auto probe_color = reinterpret_cast<ProbeColorKmtFn>(
             GetProcAddress(module, "VultraLiveRenderProbeColorKmt"));
+        const auto aperture_sprite = reinterpret_cast<ApertureSpriteFn>(
+            GetProcAddress(module, "VultraLiveRenderApertureSpriteToKmt"));
         const auto validation = reinterpret_cast<ValidationFn>(
             GetProcAddress(module, "VultraLiveRenderLastValidationEnabled"));
         const auto validation_count = reinterpret_cast<ValidationCountFn>(
@@ -6676,6 +6681,7 @@ VULTRA_TEST(live_renderer_abi_errors) {
         CHECK(shared_flagged_live_depth_resources != nullptr);
         CHECK(shared_flagged_live_depth_reference != nullptr);
         CHECK(probe_color != nullptr);
+        CHECK(aperture_sprite != nullptr);
         CHECK(validation != nullptr);
         CHECK(validation_count != nullptr);
         CHECK(translator != nullptr);
@@ -6684,6 +6690,11 @@ VULTRA_TEST(live_renderer_abi_errors) {
         if (version != nullptr) CHECK_EQ(version(), 10u);
         if (probe_color != nullptr) {
             CHECK_EQ(probe_color(nullptr, 0, 0, 0, 0, 0, nullptr, nullptr, 0), 0);
+        }
+        if (aperture_sprite != nullptr) {
+            CHECK_EQ(aperture_sprite(nullptr, nullptr, 0, 0, 0, 0, 0, nullptr,
+                                     nullptr, 0),
+                     0);
         }
         if (shared_flagged_live_depth != nullptr) {
             const unsigned expected[4] = {};

@@ -223,6 +223,37 @@ extern "C" __declspec(dllexport) int VultraLiveRenderProbeColorKmt(
     }
 }
 
+extern "C" __declspec(dllexport) int VultraLiveRenderApertureSpriteToKmt(
+    const char* capture_dir, void* color_handle, unsigned width, unsigned height,
+    unsigned dxgi_format, unsigned long long adapter_luid, int has_adapter_luid,
+    unsigned* checksum, char* error, size_t error_size) {
+    if (capture_dir == nullptr || color_handle == nullptr || checksum == nullptr) {
+        WriteError(error, error_size, "invalid Aperture sprite-to-KMT arguments");
+        return 0;
+    }
+    try {
+        std::string render_error;
+        vultra::translate::GpuChecksum gpu_checksum;
+        if (!vultra::translate::RenderCapturedApertureSpriteToKmt(
+                capture_dir, color_handle, width, height, dxgi_format,
+                adapter_luid, has_adapter_luid != 0, &gpu_checksum,
+                &render_error)) {
+            WriteError(error, error_size, render_error);
+            return 0;
+        }
+        std::memcpy(checksum, gpu_checksum.values, sizeof(gpu_checksum.values));
+        return 1;
+    } catch (const std::exception& exception) {
+        WriteError(error, error_size,
+                   std::string("Aperture sprite-to-KMT exception: ") +
+                       exception.what());
+        return 0;
+    } catch (...) {
+        WriteError(error, error_size, "Aperture sprite-to-KMT unknown exception");
+        return 0;
+    }
+}
+
 extern "C" __declspec(dllexport) int VultraLiveRenderSharedFlaggedLiveResources(
     const char* capture_dir, void* shared_handle, void* flag_handle,
     void* before_handle, void* bundle_texture, unsigned bundle_width,
