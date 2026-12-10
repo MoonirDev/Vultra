@@ -609,14 +609,27 @@
   the replacement matcher fires once per process because `DrawOrdinal()` is not
   reset per frame. Draw 4 (same shader pair, different start/base) also passes,
   but its `rtv_before` and `rtv_after` are identical, so it is argument/ordinal
-  coverage only. A second game is blocked: Aperture is 4x MSAA sRGB with a
-  separate replay path, Lethal Company uses unsupported BC3/mips, and no other
-  capture has an approved live shader pair. The helper still creates a Vulkan
-  instance/device/pipeline per call; the 64-byte texture upload, disk read/host
-  vectors and host-visible upload buffers remain. The cache has one
+  coverage only. A second game is blocked: the live wrapper only accepts the
+  pinned 20MTD shader pair; Aperture is 4x MSAA sRGB and needs a specialized
+  live wrapper plus MSAA resolve, Lethal Company fails the pinned pair before
+  BC3/mips, and no other capture has an approved pair. The helper still creates
+  a Vulkan instance/device/pipeline per call; the 64-byte texture upload, disk
+  read/host vectors and host-visible upload buffers remain. The cache has one
   size-dependent entry and assumes serialized immediate-context hook calls. No
-  performance or GPU-handle-leak measurement. 142 tests; review of the cache is
-  requested.
+  performance or GPU-handle-leak measurement. 142 tests.
+
+  Cache review fixes: packing is gated on live-before and a valid before handle
+  (`live-before-unavailable` otherwise); acquire/release/queue and failed ABI 6
+  helper calls invalidate the size-dependent objects (`invalidated`), so a
+  leftover key-1 state cannot cause a later 5 s stall. The returned bundle now
+  owns AddRef'd texture/resource and a duplicated NT handle, so cache eviction
+  cannot invalidate the helper's objects. The cache is intentionally
+  process-lifetime retained instead of being released by a static destructor.
+  A poison-second self-test (`...CACHE_SELFTEST_POISON_SECOND=1`) proves the
+  cache-hit path refreshes texture contents (flag=0, target intact);
+  `selftest-key-handoff` is logged. A helper-failure run archives
+  `failed`/`invalidated`; a live-before-disabled run archives
+  `live-before-unavailable` without packing. Cache re-review requested.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game

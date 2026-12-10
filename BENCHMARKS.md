@@ -1465,11 +1465,13 @@ releases and recreates them. Per-call work remains the keyed-mutex
 acquire/release, buffer copies, dispatch, queue wait and helper Vulkan call.
 
 `VULTRA_LIVE_RENDER_LIVE_RESOURCES_CACHE_SELFTEST=1` packs the same live state
-twice in one prepare. The draw 1 run logged:
+twice in one prepare; a fake consumer performs the helper's acquire-1/release-0
+handshake between the packs. The draw 1 run logged:
 
 ```text
 postdraw-live-resources=cache-miss
 postdraw-live-resources-cache hits=0 misses=1
+postdraw-live-resources=selftest-key-handoff
 postdraw-live-resources=cache-hit
 postdraw-live-resources-cache hits=1 misses=1
 postdraw-live-resources=selftest
@@ -1477,17 +1479,24 @@ postdraw-live-resources=prepared
 postdraw-flag=1
 ```
 
-The target matched `rtv_after.bin` exactly and the helper validation log had no
-ERROR/VUID lines. The normal cache path (self-test off) logs only the miss and
-also matches exactly. Draw 4 with the same shader pair and different
-start/base passes the same self-test; its `rtv_before` and `rtv_after` are
-identical, so it is argument/ordinal coverage, not a visible second draw. A
-second game remains blocked: Aperture is 4x MSAA sRGB with a separate replay
-path, Lethal Company uses unsupported BC3/mips, and no other capture has an
-approved live shader pair. The helper still creates a Vulkan
-instance/device/pipeline per call; cross-frame cache hits are not exercised
-because the replacement fires once per process. 142 tests, CTest 3/3.
-Evidence: `docs/benchmarks/2026-12-10-t109-live-cache/`.
+A second control (`...CACHE_SELFTEST_POISON_SECOND=1`) poisons only the
+cache-hit pack and produces `selftest-poison-second`, `postdraw-flag=0` with
+the target intact; if the hit skipped the copies/dispatch, the first pack's
+unpoisoned texture would keep flag=1. The normal cache path logs only the miss
+and matches exactly. Packing is gated on live-before; a live-before-disabled
+run logs `live-before-unavailable` without packing. A missing-shader helper
+failure logs `failed`/`invalidated`, so a leftover key-1 state does not stall a
+later cache hit. The bundle now owns AddRef'd texture/resource and a duplicated
+NT handle; the cache is process-lifetime retained. Draw 4 with the same shader
+pair and different start/base passes the same self-test; its `rtv_before` and
+`rtv_after` are identical, so it is argument/ordinal coverage, not a visible
+second draw and not independent VB/IB/CB proof. A second game remains blocked:
+the live wrapper only accepts the pinned 20MTD pair; Aperture needs a
+specialized live wrapper and MSAA resolve; Lethal Company fails the pinned pair
+before BC3/mips. The helper still creates a Vulkan instance/device/pipeline per
+call; cross-frame cache hits are not exercised because the replacement fires
+once per process. 142 tests, CTest 3/3. Evidence:
+`docs/benchmarks/2026-12-10-t109-live-cache/`.
 
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
 

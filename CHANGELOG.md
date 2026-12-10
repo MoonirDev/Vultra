@@ -1377,15 +1377,25 @@ ADR-060.
   buffer-to-buffer copies, compute dispatch, D3D11 queue wait, compute
   state/predication save and restore, and the helper Vulkan call.
 - Test-only `VULTRA_LIVE_RENDER_LIVE_RESOURCES_CACHE_SELFTEST=1` packs the same
-  live state twice in one prepare. Draw 1 logged `cache-miss`, `cache-hit`,
-  `hits=1 misses=1`, `selftest`, `prepared`, flag=1 and an exact target with no
-  validation errors. The normal cache path (no self-test) logs only the miss and
-  also matches. Draw 4 (same shader pair, different start/base; unchanged RTV)
-  passes the same check as argument/ordinal coverage.
-- A second game remains blocked: Aperture is 4x MSAA sRGB with a separate replay
-  path, Lethal Company uses unsupported BC3/mips, and no other capture has an
-  approved live shader pair. The helper still creates a Vulkan
-  instance/device/pipeline per call, and cross-frame cache hits are not
+  live state twice in one prepare, with a fake consumer performing the helper's
+  acquire-1/release-0 handshake. Draw 1 logged `cache-miss`,
+  `selftest-key-handoff`, `cache-hit`, `hits=1 misses=1`, `selftest`,
+  `prepared`, flag=1 and an exact target with no validation errors. A
+  poison-second control (`...CACHE_SELFTEST_POISON_SECOND=1`) yields
+  `selftest-poison-second`, `postdraw-flag=0` with the target intact, proving
+  the hit path refreshes texture contents. The normal cache path logs only the
+  miss and also matches. Draw 4 (same shader pair, different start/base;
+  unchanged RTV) passes as argument/ordinal coverage.
+- Review fixes: packing is gated on live-before and a valid before handle;
+  acquire/release/queue and failed ABI 6 helper calls invalidate the
+  size-dependent cache objects; the returned bundle owns AddRef'd
+  texture/resource and a duplicated NT handle; the cache is process-lifetime
+  retained. A missing-shader helper run logs `failed`/`invalidated`, and a
+  live-before-disabled run logs `live-before-unavailable` without packing.
+- A second game remains blocked: the live wrapper only accepts the pinned 20MTD
+  pair; Aperture needs a specialized live wrapper and MSAA resolve; Lethal
+  Company fails the pinned pair before BC3/mips. The helper still creates a
+  Vulkan instance/device/pipeline per call, and cross-frame cache hits are not
   exercised because the replacement fires once per process. 142 tests, CTest
   3/3.
 

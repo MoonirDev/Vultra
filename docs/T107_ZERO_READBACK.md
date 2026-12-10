@@ -70,9 +70,12 @@ opt-in live-resources path. Imported D3D11 source images use
 while creation keeps `UNDEFINED`; the pack layout is bounded in 64-bit. A
 process-persistent D3D11 pack cache (T-109 third increment) now reuses the
 shader, params, raw-view buffer/SRV and shared texture/handle while the layout
-matches, exercised by a same-prepare cache self-test. The helper still creates
-a Vulkan instance/device/pipeline per call; the 64-byte texture upload and the
-disk read/host vectors still exist.
+matches, exercised by a same-prepare cache self-test and a poison-second
+refresh control. Packing is gated on live-before; ABI 6 helper/acquire/queue
+failures invalidate the cache, and the returned bundle owns AddRef'd
+texture/resource plus a duplicated handle. The helper still creates a Vulkan
+instance/device/pipeline per call; the 64-byte texture upload and the disk
+read/host vectors still exist.
 
 "Zero-readback" normally means no GPU->CPU readback, not no CPU->GPU upload.
 If the requirement is literally no CPU->GPU transfer either, the remaining

@@ -3586,6 +3586,15 @@ inline bool LiveRenderLiveResourcesCacheSelfTestEnabled() {
     return length == 1 && text[0] == L'1';
 }
 
+// Test-only control: poison only the second (cache-hit) pack so a skipped
+// refresh would leave the first pack's unpoisoned texture and reveal itself.
+inline bool LiveRenderLiveResourcesCacheSelfTestPoisonSecondEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length = GetEnvironmentVariableW(
+        L"VULTRA_LIVE_RENDER_LIVE_RESOURCES_CACHE_SELFTEST_POISON_SECOND", text, 8);
+    return length == 1 && text[0] == L'1';
+}
+
 inline uint32_t AlignLiveResourceSize(uint32_t size) {
     return (size + 255u) & ~255u;
 }
@@ -4282,6 +4291,7 @@ cbuffer PackParams : register(b0) {
 [numthreads(64, 1, 1)]
 void CSMain(uint3 id : SV_DispatchThreadID) {
     uint base = id.x * 4u;
+    if (base >= PackWidth * PackHeight) return;
     uint word = PackSource.Load(base);
     [unroll]
     for (uint k = 0u; k < 4u; ++k) {
@@ -4323,9 +4333,7 @@ struct LiveResourceBundle {
     uint32_t cb1_size = 0;
     uint32_t cb2_offset = 0;
     uint32_t cb2_size = 0;
-    bool owns_resources = true;
     void Release() {
-        if (!owns_resources) return;
         if (handle != nullptr) {
             CloseHandle(handle);
             handle = nullptr;
@@ -4416,12 +4424,19 @@ struct LivePackCache {
     LivePackCacheEntry entry;
     uint64_t hits = 0;
     uint64_t misses = 0;
-    ~LivePackCache() { entry.Release(); }
 };
 
 inline LivePackCache& LivePackResources() {
-    static LivePackCache cache;
-    return cache;
+    // Process-lifetime retention, consistent with the deliberately retained
+    // helper module. Avoid COM/D3D teardown from a static destructor.
+    static LivePackCache* cache = new LivePackCache();
+    return *cache;
+}
+
+inline void InvalidateLivePackResources() {
+    LivePackCache& cache = LivePackResources();
+    std::lock_guard<std::mutex> lock(cache.mutex);
+    cache.entry.ReleaseSizeDependent();
 }
 
 inline bool PackLiveResourcesIntoSharedTexture(
@@ -4608,12 +4623,14 @@ inline bool PackLiveResourcesIntoSharedTexture(
 
     if (entry.mutex == nullptr) {
         WriteDrawLine("postdraw-live-resources=acquire-failed\n");
+        entry.ReleaseSizeDependent();
         cleanup();
         return false;
     }
     const HRESULT acquire = entry.mutex->AcquireSync(acquire_key, 5000);
     if (acquire != S_OK && acquire != WAIT_ABANDONED) {
         WriteDrawLine("postdraw-live-resources=acquire-failed\n");
+        entry.ReleaseSizeDependent();
         cleanup();
         return false;
     }
@@ -4689,10 +4706,19 @@ inline bool PackLiveResourcesIntoSharedTexture(
     }
     if (!WaitForD3D11Queue(context)) {
         WriteDrawLine("postdraw-live-resources=copy-failed\n");
+        entry.ReleaseSizeDependent();
         cleanup();
         return false;
     }
 
+    HANDLE duplicate_handle = nullptr;
+    if (!DuplicateHandle(GetCurrentProcess(), entry.handle, GetCurrentProcess(),
+                         &duplicate_handle, 0, FALSE, DUPLICATE_SAME_ACCESS) ||
+        duplicate_handle == nullptr) {
+        WriteDrawLine("postdraw-live-resources=handle-duplicate-failed\n");
+        cleanup();
+        return false;
+    }
     bundle->width = width;
     bundle->height = height;
     bundle->vb_offset = vb_offset;
@@ -4705,10 +4731,11 @@ inline bool PackLiveResourcesIntoSharedTexture(
     bundle->cb1_size = cb1_size;
     bundle->cb2_offset = cb2_offset;
     bundle->cb2_size = cb2_size;
+    entry.texture->AddRef();
+    entry.resource->AddRef();
     bundle->texture = entry.texture;
     bundle->resource = entry.resource;
-    bundle->handle = entry.handle;
-    bundle->owns_resources = false;
+    bundle->handle = duplicate_handle;
     char cache_line[128] = {};
     std::snprintf(cache_line, sizeof(cache_line),
                   "postdraw-live-resources-cache hits=%llu misses=%llu\n",
@@ -5026,6 +5053,7 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
 
     LiveResourceBundle live_bundle;
     bool live_resources_ready = false;
+    bool live_resources_consumed = false;
     if (LiveRenderLiveResourcesEnabled()) {
         bool abi6_ready = false;
         {
@@ -5037,6 +5065,8 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
         }
         if (!abi6_ready) {
             WriteDrawLine("postdraw-live-resources=abi-unavailable\n");
+        } else if (!live_before_requested || before_handle == nullptr) {
+            WriteDrawLine("postdraw-live-resources=live-before-unavailable\n");
         } else {
             ID3D11Buffer* vb = nullptr;
             ID3D11Buffer* ib = nullptr;
@@ -5095,15 +5125,26 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                             fake_consumer->Release();
                         }
                     }
+                    if (key_handoff) {
+                        WriteDrawLine(
+                            "postdraw-live-resources=selftest-key-handoff\n");
+                    }
+                    const bool poison_second =
+                        LiveRenderLiveResourcesCacheSelfTestPoisonSecondEnabled();
                     LiveResourceBundle second;
                     if (key_handoff &&
                         PackLiveResourcesIntoSharedTexture(
                             device, context, vb, ib, cbs, vb_desc.ByteWidth,
                             ib_desc.ByteWidth, cb_desc[0].ByteWidth,
-                            cb_desc[1].ByteWidth, cb_desc[2].ByteWidth, poison, 0,
-                            0, 1, &second)) {
+                            cb_desc[1].ByteWidth, cb_desc[2].ByteWidth,
+                            poison || poison_second, 0, 0, 1, &second)) {
+                        live_bundle.Release();
                         live_bundle = second;
                         WriteDrawLine("postdraw-live-resources=selftest\n");
+                        if (poison_second) {
+                            WriteDrawLine(
+                                "postdraw-live-resources=selftest-poison-second\n");
+                        }
                     } else {
                         cache_ok = false;
                         WriteDrawLine(
@@ -5132,6 +5173,7 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
             if (live_resources_ready && live_before_requested &&
                 before_handle != nullptr && live.abi_version >= 6 &&
                 live.shared_flagged_live_resources != nullptr) {
+                live_resources_consumed = true;
                 status = live.shared_flagged_live_resources(
                     state->directory.c_str(), color_handle, flag_handle,
                     before_handle, live_bundle.handle, live_bundle.width,
@@ -5147,6 +5189,8 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                     WriteDrawLine("postdraw-live-resources=applied\n");
                 } else {
                     WriteDrawLine("postdraw-live-resources=failed\n");
+                    InvalidateLivePackResources();
+                    WriteDrawLine("postdraw-live-resources=invalidated\n");
                 }
             } else if (live_before_requested && before_handle != nullptr &&
                        live.abi_version >= 5 &&
@@ -5181,6 +5225,10 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
         } else if (error && error->empty()) {
             *error = "post-draw requires ABI 4 VultraLiveRenderSharedFlagged";
         }
+    }
+    if (live_resources_ready && !live_resources_consumed) {
+        InvalidateLivePackResources();
+        WriteDrawLine("postdraw-live-resources=invalidated\n");
     }
     if (before_handle != nullptr) CloseHandle(before_handle);
     if (before_resource != nullptr) before_resource->Release();
