@@ -78,6 +78,6 @@
     "The 162.9 MB binary capture and full event log are not committed.",
     "Pointer-keyed IDs can alias after release; every hooked call still assigns IDs and formats the event line when capture is off; the event log is unbounded and LoadClearEvents reads it uncapped.",
     "The clear fill assumes RGBA8 UNORM; sRGB/BGRA targets are not handled. Skipped clears are silent.",
-    "Copies and resolves are recorded but not replayed."
+    "Copies and resolves are recorded but not replayed. T-140 later fails closed when a copy/resolve writes the replayed resource and leaves read-only copies to the per-draw capture."
   ]
 }

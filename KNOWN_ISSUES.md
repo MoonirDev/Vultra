@@ -996,6 +996,19 @@
   control that inverts the first replay's RGB and makes draw 2 fail on all
   2,073,600 pixels. One title/adapter.
 
+- **K-066** T-140 frame-sequence event guards are test-only. The sequence
+  classifies in-window clears, copies and resolves: pre-first and wrong-`rtv_id`
+  clears are skipped/counted; matching clears require single-sample
+  `R8G8B8A8_UNORM` (28) or fail `unsupported-format`; copies/resolves that write
+  the replayed resource fail `unsupported-event`; read-only copies are left to
+  the per-draw capture; missing `rtv_resource_id` fails closed. 160 tests, 0
+  failures on the synthetic two-draw fixture. Limits: copies/resolves are still
+  not replayed; skipped clears are counted but not individually logged; no live
+  frame with an intermediate clear has been replayed; the live 0-2 event log's
+  in-range copies read resource 14 rather than write it, so they are ignored;
+  the clear fill does not handle sRGB/BGRA. Pointer-ID aliasing and the
+  uncapped process-wide event log remain (K-065). One title/adapter.
+
 - **K-065** T-138 frame-event capture records `ClearRenderTargetView`,
   `CopyResource`, `CopySubresourceRegion` and `ResolveSubresource` with stable
   RTV/resource IDs. The WARP test and a live 20MTD range 0-2 capture pass; all
@@ -1017,7 +1030,9 @@
   configured (`FrameEventPath()` probes the environment per call and the write
   is skipped when unset), and the process-wide event log is unbounded; the
   clear fill assumes RGBA8 UNORM, so sRGB/BGRA targets are not handled. Copies
-  and resolves are recorded but not replayed.
+  and resolves are recorded but not replayed; T-140 later fails closed when a
+  copy/resolve writes the replayed resource and leaves read-only copies to the
+  per-draw capture.
 
 
 - **K-062** T-095 deferred-context capture is synthetic-only. With

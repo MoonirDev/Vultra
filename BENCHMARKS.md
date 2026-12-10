@@ -3424,3 +3424,22 @@ event's `rtv_id`. The clear test executed with a magenta clear at `at_draw=2`:
 the first draw, so its sequence is unchanged. The 162.9 MB capture and full
 event log are not committed. Evidence:
 `docs/benchmarks/2026-12-10-frame-events-capture/`.
+
+## Frame-sequence event guards (T-140, 2026-12-10)
+
+`RunCapturedFrameSequence` now classifies every event in the replay window.
+Clears at the first captured ordinal or with a non-matching `rtv_id` are
+skipped and counted in `skipped_clears`; matching clears require single-sample
+`R8G8B8A8_UNORM` (28) and otherwise fail `unsupported-format`; copy/resolve
+events that write the replayed resource fail `unsupported-event` and increment
+`unhandled_events`; read-only copies are left to the per-draw capture. Missing
+`rtv_resource_id` or unknown event types fail closed. The JSON carries the new
+counters.
+
+Executed on the synthetic two-draw fixture: matching clear `applied=1`/2,073,600
+pixel mismatch; non-matching and pre-first clears `applied=0`/`skipped=1` with
+an exact final match; read-only copy `unhandled=0`/match; writing copy and
+resolve `unsupported-event`/`unhandled=1`; format 87 `unsupported-format`;
+missing resource ID `unsupported-capture`. 160 tests, 0 failures. Test-only
+evidence; no live game run. Evidence:
+`docs/benchmarks/2026-12-10-frame-sequence-guards/`.

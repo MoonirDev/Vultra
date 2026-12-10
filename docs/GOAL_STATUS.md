@@ -128,7 +128,9 @@ status index, not a claim of completeness.
   captures clears/copies/resolves and stable target IDs (WARP test plus a live
   20MTD 0-2 capture; all three manifests `rtv_id=1`); T-139 applies
   between-draw clears and the test executed (`applied=1`, final mismatch
-  2,073,600 pixels), but copies/resolves are not replayed. The new `--translation-vgir` mode
+  2,073,600 pixels). T-140 fails closed when a copy/resolve writes the replayed
+  resource, skips/counts pre-first or wrong-`rtv_id` clears, and rejects
+  non-RGBA8 clears; copies/resolves are still not replayed. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,

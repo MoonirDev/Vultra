@@ -1795,6 +1795,24 @@ appeared, at within-frame ordinal 0 (80 resets total).
   sequence is unchanged.
 - Evidence: `docs/benchmarks/2026-12-10-frame-events-capture/`.
 
+## Frame-sequence event guards (T-140, 2026-12-10)
+
+- `RunCapturedFrameSequence` now classifies every event in the replay window.
+  Pre-first and wrong-`rtv_id` clears are skipped and counted in
+  `skipped_clears`; matching clears require single-sample `R8G8B8A8_UNORM` (28)
+  or fail `unsupported-format`; copies/resolves that write the replayed
+  resource fail `unsupported-event` and increment `unhandled_events`;
+  read-only copies are left to the per-draw capture; missing
+  `rtv_resource_id` and unknown event types fail closed. The result JSON carries
+  the new counters.
+- Executed on the synthetic two-draw fixture: matching clear `applied=1` with a
+  2,073,600-pixel mismatch; non-matching and pre-first clears `applied=0`,
+  `skipped=1`, exact match; read-only copy `unhandled=0`, match; writing copy
+  and resolve `unsupported-event`, `unhandled=1`; format 87
+  `unsupported-format`; missing resource ID `unsupported-capture`. 160 tests,
+  0 failures. Test-only evidence; no live game run.
+- Evidence: `docs/benchmarks/2026-12-10-frame-sequence-guards/`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

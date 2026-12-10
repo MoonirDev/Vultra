@@ -84,7 +84,9 @@ event excerpt, manifests and test output are the evidence.
   The recorded 0-2 frame's only in-range clear is at `at_draw=0`, before the
   first captured draw, so the 0-2 sequence is unchanged.
 - Resolve/copy event payloads record IDs and subresource indices, not the
-  copied bytes or boxes.
+  copied bytes or boxes. T-140 later added event guards: copies/resolves that
+  write the replayed resource fail closed, read-only copies are left to the
+  per-draw capture, and non-RGBA8 clears fail closed.
 - One title/adapter; no cross-vendor coverage.
 - Captured-state instrumentation, not general translation.
 

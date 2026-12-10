@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "date": "2026-12-10",
+  "title": "Frame-sequence event guards",
+  "status": "experimental",
+  "scope": {
+    "kind": "test-only",
+    "fixture": "synthetic two-draw 20MTD sequence fixture",
+    "draw_1": "Unity sprite",
+    "draw_2": "depth background",
+    "live_game_run": false,
+    "one_title": true,
+    "one_adapter": true
+  },
+  "source": {
+    "head_at_link": "ccc009f",
+    "build": "Vultra 0.1.0 (Release, build 2026-12-10T21:55:00Z ccc009fb636c-dirty)",
+    "source_identity": "Dirty build: T-140 changes were uncommitted at link time."
+  },
+  "guards": {
+    "clear_first_ordinal": "skipped (already in captured before image)",
+    "clear_wrong_rtv_id": "skipped and counted",
+    "clear_format": "single-sample R8G8B8A8_UNORM (28) only; others unsupported-format",
+    "copy_resolve_writes_target": "unsupported-event and unhandled_events=1",
+    "copy_resolve_reads_target": "ignored; left to per-draw capture",
+    "copy_resolve_missing_resource_id": "unsupported-capture",
+    "unknown_event_in_window": "unsupported-event",
+    "manifest_order_mismatch": "unsupported-capture"
+  },
+  "executed": {
+    "suite": "160 tests, 0 failures",
+    "clear_matching": {
+      "applied_clears": 1,
+      "skipped_clears": 0,
+      "final_match": false,
+      "final_mismatched_pixels": 2073600
+    },
+    "clear_nonmatching": {
+      "applied_clears": 0,
+      "skipped_clears": 1,
+      "final_match": true
+    },
+    "clear_prefirst": {
+      "applied_clears": 0,
+      "skipped_clears": 1,
+      "final_match": true
+    },
+    "copy_read_only": {
+      "unhandled_events": 0,
+      "final_match": true
+    },
+    "copy_writes_target": {
+      "outcome": "unsupported-event",
+      "unhandled_events": 1
+    },
+    "resolve_writes_target": {
+      "outcome": "unsupported-event",
+      "unhandled_events": 1
+    },
+    "clear_unsupported_format": {
+      "outcome": "unsupported-format",
+      "format": 87
+    },
+    "copy_missing_resource_id": {
+      "outcome": "unsupported-capture"
+    }
+  },
+  "hashes": {
+    "test_binary_sha256": "D5611E4D89DF88A0125C282F5BA558F3CFABE7EB568ED7ECA4ACE3FE51797BB4",
+    "tests_output_sha256": "F2F94BDE3A88835AE15EF035EE441607D9E47EC5F6DB94B82CB2129EA6B3D535"
+  },
+  "limitations": [
+    "Test-only evidence; no live game run for this increment.",
+    "Copies/resolves that write the target fail closed; they are not replayed.",
+    "Clear fill supports only single-sample RGBA8 UNORM; sRGB/BGRA fail closed.",
+    "Skipped clears are counted, not individually logged with a reason.",
+    "Pointer-keyed IDs can alias after release; the process-wide event log and LoadFrameEvents read are uncapped.",
+    "One title/adapter fixture; captured-state instrumentation, not general translation."
+  ]
+}
