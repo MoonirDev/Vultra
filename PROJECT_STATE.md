@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-09, after the live in-process external-shader draw replacement (T-133).
+Last updated: 2026-12-10, after the T-108 ABI 4 GPU-flag/post-draw increment.
 Goal.md status matrix: `docs/GOAL_STATUS.md`.
 
 ## Summary
