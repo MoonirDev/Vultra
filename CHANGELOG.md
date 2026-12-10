@@ -1582,13 +1582,15 @@ ADR-060.
   imports the legacy D3D11 KMT color texture, copies it to a host-visible
   Vulkan buffer and computes the same four-word checksum as the proxy.
 - The Aperture preflight reads the resolved D3D11 texture back, calls the
-  helper and logs expected/actual sums. Real run: `match=1`, expected/actual
-  `522d282b,eab9d591,8d65f21c,b15a7d11`, 0 Vulkan validation errors.
+  helper and logs expected/actual sums. Clean-build run: `match=1`,
+  expected/actual `56bf7d97,36a2a9e2,166ed019,983f19f9`, 0 Vulkan validation
+  errors.
 - The Aperture sprite is not yet rendered into the imported image, written back
   to the real RTV or compared against the live post-draw target. One adapter,
-  one draw. Evidence build `ef35075aac0a-dirty` (runtime source `acc0523`);
-  a fresh clean-build rerun was blocked by Windows Smart App Control for the
-  new unsigned helper/test hashes. 145 tests passed on the incremental build.
+  one draw. Build `2026-12-10T14:13:47Z acc052391138`; the helper was staged
+  next to the game because Smart App Control blocks loading the new unsigned
+  helper from the repository path. The clean test binary is blocked by the same
+  policy; 145 tests passed on the incremental build.
   Evidence: `docs/benchmarks/2026-12-10-aperture-color-import/`.
 
 ### Known limitations

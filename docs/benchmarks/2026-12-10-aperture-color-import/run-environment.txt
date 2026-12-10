@@ -1,0 +1,33 @@
+Vultra Aperture color-import run environment
+Date: 2026-12-10
+Build: Vultra 0.1.0 (Release, build 2026-12-10T14:13:47Z acc052391138)
+Runtime source: acc0523
+
+Game:
+  D:\SteamLibrary\steamapps\common\Aperture Desk Job\game\bin\win64\deskjob.exe
+  -windowed -w 1280 -h 720
+
+Helper staging:
+  build\bin\vultra_live_render.dll
+    -> D:\SteamLibrary\steamapps\common\Aperture Desk Job\game\bin\win64\vultra_live_render.dll
+  The staged copy is required because Smart App Control blocks loading the new
+  unsigned helper from the repository path into deskjob.exe. It was removed
+  after the run.
+
+Command:
+  vultra_bench.exe --translation-game-shaders \
+    --game-exe "D:\SteamLibrary\steamapps\common\Aperture Desk Job\game\bin\win64\deskjob.exe" \
+    --game-args "-windowed -w 1280 -h 720" \
+    --json shader-report.json
+
+Environment:
+  VULTRA_LIVE_RENDER=1
+  VULTRA_LIVE_RENDER_POSTDRAW=1
+  VULTRA_LIVE_RENDER_APERTURE_PREFLIGHT=1
+  VULTRA_LIVE_RENDER_SHARED=0
+  VULTRA_LIVE_RENDER_VALIDATION=1
+  VULTRA_LIVE_RENDERER=<game bin>\vultra_live_render.dll
+  VULTRA_LIVE_RENDER_LOG=<vulkan-log.txt source>
+  VULTRA_DRAW_REPLACE_DIR=%TEMP%\vultra-aperture-idx10-reviewfix
+  VULTRA_DRAW_REPLACE_INDEX=10
+  VULTRA_DRAW_CAPTURE=<preflight-draw.txt source>

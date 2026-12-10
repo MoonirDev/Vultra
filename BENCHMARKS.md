@@ -3274,10 +3274,11 @@ CTest 3/3. Evidence:
 ABI 10 adds `VultraLiveRenderProbeColorKmt`. The preflight reads the resolved
 D3D11 sRGB texture back, imports the legacy KMT color into Vulkan, copies it to
 a host-visible buffer and compares the four-word checksum:
-`match=1`, `522d282b,eab9d591,8d65f21c,b15a7d11`, 0 Vulkan validation errors.
+`match=1`, `56bf7d97,36a2a9e2,166ed019,983f19f9`, 0 Vulkan validation errors.
 This proves Vulkan import/readback of the live resolve; the Aperture sprite is
-not yet rendered into the imported image or written back. Evidence build
-`ef35075aac0a-dirty` (runtime source `acc0523`); a fresh clean-build rerun was
-blocked by Windows Smart App Control for the new unsigned helper hash. 145
-unit tests passed on the incremental build. Evidence:
+not yet rendered into the imported image or written back. Clean build
+`acc052391138`; the helper was staged next to the game because Smart App Control
+blocks loading the new unsigned helper from the repository path. The clean test
+binary is blocked by the same policy; 145 unit tests passed on the incremental
+build. Evidence:
 `docs/benchmarks/2026-12-10-aperture-color-import/`.

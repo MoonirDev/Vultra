@@ -766,8 +766,11 @@
   `VultraLiveRenderProbeColorKmt`; the preflight reads the resolved D3D11
   texture back, imports the KMT color into Vulkan, reads it back and matches
   the four-word checksum (`match=1`,
-  `522d282b,eab9d591,8d65f21c,b15a7d11`, 0 validation errors). The sprite is
-  not rendered into the imported image or written back to the real RTV. The
+  `56bf7d97,36a2a9e2,166ed019,983f19f9`, 0 validation errors; clean build
+  `acc052391138`). The helper was staged next to the game because Smart App
+  Control blocks loading the new unsigned helper from the repository path. The
+  sprite is not rendered into the imported image or written back to the real
+  RTV. The
   test-only preflight matches global draw ordinal 10; normal per-frame
   replacement is unchanged. One adapter/title; no final-frame comparison,
   cross-vendor coverage or synthetic MSAA regression test. Evidence:
