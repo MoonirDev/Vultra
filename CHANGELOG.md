@@ -1843,6 +1843,17 @@ appeared, at within-frame ordinal 0 (80 resets total).
   RTV IDs (10/11/12) and asserts the one-group rejection. 164 tests, 0 failures.
 - Evidence: `docs/benchmarks/2026-12-10-live-806-810-assessment/`.
 
+## Frame-sequence image export (T-143, 2026-12-10)
+
+- Added `WriteBmp32` and `--frame-sequence-image <bmp>`; the final replay image
+  exports as a 32-bit bottom-up BGRA BMP. The JSON carries `image_exported`,
+  `image_path`, `image_width`, `image_height`, `image_checksum` and
+  `image_error`.
+- The 1920x1080 synthetic two-draw image is 8,294,454 bytes, SHA-256
+  `B7AAD88A...`; `image_checksum=0xf2c6d30f04050f96` matches the final rendered
+  checksum. 165 tests, 0 failures. The 8.3 MB image and fixture binaries are
+  not committed. Evidence: `docs/benchmarks/2026-12-10-frame-image-export/`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

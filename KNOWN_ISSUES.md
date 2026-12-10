@@ -998,6 +998,15 @@
   control that inverts the first replay's RGB and makes draw 2 fail on all
   2,073,600 pixels. One title/adapter.
 
+- **K-069** T-143 frame-sequence image export is a synthetic-fixture BMP
+  artifact, not presentation. `WriteBmp32` writes a 32-bit bottom-up BGRA BMP;
+  `--frame-sequence-image` exports the final replay image and the JSON carries
+  path/extent/FNV checksum/error. The 1920x1080 image is 8,294,454 bytes; the
+  8.3 MB BMP and fixture binaries are not committed. Limits: BMP only (no PNG),
+  file export is not swapchain presentation or overlay, `image_checksum` is
+  FNV-1a over RGBA (the file SHA-256 is recorded separately), one title/adapter,
+  and copies/resolves that write the replayed resource still fail closed.
+
 - **K-068** T-142 resource-aware frame validation groups by stable
   `rtv_resource_id` when present and falls back to format/extent/samples when
   absent; malformed `rtv_id`/`rtv_resource_id` tokens fail closed. The live

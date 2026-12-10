@@ -139,7 +139,9 @@ status index, not a claim of completeness.
   resource-ID guard rejects; T-142 now makes the validator group by stable
   resource ID, so the same capture reports two groups and the sequence rejects
   it at the one-group preflight. No in-window clear reproduced, and two of five
-  draws use an unsupported shader pair. The new `--translation-vgir` mode
+  draws use an unsupported shader pair. T-143 exports the final replay image as
+  a 32-bit BMP (`--frame-sequence-image`); the 1920x1080 synthetic composite
+  exports with `image_checksum=0xf2c6d30f04050f96`. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,

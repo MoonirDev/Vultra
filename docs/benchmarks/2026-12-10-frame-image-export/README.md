@@ -1,0 +1,57 @@
+# Frame-sequence image export (T-143)
+
+Status: experimental, synthetic two-draw 20MTD fixture. This exports the final
+replayed image; it is not general translation or presentation.
+
+## Change
+
+- Added `WriteBmp32`: a dependency-free 32-bit bottom-up BMP writer (BGRA rows,
+  `BITMAPINFOHEADER`, `BI_RGB`). It rejects zero extents, extent/header
+  overflow and pixel-size mismatches.
+- `RunCapturedFrameSequence` accepts an optional image path. After the last
+  draw it exports the final RGBA image, records `image_exported`, `image_path`,
+  `image_width`, `image_height`, `image_checksum` (FNV-1a of the RGBA pixels)
+  and `image_error`.
+- `vultra_bench --translation-frame-sequence --frame-sequence-image <bmp>`
+  writes the image and reports it in the JSON. An export failure exits 2.
+
+## Executed coverage
+
+- Full suite: 165 tests, 0 failures. New `bmp32_export_header_and_pixels`
+  checks the 2x2 BMP header, file size, BGRA order, bottom-up rows and an
+  invalid-size rejection.
+- The opt-in two-draw sequence exports a 1920x1080 BMP and asserts
+  `image_checksum == final_rendered_checksum`.
+- CLI run on the synthetic fixture:
+
+```text
+exit=0
+image_exported=true image_width=1920 image_height=1080
+image_checksum=0xf2c6d30f04050f96
+final_rendered_checksum=0xf2c6d30f04050f96
+BMP size=8294454 bytes (54 + 1920*1080*4)
+BMP SHA-256=B7AAD88AC4367EC104929563BDDC8F776081FEE52F8ADBEF810081D1BB9ECCAC
+```
+
+The checksum matches the accepted T-137 two-draw composite
+(`0xf2c6d30f04050f96`), so the exported image is the same final image the
+sequence validated.
+
+## Limits
+
+- Synthetic two-draw fixture only; one title/adapter; not a live full-frame
+  replay.
+- BMP only (no PNG); the 8.3 MB image and the fixture's binary captures are not
+  committed. The header hex, size, SHA-256 and checksum are the evidence.
+- `image_checksum` is FNV-1a over RGBA, not a cryptographic hash; the BMP file
+  SHA-256 is recorded separately.
+- The export is a file artifact, not swapchain presentation or overlay.
+- Copies/resolves that write the replayed resource still fail closed.
+
+## Files
+
+- `tests-output.txt` - 165-test run with the BMP and image-export lines.
+- `cli-output.txt` - CLI run with `--frame-sequence-image`.
+- `sequence-report.json` - report with the image fields.
+- `bmp-header.txt` - first 54 BMP bytes, size and SHA-256.
+- `run-summary.json`, `verification.txt` - provenance and hashes.

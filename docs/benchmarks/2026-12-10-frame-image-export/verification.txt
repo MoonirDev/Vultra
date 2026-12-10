@@ -1,0 +1,41 @@
+Frame-sequence image export - verification excerpts
+Date: 2026-12-10
+
+Build string:
+  Vultra 0.1.0 (Release, build 2026-12-10T23:01:54Z be8cbd82a6c1-dirty)
+
+Full suite:
+  $env:VULTRA_FRAME_SEQUENCE_TEST_DIR = "$env:TEMP\vultra-20mtd-seq"
+  build\bin\vultra_tests.exe
+  exit=0; 165 test(s), 0 failure(s).
+
+  bmp32_export_header_and_pixels passes (header, size, BGRA order, bottom-up,
+  invalid-size rejection). The opt-in sequence exports a 1920x1080 BMP and
+  asserts image_checksum == final_rendered_checksum.
+
+CLI:
+  build\bin\vultra_bench.exe --translation-frame-sequence \
+    --draw-capture-dir %TEMP%\vultra-20mtd-seq \
+    --frame-sequence-image %TEMP%\vultra-seq-cli.bmp \
+    --json %TEMP%\vultra-seq-cli.json
+  exit=0; image_exported=true, 1920x1080,
+  image_checksum=0xf2c6d30f04050f96, final_rendered_checksum=0xf2c6d30f04050f96.
+  BMP size=8294454 bytes (54 + 1920*1080*4).
+  BMP SHA-256=B7AAD88AC4367EC104929563BDDC8F776081FEE52F8ADBEF810081D1BB9ECCAC
+
+File SHA-256:
+  2CE4C68B1DE562640DB338AF80F89C341850D4B296D54CB5B170E4AAE099B1CB  tests-output.txt
+  58038997769DB2A5FDD404864A114C2DAFE3271E1AEF01CBA37ECDA4BFCBF7C6  cli-output.txt
+  76D379D9C10BEB31BF99B26C72ECF089A8A6FEBA8E625EFD7C5C4B037D9858E1  sequence-report.json
+  5569F0FAD13C6A51EDAAE9B24047AB4B677CC67462C7E2FC6478517CAC47C0D8  bmp-header.txt
+  95A786DC4AF43DF5A3095E5585ABADD23346111F5F0FA3A060BB44138A91077B  README.md
+  ED77B8C2D12F1548B805B66C7901055CA3CAA33D3243A676DDC8E883A0A9386F  run-summary.json
+
+Binary SHA-256:
+  4EBD89FD247D562E5D82D45D4482725AFD56F07F074284412A5A7FEC242DAA16  vultra_tests.exe
+  E3704828B025E88863714A9209A3617D8AC11AA9F21EDD0064365C9CB36BA961  vultra_bench.exe
+
+Note:
+  The 8.3 MB BMP and the fixture's binary captures are not committed. The
+  committed header hex, size, SHA-256 and checksum are the evidence. The build
+  is dirty because T-143 was uncommitted at link time.

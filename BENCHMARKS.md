@@ -3475,3 +3475,15 @@ mismatch; it also covers mixed ID coverage and malformed IDs failing closed.
 with the same resources and asserts the sequence one-group rejection. 164
 tests, 0 failures. Evidence:
 `docs/benchmarks/2026-12-10-live-806-810-assessment/`.
+
+## Frame-sequence image export (T-143, 2026-12-10)
+
+`WriteBmp32` writes the final replayed RGBA image as a 32-bit bottom-up BMP
+(BGRA, `BITMAPINFOHEADER`, `BI_RGB`). `--frame-sequence-image <bmp>` exports it
+and the JSON reports `image_exported`, `image_path`, `image_width`,
+`image_height`, `image_checksum` (FNV-1a over RGBA) and `image_error`. The
+1920x1080 synthetic two-draw image is 8,294,454 bytes, SHA-256
+`B7AAD88AC4367EC104929563BDDC8F776081FEE52F8ADBEF810081D1BB9ECCAC`; its
+`image_checksum=0xf2c6d30f04050f96` matches the final rendered checksum. 165
+tests, 0 failures; the 8.3 MB image and fixture binaries are not committed.
+Evidence: `docs/benchmarks/2026-12-10-frame-image-export/`.
