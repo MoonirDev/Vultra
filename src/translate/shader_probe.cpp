@@ -7510,6 +7510,10 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         }
     }
     const bool use_live_bundle = live != nullptr && live->bundle != nullptr;
+    wchar_t diff_text[8] = {};
+    const bool reference_diff =
+        live != nullptr && live->reference != nullptr &&
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_DEPTH_DIFF", diff_text, 8) > 0;
 
     const std::vector<uint8_t> vs_spirv(vultra::shaders::depth_background_vert.begin(),
                                         vultra::shaders::depth_background_vert.end());
@@ -7630,6 +7634,8 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     vk::BufferAllocation checksum_readback_live;
     vk::BufferAllocation reference_readback_live;
     vk::BufferAllocation flag_readback_live;
+    vk::BufferAllocation color_diff_readback;
+    vk::BufferAllocation reference_diff_readback;
     VkDescriptorSet reference_set = VK_NULL_HANDLE;
     VkShaderModule compare_shader = VK_NULL_HANDLE;
     VkDescriptorSetLayout compare_layout = VK_NULL_HANDLE;
@@ -7752,6 +7758,8 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         device->DestroyBuffer(checksum_readback_live);
         device->DestroyBuffer(reference_readback_live);
         device->DestroyBuffer(flag_readback_live);
+        device->DestroyBuffer(color_diff_readback);
+        device->DestroyBuffer(reference_diff_readback);
         device->DestroyBuffer(live_bundle_buffer);
         device->DestroyBuffer(checksum_source);
         device->DestroyBuffer(checksum_result);
@@ -8321,6 +8329,20 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
                 VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                     VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                 &error, true);
+            if (reference_diff) {
+                const uint64_t color_bytes =
+                    static_cast<uint64_t>(draw.width) * draw.height * 4;
+                color_diff_readback = device->CreateBuffer(
+                    color_bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                    &error, true);
+                reference_diff_readback = device->CreateBuffer(
+                    color_bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                    &error, true);
+            }
         }
         if (checksum_shader == VK_NULL_HANDLE ||
             checksum_source.buffer == VK_NULL_HANDLE ||
@@ -8330,7 +8352,10 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
               reference_result.buffer == VK_NULL_HANDLE ||
               checksum_readback_live.mapped == nullptr ||
               reference_readback_live.mapped == nullptr ||
-              flag_readback_live.mapped == nullptr))) {
+              flag_readback_live.mapped == nullptr ||
+              (reference_diff &&
+               (color_diff_readback.mapped == nullptr ||
+                reference_diff_readback.mapped == nullptr))))) {
             result.outcome = "setup-failed";
             result.error = error.empty() ? "live checksum resource creation failed" : error;
             cleanup();
@@ -9223,6 +9248,43 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             VkBufferCopy copy_flag{0, 0, sizeof(uint32_t)};
             fn.vkCmdCopyBuffer(read_command, flag_result.buffer,
                                flag_readback_live.buffer, 1, &copy_flag);
+            if (reference_diff) {
+                VkImageMemoryBarrier diff_source{
+                    VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+                diff_source.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                diff_source.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                diff_source.image = live_reference_image;
+                diff_source.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                diff_source.subresourceRange.levelCount = 1;
+                diff_source.subresourceRange.layerCount = 1;
+                diff_source.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+                diff_source.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                diff_source.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                fn.vkCmdPipelineBarrier(read_command,
+                                        VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                        VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
+                                        nullptr, 0, nullptr, 1, &diff_source);
+                VkBufferImageCopy diff_copy{};
+                diff_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                diff_copy.imageSubresource.layerCount = 1;
+                diff_copy.imageExtent = {draw.width, draw.height, 1};
+                fn.vkCmdCopyImageToBuffer(read_command, color_image.image,
+                                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                          color_diff_readback.buffer, 1,
+                                          &diff_copy);
+                fn.vkCmdCopyImageToBuffer(read_command, live_reference_image,
+                                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                          reference_diff_readback.buffer, 1,
+                                          &diff_copy);
+                diff_source.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                diff_source.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+                diff_source.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                diff_source.dstAccessMask = 0;
+                fn.vkCmdPipelineBarrier(read_command,
+                                        VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                        VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0,
+                                        nullptr, 0, nullptr, 1, &diff_source);
+            }
             fn.vkEndCommandBuffer(read_command);
             VkSubmitInfo read_submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
             read_submit.commandBufferCount = 1;
@@ -9250,6 +9312,33 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
                 log::Write(log::Level::Info, "vulkan",
                            "live depth reference flag_result=" +
                                std::to_string(*flag_value));
+                if (reference_diff) {
+                    const auto* color_bytes =
+                        static_cast<const uint8_t*>(color_diff_readback.mapped);
+                    const auto* reference_bytes =
+                        static_cast<const uint8_t*>(reference_diff_readback.mapped);
+                    const uint64_t pixel_count =
+                        static_cast<uint64_t>(draw.width) * draw.height;
+                    uint64_t mismatched_pixels = 0;
+                    uint32_t max_delta = 0;
+                    for (uint64_t i = 0; i < pixel_count; ++i) {
+                        bool mismatch = false;
+                        for (uint32_t c = 0; c < 4; ++c) {
+                            const uint8_t a = color_bytes[i * 4 + c];
+                            const uint8_t b = reference_bytes[i * 4 + c];
+                            const uint32_t delta =
+                                a > b ? static_cast<uint32_t>(a - b)
+                                      : static_cast<uint32_t>(b - a);
+                            if (delta != 0) mismatch = true;
+                            if (delta > max_delta) max_delta = delta;
+                        }
+                        if (mismatch) ++mismatched_pixels;
+                    }
+                    log::Write(log::Level::Info, "vulkan",
+                               "live depth reference pixel_diff mismatched=" +
+                                   std::to_string(mismatched_pixels) +
+                                   " max_delta=" + std::to_string(max_delta));
+                }
             }
             fn.vkDestroyFence(handle, read_fence, nullptr);
             device->FreeCommandBuffer(read_command);
