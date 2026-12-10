@@ -6,9 +6,12 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -90,6 +93,49 @@ bool ParseFrameEntries(const std::filesystem::path& base,
     return true;
 }
 
+struct ClearEvent {
+    uint32_t at_draw = 0;
+    float color[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+};
+
+std::vector<ClearEvent> LoadClearEvents(const std::filesystem::path& base) {
+    std::vector<ClearEvent> events;
+    const std::string text = ReadText(base / "frame_events.txt");
+    if (text.empty()) return events;
+    std::istringstream lines(text);
+    std::string line;
+    while (std::getline(lines, line)) {
+        if (line.find("event=clear") == std::string::npos) continue;
+        ClearEvent event;
+        bool has_draw = false;
+        bool has_color = false;
+        std::istringstream fields(line);
+        std::string token;
+        while (fields >> token) {
+            const size_t equals = token.find('=');
+            if (equals == std::string::npos) continue;
+            const std::string key = token.substr(0, equals);
+            const std::string value = token.substr(equals + 1);
+            if (key == "at_draw") {
+                event.at_draw = static_cast<uint32_t>(
+                    std::strtoul(value.c_str(), nullptr, 10));
+                has_draw = true;
+            } else if (key == "color") {
+                float rgba[4] = {};
+                std::string color = value;
+                std::replace(color.begin(), color.end(), ',', ' ');
+                std::istringstream color_stream(color);
+                if (color_stream >> rgba[0] >> rgba[1] >> rgba[2] >> rgba[3]) {
+                    std::memcpy(event.color, rgba, sizeof(rgba));
+                    has_color = true;
+                }
+            }
+        }
+        if (has_draw && has_color) events.push_back(event);
+    }
+    return events;
+}
+
 } // namespace
 
 FrameSequenceReplayResult RunCapturedFrameSequence(
@@ -126,6 +172,7 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         result.outcome = "unsupported-capture";
         return result;
     }
+    const std::vector<ClearEvent> clears = LoadClearEvents(base);
     result.draw_count = static_cast<uint32_t>(entries.size());
     const std::filesystem::path temp_root = MakeTempDirectory();
     if (temp_root.empty()) {
@@ -172,6 +219,21 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             break;
         }
         if (!previous_pixels.empty()) {
+            for (const auto& clear : clears) {
+                if (clear.at_draw != entry.first) continue;
+                const auto to_byte = [](float value) {
+                    value = std::clamp(value, 0.0f, 1.0f);
+                    return static_cast<uint8_t>(value * 255.0f + 0.5f);
+                };
+                const uint8_t rgba[4] = {to_byte(clear.color[0]),
+                                         to_byte(clear.color[1]),
+                                         to_byte(clear.color[2]),
+                                         to_byte(clear.color[3])};
+                for (size_t p = 0; p + 3 < previous_pixels.size(); p += 4) {
+                    std::memcpy(previous_pixels.data() + p, rgba, sizeof(rgba));
+                }
+                ++result.applied_clears;
+            }
             std::vector<uint8_t> feed = previous_pixels;
             if (perturb_intermediate && i == 1) {
                 // Test-only control: invert the RGB channels of the first
@@ -256,6 +318,7 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
     root.Set("error", result.error);
     root.Set("draw_count", result.draw_count);
     root.Set("matched_draws", result.matched_draws);
+    root.Set("applied_clears", result.applied_clears);
     root.Set("final_match", result.final_match);
     root.Set("final_max_delta", result.final_max_delta);
     root.Set("final_mismatched_pixels", result.final_mismatched_pixels);

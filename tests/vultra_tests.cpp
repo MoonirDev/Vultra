@@ -7441,6 +7441,7 @@ VULTRA_TEST(frame_capture_validation_checks_rtv_chain) {
 }
 
 VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
+    namespace fs = std::filesystem;
     const auto directory =
         vultra::platform::GetEnv("VULTRA_FRAME_SEQUENCE_TEST_DIR");
     if (!directory || directory->empty()) return;
@@ -7475,6 +7476,27 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
     CHECK(!perturbed.success);
     CHECK(!perturbed.final_match);
     CHECK_EQ(perturbed.final_mismatched_pixels, 2073600u);
+
+    // A between-draw clear must be applied to the intermediate feed. The
+    // captured draw-2 after image does not contain this clear, so the final
+    // comparison must fail.
+    CHECK(vultra::platform::WriteTextFile(
+        fs::path(*directory) / "frame_events.txt",
+        "at_draw=1 event=clear rtv_id=1 "
+        "color=1.000000,0.000000,1.000000,1.000000\n"));
+    const auto cleared = vultra::translate::RunCapturedFrameSequence(
+        *directory, false, -1, false);
+    std::printf(
+        "frame-sequence-clear outcome=%s error=%s applied=%u final_match=%d "
+        "mism=%u\n",
+        cleared.outcome.c_str(), cleared.error.c_str(), cleared.applied_clears,
+        cleared.final_match ? 1 : 0, cleared.final_mismatched_pixels);
+    CHECK(!cleared.success);
+    CHECK(!cleared.final_match);
+    CHECK_EQ(cleared.applied_clears, 1u);
+    CHECK(cleared.final_mismatched_pixels > 0);
+    std::error_code remove_ec;
+    fs::remove(fs::path(*directory) / "frame_events.txt", remove_ec);
 }
 
 VULTRA_TEST(frame_sequence_rejects_invalid_or_multi_target) {

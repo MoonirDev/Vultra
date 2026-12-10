@@ -42,6 +42,7 @@ struct FrameSequenceReplayResult {
     int gpu_index = -1;
     uint32_t draw_count = 0;
     uint32_t matched_draws = 0;
+    uint32_t applied_clears = 0;
     bool final_match = false;
     uint32_t final_max_delta = 0;
     uint32_t final_mismatched_pixels = 0;
