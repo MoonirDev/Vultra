@@ -6,7 +6,7 @@ flag and the proxy can use it in an opt-in post-draw mode. Independent review
 is requested. The pre-draw checksum gate remains the default; literal
 zero-readback is not yet the default behavior.
 
-Build: `2026-12-10T01:18:30Z 07af3eb3ad2f`.
+Build: `2026-12-10T01:29:55Z e1211bb14c44`.
 
 ## What changed
 

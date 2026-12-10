@@ -1,5 +1,5 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-10T01:18:30Z 07af3eb3ad2f)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-10T01:29:55Z e1211bb14c44)",
   "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-draw1-final",
   "checksum_match": true,
   "cpu_checksum": "253801eb904e01153e44ac6396e10102",
@@ -17,7 +17,7 @@
   "height": 1080,
   "helper_abi": 4,
   "helper_checksum": "253801eb904e01153e44ac6396e10102",
-  "helper_duration_ms": 174.7588,
+  "helper_duration_ms": 163.9869,
   "keyed_mutex": true,
   "keyed_mutex_release_ok": true,
   "luid": "00000000000104DD",
@@ -35,7 +35,7 @@
       "passed": true
     },
     {
-      "error": "the GPU-checksum shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM",
+      "error": "the GPU-checksum shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM/SRGB",
       "name": "bad-format",
       "passed": true
     },
@@ -60,7 +60,7 @@
       "passed": true
     },
     {
-      "error": "the flagged shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM",
+      "error": "the flagged shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM/SRGB",
       "name": "flag-bad-format",
       "passed": true
     },
@@ -95,7 +95,7 @@
   "reference_match": true,
   "schema": 1,
   "success": true,
-  "timestamp": "2026-12-10T01:19:27Z",
+  "timestamp": "2026-12-10T01:30:51Z",
   "tool": "vultra_live_shared_harness",
   "translator": "external-backend",
   "validation_clean": true,
