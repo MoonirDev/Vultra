@@ -228,11 +228,54 @@ struct CapturedVertexBuffer {
     uint64_t bytes = 0;
 };
 
+inline std::mutex& FrameIdMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+inline std::unordered_map<const void*, uint32_t>& FrameRenderTargetIds() {
+    static std::unordered_map<const void*, uint32_t> ids;
+    return ids;
+}
+
+inline std::unordered_map<const void*, uint32_t>& FrameResourceIds() {
+    static std::unordered_map<const void*, uint32_t> ids;
+    return ids;
+}
+
+// Stable within one capture process. The proxy assigns an ID the first time it
+// sees an RTV/resource and reuses it for every event and draw manifest.
+inline uint32_t RenderTargetId(ID3D11RenderTargetView* rtv) {
+    if (rtv == nullptr) return 0;
+    std::lock_guard<std::mutex> lock(FrameIdMutex());
+    auto& ids = FrameRenderTargetIds();
+    const auto found = ids.find(rtv);
+    if (found != ids.end()) return found->second;
+    static uint32_t next = 1;
+    const uint32_t id = next++;
+    ids.emplace(rtv, id);
+    return id;
+}
+
+inline uint32_t ResourceId(ID3D11Resource* resource) {
+    if (resource == nullptr) return 0;
+    std::lock_guard<std::mutex> lock(FrameIdMutex());
+    auto& ids = FrameResourceIds();
+    const auto found = ids.find(resource);
+    if (found != ids.end()) return found->second;
+    static uint32_t next = 1;
+    const uint32_t id = next++;
+    ids.emplace(resource, id);
+    return id;
+}
+
 struct CapturedRTVSlot {
     DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t samples = 0;
+    uint32_t rtv_id = 0;
+    uint32_t resource_id = 0;
     bool ok = false;
 };
 
@@ -266,6 +309,8 @@ struct FullDrawState {
     uint32_t rtv_height = 0;
     uint32_t rtv_samples = 0;
     bool rtv_ok = false;
+    uint32_t rtv_id = 0;
+    uint32_t rtv_resource_id = 0;
     uint32_t rtv_count = 0;
     std::vector<CapturedRTVSlot> rtv_slots;
     bool blend_enable = false;
@@ -677,6 +722,13 @@ inline bool CaptureRTVSlot(ID3D11DeviceContext* context, uint32_t slot,
         return false;
     }
     const bool ok = CaptureRTVView(context, rtv, path, probe_path, out);
+    out->rtv_id = RenderTargetId(rtv);
+    ID3D11Resource* resource = nullptr;
+    rtv->GetResource(&resource);
+    if (resource != nullptr) {
+        out->resource_id = ResourceId(resource);
+        resource->Release();
+    }
     rtv->Release();
     return ok;
 }
@@ -722,6 +774,8 @@ inline void CaptureRTVs(ID3D11DeviceContext* context, FullDrawState* state,
             state->rtv_width = state->rtv_slots[0].width;
             state->rtv_height = state->rtv_slots[0].height;
             state->rtv_samples = state->rtv_slots[0].samples;
+            state->rtv_id = state->rtv_slots[0].rtv_id;
+            state->rtv_resource_id = state->rtv_slots[0].resource_id;
             state->rtv_ok = state->rtv_slots[0].ok;
         }
         if (requested == 1) break;
@@ -1694,6 +1748,7 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         "start_vertex=%u instances=%u start_instance=%u indirect=%d indirect_bytes=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
         "ib_bytes=%llu input_elements=%u viewport=%.0f,%.0f,%.0fx%.0f topology=%u "
         "rtv_format=%u rtv_width=%u rtv_height=%u rtv_samples=%u rtv_ok=%d "
+        "rtv_id=%u rtv_resource_id=%u "
         "rtv_count=%u rtv1_format=%u rtv1_width=%u rtv1_height=%u rtv1_samples=%u rtv1_ok=%d %s"
         "blend=%d write_mask=%u src_blend=%u dest_blend=%u blend_op=%u "
         "src_blend_alpha=%u dest_blend_alpha=%u blend_op_alpha=%u "
@@ -1733,7 +1788,8 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         g_full_draw.viewport.Height, static_cast<unsigned>(g_full_draw.topology),
         static_cast<unsigned>(g_full_draw.rtv_format),
         g_full_draw.rtv_width, g_full_draw.rtv_height, g_full_draw.rtv_samples,
-        g_full_draw.rtv_ok ? 1 : 0, g_full_draw.rtv_count,
+        g_full_draw.rtv_ok ? 1 : 0, g_full_draw.rtv_id,
+        g_full_draw.rtv_resource_id, g_full_draw.rtv_count,
         static_cast<unsigned>(slot1.format), slot1.width, slot1.height,
         slot1.samples, slot1.ok ? 1 : 0, extra_slots,
         g_full_draw.blend_enable ? 1 : 0, g_full_draw.blend_write_mask,
@@ -2651,6 +2707,31 @@ inline std::atomic<uint32_t>& DrawOrdinal() {
     return ordinal;
 }
 
+inline std::wstring FrameEventPath() {
+    wchar_t path[MAX_PATH] = {};
+    DWORD length = GetEnvironmentVariableW(L"VULTRA_FRAME_EVENTS", path,
+                                           MAX_PATH);
+    if (length > 0 && length < MAX_PATH) return path;
+    length = GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_DIR", path, MAX_PATH);
+    if (length > 0 && length < MAX_PATH) {
+        return std::wstring(path) + L"\\frame_events.txt";
+    }
+    return {};
+}
+
+inline void WriteFrameEvent(const char* line) {
+    const std::wstring path = FrameEventPath();
+    if (path.empty()) return;
+    HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                              OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    WriteFile(file, line, static_cast<DWORD>(std::strlen(line)), &written,
+              nullptr);
+    CloseHandle(file);
+}
+
 // Per-frame draw ordinal used only by replacement matching. It is reset by the
 // wrapped Present/Present1 so the same draw ordinal can match every frame.
 inline bool LiveRenderFrameLogEnabled();
@@ -2788,6 +2869,16 @@ using ExecuteCommandListFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D
                                                       BOOL);
 using FinishCommandListFn = HRESULT(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, BOOL,
                                                        ID3D11CommandList**);
+using ClearRenderTargetViewFn = void(STDMETHODCALLTYPE*)(
+    ID3D11DeviceContext*, ID3D11RenderTargetView*, const FLOAT[4]);
+using CopyResourceFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*,
+                                                ID3D11Resource*, ID3D11Resource*);
+using CopySubresourceRegionFn = void(STDMETHODCALLTYPE*)(
+    ID3D11DeviceContext*, ID3D11Resource*, UINT, UINT, UINT, UINT,
+    ID3D11Resource*, UINT, const D3D11_BOX*);
+using ResolveSubresourceFn = void(STDMETHODCALLTYPE*)(
+    ID3D11DeviceContext*, ID3D11Resource*, UINT, ID3D11Resource*, UINT,
+    DXGI_FORMAT);
 
 // Every patched vtable gets its own original table. A lookup always follows the
 // live vtable of the calling context, so an immediate and a deferred context
@@ -2806,6 +2897,10 @@ struct ContextHookOriginals {
     IASetVertexBuffersFn ia_set_vertex_buffers = nullptr;
     ExecuteCommandListFn execute_command_list = nullptr;
     FinishCommandListFn finish_command_list = nullptr;
+    ClearRenderTargetViewFn clear_render_target_view = nullptr;
+    CopyResourceFn copy_resource = nullptr;
+    CopySubresourceRegionFn copy_subresource_region = nullptr;
+    ResolveSubresourceFn resolve_subresource = nullptr;
 };
 
 inline std::mutex& HookTableMutex() {
@@ -2870,6 +2965,79 @@ inline void STDMETHODCALLTYPE HookIASetVertexBuffers(ID3D11DeviceContext* contex
         originals->ia_set_vertex_buffers(context, start, count, buffers, strides, offsets);
     } else {
         ReportMissingHook("IASetVertexBuffers");
+    }
+}
+
+inline void STDMETHODCALLTYPE HookClearRenderTargetView(
+    ID3D11DeviceContext* context, ID3D11RenderTargetView* rtv,
+    const FLOAT color[4]) {
+    const uint32_t at = DrawOrdinal().load(std::memory_order_relaxed);
+    const uint32_t id = RenderTargetId(rtv);
+    char line[256] = {};
+    std::snprintf(line, sizeof(line),
+                  "at_draw=%u event=clear rtv_id=%u color=%.6f,%.6f,%.6f,%.6f\n",
+                  at, id, color != nullptr ? color[0] : 0.0f,
+                  color != nullptr ? color[1] : 0.0f,
+                  color != nullptr ? color[2] : 0.0f,
+                  color != nullptr ? color[3] : 0.0f);
+    WriteFrameEvent(line);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->clear_render_target_view != nullptr) {
+        originals->clear_render_target_view(context, rtv, color);
+    }
+}
+
+inline void STDMETHODCALLTYPE HookCopyResource(ID3D11DeviceContext* context,
+                                               ID3D11Resource* dst,
+                                               ID3D11Resource* src) {
+    const uint32_t at = DrawOrdinal().load(std::memory_order_relaxed);
+    char line[160] = {};
+    std::snprintf(line, sizeof(line),
+                  "at_draw=%u event=copy_resource dst_id=%u src_id=%u\n", at,
+                  ResourceId(dst), ResourceId(src));
+    WriteFrameEvent(line);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->copy_resource != nullptr) {
+        originals->copy_resource(context, dst, src);
+    }
+}
+
+inline void STDMETHODCALLTYPE HookCopySubresourceRegion(
+    ID3D11DeviceContext* context, ID3D11Resource* dst, UINT dst_subresource,
+    UINT dst_x, UINT dst_y, UINT dst_z, ID3D11Resource* src,
+    UINT src_subresource, const D3D11_BOX* box) {
+    const uint32_t at = DrawOrdinal().load(std::memory_order_relaxed);
+    char line[224] = {};
+    std::snprintf(
+        line, sizeof(line),
+        "at_draw=%u event=copy_subresource dst_id=%u dst_sub=%u src_id=%u "
+        "src_sub=%u box=%d\n",
+        at, ResourceId(dst), dst_subresource, ResourceId(src), src_subresource,
+        box != nullptr ? 1 : 0);
+    WriteFrameEvent(line);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->copy_subresource_region != nullptr) {
+        originals->copy_subresource_region(context, dst, dst_subresource, dst_x,
+                                           dst_y, dst_z, src, src_subresource,
+                                           box);
+    }
+}
+
+inline void STDMETHODCALLTYPE HookResolveSubresource(
+    ID3D11DeviceContext* context, ID3D11Resource* dst, UINT dst_subresource,
+    ID3D11Resource* src, UINT src_subresource, DXGI_FORMAT format) {
+    const uint32_t at = DrawOrdinal().load(std::memory_order_relaxed);
+    char line[192] = {};
+    std::snprintf(line, sizeof(line),
+                  "at_draw=%u event=resolve dst_id=%u dst_sub=%u src_id=%u "
+                  "src_sub=%u format=%u\n",
+                  at, ResourceId(dst), dst_subresource, ResourceId(src),
+                  src_subresource, static_cast<unsigned>(format));
+    WriteFrameEvent(line);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->resolve_subresource != nullptr) {
+        originals->resolve_subresource(context, dst, dst_subresource, src,
+                                       src_subresource, format);
     }
 }
 
@@ -3349,7 +3517,11 @@ inline bool HookSlotsComplete(void** vtable) {
            vtable[18] == reinterpret_cast<void*>(&HookIASetVertexBuffers) &&
            vtable[33] == reinterpret_cast<void*>(&HookOMSetRenderTargets) &&
            vtable[58] == reinterpret_cast<void*>(&HookExecuteCommandList) &&
-           vtable[114] == reinterpret_cast<void*>(&HookFinishCommandList);
+           vtable[114] == reinterpret_cast<void*>(&HookFinishCommandList) &&
+           vtable[46] == reinterpret_cast<void*>(&HookCopySubresourceRegion) &&
+           vtable[47] == reinterpret_cast<void*>(&HookCopyResource) &&
+           vtable[50] == reinterpret_cast<void*>(&HookClearRenderTargetView) &&
+           vtable[57] == reinterpret_cast<void*>(&HookResolveSubresource);
 }
 
 inline bool PatchAllHookSlots(void** vtable, ContextHookOriginals* originals) {
@@ -3373,6 +3545,14 @@ inline bool PatchAllHookSlots(void** vtable, ContextHookOriginals* originals) {
                              &originals->execute_command_list);
     changed |= PatchHookSlot(vtable, 114, &HookFinishCommandList,
                              &originals->finish_command_list);
+    changed |= PatchHookSlot(vtable, 46, &HookCopySubresourceRegion,
+                             &originals->copy_subresource_region);
+    changed |= PatchHookSlot(vtable, 47, &HookCopyResource,
+                             &originals->copy_resource);
+    changed |= PatchHookSlot(vtable, 50, &HookClearRenderTargetView,
+                             &originals->clear_render_target_view);
+    changed |= PatchHookSlot(vtable, 57, &HookResolveSubresource,
+                             &originals->resolve_subresource);
     return changed;
 }
 

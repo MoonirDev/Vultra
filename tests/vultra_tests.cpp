@@ -6321,6 +6321,137 @@ VULTRA_TEST(aperture_per_frame_match_truth_table) {
     CHECK(UsePerFrameMatch(true, true, false, false, true));
 }
 
+VULTRA_TEST(frame_events_record_clear_copy_resolve_ids) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-frame-events-" + std::to_string(GetCurrentProcessId()));
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    const auto event_path = directory / "frame_events.txt";
+    ScopedEnv events("VULTRA_FRAME_EVENTS", event_path.string());
+    HMODULE d3d11 = LoadLibraryW(L"d3d11.dll");
+    CHECK(d3d11 != nullptr);
+    if (d3d11 == nullptr) return;
+    using CreateDeviceFn = HRESULT(WINAPI*)(
+        IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT,
+        const D3D_FEATURE_LEVEL*, UINT, UINT, ID3D11Device**,
+        D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
+    const auto create_device = reinterpret_cast<CreateDeviceFn>(
+        GetProcAddress(d3d11, "D3D11CreateDevice"));
+    CHECK(create_device != nullptr);
+    if (create_device == nullptr) {
+        FreeLibrary(d3d11);
+        return;
+    }
+    ID3D11Device* device = nullptr;
+    ID3D11DeviceContext* context = nullptr;
+    D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
+    const D3D_FEATURE_LEVEL requested_levels[] = {D3D_FEATURE_LEVEL_11_0};
+    CHECK(SUCCEEDED(create_device(
+        nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, requested_levels,
+        ARRAYSIZE(requested_levels), D3D11_SDK_VERSION, &device, &level,
+        &context)));
+    CHECK(device != nullptr);
+    CHECK(context != nullptr);
+    if (device == nullptr || context == nullptr) {
+        if (context != nullptr) context->Release();
+        if (device != nullptr) device->Release();
+        FreeLibrary(d3d11);
+        return;
+    }
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = 4;
+    desc.Height = 4;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    ID3D11Texture2D* texture1 = nullptr;
+    ID3D11Texture2D* texture2 = nullptr;
+    ID3D11RenderTargetView* rtv1 = nullptr;
+    ID3D11RenderTargetView* rtv2 = nullptr;
+    CHECK(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture1)));
+    CHECK(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture2)));
+    if (texture1 != nullptr) {
+        CHECK(SUCCEEDED(
+            device->CreateRenderTargetView(texture1, nullptr, &rtv1)));
+    }
+    if (texture2 != nullptr) {
+        CHECK(SUCCEEDED(
+            device->CreateRenderTargetView(texture2, nullptr, &rtv2)));
+    }
+    D3D11_TEXTURE2D_DESC msaa_desc = desc;
+    msaa_desc.SampleDesc.Count = 2;
+    ID3D11Texture2D* msaa = nullptr;
+    ID3D11Texture2D* resolved = nullptr;
+    CHECK(SUCCEEDED(device->CreateTexture2D(&msaa_desc, nullptr, &msaa)));
+    D3D11_TEXTURE2D_DESC resolved_desc = desc;
+    resolved_desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+    CHECK(SUCCEEDED(
+        device->CreateTexture2D(&resolved_desc, nullptr, &resolved)));
+    if (rtv1 != nullptr && rtv2 != nullptr && texture1 != nullptr &&
+        texture2 != nullptr && msaa != nullptr && resolved != nullptr) {
+        vultra::translate::detail::InstallDrawHooks(context);
+        const FLOAT color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+        context->ClearRenderTargetView(rtv1, color);
+        context->ClearRenderTargetView(rtv2, color);
+        context->ClearRenderTargetView(rtv1, color);
+        context->CopyResource(texture2, texture1);
+        const D3D11_BOX box{0, 0, 0, 2, 2, 1};
+        context->CopySubresourceRegion(texture2, 0, 0, 0, 0, texture1, 0,
+                                       &box);
+        context->ResolveSubresource(resolved, 0, msaa, 0,
+                                    DXGI_FORMAT_R8G8B8A8_UNORM);
+        context->Flush();
+        const auto text = vultra::platform::ReadTextFile(event_path);
+        CHECK(text.has_value());
+        if (text) {
+            std::printf("frame-events:\n%s\n", text->c_str());
+            std::istringstream lines(*text);
+            std::string line;
+            uint32_t clear_ids[3] = {};
+            int clear_count = 0;
+            bool copy_resource = false;
+            bool copy_subresource = false;
+            bool resolve = false;
+            while (std::getline(lines, line)) {
+                const auto id_pos = line.find("rtv_id=");
+                if (line.find("event=clear") != std::string::npos &&
+                    id_pos != std::string::npos && clear_count < 3) {
+                    clear_ids[clear_count++] = static_cast<uint32_t>(
+                        std::strtoul(line.c_str() + id_pos + 7, nullptr, 10));
+                }
+                copy_resource |= line.find("event=copy_resource") != std::string::npos;
+                copy_subresource |=
+                    line.find("event=copy_subresource") != std::string::npos;
+                resolve |= line.find("event=resolve") != std::string::npos;
+            }
+            CHECK_EQ(clear_count, 3);
+            CHECK(clear_ids[0] != 0);
+            CHECK_EQ(clear_ids[0], clear_ids[2]);
+            CHECK(clear_ids[1] != clear_ids[0]);
+            CHECK(copy_resource);
+            CHECK(copy_subresource);
+            CHECK(resolve);
+        }
+    }
+    if (resolved != nullptr) resolved->Release();
+    if (msaa != nullptr) msaa->Release();
+    if (rtv2 != nullptr) rtv2->Release();
+    if (rtv1 != nullptr) rtv1->Release();
+    if (texture2 != nullptr) texture2->Release();
+    if (texture1 != nullptr) texture1->Release();
+    context->Release();
+    device->Release();
+    FreeLibrary(d3d11);
+    fs::remove_all(directory, ec);
+}
+
 VULTRA_TEST(aperture_sprite_blit_rejects_null_state) {
     std::string error;
     CHECK(!vultra::translate::detail::BlitColorTextureToRtv(
