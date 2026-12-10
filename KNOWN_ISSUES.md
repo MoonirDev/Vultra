@@ -649,7 +649,7 @@
   later segments with advancing `start/base`; the later frame-1 candidates are
   the invariant depth-background draw (`start=0/base=0`,
   `0x9d5a.../0xd8e9...`), which the ABI 6 wrapper does not support. The bench
-  `frames_captured=16` is a swapchain backbuffer count, not a draw-segment or
+  `frames_captured=11` is a swapchain backbuffer count, not a draw-segment or
   Present count. Cross-frame cache hits and repeated Vulkan handle imports
   remain unexercised; a specialized live depth-background wrapper (the only
   recurring draw with invariant arguments) or Aperture/MSAA support is next.
@@ -662,7 +662,11 @@
   once-per-process via the global ordinal. The unit test only covers in-process
   signal/consume, not the swapchain/DLL wiring. 143 tests; review note
   `docs/reviews/2026-12-10-agent-10-t109-perframe.md`; evidence/claims corrected
-  and re-review requested.
+  and re-review accepted experimental retention. Residual Lows: the
+  event-failure diagnostic is frame-log-gated and its error code is read after
+  other calls; DXGI-only signal failure is not observable from the D3D11
+  consumer; the unit test sets the frame-log env process-wide without restoring
+  it and is order-sensitive. These do not affect the matcher success path.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game

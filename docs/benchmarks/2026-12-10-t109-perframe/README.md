@@ -1,6 +1,7 @@
 # T-109 / T-107b fourth increment: per-frame replacement matching
 
-Status: experimental; review findings corrected. The replacement matcher now
+Status: experimental; re-review accepted experimental retention. The replacement
+matcher now
 uses a per-frame draw ordinal that is reset at Present instead of the
 process-global draw ordinal.
 

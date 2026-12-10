@@ -1523,10 +1523,11 @@ first-segment-only; the target matches `rtv_after.bin` exactly with zero
 validation errors. The Unity pair recurs at frame ordinal 0 in later segments
 with advancing `start/base`, not at the captured tuple. The later frame-1
 candidates are the invariant depth-background draw, so they fail the shader/args
-match. This verifies the per-frame reset and candidate selection but **does
-not** exercise cross-frame cache hits or repeated handle imports. The
-depth-background draw is the only recurring draw with invariant arguments, which
-motivates a specialized live wrapper. The bench `frames_captured=16` is a
+match. This verifies the per-frame reset and the frame-ordinal candidate gate,
+with one first-segment match, but **does not** exercise cross-frame cache hits
+or repeated handle imports. The depth-background draw is the only recurring draw
+with invariant arguments, which motivates a specialized live wrapper. The bench
+`frames_captured=11` is a
 swapchain backbuffer count, not a draw-segment/Present count.
 `live_frame_ordinal_resets_on_present_signal` covers only the in-process reset
 logic. 143 tests, CTest 3/3. Evidence:

@@ -392,3 +392,152 @@ Before the increment is described as validated:
    pre-draw fallback should remain one-shot (L3).
 5. Add the missing tests or explicitly mark them untested (L4), and fix the
    candidate-log gating/fields (L5).
+
+---
+
+## Re-review addendum (2026-12-10, post-fix)
+
+Scope: `0728ef0` (code hardening), `d9f9b57` (claim/evidence corrections and
+match-scope fix), `361f0bd` (pinned corrected evidence); HEAD is `361f0bd`.
+`git diff d9f9b57..HEAD -- src tests shaders CMakeLists.txt` is empty, so the
+pinned build `2026-12-10T06:17:40Z d9f9b5747814` is the reviewed source. I ran
+`build\bin\vultra_tests.exe` (timestamp 2026-12-10 00:18 local, built from
+`d9f9b57`): **143 tests, 0 failures**. I did not rerun the in-game capture,
+CTest, Vulkan validation, the D3D11 debug layer or cleanup.
+
+Verdict: **accept experimental retention**. No remaining Critical/High/Medium
+findings. H1 and the core M4 claims are corrected; M1/M3 are documented as
+experimental residuals; L3/L5 are fixed in code; L4's explicit untested list is
+present. Remaining Low residuals: a stale `frames_captured=16` in three derived
+docs, the event-failure diagnostic's frame-log gating/error capture, and test
+environment hygiene.
+
+### Prior finding status
+
+| Prior finding | Re-review status |
+|---|---|
+| H1 (one-time target claim) | **Closed.** Exact tuple vs recurring Unity pair, first-segment-only prepare and depth-background candidates now match the pinned log and README. |
+| M1 (process-global/multi-context/multi-swapchain) | **Accepted residual, documented** in K-052e, COMPATIBILITY and README. |
+| M2 (silent event failure / fallback gap) | **Addressed as documented**, with a Low diagnostic-robustness caveat. |
+| M3 (Present2 bypass) | **Accepted residual, documented.** |
+| M4 (counts/reproducibility) | **Core closed**; one Low stale-count/wording residual remains. |
+| L1/L2 (event name, double reset/signal) | **Accepted residual, documented.** |
+| L3 (per-draw wait, pre-draw scope) | **Fixed.** |
+| L4 (test coverage) | **Addressed by explicit untested list**; Low test-hygiene residual. |
+| L5 (candidate gating/fields) | **Fixed.** |
+
+### H1/M4 evidence re-check
+
+The final pinned log contains exactly 12 frame segments (segment 1 has 4 draws;
+segments 2-12 have 3), 11 `postdraw-frame-reset` lines (first draw of segments
+2-12; none before segment 1), 12 `postdraw-candidate` lines at frame ordinal 1,
+and one `postdraw-prepared` / `postdraw-frame=1 global=1`. The first candidate is
+`frame=1 global=1 count=6 start=6 base=768` (Unity pair). The Unity pair recurs at
+frame ordinal 0 in segments 2-12 at global indices 4, 7, 10, ..., 34 with
+advancing `start/base` (`18/2304`, `30/3840`, ..., `90/0`). The later frame-1
+candidates are the invariant depth-background draw at globals 5, 8, 11, ..., 35
+(`count=6 start=0 base=0`). The exact captured tuple occurs once, so the prepare
+is first-segment-only.
+
+This matches `README.md:58-84`, `verification.txt:2-11`, `target-hash.txt:1-7`
+and the raw log. The prior "only repeated draw" wording is corrected; README
+explicitly says the Unity pair recurs with streaming arguments and the
+depth-background draw is the only recurring draw with invariant arguments. The
+definitions (frame segment vs consumed reset vs bench capture vs Present) are
+clear at `README.md:58-62` and `verification.txt:6`.
+
+Environment: `README.md:36-56` lists `VULTRA_DRAW_CAPTURE` (line 54),
+`VULTRA_DRAW_REPLACE_DIR` (line 52), `VULTRA_DRAW_REPLACE_INDEX`, the live-render
+variables and the helper/shader paths, and states that the bench additionally
+sets `VULTRA_PROXY_CAPTURE` (line 36). The previously missing required variables
+are now documented, so the procedure is reproducible with the referenced local
+paths (the block uses placeholders for those paths).
+
+**Low residual (M4):** `BENCHMARKS.md:1529`, `KNOWN_ISSUES.md:652` and
+`CHANGELOG.md:1417` still say `frames_captured=16`, while `README.md:60` and
+`verification.txt:6` say 11. The three derived docs should be corrected to the
+pinned value (or the discrepancy explained). The bench capture path/frame limit
+is named but not shown in the env block, so the 11 capture count is not derivable
+from the draw log alone. `BENCHMARKS.md:1526` also still says "candidate
+selection"; the run proves the frame-ordinal gate and one first-segment match, so
+README's "candidate gate" is the more precise description.
+
+### M2 / M1 / M3
+
+M2: `NextFrameDrawOrdinal` now emits a one-time
+`postdraw-frame-event-unavailable error=<code>` when tracking is enabled, the
+event is null and the frame log is on (`device_wrapper.hpp:2589-2603`;
+`proxy_counters.hpp:32-35`). `README.md:20-22` documents it; K-052e:658-660 and
+COMPATIBILITY:50 document the no-DXGI-only-fallback gap. The diagnostic is not
+exercised by the pinned run (the event works; the log has no such line) and is
+frame-log-gated: a normal replacement run with the event unavailable remains
+silent. `FrameResetEventError()` captures `GetLastError()` at first diagnostic
+use, after `LiveRenderFrameLogEnabled()` has called `GetEnvironmentVariableW`
+and possibly on a different thread from the failed `CreateEventW`; the reported
+code can therefore be stale/0. The `static bool logged` guard is non-atomic under
+multi-threaded draw hooks. These are Low diagnostic-robustness issues, not
+matching defects. Suggested fix: capture the error inside `FrameResetEvent()` at
+creation and use an atomic/once flag. K-052e/COMPATIBILITY should say "logged to
+the opt-in frame log" rather than just "logged".
+
+M1/M3: K-052e:656-663, COMPATIBILITY:50 and `README.md:98-113` now document the
+process-global event/ordinal, deferred/multi-context/multi-device/multi-swapchain
+limits, `Present2` bypass, predictable event name, nested double-signal and the
+direct+event redundancy. The code is intentionally unchanged; these remain
+residual experimental limits, not regressions. No test covers them, and the
+README says so.
+
+### L3 / L5 / L4
+
+L3 fixed: `match_ordinal` uses the frame ordinal only when
+`LiveRenderEnabled() && LiveRenderPostDrawEnabled()`, otherwise the global
+ordinal (`device_wrapper.hpp:2901-2909`), so the older pre-draw fallback remains
+once-per-process. `NextFrameDrawOrdinal` gates the wait on
+`FrameResetTrackingEnabled()` (`:2581-2585`, `:2589-2599`), which is
+`ReplacementConfigured() || LiveRenderFrameLogEnabled()`. `README.md:23-25`,
+K-052e and COMPATIBILITY agree.
+
+L5 fixed: candidate logging is gated on
+`LiveRenderFrameLogEnabled() && !deferred && ReplacementConfigured() &&
+frame_ordinal == ReplacementIndex()` (`device_wrapper.hpp:2880-2881`); the
+candidate line includes `frame=` and `global=` (`:2895-2896`), and
+`postdraw-frame` includes both (`:2940`). `README.md:18-19,26-28` documents the
+fields.
+
+L4: `README.md:98-113` now lists the untested items (multi-device/deferred/
+multi-swapchain, Present2, event failure/name, cross-DLL/nested wrappers,
+steady-state replacement/cache/handle imports) and K-052e:662-663 says the unit
+test only covers in-process signal/consume. This satisfies the documentation
+request. The unit test sets `VULTRA_LIVE_RENDER_FRAME_LOG=1` before the first
+`NextFrameDrawOrdinal` (`tests/vultra_tests.cpp:6644`) so the cached
+`FrameResetTrackingEnabled()` static is true; it passes. Low residual: the env
+var is process-wide and not restored, and the test depends on no earlier test
+initializing that static, so it is order-sensitive.
+
+### Remaining findings
+
+No Critical, High or Medium findings remain.
+
+#### Low
+
+1. **L6 (M4 residual) - stale bench capture count / wording.** `frames_captured=16`
+   in `BENCHMARKS.md:1529`, `KNOWN_ISSUES.md:652` and `CHANGELOG.md:1417` versus
+   `11` in `README.md:60`/`verification.txt:6`; the bench `VULTRA_PROXY_CAPTURE`
+   path/value is not in the env block. `BENCHMARKS.md:1526` "candidate selection"
+   is broader than the evidence.
+2. **L7 (M2 residual) - diagnostic robustness.** Frame-log-only; `error=<code>`
+   can be stale/0; `logged` is non-atomic; no failure test. The check lives in the
+   D3D11 consumer, so a create/open failure only in the DXGI signalling DLL is not
+   observable there. The DXGI-only fallback gap is explicitly documented and
+   accepted as residual.
+3. **L8 (L4 residual) - test hygiene.** `VULTRA_LIVE_RENDER_FRAME_LOG` is set
+   process-wide and not restored; the test is order-sensitive through the cached
+   tracking flag. 143/0 currently.
+
+### Updated verdict
+
+**Accept experimental retention.** The tested path is correct, the evidence and
+claims now match the pinned log, and the remaining items are documentation,
+diagnostic-robustness and test-hygiene fixes. After L6 is corrected, the
+coordinator can mark TASKS/PROJECT_STATE/K-052e as re-review accepted
+experimental retention.

@@ -1414,7 +1414,7 @@ ADR-060.
   Unity pair recurs at frame ordinal 0 in later segments with advancing
   `start/base`; the later frame-1 candidates are the invariant depth-background
   draw (`start=0/base=0`), which the ABI 6 wrapper does not support. The bench
-  `frames_captured=16` is a swapchain backbuffer count, not a draw-segment
+  `frames_captured=11` is a swapchain backbuffer count, not a draw-segment
   count. Cross-frame cache hits and repeated handle imports remain unexercised;
   a specialized live depth-background wrapper (the only recurring draw with
   invariant arguments) or Aperture/MSAA support is next. Review corrections
