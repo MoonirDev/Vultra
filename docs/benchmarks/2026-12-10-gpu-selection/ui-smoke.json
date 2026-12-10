@@ -1,0 +1,27 @@
+{
+  "error": "",
+  "expected_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-gpu-ui-pinned-e10001bcf35748eab178e47d52f0da04\\data\\benchmarks\\benchmark-20260101-000000.json",
+  "gpu_count": 3,
+  "gpu_note": "3 Vulkan device(s), 3 usable for benchmarking, 2 selected.",
+  "gpu_selected": [
+    0,
+    1
+  ],
+  "history_count": 2,
+  "initial_latest_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-gpu-ui-pinned-e10001bcf35748eab178e47d52f0da04\\data\\benchmarks\\benchmark-20260101-000002.json",
+  "last_benchmark_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-gpu-ui-pinned-e10001bcf35748eab178e47d52f0da04\\data\\benchmarks\\benchmark-20260101-000000.json",
+  "last_report_available": true,
+  "last_report_timestamp": "2026-12-09T18:16:21Z",
+  "page": "benchmark",
+  "passed": true,
+  "select_index": 1,
+  "selected_count": 1,
+  "selected_index": 1,
+  "selected_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-gpu-ui-pinned-e10001bcf35748eab178e47d52f0da04\\data\\benchmarks\\benchmark-20260101-000000.json",
+  "status_is_error": false,
+  "status_message": "Loaded benchmark-20260101-000000.json.",
+  "timestamp": "20261210-061640",
+  "tool": "vultra_ui_smoke",
+  "window_created": true,
+  "window_visible": true
+}

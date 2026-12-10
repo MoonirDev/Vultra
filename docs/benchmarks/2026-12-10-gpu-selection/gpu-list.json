@@ -1,0 +1,111 @@
+{
+  "benchmarks": [],
+  "build": "Vultra 0.1.0 (Release, build 2026-12-10T12:00:07Z 639a200297a9-dirty)",
+  "gpus": [
+    {
+      "api_version": "1.4.357",
+      "device_group": "group 0 of 3",
+      "discrete": true,
+      "driver": "621.47.0.0",
+      "features": [
+        "external-memory-win32",
+        "external-semaphore-win32",
+        "external-fence-win32",
+        "timeline-semaphore",
+        "synchronization2",
+        "dynamic-rendering",
+        "descriptor-indexing",
+        "memory-budget"
+      ],
+      "index": 0,
+      "memory_bytes": 8278507520,
+      "name": "NVIDIA GeForce RTX 5060",
+      "participated": false,
+      "pci": "0000:01:00.0",
+      "queue_summary": "graphics family 0 (16 queues), compute family 2 (64-bit timestamps), timestamps 64-bit",
+      "selected": false,
+      "usable": true,
+      "uuid": "721dd50d-1b8b-6287-35e5-7aaf48aabbdf",
+      "vendor": "NVIDIA"
+    },
+    {
+      "api_version": "1.4.357",
+      "device_group": "group 1 of 3",
+      "discrete": true,
+      "driver": "621.47.0.0",
+      "features": [
+        "external-memory-win32",
+        "external-semaphore-win32",
+        "external-fence-win32",
+        "timeline-semaphore",
+        "synchronization2",
+        "dynamic-rendering",
+        "descriptor-indexing",
+        "memory-budget"
+      ],
+      "index": 1,
+      "memory_bytes": 8431599616,
+      "name": "NVIDIA GeForce RTX 3050",
+      "participated": false,
+      "pci": "0000:05:00.0",
+      "queue_summary": "graphics family 0 (16 queues), compute family 2 (64-bit timestamps), timestamps 64-bit",
+      "selected": false,
+      "usable": true,
+      "uuid": "7de6a251-6fb0-9607-7779-d017b3e21dd9",
+      "vendor": "NVIDIA"
+    },
+    {
+      "api_version": "1.4.315",
+      "device_group": "group 2 of 3",
+      "discrete": false,
+      "driver": "2.0.353",
+      "features": [
+        "external-memory-win32",
+        "external-semaphore-win32",
+        "external-fence-win32",
+        "timeline-semaphore",
+        "synchronization2",
+        "dynamic-rendering",
+        "descriptor-indexing",
+        "memory-budget"
+      ],
+      "index": 2,
+      "memory_bytes": 11304501248,
+      "name": "AMD Radeon(TM) Graphics",
+      "participated": false,
+      "pci": "Unavailable",
+      "queue_summary": "graphics family 0 (8 queues), compute family 1 (64-bit timestamps), timestamps 64-bit",
+      "selected": false,
+      "usable": true,
+      "uuid": "Unavailable",
+      "vendor": "AMD"
+    }
+  ],
+  "host": {
+    "cpu": "AMD Ryzen 9 7900X 12-Core Processor            ",
+    "name": "DESKTOP-THHO0S7",
+    "os": "Windows 11 Pro 26H2 (build 26300)"
+  },
+  "multi_gpu_requested": false,
+  "schema": 2,
+  "summary": {
+    "all_valid": false,
+    "distributed_validated": false,
+    "multi_gpu_requested": false
+  },
+  "timestamp": "2026-12-10T12:00:46Z",
+  "tool": "vultra_bench",
+  "validation_enabled": false,
+  "validation_note": "",
+  "validation_requested": false,
+  "version": "0.1.0",
+  "workload": {
+    "compute_passes": 0,
+    "height": 0,
+    "iterations": 0,
+    "render_layers": 0,
+    "render_passes": 0,
+    "seed": 0,
+    "width": 0
+  }
+}

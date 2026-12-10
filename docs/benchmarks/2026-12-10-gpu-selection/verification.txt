@@ -1,0 +1,33 @@
+Vultra launcher GPU selection (T-134)
+Date: 2026-12-10
+
+Build:
+  Vultra 0.1.0 (Release, build 2026-12-10T12:15:44Z 3f30ceca7c07)
+  (clean tree at 3f30ceca7c07; src/translate/device_wrapper.hpp was stashed)
+
+Command:
+  vultra_bench.exe --benchmark all --quick --gpus 0,1 --json benchmark-gpus-0-1.json
+
+Device list:
+  index 0  NVIDIA GeForce RTX 5060   discrete usable
+  index 1  NVIDIA GeForce RTX 3050   discrete usable
+  index 2  AMD Radeon(TM) Graphics   integrated usable (excluded)
+
+Benchmark report:
+  all_valid=True distributed_validated=True
+  compute checksum=0x81c061fa84190959 mismatched=0
+  render  checksum=0xc0bf72ab99d4366b mismatched=0
+  selected: GPU 0=true GPU 1=true GPU 2=false
+
+Launcher UI smoke with config rendering.selected_gpus=[0,1]:
+  passed=True error=
+  gpu_count=3 gpu_selected=0,1
+  gpu_note=3 Vulkan device(s), 3 usable for benchmarking, 2 selected.
+
+Tests:
+  vultra_tests.exe: 145 tests, 0 failures
+  ctest: 3/3 passed
+
+Scope:
+  Selection drives Vultra benchmark/bridge child processes only.
+  Games still launch unmodified; per-profile game GPU routing is not implemented.
