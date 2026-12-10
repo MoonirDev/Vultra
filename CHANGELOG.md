@@ -1675,14 +1675,17 @@ ADR-060.
   and the post resolve returned `56bf7d97,36a2a9e2,166ed019,983f19f9`; a forced
   wrong-sprite run logged `match=0`/`discarded-mismatch`. All helper logs report
   `control=0/1 validation_enabled=1 messenger=1 validation_errors=0`. The
-  captured sprite draw reports `rtv=1`, satisfying the sole-RTV precondition,
-  and the next draw is index 11 (the blit adds no draw ordinal). This is one
+  captured sprite draw reports one non-null RTV (`rtv=1`); the successful
+  `replaced` outcome confirms the slot-0 sole-RTV check passed, and the next
+  draw is index 11 (the blit adds no draw ordinal). This is one
   title/draw/adapter; no live UAV-bound case was exercised, so UAV preservation
   is structural plus the WARP 0-RTV/UAV-slot-0 test.
 - Evidence and review:
   `docs/benchmarks/2026-12-10-aperture-sprite-verify/` (historical `4d24f50`
   contract), `docs/benchmarks/2026-12-10-aperture-sprite-norebind/` (current
-  contract), `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r2.md`.
+  contract), `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r2.md`,
+  `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r3.md` (round-3 review:
+  accepted; L1/L2/L4 corrected, L3 documented).
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

@@ -66,3 +66,6 @@ File SHA-256 (before this file):
 Test binary (same build):
   96F39EDADD63FF9706CB180760AC8B9BC52E963B0F77A7AD7B9532EE3852343B  vultra_tests.exe
   Result: 151 test(s), 0 failure(s).
+
+Raw test output:
+  F83CEA42321CFBF2B8C91CD56237A98D89FABB015EC99EB50C2307DA19F572A5  tests-output.txt

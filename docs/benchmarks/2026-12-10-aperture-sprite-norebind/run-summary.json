@@ -24,7 +24,9 @@
     "tests": {
       "total": 151,
       "failures": 0,
-      "binary_sha256": "96F39EDADD63FF9706CB180760AC8B9BC52E963B0F77A7AD7B9532EE3852343B"
+      "binary_sha256": "96F39EDADD63FF9706CB180760AC8B9BC52E963B0F77A7AD7B9532EE3852343B",
+      "raw_output": "tests-output.txt",
+      "raw_output_sha256": "F83CEA42321CFBF2B8C91CD56237A98D89FABB015EC99EB50C2307DA19F572A5"
     }
   },
   "contract": {

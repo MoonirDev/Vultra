@@ -5,6 +5,13 @@ the first live runs of the Aperture sprite path after commit `4743784` removed
 all OM render-target/UAV rebinding from `BlitColorTextureToRtv`. The path is
 opt-in and fail-closed; it is not general translation.
 
+Independent round-3 review:
+`docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r3.md` (accept; Low
+findings only). The comment-accuracy (L1), `rtv=1` wording (L2) and raw test
+log (L4) findings were corrected after the review; the optional additional test
+cases (L3) remain documented residual coverage. The comment and test-log
+corrections do not change runtime behavior.
+
 ## What changed since the previous evidence
 
 Commit `4743784` replaces the old save/rebind/KEEP approach:
@@ -35,7 +42,8 @@ contract. It is superseded by this directory for the current source.
   build. The dirty id is therefore expected. Source identity is established by
   build/commit timing, not by a cryptographic source hash.
 - The test binary from the same build ran 151 tests with 0 failures
-  (SHA-256 `96F39EDADD63FF9706CB180760AC8B9BC52E963B0F77A7AD7B9532EE3852343B`).
+  (SHA-256 `96F39EDADD63FF9706CB180760AC8B9BC52E963B0F77A7AD7B9532EE3852343B`);
+  the raw output is committed as `tests-output.txt`.
 - Helper: `build\bin\vultra_live_render.dll`, staged next to `deskjob.exe` only
   for the runs because Smart App Control blocks loading the fresh unsigned
   helper from the repository path into the game; removed after each run.
@@ -96,10 +104,12 @@ control proves the gate discards a mismatched sprite instead of writing it.
 
 ## Draw log
 
-The captured sprite draw is `index=10` and logs `rtv=1`, satisfying the
-sole-RTV precondition. The next entry is `index=11`; the blit itself is not a
-game draw ordinal. Each run has exactly one `aperture-sprite=prepared` and one
-terminal `replaced` or `discarded-mismatch`.
+The captured sprite draw is `index=10` and logs one non-null RTV (`rtv=1`).
+The `rtv` field is a count, not a slot index; the successful `replaced` outcome
+confirms the blit's slot-0 sole-RTV check passed. The next entry is `index=11`;
+the blit itself is not a game draw ordinal. Each run has exactly one
+`aperture-sprite=prepared` and one terminal `replaced` or
+`discarded-mismatch`.
 
 ## What this evidence does not show
 
@@ -109,6 +119,10 @@ terminal `replaced` or `discarded-mismatch`.
   fail-closed case, and the no-rebind code path makes preservation structural.
 - It does not cover multiple RTVs at the target draw; the new code fails closed
   if the target is not the sole RTV.
+- A sole non-null RTV in a slot above 0 is rejected by the code but has no
+  dedicated unit case; the fail-closed WARP test covers 0 RTV + UAV slot 0.
+  OM UAV slots 2-7, an issued predicate and the poison/post sequence as a unit
+  test remain uncovered.
 - It is one title, one draw, one adapter and a captured-state replay, not
   general live translation.
 - The poison flag is diagnostic and clears the real target.
@@ -125,4 +139,5 @@ terminal `replaced` or `discarded-mismatch`.
   checks.
 - `run-environment.txt` - exact commands and environment.
 - `verification.txt` - extracted verification lines and file hashes.
+- `tests-output.txt` - raw `vultra_tests.exe` output for the 151/0 run.
 - `run-summary.json` - machine-readable summary.

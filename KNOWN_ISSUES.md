@@ -804,8 +804,9 @@
   `post-blit-match=1`, the poison clear changed the target
   (`58cb8c61,f8316c25,aa753065,1b69edd2`) and the post resolve returned
   `56bf7d97,...`; a forced wrong sprite logged `match=0`/`discarded-mismatch`;
-  all three helper logs report 0 validation errors. The captured sprite draw
-  reports `rtv=1` and the blit adds no draw ordinal. No live UAV-bound case was
+  all three helper logs report 0 validation errors. The captured sprite draw reports one non-null RTV (`rtv=1`); the successful
+  `replaced` outcome confirms the slot-0 sole-RTV check passed, and the blit
+  adds no draw ordinal. No live UAV-bound case was
   exercised; UAV preservation is structural plus the WARP 0-RTV/UAV-slot-0
   test. One
   adapter/title; no cross-vendor coverage or synthetic MSAA game regression test
@@ -814,7 +815,8 @@
   `docs/benchmarks/2026-12-10-aperture-color-import/`,
   `docs/benchmarks/2026-12-10-aperture-sprite-verify/`,
   `docs/benchmarks/2026-12-10-aperture-sprite-norebind/`,
-  `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r2.md`.
+  `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r2.md`,
+  `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r3.md`.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game

@@ -133,8 +133,8 @@ both `OMSetRenderTargetsAndUnorderedAccessViews` calls:
   `2026-12-10T18:08:07Z 23acff5e58cc-dirty`, source `4743784`); the normal,
   poison and forced-wrong runs are recorded in
   `docs/benchmarks/2026-12-10-aperture-sprite-norebind/`. The captured sprite
-  draw in `poison-draw.txt` reports `rtv=1`, so the captured state satisfies
-  the sole-RTV precondition.
+  draw in `poison-draw.txt` reports one non-null RTV (`rtv=1`); the successful
+  `replaced` outcome confirms the slot-0 sole-RTV check passed.
 
 ## Files
 

@@ -3340,10 +3340,13 @@ returned `56bf7d97,36a2a9e2,166ed019,983f19f9`; a forced wrong-sprite run
 reported `match=0`/`discarded-mismatch`. All three helper logs show
 `control=0/1 validation_enabled=1 messenger=1 validation_errors=0`, and all
 three benchmark reports show 0 capture errors with the same frame checksums.
-The sprite draw logs `rtv=1`, satisfying the sole-RTV precondition, and the
+The sprite draw logs one non-null RTV (`rtv=1`); the successful `replaced`
+outcome confirms the blit's slot-0 sole-RTV check passed, and the
 next draw is index 11 (the blit adds no draw ordinal). This run does not bind a
 live OM UAV, so UAV preservation is structural plus the WARP 0-RTV/UAV-slot-0
 test, not observed live; one title/draw/adapter, no cross-vendor coverage.
 Evidence: `docs/benchmarks/2026-12-10-aperture-sprite-verify/` (historical
 `4d24f50` contract) and
-`docs/benchmarks/2026-12-10-aperture-sprite-norebind/` (current contract).
+`docs/benchmarks/2026-12-10-aperture-sprite-norebind/` (current contract);
+round-3 review `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r3.md`
+accepted with Low findings only.

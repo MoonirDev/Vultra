@@ -256,8 +256,9 @@ Normal and poison runs both `replaced` with `post-blit-match=1`; the poison
 clear changed the target (`58cb8c61,f8316c25,aa753065,1b69edd2`) and the post
 resolve returned `56bf7d97,36a2a9e2,166ed019,983f19f9`; the forced wrong-sprite
 run logged `match=0`/`discarded-mismatch`; all helper logs report 0 validation
-errors. The sprite draw reports `rtv=1`, so the sole-RTV precondition holds,
-and the blit adds no draw ordinal. No live UAV-bound case was exercised.
+errors. The sprite draw reports one non-null RTV (`rtv=1`); the successful
+`replaced` outcome confirms the slot-0 sole-RTV check passed, and the blit adds
+no draw ordinal. No live UAV-bound case was exercised.
 Evidence: `docs/benchmarks/2026-12-10-aperture-sprite-norebind/`.
 
 A follow-up independent review should confirm the no-rebind contract, the
