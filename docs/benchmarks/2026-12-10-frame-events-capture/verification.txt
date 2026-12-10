@@ -1,0 +1,50 @@
+Frame event capture and stable IDs - verification excerpts
+Date: 2026-12-10
+
+Build string:
+  Vultra 0.1.0 (Release, build 2026-12-10T21:10:23Z 959cc98ebab7-dirty)
+
+WARP test output:
+  frame-events:
+  at_draw=0 event=clear rtv_id=1 color=0.250000,0.500000,0.750000,1.000000
+  at_draw=0 event=clear rtv_id=2 color=0.250000,0.500000,0.750000,1.000000
+  at_draw=0 event=clear rtv_id=1 color=0.250000,0.500000,0.750000,1.000000
+  at_draw=0 event=copy_resource dst_id=2 src_id=1
+  at_draw=0 event=copy_subresource dst_id=2 dst_sub=0 src_id=1 src_sub=0 box=1
+  at_draw=0 event=resolve dst_id=4 dst_sub=0 src_id=3 src_sub=0 format=28
+  157 test(s), 0 failure(s)
+
+The repeated clear on the first RTV keeps rtv_id=1; the second RTV gets
+rtv_id=2.
+
+Live capture:
+  frame.txt:
+    range=0-2
+    draw=0 dir=draw_0
+    draw=1 dir=draw_1
+    draw=2 dir=draw_2
+  frame_events.txt: 3,216 events over the run; 33 with at_draw in 0-2.
+    In-range events: one clear (at_draw=0, rtv_id=1, color 0,0,0,0) and
+    copy/copy-subresource operations at at_draw 0, 1 and 2.
+  Manifests:
+    draw_0: rtv_id=1 rtv_resource_id=14 rtv_format=28
+    draw_1: rtv_id=1 rtv_resource_id=14 rtv_format=28
+    draw_2: rtv_id=1 rtv_resource_id=14 rtv_format=28
+  Frame validator:
+    valid=true, range=0-2, draw_count=3, target_groups=1,
+    chained_pairs=2, chain_mismatches=0.
+
+File SHA-256:
+  A6C49B4DC8BC42596A2F75885F9A46B99A06FF8B6FB1868F002ECFBAD2AE5BDF  frame.txt
+  E781E0B4137DA5DF72B6B2CE13F5D7C4C48B5BB4020852912B5F0DEB9852D745  frame_events-excerpt.txt
+  A9CD28BF889EF2DE3D4FBD28C93DC2652CE9CF949449E645A5207620FF65012A  tests-output.txt
+  9EB6A578982E1FC5567B06FE5DC1DB9FFCE14950E254808085D2F89BBEFFBF63  frame-report.json
+  64484477D0AFB6734C8AAB3E87F46DA5298E18E9822C865225B8069C9CA9BB00  validate-output.txt
+  618895169CD8C46C61E1D446367427F2C520A15E0F474B43BDFF40406B86235E  manifests/draw_0.txt
+  A5DD8962E4E9EE27166A108EF1F6F120A1ACCABCCE38980DAC21699CEB508373  manifests/draw_1.txt
+  F736D9B5382DAD3DE2EDD59187D662153BA19593DD8B3F243E6038C5A5A665B0  manifests/draw_2.txt
+
+Not committed:
+  The 162.9 MB binary capture (rtv/VB/IB/texture/depth) and the full 3,216-line
+  event log. The committed excerpt, manifests, validator report and hashes are
+  the evidence.

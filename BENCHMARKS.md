@@ -3405,3 +3405,18 @@ final comparison fail on all 2,073,600 pixels). This is a
 two-draw host-memory composite, not a general full-frame replay; clears,
 copies, resolves and a stable target identity are not captured. Evidence:
 `docs/benchmarks/2026-12-10-frame-sequence-replay/`.
+
+The frame-event increment hooks `ClearRenderTargetView`, `CopyResource`,
+`CopySubresourceRegion` and `ResolveSubresource`, writing `at_draw`, stable
+RTV/resource IDs and clear colors to `VULTRA_FRAME_EVENTS` (or the frame
+directory). The full-draw manifest now carries `rtv_id`/`rtv_resource_id`. A
+WARP test covers clear, copy, copy-subresource, resolve and RTV ID stability;
+the live 20 Minutes Till Dawn range 0-2 produced 3,216 process-wide events
+(33 in range, one clear at `at_draw=0`), and all three manifests report
+`rtv_id=1 rtv_resource_id=14 rtv_format=28`; the frame validator reports
+`valid=true` with 2 chained pairs. 157 tests, 0 failures on the executed build.
+`RunCapturedFrameSequence` now applies between-draw `clear` events to the
+intermediate image; the clear-application test is currently Smart App
+Control-blocked and source-only. The captured 0-2 clear is before the first
+draw, so its sequence is unchanged. The 162.9 MB capture and full event log are
+not committed. Evidence: `docs/benchmarks/2026-12-10-frame-events-capture/`.

@@ -1,0 +1,58 @@
+{
+  "build": "Vultra 0.1.0 (Release, build 2026-12-10T21:10:23Z 959cc98ebab7-dirty)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-frame-events",
+  "chain_mismatches": 0,
+  "chained_pairs": 2,
+  "draw_count": 3,
+  "draws": [
+    {
+      "after_checksum": "0x97d30483e5dd6325",
+      "before_checksum": "0x97d30483e5dd6325",
+      "has_after": true,
+      "has_before": true,
+      "height": 1080,
+      "ordinal": 0,
+      "ps": "0x0000000000000000",
+      "rtv_format": 28,
+      "samples": 1,
+      "vs": "0x0000000000000000",
+      "width": 1920
+    },
+    {
+      "after_checksum": "0xd3bee66eb0f86325",
+      "before_checksum": "0x97d30483e5dd6325",
+      "has_after": true,
+      "has_before": true,
+      "height": 1080,
+      "ordinal": 1,
+      "ps": "0x0000000000000000",
+      "rtv_format": 28,
+      "samples": 1,
+      "vs": "0x0000000000000000",
+      "width": 1920
+    },
+    {
+      "after_checksum": "0x21b354e55478f604",
+      "before_checksum": "0xd3bee66eb0f86325",
+      "has_after": true,
+      "has_before": true,
+      "height": 1080,
+      "ordinal": 2,
+      "ps": "0x0000000000000000",
+      "rtv_format": 28,
+      "samples": 1,
+      "vs": "0x0000000000000000",
+      "width": 1920
+    }
+  ],
+  "error": "",
+  "first_before_checksum": "0x97d30483e5dd6325",
+  "grouping_caveat": "targets are grouped by format/extent/samples; different resources with the same shape are conflated, so the chain check is necessary but not sufficient proof of a single target",
+  "last_after_checksum": "0x21b354e55478f604",
+  "range": "0-2",
+  "schema": 1,
+  "target_groups": 1,
+  "timestamp": "2026-12-10T21:11:49Z",
+  "tool": "vultra_frame_capture",
+  "valid": true
+}

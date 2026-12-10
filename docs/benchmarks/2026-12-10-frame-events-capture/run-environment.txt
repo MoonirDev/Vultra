@@ -1,0 +1,37 @@
+Vultra frame event capture run environment
+Date: 2026-12-10
+Build: Vultra 0.1.0 (Release, build 2026-12-10T21:10:23Z 959cc98ebab7-dirty)
+Source under test: frame event/stable-ID capture (committed after the build as af49735)
+HEAD at link time: 959cc98
+
+Game:
+  G:\SteamLibrary\steamapps\common\20MinuteTillDawn\MinutesTillDawn.exe
+  launched with no arguments, unmodified.
+
+Proxies:
+  build\bin\vultra_d3d11_proxy.dll staged as d3d11.dll
+  build\bin\vultra_dxgi_proxy.dll staged as dxgi.dll
+  removed after the run. The freshly linked proxy loaded in this run; earlier
+  builds were Smart App Control-blocked.
+
+Environment:
+  VULTRA_DRAW_FULL_DIR=%TEMP%\vultra-20mtd-frame-events
+  VULTRA_DRAW_FULL_RANGE=0-2
+  VULTRA_FRAME_EVENTS=%TEMP%\vultra-20mtd-frame-events\frame_events.txt
+  VULTRA_DRAW_CAPTURE=%TEMP%\vultra-20mtd-frame-events\draw-log.txt
+  VULTRA_DRAW_CAPTURE_LIMIT=100000
+
+Run:
+  Start MinutesTillDawn.exe, wait 15 seconds, terminate the process tree.
+
+Validation:
+  vultra_bench.exe --translation-frame-validate \
+    --draw-capture-dir %TEMP%\vultra-20mtd-frame-events \
+    --json %TEMP%\vultra-20mtd-frame-events\frame-report.json
+  exit=0; valid=true, range=0-2, draw_count=3, target_groups=1,
+  chained_pairs=2, chain_mismatches=0.
+
+WARP test:
+  $env:VULTRA_FRAME_SEQUENCE_TEST_DIR = "$env:TEMP\vultra-20mtd-seq"
+  build\bin\vultra_tests.exe
+  157 test(s), 0 failure(s); frame_events_record_clear_copy_resolve_ids passes.

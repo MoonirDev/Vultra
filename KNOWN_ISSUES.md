@@ -985,15 +985,26 @@
   a general full-frame replay. It uses the existing per-draw Vulkan paths for a
   20MTD Unity sprite and depth-background capture, writes the first rendered
   image to a temp file, and uses it as the second draw's `rtv_before`; the final
-  comparison is exact. It does not capture or replay clears, copies, resolves,
-  resource transitions or a stable render-target identity, and it does not
-  support arbitrary shader pairs or a frame graph. The ~72 MB binary captures are
-  existing local single-draw captures, not a fresh frame-range run. The
-  The sequence CLI executed with `--validation` (exit 0, `validation_clean=true`, 0 errors); the proxy DLL remains Smart App Control-blocked for new game capture.
-  the opt-in test harness executes the same function. The test suite has two
-  SAC proxy-DLL failures; both sequence tests pass, including the perturbed-feed
+  comparison is exact. It does not support arbitrary shader pairs or a frame
+  graph. The ~72 MB binary captures are existing local single-draw captures, not
+  a fresh frame-range run. The sequence CLI executed with `--validation`
+  (exit 0, `validation_clean=true`, 0 errors). The test suite has two SAC
+  proxy-DLL failures; both sequence tests pass, including the perturbed-feed
   control that inverts the first replay's RGB and makes draw 2 fail on all
   2,073,600 pixels. One title/adapter.
+
+- **K-065** T-138 frame-event capture records `ClearRenderTargetView`,
+  `CopyResource`, `CopySubresourceRegion` and `ResolveSubresource` with stable
+  RTV/resource IDs. The WARP test and a live 20MTD range 0-2 capture pass; all
+  three manifests report `rtv_id=1 rtv_resource_id=14`. Limits: the event log is
+  process-wide and grows beyond the captured range (3,216 events); payloads
+  record IDs and subresource indices, not copied bytes or boxes; the 162.9 MB
+  binary capture and full event log are not committed. T-139 applies
+  between-draw clear events to the sequence's intermediate image, but the
+  freshly linked clear test is Smart App Control-blocked and source-only; the
+  captured 0-2 clear is before the first draw, so its sequence is unchanged.
+  Copies and resolves are recorded but not replayed.
+
 
 - **K-062** T-095 deferred-context capture is synthetic-only. With
   `VULTRA_DRAW_FULL_DIR` and `VULTRA_DRAW_FULL_DEFERRED=1`, a deferred

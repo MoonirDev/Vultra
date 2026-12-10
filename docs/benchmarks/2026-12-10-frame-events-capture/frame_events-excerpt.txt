@@ -1,0 +1,33 @@
+at_draw=0 event=copy_subresource dst_id=2 dst_sub=0 src_id=1 src_sub=0 box=0
+at_draw=0 event=copy_subresource dst_id=1 dst_sub=0 src_id=3 src_sub=0 box=0
+at_draw=0 event=copy_subresource dst_id=1 dst_sub=1 src_id=3 src_sub=0 box=0
+at_draw=0 event=copy_subresource dst_id=1 dst_sub=2 src_id=4 src_sub=0 box=0
+at_draw=0 event=copy_subresource dst_id=1 dst_sub=3 src_id=5 src_sub=0 box=0
+at_draw=0 event=copy_subresource dst_id=1 dst_sub=4 src_id=5 src_sub=0 box=0
+at_draw=0 event=copy_subresource dst_id=1 dst_sub=5 src_id=3 src_sub=0 box=0
+at_draw=0 event=clear rtv_id=1 color=0.000000,0.000000,0.000000,0.000000
+at_draw=1 event=copy_resource dst_id=7 src_id=6
+at_draw=1 event=copy_resource dst_id=9 src_id=8
+at_draw=1 event=copy_resource dst_id=11 src_id=10
+at_draw=1 event=copy_resource dst_id=13 src_id=12
+at_draw=1 event=copy_resource dst_id=15 src_id=14
+at_draw=1 event=copy_resource dst_id=17 src_id=16
+at_draw=1 event=copy_resource dst_id=18 src_id=14
+at_draw=1 event=copy_resource dst_id=18 src_id=16
+at_draw=2 event=copy_resource dst_id=19 src_id=6
+at_draw=2 event=copy_resource dst_id=20 src_id=8
+at_draw=2 event=copy_resource dst_id=22 src_id=21
+at_draw=2 event=copy_resource dst_id=17 src_id=10
+at_draw=2 event=copy_resource dst_id=17 src_id=12
+at_draw=2 event=copy_resource dst_id=19 src_id=23
+at_draw=2 event=copy_resource dst_id=17 src_id=23
+at_draw=2 event=copy_resource dst_id=20 src_id=14
+at_draw=2 event=copy_resource dst_id=17 src_id=16
+at_draw=2 event=copy_resource dst_id=19 src_id=14
+at_draw=2 event=copy_resource dst_id=19 src_id=16
+at_draw=2 event=copy_subresource dst_id=19 dst_sub=0 src_id=20 src_sub=0 box=0
+at_draw=2 event=copy_subresource dst_id=25 dst_sub=0 src_id=24 src_sub=0 box=0
+at_draw=2 event=copy_subresource dst_id=27 dst_sub=0 src_id=26 src_sub=0 box=0
+at_draw=2 event=copy_subresource dst_id=28 dst_sub=0 src_id=26 src_sub=0 box=0
+at_draw=2 event=copy_subresource dst_id=30 dst_sub=0 src_id=29 src_sub=0 box=0
+at_draw=2 event=copy_subresource dst_id=32 dst_sub=0 src_id=31 src_sub=0 box=0

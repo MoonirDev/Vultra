@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "date": "2026-12-10",
+  "title": "Frame event capture and stable render-target IDs",
+  "status": "experimental",
+  "scope": {
+    "game": "20 Minutes Till Dawn",
+    "range": "0-2",
+    "draw_count": 3,
+    "resolution": "1920x1080",
+    "rtv_format": 28,
+    "one_title": true,
+    "one_range": true,
+    "one_adapter": true
+  },
+  "source": {
+    "head_at_link": "959cc98",
+    "build": "Vultra 0.1.0 (Release, build 2026-12-10T21:10:23Z 959cc98ebab7-dirty)",
+    "source_commit": "af49735",
+    "source_identity": "Timing-based: the event/stable-ID code was committed after the build; HEAD was 959cc98, so the embedded id is dirty."
+  },
+  "events": {
+    "total_events": 3216,
+    "in_range_events": 33,
+    "in_range_clear": "at_draw=0 rtv_id=1 color=0,0,0,0",
+    "in_range_copies": "copy/copy_subresource events at at_draw 0, 1, 2",
+    "event_file": "frame_events-excerpt.txt"
+  },
+  "stable_ids": {
+    "draw_0": { "rtv_id": 1, "rtv_resource_id": 14, "rtv_format": 28 },
+    "draw_1": { "rtv_id": 1, "rtv_resource_id": 14, "rtv_format": 28 },
+    "draw_2": { "rtv_id": 1, "rtv_resource_id": 14, "rtv_format": 28 }
+  },
+  "validation": {
+    "valid": true,
+    "range": "0-2",
+    "draw_count": 3,
+    "target_groups": 1,
+    "chained_pairs": 2,
+    "chain_mismatches": 0
+  },
+  "warp_test": {
+    "name": "frame_events_record_clear_copy_resolve_ids",
+    "result": "PASS",
+    "event_lines": [
+      "at_draw=0 event=clear rtv_id=1 color=0.250000,0.500000,0.750000,1.000000",
+      "at_draw=0 event=clear rtv_id=2 color=0.250000,0.500000,0.750000,1.000000",
+      "at_draw=0 event=clear rtv_id=1 color=0.250000,0.500000,0.750000,1.000000",
+      "at_draw=0 event=copy_resource dst_id=2 src_id=1",
+      "at_draw=0 event=copy_subresource dst_id=2 dst_sub=0 src_id=1 src_sub=0 box=1",
+      "at_draw=0 event=resolve dst_id=4 dst_sub=0 src_id=3 src_sub=0 format=28"
+    ],
+    "suite": "157 tests, 0 failures"
+  },
+  "limitations": [
+    "The sequence replay applies between-draw clears from frame_events.txt; the clear-application test is currently Smart App Control-blocked and source-only.",
+    "The in-range clear is at at_draw=0, before the first captured draw, so the 0-2 sequence is unchanged.",
+    "Event payloads record IDs/subresource indices, not copied bytes or boxes.",
+    "The event log is process-wide and grows beyond the captured range (3,216 events).",
+    "One title/range/adapter; captured-state instrumentation, not general translation.",
+    "The 162.9 MB binary capture and full event log are not committed."
+  ]
+}
