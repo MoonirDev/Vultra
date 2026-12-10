@@ -1620,12 +1620,11 @@ compares them in `image_flag_compare.comp`. No CPU image readback is used.
 
 Clean-build run: 12 frames, 9 gate runs, 9 applied, 9 `flag=0`, 0 copy/helper
 failures, 9 `live depth validation enabled=1 messenger=1` lines, 0 validation
-errors. The gate is fail-closed but the live-bundle render does not yet match
-the real post-draw RTV. The likely mismatch is the still-captured PS SRV/BC3
-texture or pipeline state not covered by the manifest; the live VB/IB/CB bundle
-is validated. Next: log both sum sets and add a test-only pixel diff, then a
-positive `flag=1` run. Build `2026-12-10T11:17:14Z 28b91f68db5d`; 144 tests,
-CTest 3/3. Evidence: `docs/benchmarks/2026-12-10-t109-depth-reference/`.
+errors. The gate is fail-closed. The apparent `flag=0` mismatch was later shown
+to be a stale proxy flag log read after the keyed-mutex release; the helper
+`flag_result` and both sum sets were already matching (see the ninth increment).
+Build `2026-12-10T11:17:14Z 28b91f68db5d`; 144 tests, CTest 3/3. Evidence:
+`docs/benchmarks/2026-12-10-t109-depth-reference/`.
 
 ## Positive ABI 9 live depth replacement (T-109 ninth increment)
 
@@ -1640,7 +1639,7 @@ failures, 8 validation enabled+messenger lines, 0 errors; helper and reference
 sums identical. This is the first positive ABI 9 live-depth replacement for the
 tested draw/adapter: the live 3-VB/IB/4-CB bundle render matched the real
 post-draw RTV and the post-draw pass overwrote it. Still opt-in because the gate
-is a four-sum equality the always-on gate is a four-sum equality; the test-only pixel diff is byte-exact, but there is no positive control; no
+is a always-on four-sum equality; the test-only pixel diff is byte-exact, but there is no positive control; no
 second game, AMD/Intel/WARP or GPU handle-leak measurement. Build
 `2026-12-10T11:27:21Z b4c2f6b1703b`; 144 tests, CTest 3/3. Evidence:
 `docs/benchmarks/2026-12-10-t109-depth-positive/`.

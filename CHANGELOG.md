@@ -1514,7 +1514,7 @@ ADR-060.
   `flag=1`, 8 `postdraw-flag=1`, 0 failures, 8 validation lines, 0 errors;
   helper/reference sums identical. First positive ABI 9 live-depth replacement
   for the tested draw/adapter.
-- Still opt-in: four-sum equality without a positive control or byte-level
+- Still opt-in: always-on four-sum equality; test-only pixel diff is byte-exact, but no positive control
   pixel proof; no second game, AMD/Intel/WARP coverage or GPU handle-leak
   measurement. 144 tests, CTest 3/3.
 

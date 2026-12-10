@@ -9285,14 +9285,22 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
                                         VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0,
                                         nullptr, 0, nullptr, 1, &diff_source);
             }
-            fn.vkEndCommandBuffer(read_command);
+            const VkResult read_end_result = fn.vkEndCommandBuffer(read_command);
             VkSubmitInfo read_submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
             read_submit.commandBufferCount = 1;
             read_submit.pCommandBuffers = &read_command;
-            if (fn.vkQueueSubmit(device->queue(), 1, &read_submit, read_fence) ==
-                    VK_SUCCESS &&
-                fn.vkWaitForFences(handle, 1, &read_fence, VK_TRUE, UINT64_MAX) ==
-                    VK_SUCCESS) {
+            VkResult read_submit_result = VK_ERROR_UNKNOWN;
+            VkResult read_wait_result = VK_ERROR_UNKNOWN;
+            if (read_end_result == VK_SUCCESS) {
+                read_submit_result =
+                    fn.vkQueueSubmit(device->queue(), 1, &read_submit, read_fence);
+                if (read_submit_result == VK_SUCCESS) {
+                    read_wait_result = fn.vkWaitForFences(
+                        handle, 1, &read_fence, VK_TRUE, UINT64_MAX);
+                }
+            }
+            if (read_submit_result == VK_SUCCESS &&
+                read_wait_result == VK_SUCCESS) {
                 const uint32_t* live_sums =
                     static_cast<const uint32_t*>(checksum_readback_live.mapped);
                 const uint32_t* reference_sums =
@@ -9339,6 +9347,10 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
                                    std::to_string(mismatched_pixels) +
                                    " max_delta=" + std::to_string(max_delta));
                 }
+            } else if (read_end_result != VK_SUCCESS ||
+                       read_submit_result != VK_SUCCESS ||
+                       read_wait_result != VK_SUCCESS) {
+                fn.vkDeviceWaitIdle(handle);
             }
             fn.vkDestroyFence(handle, read_fence, nullptr);
             device->FreeCommandBuffer(read_command);

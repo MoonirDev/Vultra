@@ -1673,3 +1673,120 @@ cause, no same-frame ABI 7 retry/no positive ABI 9 harness, and the
 single-context cache scope). The ABI 7/8 default paths and evidence counts are
 unchanged. A positive ABI 9 `flag=1`, sum/pixel diff and live replacement
 remain future work.
+
+---
+
+## ABI 9 positive review (2026-12-10)
+
+Scope: HEAD `70c8496`; code `b4c2f6b` on `a7a0f14`; evidence/docs `70c8496`.
+The requested `git diff --stat 9dbfba8..HEAD -- src tests CMakeLists.txt` is
+**not** empty because `a7a0f14`/`b4c2f6b` are the new source under review; the
+actual evidence-only check
+`git diff --stat b4c2f6b..HEAD -- src tests CMakeLists.txt` is empty. I read
+the pinned logs; ran `build\bin\vultra_tests.exe`: **144 tests, 0 failures**.
+I did not rerun the game, CTest, Vulkan validation or cleanup.
+
+Verdict: **accept experimental retention of the opt-in ABI 9 positive gate for
+the tested adapter; still no default/general live replacement claim.** The
+helper render is byte-identical to the real post-draw RTV for 8/8 reached
+draws, the helper/reference/postdraw flags are 1, and the postdraw pass ran.
+The final post-overwrite RTV is not pinned/compared; the always-on gate remains
+a four-sum equality without a positive control. These are Low evidence/scope
+items, not code blockers.
+
+### Positive result verification
+
+- **Counts.** The pinned logs contain 11 captured frames, 8 deferred, 8
+  applied, 8 helper `flag_result=1`, 8 reference `flag=1`, 8
+  `postdraw-flag=1`, 0 `flag=0`, 0 copy/helper failures, 8
+  `live depth validation enabled=1 messenger=1` lines and 0 validation errors.
+  I parsed all 8 logged helper/reference sum pairs; every pair is identical.
+  All 8 test-only diffs log `mismatched=0 max_delta=0`. The `run.json` is build
+  `b4c2f6b1703b`, 11 frames, `capture_end_reason=frame-threshold`,
+  `exit_code=1`, `success=true`.
+- **Flag log.** `ReadPostDrawFlag` is now called while the flag keyed mutex is
+  still held, before `flag_mutex->ReleaseSync(0)` (`device_wrapper.hpp:6728-
+  6744`); the postdraw-flag read at `:6673` was already in that scope. The
+  helper `flag_result`, reference `flag=1` and `postdraw-flag=1` therefore
+  support the overwrite claim; the previous `flag=0` was a post-release log
+  read, not a render mismatch.
+- **Pixel-diff correctness.** Both images are 1920x1080 RGBA8. The helper color
+  is the internal `color_image` in `TRANSFER_SRC_OPTIMAL`; the reference is
+  filled by the proxy's D3D11 `CopyResource` after the real draw, imported as
+  `R8G8B8A8_UNORM`, transitioned `GENERAL -> TRANSFER_SRC_OPTIMAL`, and
+  returned to `GENERAL`.
+  Host buffers are `width * height * 4`; the copy uses tight
+  `bufferRowLength=0`/`bufferImageHeight=0`, valid for this packed extent, and
+  the loop reads four bytes per pixel. The color and reference images are
+  distinct objects; the reference is copied after the real draw and waited on
+  through the keyed mutex, so the diff is not helper-vs-itself or a stale
+  pre-draw reference.
+- **Cleanup.** The new sum/flag/diff host buffers and the read
+  command/fence are destroyed or freed; the reference image is returned to
+  `GENERAL`. I found no new leak in the diff path. The prior M1/M2 depth-texture
+  ownership and reference-branch cleanup fixes remain present.
+
+### Low findings
+
+- **L1 - The final post-overwrite RTV is not pinned.** The diff compares the
+  helper color to the real post-draw reference, which is the correct proof that
+  the live-bundle render is byte-identical. It does not read back the game RTV
+  after the fullscreen postdraw pass. `postdraw-captured` is logged 8 times,
+  but `VULTRA_LIVE_RENDER_POSTDRAW_CAPTURE=1` is interpreted as a path by
+  `CapturePostDrawTarget` (`device_wrapper.hpp:6461-6502`), and no captured
+  target file is in the evidence directory or compared. The positive claim
+  should remain “helper render byte-identical; postdraw pass ran with flag=1”
+  until a final RTV capture/diff is pinned.
+- **L2 - Stale/contradictory negative-gate claims remain.** The BENCHMARKS
+  “ABI 9 live depth reference gate (eighth increment)” section still says the
+  live render does not match and the next step is a positive run, although the
+  ninth section says the earlier `flag=0` was a post-release log bug and the
+  sums were identical. The KNOWN_ISSUES eighth text has the same historical
+  contradiction. The BENCHMARKS/KNOWN_ISSUES ninth text also has duplicated
+  wording (“four-sum equality the always-on gate is a four-sum equality”), and
+  PROJECT_STATE/CHANGELOG say “no … byte-level proof” although the test-only
+  pixel diff is byte-level. Mark the eighth section superseded or correct it.
+- **L3 - The always-on gate is still a four-sum equality without a positive
+  control.** The test-only pixel diff is byte-exact for 8/8, and the README
+  correctly says it is not an always-on check; a zero/zero or colliding-sum
+  result could still produce `flag=1`. A positive control (identical reference
+  into both sums) or a stronger always-on check is required before promoting
+  the gate/default.
+- **L4 - The positive gate has no positive ABI 9 harness test.** The in-game
+  run is positive, but the automated harness still covers ABI 3 and the ABI 9
+  version/export/null checks; no second game, AMD/Intel/WARP, or GPU
+  handle-leak measurement. The README states these limits.
+- **L5 - `run.json exit_code=1` is not explained in the positive README.**
+  The verification file explains frame-threshold termination; the README
+  should carry the same sentence.
+- **L6 - The new read command ignores `vkBeginCommandBuffer`/`vkEndCommandBuffer`
+  results and does not wait idle after a failed read fence.** This is test-only
+  diagnostic code; a failure would skip the diff, not affect the gate, but the
+  failure path should be cleaned/checked.
+- **L7 - `VULTRA_LIVE_RENDER_POSTDRAW_CAPTURE` is a path, not a boolean.**
+  The README sets `=1`; the code treats that as a relative file name for the
+  target capture. Use a real path or a separate flag, and archive the final
+  target if the replacement claim is to include it.
+
+### Scope and limits
+
+The README correctly states: this proves the helper render, the live
+VB/IB/CB/depth/cache path, the same-frame gate and the postdraw pass on the
+tested draw/adapter; it does not prove all frames, the always-on four-sum
+collision resistance/positive control, the final postdraw pixels, a second
+game, AMD/Intel/WARP, or GPU handle leaks. The 8/8 is 8 of 11 captured frames
+reached-and-applied; the test-only pixel diff is not the default gate. Those
+limits are appropriately stated.
+
+### ABI 9 positive verdict
+
+**Accept experimental retention of the opt-in ABI 9 positive gate for the
+tested adapter; no default/general live replacement is accepted.** The helper
+color is byte-identical to the real post-draw RTV on all 8 reached draws,
+helper/reference/postdraw flags are 1, the flag read is now reliable and the
+postdraw pass ran. The remaining Lows are the final-RTV capture, stale
+negative-section wording, the four-sum positive-control/always-on weakness, the
+missing positive harness and the diagnostic cleanup notes. None is a code
+blocker for retaining this opt-in gate; a final post-overwrite RTV diff and
+stronger gate are required before promoting it or claiming the final presented
+replacement.

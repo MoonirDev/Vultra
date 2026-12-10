@@ -17,7 +17,8 @@ vulkan_errors=0
 gate=GPU compare of helper color sums vs post-real-draw RTV sums (image_flag_compare.comp)
 pixel_diff=VULTRA_LIVE_RENDER_DEPTH_DIFF=1 full RGBA readback: 0 mismatched, max delta 0
 no_cpu_image_readback=default gate; the full pixel diff is test-only
-result=positive byte-identical live depth replacement for 8/8 reached draws on the tested adapter
+result=positive byte-identical helper render vs the real post-draw, pre-overwrite RTV for 8/8 reached draws on the tested adapter
+final_rtv=not read back after the fullscreen postdraw; the diff and flag gate are helper-render vs pre-overwrite reference
 unproven=all frames, four-sum collision/positive control, second game, AMD/Intel/WARP, GPU handle-leak measurement
 default_paths=ABI 7 captured and ABI 8 strided remain available; ABI 9 gate is opt-in
 tests=144 unit tests, 0 failures; CTest 3/3

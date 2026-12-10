@@ -52,9 +52,13 @@ enabled=1 messenger=1` lines, 0 Vulkan errors. The logged helper and reference
 sums are identical on every run.
 
 This means: for the 8 reached depth draws on this adapter, the live-bundle
-render was **byte-identical** to the real post-draw RTV (full RGBA pixel diff),
-the GPU flag was 1, and the existing post-draw pass overwrote the RTV with the
-helper color.
+render was **byte-identical** to the real post-draw RTV before the overwrite
+(full RGBA pixel diff), the GPU flag was 1, and the existing post-draw pass
+overwrote the RTV with the helper color. The diff does not read back the final
+RTV after the fullscreen pass; it proves the helper render against the real
+pre-overwrite target. `run.json` reports `exit_code=1` with
+`capture_end_reason=frame-threshold`: that is the harness terminating the game,
+not a helper failure.
 
 ## What this does and does not prove
 
@@ -69,6 +73,8 @@ Proves on the tested draw/adapter:
 
 Does not prove:
 
+- a readback of the final RTV after the fullscreen postdraw pass; the diff is
+  helper-render vs the real pre-overwrite target;
 - all frames (8/11 reached the depth draw in this run);
 - a positive control (identical reference into both sums) or that the four-sum
   gate alone cannot collide; the pixel diff is test-only;
