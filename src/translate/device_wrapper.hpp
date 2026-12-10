@@ -5751,6 +5751,42 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
         if (preflight_desc.SampleDesc.Count == 4 &&
             preflight_desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB &&
             preflight_desc.Width > 0 && preflight_desc.Height > 0) {
+            {
+                char start_line[192] = {};
+                std::snprintf(
+                    start_line, sizeof(start_line),
+                    "aperture-preflight=start width=%u height=%u format=%u "
+                    "samples=%u replace_index=%u\n",
+                    preflight_desc.Width, preflight_desc.Height,
+                    static_cast<unsigned>(preflight_desc.Format),
+                    preflight_desc.SampleDesc.Count, ReplacementIndex());
+                WriteDrawLine(start_line);
+            }
+            {
+                IDXGIDevice* diag_dxgi_device = nullptr;
+                IDXGIAdapter* diag_dxgi_adapter = nullptr;
+                if (SUCCEEDED(device->QueryInterface(
+                        IID_PPV_ARGS(&diag_dxgi_device))) &&
+                    diag_dxgi_device != nullptr &&
+                    SUCCEEDED(diag_dxgi_device->GetAdapter(
+                        &diag_dxgi_adapter)) &&
+                    diag_dxgi_adapter != nullptr) {
+                    DXGI_ADAPTER_DESC adapter_desc{};
+                    if (SUCCEEDED(diag_dxgi_adapter->GetDesc(&adapter_desc))) {
+                        char adapter_line[192] = {};
+                        std::snprintf(
+                            adapter_line, sizeof(adapter_line),
+                            "aperture-preflight=adapter luid=%08x:%08x vendor=0x%04x "
+                            "device=0x%04x\n",
+                            adapter_desc.AdapterLuid.HighPart,
+                            adapter_desc.AdapterLuid.LowPart,
+                            adapter_desc.VendorId, adapter_desc.DeviceId);
+                        WriteDrawLine(adapter_line);
+                    }
+                }
+                if (diag_dxgi_adapter != nullptr) diag_dxgi_adapter->Release();
+                if (diag_dxgi_device != nullptr) diag_dxgi_device->Release();
+            }
             D3D11_TEXTURE2D_DESC resolve_desc = preflight_desc;
             resolve_desc.SampleDesc.Count = 1;
             resolve_desc.SampleDesc.Quality = 0;
@@ -5763,35 +5799,45 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
             resolve_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE |
                                      D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
             ID3D11Texture2D* resolve_texture = nullptr;
-            const HRESULT nt_create_hr =
+            const char* nt_stage = "create-texture";
+            HRESULT nt_hr =
                 device->CreateTexture2D(&resolve_desc, nullptr, &resolve_texture);
             bool nt_resolved = false;
-            if (SUCCEEDED(nt_create_hr) && resolve_texture != nullptr) {
+            bool nt_failure_logged = false;
+            if (SUCCEEDED(nt_hr) && resolve_texture != nullptr) {
+                nt_stage = "keyed-mutex";
                 IDXGIKeyedMutex* resolve_mutex = nullptr;
                 if (SUCCEEDED(resolve_texture->QueryInterface(
                         IID_PPV_ARGS(&resolve_mutex))) &&
                     resolve_mutex != nullptr) {
                     const HRESULT acquire = resolve_mutex->AcquireSync(0, 5000);
+                    nt_hr = acquire;
                     if (acquire == S_OK || acquire == WAIT_ABANDONED) {
+                        nt_stage = "resolve";
                         context->ResolveSubresource(
                             resolve_texture, 0, preflight_texture, 0,
                             preflight_desc.Format);
-                        nt_resolved = SUCCEEDED(resolve_mutex->ReleaseSync(1)) &&
+                        nt_hr = resolve_mutex->ReleaseSync(1);
+                        nt_resolved = SUCCEEDED(nt_hr) &&
                                       WaitForD3D11Queue(context);
                     }
                     resolve_mutex->Release();
                 }
                 if (nt_resolved) {
+                    nt_stage = "shared-handle";
                     IDXGIResource1* resolve_resource = nullptr;
                     HANDLE resolve_handle = nullptr;
                     if (SUCCEEDED(resolve_texture->QueryInterface(
                             IID_PPV_ARGS(&resolve_resource))) &&
-                        resolve_resource != nullptr &&
-                        SUCCEEDED(resolve_resource->CreateSharedHandle(
+                        resolve_resource != nullptr) {
+                        nt_hr = resolve_resource->CreateSharedHandle(
                             nullptr,
                             DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
-                            nullptr, &resolve_handle)) &&
-                        resolve_handle != nullptr) {
+                            nullptr, &resolve_handle);
+                    } else {
+                        nt_hr = E_NOINTERFACE;
+                    }
+                    if (SUCCEEDED(nt_hr) && resolve_handle != nullptr) {
                         char line[192] = {};
                         std::snprintf(
                             line, sizeof(line),
@@ -5807,20 +5853,27 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                     if (resolve_resource != nullptr) resolve_resource->Release();
                 }
                 if (!nt_resolved) {
-                    char line[128] = {};
+                    char line[160] = {};
                     std::snprintf(line, sizeof(line),
-                                  "aperture-preflight=nt-handle-failed\n");
+                                  "aperture-preflight=nt-unavailable stage=%s "
+                                  "hr=0x%08X\n",
+                                  nt_stage, static_cast<unsigned>(nt_hr));
                     WriteDrawLine(line);
+                    nt_failure_logged = true;
                 }
                 if (resolve_texture != nullptr) resolve_texture->Release();
                 resolve_texture = nullptr;
             }
-            if (!nt_resolved) {
-                char line[128] = {};
+            if (!nt_resolved && !nt_failure_logged) {
+                char line[160] = {};
                 std::snprintf(line, sizeof(line),
-                              "aperture-preflight=nt-unavailable hr=0x%08X\n",
-                              static_cast<unsigned>(nt_create_hr));
+                              "aperture-preflight=nt-unavailable stage=%s "
+                              "hr=0x%08X\n",
+                              nt_stage, static_cast<unsigned>(nt_hr));
                 WriteDrawLine(line);
+            }
+            if (!nt_resolved) {
+                const char* legacy_stage = "create-texture";
                 HRESULT legacy_hr = E_FAIL;
                 bool legacy_resolved = false;
                 for (const DXGI_FORMAT legacy_format :
@@ -5830,22 +5883,28 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                     legacy_desc.Format = legacy_format;
                     legacy_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
                     ID3D11Texture2D* legacy_texture = nullptr;
+                    legacy_stage = "create-texture";
                     legacy_hr = device->CreateTexture2D(
                         &legacy_desc, nullptr, &legacy_texture);
                     if (FAILED(legacy_hr) || legacy_texture == nullptr) continue;
+                    legacy_stage = "resolve";
                     context->ResolveSubresource(legacy_texture, 0,
                                                 preflight_texture, 0,
                                                 legacy_format);
                     const bool legacy_synced = WaitForD3D11Queue(context);
                     IDXGIResource* legacy_resource = nullptr;
                     HANDLE legacy_handle = nullptr;
+                    legacy_stage = "shared-handle";
                     if (legacy_synced &&
                         SUCCEEDED(legacy_texture->QueryInterface(
                             IID_PPV_ARGS(&legacy_resource))) &&
-                        legacy_resource != nullptr &&
-                        SUCCEEDED(legacy_resource->GetSharedHandle(
-                            &legacy_handle)) &&
-                        legacy_handle != nullptr) {
+                        legacy_resource != nullptr) {
+                        legacy_hr = legacy_resource->GetSharedHandle(
+                            &legacy_handle);
+                    } else {
+                        legacy_hr = legacy_synced ? E_NOINTERFACE : E_FAIL;
+                    }
+                    if (SUCCEEDED(legacy_hr) && legacy_handle != nullptr) {
                         char success[192] = {};
                         std::snprintf(
                             success, sizeof(success),
@@ -5861,9 +5920,11 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                     if (legacy_resolved) break;
                 }
                 if (!legacy_resolved) {
-                    char failure[128] = {};
+                    char failure[160] = {};
                     std::snprintf(failure, sizeof(failure),
-                                  "aperture-preflight=create-failed hr=0x%08X\n",
+                                  "aperture-preflight=create-failed stage=%s "
+                                  "hr=0x%08X\n",
+                                  legacy_stage,
                                   static_cast<unsigned>(legacy_hr));
                     WriteDrawLine(failure);
                 }
