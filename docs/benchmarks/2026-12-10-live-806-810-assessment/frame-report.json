@@ -1,5 +1,5 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-10T22:33:19Z ddc25f18b1bf-dirty)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-10T22:46:37Z 57d96d59900d-dirty)",
   "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-clear808",
   "chain_mismatches": 0,
   "chained_pairs": 3,
@@ -83,12 +83,12 @@
   ],
   "error": "",
   "first_before_checksum": "0xd3bee66eb0f86325",
-  "grouping_caveat": "targets are grouped by stable rtv_resource_id when present, otherwise by format/extent/samples; draws without an ID fall back to shape grouping, so a mixed-ID capture can report more than one group",
+  "grouping_caveat": "targets are grouped by stable rtv_resource_id when present, otherwise by format/extent/samples; draws without an ID fall back to shape grouping, so a mixed-ID capture can report more than one group; valid means the per-group chains are consistent, not that the frame has a single replayable target",
   "last_after_checksum": "0xd3bee66eb0f86325",
   "range": "806-810",
   "schema": 1,
   "target_groups": 2,
-  "timestamp": "2026-12-10T22:33:52Z",
+  "timestamp": "2026-12-10T22:47:25Z",
   "tool": "vultra_frame_capture",
   "valid": true
 }

@@ -1832,12 +1832,14 @@ appeared, at within-frame ordinal 0 (80 resets total).
 ## Resource-aware frame validation (T-142, 2026-12-10)
 
 - `ValidateCapturedFrame` groups draws by stable `rtv_resource_id` when present,
-  falling back to format/extent/samples only when IDs are absent. The live
-  806-810 capture now reports `target_groups=2`/`chained_pairs=3`; the sequence
-  rejects it at the one-group preflight.
-- Added `frame_capture_groups_by_resource_id`: three same-shape draws on
-  resources 32/29/32 produce two groups and one intra-resource chain; perturbing
-  the second 32 draw produces a chain mismatch. 164 tests, 0 failures.
+  falling back to format/extent/samples only when IDs are absent; malformed IDs
+  fail closed. The live 806-810 capture now reports
+  `target_groups=2`/`chained_pairs=3`; the sequence rejects it at the one-group
+  preflight.
+- Added `frame_capture_groups_by_resource_id`: three same-shape draws with
+  distinct RTV IDs (10/11/12) and resources 32/29/32 produce two groups and one
+  intra-resource chain; perturbing the second 32 draw produces a chain mismatch.
+  Mixed ID coverage and malformed IDs are also covered. 164 tests, 0 failures.
 - Evidence: `docs/benchmarks/2026-12-10-live-806-810-assessment/`.
 
 ### Known limitations

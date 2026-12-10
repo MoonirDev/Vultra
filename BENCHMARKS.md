@@ -3467,7 +3467,10 @@ manifest carries one, falling back to format/extent/samples only when IDs are
 absent. The live 806-810 capture, which previously looked like one target group,
 now reports `target_groups=2`, `chained_pairs=3`, `chain_mismatches=0`; the
 sequence rejects it at the one-target-group preflight instead of replaying a
-mixed-resource chain. A new test builds three same-shape draws on resources
-32/29/32, checks two groups and one intra-resource chain, then perturbs the
-second 32 draw and expects a chain mismatch. 164 tests, 0 failures. Evidence:
+mixed-resource chain. A new test builds three same-shape draws with distinct
+RTV IDs (10/11/12) and resources 32/29/32, checks two groups and one
+intra-resource chain, then perturbs the second 32 draw and expects a chain
+mismatch; it also covers mixed ID coverage and malformed IDs failing closed.
+The sequence rejects a validator-valid two-group capture at the one-group
+preflight. 164 tests, 0 failures. Evidence:
 `docs/benchmarks/2026-12-10-live-806-810-assessment/`.

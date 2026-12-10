@@ -1,6 +1,6 @@
 {
   "applied_clears": 0,
-  "build": "Vultra 0.1.0 (Release, build 2026-12-10T22:33:19Z ddc25f18b1bf-dirty)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-10T22:46:37Z 57d96d59900d-dirty)",
   "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-clear808",
   "chained_pairs": 3,
   "draw_count": 5,
@@ -21,7 +21,7 @@
   "skipped_clears": 0,
   "success": false,
   "target_groups": 2,
-  "timestamp": "2026-12-10T22:33:52Z",
+  "timestamp": "2026-12-10T22:47:25Z",
   "tool": "vultra_frame_sequence",
   "unhandled_events": 0,
   "validation_clean": true,

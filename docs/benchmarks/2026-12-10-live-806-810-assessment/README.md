@@ -19,14 +19,15 @@ range `806-810` to place that clear between draws.
 - Proxies staged as `d3d11.dll`/`dxgi.dll`, game started, 15 s, process tree
   terminated, proxies removed.
 - Capture build: `Vultra 0.1.0 (Release, build 2026-12-10T21:55:00Z ccc009fb636c-dirty)`.
-  Validator/sequence report build: `Vultra 0.1.0 (Release, build 2026-12-10T22:33:19Z ddc25f18b1bf-dirty)`.
+  Validator/sequence/test build: `Vultra 0.1.0 (Release, build 2026-12-10T22:46:37Z 57d96d59900d-dirty)`.
+  The full suite executed 164 tests, 0 failures (`tests-output.txt`).
 
 The capture produced 5 draws, 17 shader files (13 KB) and 3,207 events. The
 ~260 MB draw binaries are not committed.
 
 ## Results
 
-The frame validator accepts the capture as one target group with 4 chained
+The pre-T-142 validator accepted the capture as one target group with 4 chained
 pairs, but the manifests show two different render-target resources:
 
 ```text
@@ -48,8 +49,8 @@ error=frame sequence requires one target group with every consecutive draw chain
 
 That is the correct result: the capture is not a single target chain, even
 though the pixel chain happens to match at the switches. The validator now
-groups by stable `rtv_resource_id` when present; the T-140 resource-ID check
-remains as defense-in-depth. No replay was attempted.
+groups by stable `rtv_resource_id` when present; the sequence's copy/resolve
+path still requires resource IDs. No replay was attempted.
 
 The run did **not** reproduce an in-window clear: the 48 in-range events are
 copies only. The earlier `at_draw=808` clear came from the process-wide event
@@ -71,7 +72,7 @@ binaries are not committed.
 - One title, one range, one adapter; no cross-vendor coverage.
 - The validator's old shape-only grouping conflated the two resources; the
   resource-aware validator now reports two target groups, and the sequence
-  requires one. The T-140 resource-ID check remains defense-in-depth.
+  requires one. The sequence's copy/resolve path still requires resource IDs.
 - The live capture also has copy events, so it does not by itself isolate the
   unconditional resource-ID branch; the mixed-ID CLI fixture does.
 - No live intermediate clear was applied; clear application remains validated

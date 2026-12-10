@@ -15,10 +15,10 @@
                   "live_game_run":  true
               },
     "source":  {
-                   "head_at_link":  "ddc25f1",
-                   "build":  "Vultra 0.1.0 (Release, build 2026-12-10T22:33:19Z ddc25f18b1bf-dirty)",
+                   "head_at_link":  "57d96d5",
+                   "build":  "Vultra 0.1.0 (Release, build 2026-12-10T22:46:37Z 57d96d59900d-dirty)",
                    "source_commit":  "9280e6d",
-                   "source_identity":  "The capture ran on the ccc009f-dirty build; the validator/sequence reports were regenerated with the resource-aware T-142 build ddc25f1-dirty."
+                   "source_identity":  "The capture ran on the ccc009f-dirty build; the validator/sequence reports and tests ran on the T-142 review-fix build 57d96d5-dirty."
                },
     "capture":  {
                     "events_total":  3207,
@@ -91,5 +91,14 @@
                         "The validator now reports two target groups; the sequence requires one. The T-140 resource-ID check remains defense-in-depth.",
                         "Two of five draws use an unsupported shader pair.",
                         "One title/range/adapter; ~260 MB draw binaries and the full event log are not committed."
-                    ]
+                    ],
+    "tests":  {
+                  "suite":  "164 tests, 0 failures",
+                  "output":  "tests-output.txt",
+                  "sha256":  "B1909D5630CAC6C20A9926F6B2F87573B699DEC4035FC5C478839596C56D6233"
+              },
+    "binaries":  {
+                     "vultra_tests_sha256":  "F1D2BEBD662B0F15D926185129D253BF381229E3E6A656507EC4E961A0BB92CD",
+                     "vultra_bench_sha256":  "9DA5151506816F149020269D154EEA667571F8E903503A5772E9F2211E872E11"
+                 }
 }

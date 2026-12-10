@@ -998,11 +998,12 @@
 
 - **K-068** T-142 resource-aware frame validation groups by stable
   `rtv_resource_id` when present and falls back to format/extent/samples when
-  absent. The live 806-810 capture now reports two groups (resources 29 and 32)
-  and the sequence rejects it at the one-group preflight. Limits: a capture with
-  mixed ID coverage (some draws with IDs, some without) splits into resource and
-  shape groups, which can be valid as a multi-target frame but is not a
-  single-target sequence; the validator does not require IDs. One live
+  absent; malformed `rtv_id`/`rtv_resource_id` tokens fail closed. The live
+  806-810 capture now reports two groups (resources 29 and 32) and the sequence
+  rejects it at the one-group preflight. Limits: a capture with mixed ID
+  coverage (some draws with IDs, some without) splits into resource and shape
+  groups, which can be valid as a multi-target frame but is not a single-target
+  sequence; `valid` does not imply a single replayable target. One live
   capture/adapter.
 
 - **K-067** T-141 live 806-810 capture assessment is one run, no replay. The
