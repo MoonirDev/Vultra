@@ -4267,7 +4267,7 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
         desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ||
         desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
     if (!format_ok || desc.Width != state->width || desc.Height != state->height ||
-        desc.SampleDesc.Count != 1) {
+        desc.ArraySize != 1 || desc.SampleDesc.Count != 1) {
         if (device != nullptr) device->Release();
         if (texture != nullptr) texture->Release();
         if (resource != nullptr) resource->Release();
@@ -4507,13 +4507,6 @@ inline void ApplyPostDrawReplacement(ID3D11DeviceContext* context,
         return;
     }
 
-    if (LiveRenderPostDrawPoisonEnabled()) {
-        const float poison[4] = {1.0f / 255.0f, 2.0f / 255.0f,
-                                 3.0f / 255.0f, 1.0f};
-        context->ClearRenderTargetView(post->target_rtv, poison);
-        WriteDrawLine("postdraw-poison=1\n");
-    }
-
     ID3D11VertexShader* old_vs = nullptr;
     ID3D11PixelShader* old_ps = nullptr;
     ID3D11GeometryShader* old_gs = nullptr;
@@ -4562,6 +4555,13 @@ inline void ApplyPostDrawReplacement(ID3D11DeviceContext* context,
     UINT scissor_count = 16;
     D3D11_RECT scissors[16] = {};
     context->RSGetScissorRects(&scissor_count, scissors);
+    context->SetPredication(nullptr, FALSE);
+    if (LiveRenderPostDrawPoisonEnabled()) {
+        const float poison[4] = {1.0f / 255.0f, 2.0f / 255.0f,
+                                 3.0f / 255.0f, 1.0f};
+        context->ClearRenderTargetView(post->target_rtv, poison);
+        WriteDrawLine("postdraw-poison=1\n");
+    }
 
     D3D11_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(post->width),
                             static_cast<float>(post->height), 0.0f, 1.0f};
@@ -4573,14 +4573,18 @@ inline void ApplyPostDrawReplacement(ID3D11DeviceContext* context,
     context->HSSetShader(nullptr, nullptr, 0);
     context->DSSetShader(nullptr, nullptr, 0);
     context->PSSetShader(post->ps, nullptr, 0);
-    context->SetPredication(nullptr, FALSE);
     context->PSSetShaderResources(0, 2, srvs);
     context->PSSetSamplers(0, 1, &post->sampler);
     context->OMSetBlendState(post->blend, nullptr, 0xFFFFFFFFu);
     context->OMSetDepthStencilState(post->depth, 0);
     context->RSSetState(post->raster);
     context->RSSetViewports(1, &viewport);
-    context->Draw(3, 0);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->draw != nullptr) {
+        originals->draw(context, 3, 0);
+    } else {
+        context->Draw(3, 0);
+    }
     if (LiveRenderPostDrawCaptureRequested()) {
         uint32_t flag_value = 0;
         if (ReadPostDrawFlag(context, post, &flag_value)) {
@@ -4592,6 +4596,7 @@ inline void ApplyPostDrawReplacement(ID3D11DeviceContext* context,
             WriteDrawLine("postdraw-flag-unavailable\n");
         }
     }
+    CapturePostDrawTarget(context, post);
 
     context->VSSetShader(old_vs, vs_instances, vs_count);
     context->GSSetShader(old_gs, gs_instances, gs_count);
@@ -4609,7 +4614,6 @@ inline void ApplyPostDrawReplacement(ID3D11DeviceContext* context,
     context->PSSetSamplers(0, 1, &old_sampler);
     context->RSSetViewports(viewport_count, viewports);
     context->RSSetScissorRects(scissor_count, scissors);
-    CapturePostDrawTarget(context, post);
     for (UINT i = 0; i < vs_count; ++i) {
         if (vs_instances[i] != nullptr) vs_instances[i]->Release();
     }

@@ -536,10 +536,12 @@
   back 16 bytes; do not claim literal zero-readback as the default. Only the
   captured `DrawIndexed` path is wired, the real draw is always executed
   (doubling work), and `VULTRA_LIVE_RENDER_POSTDRAW_CAPTURE` is a test-only
-  readback. Independent review is pending. The opt-in post-draw path validates
-  the RTV format against the captured UNORM format (sRGB rejected), requires the
-  D3D adapter LUID, and restores shader/class-instance/predication/viewport
-  state; poison controls prove both flag branches. Other draw types and
+  readback. Independent re-review accepted the one-draw postdraw fix set as
+  experimental; the opt-in post-draw path validates the RTV format against the
+  captured UNORM format (sRGB rejected), requires the D3D adapter LUID, and
+  restores shader/class-instance/predication/viewport state; poison controls
+  prove both flag branches. The injected fullscreen draw bypasses the hook and
+  the poison/capture controls disable predication. Other draw types and
   non-NVIDIA postdraw are untested.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with

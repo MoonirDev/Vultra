@@ -88,6 +88,23 @@ records `helper_abi=4`.
 - `ExternalLiveAbiSupported` comment no longer says ABI 3 only.
 - sRGB and non-`DrawIndexed` postdraw are documented as unsupported/untested.
 
+## Re-review
+
+The re-review of `619b911`/`26768f7` **accepted the fix set as experimental for
+the T-108 one-draw scope** with no Critical/High/Medium findings. Remaining
+Lows were addressed in the final pass:
+
+- The injected fullscreen draw now calls the saved original `Draw`, so it no
+  longer re-enters the hook, increments the draw ordinal or pollutes
+  `VULTRA_DRAW_FULL_*` capture filters.
+- Predication is disabled before the test poison clear, and the test target
+  capture happens before predication is restored.
+- The target now also requires `ArraySize == 1`.
+- K-052a records the experimental acceptance.
+
+Zero-viewport/class-instance restoration remains code-inspected without a
+dedicated test (documented residual).
+
 ## Re-review request
 
 The ABI 4 flag helper/harness remains accepted as experimental. Re-review the
