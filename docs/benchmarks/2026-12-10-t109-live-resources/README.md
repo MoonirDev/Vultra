@@ -76,7 +76,7 @@ replaces both; these are implementation notes, not archived error logs.
 
 ## Evidence
 
-Build: `2026-12-10T04:55:00Z PENDING` (to be re-pinned after the clean rebuild).
+Build: `2026-12-10T04:28:22Z 73876d485c81` (clean Release build).
 Game: 20 Minutes Till Dawn, `DrawIndexed`, draw index 1, 1920x1080,
 `R8G8B8A8_UNORM` (DXGI 28). The shader pair is the external
 `dxbc-spirv`-translated Unity pair.
@@ -129,14 +129,15 @@ D3D11 replacement discards and leaves the real game draw intact. This proves the
 packed live index bytes feed the replay and that a mismatch is contained. It
 does not by itself prove the bytes came from the live buffer rather than the
 captured host vector; that part remains code inspection plus the exact positive
-match.
+match. Log: `ingame-postdraw-live-resources-poison.txt`.
 
 ### ABI 5 regression
 
 With `VULTRA_LIVE_RENDER_LIVE_RESOURCES=0`, the same build logs
 `postdraw-live-before=applied`, `postdraw-prepared`, `postdraw-flag=1`,
 `postdraw-captured` and `postdraw-applied`; the target matches exactly and the
-helper log has no ERROR/VUID lines.
+helper log has no ERROR/VUID lines. Log:
+`ingame-postdraw-abi5-regression.txt`; helper log: `ingame-vulkan-abi5-log.txt`.
 
 ## Cost and evidence limits
 

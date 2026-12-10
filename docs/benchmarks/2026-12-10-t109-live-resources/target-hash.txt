@@ -1,4 +1,4 @@
-﻿build=Vultra 0.1.0 (Release, build 2026-12-10T03:44:11Z 51ac11cbe638)
+﻿build=Vultra 0.1.0 (Release, build 2026-12-10T04:28:22Z 73876d485c81)
 capture_size=8294400
 reference_size=8294400
 capture_sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
@@ -8,9 +8,11 @@ mismatched_bytes=0
 markers=postdraw-live-resources=prepared,postdraw-live-before=applied,postdraw-live-resources=applied,postdraw-prepared,postdraw-flag=1,postdraw-captured,postdraw-applied
 vulkan_errors=0
 abi=6 VultraLiveRenderSharedFlaggedLiveResources
+layout=initialLayout UNDEFINED at creation; first oldLayout GENERAL (D3D11 implied layout)
 keyed_mutex=D3D11 acquire 0/release 1; Vulkan acquire 1/release 0
 bundle=LIVE_RESOURCES R8_UINT shared texture, compute-packed from a raw-view buffer
-fallback=ABI 5 live-before when the ABI 6 bundle is unavailable; ABI 6 call failure fails closed
-regression=LIVE_RESOURCES=0: postdraw-live-before=applied, flag=1, exact target
-cleanup_check=ok
-tests=141 unit tests, 0 failures; CTest 3/3
+fallback=ABI 5 live-before when the bundle or ABI 6 export is unavailable; ABI 6 call failure fails closed
+poison_control=VULTRA_LIVE_RENDER_LIVE_RESOURCES_POISON=1: poison,prepared,applied + postdraw-flag=0; target unchanged (game draw preserved)
+abi5_regression=LIVE_RESOURCES=0: postdraw-live-before=applied, flag=1, exact target
+cleanup_check=ok via scripts/verify-cleanup.ps1 (staged proxies/processes/temp outputs only; not a GPU handle-leak measurement)
+tests=142 unit tests, 0 failures; CTest 3/3

@@ -3568,8 +3568,8 @@ inline bool LiveRenderLiveResourcesEnabled() {
     return length == 1 && text[0] == L'1';
 }
 
-// Test-only control: flips byte 0 of the packed live VB so the GPU checksum
-// must mismatch. It proves the packed live bytes feed the replay.
+// Test-only control: flips the high byte of the first packed index so the GPU
+// checksum must mismatch. It proves the packed live bytes feed the replay.
 inline bool LiveRenderLiveResourcesPoisonEnabled() {
     wchar_t text[8] = {};
     const DWORD length = GetEnvironmentVariableW(
