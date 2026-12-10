@@ -1,9 +1,9 @@
 Two-draw frame-sequence replay - verification excerpts
 Date: 2026-12-10
 
-Source commit: 1244bb2 (compositor bd6ca40 + review fixes)
+Source commit: 6f3677c (compositor bd6ca40 + review fixes)
 Test binary SHA-256:
-  0627F7455A5E9F4DE269F078CAC77F04FAA74A68DEF473B44EE5F74503E14F14
+  BDA864C068A3F2A96599F5F605CFDE4D85659CF42D12D57C7F07F1BD02E195E5
 
 Chain:
   draw 1 after = draw 2 before =
@@ -34,13 +34,24 @@ The two failures are Smart App Control blocks:
 The sequence tests pass. The hermetic reject test covers missing range and a
 multi-target A/B/A frame before any Vulkan work.
 
-CLI status:
-  vultra_bench.exe --translation-frame-sequence was blocked by Device Guard
-  (exit 4551); the test harness executed RunCapturedFrameSequence directly.
+CLI run (executed):
+  vultra_bench.exe --translation-frame-sequence \
+    --draw-capture-dir %TEMP%\vultra-20mtd-seq --validation \
+    --json sequence-report.json
+  exit=0
+  build=2026-12-10T21:03:45Z 64b6dbf64eb4-dirty
+  outcome=frame-sequence-replayed success=true
+  range=1-2 draw_count=2 target_groups=1 chained_pairs=1 matched_draws=2
+  final_match=true final_max_delta=0 final_mismatched_pixels=0
+  final_rendered_checksum=0xf2c6d30f04050f96
+  final_reference_checksum=0xf2c6d30f04050f96
+  validation_requested=true validation_clean=true validation_error_count=0
 
 File SHA-256:
   A23D59531A8939229B64E439A923CFD18496D5FCF4DC91B2E6853543FBFCF113  frame.txt
   1565111CC6809071FD626C766C490716AC3CE89B6A9C1B56F4C9C383EDFF22B5  tests-output.txt
+  8418A0CA54311005BC4EFE81DF42F19F3C31B31EE1FCAA90F7CECFFE7CD5CD20  sequence-report.json
+  E6B23CCFA3A432D9C57DF79969C76C568A9721624DFE64FB29E092D19674F6EA  sequence-output.txt
   F860D9DE6174F33C59BDC41B783CDE56FDB18D703E62F2783ACBB1FAFCABC9DF  manifests/draw_1.txt
   CEBB6210C158A9E5F1991917986ED016D5CF234123A95EA0E9729B2FE22CE751  manifests/draw_2.txt
 

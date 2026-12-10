@@ -1,8 +1,8 @@
 Vultra two-draw frame-sequence replay run environment
 Date: 2026-12-10
-Source: commit 1244bb2 (compositor bd6ca40 + review fixes)
+Source: commit 6f3677c (compositor bd6ca40 + review fixes)
 Test binary: build\bin\vultra_tests.exe, SHA-256
-  0627F7455A5E9F4DE269F078CAC77F04FAA74A68DEF473B44EE5F74503E14F14
+  BDA864C068A3F2A96599F5F605CFDE4D85659CF42D12D57C7F07F1BD02E195E5
 
 Capture provenance:
   draw 1: %TEMP%\vultra-20mtd-draw1-final (existing single-draw capture)
@@ -26,11 +26,16 @@ Test command:
   $env:VULTRA_FRAME_SEQUENCE_TEST_DIR = "$env:TEMP\vultra-20mtd-seq"
   build\bin\vultra_tests.exe
 
-CLI (not executed):
+CLI (executed):
   build\bin\vultra_bench.exe --translation-frame-sequence \
-    --draw-capture-dir %TEMP%\vultra-20mtd-seq --json sequence-report.json
-  vultra_bench.exe is blocked by Smart App Control (Device Guard, exit 4551)
-  in this environment; the opt-in test executes the same function.
+    --draw-capture-dir %TEMP%\vultra-20mtd-seq --validation \
+    --json %TEMP%\vultra-20mtd-seq\sequence-report.json
+  exit=0
+  build=2026-12-10T21:03:45Z 64b6dbf64eb4-dirty
+  outcome=frame-sequence-replayed success=true
+  final_match=true final_max_delta=0 final_mismatched_pixels=0
+  final checksums 0xf2c6d30f04050f96
+  validation_requested=true validation_clean=true validation_error_count=0
 
 Expected sequence result:
   draw 1: game-draw-replayed, success=1, match=1, delta=0, mismatched=0

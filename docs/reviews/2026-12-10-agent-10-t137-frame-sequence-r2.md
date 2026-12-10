@@ -395,3 +395,10 @@ default selection order. The test binary was linked before the final commit, so
 the evidence remains timing-based; the committed source matches the working
 tree. Test status: 156 tests, 2 SAC proxy-DLL failures; both sequence tests
 pass, including the exact 2,073,600-pixel perturbed control.
+
+Post-review CLI execution: the sequence CLI later ran successfully with
+`--validation` (build `2026-12-10T21:03:45Z 64b6dbf64eb4-dirty`), exit 0,
+`frame-sequence-replayed`, final checksum `0xf2c6d30f04050f96`,
+`validation_clean=true`, 0 errors. The proxy DLL remains Smart App
+Control-blocked for new game capture. The exit-code/JSON path is therefore
+executed, not just code-inspected.

@@ -16,8 +16,8 @@
     "general_translation": false
   },
   "source": {
-    "commit": "1244bb2",
-    "test_binary_sha256": "0627F7455A5E9F4DE269F078CAC77F04FAA74A68DEF473B44EE5F74503E14F14",
+    "commit": "6f3677c",
+    "test_binary_sha256": "BDA864C068A3F2A96599F5F605CFDE4D85659CF42D12D57C7F07F1BD02E195E5",
     "captures": "Existing single-draw captures vultra-20mtd-draw1-final and vultra-20mtd-draw2-depth3 in %TEMP%; not committed"
   },
   "chain": {
@@ -53,6 +53,21 @@
     "final_mismatched_pixels": 2073600,
     "interpretation": "draw 2 consumes the first replay's output; a skipped or no-op feed would still match"
   },
+  "cli": {
+    "command": "vultra_bench.exe --translation-frame-sequence --draw-capture-dir %TEMP%\\vultra-20mtd-seq --validation --json sequence-report.json",
+    "exit_code": 0,
+    "build": "Vultra 0.1.0 (Release, build 2026-12-10T21:03:45Z 64b6dbf64eb4-dirty)",
+    "outcome": "frame-sequence-replayed",
+    "success": true,
+    "final_match": true,
+    "final_max_delta": 0,
+    "final_mismatched_pixels": 0,
+    "final_rendered_checksum": "0xf2c6d30f04050f96",
+    "final_reference_checksum": "0xf2c6d30f04050f96",
+    "validation_requested": true,
+    "validation_clean": true,
+    "validation_error_count": 0
+  },
   "tests": {
     "total": 156,
     "failures": 2,
@@ -61,7 +76,7 @@
       "frame_sequence_replays_opt_in_chain",
       "frame_sequence_rejects_invalid_or_multi_target"
     ],
-    "cli_blocked": "vultra_bench.exe --translation-frame-sequence was blocked by Device Guard (exit 4551); the test harness executed the same RunCapturedFrameSequence function"
+    "cli_note": "the sequence CLI executed successfully with --validation; the proxy DLL remains Smart App Control-blocked for new game capture"
   },
   "limitations": [
     "Two draws, one title, one adapter (RTX 5060, default selection); only the Unity sprite and depth-background paths are covered.",

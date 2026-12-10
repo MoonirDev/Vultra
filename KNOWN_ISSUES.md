@@ -989,7 +989,7 @@
   resource transitions or a stable render-target identity, and it does not
   support arbitrary shader pairs or a frame graph. The ~72 MB binary captures are
   existing local single-draw captures, not a fresh frame-range run. The
-  `vultra_bench.exe` CLI is Smart App Control-blocked (Device Guard exit 4551);
+  The sequence CLI executed with `--validation` (exit 0, `validation_clean=true`, 0 errors); the proxy DLL remains Smart App Control-blocked for new game capture.
   the opt-in test harness executes the same function. The test suite has two
   SAC proxy-DLL failures; both sequence tests pass, including the perturbed-feed
   control that inverts the first replay's RGB and makes draw 2 fail on all

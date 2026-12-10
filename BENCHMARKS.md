@@ -3396,8 +3396,9 @@ depth-background chain: draw 1 `game-draw-replayed` with `match=1`,
 `max_delta=0`, 0 mismatched pixels; draw 2 `game-depth-background-replayed`
 with `match=1`, `max_delta=0`, 0 mismatched pixels; final
 `frame-sequence-replayed`. The chain is byte-identical (`17705F08...`). The
-`vultra_bench.exe` CLI is Smart App Control-blocked (Device Guard exit 4551),
-so the test harness executed the same `RunCapturedFrameSequence` function. 156
+The sequence CLI executed with `--validation` (exit 0, `validation_clean=true`,
+0 errors); the proxy DLL remains Smart App Control-blocked for new game
+capture. 156
 tests, 2 failures (SAC proxy-DLL blocks); both sequence tests pass, including
 the perturbed-feed control (inverting the first replay's RGB makes draw 2's
 final comparison fail on all 2,073,600 pixels). This is a

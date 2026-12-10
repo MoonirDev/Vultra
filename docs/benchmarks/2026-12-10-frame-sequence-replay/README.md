@@ -48,17 +48,32 @@ captures from the 20 Minutes Till Dawn single-draw work. The committed
 
 ## Execution
 
-`vultra_bench.exe` is currently blocked by Smart App Control (Device Guard,
-exit 4551), so the new CLI mode could not be executed directly. The opt-in test
-runs the same `RunCapturedFrameSequence` code through `vultra_tests.exe`, which
-is allowed:
+The CLI executed successfully with Vulkan validation:
+
+```powershell
+vultra_bench.exe --translation-frame-sequence `
+  --draw-capture-dir %TEMP%\vultra-20mtd-seq `
+  --validation --json %TEMP%\vultra-20mtd-seq\sequence-report.json
+```
+
+Exit code 0. Report fields:
+
+```text
+build=2026-12-10T21:03:45Z 64b6dbf64eb4-dirty
+outcome=frame-sequence-replayed success=true
+range=1-2 draw_count=2 target_groups=1 chained_pairs=1 matched_draws=2
+final_match=true final_max_delta=0 final_mismatched_pixels=0
+final_rendered_checksum=0xf2c6d30f04050f96
+final_reference_checksum=0xf2c6d30f04050f96
+validation_requested=true validation_clean=true validation_error_count=0
+```
+
+The opt-in test runs the same function and adds the perturbed control:
 
 ```powershell
 $env:VULTRA_FRAME_SEQUENCE_TEST_DIR = "$env:TEMP\vultra-20mtd-seq"
 build\bin\vultra_tests.exe
 ```
-
-Result:
 
 ```text
 frame-sequence outcome=frame-sequence-replayed error= draws=2
@@ -72,7 +87,7 @@ frame-sequence-perturbed outcome=replay-failed
 156 test(s), 2 failure(s)
 ```
 
-The two failures are the known Smart App Control blocks on
+The two test failures are the known Smart App Control blocks on
 `staged_proxy_stages_and_cleans_up` and `d3d11_proxy_exports`; both sequence
 tests pass. The perturbed control inverts the first replay's RGB before feeding
 draw 2 and the final comparison fails on all 2,073,600 pixels, proving draw 2
@@ -89,8 +104,9 @@ no separate skip status, so it reports a pass.
   The compositor assumes the captured `rtv_before` chain and does not replay
   non-draw operations.
 - The existing captures are from an earlier single-draw session, not a fresh
-  frame-range game run. The bench CLI is Smart App Control-blocked, so the new
-  CLI mode is unexecuted; the test harness executes the same function.
+  frame-range game run. The sequence CLI executed with `--validation` on the
+  current build; the freshly linked proxy DLL remains Smart App Control-blocked
+  for new game capture.
 - The intermediate image is passed through host memory (a file copy), not a
   GPU-to-GPU image; this is not a zero-copy frame compositor.
 - The ~72 MB binary captures are not committed; the text evidence and hashes are.
@@ -100,6 +116,8 @@ no separate skip status, so it reports a pass.
 
 - `frame.txt` - two-draw frame manifest (`range=1-2`).
 - `manifests/draw_1.txt`, `draw_2.txt` - the two draw manifests.
+- `sequence-report.json` - CLI report with validation and final checksums.
+- `sequence-output.txt` - CLI stdout/stderr.
 - `tests-output.txt` - test run with the sequence pass and the two SAC blocks.
 - `run-environment.txt` - capture provenance and test command.
 - `verification.txt` - extracted lines and hashes.
