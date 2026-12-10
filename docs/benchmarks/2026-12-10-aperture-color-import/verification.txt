@@ -1,0 +1,31 @@
+Vultra Aperture KMT color import (T-135 increment 2)
+Date: 2026-12-10
+
+Runtime source: commit acc0523
+Evidence build: Vultra 0.1.0 (Release, build 2026-12-10T14:11:09Z ef35075aac0a-dirty)
+
+Adapter:
+  NVIDIA GeForce RTX 5060
+  LUID 00000000:000104dd vendor 0x10de device 0x2d05
+
+Live preflight:
+  aperture-preflight=start width=1280 height=720 format=29 samples=4 replace_index=10
+  aperture-preflight=adapter luid=00000000:000104dd vendor=0x10de device=0x2d05
+  aperture-preflight=nt-unavailable stage=create-texture hr=0x80070057
+  aperture-preflight=resolved-legacy width=1280 height=720 format=29 samples=4
+  aperture-preflight=vulkan-import match=1 expected=522d282b,eab9d591,8d65f21c,b15a7d11 actual=522d282b,eab9d591,8d65f21c,b15a7d11
+
+Vulkan validation:
+  requested=1, validation error lines=0
+  helper selected RTX 5060 and enabled VK_KHR_external_memory_win32
+
+Tests:
+  vultra_tests.exe: 145 tests, 0 failures (incremental build of the committed source)
+  clean-build rerun blocked by Smart App Control CodeIntegrity 3077 for the new
+  unsigned vultra_tests.exe and vultra_live_render.dll hashes
+
+Scope:
+  Vulkan imports the legacy KMT color image, copies it to a host buffer and
+  matches the D3D11 resolved checksum. The Aperture sprite is not yet rendered
+  into the imported image, written back to the real RTV or compared against the
+  live post-draw RTV.

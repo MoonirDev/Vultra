@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "tool": "vultra_t135_aperture_color_import",
+  "date": "2026-12-10",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-10T14:11:09Z ef35075aac0a-dirty)",
+  "runtime_source_commit": "acc0523",
+  "game": "D:\\SteamLibrary\\steamapps\\common\\Aperture Desk Job\\game\\bin\\win64\\deskjob.exe",
+  "game_args": "-windowed -w 1280 -h 720",
+  "adapter": {
+    "luid": "00000000:000104dd",
+    "vendor_id": "0x10de",
+    "device_id": "0x2d05",
+    "name": "NVIDIA GeForce RTX 5060"
+  },
+  "preflight": {
+    "width": 1280,
+    "height": 720,
+    "dxgi_format": 29,
+    "samples": 4,
+    "replace_index": 10,
+    "d3d11_checksum": ["0x522d282b", "0xeab9d591", "0x8d65f21c", "0xb15a7d11"],
+    "vulkan_checksum": ["0x522d282b", "0xeab9d591", "0x8d65f21c", "0xb15a7d11"],
+    "match": true,
+    "vulkan_validation_errors": 0,
+    "vulkan_validation_requested": true
+  },
+  "tests": {
+    "unit_tests": 145,
+    "unit_failures": 0,
+    "note": "145/145 passed on the incremental build of the committed source. A fresh clean build succeeded, but Smart App Control (CodeIntegrity 3077) blocked the new unsigned vultra_tests.exe and vultra_live_render.dll hashes, so the clean-build test/import rerun could not execute."
+  },
+  "limits": {
+    "sprite_rendered_into_import": false,
+    "writeback_to_real_rtv": false,
+    "final_frame_compared": false
+  }
+}

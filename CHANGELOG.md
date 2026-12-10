@@ -1576,6 +1576,21 @@ ADR-060.
   145 tests, CTest 3/3. Evidence:
   `docs/benchmarks/2026-12-10-aperture-msaa-preflight/`.
 
+## Aperture KMT color import (T-135 increment 2, 2026-12-10)
+
+- `vultra_live_render.dll` ABI 10 adds `VultraLiveRenderProbeColorKmt`. It
+  imports the legacy D3D11 KMT color texture, copies it to a host-visible
+  Vulkan buffer and computes the same four-word checksum as the proxy.
+- The Aperture preflight reads the resolved D3D11 texture back, calls the
+  helper and logs expected/actual sums. Real run: `match=1`, expected/actual
+  `522d282b,eab9d591,8d65f21c,b15a7d11`, 0 Vulkan validation errors.
+- The Aperture sprite is not yet rendered into the imported image, written back
+  to the real RTV or compared against the live post-draw target. One adapter,
+  one draw. Evidence build `ef35075aac0a-dirty` (runtime source `acc0523`);
+  a fresh clean-build rerun was blocked by Windows Smart App Control for the
+  new unsigned helper/test hashes. 145 tests passed on the incremental build.
+  Evidence: `docs/benchmarks/2026-12-10-aperture-color-import/`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

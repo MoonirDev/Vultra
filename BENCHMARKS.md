@@ -3270,3 +3270,14 @@ is unchanged. No Vulkan import, sprite replacement, final presented-frame
 comparison, cross-vendor coverage or synthetic MSAA regression test. 145 tests,
 CTest 3/3. Evidence:
 `docs/benchmarks/2026-12-10-aperture-msaa-preflight/`.
+
+ABI 10 adds `VultraLiveRenderProbeColorKmt`. The preflight reads the resolved
+D3D11 sRGB texture back, imports the legacy KMT color into Vulkan, copies it to
+a host-visible buffer and compares the four-word checksum:
+`match=1`, `522d282b,eab9d591,8d65f21c,b15a7d11`, 0 Vulkan validation errors.
+This proves Vulkan import/readback of the live resolve; the Aperture sprite is
+not yet rendered into the imported image or written back. Evidence build
+`ef35075aac0a-dirty` (runtime source `acc0523`); a fresh clean-build rerun was
+blocked by Windows Smart App Control for the new unsigned helper hash. 145
+unit tests passed on the incremental build. Evidence:
+`docs/benchmarks/2026-12-10-aperture-color-import/`.
