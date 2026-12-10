@@ -1442,3 +1442,147 @@ prepared/fail-closed, not a positive live replacement. The Low-fix set is not
 fully closed only by the BENCHMARKS default count (12/9 vs the pinned 11/8) and
 the missing stride-mismatch note; both are documentation-only corrections. The
 live reference gate and a positive ABI 8 `flag=1` run remain the next steps.
+
+---
+
+## ABI 9 review (2026-12-10)
+
+Scope: HEAD `2ad2d62` (evidence/docs) over code `e556845`.
+`git diff --stat e556845..HEAD -- src tests CMakeLists.txt` is empty; the
+source under review is the ABI 9 implementation. Evidence build is
+`2026-12-10T11:02:16Z e55684565614`. I ran
+`build\bin\vultra_tests.exe`: **144 tests, 0 failures**. I did not rerun the
+game, CTest, Vulkan validation or cleanup; I read the pinned logs.
+
+Verdict: **request fixes for M1/M2 before accepting the opt-in ABI 9 gate as
+experimental retention. The negative gate result is accepted only as
+fail-closed.** The gate is opt-in, the default ABI 7/8 paths are unchanged, and
+the 9/9 negative run is consistent with the design. The deferred flow has a
+depth-handle ownership gap and the reference-creation failure paths leak
+handles/textures; the four-sum compare is also not a positive pixel-equality
+proof. There is no positive live replacement claim.
+
+### What is correct
+
+- **Deferred flow.** `PreparePostDrawReplacement` sets up color/flag/before/
+  reference/depth/bundle state and returns with `post->active`; the real draw
+  still runs; `ApplyPostDrawReplacement` copies `post->target` into the shared
+  reference after the draw (`device_wrapper.hpp:6479-6483`), waits for the
+  D3D11 queue, calls the ABI 9 helper (`:6493-6502`), and then runs the existing
+  color/flag postdraw. The logs confirm `deferred`, `postdraw-frame`, `applied`,
+  and `flag=0`; no `replace-skip` path is taken.
+- **Reference checksum.** The helper imports the reference as
+  `R8G8B8A8_UNORM` with `TRANSFER_SRC`, copies it to a device-local
+  `reference_source` buffer, zeroes/fills `reference_result`, dispatches the
+  existing checksum shader, barriers the result, runs the new
+  `image_flag_compare.comp` comparison (binding 0 helper sums, binding 1
+  reference sums, binding 2 flag), and copies the flag buffer to the shared
+  flag image. The second checksum descriptor set is allocated from a
+  two-set/four-descriptor pool; the compare set has its own three-descriptor
+  pool. The buffers are device-local; no CPU image readback is added. Reference
+  source/result sizes and the color image use the same `draw.width/height` and
+  RGBA8 extent, so the sums are not comparing different-sized images.
+- **Keyed mutexes.** Reference copy/producer uses 0 -> 1; helper reference uses
+  1 -> 0. Before 0 -> 1 / helper 1 -> 0; bundle 0 -> 1 / helper 1 -> 0; color
+  and flag 0 -> 1 / postdraw acquire 1. The reference image is returned to
+  `GENERAL` before command-buffer end.
+- **ABI 9.** `VultraLiveRenderAbiVersion` returns 9; the proxy cap is 9; the
+  harness accepts 3-9; tests expect version 9, the reference export and null
+  rejection; the bad-ABI mock returns 10. The ABI 7 captured and ABI 8 strided
+  exports remain. A stale ABI 8 DLL has no ABI 9 reference export, so the
+  opt-in reference branch is skipped and the synchronous ABI 8/ABI 7 paths
+  remain.
+- **Evidence.** The pinned log has 12 captured frames, 9 deferred, 9 applied,
+  9 `postdraw-live-depth-reference=flag=0`, no `flag=1`, no copy/helper
+  failures, 9 `live depth validation enabled=1 messenger=1` lines and 0
+  validation errors. `run.json` is build `e556845`, 12 frames,
+  `capture_end_reason=frame-threshold`, `exit_code=1`, `success=true`.
+- **Negative interpretation.** The flag=0 result is consistent with a
+  working fail-closed gate: the helper color sums differ from the real RTV
+  sums. The README labels the specific cause “likely” (captured PS SRV/BC3,
+  sampler/mip or uncovered pipeline state; reference copy format/timing is also
+  listed) and calls for logging both sums plus a test-only pixel diff before
+  any positive `flag=1` claim. That is appropriately scoped, not overclaimed.
+- **Safety of the negative result.** A flag=0 leaves the RTV untouched through
+  the existing fullscreen shader discard; the real draw is not skipped. The
+  gate is opt-in and the default paths are unchanged.
+
+### Findings
+
+- **Medium M1 - The deferred helper uses a borrowed depth handle without an
+  owning texture reference.** `post->depth_handle` is copied from
+  `live_depth.handle` (`device_wrapper.hpp:5932`), then `live_depth.Release()`
+  drops the caller's texture AddRef (`:5962`). The process depth cache retains
+  the texture for the tested single immediate-context flow, but the post does
+  not hold an AddRef. A cache invalidation or recreating depth target between
+  Prepare and Apply (another immediate context/thread, a different device/
+  format/size, or a cache failure) would leave Apply calling the helper with a
+  stale KMT handle. Store the owning `ID3D11Texture2D*`/`LiveDepthTarget` in the
+  post (or pin the cache entry) and release it after the helper.
+- **Medium M2 - The reference branch leaks COM references on success and on
+  failure.** The reference branch returns true at `device_wrapper.hpp:5963`
+  before the existing cleanup at `:6058-6065`; consequently the
+  `color_resource`/`flag_resource`/`before_resource` AddRefs from `create_shared`
+  are never released on a successful deferred run (the evidence runs nine of
+  them). On a reference `create_shared` failure at `:5924-5927`, the
+  `color_handle`/`flag_handle`/`before_handle` locals, the corresponding
+  resources, `before_texture`, the partial reference texture/resource/handle and
+  the `live_depth` AddRef also leak; the caller's `postdraw.Release()` only
+  cleans objects already stored in `post`. If `MakePostDrawObjects` fails at
+  `:5952-5958`, the stored post objects are cleaned by the caller but the
+  `live_depth` AddRef and the three resource refs still leak. Add an explicit
+  cleanup/RAII path for the success and both failure returns, including the
+  partial `create_shared` outputs.
+- **Low L1 - The two-checksum equality is fail-closed evidence, not a positive
+  pixel proof.** `image_flag_compare.comp` writes 1 when all four 32-bit sums
+  match. The sizes/formats are matched here, so the specific “different
+  size/format” risk is not present, but four-sum equality can collide,
+  including a zero/zero or failed-checksum case; a positive `flag=1` should not
+  be used as proof of pixel equality. The evidence only exercises flag=0 and
+  has no positive control (e.g., identical reference fed to both sums). Add a
+  positive control and a pixel-diff/stronger check before any live replacement.
+- **Low L2 - `run.json exit_code=1` is not explained in the ABI 9 README.**
+  The JSON records `capture_end_reason=frame-threshold`; the README should say
+  this is harness termination, as the ABI 7/8 evidence notes did.
+- **Low L3 - Minor dead/unrelated code remains.** `RunCapturedDepthBackgroundReplay`
+  contains an empty `if (live != nullptr && live->reference != nullptr) {}`
+  (`shader_probe.cpp:7438`), and the generic `RenderCapturedDrawVulkan` checksum
+  pool was enlarged from 2 to 4 descriptors although it still allocates one
+  set. Neither explains a failure, but both should be removed/folded for
+  clarity.
+- **Low L4 - The mismatch cause is not isolated.** The flag=0 is a real
+  failure of the gate; the PS SRV/BC3/pipeline-state explanation is plausible
+  and explicitly “likely”, but no sum-log or pixel diff is pinned. The next
+  step is correctly identified; this remains an evidence limitation, not an
+  overclaim.
+- **Low L5 - No same-frame ABI 7 retry or positive ABI 9 harness.** A reference
+  helper failure calls `post->Release()` and skips the postdraw for that frame;
+  this is fail-closed, but the docs should state it. There is no positive ABI 9
+  in-game run, live reference gate, or ABI 9 harness test; the default ABI 7/8
+  paths remain the accepted ones.
+- **Low L6 - The depth-cache mutex/single-context limit still applies to the
+  longer deferral window.** The cache lock covers the copy/wait, not the
+  helper's use; the tested path is one immediate context. The ABI 9 deferral
+  makes that assumption more important; document it with the ownership fix.
+
+### Residual limits
+
+One RTX 5060/NVIDIA adapter, one 20MTD depth draw, one immediate context; the
+live bundle still uses captured BC3/depth/before and live VB/IB/CB, no live PS
+SRV, live draw arguments, cross-frame depth cache, reverse synchronization,
+second game, AMD/Intel/WARP, D3D11 debug layer, GPU handle-leak measurement or
+final-frame capture. The reference gate is opt-in and currently negative only;
+no positive live replacement is accepted. The helper still creates a Vulkan
+instance/device/pipeline per call.
+
+### ABI 9 verdict
+
+**Request fixes for M1/M2 before accepting the opt-in ABI 9 reference gate as
+experimental retention. The negative gate result is accepted as fail-closed
+only.** The ABI 9 plumbing, reference checksum resources, keyed mutex order,
+default ABI 7/8 paths and evidence counts are otherwise correct; the gate
+correctly avoids overwriting on the 9/9 negative run. M1/M2 are deferred
+ownership/failure-cleanup defects, and the four-sum positive control is still
+missing. After those fixes and the Lows, experimental retention of the
+opt-in gate is reasonable; a positive live replacement remains blocked on the
+reference mismatch/pixel-diff work.
