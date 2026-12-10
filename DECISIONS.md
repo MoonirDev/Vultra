@@ -984,3 +984,31 @@ descriptors to set 1. NVIDIA lacks `DenormFlushToZero`, so the 32-bit mode is
 stripped and reported; this is a compatibility path, not exact float-control
 semantics. This does not change the primary-backend decision or the
 no-bundling rule. `vkd3d-compiler` remains uninstalled and unexercised.
+
+## ADR-060 - Zero-readback T-107a uses a post-draw conditional overwrite
+
+Status: accepted for implementation planning; not implemented
+
+T-107 is split. **T-107a** removes the 16-byte GPU-to-CPU checksum readback
+while preserving an exact real-draw fallback by changing the replacement point:
+the real D3D11 draw always runs, Vulkan renders the captured draw into a shared
+color texture and writes a 1-bit pass/fail flag into a shared 1x1 texture, and a
+post-draw D3D11 fullscreen pass samples the flag and either overwrites the game
+RTV with the shared color or discards. The flag comparison uses the expected
+checksum as a push constant, so no checksum returns to the CPU. Captured
+resources are still uploaded once per capture.
+
+**T-107b** remains a separate, dependent task: live GPU resource residency and
+caching to remove repeated and ultimately first-use host uploads. It requires
+live capture or shared game resources (T-095/T-101 follow-on).
+
+Rationale: option A is the only variant that removes the readback and keeps an
+exact fallback. Option C (pre-draw preservation) can drop the draw on mismatch
+and is rejected for the zero-readback claim. The existing pre-draw checksum gate
+remains available as an experimental fallback until T-107a is implemented and
+validated. A new ABI revision is required because the two-handle flag/color
+contract and post-draw overwrite change the helper behavior. Do not claim
+literal zero-readback until T-107a is implemented, tested, and independently
+reviewed, and do not claim zero uploads until T-107b exists.
+
+See `docs/T107_ZERO_READBACK.md`, T-107, T-108 and T-109.

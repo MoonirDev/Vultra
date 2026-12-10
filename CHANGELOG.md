@@ -1275,6 +1275,17 @@
   every exit.
 - Evidence: `docs/benchmarks/2026-12-09-t133-live-external-draw/`.
 
+## Zero-readback architecture decision (ADR-060)
+
+T-107a is approved for implementation: always run the real D3D11 draw, have
+Vulkan write shared color plus a 1x1 pass/fail flag, and conditionally overwrite
+the game RTV in a post-draw D3D11 pass. This removes the 16-byte GPU-to-CPU
+checksum readback while preserving an exact real-draw fallback. It requires a
+new helper ABI and is **not implemented**; the current pre-draw checksum gate
+remains the experimental fallback. T-107b (live GPU resource residency) remains
+dependent on live capture/shared resources. See `docs/T107_ZERO_READBACK.md` and
+ADR-060.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

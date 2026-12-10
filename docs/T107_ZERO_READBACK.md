@@ -1,9 +1,9 @@
 # T-107 zero-readback analysis
 
 Date: 2026-12-07
-Status: blocked on an architecture/fallback decision. T-105/T-106 are accepted
-experimental; the current path still performs a 16-byte GPU checksum readback and
-host uploads for the captured snapshot.
+Status: T-107a architecture approved by ADR-060 (2026-12-09); not implemented.
+T-105/T-106 remain accepted experimental. The current path still performs a
+16-byte GPU checksum readback and host uploads for the captured snapshot.
 
 ## Current path
 

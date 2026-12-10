@@ -94,6 +94,32 @@ were fixed in the follow-up change set:
   restores `VULTRA_LIVE_RENDER_EXTERNAL`, `VULTRA_LIVE_RENDER_SHADER_DIR` and
   `VULTRA_LIVE_RENDER_VALIDATION` on all exits.
 
+## Third review (aface83 + f4428ec)
+
+Verdict: **clean accept** for the experimental one-draw scope. The reviewer
+found no Critical, High or Medium code-correctness issues. The pixel/non-shared
+bypass is closed at load and per render; the Debug NRVO count and environment
+restoration are correct; `f4428ec` re-pins the evidence to clean build
+`aface8393181`, resolving the only Medium (evidence provenance in `aface83`
+itself).
+
+Remaining Low residuals:
+
+- The stale-ABI3 mock proves the load gate but does not emulate a successful
+  hand-written replacement; the structural gate makes that counterfactual
+  unreachable.
+- The pixel external run does not include validation markers, so its
+  validation-rejection branch is not separately evidenced.
+- The rejected DLL's ABI value is logged after the gate; ABI 3 is inferred from
+  the mock source.
+- `g_last_live_translator`/backend path are not reset before a failed render.
+  Successful live acceptance always runs `LoadLiveShaderPair` first, so stale
+  values cannot cause a false accept.
+- The harness/proxy validation-export requirement is intentionally stricter in
+  the proxy (always) than in the harness (only when validation is requested).
+- Logs still lack PID/timestamp headers; the build is recorded in the capture
+  JSON.
+
 ## Evidence
 
 - `docs/benchmarks/2026-12-09-t133-live-external-draw/`

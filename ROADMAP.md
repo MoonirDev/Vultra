@@ -59,7 +59,7 @@ Status legend: [x] done, [~] in progress, [ ] not started, [!] blocked.
 - [x] Independent review of live in-process rendering (T-100).
 - [x] Shared D3D11/Vulkan Texture2D import/round-trip probe (T-101; all three GPUs, keyed mutex, byte-exact).
 - [x] Shared-texture live upload with checksum gate (T-103; GPU copy to the game RTV, helper still reads back for the checksum).
-- [ ] GPU-side checksum reduction for true zero-readback live replacement (T-105).
+- [x] GPU-side checksum reduction and 16-byte checksum gate (T-105). T-107a zero-readback post-draw overwrite approved by ADR-060; not implemented.
 - [ ] Command instrumentation for VGIR.
 
 ## Phase 4 — Rendering intermediate representation
