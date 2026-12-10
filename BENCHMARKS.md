@@ -1533,6 +1533,27 @@ swapchain backbuffer count, not a draw-segment/Present count.
 logic. 143 tests, CTest 3/3. Evidence:
 `docs/benchmarks/2026-12-10-t109-perframe/`.
 
+## Live depth-target preflight (T-109 fifth increment)
+
+The direct D3D11 NT-handle route for the recurring depth target failed:
+`CreateTexture2D(D32_FLOAT_S8X24, SHARED_NTHANDLE[|KEYEDMUTEX])` returned
+`E_INVALIDARG` (0x80070057) with typed/typeless formats, zero/depth-stencil/SRV
+bind flags. Legacy `D3D11_RESOURCE_MISC_SHARED` + `GetSharedHandle` (KMT)
+works. A test-only helper export, `VultraLiveRenderProbeDepthKmt`, creates a
+Vulkan instance/device on the matching adapter, queries
+`VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT`, imports the KMT depth as
+`VK_FORMAT_D32_SFLOAT_S8_UINT` with `TRANSFER_SRC`, and binds memory.
+
+The depth-pair draw matched on later frames: 10 `postdraw-live-depth=prepared`
+(width 1920, height 1080, source format 19), 9 observed `kmt-import-ok`, 0
+create/import failures (the last probe line was lost when the game process was
+killed at the capture threshold). Each prepare then returned false with
+`postdraw-error=live depth renderer not wired`, so the real draw ran. This is a
+capability preflight, not a replacement. The 3-VB/IB/4-CB depth bundle layout is
+unit-tested. Remaining: the ABI 7 renderer using the KMT depth, live bundle,
+captured BC3 chain and shared color/flag/before. 144 tests, CTest 3/3. Evidence:
+`docs/benchmarks/2026-12-10-t109-depth-preflight/`.
+
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
 
 ABI 4 adds `VultraLiveRenderSharedFlagged`; `image_flag.comp` compares the GPU

@@ -1,0 +1,12 @@
+build=PENDING
+depth_prepared=10
+kmt_import_ok=9 observed (last probe line absent after process termination)
+kmt_import_failed=0
+create_failed=0
+depth_source_format=19 (R32G8X24_TYPELESS)
+depth_view_format=20 (D32_FLOAT_S8X24_UINT)
+dimensions=1920x1080
+replacement=not wired; preflight returns false and the real draw runs
+per_frame_match=recurring depth pair reached at frame ordinal 1 in later frames
+tests=144 unit tests, 0 failures; CTest 3/3
+cleanup_check=ok via scripts/verify-cleanup.ps1 (staged proxies/processes/temp outputs only; not a GPU handle-leak measurement)

@@ -1422,6 +1422,21 @@ ADR-060.
   document process-global/multi-context/Present2/event-failure limits. 143
   tests, CTest 3/3.
 
+## Live depth-target preflight (T-109 fifth increment)
+
+- Direct D3D11 `CreateTexture2D` for the D32_FLOAT_S8X24 depth target with
+  `SHARED_NTHANDLE` (typed/typeless, with/without keyed mutex, zero/depth/SRV
+  bind flags) returns `E_INVALIDARG` (0x80070057) on the RTX 5060.
+- Legacy `D3D11_RESOURCE_MISC_SHARED` + `IDXGIResource::GetSharedHandle` (KMT)
+  succeeds. Added a test-only `VultraLiveRenderProbeDepthKmt` helper export that
+  imports/binds the KMT handle as `VK_FORMAT_D32_SFLOAT_S8_UINT` with
+  `D3D11_TEXTURE_KMT_BIT` and `TRANSFER_SRC`.
+- The recurring depth pair matched per frame: 10 prepares, 9 observed KMT
+  imports, 0 failures. The preflight returns false (`live depth renderer not
+  wired`), so the real draw runs. Added the 3-VB/IB/4-CB depth bundle layout and
+  `live_depth_bundle_layout` test. 144 tests, CTest 3/3. The ABI 7 depth
+  renderer and actual cross-frame depth replacement remain outstanding.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

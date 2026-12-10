@@ -167,6 +167,33 @@ extern "C" __declspec(dllexport) int VultraLiveRenderSharedFlaggedLiveBefore(
     }
 }
 
+extern "C" __declspec(dllexport) int VultraLiveRenderProbeDepthKmt(
+    void* depth_handle, unsigned width, unsigned height,
+    unsigned long long adapter_luid, int has_adapter_luid, char* error,
+    size_t error_size) {
+    if (depth_handle == nullptr) {
+        WriteError(error, error_size, "invalid KMT depth probe arguments");
+        return 0;
+    }
+    try {
+        std::string probe_error;
+        if (!vultra::translate::ProbeLiveDepthKmtImport(
+                depth_handle, width, height, adapter_luid,
+                has_adapter_luid != 0, &probe_error)) {
+            WriteError(error, error_size, probe_error);
+            return 0;
+        }
+        return 1;
+    } catch (const std::exception& exception) {
+        WriteError(error, error_size,
+                   std::string("KMT depth probe exception: ") + exception.what());
+        return 0;
+    } catch (...) {
+        WriteError(error, error_size, "KMT depth probe unknown exception");
+        return 0;
+    }
+}
+
 extern "C" __declspec(dllexport) int VultraLiveRenderSharedFlaggedLiveResources(
     const char* capture_dir, void* shared_handle, void* flag_handle,
     void* before_handle, void* bundle_texture, unsigned bundle_width,

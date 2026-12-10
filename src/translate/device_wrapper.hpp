@@ -3651,6 +3651,13 @@ inline bool LiveRenderFrameLogEnabled() {
     return length == 1 && text[0] == L'1';
 }
 
+inline bool LiveRenderLiveDepthPreflightEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length = GetEnvironmentVariableW(
+        L"VULTRA_LIVE_RENDER_LIVE_DEPTH_PREFLIGHT", text, 8);
+    return length == 1 && text[0] == L'1';
+}
+
 inline bool LiveRenderLiveResourcesEnabled() {
     wchar_t text[8] = {};
     const DWORD length =
@@ -3691,6 +3698,62 @@ inline uint32_t AlignLiveResourceSize(uint32_t size) {
 
 inline uint64_t AlignLiveResourceSize64(uint64_t size) {
     return (size + 255ull) & ~255ull;
+}
+
+struct LiveDepthBundleLayout {
+    uint32_t vb_offset[3] = {};
+    uint32_t vb_size[3] = {};
+    uint32_t ib_offset = 0;
+    uint32_t ib_size = 0;
+    uint32_t cb_offset[4] = {};
+    uint32_t cb_size[4] = {};
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t packed_size = 0;
+    uint32_t dispatch_groups = 0;
+};
+
+// Depth-background layout: three vertex streams, one index buffer and four VS
+// constant buffers. The same 64-bit limits as the single-stream layout apply.
+inline bool ComputeLiveDepthBundleLayout(const uint32_t vb_sizes[3],
+                                         uint32_t ib_size,
+                                         const uint32_t cb_sizes[4],
+                                         LiveDepthBundleLayout* out) {
+    if (vb_sizes == nullptr || cb_sizes == nullptr || out == nullptr) return false;
+    uint64_t offset = 0;
+    LiveDepthBundleLayout layout;
+    for (uint32_t i = 0; i < 3; ++i) {
+        layout.vb_offset[i] = static_cast<uint32_t>(offset);
+        layout.vb_size[i] = vb_sizes[i];
+        offset = AlignLiveResourceSize64(offset + vb_sizes[i]);
+    }
+    layout.ib_offset = static_cast<uint32_t>(offset);
+    layout.ib_size = ib_size;
+    offset = AlignLiveResourceSize64(offset + ib_size);
+    for (uint32_t i = 0; i < 4; ++i) {
+        layout.cb_offset[i] = static_cast<uint32_t>(offset);
+        layout.cb_size[i] = cb_sizes[i];
+        offset = AlignLiveResourceSize64(offset + cb_sizes[i]);
+    }
+    const uint64_t bundle_size = AlignLiveResourceSize64(offset);
+    if (bundle_size == 0 || bundle_size > UINT32_MAX) return false;
+    const uint64_t width =
+        (std::min)(bundle_size, static_cast<uint64_t>(16384));
+    const uint64_t height = (bundle_size + width - 1) / width;
+    const uint64_t texel_count = width * height;
+    const uint64_t packed_size = (texel_count + 3ull) & ~3ull;
+    const uint64_t groups = (texel_count + 255ull) / 256ull;
+    if (height > 16384 || texel_count > UINT32_MAX ||
+        packed_size > UINT32_MAX ||
+        groups > D3D11_CS_DISPATCH_MAX_THREAD_GROUPS_PER_DIMENSION) {
+        return false;
+    }
+    layout.width = static_cast<uint32_t>(width);
+    layout.height = static_cast<uint32_t>(height);
+    layout.packed_size = static_cast<uint32_t>(packed_size);
+    layout.dispatch_groups = static_cast<uint32_t>(groups);
+    *out = layout;
+    return true;
 }
 
 struct LiveBundleLayout {
@@ -3774,6 +3837,8 @@ struct LiveRendererState {
                 unsigned, unsigned, unsigned, unsigned, unsigned, unsigned,
                 unsigned, unsigned long long, int, int, const unsigned*, char*,
                 size_t);
+    using ProbeDepthKmtFn = int (*)(void*, unsigned, unsigned,
+                                    unsigned long long, int, char*, size_t);
     using VersionFn = unsigned (*)();
     using ValidationFn = int (*)();
     using ValidationErrorsFn = unsigned (*)();
@@ -3786,6 +3851,7 @@ struct LiveRendererState {
     SharedFlaggedFn shared_flagged = nullptr;
     SharedFlaggedLiveBeforeFn shared_flagged_live_before = nullptr;
     SharedFlaggedLiveResourcesFn shared_flagged_live_resources = nullptr;
+    ProbeDepthKmtFn probe_depth_kmt = nullptr;
     VersionFn version = nullptr;
     ValidationFn validation = nullptr;
     ValidationErrorsFn validation_errors = nullptr;
@@ -3903,6 +3969,8 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         reinterpret_cast<LiveRendererState::SharedFlaggedLiveResourcesFn>(
             GetProcAddress(live.module,
                            "VultraLiveRenderSharedFlaggedLiveResources"));
+    live.probe_depth_kmt = reinterpret_cast<LiveRendererState::ProbeDepthKmtFn>(
+        GetProcAddress(live.module, "VultraLiveRenderProbeDepthKmt"));
     live.validation = reinterpret_cast<LiveRendererState::ValidationFn>(
         GetProcAddress(live.module, "VultraLiveRenderLastValidationEnabled"));
     live.validation_errors = reinterpret_cast<LiveRendererState::ValidationErrorsFn>(
@@ -4529,6 +4597,102 @@ inline void InvalidateLivePackResources() {
     cache.entry.ReleaseSizeDependent();
 }
 
+struct LiveDepthTarget {
+    ID3D11Texture2D* texture = nullptr;
+    IDXGIResource1* resource = nullptr;
+    IDXGIKeyedMutex* mutex = nullptr;
+    HANDLE handle = nullptr;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t format = 0;
+
+    void Release() {
+        if (handle != nullptr) {
+            CloseHandle(handle);
+            handle = nullptr;
+        }
+        if (mutex != nullptr) {
+            mutex->Release();
+            mutex = nullptr;
+        }
+        if (resource != nullptr) {
+            resource->Release();
+            resource = nullptr;
+        }
+        if (texture != nullptr) {
+            texture->Release();
+            texture = nullptr;
+        }
+        width = 0;
+        height = 0;
+        format = 0;
+    }
+};
+
+// Copy the live depth target into a keyed-mutex shared NT-handle texture for
+// the specialized depth-background wrapper. The source is the game DSV texture.
+inline bool CreateSharedDepthTarget(ID3D11Device* device,
+                                    ID3D11DeviceContext* context,
+                                    ID3D11Texture2D* source,
+                                    DXGI_FORMAT depth_format,
+                                    LiveDepthTarget* out) {
+    if (device == nullptr || context == nullptr || source == nullptr ||
+        out == nullptr) {
+        return false;
+    }
+    D3D11_TEXTURE2D_DESC source_desc{};
+    source->GetDesc(&source_desc);
+    if (depth_format != DXGI_FORMAT_D32_FLOAT_S8X24_UINT ||
+        source_desc.Width == 0 || source_desc.Height == 0 ||
+        source_desc.MipLevels != 1 || source_desc.ArraySize != 1 ||
+        source_desc.SampleDesc.Count != 1) {
+        char line[128] = {};
+        std::snprintf(line, sizeof(line),
+                      "postdraw-live-depth=format-unsupported source=%u view=%u\n",
+                      static_cast<unsigned>(source_desc.Format),
+                      static_cast<unsigned>(depth_format));
+        WriteDrawLine(line);
+        return false;
+    }
+    D3D11_TEXTURE2D_DESC shared_desc = source_desc;
+    shared_desc.Usage = D3D11_USAGE_DEFAULT;
+    shared_desc.BindFlags = 0;
+    shared_desc.CPUAccessFlags = 0;
+    shared_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
+    const HRESULT create_hr =
+        device->CreateTexture2D(&shared_desc, nullptr, &out->texture);
+    if (FAILED(create_hr) || out->texture == nullptr) {
+        char line[96] = {};
+        std::snprintf(line, sizeof(line),
+                      "postdraw-live-depth=create-failed hr=0x%08X\n",
+                      static_cast<unsigned>(create_hr));
+        WriteDrawLine(line);
+        out->Release();
+        return false;
+    }
+    context->CopyResource(out->texture, source);
+    if (!WaitForD3D11Queue(context)) {
+        WriteDrawLine("postdraw-live-depth=copy-failed\n");
+        out->Release();
+        return false;
+    }
+    IDXGIResource* legacy_resource = nullptr;
+    if (FAILED(out->texture->QueryInterface(IID_PPV_ARGS(&legacy_resource))) ||
+        legacy_resource == nullptr ||
+        FAILED(legacy_resource->GetSharedHandle(&out->handle)) ||
+        out->handle == nullptr) {
+        WriteDrawLine("postdraw-live-depth=handle-failed\n");
+        if (legacy_resource != nullptr) legacy_resource->Release();
+        out->Release();
+        return false;
+    }
+    legacy_resource->Release();
+    out->width = shared_desc.Width;
+    out->height = shared_desc.Height;
+    out->format = static_cast<uint32_t>(shared_desc.Format);
+    return true;
+}
+
 inline bool PackLiveResourcesIntoSharedTexture(
     ID3D11Device* device, ID3D11DeviceContext* context, ID3D11Buffer* vb,
     ID3D11Buffer* ib, ID3D11Buffer* const cbs[3], uint32_t vb_size,
@@ -5019,6 +5183,64 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
     if (dxgi_device != nullptr) dxgi_device->Release();
     if (!has_adapter_luid) {
         if (error) *error = "post-draw could not resolve the D3D adapter LUID";
+        return false;
+    }
+
+    const bool depth_shader_pair =
+        state->vs_hash == 0x9d5a11256c26965aull &&
+        state->ps_hash == 0xd8e97a3256713781ull;
+    if (LiveRenderLiveDepthPreflightEnabled() && depth_shader_pair) {
+        ID3D11DepthStencilView* preflight_depth_view = nullptr;
+        context->OMGetRenderTargets(0, nullptr, &preflight_depth_view);
+        ID3D11Texture2D* depth_texture = nullptr;
+        DXGI_FORMAT depth_format = DXGI_FORMAT_UNKNOWN;
+        if (preflight_depth_view != nullptr) {
+            D3D11_DEPTH_STENCIL_VIEW_DESC depth_view_desc{};
+            preflight_depth_view->GetDesc(&depth_view_desc);
+            depth_format = depth_view_desc.Format;
+            ID3D11Resource* depth_resource = nullptr;
+            preflight_depth_view->GetResource(&depth_resource);
+            if (depth_resource != nullptr) {
+                depth_resource->QueryInterface(IID_PPV_ARGS(&depth_texture));
+                depth_resource->Release();
+            }
+            preflight_depth_view->Release();
+        }
+        LiveDepthTarget live_depth;
+        const bool preflight_ok = CreateSharedDepthTarget(
+            device, context, depth_texture, depth_format, &live_depth);
+        if (preflight_ok) {
+            char line[128] = {};
+            std::snprintf(line, sizeof(line),
+                          "postdraw-live-depth=prepared width=%u height=%u format=%u\n",
+                          live_depth.width, live_depth.height, live_depth.format);
+            WriteDrawLine(line);
+            LiveRendererState& preflight_live = LiveRenderer();
+            if (EnsureLiveRendererLoaded(preflight_live, error) &&
+                preflight_live.probe_depth_kmt != nullptr) {
+                char probe_error[256] = {};
+                const int probe_ok = preflight_live.probe_depth_kmt(
+                    live_depth.handle, live_depth.width, live_depth.height,
+                    adapter_luid, 1, probe_error, sizeof(probe_error));
+                if (probe_ok != 0) {
+                    WriteDrawLine("postdraw-live-depth=kmt-import-ok\n");
+                } else {
+                    WriteDrawLine(("postdraw-live-depth=kmt-import-failed=" +
+                                   std::string(probe_error) + "\n")
+                                      .c_str());
+                }
+            } else {
+                WriteDrawLine("postdraw-live-depth=kmt-probe-unavailable\n");
+            }
+        } else {
+            WriteDrawLine("postdraw-live-depth=preflight-failed\n");
+        }
+        live_depth.Release();
+        if (depth_texture != nullptr) depth_texture->Release();
+        if (error) {
+            *error = preflight_ok ? "live depth renderer not wired"
+                                  : "live depth preflight failed";
+        }
         return false;
     }
 

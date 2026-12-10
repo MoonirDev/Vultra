@@ -6651,6 +6651,30 @@ VULTRA_TEST(live_frame_ordinal_resets_on_present_signal) {
     CHECK_EQ(NextFrameDrawOrdinal(nullptr), 1u);
 }
 
+VULTRA_TEST(live_depth_bundle_layout) {
+    using namespace vultra::translate::detail;
+    const uint32_t vb_sizes[3] = {48, 32, 20};
+    const uint32_t cb_sizes[4] = {48, 176, 368, 32};
+    LiveDepthBundleLayout layout;
+    CHECK(ComputeLiveDepthBundleLayout(vb_sizes, 12, cb_sizes, &layout));
+    CHECK_EQ(layout.vb_offset[0], 0u);
+    CHECK_EQ(layout.vb_offset[1], 256u);
+    CHECK_EQ(layout.vb_offset[2], 512u);
+    CHECK_EQ(layout.ib_offset, 768u);
+    CHECK_EQ(layout.cb_offset[0], 1024u);
+    CHECK_EQ(layout.cb_offset[1], 1280u);
+    CHECK_EQ(layout.cb_offset[2], 1536u);
+    CHECK_EQ(layout.cb_offset[3], 2048u);
+    CHECK_EQ(layout.width, 2304u);
+    CHECK_EQ(layout.height, 1u);
+    CHECK_EQ(layout.packed_size, 2304u);
+    CHECK_EQ(layout.dispatch_groups, 9u);
+    CHECK(ComputeLiveDepthBundleLayout(nullptr, 12, cb_sizes, &layout) == false);
+    const uint32_t huge_vb[3] = {UINT32_MAX, UINT32_MAX, UINT32_MAX};
+    CHECK(ComputeLiveDepthBundleLayout(huge_vb, UINT32_MAX, cb_sizes, &layout) ==
+          false);
+}
+
 VULTRA_TEST(live_bundle_layout_bounds) {
     vultra::translate::detail::LiveBundleLayout layout;
     CHECK(vultra::translate::detail::ComputeLiveBundleLayout(

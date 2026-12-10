@@ -668,6 +668,23 @@
   consumer; the unit test sets the frame-log env process-wide without restoring
   it and is order-sensitive. These do not affect the matcher success path.
 
+- **K-052f** T-109 fifth increment is a test-only live depth-target preflight,
+  not the depth-background renderer. Direct D3D11 `CreateTexture2D` for the
+  D32_FLOAT_S8X24 depth target with `SHARED_NTHANDLE` (typed/typeless, with or
+  without keyed mutex, depth-stencil/SRV or zero bind flags) returns
+  `E_INVALIDARG` (0x80070057) on the RTX 5060. Legacy
+  `D3D11_RESOURCE_MISC_SHARED` + `IDXGIResource::GetSharedHandle` (KMT) succeeds
+  (source format 19/R32G8X24_TYPELESS, view format 20), and the helper's
+  `VultraLiveRenderProbeDepthKmt` imports/binds it as
+  `VK_FORMAT_D32_SFLOAT_S8_UINT` with
+  `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT` and `TRANSFER_SRC`.
+  The recurring depth pair matched on later frames (10 prepared, 9 observed KMT
+  imports, 0 failures); the preflight returns false and the real draw runs. The
+  3-VB/IB/4-CB depth bundle layout is unit-tested. Remaining: ABI 7 depth
+  renderer using the KMT depth, live bundle, captured BC3 chain, shared
+  color/flag/before; then cross-frame cache hits/repeated imports and an exact
+  depth-draw replacement. 144 tests; review requested.
+
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game
   captures (Lethal Company, Fallout Shelter, Subnautica) had an all-zero stencil

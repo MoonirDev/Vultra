@@ -11571,6 +11571,151 @@ bool RenderCapturedDrawToSharedFlaggedLiveResources(
     return true;
 }
 
+bool ProbeLiveDepthKmtImport(void* depth_handle, uint32_t width, uint32_t height,
+                             uint64_t adapter_luid, bool has_adapter_luid,
+                             std::string* error) {
+    if (depth_handle == nullptr || width == 0 || height == 0) {
+        if (error) *error = "invalid KMT depth probe arguments";
+        return false;
+    }
+    InitializeLiveRenderLog();
+    vk::Loader loader;
+    if (!loader.Initialize(error)) return false;
+    vk::Instance::Options options;
+    options.enable_validation = false;
+    options.enable_debug_messages = false;
+    auto instance = vk::Instance::Create(loader, options, error);
+    if (!instance) return false;
+    const auto gpus = instance->EnumerateGpus(error);
+    const gpu::GpuInfo* selected = nullptr;
+    for (const auto& gpu : gpus) {
+        if (has_adapter_luid &&
+            (!gpu.has_device_luid || gpu.device_luid != adapter_luid)) {
+            continue;
+        }
+        if (gpu.usable_for_benchmark()) {
+            selected = &gpu;
+            break;
+        }
+    }
+    if (selected == nullptr) {
+        if (error) *error = "no usable Vulkan GPU for the KMT depth probe";
+        return false;
+    }
+    auto device = vk::Device::Create(loader, *selected, false, error, true, false,
+                                     false, false, false);
+    if (!device) return false;
+    const auto& fn = device->fn();
+    const VkDevice handle = device->handle();
+    const VkFormat format = VK_FORMAT_D32_SFLOAT_S8_UINT;
+
+    VkPhysicalDeviceExternalImageFormatInfo external_format{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
+    external_format.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT;
+    VkPhysicalDeviceImageFormatInfo2 format_info{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
+    format_info.format = format;
+    format_info.type = VK_IMAGE_TYPE_2D;
+    format_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    format_info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    format_info.pNext = &external_format;
+    VkExternalImageFormatProperties external_properties{
+        VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
+    VkImageFormatProperties2 properties{
+        VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+    properties.pNext = &external_properties;
+    const VkResult format_result =
+        instance->loader().functions().vkGetPhysicalDeviceImageFormatProperties2(
+            selected->physical_device, &format_info, &properties);
+    if (format_result != VK_SUCCESS ||
+        (external_properties.externalMemoryProperties.externalMemoryFeatures &
+         VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) == 0) {
+        if (error) *error = "KMT depth image is not importable";
+        return false;
+    }
+    VkExternalMemoryImageCreateInfo external_image{
+        VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO};
+    external_image.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT;
+    VkImageCreateInfo image_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    image_info.pNext = &external_image;
+    image_info.imageType = VK_IMAGE_TYPE_2D;
+    image_info.format = format;
+    image_info.extent = {width, height, 1};
+    image_info.mipLevels = 1;
+    image_info.arrayLayers = 1;
+    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    image_info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImage image = VK_NULL_HANDLE;
+    if (fn.vkCreateImage(handle, &image_info, nullptr, &image) != VK_SUCCESS) {
+        if (error) *error = "vkCreateImage failed for the KMT depth probe";
+        return false;
+    }
+    VkMemoryRequirements requirements{};
+    fn.vkGetImageMemoryRequirements(handle, image, &requirements);
+    const auto get_handle_properties =
+        reinterpret_cast<PFN_vkGetMemoryWin32HandlePropertiesKHR>(
+            fn.vkGetDeviceProcAddr(handle, "vkGetMemoryWin32HandlePropertiesKHR"));
+    if (get_handle_properties == nullptr) {
+        fn.vkDestroyImage(handle, image, nullptr);
+        if (error) *error = "vkGetMemoryWin32HandlePropertiesKHR is unavailable";
+        return false;
+    }
+    VkMemoryWin32HandlePropertiesKHR handle_properties{
+        VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR};
+    const VkResult handle_result = get_handle_properties(
+        handle, VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT, depth_handle,
+        &handle_properties);
+    if (handle_result != VK_SUCCESS) {
+        fn.vkDestroyImage(handle, image, nullptr);
+        if (error) {
+            *error = "vkGetMemoryWin32HandlePropertiesKHR failed for the KMT depth probe (VkResult " +
+                     std::to_string(static_cast<int>(handle_result)) + ")";
+        }
+        return false;
+    }
+    const uint32_t compatible_types =
+        requirements.memoryTypeBits & handle_properties.memoryTypeBits;
+    uint32_t memory_type = device->FindMemoryType(
+        compatible_types, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (memory_type == UINT32_MAX) {
+        memory_type = device->FindMemoryType(compatible_types, 0);
+    }
+    if (memory_type == UINT32_MAX) {
+        fn.vkDestroyImage(handle, image, nullptr);
+        if (error) *error = "no compatible memory type for the KMT depth probe";
+        return false;
+    }
+    VkMemoryDedicatedAllocateInfo dedicated{
+        VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
+    dedicated.image = image;
+    VkImportMemoryWin32HandleInfoKHR import{
+        VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR};
+    import.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT;
+    import.handle = depth_handle;
+    import.pNext = &dedicated;
+    VkMemoryAllocateInfo allocate{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    allocate.allocationSize = requirements.size;
+    allocate.memoryTypeIndex = memory_type;
+    allocate.pNext = &import;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    if (fn.vkAllocateMemory(handle, &allocate, nullptr, &memory) != VK_SUCCESS) {
+        fn.vkDestroyImage(handle, image, nullptr);
+        if (error) *error = "vkAllocateMemory failed for the KMT depth probe";
+        return false;
+    }
+    const VkResult bind_result = fn.vkBindImageMemory(handle, image, memory, 0);
+    fn.vkFreeMemory(handle, memory, nullptr);
+    fn.vkDestroyImage(handle, image, nullptr);
+    if (bind_result != VK_SUCCESS) {
+        if (error) *error = "vkBindImageMemory failed for the KMT depth probe";
+        return false;
+    }
+    return true;
+}
+
 json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
                                      const std::string& build, const std::string& timestamp) {
     json::Value root = json::Value::Object{};

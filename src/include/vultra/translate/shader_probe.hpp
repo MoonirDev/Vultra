@@ -422,6 +422,13 @@ bool RenderCapturedDrawToSharedFlaggedLiveResources(
     bool has_adapter_luid, bool keyed_mutex, const GpuChecksum& expected,
     std::string* error);
 
+// Test-only capability probe for a legacy D3D11 KMT depth handle. It creates a
+// Vulkan instance/device on the matching adapter and imports/binds the handle;
+// it does not render or read back.
+bool ProbeLiveDepthKmtImport(void* depth_handle, uint32_t width, uint32_t height,
+                             uint64_t adapter_luid, bool has_adapter_luid,
+                             std::string* error);
+
 // Effective validation-layer state from the last captured-draw Vulkan instance.
 bool LiveRenderLastValidationEnabled();
 // GPU name selected by the last captured-draw Vulkan render (empty before one).
