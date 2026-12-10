@@ -1416,11 +1416,18 @@ The opt-in in-game post-draw mode ran the real `DrawIndexed`, logged
 `postdraw-prepared` and `postdraw-applied`, and did not log `replace-skip`. A
 test-only capture of the game RTV after the fullscreen conditional pass matched
 `rtv_after.bin` exactly (8,294,400 bytes, SHA-256
-`17705F08…3ED020`, 0 mismatched bytes, `max_delta=0`). The production path
-does not read the flag or checksum back. The pre-draw ABI 3 gate still passes
-under ABI 4 (`replace-shared-upload`/`replace-skip`, checksum `253801eb…`).
-Only `DrawIndexed` is wired; the pre-draw path remains the default. 140 unit
-tests; CTest 3/3. Evidence:
+`17705F08…3ED020`, 0 mismatched bytes, `max_delta=0`). Test-only poison
+controls prove both branches: correct expected -> `postdraw-flag=1` and the
+target becomes the exact snapshot; wrong expected -> `postdraw-flag=0` and all
+2,073,600 pixels remain the poison color `(1,2,3,255)`. The production
+post-draw path does not read the flag or checksum back; the default pre-draw
+path still reads 16 checksum bytes. The pre-draw checksum gate under ABI 4 still
+passes (`replace-shared-upload`/`replace-skip`, checksum `253801eb…`). The
+post-draw RTV format is validated (sRGB rejected), the shared color texture has
+render-target bind flags, the helper receives the D3D adapter LUID, and the
+pass restores class instances/GS/HS/DS/predication/viewports. Only `DrawIndexed`
+is wired; independent review requested fixes were applied and re-review is
+pending. 140 unit tests; CTest 3/3. Evidence:
 `docs/benchmarks/2026-12-10-t108-postdraw-flag/`.
 
 ## Live in-process Vulkan draw replacement (T-098)

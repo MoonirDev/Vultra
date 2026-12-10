@@ -1301,12 +1301,15 @@ ADR-060.
   pass is saved/restored.
 - In-game post-draw evidence: `postdraw-prepared`, `postdraw-applied`, no
   `replace-skip`; a test-only RTV capture after the pass matched
-  `rtv_after.bin` exactly (same SHA-256, 0 mismatched bytes). The production
-  path does not read the flag or checksum back.
-- The wrong-checksum proxy control logs `postdraw-expected=wrong`; its target
-  also equals `rtv_after.bin` because the snapshot is the real draw, so the
-  flag-0 path is proven directly by the harness.
-- The pre-draw ABI 3 checksum gate remains the default and still passes
+  `rtv_after.bin` exactly (same SHA-256, 0 mismatched bytes). Poison controls
+  prove both branches: correct -> `postdraw-flag=1` and exact snapshot; wrong
+  -> `postdraw-flag=0` and all 2,073,600 pixels remain the poison color. The
+  production path does not read the flag or checksum back.
+- Review fixes: post-draw RTV format validation (sRGB rejected), render-target
+  bind flags on the shared color texture, D3D adapter LUID enforcement, and
+  restoration of VS/PS class instances, GS/HS/DS, predication, viewport count
+  and scissor rects. Flagged-export negative cases were added.
+- The pre-draw checksum gate under ABI 4 remains the default and still passes
   (`live-render-shared-status=ok`, `replace-shared-upload`/`replace-skip`).
   Only `DrawIndexed` is wired; independent review is requested.
 

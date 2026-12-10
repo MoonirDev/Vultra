@@ -27,6 +27,9 @@ Build: `2026-12-10T00:28:28Z edf6a1b4a515`.
   D3D11 state it changes.
 - `VULTRA_LIVE_RENDER_POSTDRAW_WRONG=1` flips the expected checksum for a
   control run.
+- `VULTRA_LIVE_RENDER_POSTDRAW_POISON=1` is a test-only control that clears the
+  game RTV to a known color before the conditional pass. With flag=1 the target
+  is overwritten with the snapshot; with flag=0 every pixel remains poison.
 - `VULTRA_LIVE_RENDER_POSTDRAW_CAPTURE=<file>` is a test-only diagnostic that
   reads the game RTV after the pass. It is not part of the production path.
 
@@ -89,14 +92,22 @@ max_delta=0
 ```
 
 The wrong-checksum control (`ingame-postdraw-wrong.txt`) logs
-`postdraw-expected=wrong`. Its captured target also equals `rtv_after.bin`
-because the captured snapshot is the real draw output, so the control cannot
-distinguish "discard" from "overwrite with the same pixels". The flag-0 path is
-proven directly by the harness reading `flag_mismatch_value=0`.
+`postdraw-expected=wrong`. The original non-poison target equals `rtv_after.bin`
+because the captured snapshot is the real draw output, so that control alone
+cannot distinguish discard from overwrite. The poison control does:
+
+| Run | Logged flag | Target result |
+|---|---|---|
+| Correct expected + poison | `postdraw-flag=1` | exact `rtv_after.bin` (same SHA-256) |
+| Wrong expected + poison | `postdraw-flag=0` | all 2,073,600 pixels remain `(1,2,3,255)` |
+
+This proves the D3D pass samples the flag and takes both the overwrite and
+discard branches. The flag value is read only because the test capture env is
+set; production post-draw mode does not read it back.
 
 ## Pre-draw regression
 
-The existing ABI 3 pre-draw gate still passes under ABI 4:
+The existing pre-draw checksum gate under ABI 4 still passes:
 
 - `live-shared-predraw.json`: `validated`, `mismatched_bytes=0`,
   `external_verified=true`, `translator=external-backend`.
@@ -104,15 +115,33 @@ The existing ABI 3 pre-draw gate still passes under ABI 4:
   `253801eb904e01153e44ac6396e10102`, `validation-errors=0`,
   `replace-shared-upload`/`replace-skip`.
 
+## Review fixes
+
+- The post-draw target RTV format must equal the captured format (`28`); sRGB
+  RTVs are rejected rather than color-shifted.
+- The post-draw shared color texture is created with
+  `D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE`, matching the
+  helper's Vulkan color-attachment usage.
+- The helper now receives and enforces the D3D adapter LUID.
+- The conditional pass saves/restores VS/PS class instances, GS/HS/DS,
+  predication, viewport count (including zero) and scissor rects.
+- The harness adds flagged-export negative cases: null flag handle, bad format,
+  bad extent and wrong LUID.
+
 ## Limits
 
 - Only the captured `DrawIndexed` path is wired; other draw hooks and deferred
   contexts are unchanged.
 - The real draw always runs in post-draw mode, so the work is doubled by
   design until fallback semantics are reviewed.
-- The post-draw mode is opt-in; the pre-draw checksum gate remains the default.
+- The post-draw mode is opt-in and requires `VULTRA_LIVE_RENDER=1` as well;
+  the pre-draw checksum gate remains the default.
+- sRGB RTVs and non-UNORM capture formats are rejected by the post-draw path;
+  the 20MTD target is UNORM. Other draw types, deferred contexts and
+  non-NVIDIA postdraw are untested.
 - The test-only RTV capture performs a readback; production post-draw mode does
-  not read the checksum or flag back.
+  not read the checksum or flag back. The poison/flag control is also
+  test-only.
 - Captured-resource host uploads remain (T-107b).
 - One 1920x1080 RGBA8 draw, one game, external `dxbc-spirv` only.
 - Independent review of the ABI 4/flag/post-draw path is requested.

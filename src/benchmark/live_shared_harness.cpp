@@ -350,6 +350,25 @@ bool RunNegativeCase(const char* name, LiveHelper& helper, const char* capture,
     return result->passed;
 }
 
+bool RunFlaggedNegativeCase(const char* name, LiveHelper& helper,
+                            const char* capture, void* handle, void* flag_handle,
+                            uint32_t width, uint32_t height, uint32_t format,
+                            uint64_t luid, const unsigned* expected,
+                            const char* expected_error,
+                            LiveSharedCase* result) {
+    char error[256] = {};
+    const int status = helper.shared_flagged(capture, handle, flag_handle, width,
+                                             height, format, luid, 1, 1, expected,
+                                             error, sizeof(error));
+    result->name = name;
+    result->error = error;
+    const bool error_matches =
+        expected_error == nullptr || expected_error[0] == '\0' ||
+        result->error.find(expected_error) != std::string::npos;
+    result->passed = status == 0 && error_matches;
+    return result->passed;
+}
+
 } // namespace
 
 LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
@@ -807,6 +826,31 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                         "no usable Vulkan GPU matches", &test_case);
         result.negative_cases.push_back(test_case);
     }
+    if (flag_test) {
+        RunFlaggedNegativeCase("flag-null-handle", helper, capture_dir.c_str(), handle,
+                               nullptr, result.width, result.height, result.dxgi_format,
+                               luid, result.cpu_checksum.values,
+                               "invalid live flagged-render arguments", &test_case);
+        result.negative_cases.push_back(test_case);
+        RunFlaggedNegativeCase("flag-bad-format", helper, capture_dir.c_str(), handle,
+                               flag_guard.handle, result.width, result.height, 99, luid,
+                               result.cpu_checksum.values,
+                               "DXGI_FORMAT_R8G8B8A8_UNORM", &test_case);
+        result.negative_cases.push_back(test_case);
+        RunFlaggedNegativeCase("flag-bad-extent", helper, capture_dir.c_str(), handle,
+                               flag_guard.handle, result.width + 1, result.height,
+                               result.dxgi_format, luid, result.cpu_checksum.values,
+                               "extent does not match", &test_case);
+        result.negative_cases.push_back(test_case);
+        if (luid != 0) {
+            RunFlaggedNegativeCase(
+                "flag-wrong-luid", helper, capture_dir.c_str(), handle,
+                flag_guard.handle, result.width, result.height, result.dxgi_format,
+                luid ^ 0xFFFFFFFFFFFFFFFFull, result.cpu_checksum.values,
+                "no usable Vulkan GPU matches", &test_case);
+            result.negative_cases.push_back(test_case);
+        }
+    }
 
     // Force an unsupported vertex format after Vulkan resources have been
     // created, exercising a post-allocation cleanup path.
@@ -884,7 +928,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         result.negative_cases.begin(), result.negative_cases.end(),
         [](const LiveSharedCase& item) { return item.passed; });
     const size_t expected_cases =
-        5 + (luid != 0 ? 1 : 0) + 1 + 1 + (other_luid != 0 ? 1 : 0);
+        5 + (luid != 0 ? 1 : 0) + 1 + 1 + (other_luid != 0 ? 1 : 0) +
+        (flag_test ? 3 + (luid != 0 ? 1 : 0) : 0);
     const bool case_count_ok = result.negative_cases.size() == expected_cases;
     result.success = result.checksum_match && result.reference_match &&
                      result.keyed_mutex_release_ok && timeout_case_ran &&
@@ -979,7 +1024,7 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     }
     root.Set("negative_cases", std::move(cases));
     root.Set("note",
-             "Out-of-game ABI-3 round trip. The shared texture readback is "
+             "Out-of-game ABI-3/4 round trip. The shared texture readback is "
              "compared byte-for-byte with rtv_after.bin and the helper GPU "
              "checksum is compared with the CPU reduction. This does not replace "
              "the in-game evidence and does not remove the 16-byte gate readback "

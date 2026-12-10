@@ -536,8 +536,13 @@
   back 16 bytes; do not claim literal zero-readback as the default. Only the
   captured `DrawIndexed` path is wired, the real draw is always executed
   (doubling work), and `VULTRA_LIVE_RENDER_POSTDRAW_CAPTURE` is a test-only
-  readback. Independent review is pending.
+  readback. Independent review is pending. The opt-in post-draw path validates
+  the RTV format against the captured UNORM format (sRGB rejected), requires the
+  D3D adapter LUID, and restores shader/class-instance/predication/viewport
+  state; poison controls prove both flag branches. Other draw types and
+  non-NVIDIA postdraw are untested.
 
+- **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game
   captures (Lethal Company, Fallout Shelter, Subnautica) had an all-zero stencil
   buffer at the captured draw. T-119's `--stencil-readback-probe` verifies that
