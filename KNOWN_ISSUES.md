@@ -772,17 +772,24 @@
   sprite is rendered into the imported KMT texture, compared with the live
   post-draw reference and blitted into the real MSAA RTV when the checksums
   match (`match=1`, `replaced`). The review-fix verification now resolves and
-  reads the target after the blit: with the target cleared to magenta,
-  `post-blit-match=1` and post=sprite=`56bf7d97,36a2a9e2,166ed019,983f19f9`; a
-  forced wrong-sprite control logs `match=0`/`discarded-mismatch`. The blit
-  restores RTV/DSV, shader class instances, predication, IA/OM/RS state, PS
-  SRVs and all viewports/scissors, and bypasses the draw hook. Replay
-  validation is gated and logged, non-coherent uploads are flushed, and the
-  replay/import require the same adapter LUID. The test-only preflight matches
-  global draw ordinal 10; normal per-frame replacement is unchanged. One
-  adapter/title; no cross-vendor coverage or synthetic MSAA game regression
-  test beyond the WARP blit-state test. Evidence:
-  `docs/benchmarks/2026-12-10-aperture-msaa-preflight/`,
+  reads the target after the blit: with the target cleared to magenta, the
+  poison readback confirms the clear took effect (`poison=1 changed=1`), the
+  post-blit resolve matches (`post-blit-match=1`, post=sprite=
+  `56bf7d97,36a2a9e2,166ed019,983f19f9`), and a forced wrong-sprite control
+  logs `match=0`/`discarded-mismatch`. The blit saves/restores the state it
+  changes (RTV/DSV, shader class instances, predication, IA/OM/RS state, PS SRV
+  slot 0, all viewports/scissors), preserves OM UAVs with
+  `D3D11_KEEP_UNORDERED_ACCESS_VIEWS`, uses a fresh pre-cleared post-blit
+  verification texture, checks device removal after the levels, and bypasses
+  the draw hook. Replay validation is gated and logged, non-coherent uploads
+  are flushed, and the replay/import require the same adapter LUID. The
+  test-only preflight matches global draw ordinal 10; normal per-frame
+  replacement is unchanged. The H1 follow-up evidence build
+  (`273459ebb2fd-dirty`) is source-identical to commit `4d24f50`; Smart App
+  Control enforcement blocked executing the clean rebuild, so no clean-build
+  execution is claimed. One adapter/title; no cross-vendor coverage or
+  synthetic MSAA game regression test beyond the WARP blit-state test.
+  Evidence: `docs/benchmarks/2026-12-10-aperture-msaa-preflight/`,
   `docs/benchmarks/2026-12-10-aperture-color-import/`,
   `docs/benchmarks/2026-12-10-aperture-sprite-verify/`.
 

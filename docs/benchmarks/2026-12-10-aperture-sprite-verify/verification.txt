@@ -1,13 +1,20 @@
 Vultra Aperture sprite overwrite verification (T-135 review fixes)
 Date: 2026-12-10
 
-Runtime source: commit 403bec4 (clean tree)
-Evidence build: Vultra 0.1.0 (Release, build 2026-12-10T16:20:33Z 403bec4a53d4)
+Runtime source: commit 4d24f50 (clean reference tree at run time)
+Embedded build: Vultra 0.1.0 (Release, build 2026-12-10T16:55:10Z
+273459ebb2fd-dirty)
+Provenance: binaries were linked before the 4d24f50 commit from the same
+working tree. A clean 4d24f50 rebuild could not be executed because Smart App
+Control (enforcement, VerifiedAndReputablePolicyState=1) blocked freshly
+linked binaries with Code Integrity event 3077 in both the repository and
+%TEMP%. The only difference from a clean 4d24f50 binary is the embedded
+version string; this file makes no clean-4d24f50 execution claim.
 
 Positive poisoned-target run:
   aperture-sprite=prepared
   aperture-sprite=match=1 reference=56bf7d97,36a2a9e2,166ed019,983f19f9 sprite=56bf7d97,36a2a9e2,166ed019,983f19f9
-  aperture-sprite=poison=1
+  aperture-sprite=poison=1 changed=1 checksum=58cb8c61,f8316c25,aa753065,1b69edd2
   aperture-sprite=post-blit-match=1 poison=1 reference=56bf7d97,36a2a9e2,166ed019,983f19f9 sprite=56bf7d97,36a2a9e2,166ed019,983f19f9 post=56bf7d97,36a2a9e2,166ed019,983f19f9
   aperture-sprite=replaced
 
@@ -22,9 +29,14 @@ Vulkan validation:
   no [ERROR]/VUID lines in either helper log
 
 Tests:
-  vultra_tests.exe: 149 tests, 0 failures (clean build)
-  Includes aperture_sprite_blit_preserves_context_state on WARP.
+  vultra_tests.exe: 149 tests, 0 failures (same-source build; see
+  builder-tests.txt)
+  Includes aperture_sprite_blit_preserves_context_state on WARP with UAV slot
+  1, DSV, predicate, VS/PS, blend, depth-stencil, rasterizer, viewport and
+  scissor restoration checks.
 
 Scope:
   One title/draw/adapter. The helper replays captured Aperture state, not a
-  general live translation. The poison flag is diagnostic only.
+  general live translation. The poison flag is diagnostic only. The evidence
+  build carries a dirty embedded id because Smart App Control blocked the
+  clean rebuild.

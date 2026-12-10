@@ -83,9 +83,13 @@ status index, not a claim of completeness.
   KMT sprite overwrite for draw 10: the helper renders the captured sprite into
   the live shared texture, the proxy compares the live post-draw resolve, and
   on a match blits into the real 4x MSAA RTV. A poisoned-target run proves the
-  overwrite (`post-blit-match=1`, post=sprite=`56bf7d97,36a2a9e2,166ed019,983f19f9`);
-  a forced wrong-sprite run is discarded (`match=0`). One draw/title/adapter;
-  not general live translation. The new `--translation-vgir` mode
+  overwrite: the clear is read back (`poison=1 changed=1`), then
+  `post-blit-match=1` with post=sprite=`56bf7d97,36a2a9e2,166ed019,983f19f9`;
+  a forced wrong-sprite run is discarded (`match=0`). The blit preserves OM
+  UAVs with `D3D11_KEEP_UNORDERED_ACCESS_VIEWS` and restores the state it
+  changes. One draw/title/adapter; not general live translation. The H1
+  follow-up evidence build is source-identical to `4d24f50` but carries a
+  dirty id because Smart App Control blocked the clean rebuild. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,

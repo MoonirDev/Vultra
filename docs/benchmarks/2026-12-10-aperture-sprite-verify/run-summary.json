@@ -2,9 +2,12 @@
   "schema": 1,
   "tool": "vultra_t135_aperture_sprite_verify",
   "date": "2026-12-10",
-  "build": "Vultra 0.1.0 (Release, build 2026-12-10T16:20:33Z 403bec4a53d4)",
-  "runtime_source_commit": "403bec4",
-  "clean_tree": true,
+  "build": "Vultra 0.1.0 (Release, build 2026-12-10T16:55:10Z 273459ebb2fd-dirty)",
+  "runtime_source_commit": "4d24f50",
+  "runtime_working_tree_clean_at_run": true,
+  "evidence_binaries_built_from_same_source": true,
+  "clean_build_executed": false,
+  "clean_build_blocked_by": "Smart App Control enforcement (VerifiedAndReputablePolicyState=1); Code Integrity event 3077 blocked freshly linked vultra_bench/vultra_tests/vultra_live_render binaries in the repository and %TEMP%",
   "game": "D:\\SteamLibrary\\steamapps\\common\\Aperture Desk Job\\game\\bin\\win64\\deskjob.exe",
   "game_args": "-windowed -w 1280 -h 720",
   "adapter": {
@@ -26,6 +29,8 @@
     "post_blit_checksum": ["0x56bf7d97", "0x36a2a9e2", "0x166ed019", "0x983f19f9"],
     "pre_blit_match": true,
     "poison": true,
+    "poison_changed": true,
+    "poison_checksum": ["0x58cb8c61", "0xf8316c25", "0xaa753065", "0x1b69edd2"],
     "post_blit_match": true,
     "replaced": true,
     "vulkan_validation_errors": 0
@@ -40,13 +45,15 @@
   "tests": {
     "unit_tests": 149,
     "unit_failures": 0,
-    "includes": "WARP D3D11 blit state-preservation test"
+    "same_source_build": true,
+    "includes": "WARP D3D11 blit state-preservation test with UAV slot 1, DSV, predicate, VS/PS, blend, depth-stencil, rasterizer, viewport and scissor checks"
   },
   "limits": {
     "one_title": true,
     "one_draw": true,
     "one_adapter": true,
     "general_live_translation": false,
-    "poison_is_diagnostic_only": true
+    "poison_is_diagnostic_only": true,
+    "clean_build_executed": false
   }
 }

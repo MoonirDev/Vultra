@@ -1615,21 +1615,33 @@ ADR-060.
 
 - Fixed the independent review findings on the sprite blit: all RTVs/DSV,
   VS/PS/GS/HS/DS shader class instances, predication, IA/OM/RS state, PS SRV
-  slot 0 and all 16 viewports/scissors are saved and restored; OM UAVs are
-  left untouched; the blit calls the proxy's original `Draw` so it no longer
-  consumes a game draw ordinal.
+  slot 0 and all 16 viewports/scissors are saved and restored; OM UAVs,
+  including slots above the D3D11.0 limit, are preserved with
+  `D3D11_KEEP_UNORDERED_ACCESS_VIEWS` (`NumUAVs=0` would unbind them); the
+  blit calls the proxy's original `Draw` so it no longer consumes a game draw
+  ordinal.
 - The post-blit target is resolved and read back. With the target cleared to
-  magenta, `post-blit-match=1` and post=sprite=
+  magenta, the poison readback verifies the clear changed the checksum
+  (`poison=1 changed=1`), and `post-blit-match=1` with post=sprite=
   `56bf7d97,36a2a9e2,166ed019,983f19f9`; `replaced` is logged only on that
   match. A forced wrong-sprite run logs `match=0` and `discarded-mismatch`.
+  The verification resolve targets a fresh texture pre-cleared to magenta and
+  device removal is checked after each resolve.
 - Replay validation is required and logged before the KMT import
   (`messenger=1 validation_errors=0`); non-coherent upload memory is flushed;
   replay and import select the same adapter LUID and fail closed without one;
-  the unused shared reference texture is removed.
-- Added a WARP D3D11 test that verifies the blit restores PS SRV/RTV/viewport/
-  scissor state and writes the source color to the resolved target.
+  the unused shared reference texture is removed; the first KMT barrier now
+  uses `VK_IMAGE_LAYOUT_UNDEFINED` because the transfer overwrites the image.
+- Added a WARP D3D11 test that verifies the blit restores PS SRV/RTV/DSV/UAV/
+  predicate/VS/PS/blend/stencil/rasterizer/viewport/scissor state and writes
+  the source color to the resolved target.
 - Clean build `403bec4a53d4` at commit `403bec4`: 149 tests, 0 failures; both
-  Aperture runs had 0 Vulkan validation errors.
+  Aperture runs had 0 Vulkan validation errors. The H1/M1/L1/L2 follow-up is
+  commit `4d24f50`; its evidence build (`2026-12-10T16:55:10Z
+  273459ebb2fd-dirty`) is source-identical because Smart App Control
+  enforcement blocked executing the clean rebuild. 149 tests pass on that
+  same-source build; both controls reproduced the same checksums with 0
+  validation errors. No clean-`4d24f50` execution is claimed.
 - Limits: one title/draw/adapter; captured-state replay, not general
   translation; the poison flag is diagnostic and clears the real target.
   Evidence: `docs/benchmarks/2026-12-10-aperture-sprite-verify/`.

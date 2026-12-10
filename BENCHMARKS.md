@@ -3297,14 +3297,22 @@ one draw/title/adapter. Evidence:
 `docs/benchmarks/2026-12-10-aperture-sprite-replace/`.
 
 The review-fix verification resolves and reads the target after the blit. With
-the real 4x MSAA target cleared to magenta, the post-blit resolve matches the
-sprite checksum (`post-blit-match=1`, post=sprite=
+the real 4x MSAA target cleared to magenta, the poison readback confirms the
+clear changed the checksum (`poison=1 changed=1
+checksum=58cb8c61,f8316c25,aa753065,1b69edd2`), and the post-blit resolve
+matches the sprite checksum (`post-blit-match=1`, post=sprite=
 `56bf7d97,36a2a9e2,166ed019,983f19f9`), proving the blit wrote the target; a
-forced wrong-sprite run logs `match=0`/`discarded-mismatch`. The blit now
-restores RTV/DSV, shader class instances, predication, IA/OM/RS state, PS SRVs
-and all viewports/scissors, bypasses the draw hook, and checks device removal.
-Replay validation is gated and logged, non-coherent uploads are flushed, and
-replay/import require the same adapter LUID. Clean build
-`2026-12-10T16:20:33Z 403bec4a53d4`; 149 tests pass; both runs had 0 Vulkan
-validation errors. Evidence:
+forced wrong-sprite run logs `match=0`/`discarded-mismatch`. The blit restores
+the state it changes (RTVs/DSV, VS/PS/GS/HS/DS shaders and class instances,
+predication, IA/OM/RS state, PS SRV slot 0, viewports/scissors), preserves OM
+UAVs with `D3D11_KEEP_UNORDERED_ACCESS_VIEWS`, bypasses the draw hook, and
+checks device removal after the draw and both resolves. The post-blit resolve
+uses a fresh texture pre-cleared to magenta, and the first KMT barrier uses
+`UNDEFINED`. Replay validation is gated and logged, non-coherent uploads are
+flushed, and replay/import require the same adapter LUID. The last clean-build
+execution of these controls was `2026-12-10T16:20:33Z 403bec4a53d4`; the H1
+follow-up was re-run on a source-identical build (`2026-12-10T16:55:10Z
+273459ebb2fd-dirty`, source `4d24f50`) because Smart App Control blocked
+executing the clean `4d24f50` rebuild. 149 tests pass on that same-source
+build; both runs had 0 Vulkan validation errors. Evidence:
 `docs/benchmarks/2026-12-10-aperture-sprite-verify/`.
