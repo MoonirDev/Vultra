@@ -1,9 +1,9 @@
 Two-draw frame-sequence replay - verification excerpts
 Date: 2026-12-10
 
-Source commit: 7264358 (compositor bd6ca40 + review fixes)
+Source commit: 1244bb2 (compositor bd6ca40 + review fixes)
 Test binary SHA-256:
-  E6B383C8B0B54CE3AB4127BCFDDF40E585911ACCF41C7672A3EC3452FC3AF08E
+  0627F7455A5E9F4DE269F078CAC77F04FAA74A68DEF473B44EE5F74503E14F14
 
 Chain:
   draw 1 after = draw 2 before =

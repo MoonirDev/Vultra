@@ -987,11 +987,13 @@
   image to a temp file, and uses it as the second draw's `rtv_before`; the final
   comparison is exact. It does not capture or replay clears, copies, resolves,
   resource transitions or a stable render-target identity, and it does not
-  support arbitrary shader pairs or a frame graph. The 18 MB binary captures are
+  support arbitrary shader pairs or a frame graph. The ~72 MB binary captures are
   existing local single-draw captures, not a fresh frame-range run. The
   `vultra_bench.exe` CLI is Smart App Control-blocked (Device Guard exit 4551);
   the opt-in test harness executes the same function. The test suite has two
-  SAC proxy-DLL failures; the sequence test passes. One title/adapter.
+  SAC proxy-DLL failures; both sequence tests pass, including the perturbed-feed
+  control that inverts the first replay's RGB and makes draw 2 fail on all
+  2,073,600 pixels. One title/adapter.
 
 - **K-062** T-095 deferred-context capture is synthetic-only. With
   `VULTRA_DRAW_FULL_DIR` and `VULTRA_DRAW_FULL_DEFERRED=1`, a deferred

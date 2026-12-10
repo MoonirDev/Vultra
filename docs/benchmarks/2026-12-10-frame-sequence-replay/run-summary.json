@@ -16,8 +16,8 @@
     "general_translation": false
   },
   "source": {
-    "commit": "7264358",
-    "test_binary_sha256": "E6B383C8B0B54CE3AB4127BCFDDF40E585911ACCF41C7672A3EC3452FC3AF08E",
+    "commit": "1244bb2",
+    "test_binary_sha256": "0627F7455A5E9F4DE269F078CAC77F04FAA74A68DEF473B44EE5F74503E14F14",
     "captures": "Existing single-draw captures vultra-20mtd-draw1-final and vultra-20mtd-draw2-depth3 in %TEMP%; not committed"
   },
   "chain": {
