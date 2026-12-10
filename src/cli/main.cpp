@@ -23,6 +23,7 @@
 #include "vultra/translate/shader_probe.hpp"
 #include "vultra/translate/d3d11_stencil_probe.hpp"
 #include "vultra/translate/vgir.hpp"
+#include "vultra/translate/frame_capture.hpp"
 #include "vultra/core/logging.hpp"
 #include "vultra/core/paths.hpp"
 #include "vultra/core/report_names.hpp"
@@ -92,6 +93,7 @@ void PrintUsage() {
         "  vultra_bench --translation-mrt-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --stencil-readback-probe [--stencil-readback-value 0x5A] [--stencil-readback-warp] [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --translation-vgir --draw-capture-dir <dir> [--json <path>]\n"
+        "  vultra_bench --translation-frame-validate --draw-capture-dir <dir> [--json <path>]\n"
         "  vultra_bench --translation-live-shared --draw-capture-dir <dir> [--draw-replay-external-backend --draw-replay-shader-dir <dir>] [--translation-live-shared-flag] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
         "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
@@ -156,6 +158,7 @@ void PrintUsage() {
         "  --stencil-readback-value <n> Stencil clear value for the probe (0-255, default 0x5A)\n"
         "  --stencil-readback-warp     Use the WARP D3D11 device for the probe\n"
         "  --translation-vgir          Build a single-draw VGIR dependency graph from a captured draw\n"
+        "  --translation-frame-validate  Validate a frame-range capture (draw order and rtv before/after chain)\n"
         "  --translation-live-shared  ABI-3+ live-shared round trip and negative-input harness (one DXGI adapter; external shaders and GPU flag optional)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX\n"
         "  --draw-replay-external-backend  Translate the captured draw's DXBC through the external backend (draw/live-shared)\n"
@@ -791,6 +794,7 @@ int wmain(int argc, wchar_t** argv) {
     bool stencil_readback_value_set = false;
     uint32_t stencil_readback_value = 0x5A;
     bool translation_vgir = false;
+    bool translation_frame_validate = false;
     bool translation_live_shared = false;
     bool translation_live_shared_flag = false;
     bool draw_replay_control = false;
@@ -999,6 +1003,8 @@ int wmain(int argc, wchar_t** argv) {
             stencil_readback_value_set = true;
         } else if (arg == "--translation-vgir") {
             translation_vgir = true;
+        } else if (arg == "--translation-frame-validate") {
+            translation_frame_validate = true;
         } else if (arg == "--translation-live-shared") {
             translation_live_shared = true;
         } else if (arg == "--translation-live-shared-flag") {
@@ -1361,7 +1367,7 @@ int wmain(int argc, wchar_t** argv) {
             translation_atlyss_preview_gate || translation_stencil_replay ||
             translation_stencil_replay_gate || translation_mrt_replay || translation_instanced_replay ||
             translation_mrt_replay_gate || stencil_readback_probe ||
-            translation_vgir || translation_live_shared ||
+            translation_vgir || translation_frame_validate || translation_live_shared ||
             translation_render_present || validation ||
             !game_exe.empty() || !game_args.empty();
         if (scan_conflict) {
@@ -1390,6 +1396,7 @@ int wmain(int argc, wchar_t** argv) {
         return 2;
     }
     if (!translation_draw_replay && !translation_live_shared && !translation_vgir &&
+        !translation_frame_validate &&
         !translation_depth_replay && !translation_depth_replay_gate &&
         !translation_atlas_replay && !translation_atlas_replay_gate &&
         !translation_atlyss_preview && !translation_atlyss_preview_gate &&
@@ -1404,6 +1411,7 @@ int wmain(int argc, wchar_t** argv) {
                      "--translation-stencil-replay, --translation-stencil-replay-gate, "
                      "--translation-mrt-replay, --translation-mrt-replay-gate, "
                      "--translation-instanced-replay, "
+                     "--translation-frame-validate, "
                      "--translation-vgir or --translation-live-shared\n";
         return 2;
     }
@@ -1520,6 +1528,10 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (translation_vgir && draw_capture_dir.empty()) {
         std::cerr << "--translation-vgir requires --draw-capture-dir <dir>\n";
+        return 2;
+    }
+    if (translation_frame_validate && draw_capture_dir.empty()) {
+        std::cerr << "--translation-frame-validate requires --draw-capture-dir <dir>\n";
         return 2;
     }
     if (translation_live_shared && draw_capture_dir.empty()) {
@@ -1641,6 +1653,7 @@ int wmain(int argc, wchar_t** argv) {
                                        static_cast<int>(translation_instanced_replay) +
                                        static_cast<int>(stencil_readback_probe) +
                                        static_cast<int>(translation_vgir) +
+                                       static_cast<int>(translation_frame_validate) +
                                        static_cast<int>(translation_live_shared) +
                                        static_cast<int>(translation_render_present);
     if (translation_mode_count > 1) {
@@ -1985,6 +1998,33 @@ int wmain(int argc, wchar_t** argv) {
                   << "\n";
         if (!graph.valid) {
             std::cerr << "VGIR capture is invalid: " << graph.error << "\n";
+            return 2;
+        }
+        return 0;
+    }
+    if (translation_frame_validate) {
+        const auto result =
+            vultra::translate::ValidateCapturedFrame(draw_capture_dir);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::FrameValidationToJson(
+                result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra captured-frame validation\n";
+        std::cout << serialized << "\n";
+
+        const auto path = json_path.empty()
+                              ? UniqueReportPath("frame-capture-")
+                              : std::filesystem::path(
+                                    vultra::platform::WideFromUtf8(json_path));
+        if (!vultra::platform::WriteTextFile(path, serialized)) {
+            std::cerr << "Failed to write frame capture report: "
+                      << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+            return 2;
+        }
+        std::cout << "Frame capture report: "
+                  << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        if (!result.valid) {
+            std::cerr << "Frame capture is invalid: " << result.error << "\n";
             return 2;
         }
         return 0;
@@ -2526,7 +2566,7 @@ int wmain(int argc, wchar_t** argv) {
         translation_atlyss_preview_gate || translation_stencil_replay ||
         translation_stencil_replay_gate || translation_mrt_replay || translation_instanced_replay ||
         translation_mrt_replay_gate || stencil_readback_probe ||
-        translation_vgir || translation_live_shared ||
+        translation_vgir || translation_frame_validate || translation_live_shared ||
         translation_render_present || list_gpus || benchmark_requested;
     if (scheduler_plan && scheduler_other_mode) {
         std::cerr << "--scheduler-plan cannot be combined with other modes\n";

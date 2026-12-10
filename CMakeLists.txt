@@ -445,6 +445,7 @@ set(VULTRA_CORE_SOURCES
   src/translate/app_capture.cpp
   src/translate/game_capture.cpp
   src/translate/shader_probe.cpp
+src/translate/frame_capture.cpp
   src/translate/dxbc_spirv.cpp
   src/translate/vgir.cpp
   src/present/presenter.cpp

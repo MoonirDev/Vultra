@@ -1017,6 +1017,48 @@ inline void WriteConstantBufferList(const FullDrawState& state) {
     WriteRawFile(state.directory + L"\\constant_buffers.txt", text.data(), text.size());
 }
 
+inline bool ParseFullDrawRange(uint32_t* start, uint32_t* end) {
+    wchar_t text[32] = {};
+    const DWORD length =
+        GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_RANGE", text, 32);
+    if (length == 0) return false;
+    *start = 1;
+    *end = 0;
+    if (length >= 32) return true;
+    wchar_t* cursor = text;
+    wchar_t* stop = nullptr;
+    const unsigned long first = wcstoul(cursor, &stop, 10);
+    if (stop == cursor) return true;
+    unsigned long last = first;
+    if (*stop == L'-') {
+        cursor = stop + 1;
+        last = wcstoul(cursor, &stop, 10);
+        if (stop == cursor) return true;
+    }
+    if (*stop != 0 || last < first) return true;
+    *start = static_cast<uint32_t>(first);
+    *end = static_cast<uint32_t>(last);
+    return true;
+}
+
+inline void AppendFrameCaptureLine(uint32_t ordinal) {
+    wchar_t base[MAX_PATH] = {};
+    if (GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_DIR", base, MAX_PATH) == 0) {
+        return;
+    }
+    const std::wstring path = std::wstring(base) + L"\\frame.txt";
+    const std::string line = "draw=" + std::to_string(ordinal) + " dir=draw_" +
+                             std::to_string(ordinal) + "\n";
+    HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                              OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    WriteFile(file, line.data(), static_cast<DWORD>(line.size()), &written,
+              nullptr);
+    CloseHandle(file);
+}
+
 inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal, bool indexed,
                                  UINT count, UINT start, INT base_vertex,
                                  UINT instance_count = 1, UINT start_instance = 0,
@@ -1026,6 +1068,23 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     wchar_t directory[MAX_PATH] = {};
     const DWORD length = GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_DIR", directory, MAX_PATH);
     if (length == 0 || length >= MAX_PATH) return false;
+    // Optional frame-range capture: each draw in the range is written to its own
+    // subdirectory and appended to frame.txt in draw order. The single-draw
+    // VULTRA_DRAW_FULL_INDEX path is unchanged when the range is absent.
+    uint32_t range_start = 0;
+    uint32_t range_end = 0;
+    const bool range_capture = ParseFullDrawRange(&range_start, &range_end);
+    if (range_capture) {
+        if (range_start > range_end || ordinal < range_start ||
+            ordinal > range_end) {
+            return false;
+        }
+        const std::wstring subdirectory =
+            std::wstring(directory) + L"\\draw_" + std::to_wstring(ordinal);
+        CreateDirectoryW(subdirectory.c_str(), nullptr);
+        const size_t copied = subdirectory.copy(directory, MAX_PATH - 1);
+        directory[copied] = 0;
+    }
     if (context == nullptr || context->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE) return false;
     wchar_t target_text[16] = {};
     const DWORD target_length =
@@ -1156,7 +1215,7 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
                           require_stencil_compare || require_capture_targets ||
                           require_vertex_buffer || mrt_count > 0 ||
                           min_vs_cbs > 0 || min_ps_cbs > 0 || min_srvs > 0 ||
-                          require_vs_hash || require_ps_hash;
+                          require_vs_hash || require_ps_hash || range_capture;
     if (!filtered && ordinal != target) return false;
     wchar_t trigger_path[MAX_PATH] = {};
     const DWORD trigger_length =
@@ -1333,17 +1392,19 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
             if (require_vs_hash && vs_hash != required_vs_hash) return false;
             if (require_ps_hash && ps_hash != required_ps_hash) return false;
         }
-        wchar_t skip_text[16] = {};
-        const DWORD skip_length =
-            GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_MATCH_SKIP", skip_text, 16);
-        uint32_t skip = 0;
-        if (skip_length > 0 &&
-            (skip_length >= 16 || !parse_env_u32(skip_text, &skip))) {
-            return false;
+        if (!range_capture) {
+            wchar_t skip_text[16] = {};
+            const DWORD skip_length =
+                GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_MATCH_SKIP", skip_text, 16);
+            uint32_t skip = 0;
+            if (skip_length > 0 &&
+                (skip_length >= 16 || !parse_env_u32(skip_text, &skip))) {
+                return false;
+            }
+            static std::atomic<uint32_t> matched{0};
+            const uint32_t match_index = matched.fetch_add(1);
+            if (match_index != skip) return false;
         }
-        static std::atomic<uint32_t> matched{0};
-        const uint32_t match_index = matched.fetch_add(1);
-        if (match_index != skip) return false;
     }
     wchar_t min_instances_text[16] = {};
     const DWORD min_instances_length =
@@ -1361,7 +1422,9 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         }
     }
     static std::atomic<bool> captured{false};
-    if (captured.exchange(true)) return false;
+    // The single-draw path is one-shot per process. The frame-range path needs
+    // one capture per ordinal; the per-draw subdirectory keeps them separate.
+    if (!range_capture && captured.exchange(true)) return false;
     if (!CreateDirectoryW(directory, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
         captured.store(false);
         return false;
@@ -1739,6 +1802,12 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
     WriteRawFile(g_full_draw.directory + L"\\vb_slots.txt", vb_slots_text.data(),
                  vb_slots_text.size());
     WriteConstantBufferList(g_full_draw);
+    uint32_t range_start = 0;
+    uint32_t range_end = 0;
+    if (ParseFullDrawRange(&range_start, &range_end) &&
+        range_start <= range_end) {
+        AppendFrameCaptureLine(g_full_draw.ordinal);
+    }
     g_full_draw.active = false;
 }
 

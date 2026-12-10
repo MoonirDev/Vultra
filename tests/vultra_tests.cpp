@@ -32,6 +32,7 @@
 #include "vultra/translate/shader_probe.hpp"
 #include "vultra/translate/dxbc_spirv.hpp"
 #include "vultra/translate/vgir.hpp"
+#include "vultra/translate/frame_capture.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/present/present_loop.hpp"
 #include "translate/proxy_staging.hpp"
@@ -7212,6 +7213,62 @@ VULTRA_TEST(vgir_rejects_truncated_rtv) {
     const auto graph = vultra::translate::BuildVgirFromCapture(directory.string());
     CHECK(!graph.valid);
     CHECK(graph.error.find("rtv_before.bin") != std::string::npos);
+    fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(frame_capture_validation_checks_rtv_chain) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-frame-validate-" + std::to_string(GetCurrentProcessId()));
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory / "draw_2", ec);
+    fs::create_directories(directory / "draw_3", ec);
+    CHECK(!ec);
+    const std::string manifest2 =
+        "draw_index=2 type=DrawIndexed index_count=6 start_index=0 "
+        "base_vertex=0 rtv_format=29 rtv_width=4 rtv_height=4 rtv_samples=4 "
+        "rtv_ok=1 vs=0x6fcd67ae46a8a71f ps=0x919ce09b6e36b718\n";
+    const std::string manifest3 =
+        "draw_index=3 type=DrawIndexed index_count=6 start_index=0 "
+        "base_vertex=0 rtv_format=29 rtv_width=4 rtv_height=4 rtv_samples=4 "
+        "rtv_ok=1 vs=0x6fcd67ae46a8a71f ps=0x919ce09b6e36b718\n";
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "frame.txt", "draw=2 dir=draw_2\ndraw=3 dir=draw_3\n"));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "draw_2" / "manifest.txt", manifest2));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "draw_3" / "manifest.txt", manifest3));
+    const std::string before2(64, '\0');
+    const std::string after2(64, '\x11');
+    const std::string before3 = after2;
+    const std::string after3(64, '\x22');
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "draw_2" / "rtv_before.bin", before2));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "draw_2" / "rtv_after.bin", after2));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "draw_3" / "rtv_before.bin", before3));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "draw_3" / "rtv_after.bin", after3));
+
+    auto result =
+        vultra::translate::ValidateCapturedFrame(directory.string());
+    CHECK(result.valid);
+    CHECK_EQ(result.draw_count, 2u);
+    CHECK_EQ(result.target_groups, 1u);
+    CHECK_EQ(result.chained_pairs, 1u);
+    CHECK_EQ(result.chain_mismatches, 0u);
+    CHECK(result.first_before_checksum != 0);
+    CHECK(result.last_after_checksum != 0);
+
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "draw_3" / "rtv_before.bin", std::string(64, '\x33')));
+    result = vultra::translate::ValidateCapturedFrame(directory.string());
+    CHECK(!result.valid);
+    CHECK_EQ(result.chain_mismatches, 1u);
+    CHECK(result.error.find("chain mismatch") != std::string::npos);
     fs::remove_all(directory, ec);
 }
 
