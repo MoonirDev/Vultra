@@ -4256,6 +4256,15 @@ VULTRA_TEST(launcher_gpu_selection) {
         CHECK_EQ(persisted[i], persisted_before_legacy[i]);
     }
 
+    std::vector<vultra::launcher::GpuView> all_unusable(1);
+    all_unusable[0].index = 0;
+    all_unusable[0].usable_known = true;
+    all_unusable[0].usable = false;
+    std::vector<int> keep_selection{0};
+    CHECK(!vultra::launcher::PersistGpuSelection(all_unusable, &keep_selection));
+    CHECK_EQ(keep_selection.size(), static_cast<size_t>(1));
+    CHECK_EQ(keep_selection[0], 0);
+
     gpus[0].selected = true;
     gpus[1].selected = true;
     const auto bridge = vultra::launcher::BuildBridgeGpuSelection(gpus, {});

@@ -1,0 +1,13 @@
+Vultra GPU selection auto-save check
+Build: 2026-12-10T12:28:34Z f37fbe5b7520
+Launcher client: 1280x860 @ 96 DPI
+
+Initial config: {"version":1} -> selected_gpus=[] (automatic: all usable)
+Click GPU 0 card -> persisted selected_gpus=[1,2] (GPU 0 excluded)
+Click Use all -> persisted selected_gpus=[] (automatic: all usable)
+
+Observed:
+  before=
+  after_toggle=1,2
+  after_use_all=
+  launcher_remaining=0

@@ -2,8 +2,8 @@ Vultra launcher GPU selection (T-134)
 Date: 2026-12-10
 
 Build:
-  Vultra 0.1.0 (Release, build 2026-12-10T12:15:44Z 3f30ceca7c07)
-  (clean tree at 3f30ceca7c07; src/translate/device_wrapper.hpp was stashed)
+  Vultra 0.1.0 (Release, build 2026-12-10T12:28:34Z f37fbe5b7520)
+  (clean tree at f37fbe5b7520; src/translate/device_wrapper.hpp was stashed)
 
 Command:
   vultra_bench.exe --benchmark all --quick --gpus 0,1 --json benchmark-gpus-0-1.json
@@ -23,6 +23,11 @@ Launcher UI smoke with config rendering.selected_gpus=[0,1]:
   passed=True error=
   gpu_count=3 gpu_selected=0,1
   gpu_note=3 Vulkan device(s), 3 usable for benchmarking, 2 selected.
+
+Auto-save check (real UI click):
+  before= (automatic: all usable)
+  after_toggle=1,2 (GPU 0 excluded)
+  after_use_all= (automatic: all usable)
 
 Tests:
   vultra_tests.exe: 145 tests, 0 failures

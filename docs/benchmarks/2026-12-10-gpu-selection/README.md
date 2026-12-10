@@ -3,7 +3,7 @@
 Status: implemented, real-hardware checked, unit-tested. This controls Vultra
 benchmark and bridge child processes only; it does not route game rendering.
 
-Build used for the archived run: `2026-12-10T12:15:44Z 3f30ceca7c07` (clean
+Build used for the archived run: `2026-12-10T12:28:34Z f37fbe5b7520` (clean
 tree; the unrelated in-progress `src/translate/device_wrapper.hpp` change was
 stashed for the build).
 
@@ -55,6 +55,15 @@ gpu_count=3 gpu_selected=0,1
 gpu_note=3 Vulkan device(s), 3 usable for benchmarking, 2 selected.
 ```
 
+Auto-save check against the real window (client 1280x860, 96 DPI, posted
+`WM_LBUTTONDOWN` at the GPU 0 card and then **Use all**):
+
+```text
+before=          (automatic: all usable)
+after_toggle=1,2 (GPU 0 excluded)
+after_use_all=   (automatic: all usable)
+```
+
 `launcher-gpu-selection.png` is a direct `PrintWindow` capture of the real
 launcher showing GPU 2 excluded, the "2 of 3 GPU(s) selected" header,
 and the **Use all** / **Discrete only** actions.
@@ -86,6 +95,7 @@ New unit coverage:
 - `benchmark-gpus-0-1.json` — quick benchmark with GPU 2 excluded.
 - `ui-smoke.json` — launcher smoke report with `gpu_selected=[0,1]`.
 - `ui-smoke-config.json` — seeded config used by the launcher check.
+- `autosave-verification.txt` — real-click auto-save output.
 - `launcher-gpu-selection.png` — real launcher capture.
 - `verification.txt` — condensed command output.
 
@@ -95,8 +105,10 @@ New unit coverage:
   still not routed through Vultra, and no per-profile game GPU assignment is
   claimed.
 - The UI smoke verifies that the persisted selection is loaded and displayed;
-  the benchmark-button argument path is covered by the unit-tested helper plus
+  the real-click auto-save check verifies that card/Use all changes persist.
+  The benchmark-button argument path is covered by the unit-tested helper plus
   the direct `--gpus 0,1` child run, not by a click-driven UI benchmark run.
-- No independent review yet. No AMD/Intel-only selection run, no GPU
-  handle-leak measurement, and no test of a device disappearing between scan
-  and run.
+- Independent review round 1 found persistence/legacy guard and fallback
+  issues; the fixes are applied and re-review is pending. No AMD/Intel-only
+  selection run, no GPU handle-leak measurement, and no test of a device
+  disappearing between scan and run.
