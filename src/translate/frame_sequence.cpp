@@ -540,29 +540,36 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         result.final_rendered_checksum = last.rendered_checksum;
         result.final_reference_checksum = last.reference_checksum;
     }
-    if (!image_path.empty() && !frame.draws.empty()) {
+    if (!image_path.empty()) {
         result.image_path = image_path;
-        result.image_width = frame.draws.back().width;
-        result.image_height = frame.draws.back().height;
-        if (final_pixels.empty()) {
-            result.image_error = "final draw produced no replay image";
+        if (result.draws.size() != entries.size() || result.draws.empty()) {
+            // An early setup/copy failure must not export an earlier draw's
+            // image as if it were the final frame.
+            result.image_error =
+                "final draw was not replayed; no image exported";
         } else {
-            const uint64_t expected =
-                static_cast<uint64_t>(result.image_width) *
-                static_cast<uint64_t>(result.image_height) * 4ull;
-            if (expected != final_pixels.size()) {
-                result.image_error =
-                    "final image size does not match the last draw manifest";
+            result.image_width = frame.draws.back().width;
+            result.image_height = frame.draws.back().height;
+            if (final_pixels.empty()) {
+                result.image_error = "final draw produced no replay image";
             } else {
-                result.image_checksum = vultra::checksum::Fnv1a64(
-                    final_pixels.data(), final_pixels.size());
-                std::string error;
-                if (WriteBmp32(vultra::platform::WideFromUtf8(image_path),
-                               result.image_width, result.image_height,
-                               final_pixels, &error)) {
-                    result.image_exported = true;
+                const uint64_t expected =
+                    static_cast<uint64_t>(result.image_width) *
+                    static_cast<uint64_t>(result.image_height) * 4ull;
+                if (expected != final_pixels.size()) {
+                    result.image_error =
+                        "final image size does not match the last draw manifest";
                 } else {
-                    result.image_error = error;
+                    result.image_checksum = vultra::checksum::Fnv1a64(
+                        final_pixels.data(), final_pixels.size());
+                    std::string error;
+                    if (WriteBmp32(vultra::platform::WideFromUtf8(image_path),
+                                   result.image_width, result.image_height,
+                                   final_pixels, &error)) {
+                        result.image_exported = true;
+                    } else {
+                        result.image_error = error;
+                    }
                 }
             }
         }

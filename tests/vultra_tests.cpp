@@ -7747,6 +7747,36 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
     fs::remove(failed_image_path, image_ec);
     }
 
+    // An early copy/setup failure after draw 1 must not export draw 1 either.
+    {
+        const auto lock_path =
+            fs::path(*directory) / "draw_2" / "texture_chain.bin";
+        HANDLE lock = CreateFileW(lock_path.c_str(), GENERIC_READ, 0, nullptr,
+                                  OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                                  nullptr);
+        CHECK(lock != INVALID_HANDLE_VALUE);
+        const auto early_image_path =
+            fs::temp_directory_path() /
+            ("vultra-seq-early-" + std::to_string(GetCurrentProcessId()) +
+             ".bmp");
+        const auto early = vultra::translate::RunCapturedFrameSequence(
+            *directory, false, -1, false, early_image_path.string());
+        std::printf(
+            "frame-sequence-early-fail success=%d outcome=%s "
+            "image_exported=%d image_checksum=%016llx image_error=%s\n",
+            early.success ? 1 : 0, early.outcome.c_str(),
+            early.image_exported ? 1 : 0,
+            static_cast<unsigned long long>(early.image_checksum),
+            early.image_error.c_str());
+        CHECK(!early.success);
+        CHECK(!early.image_exported);
+        CHECK_EQ(early.image_checksum, 0ull);
+        CHECK(!early.image_error.empty());
+        CHECK(!fs::exists(early_image_path));
+        CloseHandle(lock);
+        fs::remove(early_image_path, image_ec);
+    }
+
     // The control inverts the first replay's output before feeding the second
     // draw. If the second draw consumes the feed, its final comparison must
     // fail; this distinguishes a real composite from a captured-before no-op.
