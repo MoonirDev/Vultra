@@ -14,6 +14,7 @@ struct FrameSequenceDrawResult {
     std::string error;
     bool success = false;
     bool pixels_match = false;
+    bool validation_clean = false;
     uint32_t max_delta = 0;
     uint32_t mismatched_pixels = 0;
     uint64_t rendered_checksum = 0;
@@ -26,9 +27,17 @@ struct FrameSequenceDrawResult {
 // image. The final comparison is the last draw's captured after image.
 struct FrameSequenceReplayResult {
     bool success = false;
+    bool perturbed_feed = false;
     std::string outcome;
     std::string error;
     std::string capture_dir;
+    uint32_t range_start = 0;
+    uint32_t range_end = 0;
+    uint32_t target_groups = 0;
+    uint32_t chained_pairs = 0;
+    bool validation_requested = false;
+    bool validation_clean = true;
+    int gpu_index = -1;
     uint32_t draw_count = 0;
     uint32_t matched_draws = 0;
     bool final_match = false;
@@ -40,7 +49,8 @@ struct FrameSequenceReplayResult {
 };
 
 FrameSequenceReplayResult RunCapturedFrameSequence(
-    const std::string& capture_dir, bool validation, int gpu_index);
+    const std::string& capture_dir, bool validation, int gpu_index,
+    bool perturb_intermediate = false);
 
 json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
                                 const std::string& build,

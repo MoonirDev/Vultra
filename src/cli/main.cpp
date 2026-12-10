@@ -1625,6 +1625,8 @@ int wmain(int argc, wchar_t** argv) {
                                   translation_mrt_replay || translation_instanced_replay ||
                                   translation_mrt_replay_gate ||
                                   stencil_readback_probe || translation_vgir ||
+                                  translation_frame_validate ||
+                                  translation_frame_sequence ||
                                   translation_live_shared ||
                                   translation_render_present;
     if (translation_mode &&
@@ -2041,6 +2043,10 @@ int wmain(int argc, wchar_t** argv) {
         return 0;
     }
     if (translation_frame_sequence) {
+        if (options.gpu_indices.size() > 1) {
+            std::cerr << "--translation-frame-sequence accepts at most one --gpus index\n";
+            return 2;
+        }
         const int replay_gpu =
             options.gpu_indices.empty()
                 ? -1
@@ -2066,6 +2072,10 @@ int wmain(int argc, wchar_t** argv) {
                   << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         if (!result.success) {
             std::cerr << "Frame sequence replay failed: " << result.error << "\n";
+            if (result.outcome == "unsupported-capture" ||
+                result.outcome == "setup-failed") {
+                return 2;
+            }
             return 3;
         }
         return 0;

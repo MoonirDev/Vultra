@@ -7314,7 +7314,7 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
         vultra::platform::GetEnv("VULTRA_FRAME_SEQUENCE_TEST_DIR");
     if (!directory || directory->empty()) return;
     const auto result = vultra::translate::RunCapturedFrameSequence(
-        *directory, false, -1);
+        *directory, false, -1, false);
     std::printf("frame-sequence outcome=%s error=%s draws=%zu\n",
                 result.outcome.c_str(), result.error.c_str(),
                 result.draws.size());
@@ -7331,6 +7331,71 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
     CHECK_EQ(result.matched_draws, 2u);
     CHECK(result.final_mismatched_pixels == 0);
     CHECK(result.final_rendered_checksum == result.final_reference_checksum);
+
+    // The control inverts the first replay's output before feeding the second
+    // draw. If the second draw consumes the feed, its final comparison must
+    // fail; this distinguishes a real composite from a captured-before no-op.
+    const auto perturbed = vultra::translate::RunCapturedFrameSequence(
+        *directory, false, -1, true);
+    std::printf(
+        "frame-sequence-perturbed outcome=%s error=%s final_match=%d mism=%u\n",
+        perturbed.outcome.c_str(), perturbed.error.c_str(),
+        perturbed.final_match ? 1 : 0, perturbed.final_mismatched_pixels);
+    CHECK(!perturbed.success);
+    CHECK(!perturbed.final_match);
+    CHECK(perturbed.final_mismatched_pixels > 0);
+}
+
+VULTRA_TEST(frame_sequence_rejects_invalid_or_multi_target) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-frame-seq-reject-" + std::to_string(GetCurrentProcessId()));
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    for (int i = 0; i < 3; ++i) {
+        fs::create_directories(directory / ("draw_" + std::to_string(i)), ec);
+    }
+    CHECK(!ec);
+    auto write_draw = [&](int index, uint32_t format, char before_byte,
+                          char after_byte) {
+        const std::string manifest =
+            "draw_index=" + std::to_string(index) +
+            " type=DrawIndexed index_count=6 start_index=0 base_vertex=0 "
+            "rtv_format=" + std::to_string(format) +
+            " rtv_width=4 rtv_height=4 rtv_samples=1 rtv_ok=1 "
+            "vs=0x6fcd67ae46a8a71f ps=0x919ce09b6e36b718\n";
+        CHECK(vultra::platform::WriteTextFile(
+            directory / ("draw_" + std::to_string(index)) / "manifest.txt",
+            manifest));
+        CHECK(vultra::platform::WriteTextFile(
+            directory / ("draw_" + std::to_string(index)) / "rtv_before.bin",
+            std::string(64, before_byte)));
+        CHECK(vultra::platform::WriteTextFile(
+            directory / ("draw_" + std::to_string(index)) / "rtv_after.bin",
+            std::string(64, after_byte)));
+    };
+    write_draw(0, 28, '\0', '\x11');
+    write_draw(1, 27, '\x22', '\x33');
+    write_draw(2, 28, '\x11', '\x44');
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "frame.txt",
+        "range=0-2\ndraw=0 dir=draw_0\ndraw=1 dir=draw_1\ndraw=2 dir=draw_2\n"));
+    const auto multi = vultra::translate::RunCapturedFrameSequence(
+        directory.string(), false, -1, false);
+    CHECK(!multi.success);
+    CHECK_EQ(multi.outcome, std::string("unsupported-capture"));
+    CHECK(multi.error.find("one target group") != std::string::npos);
+
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "frame.txt",
+        "draw=0 dir=draw_0\ndraw=1 dir=draw_1\ndraw=2 dir=draw_2\n"));
+    const auto missing_range = vultra::translate::RunCapturedFrameSequence(
+        directory.string(), false, -1, false);
+    CHECK(!missing_range.success);
+    CHECK_EQ(missing_range.outcome, std::string("unsupported-capture"));
+    CHECK(missing_range.error.find("range=") != std::string::npos);
+    fs::remove_all(directory, ec);
 }
 
 VULTRA_TEST(vgir_validates_each_vertex_slot_size) {

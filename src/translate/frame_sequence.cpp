@@ -93,16 +93,32 @@ bool ParseFrameEntries(const std::filesystem::path& base,
 } // namespace
 
 FrameSequenceReplayResult RunCapturedFrameSequence(
-    const std::string& capture_dir, bool validation, int gpu_index) {
+    const std::string& capture_dir, bool validation, int gpu_index,
+    bool perturb_intermediate) {
     FrameSequenceReplayResult result;
     result.capture_dir = capture_dir;
     result.outcome = "frame-sequence-replay";
+    result.perturbed_feed = perturb_intermediate;
     const FrameCaptureValidation frame = ValidateCapturedFrame(capture_dir);
     if (!frame.valid) {
         result.outcome = "unsupported-capture";
         result.error = "frame capture is invalid: " + frame.error;
         return result;
     }
+    if (frame.target_groups != 1 ||
+        frame.chained_pairs + 1 != frame.draw_count) {
+        result.outcome = "unsupported-capture";
+        result.error =
+            "frame sequence requires one target group with every consecutive "
+            "draw chained";
+        return result;
+    }
+    result.range_start = frame.range_start;
+    result.range_end = frame.range_end;
+    result.target_groups = frame.target_groups;
+    result.chained_pairs = frame.chained_pairs;
+    result.validation_requested = validation;
+    result.gpu_index = gpu_index;
     const std::filesystem::path base(capture_dir);
     std::vector<std::pair<uint32_t, std::string>> entries;
     if (!ParseFrameEntries(base, &entries, &result.error)) {
@@ -116,6 +132,14 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         result.error = "could not create the sequence temp directory";
         return result;
     }
+    struct TempDirGuard {
+        std::filesystem::path path;
+        ~TempDirGuard() {
+            std::error_code ec;
+            std::filesystem::remove_all(path, ec);
+        }
+    } temp_guard{temp_root};
+    constexpr uintmax_t kMaxSequenceBytes = 1024ull * 1024ull * 1024ull;
     std::vector<uint8_t> previous_pixels;
     for (size_t i = 0; i < entries.size(); ++i) {
         const auto& entry = entries[i];
@@ -123,6 +147,19 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         const std::filesystem::path target =
             temp_root / ("draw_" + std::to_string(entry.first));
         std::error_code ec;
+        uintmax_t source_bytes = 0;
+        for (std::filesystem::recursive_directory_iterator it(source, ec), end;
+             !ec && it != end; it.increment(ec)) {
+            if (it->is_regular_file(ec)) {
+                source_bytes += it->file_size(ec);
+                if (source_bytes > kMaxSequenceBytes) break;
+            }
+        }
+        if (ec || source_bytes > kMaxSequenceBytes) {
+            result.outcome = "unsupported-capture";
+            result.error = "frame capture exceeds the 1 GiB sequence cap";
+            break;
+        }
         std::filesystem::create_directories(target, ec);
         std::filesystem::copy(source, target,
                               std::filesystem::copy_options::recursive |
@@ -134,7 +171,18 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             break;
         }
         if (!previous_pixels.empty()) {
-            if (!WriteBytes(target / "rtv_before.bin", previous_pixels)) {
+            std::vector<uint8_t> feed = previous_pixels;
+            if (perturb_intermediate && i == 1) {
+                // Test-only control: invert the RGB channels of the first
+                // replay's output before feeding the next draw. If the next
+                // draw consumes the feed, its final comparison must fail.
+                for (size_t p = 0; p + 3 < feed.size(); p += 4) {
+                    feed[p] ^= 0xFF;
+                    feed[p + 1] ^= 0xFF;
+                    feed[p + 2] ^= 0xFF;
+                }
+            }
+            if (!WriteBytes(target / "rtv_before.bin", feed)) {
                 result.outcome = "setup-failed";
                 result.error = "could not write the intermediate before image";
                 break;
@@ -148,6 +196,8 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         draw.error = replay.error;
         draw.success = replay.success;
         draw.pixels_match = replay.pixels_match;
+        draw.validation_clean = replay.validation_clean;
+        result.validation_clean = result.validation_clean && replay.validation_clean;
         draw.max_delta = replay.max_delta;
         draw.mismatched_pixels = replay.mismatched_pixels;
         draw.rendered_checksum = replay.rendered_checksum;
@@ -176,8 +226,6 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
                                     : (result.outcome.empty()
                                            ? "frame-sequence-mismatch"
                                            : result.outcome);
-    std::error_code ec;
-    std::filesystem::remove_all(temp_root, ec);
     return result;
 }
 
@@ -190,6 +238,14 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
     root.Set("build", build);
     root.Set("timestamp", timestamp);
     root.Set("capture_dir", result.capture_dir);
+    root.Set("range", std::to_string(result.range_start) + "-" +
+                          std::to_string(result.range_end));
+    root.Set("target_groups", result.target_groups);
+    root.Set("chained_pairs", result.chained_pairs);
+    root.Set("validation_requested", result.validation_requested);
+    root.Set("validation_clean", result.validation_clean);
+    root.Set("gpu_index", result.gpu_index);
+    root.Set("perturbed_feed", result.perturbed_feed);
     root.Set("success", result.success);
     root.Set("outcome", result.outcome);
     root.Set("error", result.error);
@@ -215,6 +271,7 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
         item.Set("error", draw.error);
         item.Set("success", draw.success);
         item.Set("pixels_match", draw.pixels_match);
+        item.Set("validation_clean", draw.validation_clean);
         item.Set("max_delta", draw.max_delta);
         item.Set("mismatched_pixels", draw.mismatched_pixels);
         item.Set("rendered_checksum", json::HexU64(draw.rendered_checksum));
