@@ -88,7 +88,7 @@ pass. It is not a byte-exact-pixel or final-presented-RTV comparison. It does
 not:
 
 - provide a visual or frame-capture comparison of the final presented frame;
-- prove every frame reaches the depth draw (8/11 did in this run);
+- prove every frame reaches the depth draw (9/12 did in this run);
 - prove the live 3-VB/4-CB bundle path (captured invariant geometry is reused);
 - prove content/stencil correctness of the KMT copy (the flag covers the color
   output, not the depth attachment contents);
