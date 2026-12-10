@@ -1408,7 +1408,7 @@ ADR-060.
 - Added `VULTRA_LIVE_RENDER_FRAME_LOG=1` to log frame resets and candidate
   count/start/base/VS/PS, and the
   `live_frame_ordinal_resets_on_present_signal` unit test.
-- The 20MTD draw log has 17 frame segments, 16 consumed resets and 17 frame-1
+- The 20MTD draw log has 12 frame segments, 11 consumed resets and 12 frame-1
   candidates. The exact captured Unity tuple occurs once and the single prepare
   is first-segment-only (`postdraw-frame=1 global=1`, flag=1, exact target). The
   Unity pair recurs at frame ordinal 0 in later segments with advancing

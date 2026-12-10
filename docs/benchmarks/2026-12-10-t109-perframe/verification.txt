@@ -1,9 +1,9 @@
-﻿build=Vultra 0.1.0 (Release, build 2026-12-10T06:13:49Z 0728ef094fa5)
-frame_segments=17
-consumed_resets=16
-frame_candidates=17
+﻿build=Vultra 0.1.0 (Release, build 2026-12-10T06:17:40Z d9f9b5747814)
+frame_segments=12
+consumed_resets=11
+frame_candidates=12
 prepared=1
-bench_frames_captured=16 (swapchain backbuffer captures, not draw segments or Present calls)
+bench_frames_captured=11 (swapchain backbuffer captures, not draw segments or Present calls)
 first_candidate=frame=1 global=1 count=6 start=6 base=768 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2
 later_candidate=frame=1 global=5,8,11,... count=6 start=0 base=0 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781
 unity_pair_recurs=yes, at frame ordinal 0 in later segments with advancing start/base (18/2304, 30/3840, ..., 90/0)

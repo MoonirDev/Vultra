@@ -31,7 +31,7 @@ process-global draw ordinal.
 
 ## 20MTD run
 
-Build: `2026-12-10T06:13:49Z 0728ef094fa5` (clean Release build).
+Build: `2026-12-10T06:17:40Z d9f9b5747814` (clean Release build).
 
 Proxy environment (the bench additionally sets `VULTRA_PROXY_CAPTURE` for its
 swapchain-frame capture):
@@ -55,9 +55,9 @@ VULTRA_DRAW_CAPTURE=<proxy draw log>
 VULTRA_LIVE_RENDER_LOG=<helper log>
 ```
 
-The draw log has **17 frame segments** (17 `postdraw-candidate` lines), **16
-consumed resets** (the first draw of segments 2-17; there is no reset before
-segment 1), and **1 prepared replacement**. The bench's `frames_captured=16` is
+The draw log has **12 frame segments** (12 `postdraw-candidate` lines), **11
+consumed resets** (the first draw of segments 2-12; there is no reset before
+segment 1), and **1 prepared replacement**. The bench's `frames_captured=11` is
 a swapchain backbuffer capture count, not the number of draw segments or
 Present calls.
 

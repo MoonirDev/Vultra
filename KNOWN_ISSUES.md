@@ -643,7 +643,7 @@
   separate frame draw ordinal is reset by a named auto-reset event signalled in
   the D3D11 and DXGI Present wrappers; draw hooks consume it before matching.
   The global draw ordinal remains for logging/capture. The pinned 20MTD draw
-  log has 17 frame segments, 16 consumed resets and 17 frame-1 candidates. The
+  log has 12 frame segments, 11 consumed resets and 12 frame-1 candidates. The
   exact captured Unity tuple (`start=6/base=768`) occurs once and the single
   prepare is first-segment-only. The Unity pair recurs at frame ordinal 0 in
   later segments with advancing `start/base`; the later frame-1 candidates are
