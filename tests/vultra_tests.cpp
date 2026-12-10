@@ -6639,6 +6639,17 @@ VULTRA_TEST(live_renderer_bad_abi_stays_failed) {
     std::filesystem::remove_all(directory, ec);
 }
 
+VULTRA_TEST(live_frame_ordinal_resets_on_present_signal) {
+    using namespace vultra::translate::detail;
+    ResetFrameDrawOrdinal();
+    (void)ConsumeFrameReset();
+    CHECK_EQ(NextFrameDrawOrdinal(nullptr), 0u);
+    CHECK_EQ(NextFrameDrawOrdinal(nullptr), 1u);
+    SignalFrameReset();
+    CHECK_EQ(NextFrameDrawOrdinal(nullptr), 0u);
+    CHECK_EQ(NextFrameDrawOrdinal(nullptr), 1u);
+}
+
 VULTRA_TEST(live_bundle_layout_bounds) {
     vultra::translate::detail::LiveBundleLayout layout;
     CHECK(vultra::translate::detail::ComputeLiveBundleLayout(

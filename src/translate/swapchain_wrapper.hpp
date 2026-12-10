@@ -34,10 +34,13 @@ inline void AppendCaptureLine(const wchar_t* path, const char* line) {
 // It implements IDXGISwapChain and IDXGISwapChain1 so Present and Present1 are
 // counted. QueryInterface forwards newer interfaces (IDXGISwapChain2/3/4) to
 // the real object.
+using FrameResetFn = void (*)();
+
 class VultraSwapChain final : public IDXGISwapChain1 {
 public:
-    VultraSwapChain(IDXGISwapChain* real, ProxyInterceptCounters* counters)
-        : real_(real), counters_(counters) {
+    VultraSwapChain(IDXGISwapChain* real, ProxyInterceptCounters* counters,
+                    FrameResetFn frame_reset = nullptr)
+        : real_(real), counters_(counters), frame_reset_(frame_reset) {
         if (real_ != nullptr) {
             real_->QueryInterface(IID_PPV_ARGS(&real1_));
             real_->QueryInterface(IID_PPV_ARGS(&real3_));
@@ -107,6 +110,8 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE Present(UINT sync_interval, UINT flags) override {
+        if (frame_reset_ != nullptr) frame_reset_();
+        SignalFrameReset();
         CaptureBackBuffer();
         counters_->present_calls.fetch_add(1, std::memory_order_relaxed);
         counters_->last_sync_interval.store(sync_interval, std::memory_order_relaxed);
@@ -192,6 +197,8 @@ public:
     HRESULT STDMETHODCALLTYPE Present1(UINT sync_interval, UINT present_flags,
                                        const DXGI_PRESENT_PARAMETERS* parameters) override {
         if (real1_ == nullptr) return E_NOINTERFACE;
+        if (frame_reset_ != nullptr) frame_reset_();
+        SignalFrameReset();
         CaptureBackBuffer();
         counters_->present1_calls.fetch_add(1, std::memory_order_relaxed);
         counters_->last_sync_interval.store(sync_interval, std::memory_order_relaxed);
@@ -460,12 +467,14 @@ private:
     IDXGISwapChain1* real1_ = nullptr;
     IDXGISwapChain3* real3_ = nullptr;
     ProxyInterceptCounters* counters_ = nullptr;
+    FrameResetFn frame_reset_ = nullptr;
     std::atomic<ULONG> refs_{1};
 };
 
-inline HRESULT WrapSwapChain(IDXGISwapChain** swap_chain, ProxyInterceptCounters* counters) {
+inline HRESULT WrapSwapChain(IDXGISwapChain** swap_chain, ProxyInterceptCounters* counters,
+                             FrameResetFn frame_reset = nullptr) {
     if (swap_chain == nullptr || *swap_chain == nullptr) return S_OK;
-    auto* wrapper = new (std::nothrow) VultraSwapChain(*swap_chain, counters);
+    auto* wrapper = new (std::nothrow) VultraSwapChain(*swap_chain, counters, frame_reset);
     if (wrapper == nullptr) return E_OUTOFMEMORY;
     // The wrapper adopts the creation reference held by *swap_chain.
     *swap_chain = wrapper;

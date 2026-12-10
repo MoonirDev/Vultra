@@ -157,7 +157,9 @@ extern "C" HRESULT WINAPI D3D11CreateDeviceAndSwapChain(
             }
             return device_wrap;
         }
-        const HRESULT wrap = WrapSwapChain(swap_chain, &g_counters);
+        const HRESULT wrap = WrapSwapChain(
+            swap_chain, &g_counters,
+            &vultra::translate::detail::ResetFrameDrawOrdinal);
         if (FAILED(wrap)) {
             // Creation succeeded but wrapping failed. Follow the D3D11 failure
             // contract: release every output and null the caller's pointers so

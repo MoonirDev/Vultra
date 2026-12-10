@@ -73,9 +73,12 @@ shader, params, raw-view buffer/SRV and shared texture/handle while the layout
 matches, exercised by a same-prepare cache self-test and a poison-second
 refresh control. Packing is gated on live-before; ABI 6 helper/acquire/queue
 failures invalidate the cache, and the returned bundle owns AddRef'd
-texture/resource plus a duplicated handle. The helper still creates a Vulkan
-instance/device/pipeline per call; the 64-byte texture upload and the disk
-read/host vectors still exist.
+texture/resource plus a duplicated handle. Replacement matching now uses a
+per-frame ordinal reset at Present (named event shared by the D3D11/DXGI
+proxies); the 20MTD target draw is one-time, so cross-frame cache hits remain
+unexercised until a specialized live depth-background or Aperture/MSAA wrapper
+exists. The helper still creates a Vulkan instance/device/pipeline per call; the
+64-byte texture upload and the disk read/host vectors still exist.
 
 "Zero-readback" normally means no GPU->CPU readback, not no CPU->GPU upload.
 If the requirement is literally no CPU->GPU transfer either, the remaining

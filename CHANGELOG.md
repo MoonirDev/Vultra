@@ -1399,6 +1399,24 @@ ADR-060.
   exercised because the replacement fires once per process. 142 tests, CTest
   3/3.
 
+## Per-frame replacement matching (T-109 / T-107b fourth increment)
+
+- Added a separate frame draw ordinal used only by replacement matching. It is
+  reset by a named auto-reset event signalled in both the D3D11 and DXGI
+  swapchain Present/Present1 wrappers; draw hooks consume the event before
+  matching. The global draw ordinal still drives logging/full-draw capture.
+- Added `VULTRA_LIVE_RENDER_FRAME_LOG=1` to log frame resets and candidate
+  count/start/base/VS/PS, and the
+  `live_frame_ordinal_resets_on_present_signal` unit test.
+- The 20MTD run captured 16 frames: 16 resets, 17 frame-1 candidates, one
+  prepared replacement. The first candidate matches the captured Unity pair
+  and applies exactly (`postdraw-frame=1`, flag=1, exact target). Later frame-1
+  candidates are a repeated `start=0/base=0` draw using the depth-background
+  pair, which the ABI 6 wrapper does not support. Cross-frame cache hits and
+  repeated handle imports therefore remain unexercised; a specialized live
+  depth-background wrapper or Aperture/MSAA support is next. 143 tests, CTest
+  3/3.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

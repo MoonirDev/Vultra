@@ -1498,6 +1498,37 @@ call; cross-frame cache hits are not exercised because the replacement fires
 once per process. 142 tests, CTest 3/3. Evidence:
 `docs/benchmarks/2026-12-10-t109-live-cache/`.
 
+## Per-frame replacement matching (T-109 fourth increment)
+
+Replacement matching now uses a separate frame draw ordinal reset at Present.
+A named auto-reset event (`Local\VultraFrameReset-<pid>`) is signalled by both
+the D3D11 and DXGI swapchain wrappers; `NextFrameDrawOrdinal()` consumes it and
+resets the frame ordinal before the draw hooks run. The process-global ordinal
+is unchanged for logging and full-draw capture. `VULTRA_LIVE_RENDER_FRAME_LOG=1`
+logs `postdraw-frame-reset` and candidate args/hashes.
+
+The 20MTD run captured 16 frames and logged:
+
+```text
+16 postdraw-frame-reset
+17 postdraw-candidate
+  first: count=6 start=6 base=768 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2
+  later: count=6 start=0 base=0 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781
+1 postdraw-prepared
+postdraw-frame=1
+postdraw-flag=1
+```
+
+The first candidate matches the captured Unity pair and the target matches
+`rtv_after.bin` exactly with zero validation errors. The later frame-1
+candidates are a repeated fullscreen draw using the depth-background pair, so
+they fail the shader/args match. This verifies the per-frame reset and candidate
+selection but **does not** exercise cross-frame cache hits or repeated handle
+imports; the captured draw is one-time and the repeated draw needs a specialized
+live wrapper. `live_frame_ordinal_resets_on_present_signal` covers the reset
+logic. 143 tests, CTest 3/3. Evidence:
+`docs/benchmarks/2026-12-10-t109-perframe/`.
+
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
 
 ABI 4 adds `VultraLiveRenderSharedFlagged`; `image_flag.comp` compares the GPU

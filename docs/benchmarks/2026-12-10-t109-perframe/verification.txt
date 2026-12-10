@@ -1,0 +1,12 @@
+﻿build=PENDING
+frame_resets=16
+frame_candidates=17
+prepared=1
+first_candidate=count=6 start=6 base=768 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2
+later_candidate=count=6 start=0 base=0 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781
+target_match=True
+capture_sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
+reference_sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
+cross_frame_cache_hits=not_exercised (captured draw is one-time; repeated draw uses an unsupported shader pair)
+tests=143 unit tests, 0 failures; CTest 3/3
+cleanup_check=ok via scripts/verify-cleanup.ps1 (staged proxies/processes/temp outputs only; not a GPU handle-leak measurement)

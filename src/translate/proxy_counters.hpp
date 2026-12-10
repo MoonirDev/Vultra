@@ -2,10 +2,43 @@
 
 #include "vultra/translate/proxy_intercept.hpp"
 
+#include <windows.h>
+
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
+#include <cwchar>
+#include <string>
 
 namespace vultra::translate::detail {
+
+// The D3D11 and DXGI proxies are separate DLLs. A named auto-reset event lets
+// either swapchain wrapper signal a frame boundary that the D3D11 draw hooks
+// consume before matching the per-frame replacement ordinal.
+inline std::wstring FrameResetEventName() {
+    wchar_t name[64] = {};
+    std::swprintf(name, sizeof(name) / sizeof(name[0]),
+                  L"Local\\VultraFrameReset-%lu",
+                  static_cast<unsigned long>(GetCurrentProcessId()));
+    return name;
+}
+
+inline HANDLE FrameResetEvent() {
+    static HANDLE event = CreateEventW(nullptr, FALSE, FALSE,
+                                       FrameResetEventName().c_str());
+    return event;
+}
+
+inline void SignalFrameReset() {
+    HANDLE event = FrameResetEvent();
+    if (event != nullptr) SetEvent(event);
+}
+
+inline bool ConsumeFrameReset() {
+    HANDLE event = FrameResetEvent();
+    return event != nullptr &&
+           WaitForSingleObject(event, 0) == WAIT_OBJECT_0;
+}
 
 // Per-DLL interception counters. The D3D11 and DXGI proxies each own one
 // instance so their statistics stay independent.

@@ -639,6 +639,19 @@
   intentionally process-lifetime retained with no teardown test; the per-call
   cost list omits the post-draw D3D objects.
 
+- **K-052e** T-109 fourth increment adds per-frame replacement matching: a
+  separate frame draw ordinal is reset by a named auto-reset event signalled in
+  the D3D11 and DXGI Present wrappers; draw hooks consume it before matching.
+  The global draw ordinal remains for logging/capture. The 20MTD run captured
+  16 frames and logged 16 `postdraw-frame-reset` plus 17 frame-1 candidates. Only
+  the first candidate matches the captured Unity pair (`start=6/base=768`) and
+  applies exactly; the later frame-1 candidates are a repeated fullscreen draw
+  with `start=0/base=0` and the depth-background pair
+  (`0x9d5a.../0xd8e9...`), which the ABI 6 wrapper does not support. Therefore
+  cross-frame cache hits and repeated Vulkan handle imports remain unexercised.
+  A specialized live depth-background wrapper or Aperture/MSAA support is the
+  next step. 143 tests; no review yet.
+
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game
   captures (Lethal Company, Fallout Shelter, Subnautica) had an all-zero stencil

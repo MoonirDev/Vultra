@@ -7,6 +7,7 @@
 #include <d3dcompiler.h>
 
 #include "vultra/translate/gpu_checksum.hpp"
+#include "proxy_counters.hpp"
 
 #include <atomic>
 #include <algorithm>
@@ -2566,6 +2567,30 @@ inline std::atomic<uint32_t>& DrawOrdinal() {
     return ordinal;
 }
 
+// Per-frame draw ordinal used only by replacement matching. It is reset by the
+// wrapped Present/Present1 so the same draw ordinal can match every frame.
+inline bool LiveRenderFrameLogEnabled();
+
+inline std::atomic<uint32_t>& FrameDrawOrdinal() {
+    static std::atomic<uint32_t> ordinal{0};
+    return ordinal;
+}
+
+inline uint32_t NextFrameDrawOrdinal(ID3D11DeviceContext* context) {
+    (void)context;
+    if (ConsumeFrameReset()) {
+        FrameDrawOrdinal().store(0, std::memory_order_relaxed);
+        if (LiveRenderFrameLogEnabled()) {
+            WriteDrawLine("postdraw-frame-reset\n");
+        }
+    }
+    return FrameDrawOrdinal().fetch_add(1, std::memory_order_relaxed);
+}
+
+inline void ResetFrameDrawOrdinal() {
+    FrameDrawOrdinal().store(0, std::memory_order_relaxed);
+}
+
 inline uint32_t DrawLogLimit() {
     static const uint32_t limit = []() {
         wchar_t text[16] = {};
@@ -2831,10 +2856,32 @@ inline void ApplyPostDrawReplacement(ID3D11DeviceContext* context,
 inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT index_count,
                                                UINT start_index, INT base_vertex) {
     const uint32_t ordinal = NextDrawOrdinal(context);
+    const uint32_t frame_ordinal = NextFrameDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawIndexed", index_count, start_index, base_vertex, 1);
     const bool deferred = context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED;
+    if (LiveRenderFrameLogEnabled() &&
+        frame_ordinal == ReplacementIndex()) {
+        ID3D11VertexShader* candidate_vs = nullptr;
+        ID3D11PixelShader* candidate_ps = nullptr;
+        context->VSGetShader(&candidate_vs, nullptr, nullptr);
+        context->PSGetShader(&candidate_ps, nullptr, nullptr);
+        const uint64_t candidate_vs_hash =
+            LookupShaderHash(candidate_vs, true);
+        const uint64_t candidate_ps_hash =
+            LookupShaderHash(candidate_ps, false);
+        if (candidate_vs != nullptr) candidate_vs->Release();
+        if (candidate_ps != nullptr) candidate_ps->Release();
+        char candidate_line[160] = {};
+        std::snprintf(candidate_line, sizeof(candidate_line),
+                      "postdraw-candidate count=%u start=%u base=%d vs=0x%016llx ps=0x%016llx\n",
+                      index_count, start_index, base_vertex,
+                      static_cast<unsigned long long>(candidate_vs_hash),
+                      static_cast<unsigned long long>(candidate_ps_hash));
+        WriteDrawLine(candidate_line);
+    }
     const bool replacement_match =
-        !deferred && ReplacementConfigured() && ordinal == ReplacementIndex() &&
+        !deferred && ReplacementConfigured() &&
+        frame_ordinal == ReplacementIndex() &&
         ReplacementMatchesDraw(context, index_count, start_index, base_vertex);
     PostDrawReplacement postdraw;
     bool postdraw_prepared = false;
@@ -2863,7 +2910,13 @@ inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT
     } else {
         ReportMissingHook("DrawIndexed");
     }
-    if (postdraw_prepared) ApplyPostDrawReplacement(context, &postdraw);
+    if (postdraw_prepared) {
+        char frame_line[32] = {};
+        std::snprintf(frame_line, sizeof(frame_line), "postdraw-frame=%u\n",
+                      frame_ordinal);
+        WriteDrawLine(frame_line);
+        ApplyPostDrawReplacement(context, &postdraw);
+    }
     if (full) {
         if (deferred) {
             EndDeferredDrawCapture(context);
@@ -2876,6 +2929,7 @@ inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT
 inline void STDMETHODCALLTYPE HookDraw(ID3D11DeviceContext* context, UINT vertex_count,
                                        UINT start_vertex) {
     const uint32_t ordinal = NextDrawOrdinal(context);
+    (void)NextFrameDrawOrdinal(context);
     LogDraw(context, ordinal, "Draw", vertex_count, start_vertex, 0, 1);
     const bool deferred = context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED;
     const bool full =
@@ -2903,6 +2957,7 @@ inline void STDMETHODCALLTYPE HookDrawIndexedInstanced(ID3D11DeviceContext* cont
                                                        UINT start_index, INT base_vertex,
                                                        UINT start_instance) {
     const uint32_t ordinal = NextDrawOrdinal(context);
+    (void)NextFrameDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawIndexedInstanced", index_count, start_index, base_vertex,
             instance_count);
     const bool deferred = context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED;
@@ -2924,6 +2979,7 @@ inline void STDMETHODCALLTYPE HookDrawInstanced(ID3D11DeviceContext* context,
                                                 UINT vertex_count, UINT instance_count,
                                                 UINT start_vertex, UINT start_instance) {
     const uint32_t ordinal = NextDrawOrdinal(context);
+    (void)NextFrameDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawInstanced", vertex_count, start_vertex, 0, instance_count);
     const bool deferred = context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED;
     if (deferred) WriteDrawLine("defer-unsupported-instanced\n");
@@ -2942,6 +2998,7 @@ inline void STDMETHODCALLTYPE HookDrawInstanced(ID3D11DeviceContext* context,
 
 inline void STDMETHODCALLTYPE HookDrawAuto(ID3D11DeviceContext* context) {
     const uint32_t ordinal = NextDrawOrdinal(context);
+    (void)NextFrameDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawAuto", 0, 0, 0, 1);
     ContextHookOriginals* originals = OriginalsForContext(context);
     if (originals != nullptr && originals->draw_auto != nullptr) {
@@ -2955,6 +3012,7 @@ inline void STDMETHODCALLTYPE HookDrawIndexedInstancedIndirect(ID3D11DeviceConte
                                                                ID3D11Buffer* arguments,
                                                                UINT offset) {
     const uint32_t ordinal = NextDrawOrdinal(context);
+    (void)NextFrameDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawIndexedInstancedIndirect", 0, offset, 0, 1);
     const bool full = BeginFullDrawCapture(
         context, ordinal, true, 0, 0, 0, 1, 0, true, arguments, offset);
@@ -2970,6 +3028,7 @@ inline void STDMETHODCALLTYPE HookDrawIndexedInstancedIndirect(ID3D11DeviceConte
 inline void STDMETHODCALLTYPE HookDrawInstancedIndirect(ID3D11DeviceContext* context,
                                                         ID3D11Buffer* arguments, UINT offset) {
     const uint32_t ordinal = NextDrawOrdinal(context);
+    (void)NextFrameDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawInstancedIndirect", 0, offset, 0, 1);
     const bool full = BeginFullDrawCapture(
         context, ordinal, false, 0, 0, 0, 1, 0, true, arguments, offset);
@@ -3558,6 +3617,13 @@ inline bool LiveRenderLiveBeforeEnabled() {
     wchar_t text[8] = {};
     const DWORD length =
         GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_LIVE_BEFORE", text, 8);
+    return length == 1 && text[0] == L'1';
+}
+
+inline bool LiveRenderFrameLogEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_FRAME_LOG", text, 8);
     return length == 1 && text[0] == L'1';
 }
 
