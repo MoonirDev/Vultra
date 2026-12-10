@@ -2681,13 +2681,47 @@ inline void AttachDeferredCommandList(ID3D11DeviceContext* context,
     capture.command_list->AddRef();
 }
 
+struct DrawLogPathState {
+    std::wstring path;
+    bool initialized = false;
+};
+
+inline DrawLogPathState& DrawLogPathStorage() {
+    static DrawLogPathState state;
+    return state;
+}
+
+inline std::atomic<bool>& DrawLogPathInitialized() {
+    static std::atomic<bool> initialized{false};
+    return initialized;
+}
+
+inline std::mutex& DrawLogPathInitMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
 inline const std::wstring& DrawLogPath() {
-    static const std::wstring path = [] {
-        wchar_t buffer[MAX_PATH] = {};
-        const DWORD length = GetEnvironmentVariableW(L"VULTRA_DRAW_CAPTURE", buffer, MAX_PATH);
-        return length > 0 && length < MAX_PATH ? std::wstring(buffer) : std::wstring();
-    }();
-    return path;
+    if (!DrawLogPathInitialized().load(std::memory_order_acquire)) {
+        std::lock_guard<std::mutex> lock(DrawLogPathInitMutex());
+        if (!DrawLogPathInitialized().load(std::memory_order_relaxed)) {
+            wchar_t buffer[MAX_PATH] = {};
+            const DWORD length =
+                GetEnvironmentVariableW(L"VULTRA_DRAW_CAPTURE", buffer,
+                                        MAX_PATH);
+            DrawLogPathStorage().path =
+                length > 0 && length < MAX_PATH ? std::wstring(buffer)
+                                                : std::wstring();
+            DrawLogPathInitialized().store(true, std::memory_order_release);
+        }
+    }
+    return DrawLogPathStorage().path;
+}
+
+inline void ResetDrawLogPathCacheForTests() {
+    std::lock_guard<std::mutex> lock(DrawLogPathInitMutex());
+    DrawLogPathStorage().path.clear();
+    DrawLogPathInitialized().store(false, std::memory_order_release);
 }
 
 inline void WriteDrawLine(const char* line) {
@@ -2819,14 +2853,16 @@ inline void LogDraw(ID3D11DeviceContext* context, uint32_t index, const char* ty
                                 rtv_views, &log_dsv);
     uint32_t first_rtv_id = 0;
     uint32_t first_rtv_resource_id = 0;
-    if (rtv_views[0] != nullptr) {
-        first_rtv_id = RenderTargetId(rtv_views[0]);
+    for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+        if (rtv_views[i] == nullptr) continue;
+        first_rtv_id = RenderTargetId(rtv_views[i]);
         ID3D11Resource* rtv_resource = nullptr;
-        rtv_views[0]->GetResource(&rtv_resource);
+        rtv_views[i]->GetResource(&rtv_resource);
         if (rtv_resource != nullptr) {
             first_rtv_resource_id = ResourceId(rtv_resource);
             rtv_resource->Release();
         }
+        break;
     }
     UINT bound_rtvs = 0;
     for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {

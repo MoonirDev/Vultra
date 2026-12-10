@@ -6397,6 +6397,10 @@ VULTRA_TEST(frame_events_record_clear_copy_resolve_ids) {
         device->CreateTexture2D(&resolved_desc, nullptr, &resolved)));
     if (rtv1 != nullptr && rtv2 != nullptr && texture1 != nullptr &&
         texture2 != nullptr && msaa != nullptr && resolved != nullptr) {
+        const auto draw_log_path = directory / "draw-log.txt";
+        ScopedEnv draw_log("VULTRA_DRAW_CAPTURE",
+                           draw_log_path.string());
+        vultra::translate::detail::ResetDrawLogPathCacheForTests();
         vultra::translate::detail::InstallDrawHooks(context);
         const FLOAT color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
         context->ClearRenderTargetView(rtv1, color);
@@ -6441,15 +6445,15 @@ VULTRA_TEST(frame_events_record_clear_copy_resolve_ids) {
             CHECK(resolve);
         }
 
-        const auto draw_log_path = directory / "draw-log.txt";
-        ScopedEnv draw_log("VULTRA_DRAW_CAPTURE",
-                           draw_log_path.string());
         // The draw log now carries stable RTV/resource IDs so a cheap
         // metadata-only run can find consecutive same-resource ranges.
         context->OMSetRenderTargets(1, &rtv1, nullptr);
         context->DrawIndexed(3, 0, 0);
         context->DrawIndexed(3, 0, 0);
         context->OMSetRenderTargets(1, &rtv2, nullptr);
+        context->DrawIndexed(3, 0, 0);
+        ID3D11RenderTargetView* hole_slots[2] = {nullptr, rtv2};
+        context->OMSetRenderTargets(2, hole_slots, nullptr);
         context->DrawIndexed(3, 0, 0);
         context->Flush();
         const auto draw_text =
@@ -6458,11 +6462,11 @@ VULTRA_TEST(frame_events_record_clear_copy_resolve_ids) {
         if (draw_text) {
             std::istringstream draw_lines(*draw_text);
             std::string line;
-            uint32_t rtv_ids[3] = {};
-            uint32_t resource_ids[3] = {};
+            uint32_t rtv_ids[4] = {};
+            uint32_t resource_ids[4] = {};
             int draw_count = 0;
             while (std::getline(draw_lines, line)) {
-                if (line.rfind("index=", 0) != 0 || draw_count >= 3) continue;
+                if (line.rfind("index=", 0) != 0 || draw_count >= 4) continue;
                 const auto rtv_pos = line.find("rtv_id=");
                 const auto resource_pos = line.find("rtv_resource_id=");
                 if (rtv_pos == std::string::npos ||
@@ -6476,15 +6480,20 @@ VULTRA_TEST(frame_events_record_clear_copy_resolve_ids) {
                                  10));
                 ++draw_count;
             }
-            CHECK_EQ(draw_count, 3);
+            CHECK_EQ(draw_count, 4);
             CHECK(rtv_ids[0] != 0);
             CHECK_EQ(rtv_ids[0], rtv_ids[1]);
             CHECK(rtv_ids[2] != rtv_ids[0]);
             CHECK(resource_ids[0] != 0);
             CHECK_EQ(resource_ids[0], resource_ids[1]);
             CHECK(resource_ids[2] != resource_ids[0]);
+            // Slot 0 empty, slot 1 bound: the log records the first non-null
+            // target, not slot 0.
+            CHECK_EQ(rtv_ids[3], rtv_ids[2]);
+            CHECK_EQ(resource_ids[3], resource_ids[2]);
         }
     }
+    vultra::translate::detail::ResetDrawLogPathCacheForTests();
     if (resolved != nullptr) resolved->Release();
     if (msaa != nullptr) msaa->Release();
     if (rtv2 != nullptr) rtv2->Release();
