@@ -2,7 +2,7 @@ Frame-sequence image export - verification excerpts
 Date: 2026-12-10
 
 Build string:
-  Vultra 0.1.0 (Release, build 2026-12-10T23:15:53Z a8df25eeb3c0-dirty)
+  Vultra 0.1.0 (Release, build 2026-12-10T23:25:11Z 0340b860e3b1-dirty)
 
 Full suite:
   $env:VULTRA_FRAME_SEQUENCE_TEST_DIR = "$env:TEMP\vultra-20mtd-seq"
@@ -13,30 +13,32 @@ Full suite:
   invalid-size rejection). The opt-in sequence exports a 1920x1080 BMP, decodes
   it back to RGBA and asserts the FNV checksum. A failed-final-draw control
   corrupts draw 2's reference and verifies the export carries draw 2's rendered
-  image (0xf2c6d30f04050f96), not draw 1's (0xd3bee66eb0f86325).
+  image (0xf2c6d30f04050f96), not draw 1's (0xd3bee66eb0f86325). An early-failure
+  control locks draw 2's texture_chain.bin; the sequence fails at the copy step
+  with image_exported=false, image_checksum=0 and a nonempty image_error.
 
 CLI:
   build\bin\vultra_bench.exe --translation-frame-sequence \
     --draw-capture-dir %TEMP%\vultra-20mtd-seq \
-    --frame-sequence-image %TEMP%\vultra-seq-cli3.bmp \
-    --json %TEMP%\vultra-seq-cli3.json
+    --frame-sequence-image %TEMP%\vultra-seq-cli4.bmp \
+    --json %TEMP%\vultra-seq-cli4.json
   exit=0; image_exported=true, 1920x1080,
   image_checksum=0xf2c6d30f04050f96, final_rendered_checksum=0xf2c6d30f04050f96.
   BMP size=8294454 bytes (54 + 1920*1080*4).
   BMP SHA-256=B7AAD88AC4367EC104929563BDDC8F776081FEE52F8ADBEF810081D1BB9ECCAC
 
 File SHA-256:
-  7F00F99CE931997BC5A37930100FCAE13AC7F81AB884ACB6E378F85D52547AA2  tests-output.txt
-  4AB9BC864D73B477FB70ED4AB69D4EBAAE35C2860C9E1992CF68426E1CE9A40B  cli-output.txt
-  1B40173C9532335188DD298D8FE97C208CB06B86976F06B2B974CBE6C1640CD0  sequence-report.json
+  CAB4A7A0B32548A0BD7AEA4B6F1F9A0A17958D7F67E6EEE818A75A9428CCDC1D  tests-output.txt
+  B3BF59C87C0716E2924A350D03940138C3CF51E2DE8167686394434508D978A7  cli-output.txt
+  BECEE2890D53789C33B011D747F4049D22BE3CF8BE24D86BF01101FD330A3CF1  sequence-report.json
   5569F0FAD13C6A51EDAAE9B24047AB4B677CC67462C7E2FC6478517CAC47C0D8  bmp-header.txt
   9ACDFAA2E852462519FFB665ACBB83F052E236610EA6DCBB88B2655C6675FEB7  decoder-check.txt
-  2EB6D1CC578A986C5F1B376232F74021305A58F45A852FE10FD3246AB20C2AF8  README.md
-  4F517EB10299445E43EB3DE05F96B963BBDFB84775C0EC7729C9083F6116BD20  run-summary.json
+  04241F370868BB9EE66E816418CBDA63D71025C9EB4A07D37F4B7C049371A67A  README.md
+  BABF73FD5B6F9B3AC8C8D737F4C9DF4C90D4139BE614BD2D061FE9A93AB977BD  run-summary.json
 
 Binary SHA-256:
-  30440077FA368DDB7EBBA00309767EF2B8B54354530DA07CF3A6A6CEF8FB4E94  vultra_tests.exe
-  A94A34C980672B98FCC0446DECA30B248CE8E24337845B0A64EBDCAB944D2FF6  vultra_bench.exe
+  72AE51952D1520F9FB3C1EB771D10F86E8FCAEBA0B27F4376918D87CC088A886  vultra_tests.exe
+  952F095FAE6F842C20D92C15FBA3B9ACFF70F3B1626EE9A7AC0C71AEEFE37765  vultra_bench.exe
 
 Note:
   The 8.3 MB BMP and the fixture's binary captures are not committed. The

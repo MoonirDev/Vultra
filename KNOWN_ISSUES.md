@@ -1003,7 +1003,8 @@
   `--frame-sequence-image` exports the final replay image and the JSON carries
   path/extent/FNV checksum/error. The writer flushes/closes before success and
   removes partial files on failure; a failed final draw exports its own
-  attempted image, never an earlier draw's. The 1920x1080 image is 8,294,454
+  attempted image, never an earlier draw's; an early copy/setup failure exports
+  no image and sets `image_error`. The 1920x1080 image is 8,294,454
   bytes; the 8.3 MB BMP and fixture binaries are not committed. Limits: BMP
   only (no PNG), file export is not swapchain presentation or overlay,
   `image_checksum` is FNV-1a over RGBA (the file SHA-256 is recorded

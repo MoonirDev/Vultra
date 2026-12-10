@@ -3488,5 +3488,7 @@ and the JSON reports `image_exported`, `image_path`, `image_width`,
 tests, 0 failures; the 8.3 MB image and fixture binaries are not committed.
 `WriteBmp32` flushes and closes before reporting success and removes partial
 files; a failed final draw exports its own attempted image, never the previous
-draw's (verified by corrupting draw 2's reference). Evidence:
+draw's (verified by corrupting draw 2's reference); an early copy/setup failure
+exports no image and sets `image_error` (verified by locking draw 2's
+`texture_chain.bin`). Evidence:
 `docs/benchmarks/2026-12-10-frame-image-export/`.

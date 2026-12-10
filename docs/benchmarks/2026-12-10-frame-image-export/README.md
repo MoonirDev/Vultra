@@ -30,6 +30,8 @@ replayed image; it is not general translation or presentation.
 - A failed-final-draw control corrupts draw 2's reference image and verifies
   the export carries draw 2's rendered image (`0xf2c6d30f04050f96`), not draw
   1's (`0xd3bee66eb0f86325`).
+- An early-failure control locks draw 2's `texture_chain.bin`; the sequence
+  fails at the copy step with no image exported and a nonempty `image_error`.
 - CLI run on the synthetic fixture:
 
 ```text
@@ -65,4 +67,3 @@ as 1920x1080 `Format32bppRgb`; `decoder-check.txt` records that.
 - `bmp-header.txt` - first 54 BMP bytes, size and SHA-256.
 - `decoder-check.txt` - System.Drawing decoder dimensions/pixel format.
 - `run-summary.json`, `verification.txt` - provenance and hashes.
-

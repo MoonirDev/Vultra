@@ -1854,7 +1854,8 @@ appeared, at within-frame ordinal 0 (80 resets total).
   checksum. 165 tests, 0 failures. The 8.3 MB image and fixture binaries are
   not committed. `WriteBmp32` flushes/closes before success and removes partial
   files; a failed final draw exports its own attempted image, never an earlier
-  draw's (corrupt-reference control). Evidence:
+  draw's (corrupt-reference control); an early copy/setup failure exports no
+  image and sets `image_error` (locked-file control). Evidence:
   `docs/benchmarks/2026-12-10-frame-image-export/`.
 
 ### Known limitations
