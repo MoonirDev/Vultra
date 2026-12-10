@@ -4306,7 +4306,8 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
         desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ||
         desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
     if (!format_ok || desc.Width != state->width || desc.Height != state->height ||
-        desc.ArraySize != 1 || desc.SampleDesc.Count != 1) {
+        desc.ArraySize != 1 || desc.MipLevels != 1 ||
+        desc.SampleDesc.Count != 1) {
         if (device != nullptr) device->Release();
         if (texture != nullptr) texture->Release();
         if (resource != nullptr) resource->Release();
@@ -4452,8 +4453,9 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                     IID_PPV_ARGS(&before_resource))) ||
                 before_resource == nullptr ||
                 FAILED(before_resource->CreateSharedHandle(
-                    nullptr, DXGI_SHARED_RESOURCE_READ, nullptr,
-                    &before_handle)) ||
+                    nullptr,
+                    DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+                    nullptr, &before_handle)) ||
                 before_handle == nullptr) {
                 WriteDrawLine("postdraw-live-before-handle-failed\n");
             }
@@ -4476,14 +4478,7 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                 if (status != 0) {
                     WriteDrawLine("postdraw-live-before=applied\n");
                 } else {
-                    message[0] = '\0';
-                    status = live.shared_flagged(
-                        state->directory.c_str(), color_handle, flag_handle,
-                        state->width, state->height, state->format, adapter_luid, 1,
-                        1, expected.values, message, sizeof(message));
-                    if (status != 0) {
-                        WriteDrawLine("postdraw-live-before=fallback\n");
-                    }
+                    WriteDrawLine("postdraw-live-before=failed\n");
                 }
             } else {
                 status = live.shared_flagged(

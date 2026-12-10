@@ -17,9 +17,10 @@ Build: `2026-12-10T02:38:34Z 855b72257695`.
   upload of the 8 MB `rtv_before.bin` host-visible buffer. The 8 MB disk read
   and host vector still occur; only the CPU-to-GPU upload is removed.
 - The existing post-draw flag/overwrite contract is unchanged. If the ABI 5
-  export or shared-before creation fails, the helper uses the ABI 4 host-upload
-  path (`postdraw-live-before=unavailable`); if the ABI 5 call itself fails, the
-  proxy retries ABI 4 and logs `postdraw-live-before=fallback`.
+  export or shared-before creation is unavailable, the proxy uses the ABI 4
+  host-upload path (`postdraw-live-before=unavailable`). If the ABI 5 call
+  itself fails, it logs `postdraw-live-before=failed` and fails closed; it does
+  not retry, to avoid reusing already-released keyed-mutex state.
 
 ## In-game evidence
 
@@ -35,6 +36,9 @@ postdraw-flag=1
 postdraw-captured
 postdraw-applied
 ```
+
+`ingame-vulkan-log.txt` contains the helper's validation-enabled log and has no
+ERROR or VUID lines (denorm warnings are expected on this NVIDIA adapter).
 
 `target-hash.txt`:
 
@@ -56,7 +60,10 @@ mismatched_bytes=0
   prepared draw; it is not a persistent resource cache. Performance versus the
   host upload is **untested**.
 - One 20MTD `DrawIndexed`, one game, UNORM. sRGB and cross-vendor live-before
-  are not exercised.
+  are not exercised. External-image creation requires `UNDEFINED`; the first
+  barrier may discard contents under the spec, and the keyed-mutex/queue wait
+  orders the D3D11 copy but does not make that layout transition
+  content-preserving. Only the RTX 5060 was tested.
 - The test-only RTV capture still reads the target back; production live-before
   mode does not.
 - There is no positive automated ABI 5 harness test or imported-before negative

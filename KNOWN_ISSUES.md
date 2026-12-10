@@ -550,12 +550,12 @@
   shared NT-handle D3D11 texture with keyed-mutex acquire/release on both sides,
   imported by Vulkan and copied GPU-to-GPU; the 8 MB `rtv_before` host upload is
   skipped when this succeeds. Texture, VB, IB and constant-buffer uploads remain,
-  as do the disk read/host vector and the ABI 4 host-upload fallback (including
-  a retry if ABI 5 fails). The shared-before path is one 20MTD UNORM draw with no
-  positive automated ABI 5 harness test or imported-before negative control; sRGB
-  and cross-vendor live-before are untested, and the imported source is read
-  from an UNDEFINED initial layout on the tested driver. Independent review is
-  pending.
+  as do the disk read/host vector and the ABI 4 host-upload fallback when ABI 5
+  is unavailable. An ABI 5 call failure fails closed. The shared-before path is
+  one 20MTD UNORM draw with no positive automated ABI 5 harness test or
+  imported-before negative control; sRGB and cross-vendor live-before are
+  untested, and the imported source is read from an UNDEFINED initial layout on
+  the tested driver. Independent review is pending.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game

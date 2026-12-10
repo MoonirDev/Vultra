@@ -3,8 +3,9 @@ build=Vultra 0.1.0 (Release, build 2026-12-10T02:38:34Z 855b72257695)
 live_before=postdraw-live-before=applied
 markers=postdraw-prepared,postdraw-flag=1,postdraw-captured,postdraw-applied
 target=exact_match True mismatched_bytes=0 sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
-keyed_mutex=D3D11 acquire 0/release 1; Vulkan acquire 1/release 0
+keyed_mutex_protocol=D3D11 acquire 0/release 1; Vulkan acquire 1/release 0
 abi=5 VultraLiveRenderSharedFlaggedLiveBefore
-fallback=ABI 4 host-upload retry on ABI 5 failure/unavailability
-validation_errors=0
+fallback=ABI 4 host upload only when ABI 5 is unavailable; ABI 5 call failure fails closed
+helper_log=ingame-vulkan-log.txt: no ERROR/VUID (denorm WARNs expected)
+layout=UNDEFINED external image; cross-vendor content-preservation untested
 tests=141 unit tests, 0 failures; CTest 3/3

@@ -1408,7 +1408,8 @@ uploading the 8 MB `rtv_before.bin` host buffer. The 20MTD draw 1 in-game run
 logged `postdraw-live-before=applied`, `postdraw-prepared`, `postdraw-flag=1`,
 `postdraw-captured` and `postdraw-applied`; the target exactly matched
 `rtv_after.bin` (`mismatched_bytes=0`, same SHA-256). The ABI 4 host-upload
-fallback/retry remains if ABI 5 is unavailable or fails. The 8 MB disk read/host
+fallback remains only when ABI 5 is unavailable; an ABI 5 call failure fails
+closed. The 8 MB disk read/host
 vector and texture/VB/IB/CB uploads remain; performance versus upload is
 untested. Evidence:
 `docs/benchmarks/2026-12-10-t109-live-before/`.

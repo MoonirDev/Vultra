@@ -1327,7 +1327,8 @@ ADR-060.
 - In-game 20MTD draw 1 logged `postdraw-live-before=applied`,
   `postdraw-prepared`, `postdraw-flag=1`, `postdraw-captured` and
   `postdraw-applied`; the target matched `rtv_after.bin` exactly.
-- ABI 4 host-upload fallback/retry remains. Captured texture/VB/IB/CB uploads,
+- ABI 4 host-upload fallback remains only when ABI 5 is unavailable; an ABI 5
+  call failure fails closed. Captured texture/VB/IB/CB uploads,
   the disk read/host vector and a persistent residency cache are still
   outstanding.
 
