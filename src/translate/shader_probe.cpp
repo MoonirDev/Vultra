@@ -14214,7 +14214,7 @@ bool RenderCapturedApertureSpriteToKmt(
     to_destination.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     to_destination.image = image;
     to_destination.subresourceRange = color_range;
-    to_destination.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+    to_destination.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     to_destination.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     to_destination.srcAccessMask = 0;
     to_destination.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;

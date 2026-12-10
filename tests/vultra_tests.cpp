@@ -6362,16 +6362,146 @@ VULTRA_TEST(aperture_sprite_blit_preserves_context_state) {
             device->CreateShaderResourceView(marker, nullptr, &marker_srv)));
     }
 
+    D3D11_TEXTURE2D_DESC uav_desc{};
+    uav_desc.Width = 4;
+    uav_desc.Height = 4;
+    uav_desc.MipLevels = 1;
+    uav_desc.ArraySize = 1;
+    uav_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    uav_desc.SampleDesc.Count = 1;
+    uav_desc.Usage = D3D11_USAGE_DEFAULT;
+    uav_desc.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
+    ID3D11Texture2D* uav_texture = nullptr;
+    ID3D11UnorderedAccessView* uav = nullptr;
+    CHECK(SUCCEEDED(
+        device->CreateTexture2D(&uav_desc, nullptr, &uav_texture)));
+    if (uav_texture != nullptr) {
+        CHECK(SUCCEEDED(
+            device->CreateUnorderedAccessView(uav_texture, nullptr, &uav)));
+    }
+
+    D3D11_TEXTURE2D_DESC depth_desc{};
+    depth_desc.Width = 16;
+    depth_desc.Height = 16;
+    depth_desc.MipLevels = 1;
+    depth_desc.ArraySize = 1;
+    depth_desc.Format = DXGI_FORMAT_D32_FLOAT;
+    depth_desc.SampleDesc.Count = 4;
+    depth_desc.Usage = D3D11_USAGE_DEFAULT;
+    depth_desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+    ID3D11Texture2D* depth_texture = nullptr;
+    ID3D11DepthStencilView* dsv = nullptr;
+    CHECK(SUCCEEDED(
+        device->CreateTexture2D(&depth_desc, nullptr, &depth_texture)));
+    if (depth_texture != nullptr) {
+        CHECK(SUCCEEDED(
+            device->CreateDepthStencilView(depth_texture, nullptr, &dsv)));
+    }
+
+    D3D11_QUERY_DESC query_desc{};
+    query_desc.Query = D3D11_QUERY_OCCLUSION_PREDICATE;
+    ID3D11Predicate* predicate = nullptr;
+    CHECK(SUCCEEDED(device->CreatePredicate(&query_desc, &predicate)));
+
+    const auto compile = vultra::translate::detail::LoadD3DCompile();
+    CHECK(compile != nullptr);
+    ID3D11VertexShader* marker_vs = nullptr;
+    ID3D11PixelShader* marker_ps = nullptr;
+    if (compile != nullptr) {
+        static const char* kMarkerVs =
+            "float4 main(uint id : SV_VertexID) : SV_Position {\n"
+            "  return float4(0.0f, 0.0f, 0.0f, 1.0f);\n"
+            "}\n";
+        static const char* kMarkerPs =
+            "float4 main() : SV_Target {\n"
+            "  return float4(0.0f, 0.0f, 0.0f, 1.0f);\n"
+            "}\n";
+        ID3DBlob* blob = nullptr;
+        ID3DBlob* errors = nullptr;
+        HRESULT shader_hr = compile(
+            kMarkerVs, std::strlen(kMarkerVs), "marker_vs", nullptr, nullptr,
+            "main", "vs_5_0", 0, 0, &blob, &errors);
+        if (errors != nullptr) errors->Release();
+        errors = nullptr;
+        if (SUCCEEDED(shader_hr) && blob != nullptr) {
+            shader_hr = device->CreateVertexShader(
+                blob->GetBufferPointer(), blob->GetBufferSize(), nullptr,
+                &marker_vs);
+        }
+        if (blob != nullptr) blob->Release();
+        blob = nullptr;
+        CHECK(SUCCEEDED(shader_hr));
+        shader_hr = compile(
+            kMarkerPs, std::strlen(kMarkerPs), "marker_ps", nullptr, nullptr,
+            "main", "ps_5_0", 0, 0, &blob, &errors);
+        if (errors != nullptr) errors->Release();
+        errors = nullptr;
+        if (SUCCEEDED(shader_hr) && blob != nullptr) {
+            shader_hr = device->CreatePixelShader(
+                blob->GetBufferPointer(), blob->GetBufferSize(), nullptr,
+                &marker_ps);
+        }
+        if (blob != nullptr) blob->Release();
+        CHECK(SUCCEEDED(shader_hr));
+    }
+
+    D3D11_BLEND_DESC blend_desc{};
+    blend_desc.RenderTarget[0].BlendEnable = TRUE;
+    blend_desc.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
+    blend_desc.RenderTarget[0].DestBlend = D3D11_BLEND_ZERO;
+    blend_desc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    blend_desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    blend_desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
+    blend_desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    blend_desc.RenderTarget[0].RenderTargetWriteMask =
+        D3D11_COLOR_WRITE_ENABLE_ALL;
+    ID3D11BlendState* marker_blend = nullptr;
+    CHECK(SUCCEEDED(device->CreateBlendState(&blend_desc, &marker_blend)));
+    const FLOAT marker_blend_factor[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+    const UINT marker_sample_mask = 0x0F0F0F0Fu;
+
+    D3D11_DEPTH_STENCIL_DESC depth_state_desc{};
+    depth_state_desc.DepthEnable = TRUE;
+    depth_state_desc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    depth_state_desc.DepthFunc = D3D11_COMPARISON_LESS;
+    depth_state_desc.StencilEnable = FALSE;
+    ID3D11DepthStencilState* marker_depth = nullptr;
+    CHECK(SUCCEEDED(
+        device->CreateDepthStencilState(&depth_state_desc, &marker_depth)));
+
+    D3D11_RASTERIZER_DESC raster_desc{};
+    raster_desc.FillMode = D3D11_FILL_WIREFRAME;
+    raster_desc.CullMode = D3D11_CULL_BACK;
+    raster_desc.FrontCounterClockwise = TRUE;
+    raster_desc.DepthClipEnable = FALSE;
+    raster_desc.ScissorEnable = TRUE;
+    raster_desc.MultisampleEnable = TRUE;
+    ID3D11RasterizerState* marker_raster = nullptr;
+    CHECK(SUCCEEDED(
+        device->CreateRasterizerState(&raster_desc, &marker_raster)));
+
     if (target_rtv != nullptr && source_rtv != nullptr &&
-        marker_srv != nullptr) {
+        marker_srv != nullptr && uav != nullptr && dsv != nullptr &&
+        predicate != nullptr && marker_vs != nullptr && marker_ps != nullptr &&
+        marker_blend != nullptr && marker_depth != nullptr &&
+        marker_raster != nullptr) {
         const float green[4] = {0.0f, 1.0f, 0.0f, 1.0f};
         const float black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
         context->ClearRenderTargetView(source_rtv, green);
         ID3D11RenderTargetView* no_rtv[1] = {nullptr};
         context->OMSetRenderTargets(1, no_rtv, nullptr);
-        context->OMSetRenderTargets(1, &target_rtv, nullptr);
+        context->OMSetRenderTargetsAndUnorderedAccessViews(
+            1, &target_rtv, dsv, 1, 1, &uav, nullptr);
         context->ClearRenderTargetView(target_rtv, black);
+        context->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH, 1.0f, 0);
         context->PSSetShaderResources(0, 1, &marker_srv);
+        context->VSSetShader(marker_vs, nullptr, 0);
+        context->PSSetShader(marker_ps, nullptr, 0);
+        context->OMSetBlendState(marker_blend, marker_blend_factor,
+                                 marker_sample_mask);
+        context->OMSetDepthStencilState(marker_depth, 7);
+        context->RSSetState(marker_raster);
+        context->SetPredication(predicate, TRUE);
         const D3D11_VIEWPORT viewports[2] = {
             {0.0f, 0.0f, 16.0f, 16.0f, 0.0f, 1.0f},
             {0.0f, 0.0f, 8.0f, 8.0f, 0.0f, 1.0f}};
@@ -6391,9 +6521,47 @@ VULTRA_TEST(aperture_sprite_blit_preserves_context_state) {
         if (restored_srv != nullptr) restored_srv->Release();
 
         ID3D11RenderTargetView* restored_rtv = nullptr;
-        context->OMGetRenderTargets(1, &restored_rtv, nullptr);
+        ID3D11DepthStencilView* restored_dsv = nullptr;
+        ID3D11UnorderedAccessView* restored_uav = nullptr;
+        context->OMGetRenderTargetsAndUnorderedAccessViews(
+            1, &restored_rtv, &restored_dsv, 1, 1, &restored_uav);
         CHECK(restored_rtv == target_rtv);
+        CHECK(restored_dsv == dsv);
+        CHECK(restored_uav == uav);
         if (restored_rtv != nullptr) restored_rtv->Release();
+        if (restored_dsv != nullptr) restored_dsv->Release();
+        if (restored_uav != nullptr) restored_uav->Release();
+
+        ID3D11BlendState* restored_blend = nullptr;
+        FLOAT restored_blend_factor[4] = {};
+        UINT restored_sample_mask = 0;
+        context->OMGetBlendState(&restored_blend, restored_blend_factor,
+                                 &restored_sample_mask);
+        CHECK(restored_blend == marker_blend);
+        CHECK(restored_blend_factor[0] == 0.25f);
+        CHECK_EQ(restored_sample_mask, marker_sample_mask);
+        if (restored_blend != nullptr) restored_blend->Release();
+
+        ID3D11DepthStencilState* restored_depth = nullptr;
+        UINT restored_stencil_ref = 0;
+        context->OMGetDepthStencilState(&restored_depth,
+                                        &restored_stencil_ref);
+        CHECK(restored_depth == marker_depth);
+        CHECK_EQ(restored_stencil_ref, 7u);
+        if (restored_depth != nullptr) restored_depth->Release();
+
+        ID3D11RasterizerState* restored_raster = nullptr;
+        context->RSGetState(&restored_raster);
+        CHECK(restored_raster == marker_raster);
+        if (restored_raster != nullptr) restored_raster->Release();
+
+        ID3D11Predicate* restored_predicate = nullptr;
+        BOOL restored_predicate_value = FALSE;
+        context->GetPredication(&restored_predicate,
+                                &restored_predicate_value);
+        CHECK(restored_predicate == predicate);
+        CHECK(restored_predicate_value == TRUE);
+        if (restored_predicate != nullptr) restored_predicate->Release();
 
         UINT viewport_count = 2;
         D3D11_VIEWPORT restored_viewports[2] = {};
@@ -6410,8 +6578,12 @@ VULTRA_TEST(aperture_sprite_blit_preserves_context_state) {
 
         ID3D11VertexShader* restored_vs = nullptr;
         context->VSGetShader(&restored_vs, nullptr, nullptr);
-        CHECK(restored_vs == nullptr);
+        CHECK(restored_vs == marker_vs);
         if (restored_vs != nullptr) restored_vs->Release();
+        ID3D11PixelShader* restored_ps = nullptr;
+        context->PSGetShader(&restored_ps, nullptr, nullptr);
+        CHECK(restored_ps == marker_ps);
+        if (restored_ps != nullptr) restored_ps->Release();
 
         D3D11_TEXTURE2D_DESC resolve_desc = target_desc;
         resolve_desc.SampleDesc.Count = 1;
@@ -6448,6 +6620,16 @@ VULTRA_TEST(aperture_sprite_blit_preserves_context_state) {
         if (resolved != nullptr) resolved->Release();
     }
 
+    if (marker_raster != nullptr) marker_raster->Release();
+    if (marker_depth != nullptr) marker_depth->Release();
+    if (marker_blend != nullptr) marker_blend->Release();
+    if (marker_ps != nullptr) marker_ps->Release();
+    if (marker_vs != nullptr) marker_vs->Release();
+    if (predicate != nullptr) predicate->Release();
+    if (dsv != nullptr) dsv->Release();
+    if (depth_texture != nullptr) depth_texture->Release();
+    if (uav != nullptr) uav->Release();
+    if (uav_texture != nullptr) uav_texture->Release();
     if (marker_srv != nullptr) marker_srv->Release();
     if (marker != nullptr) marker->Release();
     if (source_rtv != nullptr) source_rtv->Release();

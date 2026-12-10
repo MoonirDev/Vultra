@@ -5890,10 +5890,12 @@ inline bool BlitColorTextureToRtv(ID3D11Device* device,
     context->PSGetShaderResources(0, 1, &saved_srv0);
 
     const FLOAT clear[4] = {};
-    // NumUAVs=0 leaves unordered-access views untouched, including D3D11.1
-    // slots above the D3D11.0 limit, while changing the render targets.
+    // D3D11_KEEP_UNORDERED_ACCESS_VIEWS leaves UAV bindings untouched,
+    // including D3D11.1 slots above the D3D11.0 limit, while changing the
+    // render targets. NumUAVs=0 would unbind them instead.
     context->OMSetRenderTargetsAndUnorderedAccessViews(
-        1, &target, nullptr, 0, 0, nullptr, nullptr);
+        1, &target, nullptr, 0, D3D11_KEEP_UNORDERED_ACCESS_VIEWS, nullptr,
+        nullptr);
     context->OMSetBlendState(blend, clear, 0xFFFFFFFFu);
     context->OMSetDepthStencilState(depth, 0);
     context->RSSetState(raster);
@@ -5926,7 +5928,7 @@ inline bool BlitColorTextureToRtv(ID3D11Device* device,
 
     context->OMSetRenderTargetsAndUnorderedAccessViews(
         saved_rtv_count, saved_rtv_count == 0 ? nullptr : saved_rtvs, saved_dsv,
-        0, 0, nullptr, nullptr);
+        0, D3D11_KEEP_UNORDERED_ACCESS_VIEWS, nullptr, nullptr);
     context->VSSetShader(saved_vs, saved_vs_instances, saved_vs_count);
     context->GSSetShader(saved_gs, saved_gs_instances, saved_gs_count);
     context->HSSetShader(saved_hs, saved_hs_instances, saved_hs_count);
@@ -5939,12 +5941,10 @@ inline bool BlitColorTextureToRtv(ID3D11Device* device,
     context->OMSetDepthStencilState(saved_depth, saved_stencil_ref);
     context->RSSetState(saved_raster);
     context->PSSetShaderResources(0, 1, &saved_srv0);
-    if (viewport_count > 0) {
-        context->RSSetViewports(viewport_count, saved_viewports);
-    }
-    if (scissor_count > 0) {
-        context->RSSetScissorRects(scissor_count, saved_scissors);
-    }
+    context->RSSetViewports(viewport_count,
+                            viewport_count == 0 ? nullptr : saved_viewports);
+    context->RSSetScissorRects(scissor_count,
+                               scissor_count == 0 ? nullptr : saved_scissors);
 
     for (UINT i = 0; i < saved_vs_count; ++i) {
         if (saved_vs_instances[i] != nullptr) saved_vs_instances[i]->Release();
@@ -7308,6 +7308,47 @@ inline void ApplyApertureSpriteReplacement(ID3D11DeviceContext* context,
         post->Release();
         return;
     }
+    ID3D11Texture2D* post_texture = nullptr;
+    const HRESULT post_hr =
+        device->CreateTexture2D(&reference_desc, nullptr, &post_texture);
+    if (FAILED(post_hr) || post_texture == nullptr) {
+        char failure[128] = {};
+        std::snprintf(failure, sizeof(failure),
+                      "aperture-sprite=post-create-failed hr=0x%08X\n",
+                      static_cast<unsigned>(post_hr));
+        WriteDrawLine(failure);
+        reference_texture->Release();
+        post->Release();
+        return;
+    }
+    ID3D11RenderTargetView* post_rtv = nullptr;
+    const HRESULT post_rtv_hr =
+        device->CreateRenderTargetView(post_texture, nullptr, &post_rtv);
+    if (FAILED(post_rtv_hr) || post_rtv == nullptr) {
+        char failure[128] = {};
+        std::snprintf(failure, sizeof(failure),
+                      "aperture-sprite=post-rtv-create-failed hr=0x%08X\n",
+                      static_cast<unsigned>(post_rtv_hr));
+        WriteDrawLine(failure);
+        post_texture->Release();
+        reference_texture->Release();
+        post->Release();
+        return;
+    }
+    const auto release_textures = [&]() {
+        if (post_rtv != nullptr) {
+            post_rtv->Release();
+            post_rtv = nullptr;
+        }
+        if (post_texture != nullptr) {
+            post_texture->Release();
+            post_texture = nullptr;
+        }
+        if (reference_texture != nullptr) {
+            reference_texture->Release();
+            reference_texture = nullptr;
+        }
+    };
     context->ResolveSubresource(reference_texture, 0, post->target, 0,
                                 target_desc.Format);
     const bool reference_synced = WaitForD3D11Queue(context);
@@ -7322,7 +7363,7 @@ inline void ApplyApertureSpriteReplacement(ID3D11DeviceContext* context,
         WriteDrawLine(("aperture-sprite=reference-readback-failed=" +
                        readback_error + "\n")
                           .c_str());
-        reference_texture->Release();
+        release_textures();
         post->Release();
         return;
     }
@@ -7339,7 +7380,7 @@ inline void ApplyApertureSpriteReplacement(ID3D11DeviceContext* context,
                       helper_error.empty() ? "ABI 10 sprite export missing"
                                            : helper_error.c_str());
         WriteDrawLine(line);
-        reference_texture->Release();
+        release_textures();
         post->Release();
         return;
     }
@@ -7355,7 +7396,7 @@ inline void ApplyApertureSpriteReplacement(ID3D11DeviceContext* context,
                       helper_message[0] != '\0' ? helper_message
                                                 : "unknown helper error");
         WriteDrawLine(line);
-        reference_texture->Release();
+        release_textures();
         post->Release();
         return;
     }
@@ -7368,7 +7409,7 @@ inline void ApplyApertureSpriteReplacement(ID3D11DeviceContext* context,
         WriteDrawLine(("aperture-sprite=sprite-readback-failed=" +
                        readback_error + "\n")
                           .c_str());
-        reference_texture->Release();
+        release_textures();
         post->Release();
         return;
     }
@@ -7388,7 +7429,43 @@ inline void ApplyApertureSpriteReplacement(ID3D11DeviceContext* context,
         if (poison) {
             const float poison_color[4] = {1.0f, 0.0f, 1.0f, 1.0f};
             context->ClearRenderTargetView(post->target_rtv, poison_color);
-            WriteDrawLine("aperture-sprite=poison=1\n");
+            context->ResolveSubresource(post_texture, 0, post->target, 0,
+                                        target_desc.Format);
+            const bool poison_synced =
+                WaitForD3D11Queue(context) &&
+                SUCCEEDED(device->GetDeviceRemovedReason());
+            GpuChecksum poison_checksum;
+            std::string poison_error;
+            const bool poison_ok =
+                poison_synced &&
+                ReadColorTextureChecksum(device, context, post_texture,
+                                         target_desc.Format, post->width,
+                                         post->height, &poison_checksum,
+                                         &poison_error);
+            if (!poison_ok) {
+                WriteDrawLine(("aperture-sprite=poison-readback-failed=" +
+                               poison_error + "\n")
+                                  .c_str());
+                release_textures();
+                post->Release();
+                return;
+            }
+            const bool poison_changed = poison_checksum != sprite_checksum;
+            char poison_line[320] = {};
+            std::snprintf(
+                poison_line, sizeof(poison_line),
+                "aperture-sprite=poison=1 changed=%d "
+                "checksum=%08x,%08x,%08x,%08x\n",
+                poison_changed ? 1 : 0, poison_checksum.values[0],
+                poison_checksum.values[1], poison_checksum.values[2],
+                poison_checksum.values[3]);
+            WriteDrawLine(poison_line);
+            if (!poison_changed) {
+                WriteDrawLine("aperture-sprite=discarded-poison-ineffective\n");
+                release_textures();
+                post->Release();
+                return;
+            }
         }
         std::string blit_error;
         if (!BlitColorTextureToRtv(device, context, post->target_rtv,
@@ -7396,14 +7473,20 @@ inline void ApplyApertureSpriteReplacement(ID3D11DeviceContext* context,
                                    post->height, &blit_error)) {
             WriteDrawLine(("aperture-sprite=blit-failed=" + blit_error + "\n").c_str());
         } else {
-            context->ResolveSubresource(reference_texture, 0, post->target, 0,
+            // Pre-clear the verification target so a failed resolve cannot
+            // silently leave the pre-blit content in place.
+            const float verify_clear[4] = {1.0f, 0.0f, 1.0f, 1.0f};
+            context->ClearRenderTargetView(post_rtv, verify_clear);
+            context->ResolveSubresource(post_texture, 0, post->target, 0,
                                         target_desc.Format);
-            const bool post_synced = WaitForD3D11Queue(context);
+            const bool post_synced =
+                WaitForD3D11Queue(context) &&
+                SUCCEEDED(device->GetDeviceRemovedReason());
             GpuChecksum post_checksum;
             std::string post_error;
             const bool post_ok =
                 post_synced &&
-                ReadColorTextureChecksum(device, context, reference_texture,
+                ReadColorTextureChecksum(device, context, post_texture,
                                          target_desc.Format, post->width,
                                          post->height, &post_checksum,
                                          &post_error);
@@ -7435,7 +7518,7 @@ inline void ApplyApertureSpriteReplacement(ID3D11DeviceContext* context,
     } else {
         WriteDrawLine("aperture-sprite=discarded-mismatch\n");
     }
-    reference_texture->Release();
+    release_textures();
     post->Release();
 }
 
