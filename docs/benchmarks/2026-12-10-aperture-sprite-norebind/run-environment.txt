@@ -1,0 +1,49 @@
+Vultra Aperture no-rebind sprite overwrite run environment
+Date: 2026-12-10
+Build: Vultra 0.1.0 (Release, build 2026-12-10T18:08:07Z 23acff5e58cc-dirty)
+Source under test: commit 4743784 (working tree at link time; committed after build)
+HEAD at link time: 23acff5
+
+Game:
+  D:\SteamLibrary\steamapps\common\Aperture Desk Job\game\bin\win64\deskjob.exe
+  -windowed -w 1280 -h 720
+
+Helper:
+  build\bin\vultra_live_render.dll
+  staged next to the game executable as vultra_live_render.dll for each run
+  (Smart App Control blocks loading the fresh unsigned helper from the repo
+  path into deskjob.exe). Removed after each run.
+
+Command:
+  vultra_bench.exe --translation-game-shaders \
+    --game-exe "D:\SteamLibrary\steamapps\common\Aperture Desk Job\game\bin\win64\deskjob.exe" \
+    --game-args "-windowed -w 1280 -h 720" \
+    --json shader-report.json
+
+Common environment:
+  VULTRA_LIVE_RENDER=1
+  VULTRA_LIVE_RENDER_POSTDRAW=1
+  VULTRA_LIVE_RENDER_APERTURE_SPRITE=1
+  VULTRA_LIVE_RENDER_SHARED=0
+  VULTRA_LIVE_RENDER_VALIDATION=1
+  VULTRA_LIVE_RENDERER=<game bin>\vultra_live_render.dll
+  VULTRA_LIVE_RENDER_LOG=<vulkan-log.txt>
+  VULTRA_DRAW_REPLACE_DIR=%TEMP%\vultra-aperture-idx10-reviewfix
+  VULTRA_DRAW_REPLACE_INDEX=10
+  VULTRA_DRAW_CAPTURE=<draw log>
+
+Run A (normal, 18:12:21Z helper start):
+  No extra flag.
+
+Run B (poison, 18:11:39Z helper start):
+  VULTRA_LIVE_RENDER_APERTURE_SPRITE_POISON=1
+
+Run C (forced wrong sprite, 18:11:57Z helper start):
+  VULTRA_LIVE_RENDER_APERTURE_SPRITE_WRONG=1
+
+Benchmark reports:
+  shader-report-normal.json
+  shader-report-poison.json
+  shader-report-wrong.json
+  All report capture_errors=0, format=29, 1280x720, success=true, and frame
+  checksums 0xd395e456e4e72325 / 0x3f6f41105ca8d063.

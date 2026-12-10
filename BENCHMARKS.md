@@ -3323,10 +3323,27 @@ the same adapter LUID. The last clean-build execution of these controls was
 source-identical build (`2026-12-10T16:55:10Z 273459ebb2fd-dirty`, source
 `4d24f50`) because Smart App Control blocked executing the clean `4d24f50`
 rebuild. 149 tests passed on that same-source build; both runs had 0 Vulkan
-validation errors. The final round-2 source has 151 tests, 0 failures, including the new FL11.0,
-0-RTV/UAV-slot-0 and zero-viewport/scissor WARP checks. An earlier run of the
-same suite failed only `cli_rejects_out_of_range_scheduler_gpu`, whose child
-`vultra_bench.exe` was blocked by Smart App Control (CodeIntegrity event 3077);
-the final rerun passed. The new no-rebind/sentinel path is compiled and
-unit-tested but was not re-run against the game. Evidence:
-`docs/benchmarks/2026-12-10-aperture-sprite-verify/`.
+validation errors. The final round-2 source has 151 tests, 0 failures, including
+the new FL11.0, 0-RTV/UAV-slot-0 and zero-viewport/scissor WARP checks. An
+earlier run of the same suite failed only
+`cli_rejects_out_of_range_scheduler_gpu`, whose child `vultra_bench.exe` was
+blocked by Smart App Control (CodeIntegrity event 3077); the final rerun
+passed.
+
+The no-rebind/sentinel path was then executed live on the same source (build
+`2026-12-10T18:08:07Z 23acff5e58cc-dirty`; the working-tree changes were
+committed unchanged as `4743784` immediately after link). Normal and poison
+runs both reported `match=1`/`replaced` with `post-blit-match=1`; the poison
+clear changed the target (`poison=1 changed=1
+checksum=58cb8c61,f8316c25,aa753065,1b69edd2`) and the post-blit resolve
+returned `56bf7d97,36a2a9e2,166ed019,983f19f9`; a forced wrong-sprite run
+reported `match=0`/`discarded-mismatch`. All three helper logs show
+`control=0/1 validation_enabled=1 messenger=1 validation_errors=0`, and all
+three benchmark reports show 0 capture errors with the same frame checksums.
+The sprite draw logs `rtv=1`, satisfying the sole-RTV precondition, and the
+next draw is index 11 (the blit adds no draw ordinal). This run does not bind a
+live OM UAV, so UAV preservation is structural plus the WARP 0-RTV/UAV-slot-0
+test, not observed live; one title/draw/adapter, no cross-vendor coverage.
+Evidence: `docs/benchmarks/2026-12-10-aperture-sprite-verify/` (historical
+`4d24f50` contract) and
+`docs/benchmarks/2026-12-10-aperture-sprite-norebind/` (current contract).

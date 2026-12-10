@@ -1667,17 +1667,28 @@ ADR-060.
   `cli_rejects_out_of_range_scheduler_gpu`, whose child `vultra_bench.exe` was
   blocked by Smart App Control (CodeIntegrity event 3077); the final rerun
   passed.
-- The new path is compiled and unit-tested but was not re-run against the game;
-  the `4d24f50` live evidence remains the executed build. The captured sprite
-  draw reports `rtv=1`, so the captured state satisfies the sole-RTV
-  precondition.
+- The no-rebind/sentinel path was executed live on the same source (build
+  `2026-12-10T18:08:07Z 23acff5e58cc-dirty`; the working-tree changes were
+  committed unchanged as `4743784` immediately after link). Normal and poison
+  runs both `replaced` with `post-blit-match=1`; the poison clear changed the
+  target (`poison=1 changed=1 checksum=58cb8c61,f8316c25,aa753065,1b69edd2`)
+  and the post resolve returned `56bf7d97,36a2a9e2,166ed019,983f19f9`; a forced
+  wrong-sprite run logged `match=0`/`discarded-mismatch`. All helper logs report
+  `control=0/1 validation_enabled=1 messenger=1 validation_errors=0`. The
+  captured sprite draw reports `rtv=1`, satisfying the sole-RTV precondition,
+  and the next draw is index 11 (the blit adds no draw ordinal). This is one
+  title/draw/adapter; no live UAV-bound case was exercised, so UAV preservation
+  is structural plus the WARP 0-RTV/UAV-slot-0 test.
 - Evidence and review:
-  `docs/benchmarks/2026-12-10-aperture-sprite-verify/`,
-  `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r2.md`.
+  `docs/benchmarks/2026-12-10-aperture-sprite-verify/` (historical `4d24f50`
+  contract), `docs/benchmarks/2026-12-10-aperture-sprite-norebind/` (current
+  contract), `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r2.md`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed
 presentation and the overlay are not implemented. Same-device Win32
 external-memory import, host staging and shared host memory exist; `OPAQUE_WIN32`
-is not a cross-device path. No game has been run through Vultra.
+is not a cross-device path. Game support remains experimental: opt-in
+captured-state paths exist for 20 Minutes Till Dawn and Aperture Desk Job; there
+is no general game translation layer.

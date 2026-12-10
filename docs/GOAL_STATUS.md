@@ -95,8 +95,12 @@ status index, not a claim of completeness.
   chosen so its checksum differs from the sprite, and all 151 tests pass
   (including both Aperture WARP tests; an earlier run was blocked only by
   Smart App Control on the `vultra_bench.exe` child, and the final rerun
-  passed). The no-rebind/sentinel path is compiled and unit-tested but not
-  re-run live. The H1
+  passed). The no-rebind/sentinel path was then executed live on the same source
+  (build `2026-12-10T18:08:07Z 23acff5e58cc-dirty`, source committed as
+  `4743784`): normal and poison runs both `replaced` with `post-blit-match=1`,
+  the poison clear changed the target and the post resolve matched the sprite,
+  and a forced wrong sprite was discarded (`match=0`); all helper logs report 0
+  validation errors. No live UAV-bound case was exercised. The H1
   follow-up evidence build is source-identical to `4d24f50` but carries a
   dirty id because Smart App Control blocked the clean rebuild. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path

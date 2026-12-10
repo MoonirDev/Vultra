@@ -798,13 +798,22 @@
   an earlier run failed only `cli_rejects_out_of_range_scheduler_gpu` because
   Smart App Control intermittently blocked launching the freshly linked
   `vultra_bench.exe` (event 3077), and the final rerun passed. The
-  no-rebind/sentinel path is compiled and unit-tested but was not re-run live;
-  the captured sprite draw reports `rtv=1`. One
+  no-rebind/sentinel path was executed live on the same source (build
+  `2026-12-10T18:08:07Z 23acff5e58cc-dirty`, source committed as `4743784`
+  immediately after link): normal and poison runs both `replaced` with
+  `post-blit-match=1`, the poison clear changed the target
+  (`58cb8c61,f8316c25,aa753065,1b69edd2`) and the post resolve returned
+  `56bf7d97,...`; a forced wrong sprite logged `match=0`/`discarded-mismatch`;
+  all three helper logs report 0 validation errors. The captured sprite draw
+  reports `rtv=1` and the blit adds no draw ordinal. No live UAV-bound case was
+  exercised; UAV preservation is structural plus the WARP 0-RTV/UAV-slot-0
+  test. One
   adapter/title; no cross-vendor coverage or synthetic MSAA game regression test
   beyond the WARP blit-state tests.
   Evidence: `docs/benchmarks/2026-12-10-aperture-msaa-preflight/`,
   `docs/benchmarks/2026-12-10-aperture-color-import/`,
   `docs/benchmarks/2026-12-10-aperture-sprite-verify/`,
+  `docs/benchmarks/2026-12-10-aperture-sprite-norebind/`,
   `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r2.md`.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with

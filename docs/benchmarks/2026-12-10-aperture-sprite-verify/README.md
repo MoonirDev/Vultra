@@ -6,8 +6,9 @@ positive overwrite proof plus a deterministic fail-closed control. The live runs
 below were executed on the `4d24f50` build, which used
 `D3D11_KEEP_UNORDERED_ACCESS_VIEWS`. Round-2 review established that KEEP does
 not preserve UAV slots below `NumRTVs`; the final source removes OM rebinding
-entirely (see "Round-2 follow-up" below). The new path is compiled and
-unit-tested but was not re-run against the game.
+entirely (see "Round-2 follow-up" below). The final no-rebind path was
+subsequently executed live; see
+`docs/benchmarks/2026-12-10-aperture-sprite-norebind/`.
 
 ## Build and evidence provenance
 
@@ -104,7 +105,7 @@ cases are a direct A/B pair.
   rasterizer state and two viewports/scissors, ran the blit, and verified the
   state and target color: `149` tests, `0` failures.
 
-## Round-2 follow-up (source and unit tests only)
+## Round-2 follow-up (source, tests, then live runs)
 
 The round-2 review found that KEEP still unbinds UAV slots below `NumRTVs` and
 that a 0-RTV + UAV-slot-0 state cannot be restored. The final source removes
@@ -128,8 +129,10 @@ both `OMSetRenderTargetsAndUnorderedAccessViews` calls:
   An earlier run of the same suite failed only
   `cli_rejects_out_of_range_scheduler_gpu`, whose child `vultra_bench.exe` was
   blocked by Smart App Control (Code Integrity event 3077); the final rerun
-  passed. The new path was compiled and unit-tested; it was not re-run
-  against the game, so no new live evidence is claimed. The captured sprite
+  passed. The new path was subsequently executed live (build
+  `2026-12-10T18:08:07Z 23acff5e58cc-dirty`, source `4743784`); the normal,
+  poison and forced-wrong runs are recorded in
+  `docs/benchmarks/2026-12-10-aperture-sprite-norebind/`. The captured sprite
   draw in `poison-draw.txt` reports `rtv=1`, so the captured state satisfies
   the sole-RTV precondition.
 

@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "date": "2026-12-10",
+  "title": "Aperture Desk Job no-rebind sprite overwrite live verification",
+  "status": "experimental",
+  "scope": {
+    "game": "Aperture Desk Job",
+    "draw_ordinal": 10,
+    "adapter": "NVIDIA GeForce RTX 5060",
+    "adapter_luid": "00000000:000104dd",
+    "vendor_id": "0x10de",
+    "device_id": "0x2d05",
+    "vulkan_version": "1.4.357",
+    "one_title": true,
+    "one_draw": true,
+    "one_adapter": true,
+    "general_translation": false
+  },
+  "source": {
+    "under_test_commit": "4743784",
+    "head_at_link": "23acff5",
+    "build": "Vultra 0.1.0 (Release, build 2026-12-10T18:08:07Z 23acff5e58cc-dirty)",
+    "source_identity": "Timing-based: the working-tree source changes under test were committed unchanged as 4743784 immediately after the build; HEAD was still 23acff5, so the embedded id is dirty. No cryptographic source hash is claimed.",
+    "tests": {
+      "total": 151,
+      "failures": 0,
+      "binary_sha256": "96F39EDADD63FF9706CB180760AC8B9BC52E963B0F77A7AD7B9532EE3852343B"
+    }
+  },
+  "contract": {
+    "sole_bound_rtv_required": true,
+    "om_rebinding": false,
+    "depth_disabled_via_temporary_dss": true,
+    "post_blit_sentinel": "eight solid colors with a checksum distinct from the sprite",
+    "post_match_requires_distinct_sentinel": true
+  },
+  "runs": [
+    {
+      "name": "normal",
+      "helper_start_utc": "2026-12-10T18:12:21Z",
+      "extra_env": null,
+      "frames_captured": 11,
+      "capture_errors": 0,
+      "helper_control": 0,
+      "validation_enabled": true,
+      "validation_errors": 0,
+      "reference": "56bf7d97,36a2a9e2,166ed019,983f19f9",
+      "sprite": "56bf7d97,36a2a9e2,166ed019,983f19f9",
+      "poison_changed": false,
+      "poison_checksum": null,
+      "post": "56bf7d97,36a2a9e2,166ed019,983f19f9",
+      "post_match": true,
+      "outcome": "replaced"
+    },
+    {
+      "name": "poison",
+      "helper_start_utc": "2026-12-10T18:11:39Z",
+      "extra_env": "VULTRA_LIVE_RENDER_APERTURE_SPRITE_POISON=1",
+      "frames_captured": 10,
+      "capture_errors": 0,
+      "helper_control": 0,
+      "validation_enabled": true,
+      "validation_errors": 0,
+      "reference": "56bf7d97,36a2a9e2,166ed019,983f19f9",
+      "sprite": "56bf7d97,36a2a9e2,166ed019,983f19f9",
+      "poison_changed": true,
+      "poison_checksum": "58cb8c61,f8316c25,aa753065,1b69edd2",
+      "post": "56bf7d97,36a2a9e2,166ed019,983f19f9",
+      "post_match": true,
+      "outcome": "replaced"
+    },
+    {
+      "name": "wrong-sprite",
+      "helper_start_utc": "2026-12-10T18:11:57Z",
+      "extra_env": "VULTRA_LIVE_RENDER_APERTURE_SPRITE_WRONG=1",
+      "frames_captured": 11,
+      "capture_errors": 0,
+      "helper_control": 1,
+      "validation_enabled": true,
+      "validation_errors": 0,
+      "reference": "56bf7d97,36a2a9e2,166ed019,983f19f9",
+      "sprite": "fd545fdc,61a79b6b,620cfb60,67efc50d",
+      "poison_changed": false,
+      "poison_checksum": null,
+      "post": null,
+      "post_match": false,
+      "outcome": "discarded-mismatch"
+    }
+  ],
+  "draw_log": {
+    "prepared_count": 1,
+    "target_draw_rtv_count": 1,
+    "blit_consumes_draw_ordinal": false,
+    "next_draw_index": 11
+  },
+  "benchmark_reports": {
+    "format": 29,
+    "width": 1280,
+    "height": 720,
+    "first_checksum": "0xd395e456e4e72325",
+    "last_checksum": "0x3f6f41105ca8d063",
+    "capture_errors": 0,
+    "success": true
+  },
+  "limitations": [
+    "No live OM UAV was bound at the sprite draw; UAV preservation is structural in the no-rebind path and covered by the WARP 0-RTV + UAV-slot-0 fail-closed test, not by this live run.",
+    "The target draw has one RTV; multiple RTVs are not covered and fail closed by design.",
+    "Captured-state replay, not general live translation.",
+    "One title, one draw, one adapter; no cross-vendor game coverage and no cross-frame repeated replacement.",
+    "The poison flag is diagnostic and clears the real target."
+  ]
+}

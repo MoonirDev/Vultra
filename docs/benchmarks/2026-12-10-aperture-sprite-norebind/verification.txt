@@ -1,0 +1,68 @@
+Aperture no-rebind sprite overwrite - verification excerpts
+Date: 2026-12-10
+
+Build string (all three reports):
+  Vultra 0.1.0 (Release, build 2026-12-10T18:08:07Z 23acff5e58cc-dirty)
+
+Helper validation lines:
+  normal: aperture sprite replay gpu=NVIDIA GeForce RTX 5060 control=0 validation_enabled=1 messenger=1 validation_errors=0
+  poison: aperture sprite replay gpu=NVIDIA GeForce RTX 5060 control=0 validation_enabled=1 messenger=1 validation_errors=0
+  wrong:  aperture sprite replay gpu=NVIDIA GeForce RTX 5060 control=1 validation_enabled=1 messenger=1 validation_errors=0
+
+Normal run (draw-normal.txt):
+  index=10 ... rtv=1 ...
+  aperture-sprite=prepared
+  postdraw-frame=0 global=10
+  live-render-module-retained
+  live-render-abi=10
+  aperture-sprite=match=1 reference=56bf7d97,36a2a9e2,166ed019,983f19f9 sprite=56bf7d97,36a2a9e2,166ed019,983f19f9
+  aperture-sprite=post-blit-match=1 poison=0 reference=56bf7d97,36a2a9e2,166ed019,983f19f9 sprite=56bf7d97,36a2a9e2,166ed019,983f19f9 post=56bf7d97,36a2a9e2,166ed019,983f19f9
+  aperture-sprite=replaced
+  index=11 ... rtv=1 ...
+
+Poison run (draw-poison.txt):
+  index=10 ... rtv=1 ...
+  aperture-sprite=prepared
+  postdraw-frame=0 global=10
+  live-render-module-retained
+  live-render-abi=10
+  aperture-sprite=match=1 reference=56bf7d97,36a2a9e2,166ed019,983f19f9 sprite=56bf7d97,36a2a9e2,166ed019,983f19f9
+  aperture-sprite=poison=1 changed=1 checksum=58cb8c61,f8316c25,aa753065,1b69edd2
+  aperture-sprite=post-blit-match=1 poison=1 reference=56bf7d97,36a2a9e2,166ed019,983f19f9 sprite=56bf7d97,36a2a9e2,166ed019,983f19f9 post=56bf7d97,36a2a9e2,166ed019,983f19f9
+  aperture-sprite=replaced
+
+Wrong-sprite run (draw-wrong.txt):
+  index=10 ... rtv=1 ...
+  aperture-sprite=prepared
+  postdraw-frame=0 global=10
+  live-render-module-retained
+  live-render-abi=10
+  aperture-sprite=match=0 reference=56bf7d97,36a2a9e2,166ed019,983f19f9 sprite=fd545fdc,61a79b6b,620cfb60,67efc50d
+  aperture-sprite=discarded-mismatch
+  index=11 ... rtv=1 ...
+
+Benchmark report fields (all three):
+  capture_errors=0
+  capture_file_found=true
+  frame_capture_ok=true
+  format=29
+  width=1280
+  height=720
+  success=true
+  first_checksum=0xd395e456e4e72325
+  last_checksum=0x3f6f41105ca8d063
+
+File SHA-256 (before this file):
+  7CAD54663D901658A5DA7F2312ADB2C105061EDA658946D6641796D4EDD5E246  draw-normal.txt
+  20E0F0D2C76D9D00F237BC3B9DEC2122A0035098CC453F23301EF51DB961DBFB  draw-poison.txt
+  479971CD67CBC0B00C0507E37C29FFFE59957C364CEC0A27A16FEBA3CC53262F  draw-wrong.txt
+  7C26E64AE0122384DB9032D286DCE752CA854828B235343FBCCD2B2F99410D1C  shader-report-normal.json
+  F099A033E2DA5676EEB99101F43C77AF0A899FCF9148DB32FE9A9C868E256DD5  shader-report-poison.json
+  CCCD28CAF35B6B0CD42D005650325445BFFD2298E0A6071879255A7967141778  shader-report-wrong.json
+  397FC57A7B15677641B28BAF6219DEC3DC40D01797C8DA3A732D1D23D160FAB7  vulkan-log-normal.txt
+  658BA7A35A56451393E85A7832F921231878931ECCAFD1585AF9F353DB732A73  vulkan-log-poison.txt
+  B0F895203B52CBEDA0C5CC9BAA532DF73961FDCCAF8480C275706BDE05ABA8C7  vulkan-log-wrong.txt
+
+Test binary (same build):
+  96F39EDADD63FF9706CB180760AC8B9BC52E963B0F77A7AD7B9532EE3852343B  vultra_tests.exe
+  Result: 151 test(s), 0 failure(s).

@@ -227,8 +227,13 @@ pinned logs.
 ## Implementer response (round 2)
 
 The implementer accepts the verdict and addressed the required fixes in source
-and tests. The response is source/compile/unit-test evidence only; the game was
-not re-run, and Smart App Control still blocks some freshly linked binaries.
+and tests. The initial response was source/compile/unit-test evidence only. A
+subsequent live run of the no-rebind path (build
+`2026-12-10T18:08:07Z 23acff5e58cc-dirty`, source committed as `4743784`) is
+recorded in `docs/benchmarks/2026-12-10-aperture-sprite-norebind/`; the game
+was re-run after this response, so the "not re-run" wording above no longer
+applies to the current source. Smart App Control still blocks some freshly
+linked binaries, and the helper was staged next to the game for the runs.
 
 | Finding | Response |
 |---|---|
@@ -243,9 +248,17 @@ Test status after the fixes: 151 tests, 0 failures, including both Aperture
 WARP tests. An earlier run of the same suite failed only
 `cli_rejects_out_of_range_scheduler_gpu`, whose child `vultra_bench.exe` was
 blocked by Smart App Control (Code Integrity event 3077); the final rerun
-passed. The executed live evidence remains the `4d24f50` build; the captured
-sprite draw reports `rtv=1`, so the captured state satisfies the new sole-RTV
-precondition, but this is captured-state evidence, not a new run.
+passed.
 
-A follow-up independent review should confirm the no-rebind contract and the
-sentinel change before increment 3 is accepted.
+Post-response live verification: the no-rebind source was executed against the
+game (build `2026-12-10T18:08:07Z 23acff5e58cc-dirty`, source `4743784`).
+Normal and poison runs both `replaced` with `post-blit-match=1`; the poison
+clear changed the target (`58cb8c61,f8316c25,aa753065,1b69edd2`) and the post
+resolve returned `56bf7d97,36a2a9e2,166ed019,983f19f9`; the forced wrong-sprite
+run logged `match=0`/`discarded-mismatch`; all helper logs report 0 validation
+errors. The sprite draw reports `rtv=1`, so the sole-RTV precondition holds,
+and the blit adds no draw ordinal. No live UAV-bound case was exercised.
+Evidence: `docs/benchmarks/2026-12-10-aperture-sprite-norebind/`.
+
+A follow-up independent review should confirm the no-rebind contract, the
+sentinel change and this live evidence before increment 3 is accepted.
