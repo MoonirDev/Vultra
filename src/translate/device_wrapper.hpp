@@ -2947,6 +2947,7 @@ inline bool ReplacementConfigured();
 inline uint32_t ReplacementIndex();
 inline bool LiveRenderEnabled();
 inline bool LiveRenderPostDrawEnabled();
+inline bool LiveRenderAperturePreflightEnabled();
 inline ReplacementCapture& ReplacementState();
 inline bool ReplacementMatchesDraw(ID3D11DeviceContext* context, UINT index_count,
                                    UINT start_index, INT base_vertex);
@@ -2987,9 +2988,14 @@ inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT
     }
     // Per-frame matching is only for the opt-in live post-draw path. The older
     // pre-draw replacement stays once-per-process, as before this increment.
+    // The Aperture preflight is a test-only second-title probe; Source 2
+    // presents after every draw, so its frame ordinal never reaches the
+    // captured index. Use the stable global ordinal for that probe only.
     const uint32_t match_ordinal =
-        (LiveRenderEnabled() && LiveRenderPostDrawEnabled()) ? frame_ordinal
-                                                             : ordinal;
+        (LiveRenderEnabled() && LiveRenderPostDrawEnabled() &&
+         !LiveRenderAperturePreflightEnabled())
+            ? frame_ordinal
+            : ordinal;
     const bool replacement_match =
         !deferred && ReplacementConfigured() &&
         match_ordinal == ReplacementIndex() &&
@@ -3768,6 +3774,16 @@ inline bool LiveRenderDepthReferenceEnabled() {
     wchar_t text[8] = {};
     const DWORD length = GetEnvironmentVariableW(
         L"VULTRA_LIVE_RENDER_DEPTH_REFERENCE", text, 8);
+    return length == 1 && text[0] == L'1';
+}
+
+// Test-only second-title preflight: resolve a live 4x MSAA sRGB RTV into a
+// shareable non-MSAA texture. This proves the Aperture target path without
+// claiming a sprite replacement.
+inline bool LiveRenderAperturePreflightEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length = GetEnvironmentVariableW(
+        L"VULTRA_LIVE_RENDER_APERTURE_PREFLIGHT", text, 8);
     return length == 1 && text[0] == L'1';
 }
 
@@ -5659,9 +5675,12 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
     if (resource != nullptr) resource->QueryInterface(IID_PPV_ARGS(&texture));
     ID3D11Device* device = nullptr;
     context->GetDevice(&device);
-    if (texture == nullptr || device == nullptr ||
-        rtv_desc.ViewDimension != D3D11_RTV_DIMENSION_TEXTURE2D ||
-        rtv_desc.Texture2D.MipSlice != 0) {
+    const bool view_2d =
+        rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D &&
+        rtv_desc.Texture2D.MipSlice == 0;
+    const bool view_2d_ms =
+        rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2DMS;
+    if (texture == nullptr || device == nullptr || (!view_2d && !view_2d_ms)) {
         if (device != nullptr) device->Release();
         if (texture != nullptr) texture->Release();
         if (resource != nullptr) resource->Release();
@@ -5677,7 +5696,7 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
         desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
     if (!format_ok || desc.Width != state->width || desc.Height != state->height ||
         desc.ArraySize != 1 || desc.MipLevels != 1 ||
-        desc.SampleDesc.Count != 1) {
+        (desc.SampleDesc.Count != 1 && !LiveRenderAperturePreflightEnabled())) {
         if (device != nullptr) device->Release();
         if (texture != nullptr) texture->Release();
         if (resource != nullptr) resource->Release();
@@ -5710,6 +5729,158 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
     if (dxgi_device != nullptr) dxgi_device->Release();
     if (!has_adapter_luid) {
         if (error) *error = "post-draw could not resolve the D3D adapter LUID";
+        return false;
+    }
+
+    if (LiveRenderAperturePreflightEnabled()) {
+        ID3D11RenderTargetView* preflight_rtv = nullptr;
+        context->OMGetRenderTargets(1, &preflight_rtv, nullptr);
+        ID3D11Resource* preflight_resource = nullptr;
+        ID3D11Texture2D* preflight_texture = nullptr;
+        D3D11_TEXTURE2D_DESC preflight_desc{};
+        if (preflight_rtv != nullptr) {
+            preflight_rtv->GetResource(&preflight_resource);
+            if (preflight_resource != nullptr) {
+                preflight_resource->QueryInterface(
+                    IID_PPV_ARGS(&preflight_texture));
+            }
+            if (preflight_texture != nullptr) {
+                preflight_texture->GetDesc(&preflight_desc);
+            }
+        }
+        if (preflight_desc.SampleDesc.Count == 4 &&
+            preflight_desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB &&
+            preflight_desc.Width > 0 && preflight_desc.Height > 0) {
+            D3D11_TEXTURE2D_DESC resolve_desc = preflight_desc;
+            resolve_desc.SampleDesc.Count = 1;
+            resolve_desc.SampleDesc.Quality = 0;
+            resolve_desc.MipLevels = 1;
+            resolve_desc.ArraySize = 1;
+            resolve_desc.Usage = D3D11_USAGE_DEFAULT;
+            resolve_desc.BindFlags =
+                D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+            resolve_desc.CPUAccessFlags = 0;
+            resolve_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE |
+                                     D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+            ID3D11Texture2D* resolve_texture = nullptr;
+            const HRESULT nt_create_hr =
+                device->CreateTexture2D(&resolve_desc, nullptr, &resolve_texture);
+            bool nt_resolved = false;
+            if (SUCCEEDED(nt_create_hr) && resolve_texture != nullptr) {
+                IDXGIKeyedMutex* resolve_mutex = nullptr;
+                if (SUCCEEDED(resolve_texture->QueryInterface(
+                        IID_PPV_ARGS(&resolve_mutex))) &&
+                    resolve_mutex != nullptr) {
+                    const HRESULT acquire = resolve_mutex->AcquireSync(0, 5000);
+                    if (acquire == S_OK || acquire == WAIT_ABANDONED) {
+                        context->ResolveSubresource(
+                            resolve_texture, 0, preflight_texture, 0,
+                            preflight_desc.Format);
+                        nt_resolved = SUCCEEDED(resolve_mutex->ReleaseSync(1)) &&
+                                      WaitForD3D11Queue(context);
+                    }
+                    resolve_mutex->Release();
+                }
+                if (nt_resolved) {
+                    IDXGIResource1* resolve_resource = nullptr;
+                    HANDLE resolve_handle = nullptr;
+                    if (SUCCEEDED(resolve_texture->QueryInterface(
+                            IID_PPV_ARGS(&resolve_resource))) &&
+                        resolve_resource != nullptr &&
+                        SUCCEEDED(resolve_resource->CreateSharedHandle(
+                            nullptr,
+                            DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+                            nullptr, &resolve_handle)) &&
+                        resolve_handle != nullptr) {
+                        char line[192] = {};
+                        std::snprintf(
+                            line, sizeof(line),
+                            "aperture-preflight=resolved-nt width=%u height=%u "
+                            "format=%u samples=4\n",
+                            preflight_desc.Width, preflight_desc.Height,
+                            static_cast<unsigned>(preflight_desc.Format));
+                        WriteDrawLine(line);
+                        CloseHandle(resolve_handle);
+                    } else {
+                        nt_resolved = false;
+                    }
+                    if (resolve_resource != nullptr) resolve_resource->Release();
+                }
+                if (!nt_resolved) {
+                    char line[128] = {};
+                    std::snprintf(line, sizeof(line),
+                                  "aperture-preflight=nt-handle-failed\n");
+                    WriteDrawLine(line);
+                }
+                if (resolve_texture != nullptr) resolve_texture->Release();
+                resolve_texture = nullptr;
+            }
+            if (!nt_resolved) {
+                char line[128] = {};
+                std::snprintf(line, sizeof(line),
+                              "aperture-preflight=nt-unavailable hr=0x%08X\n",
+                              static_cast<unsigned>(nt_create_hr));
+                WriteDrawLine(line);
+                HRESULT legacy_hr = E_FAIL;
+                bool legacy_resolved = false;
+                for (const DXGI_FORMAT legacy_format :
+                     {DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,
+                      DXGI_FORMAT_R8G8B8A8_UNORM}) {
+                    D3D11_TEXTURE2D_DESC legacy_desc = resolve_desc;
+                    legacy_desc.Format = legacy_format;
+                    legacy_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
+                    ID3D11Texture2D* legacy_texture = nullptr;
+                    legacy_hr = device->CreateTexture2D(
+                        &legacy_desc, nullptr, &legacy_texture);
+                    if (FAILED(legacy_hr) || legacy_texture == nullptr) continue;
+                    context->ResolveSubresource(legacy_texture, 0,
+                                                preflight_texture, 0,
+                                                legacy_format);
+                    const bool legacy_synced = WaitForD3D11Queue(context);
+                    IDXGIResource* legacy_resource = nullptr;
+                    HANDLE legacy_handle = nullptr;
+                    if (legacy_synced &&
+                        SUCCEEDED(legacy_texture->QueryInterface(
+                            IID_PPV_ARGS(&legacy_resource))) &&
+                        legacy_resource != nullptr &&
+                        SUCCEEDED(legacy_resource->GetSharedHandle(
+                            &legacy_handle)) &&
+                        legacy_handle != nullptr) {
+                        char success[192] = {};
+                        std::snprintf(
+                            success, sizeof(success),
+                            "aperture-preflight=resolved-legacy width=%u height=%u "
+                            "format=%u samples=4\n",
+                            preflight_desc.Width, preflight_desc.Height,
+                            static_cast<unsigned>(legacy_format));
+                        WriteDrawLine(success);
+                        legacy_resolved = true;
+                    }
+                    if (legacy_resource != nullptr) legacy_resource->Release();
+                    legacy_texture->Release();
+                    if (legacy_resolved) break;
+                }
+                if (!legacy_resolved) {
+                    char failure[128] = {};
+                    std::snprintf(failure, sizeof(failure),
+                                  "aperture-preflight=create-failed hr=0x%08X\n",
+                                  static_cast<unsigned>(legacy_hr));
+                    WriteDrawLine(failure);
+                }
+            }
+        } else {
+            char line[160] = {};
+            std::snprintf(line, sizeof(line),
+                          "aperture-preflight=skipped width=%u height=%u format=%u samples=%u\n",
+                          preflight_desc.Width, preflight_desc.Height,
+                          static_cast<unsigned>(preflight_desc.Format),
+                          preflight_desc.SampleDesc.Count);
+            WriteDrawLine(line);
+        }
+        if (preflight_texture != nullptr) preflight_texture->Release();
+        if (preflight_resource != nullptr) preflight_resource->Release();
+        if (preflight_rtv != nullptr) preflight_rtv->Release();
+        if (error) *error = "aperture preflight only";
         return false;
     }
 

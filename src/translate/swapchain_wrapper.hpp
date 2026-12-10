@@ -266,27 +266,62 @@ private:
         ID3D11Device* device = nullptr;
         ID3D11DeviceContext* context = nullptr;
         ID3D11Texture2D* backbuffer = nullptr;
+        ID3D11Texture2D* resolve = nullptr;
         ID3D11Texture2D* staging = nullptr;
         D3D11_TEXTURE2D_DESC desc{};
         D3D11_MAPPED_SUBRESOURCE mapped{};
         bool mapped_ok = false;
+        const char* stage = "get-device";
         HRESULT hr = real_->GetDevice(IID_PPV_ARGS(&device));
         if (SUCCEEDED(hr)) {
             device->GetImmediateContext(&context);
             if (context == nullptr) hr = E_POINTER;
         }
-        if (SUCCEEDED(hr)) hr = real_->GetBuffer(index, IID_PPV_ARGS(&backbuffer));
+        if (SUCCEEDED(hr)) {
+            stage = "get-buffer";
+            hr = real_->GetBuffer(index, IID_PPV_ARGS(&backbuffer));
+        }
         if (SUCCEEDED(hr) && backbuffer != nullptr) {
             backbuffer->GetDesc(&desc);
-            desc.Usage = D3D11_USAGE_STAGING;
-            desc.BindFlags = 0;
-            desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-            desc.MiscFlags = 0;
-            hr = device->CreateTexture2D(&desc, nullptr, &staging);
+            // A multisampled backbuffer cannot be copied directly into a
+            // staging texture. Resolve it first, then copy the single-sample
+            // result. Aperture's Source 2 swapchain is 4x MSAA sRGB.
+            if (desc.SampleDesc.Count > 1) {
+                D3D11_TEXTURE2D_DESC resolve_desc = desc;
+                resolve_desc.SampleDesc.Count = 1;
+                resolve_desc.SampleDesc.Quality = 0;
+                resolve_desc.MipLevels = 1;
+                resolve_desc.ArraySize = 1;
+                resolve_desc.Usage = D3D11_USAGE_DEFAULT;
+                resolve_desc.BindFlags = 0;
+                resolve_desc.CPUAccessFlags = 0;
+                resolve_desc.MiscFlags = 0;
+                stage = "create-resolve";
+                hr = device->CreateTexture2D(&resolve_desc, nullptr, &resolve);
+                if (SUCCEEDED(hr) && resolve != nullptr) {
+                    stage = "resolve";
+                    context->ResolveSubresource(resolve, 0, backbuffer, 0, desc.Format);
+                }
+            }
+            if (SUCCEEDED(hr)) {
+                D3D11_TEXTURE2D_DESC staging_desc = desc;
+                staging_desc.SampleDesc.Count = 1;
+                staging_desc.SampleDesc.Quality = 0;
+                staging_desc.MipLevels = 1;
+                staging_desc.ArraySize = 1;
+                staging_desc.Usage = D3D11_USAGE_STAGING;
+                staging_desc.BindFlags = 0;
+                staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                staging_desc.MiscFlags = 0;
+                stage = "create-staging";
+                hr = device->CreateTexture2D(&staging_desc, nullptr, &staging);
+            }
         }
         if (SUCCEEDED(hr) && staging != nullptr && context != nullptr) {
-            context->CopyResource(staging, backbuffer);
+            stage = "copy";
+            context->CopyResource(staging, resolve != nullptr ? resolve : backbuffer);
             context->Flush();
+            stage = "map";
             hr = context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped);
             mapped_ok = SUCCEEDED(hr);
         }
@@ -450,14 +485,19 @@ private:
                           static_cast<unsigned long long>(hash));
         } else {
             counters_->capture_failures.fetch_add(1, std::memory_order_relaxed);
-            std::snprintf(line, sizeof(line), "capture_error=0x%08X frame=%llu\n",
+            std::snprintf(line, sizeof(line),
+                          "capture_error=0x%08X frame=%llu stage=%s format=%u width=%u "
+                          "height=%u samples=%u index=%u\n",
                           static_cast<unsigned>(hr),
-                          static_cast<unsigned long long>(frame));
+                          static_cast<unsigned long long>(frame), stage,
+                          static_cast<unsigned>(desc.Format), desc.Width, desc.Height,
+                          desc.SampleDesc.Count, index);
         }
         AppendCaptureLine(path, line);
 
         if (mapped_ok) context->Unmap(staging, 0);
         if (staging) staging->Release();
+        if (resolve) resolve->Release();
         if (backbuffer) backbuffer->Release();
         if (context) context->Release();
         if (device) device->Release();
