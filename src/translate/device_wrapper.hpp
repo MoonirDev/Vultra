@@ -5739,8 +5739,12 @@ inline bool ReadColorTextureChecksum(ID3D11Device* device,
 
 // Fullscreen single-sample -> MSAA target write. The pixel shader uses
 // Texture2D.Load so the sRGB SRV/RTV round trip preserves the encoded bytes.
-// The proxy's draw hook is bypassed and the full pipeline state is restored so
-// the blit cannot leak bindings or ordinals into the next game draw.
+// The blit requires its target to already be the sole bound RTV and draws with
+// that OM state: D3D11 cannot query OM UAV bindings, and any
+// OMSetRenderTargets* call implicitly unbinds UAV slots below the new RTV
+// count. The state the blit explicitly binds is saved and restored, and the
+// proxy's draw hook is bypassed so the blit cannot leak bindings or ordinals
+// into the next game draw.
 inline bool BlitColorTextureToRtv(ID3D11Device* device,
                                   ID3D11DeviceContext* context,
                                   ID3D11RenderTargetView* target,
@@ -5749,6 +5753,29 @@ inline bool BlitColorTextureToRtv(ID3D11Device* device,
     if (device == nullptr || context == nullptr || target == nullptr ||
         source == nullptr) {
         if (error) *error = "invalid color blit arguments";
+        return false;
+    }
+    // Fail closed unless the draw target is the only bound RTV. Rebinding the
+    // RTV here would implicitly unbind any UAV in a slot below the new RTV
+    // count (D3D11_KEEP_UNORDERED_ACCESS_VIEWS only preserves slots >= the new
+    // count), and D3D11 has no getter to capture and restore those UAVs.
+    ID3D11RenderTargetView* bound_rtvs[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
+    ID3D11DepthStencilView* bound_dsv = nullptr;
+    context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,
+                                bound_rtvs, &bound_dsv);
+    UINT bound_rtv_count = 0;
+    for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+        if (bound_rtvs[i] != nullptr) bound_rtv_count = i + 1;
+    }
+    const bool target_is_sole_rtv =
+        bound_rtv_count == 1 && bound_rtvs[0] == target;
+    for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+        if (bound_rtvs[i] != nullptr) bound_rtvs[i]->Release();
+    }
+    if (bound_dsv != nullptr) bound_dsv->Release();
+    if (!target_is_sole_rtv) {
+        if (error) *error =
+            "aperture blit requires the target to be the sole bound render target";
         return false;
     }
     const auto compile = LoadD3DCompile();
@@ -5835,14 +5862,6 @@ inline bool BlitColorTextureToRtv(ID3D11Device* device,
         return false;
     }
 
-    ID3D11RenderTargetView* saved_rtvs[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
-    ID3D11DepthStencilView* saved_dsv = nullptr;
-    context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,
-                                saved_rtvs, &saved_dsv);
-    UINT saved_rtv_count = 0;
-    for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
-        if (saved_rtvs[i] != nullptr) saved_rtv_count = i + 1;
-    }
     ID3D11VertexShader* saved_vs = nullptr;
     ID3D11PixelShader* saved_ps = nullptr;
     ID3D11GeometryShader* saved_gs = nullptr;
@@ -5890,12 +5909,9 @@ inline bool BlitColorTextureToRtv(ID3D11Device* device,
     context->PSGetShaderResources(0, 1, &saved_srv0);
 
     const FLOAT clear[4] = {};
-    // D3D11_KEEP_UNORDERED_ACCESS_VIEWS leaves UAV bindings untouched,
-    // including D3D11.1 slots above the D3D11.0 limit, while changing the
-    // render targets. NumUAVs=0 would unbind them instead.
-    context->OMSetRenderTargetsAndUnorderedAccessViews(
-        1, &target, nullptr, 0, D3D11_KEEP_UNORDERED_ACCESS_VIEWS, nullptr,
-        nullptr);
+    // The target is already the sole bound RTV, so leave the OM render-target
+    // and UAV bindings untouched. The depth test is disabled by the state
+    // below, so the bound DSV cannot reject the fullscreen triangle.
     context->OMSetBlendState(blend, clear, 0xFFFFFFFFu);
     context->OMSetDepthStencilState(depth, 0);
     context->RSSetState(raster);
@@ -5926,9 +5942,6 @@ inline bool BlitColorTextureToRtv(ID3D11Device* device,
         *error = "D3D11 device was removed during the color blit";
     }
 
-    context->OMSetRenderTargetsAndUnorderedAccessViews(
-        saved_rtv_count, saved_rtv_count == 0 ? nullptr : saved_rtvs, saved_dsv,
-        0, D3D11_KEEP_UNORDERED_ACCESS_VIEWS, nullptr, nullptr);
     context->VSSetShader(saved_vs, saved_vs_instances, saved_vs_count);
     context->GSSetShader(saved_gs, saved_gs_instances, saved_gs_count);
     context->HSSetShader(saved_hs, saved_hs_instances, saved_hs_count);
@@ -5961,10 +5974,6 @@ inline bool BlitColorTextureToRtv(ID3D11Device* device,
     for (UINT i = 0; i < saved_ds_count; ++i) {
         if (saved_ds_instances[i] != nullptr) saved_ds_instances[i]->Release();
     }
-    for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
-        if (saved_rtvs[i] != nullptr) saved_rtvs[i]->Release();
-    }
-    if (saved_dsv != nullptr) saved_dsv->Release();
     if (saved_vs != nullptr) saved_vs->Release();
     if (saved_ps != nullptr) saved_ps->Release();
     if (saved_gs != nullptr) saved_gs->Release();
@@ -7474,8 +7483,37 @@ inline void ApplyApertureSpriteReplacement(ID3D11DeviceContext* context,
             WriteDrawLine(("aperture-sprite=blit-failed=" + blit_error + "\n").c_str());
         } else {
             // Pre-clear the verification target so a failed resolve cannot
-            // silently leave the pre-blit content in place.
-            const float verify_clear[4] = {1.0f, 0.0f, 1.0f, 1.0f};
+            // silently leave the pre-blit content in place. The sentinel must
+            // not share the sprite checksum, or a no-op resolve would look
+            // like a successful overwrite.
+            static const uint8_t kVerifyColors[][4] = {
+                {255, 0, 255, 255}, {0, 255, 0, 255}, {0, 0, 255, 255},
+                {255, 255, 0, 255}, {0, 255, 255, 255}, {255, 0, 0, 255},
+                {0, 0, 0, 255},     {255, 255, 255, 255}};
+            const uint8_t* verify_rgba = nullptr;
+            GpuChecksum verify_checksum;
+            for (const auto& candidate : kVerifyColors) {
+                uint32_t word = 0;
+                std::memcpy(&word, candidate, sizeof(word));
+                const GpuChecksum candidate_checksum =
+                    ComputeSolidColorGpuChecksum(
+                        word, static_cast<size_t>(post->width) * post->height);
+                if (candidate_checksum != sprite_checksum) {
+                    verify_rgba = candidate;
+                    verify_checksum = candidate_checksum;
+                    break;
+                }
+            }
+            if (verify_rgba == nullptr) {
+                WriteDrawLine(
+                    "aperture-sprite=discarded-verify-sentinel-ambiguous\n");
+                release_textures();
+                post->Release();
+                return;
+            }
+            const float verify_clear[4] = {
+                verify_rgba[0] / 255.0f, verify_rgba[1] / 255.0f,
+                verify_rgba[2] / 255.0f, verify_rgba[3] / 255.0f};
             context->ClearRenderTargetView(post_rtv, verify_clear);
             context->ResolveSubresource(post_texture, 0, post->target, 0,
                                         target_desc.Format);
@@ -7495,7 +7533,9 @@ inline void ApplyApertureSpriteReplacement(ID3D11DeviceContext* context,
                                post_error + "\n")
                                   .c_str());
             } else {
-                const bool post_match = post_checksum == sprite_checksum;
+                const bool post_match =
+                    post_checksum == sprite_checksum &&
+                    post_checksum != verify_checksum;
                 char post_line[448] = {};
                 std::snprintf(
                     post_line, sizeof(post_line),

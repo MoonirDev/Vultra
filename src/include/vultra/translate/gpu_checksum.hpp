@@ -55,4 +55,27 @@ inline GpuChecksum ComputeGpuChecksum(const uint8_t* rgba, size_t byte_size) {
     return result;
 }
 
+// Checksum of `pixels` repetitions of the same 32-bit RGBA word without
+// materializing the image. Bit-identical to ComputeGpuChecksum over a solid
+// buffer containing that word.
+inline GpuChecksum ComputeSolidColorGpuChecksum(uint32_t word, size_t pixels) {
+    GpuChecksum result;
+    uint32_t s0 = 0;
+    uint32_t s1 = 0;
+    uint32_t s2 = 0;
+    uint32_t s3 = 0;
+    for (size_t i = 0; i < pixels; ++i) {
+        const uint32_t index = static_cast<uint32_t>(i);
+        s0 += GpuChecksumHash(index, word);
+        s1 += GpuChecksumHash(index ^ 0x9E3779B9u, word ^ 0xA5A5A5A5u);
+        s2 += GpuChecksumHash(index + 0x85EBCA6Bu, word + 0x27D4EB2Fu);
+        s3 += GpuChecksumHash(index ^ 0x165667B1u, word ^ 0xFD7046C5u);
+    }
+    result.values[0] = s0;
+    result.values[1] = s1;
+    result.values[2] = s2;
+    result.values[3] = s3;
+    return result;
+}
+
 } // namespace vultra::translate
