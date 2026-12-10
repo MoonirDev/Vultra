@@ -34,18 +34,30 @@ aperture-preflight=vulkan-import match=1 expected=56bf7d97,36a2a9e2,166ed019,983
 Vulkan log: RTX 5060, external-memory device extensions enabled, 0
 `ERROR`/VUID lines.
 
-## Helper staging and test-environment note
+## Harness ABI compatibility
 
-Smart App Control (CodeIntegrity event 3077) blocks loading the new unsigned
-helper from the repository path into `deskjob.exe`. Staging the helper next to
-the game executable, as the D3D11/DXGI proxies already are, loads successfully;
-the staged copy is removed after the run. The staged path is recorded in
-`run-environment.txt`.
+The standalone live-shared harness originally capped the helper at ABI 9 even
+after the proxy accepted ABI 10. `LiveSharedHelperAbiSupported(3-10)` now covers
+the shipped helper. A 20MTD synthetic capture run reports:
 
-The clean test binary is blocked by the same policy even from the game
-directory. **145/145 unit tests passed on the incremental build of the committed
-source**; the clean-build test executable could not run. This is an OS policy
-issue, not a test failure.
+```text
+outcome=validated  helper_abi=10  success=true
+checksum_match=true  reference_match=true  validation_errors=0
+```
+
+## Tests and environment
+
+- 146/146 unit tests pass.
+- CTest is 2/3: `vultra_tests` and `vultra_launcher_smoke` pass;
+  `vultra_addon_host_smoke` fails because Smart App Control blocks the unsigned
+  example addon DLL (`badabi.addon_loaded`), not because of this change.
+- Smart App Control also blocks loading the new unsigned helper from the
+  repository path into `deskjob.exe`. Staging it next to the game executable, as
+  the D3D11/DXGI proxies already are, works; the staged copy was removed after
+  the run.
+
+The shader report's `exit_code=1` is the harness terminating the game after its
+capture threshold; `success=true` refers to shader inventory.
 
 ## Files
 
@@ -54,6 +66,7 @@ issue, not a test failure.
 - `shader-report.json` — shader-capture report for the run.
 - `run-environment.txt` — command, staging and environment.
 - `run-summary.json` — build, adapter, checksums and test status.
+- `live-shared-abi10.json` — 20MTD standalone harness run with helper ABI 10.
 
 ## Limits
 

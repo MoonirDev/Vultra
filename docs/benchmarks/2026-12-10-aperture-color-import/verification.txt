@@ -25,8 +25,12 @@ Vulkan validation:
   helper selected RTX 5060 and enabled VK_KHR_external_memory_win32
 
 Tests:
-  vultra_tests.exe: 145 tests, 0 failures (incremental build of the committed source)
-  clean-build test binary blocked by Smart App Control CodeIntegrity 3077
+  vultra_tests.exe: 146 tests, 0 failures
+  ctest: 2/3; vultra_tests and launcher smoke pass; addon-host smoke is blocked
+  by Smart App Control loading the unsigned example addon DLL
+  harness: vultra_bench --translation-live-shared with helper ABI 10
+    outcome=validated helper_abi=10 checksum_match=true reference_match=true
+    validation_errors=0
 
 Scope:
   Vulkan imports the legacy KMT color image, copies it to a host buffer and

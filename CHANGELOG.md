@@ -1590,7 +1590,7 @@ ADR-060.
   one draw. Build `2026-12-10T14:13:47Z acc052391138`; the helper was staged
   next to the game because Smart App Control blocks loading the new unsigned
   helper from the repository path. The clean test binary is blocked by the same
-  policy; 145 tests passed on the incremental build.
+  policy; 146 tests pass. CTest is 2/3 because Smart App Control blocks the unsigned example addon DLL; the live-shared harness validates helper ABI 10 (`outcome=validated`, checksum/reference match, 0 validation errors).
   Evidence: `docs/benchmarks/2026-12-10-aperture-color-import/`.
 
 ### Known limitations

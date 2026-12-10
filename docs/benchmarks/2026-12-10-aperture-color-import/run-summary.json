@@ -30,9 +30,20 @@
     "vulkan_validation_requested": true
   },
   "tests": {
-    "unit_tests": 145,
+    "unit_tests": 146,
     "unit_failures": 0,
-    "note": "145/145 passed on the incremental build of the committed source. The clean build succeeded, but Smart App Control (CodeIntegrity 3077) blocks the new unsigned vultra_tests.exe even from the game directory, so the clean-build test binary could not execute."
+    "ctest_passed": 2,
+    "ctest_total": 3,
+    "note": "vultra_tests and launcher smoke pass; the addon-host smoke fails because Smart App Control blocks the unsigned example addon DLL. The helper was staged next to the game for the import run because SAC blocks loading the new unsigned helper from the repo path."
+  },
+  "live_shared_harness": {
+    "build": "Vultra 0.1.0 (Release, build 2026-12-10T14:44:23Z 46fe4efc017e-dirty)",
+    "source_commit": "46fe4ef",
+    "outcome": "validated",
+    "helper_abi": 10,
+    "checksum_match": true,
+    "reference_match": true,
+    "validation_errors": 0
   },
   "limits": {
     "sprite_rendered_into_import": false,

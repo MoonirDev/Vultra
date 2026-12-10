@@ -1,0 +1,87 @@
+{
+  "build": "Vultra 0.1.0 (Release, build 2026-12-10T14:44:23Z 46fe4efc017e-dirty)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-draw1-final",
+  "checksum_match": true,
+  "cpu_checksum": "253801eb904e01153e44ac6396e10102",
+  "denorm_flush_fallback": false,
+  "dxgi_format": 28,
+  "error": "",
+  "external_verified": true,
+  "flag_match": false,
+  "flag_match_value": 0,
+  "flag_mismatch_detected": false,
+  "flag_mismatch_value": 0,
+  "flag_test": false,
+  "gpu_index": 0,
+  "gpu_name": "NVIDIA GeForce RTX 5060",
+  "height": 1080,
+  "helper_abi": 10,
+  "helper_checksum": "253801eb904e01153e44ac6396e10102",
+  "helper_duration_ms": 155.0788,
+  "keyed_mutex": true,
+  "keyed_mutex_release_ok": true,
+  "luid": "00000000000104DD",
+  "max_delta": 0,
+  "mismatched_bytes": 0,
+  "negative_cases": [
+    {
+      "error": "invalid live GPU-checksum arguments",
+      "name": "null-capture",
+      "passed": true
+    },
+    {
+      "error": "manifest.txt is missing",
+      "name": "missing-capture",
+      "passed": true
+    },
+    {
+      "error": "the shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM/SRGB",
+      "name": "bad-format",
+      "passed": true
+    },
+    {
+      "error": "the shared texture extent does not match the captured draw",
+      "name": "bad-extent",
+      "passed": true
+    },
+    {
+      "error": "invalid live GPU-checksum arguments",
+      "name": "null-handle",
+      "passed": true
+    },
+    {
+      "error": "no usable Vulkan GPU matches the D3D11 adapter LUID",
+      "name": "wrong-luid",
+      "passed": true
+    },
+    {
+      "error": "captured vertex format is not supported",
+      "name": "unsupported-vertex-format-cleanup",
+      "passed": true
+    },
+    {
+      "error": "Vulkan submit failed",
+      "name": "keyed-mutex-timeout",
+      "passed": true
+    },
+    {
+      "error": "vkGetMemoryWin32HandlePropertiesKHR failed (VkResult -3)",
+      "name": "cross-adapter-luid",
+      "passed": true
+    }
+  ],
+  "note": "Out-of-game ABI-3/4+ round trip. The shared texture readback is compared byte-for-byte with rtv_after.bin and the helper GPU checksum is compared with the CPU reduction. This does not replace the in-game evidence and does not remove the 16-byte gate readback or captured-resource host uploads (T-107).",
+  "outcome": "validated",
+  "reference_match": true,
+  "schema": 1,
+  "success": true,
+  "timestamp": "2026-12-10T14:45:28Z",
+  "tool": "vultra_live_shared_harness",
+  "translator": "hand-written",
+  "validation_clean": true,
+  "validation_enabled": false,
+  "validation_error_count": 0,
+  "validation_requested": false,
+  "vulkan_gpu": "NVIDIA GeForce RTX 5060",
+  "width": 1920
+}
