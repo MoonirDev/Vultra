@@ -23,7 +23,7 @@ gate needed for a live-bundle replacement.
 
 ## Evidence
 
-Build: `2026-12-10T11:02:16Z e55684565614` (clean Release build).
+Build: `2026-12-10T11:17:14Z 28b91f68db5d` (clean Release build).
 
 Environment:
 
@@ -53,7 +53,20 @@ postdraw-live-depth-reference=flag=0
 Counts: 9 deferred, 9 applied, 9 `flag=0`, 0 `flag=1`, 0 copy/helper failures;
 9 `live depth validation enabled=1 messenger=1` lines and 0 Vulkan validation
 errors. The gate is working and fail-closed, but the live-bundle render is not
-yet identical to the real post-draw RTV.
+yet identical to the real post-draw RTV. `run.json` reports `exit_code=1` with
+`capture_end_reason=frame-threshold`: that is the harness terminating the game,
+not a helper failure.
+
+The deferred post owns an AddRef'd depth texture (not just the borrowed KMT
+handle), so cache invalidation between Prepare and Apply cannot leave a stale
+handle. The depth-cache lock covers the copy/queue wait, not the helper's later
+use; this gate is single immediate-context/swapchain, and a reference-helper
+failure skips the overwrite for that frame rather than retrying ABI 7.
+
+The four-sum equality is not a pixel proof; no positive control or `flag=1`
+run is claimed. A zero/zero or colliding-sum result could in principle produce
+`flag=1`, so a pixel diff/stronger check is required before any live
+replacement claim. The negative result is the honest current state.
 
 ## Why this is still useful
 

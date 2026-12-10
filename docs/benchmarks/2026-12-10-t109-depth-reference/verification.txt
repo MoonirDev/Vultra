@@ -1,6 +1,7 @@
-build=Vultra 0.1.0 (Release, build 2026-12-10T11:02:16Z e55684565614)
+build=Vultra 0.1.0 (Release, build 2026-12-10T11:17:14Z 28b91f68db5d)
 abi=9
 frames_captured=12
+run_json_exit_code=1 (capture_end_reason=frame-threshold; harness termination, not a helper failure)
 reference_deferred=9
 reference_applied=9
 reference_flag_1=0
@@ -12,6 +13,9 @@ gate=GPU compare of helper color sums vs post-real-draw RTV sums (image_flag_com
 no_cpu_readback=yes except the existing 1-byte flag log
 result=fail-closed; live-bundle render does not yet match the real post-draw RTV
 likely_mismatch=live PS SRV/BC3 texture or pipeline state (VB/IB/CB are live and validated)
+positive_control=none; four-sum equality is not a pixel proof; no flag=1 claim
+same_frame_fallback=none on reference-helper failure (skips overwrite for that frame)
+depth_ownership=post holds an AddRef'd depth texture; cache lock covers copy/wait, not helper use
 next=log the two four-word sums and add a test-only pixel diff to isolate texture vs state
 default_paths=ABI 7 captured and ABI 8 strided remain available; reference gate is opt-in
 tests=144 unit tests, 0 failures; CTest 3/3

@@ -1624,7 +1624,7 @@ errors. The gate is fail-closed but the live-bundle render does not yet match
 the real post-draw RTV. The likely mismatch is the still-captured PS SRV/BC3
 texture or pipeline state not covered by the manifest; the live VB/IB/CB bundle
 is validated. Next: log both sum sets and add a test-only pixel diff, then a
-positive `flag=1` run. Build `2026-12-10T11:02:16Z e55684565614`; 144 tests,
+positive `flag=1` run. Build `2026-12-10T11:17:14Z 28b91f68db5d`; 144 tests,
 CTest 3/3. Evidence: `docs/benchmarks/2026-12-10-t109-depth-reference/`.
 
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
