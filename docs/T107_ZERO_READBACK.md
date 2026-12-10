@@ -1,9 +1,10 @@
 # T-107 zero-readback analysis
 
 Date: 2026-12-07
-Status: T-107a architecture approved by ADR-060 (2026-12-09); not implemented.
-T-105/T-106 remain accepted experimental. The current path still performs a
-16-byte GPU checksum readback and host uploads for the captured snapshot.
+Status: T-107a first increment implemented experimentally as T-108 (ABI 4 GPU
+flag + opt-in post-draw overwrite); independent review pending. The pre-draw
+checksum gate remains the default, so the 16-byte readback is still present on
+that path. T-105/T-106 remain accepted experimental.
 
 ## Current path
 

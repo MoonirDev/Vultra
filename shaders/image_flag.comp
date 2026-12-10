@@ -1,0 +1,29 @@
+#version 450
+
+// Compares the four GPU-reduction sums with the expected checksum and writes a
+// single R8_UINT flag (1 = match, 0 = mismatch). Used by the T-107a post-draw
+// conditional overwrite so the pass/fail decision never returns to the CPU.
+
+layout(local_size_x = 1) in;
+
+layout(binding = 0) readonly buffer Sums {
+    uint sums[4];
+} sums;
+
+layout(binding = 1) writeonly buffer Flag {
+    uint flag;
+} flag;
+
+layout(push_constant) uniform Expected {
+    uint expected[4];
+} expected;
+
+void main() {
+    uint match = 1u;
+    for (int i = 0; i < 4; ++i) {
+        if (sums.sums[i] != expected.expected[i]) {
+            match = 0u;
+        }
+    }
+    flag.flag = match;
+}

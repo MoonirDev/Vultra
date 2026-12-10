@@ -385,6 +385,16 @@ bool RenderCapturedDrawToSharedGpuChecksum(
     bool has_adapter_luid, bool keyed_mutex, GpuChecksum* checksum,
     std::string* error);
 
+// ABI 4 flag variant used by the T-107a post-draw conditional overwrite. Renders
+// into the shared color texture, compares the GPU reduction with expected on the
+// GPU and writes 1 (match) or 0 (mismatch) into the 1x1 R8_UINT flag texture.
+// No checksum is read back to the CPU.
+bool RenderCapturedDrawToSharedFlagged(
+    const std::string& capture_dir, void* shared_handle, void* flag_handle,
+    uint32_t width, uint32_t height, uint32_t dxgi_format, uint64_t adapter_luid,
+    bool has_adapter_luid, bool keyed_mutex, const GpuChecksum& expected,
+    std::string* error);
+
 // Effective validation-layer state from the last captured-draw Vulkan instance.
 bool LiveRenderLastValidationEnabled();
 // GPU name selected by the last captured-draw Vulkan render (empty before one).

@@ -92,7 +92,7 @@ void PrintUsage() {
         "  vultra_bench --translation-mrt-replay-gate --draw-capture-dir <dir> [--gpus n] [--json <path>]\n"
         "  vultra_bench --stencil-readback-probe [--stencil-readback-value 0x5A] [--stencil-readback-warp] [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --translation-vgir --draw-capture-dir <dir> [--json <path>]\n"
-        "  vultra_bench --translation-live-shared --draw-capture-dir <dir> [--draw-replay-external-backend --draw-replay-shader-dir <dir>] [--gpus n] [--json <path>]\n"
+        "  vultra_bench --translation-live-shared --draw-capture-dir <dir> [--draw-replay-external-backend --draw-replay-shader-dir <dir>] [--translation-live-shared-flag] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
         "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --present-loop [--frames n] [--fps n] [--recreate-every n] [--json <path>]\n"
@@ -156,9 +156,10 @@ void PrintUsage() {
         "  --stencil-readback-value <n> Stencil clear value for the probe (0-255, default 0x5A)\n"
         "  --stencil-readback-warp     Use the WARP D3D11 device for the probe\n"
         "  --translation-vgir          Build a single-draw VGIR dependency graph from a captured draw\n"
-        "  --translation-live-shared  ABI-3 live-shared round trip and negative-input harness (one DXGI adapter; external shaders optional)\n"
+        "  --translation-live-shared  ABI-4 live-shared round trip and negative-input harness (one DXGI adapter; external shaders and GPU flag optional)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX\n"
         "  --draw-replay-external-backend  Translate the captured draw's DXBC through the external backend (draw/live-shared)\n"
+        "  --translation-live-shared-flag  ABI-4 GPU flag test: expect 1 for the correct checksum and 0 for a wrong one\n"
         "  --draw-replay-shader-dir <dir>  Shader inventory directory (manifest.txt + shader_N_*.dxbc)\n"
         "  --draw-replay-control       Use the deliberately wrong control pixel shader (expected mismatch)\n"
         "  --atlas-perturb-srv1        Zero the captured second PS SRV (expected mismatch)\n"
@@ -791,6 +792,7 @@ int wmain(int argc, wchar_t** argv) {
     uint32_t stencil_readback_value = 0x5A;
     bool translation_vgir = false;
     bool translation_live_shared = false;
+    bool translation_live_shared_flag = false;
     bool draw_replay_control = false;
     bool atlas_perturb_srv1 = false;
     bool draw_replay_perturb_texture = false;
@@ -999,6 +1001,8 @@ int wmain(int argc, wchar_t** argv) {
             translation_vgir = true;
         } else if (arg == "--translation-live-shared") {
             translation_live_shared = true;
+        } else if (arg == "--translation-live-shared-flag") {
+            translation_live_shared_flag = true;
         } else if (arg == "--draw-replay-control") {
             draw_replay_control = true;
         } else if (arg == "--atlas-perturb-srv1") {
@@ -1522,6 +1526,10 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--translation-live-shared requires --draw-capture-dir <dir>\n";
         return 2;
     }
+    if (translation_live_shared_flag && !translation_live_shared) {
+        std::cerr << "--translation-live-shared-flag requires --translation-live-shared\n";
+        return 2;
+    }
     if (!translation_draw_replay && !translation_depth_replay &&
         !translation_atlas_replay && !translation_atlyss_preview &&
         !translation_mrt_replay && draw_replay_control) {
@@ -1932,7 +1940,8 @@ int wmain(int argc, wchar_t** argv) {
         const auto result =
             vultra::bench::RunLiveSharedHarness(draw_capture_dir, gpu_index, validation,
                                                 draw_replay_shader_dir,
-                                                draw_replay_external);
+                                                draw_replay_external,
+                                                translation_live_shared_flag);
         const std::string serialized = vultra::json::Serialize(
             vultra::bench::LiveSharedHarnessToJson(result, vultra::BuildInfoSummary(),
                                                   vultra::bench::UtcTimestamp()),

@@ -85,6 +85,7 @@ set(MRT_PROBE_CONTROL_FRAG_SPV "${SHADER_GEN_DIR}/mrt_probe_control.frag.spv")
 set(INSTANCED_PROBE_VERT_SPV "${SHADER_GEN_DIR}/instanced_probe.vert.spv")
 set(INSTANCED_PROBE_FRAG_SPV "${SHADER_GEN_DIR}/instanced_probe.frag.spv")
 set(IMAGE_CHECKSUM_SPV "${SHADER_GEN_DIR}/image_checksum.comp.spv")
+set(IMAGE_FLAG_SPV "${SHADER_GEN_DIR}/image_flag.comp.spv")
 set(SHADERS_HEADER "${SHADER_GEN_DIR}/vultra_shaders_embedded.hpp")
 
 add_custom_command(
@@ -328,6 +329,14 @@ add_custom_command(
   COMMENT "Compiling GPU frame-checksum compute shader")
 
 add_custom_command(
+  OUTPUT "${IMAGE_FLAG_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=compute "${CMAKE_SOURCE_DIR}/shaders/image_flag.comp"
+          -o "${IMAGE_FLAG_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/image_flag.comp"
+  COMMENT "Compiling GPU checksum-flag compute shader")
+
+add_custom_command(
   OUTPUT "${SHADERS_HEADER}"
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
           --output "${SHADERS_HEADER}"
@@ -361,6 +370,7 @@ add_custom_command(
           --shader instanced_probe_vert="${INSTANCED_PROBE_VERT_SPV}"
           --shader instanced_probe_frag="${INSTANCED_PROBE_FRAG_SPV}"
           --shader image_checksum="${IMAGE_CHECKSUM_SPV}"
+          --shader image_flag="${IMAGE_FLAG_SPV}"
   DEPENDS "${COMPUTE_SPV}" "${RENDER_VERT_SPV}" "${RENDER_FRAG_SPV}"
           "${GAME_PASSTHROUGH_VERT_SPV}" "${GAME_MATRIX_VERT_SPV}"
           "${GAME_PASSTHROUGH_FRAG_SPV}" "${UNITY_SPRITE_VERT_SPV}"
@@ -376,6 +386,7 @@ add_custom_command(
           "${MRT_PROBE_CONTROL_FRAG_SPV}"
           "${INSTANCED_PROBE_VERT_SPV}" "${INSTANCED_PROBE_FRAG_SPV}"
           "${IMAGE_CHECKSUM_SPV}"
+          "${IMAGE_FLAG_SPV}"
           "${CMAKE_SOURCE_DIR}/scripts/embed_spirv.py"
   COMMENT "Embedding SPIR-V shaders")
 

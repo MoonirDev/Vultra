@@ -1017,6 +1017,7 @@ struct CapturedDrawRenderResult {
     bool pipeline_created = false;
     bool render_ok = false;
     bool shared_texture_ok = false;
+    bool flag_texture_ok = false;
     bool gpu_checksum_ok = false;
     bool denorm_fallback = false;
     GpuChecksum gpu_checksum;
@@ -3184,13 +3185,15 @@ bool LoadCapturedStencilClearDraw(const std::string& directory,
     return true;
 }
 
-CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& draw, const std::vector<uint8_t>& vs_spirv,
+CapturedDrawRenderResult RenderCapturedDrawVulkan(
+    const CapturedDrawData& draw, const std::vector<uint8_t>& vs_spirv,
     const std::vector<uint8_t>& ps_spirv, bool validation,
     HANDLE shared_texture = nullptr, uint32_t shared_width = 0,
     uint32_t shared_height = 0, bool shared_keyed_mutex = false,
     uint64_t required_luid = 0, bool has_required_luid = false,
     GpuChecksum* gpu_checksum_output = nullptr,
-    bool external_backend_shaders = false) {
+    bool external_backend_shaders = false, HANDLE flag_texture = nullptr,
+    const GpuChecksum* expected_checksum = nullptr) {
     CapturedDrawRenderResult result;
     g_last_validation_error_count.store(0);
     g_last_validation_enabled.store(-1);
@@ -3277,7 +3280,18 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
     vk::BufferAllocation checksum_source;
     vk::BufferAllocation checksum_result;
     vk::BufferAllocation checksum_readback;
-    const bool use_gpu_checksum = gpu_checksum_output != nullptr;
+    VkImage flag_image = VK_NULL_HANDLE;
+    VkDeviceMemory flag_memory = VK_NULL_HANDLE;
+    VkShaderModule flag_shader = VK_NULL_HANDLE;
+    VkDescriptorSetLayout flag_layout = VK_NULL_HANDLE;
+    VkPipelineLayout flag_pipeline_layout = VK_NULL_HANDLE;
+    VkPipeline flag_pipeline = VK_NULL_HANDLE;
+    VkDescriptorPool flag_pool = VK_NULL_HANDLE;
+    VkDescriptorSet flag_set = VK_NULL_HANDLE;
+    vk::BufferAllocation flag_result;
+    const bool use_flag = flag_texture != nullptr && expected_checksum != nullptr;
+    const bool use_gpu_checksum = gpu_checksum_output != nullptr || use_flag;
+    const bool need_checksum_readback = gpu_checksum_output != nullptr;
 
     // Every allocation below is released through this single cleanup path.
     // Early returns after any resource creation must call cleanup().
@@ -3300,6 +3314,28 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
         device->DestroyBuffer(checksum_source);
         device->DestroyBuffer(checksum_result);
         device->DestroyBuffer(checksum_readback);
+        device->DestroyBuffer(flag_result);
+        if (flag_pipeline != VK_NULL_HANDLE) {
+            fn.vkDestroyPipeline(handle, flag_pipeline, nullptr);
+        }
+        if (flag_pipeline_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyPipelineLayout(handle, flag_pipeline_layout, nullptr);
+        }
+        if (flag_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyDescriptorSetLayout(handle, flag_layout, nullptr);
+        }
+        if (flag_pool != VK_NULL_HANDLE) {
+            fn.vkDestroyDescriptorPool(handle, flag_pool, nullptr);
+        }
+        if (flag_shader != VK_NULL_HANDLE) {
+            fn.vkDestroyShaderModule(handle, flag_shader, nullptr);
+        }
+        if (flag_image != VK_NULL_HANDLE) {
+            fn.vkDestroyImage(handle, flag_image, nullptr);
+        }
+        if (flag_memory != VK_NULL_HANDLE) {
+            fn.vkFreeMemory(handle, flag_memory, nullptr);
+        }
         if (pipeline != VK_NULL_HANDLE) fn.vkDestroyPipeline(handle, pipeline, nullptr);
         if (pipeline_layout != VK_NULL_HANDLE) {
             fn.vkDestroyPipelineLayout(handle, pipeline_layout, nullptr);
@@ -3489,13 +3525,18 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
             VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
                 VK_BUFFER_USAGE_TRANSFER_DST_BIT,
             VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &error);
-        checksum_readback = device->CreateBuffer(
-            4 * sizeof(uint32_t), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-            &error, true);
+        if (need_checksum_readback) {
+            checksum_readback = device->CreateBuffer(
+                4 * sizeof(uint32_t), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                &error, true);
+        }
         if (checksum_shader == VK_NULL_HANDLE || checksum_source.buffer == VK_NULL_HANDLE ||
             checksum_result.buffer == VK_NULL_HANDLE ||
-            checksum_readback.buffer == VK_NULL_HANDLE || checksum_readback.mapped == nullptr) {
+            (need_checksum_readback &&
+             (checksum_readback.buffer == VK_NULL_HANDLE ||
+              checksum_readback.mapped == nullptr))) {
             result.error = error.empty() ? "GPU checksum resource creation failed" : error;
             cleanup();
             return result;
@@ -3581,6 +3622,106 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
         checksum_writes[0].pBufferInfo = &checksum_source_info;
         checksum_writes[1].pBufferInfo = &checksum_result_info;
         fn.vkUpdateDescriptorSets(handle, 2, checksum_writes, 0, nullptr);
+    }
+
+    if (use_flag) {
+        const std::vector<uint8_t> flag_spirv(vultra::shaders::image_flag.begin(),
+                                             vultra::shaders::image_flag.end());
+        flag_shader =
+            device->CreateShaderModule(flag_spirv.data(), flag_spirv.size(), &error);
+        flag_result = device->CreateBuffer(
+            sizeof(uint32_t),
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &error);
+        if (flag_shader == VK_NULL_HANDLE || flag_result.buffer == VK_NULL_HANDLE) {
+            result.error = error.empty() ? "GPU flag resource creation failed" : error;
+            cleanup();
+            return result;
+        }
+        VkDescriptorSetLayoutBinding flag_bindings[2] = {};
+        for (uint32_t i = 0; i < 2; ++i) {
+            flag_bindings[i].binding = i;
+            flag_bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            flag_bindings[i].descriptorCount = 1;
+            flag_bindings[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+        }
+        VkDescriptorSetLayoutCreateInfo flag_layout_info{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        flag_layout_info.bindingCount = 2;
+        flag_layout_info.pBindings = flag_bindings;
+        if (fn.vkCreateDescriptorSetLayout(handle, &flag_layout_info, nullptr,
+                                           &flag_layout) != VK_SUCCESS) {
+            result.error = "vkCreateDescriptorSetLayout (flag) failed";
+            cleanup();
+            return result;
+        }
+        VkPushConstantRange flag_range{};
+        flag_range.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+        flag_range.size = 4 * sizeof(uint32_t);
+        VkPipelineLayoutCreateInfo flag_pipeline_layout_info{
+            VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        flag_pipeline_layout_info.setLayoutCount = 1;
+        flag_pipeline_layout_info.pSetLayouts = &flag_layout;
+        flag_pipeline_layout_info.pushConstantRangeCount = 1;
+        flag_pipeline_layout_info.pPushConstantRanges = &flag_range;
+        if (fn.vkCreatePipelineLayout(handle, &flag_pipeline_layout_info, nullptr,
+                                      &flag_pipeline_layout) != VK_SUCCESS) {
+            result.error = "vkCreatePipelineLayout (flag) failed";
+            cleanup();
+            return result;
+        }
+        VkComputePipelineCreateInfo flag_pipeline_info{
+            VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+        flag_pipeline_info.stage.sType =
+            VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        flag_pipeline_info.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        flag_pipeline_info.stage.module = flag_shader;
+        flag_pipeline_info.stage.pName = "main";
+        flag_pipeline_info.layout = flag_pipeline_layout;
+        if (fn.vkCreateComputePipelines(handle, VK_NULL_HANDLE, 1, &flag_pipeline_info,
+                                        nullptr, &flag_pipeline) != VK_SUCCESS) {
+            result.error = "vkCreateComputePipelines (flag) failed";
+            cleanup();
+            return result;
+        }
+        VkDescriptorPoolSize flag_pool_size{};
+        flag_pool_size.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        flag_pool_size.descriptorCount = 2;
+        VkDescriptorPoolCreateInfo flag_pool_info{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        flag_pool_info.maxSets = 1;
+        flag_pool_info.poolSizeCount = 1;
+        flag_pool_info.pPoolSizes = &flag_pool_size;
+        if (fn.vkCreateDescriptorPool(handle, &flag_pool_info, nullptr, &flag_pool) !=
+            VK_SUCCESS) {
+            result.error = "vkCreateDescriptorPool (flag) failed";
+            cleanup();
+            return result;
+        }
+        VkDescriptorSetAllocateInfo flag_alloc{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        flag_alloc.descriptorPool = flag_pool;
+        flag_alloc.descriptorSetCount = 1;
+        flag_alloc.pSetLayouts = &flag_layout;
+        if (fn.vkAllocateDescriptorSets(handle, &flag_alloc, &flag_set) != VK_SUCCESS) {
+            result.error = "vkAllocateDescriptorSets (flag) failed";
+            cleanup();
+            return result;
+        }
+        VkDescriptorBufferInfo flag_sums_info{checksum_result.buffer, 0,
+                                              4 * sizeof(uint32_t)};
+        VkDescriptorBufferInfo flag_result_info{flag_result.buffer, 0, sizeof(uint32_t)};
+        VkWriteDescriptorSet flag_writes[2] = {};
+        for (uint32_t i = 0; i < 2; ++i) {
+            flag_writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            flag_writes[i].dstSet = flag_set;
+            flag_writes[i].dstBinding = i;
+            flag_writes[i].descriptorCount = 1;
+            flag_writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        }
+        flag_writes[0].pBufferInfo = &flag_sums_info;
+        flag_writes[1].pBufferInfo = &flag_result_info;
+        fn.vkUpdateDescriptorSets(handle, 2, flag_writes, 0, nullptr);
     }
 
     if (shared_texture != nullptr) {
@@ -3705,6 +3846,123 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
             return result;
         }
         result.shared_texture_ok = true;
+    }
+
+    if (use_flag) {
+        if (!shared_keyed_mutex ||
+            !selected->SupportsExtension(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME)) {
+            result.error = "the flag path requires VK_KHR_win32_keyed_mutex";
+            cleanup();
+            return result;
+        }
+        const VkFormat flag_format = VK_FORMAT_R8_UINT;
+        VkPhysicalDeviceExternalImageFormatInfo flag_external_format{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
+        flag_external_format.handleType =
+            VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT;
+        VkPhysicalDeviceImageFormatInfo2 flag_format_info{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
+        flag_format_info.format = flag_format;
+        flag_format_info.type = VK_IMAGE_TYPE_2D;
+        flag_format_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+        flag_format_info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                                 VK_IMAGE_USAGE_SAMPLED_BIT;
+        flag_format_info.pNext = &flag_external_format;
+        VkExternalImageFormatProperties flag_external_properties{
+            VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
+        VkImageFormatProperties2 flag_properties{
+            VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+        flag_properties.pNext = &flag_external_properties;
+        const VkResult flag_format_result =
+            instance->loader().functions().vkGetPhysicalDeviceImageFormatProperties2(
+                selected->physical_device, &flag_format_info, &flag_properties);
+        if (flag_format_result != VK_SUCCESS ||
+            (flag_external_properties.externalMemoryProperties.externalMemoryFeatures &
+             VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) == 0) {
+            result.error = "the D3D11 flag texture is not importable";
+            cleanup();
+            return result;
+        }
+        VkExternalMemoryImageCreateInfo flag_external_image{
+            VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO};
+        flag_external_image.handleTypes =
+            VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT;
+        VkImageCreateInfo flag_image_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        flag_image_info.pNext = &flag_external_image;
+        flag_image_info.imageType = VK_IMAGE_TYPE_2D;
+        flag_image_info.format = flag_format;
+        flag_image_info.extent = {1, 1, 1};
+        flag_image_info.mipLevels = 1;
+        flag_image_info.arrayLayers = 1;
+        flag_image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+        flag_image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+        flag_image_info.usage = flag_format_info.usage;
+        flag_image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        flag_image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        if (fn.vkCreateImage(handle, &flag_image_info, nullptr, &flag_image) !=
+            VK_SUCCESS) {
+            result.error = "vkCreateImage failed for the D3D11 flag texture";
+            cleanup();
+            return result;
+        }
+        VkMemoryRequirements flag_requirements{};
+        fn.vkGetImageMemoryRequirements(handle, flag_image, &flag_requirements);
+        const auto get_flag_handle_properties =
+            reinterpret_cast<PFN_vkGetMemoryWin32HandlePropertiesKHR>(
+                fn.vkGetDeviceProcAddr(handle, "vkGetMemoryWin32HandlePropertiesKHR"));
+        if (get_flag_handle_properties == nullptr) {
+            result.error = "vkGetMemoryWin32HandlePropertiesKHR is not available";
+            cleanup();
+            return result;
+        }
+        VkMemoryWin32HandlePropertiesKHR flag_handle_properties{
+            VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR};
+        const VkResult flag_handle_result = get_flag_handle_properties(
+            handle, VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT, flag_texture,
+            &flag_handle_properties);
+        if (flag_handle_result != VK_SUCCESS) {
+            result.error =
+                "vkGetMemoryWin32HandlePropertiesKHR failed for the flag texture (VkResult " +
+                std::to_string(static_cast<int>(flag_handle_result)) + ")";
+            cleanup();
+            return result;
+        }
+        const uint32_t flag_compatible_types =
+            flag_requirements.memoryTypeBits & flag_handle_properties.memoryTypeBits;
+        uint32_t flag_memory_type = device->FindMemoryType(
+            flag_compatible_types, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (flag_memory_type == UINT32_MAX) {
+            flag_memory_type = device->FindMemoryType(flag_compatible_types, 0);
+        }
+        if (flag_memory_type == UINT32_MAX) {
+            result.error = "no compatible Vulkan memory type for the flag texture";
+            cleanup();
+            return result;
+        }
+        VkMemoryDedicatedAllocateInfo flag_dedicated{
+            VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
+        flag_dedicated.image = flag_image;
+        VkImportMemoryWin32HandleInfoKHR flag_import{
+            VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR};
+        flag_import.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT;
+        flag_import.handle = flag_texture;
+        flag_import.pNext = &flag_dedicated;
+        VkMemoryAllocateInfo flag_allocate{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        flag_allocate.allocationSize = flag_requirements.size;
+        flag_allocate.memoryTypeIndex = flag_memory_type;
+        flag_allocate.pNext = &flag_import;
+        if (fn.vkAllocateMemory(handle, &flag_allocate, nullptr, &flag_memory) !=
+            VK_SUCCESS) {
+            result.error = "vkAllocateMemory failed for the flag texture";
+            cleanup();
+            return result;
+        }
+        if (fn.vkBindImageMemory(handle, flag_image, flag_memory, 0) != VK_SUCCESS) {
+            result.error = "vkBindImageMemory failed for the flag texture";
+            cleanup();
+            return result;
+        }
+        result.flag_texture_ok = true;
     }
 
     VkDescriptorSetLayoutBinding ubo_bindings[3] = {};
@@ -4109,22 +4367,87 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
                                    nullptr);
         const uint32_t pixel_count = draw.width * draw.height;
         fn.vkCmdDispatch(command_buffer, (pixel_count + 255) / 256, 1, 1);
-        VkBufferMemoryBarrier result_read_barrier{
-            VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
-        result_read_barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
-        result_read_barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        result_read_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        result_read_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        result_read_barrier.buffer = checksum_result.buffer;
-        result_read_barrier.offset = 0;
-        result_read_barrier.size = 4 * sizeof(uint32_t);
-        fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1,
-                                &result_read_barrier, 0, nullptr);
-        VkBufferCopy checksum_copy{};
-        checksum_copy.size = 4 * sizeof(uint32_t);
-        fn.vkCmdCopyBuffer(command_buffer, checksum_result.buffer,
-                           checksum_readback.buffer, 1, &checksum_copy);
+        if (use_flag) {
+            VkBufferMemoryBarrier sums_read_barrier{
+                VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+            sums_read_barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+            sums_read_barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            sums_read_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            sums_read_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            sums_read_barrier.buffer = checksum_result.buffer;
+            sums_read_barrier.offset = 0;
+            sums_read_barrier.size = 4 * sizeof(uint32_t);
+            fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr,
+                                    1, &sums_read_barrier, 0, nullptr);
+            fn.vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+                                 flag_pipeline);
+            fn.vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+                                       flag_pipeline_layout, 0, 1, &flag_set, 0, nullptr);
+            fn.vkCmdPushConstants(command_buffer, flag_pipeline_layout,
+                                  VK_SHADER_STAGE_COMPUTE_BIT, 0,
+                                  4 * sizeof(uint32_t), expected_checksum->values);
+            fn.vkCmdDispatch(command_buffer, 1, 1, 1);
+            VkBufferMemoryBarrier flag_read_barrier{
+                VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+            flag_read_barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+            flag_read_barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            flag_read_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            flag_read_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            flag_read_barrier.buffer = flag_result.buffer;
+            flag_read_barrier.offset = 0;
+            flag_read_barrier.size = sizeof(uint32_t);
+            fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                    VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1,
+                                    &flag_read_barrier, 0, nullptr);
+            VkImageMemoryBarrier flag_transfer_barrier{
+                VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+            flag_transfer_barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            flag_transfer_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            flag_transfer_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            flag_transfer_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            flag_transfer_barrier.image = flag_image;
+            flag_transfer_barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            flag_transfer_barrier.subresourceRange.levelCount = 1;
+            flag_transfer_barrier.subresourceRange.layerCount = 1;
+            flag_transfer_barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                    VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                                    nullptr, 1, &flag_transfer_barrier);
+            VkBufferImageCopy flag_copy{};
+            flag_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            flag_copy.imageSubresource.layerCount = 1;
+            flag_copy.imageExtent = {1, 1, 1};
+            fn.vkCmdCopyBufferToImage(command_buffer, flag_result.buffer, flag_image,
+                                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                                      &flag_copy);
+            flag_transfer_barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            flag_transfer_barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+            flag_transfer_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            flag_transfer_barrier.dstAccessMask =
+                VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+            fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                    VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0,
+                                    nullptr, 1, &flag_transfer_barrier);
+        }
+        if (need_checksum_readback) {
+            VkBufferMemoryBarrier result_read_barrier{
+                VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+            result_read_barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+            result_read_barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            result_read_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            result_read_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            result_read_barrier.buffer = checksum_result.buffer;
+            result_read_barrier.offset = 0;
+            result_read_barrier.size = 4 * sizeof(uint32_t);
+            fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                    VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1,
+                                    &result_read_barrier, 0, nullptr);
+            VkBufferCopy checksum_copy{};
+            checksum_copy.size = 4 * sizeof(uint32_t);
+            fn.vkCmdCopyBuffer(command_buffer, checksum_result.buffer,
+                               checksum_readback.buffer, 1, &checksum_copy);
+        }
     } else {
         fn.vkCmdCopyImageToBuffer(command_buffer, color_image.image,
                                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer,
@@ -4166,20 +4489,21 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
     VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &command_buffer;
-    const VkDeviceMemory keyed_memory = shared_memory;
-    const uint64_t acquire_key = 0;
-    const uint32_t acquire_timeout = 5000;
-    const uint64_t release_key = 1;
+    const VkDeviceMemory keyed_memories[2] = {shared_memory, flag_memory};
+    const uint64_t acquire_keys[2] = {0, 0};
+    const uint32_t acquire_timeouts[2] = {5000, 5000};
+    const uint64_t release_keys[2] = {1, 1};
     VkWin32KeyedMutexAcquireReleaseInfoKHR keyed{
         VK_STRUCTURE_TYPE_WIN32_KEYED_MUTEX_ACQUIRE_RELEASE_INFO_KHR};
     if (shared_texture != nullptr && shared_keyed_mutex) {
-        keyed.acquireCount = 1;
-        keyed.pAcquireSyncs = &keyed_memory;
-        keyed.pAcquireKeys = &acquire_key;
-        keyed.pAcquireTimeouts = &acquire_timeout;
-        keyed.releaseCount = 1;
-        keyed.pReleaseSyncs = &keyed_memory;
-        keyed.pReleaseKeys = &release_key;
+        const uint32_t keyed_count = use_flag ? 2u : 1u;
+        keyed.acquireCount = keyed_count;
+        keyed.pAcquireSyncs = keyed_memories;
+        keyed.pAcquireKeys = acquire_keys;
+        keyed.pAcquireTimeouts = acquire_timeouts;
+        keyed.releaseCount = keyed_count;
+        keyed.pReleaseSyncs = keyed_memories;
+        keyed.pReleaseKeys = release_keys;
         submit.pNext = &keyed;
     }
     const auto capture_validation = [&]() {
@@ -4213,7 +4537,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
     // Capture on the returned object rather than relying on a destructor guard,
     // which can miss the return copy when NRVO is not applied (Debug builds).
     capture_validation();
-    if (use_gpu_checksum) {
+    if (need_checksum_readback) {
         if (checksum_readback.mapped != nullptr) {
             GpuChecksum checksum;
             std::memcpy(checksum.values, checksum_readback.mapped,
@@ -4225,7 +4549,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(    const CapturedDrawData& dr
             result.render_ok = false;
             result.error = "GPU checksum readback buffer was not mapped";
         }
-    } else {
+    } else if (!use_gpu_checksum) {
         result.pixels.assign(static_cast<const uint8_t*>(readback.mapped),
                              static_cast<const uint8_t*>(readback.mapped) +
                                  draw.before.size());
@@ -10578,6 +10902,74 @@ bool RenderCapturedDrawToSharedGpuChecksum(
         return false;
     }
     *checksum = gpu_checksum;
+    return true;
+}
+
+bool RenderCapturedDrawToSharedFlagged(
+    const std::string& capture_dir, void* shared_handle, void* flag_handle,
+    uint32_t width, uint32_t height, uint32_t dxgi_format, uint64_t adapter_luid,
+    bool has_adapter_luid, bool keyed_mutex, const GpuChecksum& expected,
+    std::string* error) {
+    if (shared_handle == nullptr || flag_handle == nullptr) {
+        if (error) *error = "null shared color or flag texture";
+        return false;
+    }
+    if (dxgi_format != 28) {
+        if (error) {
+            *error =
+                "the flagged shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM";
+        }
+        return false;
+    }
+    InitializeLiveRenderLog();
+    CapturedDrawData draw;
+    std::string load_error;
+    if (!LoadCapturedDraw(capture_dir, &draw, &load_error)) {
+        if (error) *error = load_error;
+        return false;
+    }
+    constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
+    constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
+    if (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash) {
+        if (error) *error = "no translated shader pair for the captured VS/PS hashes";
+        return false;
+    }
+    if (draw.width != width || draw.height != height) {
+        if (error) *error = "the shared texture extent does not match the captured draw";
+        return false;
+    }
+    std::vector<uint8_t> vs_spirv;
+    std::vector<uint8_t> ps_spirv;
+    bool external = false;
+    if (!LoadLiveShaderPair(draw, &vs_spirv, &ps_spirv, &external, error)) {
+        return false;
+    }
+    wchar_t validation_text[8] = {};
+    const DWORD validation_length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", validation_text, 8);
+    const bool validation =
+        validation_length == 1 && validation_text[0] == L'1';
+    const CapturedDrawRenderResult render = RenderCapturedDrawVulkan(
+        draw, vs_spirv, ps_spirv, validation, static_cast<HANDLE>(shared_handle),
+        width, height, keyed_mutex, adapter_luid, has_adapter_luid, nullptr,
+        external, static_cast<HANDLE>(flag_handle), &expected);
+    if (!render.render_ok || !render.shared_texture_ok ||
+        !render.flag_texture_ok) {
+        if (error) {
+            *error = render.error.empty() ? "Vulkan flagged shared replay failed"
+                                          : render.error;
+        }
+        return false;
+    }
+    if (validation &&
+        (!render.validation_enabled || LiveRenderLastValidationErrorCount() != 0)) {
+        if (error) {
+            *error = render.validation_enabled
+                         ? "Vulkan validation reported errors in the live render"
+                         : "Vulkan validation was requested but not enabled";
+        }
+        return false;
+    }
     return true;
 }
 

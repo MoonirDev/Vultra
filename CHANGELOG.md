@@ -1286,6 +1286,30 @@ remains the experimental fallback. T-107b (live GPU resource residency) remains
 dependent on live capture/shared resources. See `docs/T107_ZERO_READBACK.md` and
 ADR-060.
 
+## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
+
+- Live-render ABI 4 adds `VultraLiveRenderSharedFlagged`. It renders shared
+  color, compares the GPU checksum sums with push-constant expected values in
+  `image_flag.comp`, and writes 1 (match) or 0 (mismatch) to a shared 1x1
+  `R8_UINT` texture without a checksum readback.
+- The live-shared harness `--translation-live-shared-flag` reads the shared
+  flag: correct checksum -> 1, wrong checksum -> 0, full color readback exact
+  (`mismatched_bytes=0`, `max_delta=0`), validation clean.
+- Opt-in `VULTRA_LIVE_RENDER_POSTDRAW=1` prepares shared color/flag textures,
+  runs the real `DrawIndexed`, then a fullscreen D3D11 pass that samples the
+  flag and overwrites the RTV or discards. D3D11 pipeline state changed by the
+  pass is saved/restored.
+- In-game post-draw evidence: `postdraw-prepared`, `postdraw-applied`, no
+  `replace-skip`; a test-only RTV capture after the pass matched
+  `rtv_after.bin` exactly (same SHA-256, 0 mismatched bytes). The production
+  path does not read the flag or checksum back.
+- The wrong-checksum proxy control logs `postdraw-expected=wrong`; its target
+  also equals `rtv_after.bin` because the snapshot is the real draw, so the
+  flag-0 path is proven directly by the harness.
+- The pre-draw ABI 3 checksum gate remains the default and still passes
+  (`live-render-shared-status=ok`, `replace-shared-upload`/`replace-skip`).
+  Only `DrawIndexed` is wired; independent review is requested.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

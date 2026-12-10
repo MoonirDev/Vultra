@@ -4634,6 +4634,11 @@ VULTRA_TEST(live_shared_harness_report) {
     result.external_verified = true;
     result.translator = "external-backend";
     result.denorm_fallback = true;
+    result.flag_test = true;
+    result.flag_match = true;
+    result.flag_mismatch_detected = true;
+    result.flag_match_value = 1;
+    result.flag_mismatch_value = 0;
     result.helper_duration_ms = 323.5;
     result.negative_cases.push_back({"bad-format", true, ""});
     const auto json = vultra::bench::LiveSharedHarnessToJson(
@@ -4651,6 +4656,11 @@ VULTRA_TEST(live_shared_harness_report) {
     CHECK(text.find("\"external_verified\": true") != std::string::npos);
     CHECK(text.find("\"translator\": \"external-backend\"") != std::string::npos);
     CHECK(text.find("\"denorm_flush_fallback\": true") != std::string::npos);
+    CHECK(text.find("\"flag_test\": true") != std::string::npos);
+    CHECK(text.find("\"flag_match\": true") != std::string::npos);
+    CHECK(text.find("\"flag_mismatch_detected\": true") != std::string::npos);
+    CHECK(text.find("\"flag_match_value\": 1") != std::string::npos);
+    CHECK(text.find("\"flag_mismatch_value\": 0") != std::string::npos);
     CHECK(text.find("\"helper_duration_ms\": 323.5") != std::string::npos);
     CHECK(text.find("\"keyed_mutex_release_ok\": true") != std::string::npos);
     CHECK(text.find("\"mismatched_bytes\": 0") != std::string::npos);
@@ -4674,6 +4684,7 @@ VULTRA_TEST(live_external_evidence_requires_exported_backend) {
     CHECK(vultra::bench::ExternalLiveEvidenceMatches(true, true,
                                                     "external-backend"));
     CHECK(vultra::translate::detail::ExternalLiveAbiSupported(3, true, true, true));
+    CHECK(vultra::translate::detail::ExternalLiveAbiSupported(4, true, true, true));
     CHECK(!vultra::translate::detail::ExternalLiveAbiSupported(2, true, true, true));
     CHECK(!vultra::translate::detail::ExternalLiveAbiSupported(3, false, true, true));
     CHECK(!vultra::translate::detail::ExternalLiveAbiSupported(3, true, false, true));
@@ -6375,6 +6386,9 @@ VULTRA_TEST(live_renderer_abi_errors) {
         using SharedGpuFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
                                     unsigned long long, int, int, unsigned*, char*,
                                     size_t);
+        using SharedFlaggedFn = int (*)(const char*, void*, void*, unsigned, unsigned,
+                                        unsigned, unsigned long long, int, int,
+                                        const unsigned*, char*, size_t);
         using ValidationFn = int (*)();
         using ValidationCountFn = unsigned (*)();
         using TextFn = const char* (*)();
@@ -6386,6 +6400,8 @@ VULTRA_TEST(live_renderer_abi_errors) {
             reinterpret_cast<SharedFn>(GetProcAddress(module, "VultraLiveRenderShared"));
         const auto shared_gpu =
             reinterpret_cast<SharedGpuFn>(GetProcAddress(module, "VultraLiveRenderSharedGpu"));
+        const auto shared_flagged = reinterpret_cast<SharedFlaggedFn>(
+            GetProcAddress(module, "VultraLiveRenderSharedFlagged"));
         const auto validation = reinterpret_cast<ValidationFn>(
             GetProcAddress(module, "VultraLiveRenderLastValidationEnabled"));
         const auto validation_count = reinterpret_cast<ValidationCountFn>(
@@ -6400,12 +6416,13 @@ VULTRA_TEST(live_renderer_abi_errors) {
         CHECK(render != nullptr);
         CHECK(shared != nullptr);
         CHECK(shared_gpu != nullptr);
+        CHECK(shared_flagged != nullptr);
         CHECK(validation != nullptr);
         CHECK(validation_count != nullptr);
         CHECK(translator != nullptr);
         CHECK(backend != nullptr);
         CHECK(denorm != nullptr);
-        if (version != nullptr) CHECK_EQ(version(), 3u);
+        if (version != nullptr) CHECK_EQ(version(), 4u);
         if (validation != nullptr) {
             const int state = validation();
             CHECK(state == 0 || state == 1);
@@ -6439,6 +6456,18 @@ VULTRA_TEST(live_renderer_abi_errors) {
                      0);
             CHECK_EQ(shared_gpu("Z:\\vultra-missing-capture", reinterpret_cast<void*>(1),
                                 1920, 1080, 28, 0, 0, 1, checksum, error, sizeof(error)),
+                     0);
+        }
+        if (shared_flagged != nullptr) {
+            unsigned expected[4] = {};
+            char error[256] = {};
+            CHECK_EQ(shared_flagged(nullptr, nullptr, nullptr, 0, 0, 0, 0, 0, 0,
+                                    expected, error, sizeof(error)),
+                     0);
+            CHECK_EQ(shared_flagged("Z:\\vultra-missing-capture",
+                                    reinterpret_cast<void*>(1),
+                                    reinterpret_cast<void*>(2), 1920, 1080, 28, 0, 0,
+                                    1, expected, error, sizeof(error)),
                      0);
         }
         if (render != nullptr) {

@@ -1397,6 +1397,32 @@ logged `live-render-external=verified`, `live-render-checksum=0xd3bee66eb0f86325
 and `replace-upload`/`replace-skip`. 140 unit tests; CTest 3/3.
 Evidence: `docs/benchmarks/2026-12-09-t133-live-external-draw/`.
 
+## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
+
+ABI 4 adds `VultraLiveRenderSharedFlagged`; `image_flag.comp` compares the GPU
+checksum sums with expected push constants and writes 1/0 into a shared 1x1
+`R8_UINT` texture. The flag harness (`--translation-live-shared-flag`) read:
+
+| Field | Value |
+|---|---|
+| Outcome | `validated` |
+| Helper ABI | 4 |
+| Full reference match | true |
+| Mismatched bytes / `max_delta` | 0 / 0 |
+| Validation | clean |
+| Correct / wrong checksum flag | 1 / 0 |
+
+The opt-in in-game post-draw mode ran the real `DrawIndexed`, logged
+`postdraw-prepared` and `postdraw-applied`, and did not log `replace-skip`. A
+test-only capture of the game RTV after the fullscreen conditional pass matched
+`rtv_after.bin` exactly (8,294,400 bytes, SHA-256
+`17705F08…3ED020`, 0 mismatched bytes, `max_delta=0`). The production path
+does not read the flag or checksum back. The pre-draw ABI 3 gate still passes
+under ABI 4 (`replace-shared-upload`/`replace-skip`, checksum `253801eb…`).
+Only `DrawIndexed` is wired; the pre-draw path remains the default. 140 unit
+tests; CTest 3/3. Evidence:
+`docs/benchmarks/2026-12-10-t108-postdraw-flag/`.
+
 ## Live in-process Vulkan draw replacement (T-098)
 
 The proxy can render the captured draw on a Vulkan device created **inside the

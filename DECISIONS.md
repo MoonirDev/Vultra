@@ -987,7 +987,8 @@ no-bundling rule. `vkd3d-compiler` remains uninstalled and unexercised.
 
 ## ADR-060 - Zero-readback T-107a uses a post-draw conditional overwrite
 
-Status: accepted for implementation planning; not implemented
+Status: accepted; T-107a first increment implemented experimentally as T-108,
+independent review pending. The pre-draw checksum gate remains the default.
 
 T-107 is split. **T-107a** removes the 16-byte GPU-to-CPU checksum readback
 while preserving an exact real-draw fallback by changing the replacement point:

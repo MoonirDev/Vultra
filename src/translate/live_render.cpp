@@ -15,7 +15,7 @@ void WriteError(char* error, size_t error_size, const std::string& message) {
 } // namespace
 
 extern "C" __declspec(dllexport) unsigned VultraLiveRenderAbiVersion() {
-    return 3;
+    return 4;
 }
 
 extern "C" __declspec(dllexport) int VultraLiveRenderLastValidationEnabled() {
@@ -131,6 +131,38 @@ extern "C" __declspec(dllexport) int VultraLiveRenderSharedGpu(
         return 0;
     } catch (...) {
         WriteError(error, error_size, "GPU-checksum live-render unknown exception");
+        return 0;
+    }
+}
+
+extern "C" __declspec(dllexport) int VultraLiveRenderSharedFlagged(
+    const char* capture_dir, void* shared_handle, void* flag_handle, unsigned width,
+    unsigned height, unsigned dxgi_format, unsigned long long adapter_luid,
+    int has_adapter_luid, int keyed_mutex, const unsigned* expected, char* error,
+    size_t error_size) {
+    if (capture_dir == nullptr || shared_handle == nullptr || flag_handle == nullptr ||
+        expected == nullptr) {
+        WriteError(error, error_size, "invalid live flagged-render arguments");
+        return 0;
+    }
+    try {
+        std::string render_error;
+        vultra::translate::GpuChecksum checksum;
+        std::memcpy(checksum.values, expected, sizeof(checksum.values));
+        if (!vultra::translate::RenderCapturedDrawToSharedFlagged(
+                capture_dir, shared_handle, flag_handle, width, height, dxgi_format,
+                adapter_luid, has_adapter_luid != 0, keyed_mutex != 0, checksum,
+                &render_error)) {
+            WriteError(error, error_size, render_error);
+            return 0;
+        }
+        return 1;
+    } catch (const std::exception& exception) {
+        WriteError(error, error_size,
+                   std::string("flagged live-render exception: ") + exception.what());
+        return 0;
+    } catch (...) {
+        WriteError(error, error_size, "flagged live-render unknown exception");
         return 0;
     }
 }

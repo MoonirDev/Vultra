@@ -527,7 +527,17 @@
   Vulkan validation layer for the shared helper; `VULTRA_LIVE_RENDER_LOG=<path>`
   captures the helper's own log, including validation messages.
 
-- **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
+- **K-052a** T-108 adds helper ABI 4
+  `VultraLiveRenderSharedFlagged` and an opt-in
+  `VULTRA_LIVE_RENDER_POSTDRAW=1` path. The GPU writes a 1x1 R8_UINT flag
+  (1 = expected checksum, 0 = mismatch) and a post-draw D3D11 pass conditionally
+  overwrites the RTV or discards. This removes the checksum readback in that
+  mode, but the pre-draw ABI 3 checksum gate remains the default and still reads
+  back 16 bytes; do not claim literal zero-readback as the default. Only the
+  captured `DrawIndexed` path is wired, the real draw is always executed
+  (doubling work), and `VULTRA_LIVE_RENDER_POSTDRAW_CAPTURE` is a test-only
+  readback. Independent review is pending.
+
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game
   captures (Lethal Company, Fallout Shelter, Subnautica) had an all-zero stencil
   buffer at the captured draw. T-119's `--stencil-readback-probe` verifies that

@@ -46,6 +46,11 @@ struct LiveSharedHarnessResult {
     double helper_duration_ms = 0.0;
     uint64_t mismatched_bytes = 0;
     uint32_t max_delta = 0;
+    bool flag_test = false;
+    bool flag_match = false;
+    bool flag_mismatch_detected = false;
+    uint32_t flag_match_value = 0;
+    uint32_t flag_mismatch_value = 0;
     std::vector<LiveSharedCase> negative_cases;
 };
 
@@ -66,7 +71,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              uint32_t gpu_index,
                                              bool validation = false,
                                              const std::string& shader_dir = {},
-                                             bool external_backend = false);
+                                             bool external_backend = false,
+                                             bool flag_test = false);
 
 json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
                                     const std::string& build,

@@ -65,7 +65,11 @@ status index, not a claim of completeness.
   path with external DXBC shaders; the in-game proxy logged the expected
   checksum, `validation-errors=0`, `translator=external-backend` and
   `denorm-fallback=1`, and the ABI harness matched the full frame with zero
-  mismatched bytes. A literal zero-readback gate still needs T-107. The
+  mismatched bytes. T-108 adds ABI 4 `VultraLiveRenderSharedFlagged` and an
+  opt-in post-draw pass: the GPU writes a 1x1 flag (correct=1, wrong=0) and the
+  real draw is conditionally overwritten after it runs. The flag harness and
+  exact RTV capture pass, but the pre-draw gate remains the default; literal
+  zero-readback is not yet the default. The
   typeless-27 import is exact on all three GPUs; the in-game path is RTX 5060
   only.
 - **T-094/T-110/T-013 (partial):** two Aperture Desk Job draws were captured

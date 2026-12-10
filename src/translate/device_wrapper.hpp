@@ -4,6 +4,7 @@
 
 #include <d3d11.h>
 #include <dxgi1_2.h>
+#include <d3dcompiler.h>
 
 #include "vultra/translate/gpu_checksum.hpp"
 
@@ -13,6 +14,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <fstream>
 #include <future>
 #include <mutex>
 #include <new>
@@ -2761,20 +2763,92 @@ inline uint32_t NextDrawOrdinal(ID3D11DeviceContext* context) {
     return DrawOrdinal().fetch_add(1, std::memory_order_relaxed);
 }
 
+struct ReplacementCapture;
+struct PostDrawReplacement {
+    ID3D11Device* device = nullptr;
+    ID3D11Texture2D* target = nullptr;
+    ID3D11RenderTargetView* target_rtv = nullptr;
+    ID3D11Texture2D* color = nullptr;
+    ID3D11Texture2D* flag = nullptr;
+    ID3D11ShaderResourceView* color_srv = nullptr;
+    ID3D11ShaderResourceView* flag_srv = nullptr;
+    ID3D11VertexShader* vs = nullptr;
+    ID3D11PixelShader* ps = nullptr;
+    ID3D11SamplerState* sampler = nullptr;
+    ID3D11BlendState* blend = nullptr;
+    ID3D11DepthStencilState* depth = nullptr;
+    ID3D11RasterizerState* raster = nullptr;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    bool active = false;
+
+    void Release() {
+        if (raster != nullptr) raster->Release();
+        if (depth != nullptr) depth->Release();
+        if (blend != nullptr) blend->Release();
+        if (sampler != nullptr) sampler->Release();
+        if (ps != nullptr) ps->Release();
+        if (vs != nullptr) vs->Release();
+        if (flag_srv != nullptr) flag_srv->Release();
+        if (color_srv != nullptr) color_srv->Release();
+        if (flag != nullptr) flag->Release();
+        if (color != nullptr) color->Release();
+        if (target_rtv != nullptr) target_rtv->Release();
+        if (target != nullptr) target->Release();
+        if (device != nullptr) device->Release();
+        raster = nullptr;
+        depth = nullptr;
+        blend = nullptr;
+        sampler = nullptr;
+        ps = nullptr;
+        vs = nullptr;
+        flag_srv = nullptr;
+        color_srv = nullptr;
+        flag = nullptr;
+        color = nullptr;
+        target_rtv = nullptr;
+        target = nullptr;
+        device = nullptr;
+        active = false;
+    }
+};
+
 inline bool ReplacementConfigured();
 inline uint32_t ReplacementIndex();
+inline bool LiveRenderEnabled();
+inline bool LiveRenderPostDrawEnabled();
+inline ReplacementCapture& ReplacementState();
 inline bool ReplacementMatchesDraw(ID3D11DeviceContext* context, UINT index_count,
                                    UINT start_index, INT base_vertex);
 inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context);
+inline bool PreparePostDrawReplacement(ReplacementCapture* state,
+                                       ID3D11DeviceContext* context,
+                                       PostDrawReplacement* post,
+                                       std::string* error);
+inline void ApplyPostDrawReplacement(ID3D11DeviceContext* context,
+                                     PostDrawReplacement* post);
 
 inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT index_count,
                                                UINT start_index, INT base_vertex) {
     const uint32_t ordinal = NextDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawIndexed", index_count, start_index, base_vertex, 1);
     const bool deferred = context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED;
-    if (!deferred && ReplacementConfigured() && ordinal == ReplacementIndex() &&
-        ReplacementMatchesDraw(context, index_count, start_index, base_vertex) &&
-        ReplaceCurrentRenderTarget(context)) {
+    const bool replacement_match =
+        !deferred && ReplacementConfigured() && ordinal == ReplacementIndex() &&
+        ReplacementMatchesDraw(context, index_count, start_index, base_vertex);
+    PostDrawReplacement postdraw;
+    bool postdraw_prepared = false;
+    if (replacement_match && LiveRenderEnabled() && LiveRenderPostDrawEnabled()) {
+        std::string postdraw_error;
+        postdraw_prepared = PreparePostDrawReplacement(
+            &ReplacementState(), context, &postdraw, &postdraw_error);
+        if (!postdraw_prepared) {
+            postdraw.Release();
+            if (!postdraw_error.empty()) {
+                WriteDrawLine(("postdraw-error=" + postdraw_error + "\n").c_str());
+            }
+        }
+    } else if (replacement_match && ReplaceCurrentRenderTarget(context)) {
         WriteDrawLine("replace-skip\n");
         return;
     }
@@ -2789,6 +2863,7 @@ inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT
     } else {
         ReportMissingHook("DrawIndexed");
     }
+    if (postdraw_prepared) ApplyPostDrawReplacement(context, &postdraw);
     if (full) {
         if (deferred) {
             EndDeferredDrawCapture(context);
@@ -3432,6 +3507,20 @@ inline bool LiveRenderExternalRequested() {
     return length == 1 && text[0] == L'1';
 }
 
+inline bool LiveRenderPostDrawEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_POSTDRAW", text, 8);
+    return length == 1 && text[0] == L'1';
+}
+
+inline bool LiveRenderPostDrawWrongEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_POSTDRAW_WRONG", text, 8);
+    return length == 1 && text[0] == L'1';
+}
+
 // External mode reuses ABI 3, so require the ABI 3 evidence exports at load.
 // A stale ABI 3 DLL without them must not reach either the shared or pixel path.
 inline bool ExternalLiveAbiSupported(unsigned abi_version,
@@ -3453,6 +3542,9 @@ struct LiveRendererState {
                              size_t);
     using SharedGpuFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
                                 unsigned long long, int, int, unsigned*, char*, size_t);
+    using SharedFlaggedFn = int (*)(const char*, void*, void*, unsigned, unsigned,
+                                    unsigned, unsigned long long, int, int,
+                                    const unsigned*, char*, size_t);
     using VersionFn = unsigned (*)();
     using ValidationFn = int (*)();
     using ValidationErrorsFn = unsigned (*)();
@@ -3462,6 +3554,7 @@ struct LiveRendererState {
     RenderFn render = nullptr;
     SharedFn shared = nullptr;
     SharedGpuFn shared_gpu = nullptr;
+    SharedFlaggedFn shared_flagged = nullptr;
     VersionFn version = nullptr;
     ValidationFn validation = nullptr;
     ValidationErrorsFn validation_errors = nullptr;
@@ -3555,7 +3648,7 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         return false;
     }
     live.abi_version = live.version();
-    if (live.abi_version == 0 || live.abi_version > 3) {
+    if (live.abi_version == 0 || live.abi_version > 4) {
         WriteDrawLine("live-render-abi-mismatch\n");
         if (error) *error = "VultraLiveRender ABI version is unsupported";
         return false;
@@ -3570,6 +3663,8 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         GetProcAddress(live.module, "VultraLiveRenderShared"));
     live.shared_gpu = reinterpret_cast<LiveRendererState::SharedGpuFn>(
         GetProcAddress(live.module, "VultraLiveRenderSharedGpu"));
+    live.shared_flagged = reinterpret_cast<LiveRendererState::SharedFlaggedFn>(
+        GetProcAddress(live.module, "VultraLiveRenderSharedFlagged"));
     live.validation = reinterpret_cast<LiveRendererState::ValidationFn>(
         GetProcAddress(live.module, "VultraLiveRenderLastValidationEnabled"));
     live.validation_errors = reinterpret_cast<LiveRendererState::ValidationErrorsFn>(
@@ -3984,6 +4079,430 @@ inline SharedLiveResult RenderLiveDrawShared(ReplacementCapture* state,
         WriteDrawLine("live-render-shared-status=failed\n");
     }
     return SharedLiveResult::Failed;
+}
+
+using D3DCompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR,
+                                      const D3D_SHADER_MACRO*, ID3DInclude*, LPCSTR,
+                                      LPCSTR, UINT, UINT, ID3DBlob**, ID3DBlob**);
+
+inline D3DCompileFn LoadD3DCompile() {
+    static D3DCompileFn compile = []() -> D3DCompileFn {
+        wchar_t system_dir[MAX_PATH] = {};
+        if (GetSystemDirectoryW(system_dir, MAX_PATH) == 0) return nullptr;
+        std::wstring path(system_dir);
+        path += L"\\d3dcompiler_47.dll";
+        HMODULE module = LoadLibraryW(path.c_str());
+        if (module == nullptr) return nullptr;
+        return reinterpret_cast<D3DCompileFn>(
+            GetProcAddress(module, "D3DCompile"));
+    }();
+    return compile;
+}
+
+inline bool CompilePostDrawShader(const char* entry, const char* target,
+                                  ID3DBlob** blob) {
+    static const char* kSource = R"(
+struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
+VSOut VSMain(uint id : SV_VertexID) {
+    VSOut o;
+    float2 p = float2(id == 2 ? 3.0 : -1.0, id == 1 ? 3.0 : -1.0);
+    o.pos = float4(p, 0.0, 1.0);
+    o.uv = float2((p.x + 1.0) * 0.5, 1.0 - (p.y + 1.0) * 0.5);
+    return o;
+}
+Texture2D<float4> Color : register(t0);
+Texture2D<uint> Flag : register(t1);
+SamplerState LinearSampler : register(s0);
+float4 PSMain(VSOut i) : SV_Target {
+    if (Flag.Load(int3(0, 0, 0)).r == 0u) discard;
+    return Color.Sample(LinearSampler, i.uv);
+}
+)";
+    const D3DCompileFn compile = LoadD3DCompile();
+    if (compile == nullptr) return false;
+    ID3DBlob* errors = nullptr;
+    const HRESULT hr = compile(kSource, std::strlen(kSource), "vultra_postdraw",
+                               nullptr, nullptr, entry, target,
+                               D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, blob, &errors);
+    if (errors != nullptr) errors->Release();
+    return SUCCEEDED(hr) && blob != nullptr && *blob != nullptr;
+}
+
+inline bool MakePostDrawObjects(ID3D11Device* device,
+                                PostDrawReplacement* post,
+                                std::string* error) {
+    ID3DBlob* vs_blob = nullptr;
+    ID3DBlob* ps_blob = nullptr;
+    if (!CompilePostDrawShader("VSMain", "vs_5_0", &vs_blob) ||
+        !CompilePostDrawShader("PSMain", "ps_5_0", &ps_blob)) {
+        if (error) *error = "post-draw shader compilation failed";
+        if (vs_blob != nullptr) vs_blob->Release();
+        if (ps_blob != nullptr) ps_blob->Release();
+        return false;
+    }
+    HRESULT hr = device->CreateVertexShader(vs_blob->GetBufferPointer(),
+                                            vs_blob->GetBufferSize(), nullptr,
+                                            &post->vs);
+    if (SUCCEEDED(hr)) {
+        hr = device->CreatePixelShader(ps_blob->GetBufferPointer(),
+                                       ps_blob->GetBufferSize(), nullptr,
+                                       &post->ps);
+    }
+    vs_blob->Release();
+    ps_blob->Release();
+    if (FAILED(hr)) {
+        if (error) *error = "post-draw shader creation failed";
+        return false;
+    }
+    D3D11_SHADER_RESOURCE_VIEW_DESC color_srv_desc{};
+    color_srv_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    color_srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+    color_srv_desc.Texture2D.MipLevels = 1;
+    hr = device->CreateShaderResourceView(post->color, &color_srv_desc,
+                                          &post->color_srv);
+    D3D11_SHADER_RESOURCE_VIEW_DESC flag_srv_desc{};
+    flag_srv_desc.Format = DXGI_FORMAT_R8_UINT;
+    flag_srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+    flag_srv_desc.Texture2D.MipLevels = 1;
+    if (SUCCEEDED(hr)) {
+        hr = device->CreateShaderResourceView(post->flag, &flag_srv_desc,
+                                              &post->flag_srv);
+    }
+    if (FAILED(hr)) {
+        if (error) *error = "post-draw SRV creation failed";
+        return false;
+    }
+    CD3D11_SAMPLER_DESC sampler_desc(D3D11_DEFAULT);
+    sampler_desc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    sampler_desc.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sampler_desc.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sampler_desc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sampler_desc.MaxLOD = D3D11_FLOAT32_MAX;
+    hr = device->CreateSamplerState(&sampler_desc, &post->sampler);
+    CD3D11_BLEND_DESC blend_desc(D3D11_DEFAULT);
+    blend_desc.RenderTarget[0].BlendEnable = FALSE;
+    if (SUCCEEDED(hr)) hr = device->CreateBlendState(&blend_desc, &post->blend);
+    CD3D11_DEPTH_STENCIL_DESC depth_desc(D3D11_DEFAULT);
+    depth_desc.DepthEnable = FALSE;
+    depth_desc.StencilEnable = FALSE;
+    if (SUCCEEDED(hr)) hr = device->CreateDepthStencilState(&depth_desc, &post->depth);
+    CD3D11_RASTERIZER_DESC raster_desc(D3D11_DEFAULT);
+    raster_desc.CullMode = D3D11_CULL_NONE;
+    if (SUCCEEDED(hr)) hr = device->CreateRasterizerState(&raster_desc, &post->raster);
+    if (FAILED(hr)) {
+        if (error) *error = "post-draw state creation failed";
+        return false;
+    }
+    return true;
+}
+
+inline bool PreparePostDrawReplacement(ReplacementCapture* state,
+                                       ID3D11DeviceContext* context,
+                                       PostDrawReplacement* post,
+                                       std::string* error) {
+    if (state == nullptr || context == nullptr || post == nullptr) return false;
+    ID3D11RenderTargetView* views[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
+    ID3D11DepthStencilView* depth_view = nullptr;
+    context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, views,
+                                &depth_view);
+    if (depth_view != nullptr) depth_view->Release();
+    ID3D11RenderTargetView* rtv = nullptr;
+    UINT non_null = 0;
+    for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+        if (views[i] == nullptr) continue;
+        if (non_null == 0) rtv = views[i];
+        else views[i]->Release();
+        ++non_null;
+    }
+    if (non_null != 1 || rtv == nullptr) {
+        if (rtv != nullptr) rtv->Release();
+        WriteDrawLine("postdraw-mrt-unsupported\n");
+        return false;
+    }
+    D3D11_RENDER_TARGET_VIEW_DESC rtv_desc{};
+    rtv->GetDesc(&rtv_desc);
+    ID3D11Resource* resource = nullptr;
+    rtv->GetResource(&resource);
+    ID3D11Texture2D* texture = nullptr;
+    if (resource != nullptr) resource->QueryInterface(IID_PPV_ARGS(&texture));
+    ID3D11Device* device = nullptr;
+    context->GetDevice(&device);
+    if (texture == nullptr || device == nullptr ||
+        rtv_desc.ViewDimension != D3D11_RTV_DIMENSION_TEXTURE2D ||
+        rtv_desc.Texture2D.MipSlice != 0) {
+        if (device != nullptr) device->Release();
+        if (texture != nullptr) texture->Release();
+        if (resource != nullptr) resource->Release();
+        rtv->Release();
+        WriteDrawLine("postdraw-target-unsupported\n");
+        return false;
+    }
+    D3D11_TEXTURE2D_DESC desc{};
+    texture->GetDesc(&desc);
+    const bool format_ok =
+        desc.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS ||
+        desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ||
+        desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    if (!format_ok || desc.Width != state->width || desc.Height != state->height ||
+        desc.SampleDesc.Count != 1) {
+        if (device != nullptr) device->Release();
+        if (texture != nullptr) texture->Release();
+        if (resource != nullptr) resource->Release();
+        rtv->Release();
+        WriteDrawLine("postdraw-target-unsupported\n");
+        return false;
+    }
+    if (resource != nullptr) resource->Release();
+    post->device = device;
+    post->target = texture;
+    post->target_rtv = rtv;
+    post->width = state->width;
+    post->height = state->height;
+
+    D3D11_TEXTURE2D_DESC shared_desc = desc;
+    shared_desc.Format = desc.Format;
+    shared_desc.MipLevels = 1;
+    shared_desc.ArraySize = 1;
+    shared_desc.Usage = D3D11_USAGE_DEFAULT;
+    shared_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    shared_desc.CPUAccessFlags = 0;
+    shared_desc.MiscFlags =
+        D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+    if (FAILED(device->CreateTexture2D(&shared_desc, nullptr, &post->color)) ||
+        post->color == nullptr) {
+        if (error) *error = "post-draw color texture creation failed";
+        return false;
+    }
+    D3D11_TEXTURE2D_DESC flag_desc{};
+    flag_desc.Width = 1;
+    flag_desc.Height = 1;
+    flag_desc.MipLevels = 1;
+    flag_desc.ArraySize = 1;
+    flag_desc.Format = DXGI_FORMAT_R8_UINT;
+    flag_desc.SampleDesc.Count = 1;
+    flag_desc.Usage = D3D11_USAGE_DEFAULT;
+    flag_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    flag_desc.MiscFlags =
+        D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+    if (FAILED(device->CreateTexture2D(&flag_desc, nullptr, &post->flag)) ||
+        post->flag == nullptr) {
+        if (error) *error = "post-draw flag texture creation failed";
+        return false;
+    }
+    IDXGIResource1* color_resource = nullptr;
+    IDXGIResource1* flag_resource = nullptr;
+    HANDLE color_handle = nullptr;
+    HANDLE flag_handle = nullptr;
+    bool handles_ok =
+        SUCCEEDED(post->color->QueryInterface(IID_PPV_ARGS(&color_resource))) &&
+        color_resource != nullptr &&
+        SUCCEEDED(post->flag->QueryInterface(IID_PPV_ARGS(&flag_resource))) &&
+        flag_resource != nullptr &&
+        SUCCEEDED(color_resource->CreateSharedHandle(
+            nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+            nullptr, &color_handle)) &&
+        color_handle != nullptr &&
+        SUCCEEDED(flag_resource->CreateSharedHandle(
+            nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+            nullptr, &flag_handle)) &&
+        flag_handle != nullptr;
+    if (!handles_ok) {
+        if (error) *error = "post-draw shared handle creation failed";
+        if (color_handle != nullptr) CloseHandle(color_handle);
+        if (flag_handle != nullptr) CloseHandle(flag_handle);
+        if (color_resource != nullptr) color_resource->Release();
+        if (flag_resource != nullptr) flag_resource->Release();
+        return false;
+    }
+    LiveRendererState& live = LiveRenderer();
+    bool helper_ok = false;
+    vultra::translate::GpuChecksum expected = state->expected_gpu_checksum;
+    if (LiveRenderPostDrawWrongEnabled()) {
+        expected.values[0] ^= 1u;
+        WriteDrawLine("postdraw-expected=wrong\n");
+    }
+    {
+        std::lock_guard<std::mutex> lock(live.mutex);
+        if (EnsureLiveRendererLoaded(live, error) && live.abi_version >= 4 &&
+            live.shared_flagged != nullptr) {
+            char message[512] = {};
+            const int status = live.shared_flagged(
+                state->directory.c_str(), color_handle, flag_handle, state->width,
+                state->height, state->format, 0, 0, 1, expected.values, message,
+                sizeof(message));
+            if (status != 0) {
+                helper_ok = VerifyExternalLiveRender(live, error);
+                if (helper_ok) WriteDrawLine("postdraw-prepared\n");
+            } else {
+                if (error) {
+                    *error = message[0] != '\0' ? message
+                                                : "flagged helper render failed";
+                }
+            }
+        } else if (error && error->empty()) {
+            *error = "post-draw requires ABI 4 VultraLiveRenderSharedFlagged";
+        }
+    }
+    CloseHandle(color_handle);
+    CloseHandle(flag_handle);
+    color_resource->Release();
+    flag_resource->Release();
+    if (!helper_ok) {
+        WriteDrawLine("postdraw-prepare-failed\n");
+        return false;
+    }
+    if (!MakePostDrawObjects(device, post, error)) {
+        WriteDrawLine("postdraw-prepare-failed\n");
+        return false;
+    }
+    post->active = true;
+    return true;
+}
+
+inline void CapturePostDrawTarget(ID3D11DeviceContext* context,
+                                  PostDrawReplacement* post) {
+    wchar_t path[MAX_PATH] = {};
+    const DWORD length = GetEnvironmentVariableW(
+        L"VULTRA_LIVE_RENDER_POSTDRAW_CAPTURE", path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH || context == nullptr || post == nullptr ||
+        post->target == nullptr) {
+        return;
+    }
+    D3D11_TEXTURE2D_DESC desc{};
+    post->target->GetDesc(&desc);
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    desc.MiscFlags = 0;
+    ID3D11Texture2D* staging = nullptr;
+    if (FAILED(post->device->CreateTexture2D(&desc, nullptr, &staging)) ||
+        staging == nullptr) {
+        WriteDrawLine("postdraw-capture-failed\n");
+        return;
+    }
+    context->CopyResource(staging, post->target);
+    context->Flush();
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    bool ok = SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped));
+    if (ok) {
+        std::ofstream file(path, std::ios::binary | std::ios::trunc);
+        if (!file) {
+            ok = false;
+        } else {
+            for (uint32_t y = 0; y < desc.Height; ++y) {
+                const auto* row = static_cast<const uint8_t*>(mapped.pData) +
+                                  static_cast<size_t>(y) * mapped.RowPitch;
+                file.write(reinterpret_cast<const char*>(row),
+                           static_cast<std::streamsize>(desc.Width) * 4);
+            }
+            ok = file.good();
+        }
+        context->Unmap(staging, 0);
+    }
+    staging->Release();
+    WriteDrawLine(ok ? "postdraw-captured\n" : "postdraw-capture-failed\n");
+}
+
+inline void ApplyPostDrawReplacement(ID3D11DeviceContext* context,
+                                     PostDrawReplacement* post) {
+    if (context == nullptr || post == nullptr || !post->active) return;
+    IDXGIKeyedMutex* color_mutex = nullptr;
+    IDXGIKeyedMutex* flag_mutex = nullptr;
+    bool acquired = false;
+    bool acquired_flag = false;
+    if (SUCCEEDED(post->color->QueryInterface(IID_PPV_ARGS(&color_mutex))) &&
+        color_mutex != nullptr) {
+        const HRESULT hr = color_mutex->AcquireSync(1, 5000);
+        acquired = hr == S_OK || hr == WAIT_ABANDONED;
+    }
+    if (SUCCEEDED(post->flag->QueryInterface(IID_PPV_ARGS(&flag_mutex))) &&
+        flag_mutex != nullptr) {
+        const HRESULT hr = flag_mutex->AcquireSync(1, 5000);
+        acquired_flag = hr == S_OK || hr == WAIT_ABANDONED;
+    }
+    if (!acquired || !acquired_flag) {
+        WriteDrawLine("postdraw-sync-failed\n");
+        if (acquired) color_mutex->ReleaseSync(0);
+        if (acquired_flag) flag_mutex->ReleaseSync(0);
+        if (color_mutex != nullptr) color_mutex->Release();
+        if (flag_mutex != nullptr) flag_mutex->Release();
+        post->Release();
+        return;
+    }
+
+    ID3D11VertexShader* old_vs = nullptr;
+    ID3D11PixelShader* old_ps = nullptr;
+    ID3D11InputLayout* old_layout = nullptr;
+    D3D11_PRIMITIVE_TOPOLOGY old_topology = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
+    ID3D11BlendState* old_blend = nullptr;
+    FLOAT old_blend_factor[4] = {};
+    UINT old_sample_mask = 0;
+    ID3D11DepthStencilState* old_depth = nullptr;
+    UINT old_stencil_ref = 0;
+    ID3D11RasterizerState* old_raster = nullptr;
+    ID3D11ShaderResourceView* old_srv0 = nullptr;
+    ID3D11ShaderResourceView* old_srv1 = nullptr;
+    ID3D11SamplerState* old_sampler = nullptr;
+    context->VSGetShader(&old_vs, nullptr, nullptr);
+    context->PSGetShader(&old_ps, nullptr, nullptr);
+    context->IAGetInputLayout(&old_layout);
+    context->IAGetPrimitiveTopology(&old_topology);
+    context->OMGetBlendState(&old_blend, old_blend_factor, &old_sample_mask);
+    context->OMGetDepthStencilState(&old_depth, &old_stencil_ref);
+    context->RSGetState(&old_raster);
+    context->PSGetShaderResources(0, 1, &old_srv0);
+    context->PSGetShaderResources(1, 1, &old_srv1);
+    context->PSGetSamplers(0, 1, &old_sampler);
+    UINT viewport_count = 16;
+    D3D11_VIEWPORT viewports[16] = {};
+    context->RSGetViewports(&viewport_count, viewports);
+    UINT scissor_count = 16;
+    D3D11_RECT scissors[16] = {};
+    context->RSGetScissorRects(&scissor_count, scissors);
+
+    D3D11_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(post->width),
+                            static_cast<float>(post->height), 0.0f, 1.0f};
+    ID3D11ShaderResourceView* srvs[2] = {post->color_srv, post->flag_srv};
+    context->IASetInputLayout(nullptr);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(post->vs, nullptr, 0);
+    context->PSSetShader(post->ps, nullptr, 0);
+    context->PSSetShaderResources(0, 2, srvs);
+    context->PSSetSamplers(0, 1, &post->sampler);
+    context->OMSetBlendState(post->blend, nullptr, 0xFFFFFFFFu);
+    context->OMSetDepthStencilState(post->depth, 0);
+    context->RSSetState(post->raster);
+    context->RSSetViewports(1, &viewport);
+    context->Draw(3, 0);
+
+    context->VSSetShader(old_vs, nullptr, 0);
+    context->PSSetShader(old_ps, nullptr, 0);
+    context->IASetInputLayout(old_layout);
+    context->IASetPrimitiveTopology(old_topology);
+    context->OMSetBlendState(old_blend, old_blend_factor, old_sample_mask);
+    context->OMSetDepthStencilState(old_depth, old_stencil_ref);
+    context->RSSetState(old_raster);
+    context->PSSetShaderResources(0, 1, &old_srv0);
+    context->PSSetShaderResources(1, 1, &old_srv1);
+    context->PSSetSamplers(0, 1, &old_sampler);
+    if (viewport_count > 0) context->RSSetViewports(viewport_count, viewports);
+    if (scissor_count > 0) context->RSSetScissorRects(scissor_count, scissors);
+    CapturePostDrawTarget(context, post);
+    if (old_vs != nullptr) old_vs->Release();
+    if (old_ps != nullptr) old_ps->Release();
+    if (old_layout != nullptr) old_layout->Release();
+    if (old_blend != nullptr) old_blend->Release();
+    if (old_depth != nullptr) old_depth->Release();
+    if (old_raster != nullptr) old_raster->Release();
+    if (old_srv0 != nullptr) old_srv0->Release();
+    if (old_srv1 != nullptr) old_srv1->Release();
+    if (old_sampler != nullptr) old_sampler->Release();
+    color_mutex->ReleaseSync(0);
+    flag_mutex->ReleaseSync(0);
+    color_mutex->Release();
+    flag_mutex->Release();
+    WriteDrawLine("postdraw-applied\n");
+    post->Release();
 }
 
 inline bool ReplaceCurrentRenderTarget(ID3D11DeviceContext* context) {

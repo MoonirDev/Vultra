@@ -177,6 +177,9 @@ struct LiveHelper {
     using VersionFn = unsigned (*)();
     using SharedGpuFn = int (*)(const char*, void*, unsigned, unsigned, unsigned,
                                 unsigned long long, int, int, unsigned*, char*, size_t);
+    using SharedFlaggedFn = int (*)(const char*, void*, void*, unsigned, unsigned,
+                                    unsigned, unsigned long long, int, int,
+                                    const unsigned*, char*, size_t);
     using ValidationFn = int (*)();
     using ValidationErrorsFn = unsigned (*)();
     using TranslatorFn = const char* (*)();
@@ -184,6 +187,7 @@ struct LiveHelper {
     using GpuNameFn = const char* (*)();
     VersionFn version = nullptr;
     SharedGpuFn shared_gpu = nullptr;
+    SharedFlaggedFn shared_flagged = nullptr;
     ValidationFn validation = nullptr;
     ValidationErrorsFn validation_errors = nullptr;
     TranslatorFn translator = nullptr;
@@ -243,6 +247,8 @@ struct LiveHelper {
             GetProcAddress(module, "VultraLiveRenderAbiVersion"));
         shared_gpu = reinterpret_cast<SharedGpuFn>(
             GetProcAddress(module, "VultraLiveRenderSharedGpu"));
+        shared_flagged = reinterpret_cast<SharedFlaggedFn>(
+            GetProcAddress(module, "VultraLiveRenderSharedFlagged"));
         validation = reinterpret_cast<ValidationFn>(
             GetProcAddress(module, "VultraLiveRenderLastValidationEnabled"));
         validation_errors = reinterpret_cast<ValidationErrorsFn>(
@@ -257,8 +263,8 @@ struct LiveHelper {
             if (error) *error = "helper is missing ABI-3 shared-GPU exports";
             return false;
         }
-        if (version() != 3) {
-            if (error) *error = "helper ABI is not exactly 3";
+        if (version() < 3 || version() > 4) {
+            if (error) *error = "helper ABI is not 3 or 4";
             return false;
         }
         return true;
@@ -349,11 +355,13 @@ bool RunNegativeCase(const char* name, LiveHelper& helper, const char* capture,
 LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              uint32_t gpu_index, bool validation,
                                              const std::string& shader_dir,
-                                             bool external_backend) {
+                                             bool external_backend,
+                                             bool flag_test) {
     LiveSharedHarnessResult result;
     result.capture_dir = capture_dir;
     result.gpu_index = gpu_index;
     result.validation_requested = validation;
+    result.flag_test = flag_test;
     result.translator = "unknown";
     std::wstring shader_value;
     if (external_backend) {
@@ -440,6 +448,11 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         return result;
     }
     result.helper_abi = helper.version();
+    if (flag_test && (result.helper_abi < 4 || helper.shared_flagged == nullptr)) {
+        result.outcome = "unsupported";
+        result.error = "flag test requires ABI 4 VultraLiveRenderSharedFlagged";
+        return result;
+    }
 
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
@@ -493,6 +506,45 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
     }
     HandleGuard handle_guard{handle};
 
+    D3D11_TEXTURE2D_DESC flag_desc{};
+    ComPtr<ID3D11Texture2D> flag_texture;
+    HandleGuard flag_guard{};
+    if (flag_test) {
+        flag_desc.Width = 1;
+        flag_desc.Height = 1;
+        flag_desc.MipLevels = 1;
+        flag_desc.ArraySize = 1;
+        flag_desc.Format = DXGI_FORMAT_R8_UINT;
+        flag_desc.SampleDesc.Count = 1;
+        flag_desc.Usage = D3D11_USAGE_DEFAULT;
+        flag_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        flag_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE |
+                              D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+        hr = device->CreateTexture2D(&flag_desc, nullptr, flag_texture.GetAddressOf());
+        if (!Check(hr, "CreateTexture2D (shared flag)", &error)) {
+            result.outcome = "setup-failed";
+            result.error = error;
+            return result;
+        }
+        ComPtr<IDXGIResource1> flag_resource;
+        hr = flag_texture.As(&flag_resource);
+        if (!Check(hr, "IDXGIResource1 query (flag)", &error)) {
+            result.outcome = "setup-failed";
+            result.error = error;
+            return result;
+        }
+        hr = flag_resource->CreateSharedHandle(
+            nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr,
+            &flag_guard.handle);
+        if (!Check(hr, "CreateSharedHandle (flag)", &error) ||
+            flag_guard.handle == nullptr) {
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "CreateSharedHandle (flag) returned null"
+                                         : error;
+            return result;
+        }
+    }
+
     // Poison the shared texture so a helper that returns success without
     // writing cannot accidentally match the reference.
     D3D11_RENDER_TARGET_VIEW_DESC rtv_desc{};
@@ -528,6 +580,107 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         result.outcome = "setup-failed";
         result.error = "poison clear did not complete";
         return result;
+    }
+
+    if (flag_test) {
+        const vultra::translate::GpuChecksum expected =
+            vultra::translate::ComputeGpuChecksum(reference.data(), reference.size());
+        ComPtr<IDXGIKeyedMutex> color_mutex;
+        ComPtr<IDXGIKeyedMutex> flag_mutex;
+        hr = shared_texture.As(&color_mutex);
+        if (!Check(hr, "IDXGIKeyedMutex query (color)", &error)) {
+            result.outcome = "setup-failed";
+            result.error = error;
+            return result;
+        }
+        hr = flag_texture.As(&flag_mutex);
+        if (!Check(hr, "IDXGIKeyedMutex query (flag)", &error)) {
+            result.outcome = "setup-failed";
+            result.error = error;
+            return result;
+        }
+        const auto release_color = [&]() -> bool {
+            HRESULT acquire = color_mutex->AcquireSync(1, 5000);
+            if (acquire != S_OK && acquire != WAIT_ABANDONED) {
+                result.error = "color AcquireSync failed (" + HrString(acquire) + ")";
+                return false;
+            }
+            if (FAILED(color_mutex->ReleaseSync(0))) {
+                result.error = "color ReleaseSync failed";
+                return false;
+            }
+            return true;
+        };
+        const auto read_flag = [&](uint32_t* value) -> bool {
+            HRESULT acquire = flag_mutex->AcquireSync(1, 5000);
+            if (acquire != S_OK && acquire != WAIT_ABANDONED) {
+                result.error = "flag AcquireSync failed (" + HrString(acquire) + ")";
+                return false;
+            }
+            D3D11_TEXTURE2D_DESC staging_desc = flag_desc;
+            staging_desc.Usage = D3D11_USAGE_STAGING;
+            staging_desc.BindFlags = 0;
+            staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            staging_desc.MiscFlags = 0;
+            ComPtr<ID3D11Texture2D> staging;
+            HRESULT create = device->CreateTexture2D(
+                &staging_desc, nullptr, staging.GetAddressOf());
+            bool ok = Check(create, "CreateTexture2D (flag staging)", &result.error);
+            if (ok) {
+                context->CopyResource(staging.Get(), flag_texture.Get());
+                context->Flush();
+                D3D11_MAPPED_SUBRESOURCE mapped{};
+                HRESULT map =
+                    context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped);
+                ok = Check(map, "Map flag staging", &result.error);
+                if (ok) {
+                    *value = *static_cast<const uint8_t*>(mapped.pData);
+                    context->Unmap(staging.Get(), 0);
+                }
+            }
+            if (FAILED(flag_mutex->ReleaseSync(0))) {
+                result.error = "flag ReleaseSync failed";
+                return false;
+            }
+            return ok;
+        };
+
+        char flag_message[512] = {};
+        const int match_status = helper.shared_flagged(
+            capture_dir.c_str(), handle, flag_guard.handle, result.width, result.height,
+            result.dxgi_format, luid, 1, 1, expected.values, flag_message,
+            sizeof(flag_message));
+        if (match_status == 0) {
+            result.outcome = "failed";
+            result.error = flag_message[0] != '\0'
+                               ? flag_message
+                               : "flagged helper match render failed";
+            return result;
+        }
+        if (!release_color() || !read_flag(&result.flag_match_value)) {
+            result.outcome = "failed";
+            return result;
+        }
+        result.flag_match = result.flag_match_value == 1;
+
+        vultra::translate::GpuChecksum wrong = expected;
+        wrong.values[0] ^= 1u;
+        const int mismatch_status = helper.shared_flagged(
+            capture_dir.c_str(), handle, flag_guard.handle, result.width, result.height,
+            result.dxgi_format, luid, 1, 1, wrong.values, flag_message,
+            sizeof(flag_message));
+        if (mismatch_status == 0) {
+            result.outcome = "failed";
+            result.error = flag_message[0] != '\0'
+                               ? flag_message
+                               : "flagged helper mismatch render failed";
+            return result;
+        }
+        if (!release_color() || !read_flag(&result.flag_mismatch_value)) {
+            result.outcome = "failed";
+            return result;
+        }
+        result.flag_mismatch_detected = result.flag_mismatch_value == 0;
     }
 
     unsigned checksum[4] = {};
@@ -737,7 +890,9 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                      result.keyed_mutex_release_ok && timeout_case_ran &&
                      vertex_format_case_ran && vertex_format_cleanup_ok &&
                      negatives_ok && case_count_ok && result.validation_clean &&
-                     result.external_verified;
+                     result.external_verified &&
+                     (!flag_test ||
+                      (result.flag_match && result.flag_mismatch_detected));
     result.outcome = result.success ? "validated" : "failed";
     if (!result.success && result.error.empty()) {
         if (!result.checksum_match) {
@@ -756,6 +911,10 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
             result.error = "Vulkan validation was not clean or validation exports were missing";
         } else if (!result.external_verified) {
             result.error = "external live renderer did not prove external shader use";
+        } else if (flag_test && !result.flag_match) {
+            result.error = "GPU flag did not report a match for the expected checksum";
+        } else if (flag_test && !result.flag_mismatch_detected) {
+            result.error = "GPU flag did not report a mismatch for the wrong checksum";
         } else {
             result.error = "negative-case count was unexpected";
         }
@@ -801,6 +960,11 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("validation_clean", result.validation_clean);
     root.Set("external_verified", result.external_verified);
     root.Set("translator", result.translator);
+    root.Set("flag_test", result.flag_test);
+    root.Set("flag_match", result.flag_match);
+    root.Set("flag_mismatch_detected", result.flag_mismatch_detected);
+    root.Set("flag_match_value", result.flag_match_value);
+    root.Set("flag_mismatch_value", result.flag_mismatch_value);
     root.Set("denorm_flush_fallback", result.denorm_fallback);
     root.Set("helper_duration_ms", result.helper_duration_ms);
     root.Set("mismatched_bytes", static_cast<double>(result.mismatched_bytes));
