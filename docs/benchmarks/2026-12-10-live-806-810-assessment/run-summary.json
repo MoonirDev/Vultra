@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "date": "2026-12-10",
+  "title": "Live 806-810 capture assessment",
+  "status": "experimental",
+  "scope": {
+    "game": "20 Minutes Till Dawn",
+    "range": "806-810",
+    "draw_count": 5,
+    "resolution": "1920x1080",
+    "rtv_format": 28,
+    "one_title": true,
+    "one_range": true,
+    "one_adapter": true,
+    "live_game_run": true
+  },
+  "source": {
+    "head_at_link": "395623b",
+    "build": "Vultra 0.1.0 (Release, build 2026-12-10T22:10:27Z 395623bb8e4e-dirty)",
+    "source_commit": "9280e6d",
+    "source_identity": "The capture ran on the ccc009f-dirty build; the sequence report was regenerated with the T-140 review-fix build 395623b-dirty."
+  },
+  "capture": {
+    "events_total": 3207,
+    "events_in_range": 48,
+    "in_range_clears": 0,
+    "in_range_copies": 48,
+    "shader_files": 17,
+    "shader_bytes": 12933,
+    "draw_binaries_bytes_approx": 260000000,
+    "draw_binaries_committed": false
+  },
+  "manifests": {
+    "draw_806": { "rtv_id": 2, "rtv_resource_id": 32, "vs": "0xcb2961c7175ac749", "ps": "0xf63f3ff630febdb4" },
+    "draw_807": { "rtv_id": 1, "rtv_resource_id": 29, "vs": "0x6ac4a20eccdabf3f", "ps": "0x376df559ebf1cde2" },
+    "draw_808": { "rtv_id": 2, "rtv_resource_id": 32, "vs": "0xcb2961c7175ac749", "ps": "0xf63f3ff630febdb4" },
+    "draw_809": { "rtv_id": 1, "rtv_resource_id": 29, "vs": "0x6ac4a20eccdabf3f", "ps": "0x376df559ebf1cde2" },
+    "draw_810": { "rtv_id": 2, "rtv_resource_id": 32, "vs": "0xcb2961c7175ac749", "ps": "0xf63f3ff630febdb4" }
+  },
+  "validation": {
+    "valid": true,
+    "range": "806-810",
+    "draw_count": 5,
+    "target_groups": 1,
+    "chained_pairs": 4,
+    "chain_mismatches": 0,
+    "note": "The validator groups by format/extent/samples and conflates the two 1920x1080 RGBA8 resources."
+  },
+  "sequence": {
+    "success": false,
+    "outcome": "unsupported-capture",
+    "error": "draw manifests disagree on rtv_resource_id",
+    "applied_clears": 0,
+    "skipped_clears": 0,
+    "unhandled_events": 0,
+    "note": "T-140 rejected the mixed-resource capture before replay. The resource-ID check is unconditional when the manifests carry IDs; the report was regenerated with the review-fix build."
+  },
+  "shader_coverage": {
+    "supported_sprite_pair": "0x6ac4a20eccdabf3f / 0x376df559ebf1cde2 (draws 807, 809)",
+    "unsupported_pair": "0xcb2961c7175ac749 / 0xf63f3ff630febdb4 (draws 806, 808, 810)",
+    "all_draws_supported": false
+  },
+  "limitations": [
+    "No in-window clear was captured; the earlier at_draw=808 clear did not reproduce because draw ordinals shift between runs.",
+    "No live between-draw clear was applied; clear application remains validated only by the synthetic test.",
+    "The validator accepted a two-resource capture; T-140's resource-ID guard rejects it before replay when the manifests carry IDs.",
+    "Two of five draws use an unsupported shader pair.",
+    "One title/range/adapter; ~260 MB draw binaries and the full event log are not committed."
+  ]
+}

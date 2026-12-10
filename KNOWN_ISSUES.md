@@ -996,18 +996,33 @@
   control that inverts the first replay's RGB and makes draw 2 fail on all
   2,073,600 pixels. One title/adapter.
 
+- **K-067** T-141 live 806-810 capture assessment is one run, no replay. The
+  capture has 5 draws on two alternating resources (29 and 32), 17 shaders and
+  3,207 events (48 in range, no clear). The frame validator accepts it as one
+  target group because it groups by format/extent/samples; the T-140 resource-ID
+  guard rejects it before replay. Two draws use the supported Unity sprite
+  pair, three use an unsupported pair. The earlier `at_draw=808` clear did not
+  reproduce because draw ordinals shift between runs, so no live intermediate
+  clear was applied. The ~260 MB draw binaries and full event log are not
+  committed; the DXBC binaries are not committed (only the shader manifest).
+  One title/range/adapter.
+
 - **K-066** T-140 frame-sequence event guards are test-only. The sequence
   classifies in-window clears, copies and resolves: pre-first and wrong-`rtv_id`
   clears are skipped/counted; matching clears require single-sample
   `R8G8B8A8_UNORM` (28) or fail `unsupported-format`; copies/resolves that write
   the replayed resource fail `unsupported-event`; read-only copies are left to
-  the per-draw capture; missing `rtv_resource_id` fails closed. 160 tests, 0
-  failures on the synthetic two-draw fixture. Limits: copies/resolves are still
-  not replayed; skipped clears are counted but not individually logged; no live
-  frame with an intermediate clear has been replayed; the live 0-2 event log's
-  in-range copies read resource 14 rather than write it, so they are ignored;
-  the clear fill does not handle sRGB/BGRA. Pointer-ID aliasing and the
-  uncapped process-wide event log remain (K-065). One title/adapter.
+  the per-draw capture; missing `rtv_resource_id`, malformed event lines,
+  unknown events and disagreeing stable resource IDs fail closed. The last full
+  suite ran 160/0; the review-fix build compiles 163 tests but is Smart App
+  Control-blocked (Device Guard exit 4551), so the new malformed/mixed-ID/MSAA
+  cases were executed through the allowed `vultra_bench` CLI. Limits:
+  copies/resolves are still not replayed; skipped clears are counted but not
+  individually logged; no live frame with an intermediate clear has been
+  replayed; the live 0-2 event log's in-range copies read resource 14 rather
+  than write it, so they are ignored; the clear fill does not handle sRGB/BGRA
+  or MSAA. Pointer-ID aliasing and the uncapped process-wide event log remain
+  (K-065). One title/adapter.
 
 - **K-065** T-138 frame-event capture records `ClearRenderTargetView`,
   `CopyResource`, `CopySubresourceRegion` and `ResolveSubresource` with stable

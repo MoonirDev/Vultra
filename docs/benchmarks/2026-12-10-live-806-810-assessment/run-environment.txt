@@ -1,0 +1,41 @@
+Live 806-810 capture assessment - run environment
+Date: 2026-12-10
+
+Build: Vultra 0.1.0 (Release, build 2026-12-10T21:55:00Z ccc009fb636c-dirty)
+Source under test: T-140 frame-sequence guards (committed after the build as
+9280e6d). The capture path itself is unchanged from T-138.
+
+Game:
+  G:\SteamLibrary\steamapps\common\20MinuteTillDawn\MinutesTillDawn.exe
+  launched with no arguments, unmodified.
+
+Proxies:
+  build\bin\vultra_d3d11_proxy.dll staged as d3d11.dll
+  build\bin\vultra_dxgi_proxy.dll staged as dxgi.dll
+  removed after the run. The freshly linked proxy loaded in this run.
+
+Environment:
+  VULTRA_DRAW_FULL_DIR=%TEMP%\vultra-20mtd-clear808
+  VULTRA_DRAW_FULL_RANGE=806-810
+  VULTRA_FRAME_EVENTS=%TEMP%\vultra-20mtd-clear808\frame_events.txt
+  VULTRA_DXBC_CAPTURE_DIR=%TEMP%\vultra-20mtd-clear808\shaders
+  VULTRA_DRAW_CAPTURE=%TEMP%\vultra-20mtd-clear808\draw-log.txt
+  VULTRA_DRAW_CAPTURE_LIMIT=100000
+
+Run:
+  Start MinutesTillDawn.exe, wait 15 seconds, terminate the process tree.
+  Capture: 5 draw directories (~260 MB total), 17 shader files, 3,207 events.
+
+Validation:
+  vultra_bench.exe --translation-frame-validate \
+    --draw-capture-dir %TEMP%\vultra-20mtd-clear808 \
+    --json %TEMP%\vultra-20mtd-clear808\frame-report.json
+  exit=0; valid=true, range=806-810, draw_count=5, target_groups=1,
+  chained_pairs=4, chain_mismatches=0.
+
+Sequence:
+  vultra_bench.exe --translation-frame-sequence \
+    --draw-capture-dir %TEMP%\vultra-20mtd-clear808 --validation \
+    --json %TEMP%\vultra-20mtd-clear808\sequence-report.json
+  exit=2; success=false, outcome=unsupported-capture,
+  error=draw manifests disagree on rtv_resource_id.

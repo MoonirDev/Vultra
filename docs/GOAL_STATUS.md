@@ -130,7 +130,13 @@ status index, not a claim of completeness.
   between-draw clears and the test executed (`applied=1`, final mismatch
   2,073,600 pixels). T-140 fails closed when a copy/resolve writes the replayed
   resource, skips/counts pre-first or wrong-`rtv_id` clears, and rejects
-  non-RGBA8 clears; copies/resolves are still not replayed. The new `--translation-vgir` mode
+  non-RGBA8 clears; copies/resolves are still not replayed. Malformed event
+  lines, unknown events and mixed stable resource IDs fail closed. The last
+  full suite ran 160/0; the review-fix build compiles 163 tests but is SAC-
+  blocked, so the new guard cases ran through the CLI. A live 806-810 capture
+  assessment found a two-resource frame that the validator accepted but the
+  resource-ID guard rejects; no in-window clear reproduced, and two of five
+  draws use an unsupported shader pair. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,

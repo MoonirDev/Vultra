@@ -1,0 +1,8 @@
+T-140 guard CLI verification (build 2026-12-10T22:10:27Z 395623bb8e4e-dirty)
+[malformed-color] exit=3 outcome=unsupported-event error=malformed frame event line applied=0 skipped=0 unhandled=0 final_match=False
+[unknown-event] exit=3 outcome=unsupported-event error=unknown frame event at_draw=2 applied=0 skipped=0 unhandled=0 final_match=False
+[missing-event] exit=3 outcome=unsupported-event error=malformed frame event line applied=0 skipped=0 unhandled=0 final_match=False
+[missing-src] exit=2 outcome=unsupported-capture error=frame event copy_resource at_draw=2 lacks dst_id/src_id applied=0 skipped=0 unhandled=0 final_match=False
+[nonmatching-clear] exit=0 outcome=frame-sequence-replayed error= applied=0 skipped=1 unhandled=0 final_match=True
+[multisampled-clear] exit=3 outcome=unsupported-format error=clear event at_draw=2 targets format 28 samples 2; only single-sample DXGI_FORMAT_R8G8B8A8_UNORM (28) is supported
+[mixed-resource-ids] exit=2 outcome=unsupported-capture error=draw manifests disagree on rtv_resource_id

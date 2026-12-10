@@ -1803,15 +1803,30 @@ appeared, at within-frame ordinal 0 (80 resets total).
   or fail `unsupported-format`; copies/resolves that write the replayed
   resource fail `unsupported-event` and increment `unhandled_events`;
   read-only copies are left to the per-draw capture; missing
-  `rtv_resource_id` and unknown event types fail closed. The result JSON carries
-  the new counters.
+  `rtv_resource_id`, malformed event lines, unknown event types and disagreeing
+  stable resource IDs fail closed. The result JSON carries the new counters.
 - Executed on the synthetic two-draw fixture: matching clear `applied=1` with a
   2,073,600-pixel mismatch; non-matching and pre-first clears `applied=0`,
   `skipped=1`, exact match; read-only copy `unhandled=0`, match; writing copy
   and resolve `unsupported-event`, `unhandled=1`; format 87
-  `unsupported-format`; missing resource ID `unsupported-capture`. 160 tests,
-  0 failures. Test-only evidence; no live game run.
+  `unsupported-format`; missing resource ID `unsupported-capture`. The last full
+  suite ran 160/0; the review-fix build compiles 163 tests but is Smart App
+  Control-blocked, so the malformed/mixed-ID/MSAA cases ran through the
+  `vultra_bench` CLI. Test-only evidence; no live replay.
 - Evidence: `docs/benchmarks/2026-12-10-frame-sequence-guards/`.
+
+## Live 806-810 capture assessment (T-141, 2026-12-10)
+
+- Targeted `VULTRA_DRAW_FULL_RANGE=806-810` to place the earlier `at_draw=808`
+  clear between draws. The run captured 5 draws, 17 shaders and 3,207 events
+  (48 in range) but no in-window clear; draw ordinals shift between runs.
+- The frame validator accepted the capture as one target group with 4 chained
+  pairs, but the manifests alternate resources 29 and 32. The T-140
+  unconditional resource-ID guard rejects the sequence with
+  `draw manifests disagree on rtv_resource_id` before replay.
+- Two draws use the supported Unity sprite pair; three use an unsupported pair.
+  The ~260 MB draw binaries and DXBC files are not committed. No replay was
+  attempted. Evidence: `docs/benchmarks/2026-12-10-live-806-810-assessment/`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

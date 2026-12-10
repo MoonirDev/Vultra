@@ -1,0 +1,6 @@
+range=806-810
+draw=806 dir=draw_806
+draw=807 dir=draw_807
+draw=808 dir=draw_808
+draw=809 dir=draw_809
+draw=810 dir=draw_810

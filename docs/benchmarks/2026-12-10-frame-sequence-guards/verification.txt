@@ -1,42 +1,50 @@
 Frame-sequence event guards - verification excerpts
 Date: 2026-12-10
 
-Build string:
-  Vultra 0.1.0 (Release, build 2026-12-10T21:55:00Z ccc009fb636c-dirty)
+Build strings:
+  Last full suite: Vultra 0.1.0 (Release, build 2026-12-10T21:55:00Z ccc009fb636c-dirty)
+  Review fixes:    Vultra 0.1.0 (Release, build 2026-12-10T22:10:27Z 395623bb8e4e-dirty)
 
-Reproduction:
+Last full suite (pre-fix build):
   $env:VULTRA_FRAME_SEQUENCE_TEST_DIR = "$env:TEMP\vultra-20mtd-seq"
   build\bin\vultra_tests.exe
   exit=0; 160 test(s), 0 failure(s).
 
-Guard output:
-  frame-sequence-clear outcome=replay-failed
-    applied=1 skipped=0 final_match=0 mism=2073600
-  frame-sequence-clear-other outcome=frame-sequence-replayed
-    applied=0 skipped=1 final_match=1
-  frame-sequence-clear-prefirst outcome=frame-sequence-replayed
-    applied=0 skipped=1 final_match=1
-  frame-sequence-copy-read outcome=frame-sequence-replayed
-    unhandled=0 final_match=1
-  frame-sequence-copy-write outcome=unsupported-event
-    error=unhandled copy_resource event at_draw=2 writes the replayed resource 14
-    unhandled=1
-  frame-sequence-resolve-write outcome=unsupported-event
-    error=unhandled resolve event at_draw=2 writes the replayed resource 14
-    unhandled=1
-  frame-sequence-clear-format outcome=unsupported-format
-    error=clear event at_draw=2 targets format 87 samples 1;
-          only single-sample DXGI_FORMAT_R8G8B8A8_UNORM (28) is supported
-  frame-sequence-copy-no-res outcome=unsupported-capture
-    error=copy/resolve events require rtv_resource_id in every draw manifest
+Review-fix build:
+  build\bin\vultra_tests.exe
+  exit=4551; "was blocked by your organization's Device Guard policy."
+  The 163-test binary compiles but cannot execute under Smart App Control.
+
+CLI verification (same RunCapturedFrameSequence implementation):
+  build\bin\vultra_bench.exe --translation-frame-sequence \
+    --draw-capture-dir <fixture> --json <report>
+
+  [malformed-color]     exit=3 outcome=unsupported-event
+    error=malformed frame event line
+  [unknown-event]       exit=3 outcome=unsupported-event
+    error=unknown frame event at_draw=2
+  [missing-event]       exit=3 outcome=unsupported-event
+    error=malformed frame event line
+  [missing-src]         exit=2 outcome=unsupported-capture
+    error=frame event copy_resource at_draw=2 lacks dst_id/src_id
+  [nonmatching-clear]   exit=0 outcome=frame-sequence-replayed
+    applied=0 skipped=1 unhandled=0 final_match=True
+  [multisampled-clear]  exit=3 outcome=unsupported-format
+    error=clear event at_draw=2 targets format 28 samples 2; only
+          single-sample DXGI_FORMAT_R8G8B8A8_UNORM (28) is supported
+  [mixed-resource-ids]  exit=2 outcome=unsupported-capture
+    error=draw manifests disagree on rtv_resource_id
 
 File SHA-256:
   F2F94BDE3A88835AE15EF035EE441607D9E47EC5F6DB94B82CB2129EA6B3D535  tests-output.txt
+  428B79611D29AA9969B1F7106B3E12EF2EF7302DEA56F485B7D25973DE893FE5  tests-output-blocked.txt
+  BC21F2A95386A8ED3AA70822F6829F05AA10066A3FF3EF01CA1736742D60BA1D  cli-guard-output.txt
 
 Test binary SHA-256:
-  D5611E4D89DF88A0125C282F5BA558F3CFABE7EB568ED7ECA4ACE3FE51797BB4
+  08D9D0F22FB2D5F6D8CBB620E8B53645A489F3E3DABC21D91C0546BC9C454D0F
 
 Note:
   The fixture manifests are patched with rtv_id=1 and rtv_resource_id=14 and
-  restored by a scope guard. The build is dirty because T-140 was uncommitted
-  at link time.
+  restored by a scope guard. The review-fix build is dirty because the fixes
+  were uncommitted at link time. The CLI runs used fixture copies so the shared
+  fixture was not left modified.

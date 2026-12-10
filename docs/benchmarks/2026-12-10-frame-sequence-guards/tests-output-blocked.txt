@@ -1,0 +1,2 @@
+'C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build\bin\vultra_tests.exe' was blocked by your organization's Device Guard policy.
+Contact your support person for more info.
