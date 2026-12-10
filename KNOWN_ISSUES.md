@@ -999,13 +999,15 @@
   2,073,600 pixels. One title/adapter.
 
 - **K-070** T-144 draw-log stable IDs are source-only. `LogDraw` records the
-  first bound RTV's `rtv_id` and `rtv_resource_id`, and the WARP draw-log test
-  checks stability across repeated draws plus a distinct second target. The
-  build compiles, but the freshly linked test/bench binaries are Smart App
-  Control-blocked (Device Guard 4551), so the test is unexecuted; a live
-  metadata-only scan was also blocked (no draw log). Limits: no scan evidence;
-  IDs use the same pointer-keyed map (aliasing after release); the draw log
-  grows with every draw.
+  first non-null bound RTV's `rtv_id` and `rtv_resource_id`; the draw-log path
+  cache is resettable for tests, and the WARP draw-log test sets the path
+  before `InstallDrawHooks`, checks stability across repeated draws, a distinct
+  second target and a slot-0-hole draw. The build compiles, but the freshly
+  linked test/bench binaries are Smart App Control-blocked (Device Guard 4551),
+  so the test is unexecuted; a live metadata-only scan was also blocked (no
+  draw log). Limits: no scan evidence; IDs use the same pointer-keyed map
+  (aliasing after release); the draw log grows with every draw; only one
+  target identity is recorded per draw.
 
 - **K-069** T-143 frame-sequence image export is a synthetic-fixture BMP
   artifact, not presentation. `WriteBmp32` writes a 32-bit bottom-up BGRA BMP;

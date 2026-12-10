@@ -1860,13 +1860,14 @@ appeared, at within-frame ordinal 0 (80 resets total).
 
 ## Draw-log stable IDs (T-144, 2026-12-10)
 
-- `LogDraw` records the first bound RTV's stable `rtv_id` and
+- `LogDraw` records the first non-null bound RTV's stable `rtv_id` and
   `rtv_resource_id`, so a cheap metadata-only run can find consecutive
-  same-resource draw ranges.
-- The WARP draw-log test checks ID stability across repeated draws and a
-  distinct ID for a second target. The build compiles, but the freshly linked
-  test/bench binaries are Smart App Control-blocked (Device Guard 4551); the
-  test is source-only/unexecuted and a live metadata scan produced no log.
+  same-resource draw ranges. The draw-log path cache is resettable for tests.
+- The WARP draw-log test sets the path before `InstallDrawHooks` and checks ID
+  stability across repeated draws, a distinct second target and a slot-0-hole
+  draw. The build compiles, but the freshly linked test/bench binaries are
+  Smart App Control-blocked (Device Guard 4551); the test is source-only/
+  unexecuted and a live metadata scan produced no log.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
