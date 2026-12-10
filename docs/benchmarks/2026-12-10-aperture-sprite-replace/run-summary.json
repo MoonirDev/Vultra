@@ -29,7 +29,7 @@
   "tests": {
     "unit_tests": 146,
     "unit_failures": 0,
-    "note": "146/146 passed before the post-blit diagnostic experiment. Subsequent fresh binaries were blocked by Smart App Control, so the final clean-build rerun could not execute. The replace run above is from the committed sprite code with a dirty build id."
+    "note": "146/146 passed before the post-blit diagnostic experiment. Subsequent fresh binaries were blocked by Smart App Control, so the final clean-build rerun could not execute. The replace run above is from the committed sprite code with a dirty build id. A live-before/post-blit patch is preserved at %TEMP%\\vultra-t135-livebefore-postblit.patch but could not be executed."
   },
   "limits": {
     "sprite_rendered_into_kmt": true,

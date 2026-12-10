@@ -16,9 +16,15 @@ Live output:
 Vulkan validation:
   requested=1, ERROR/VUID lines=0
 
+Negative control (real live mismatch):
+  aperture-sprite=prepared
+  aperture-sprite=match=0 reference=522d282b,eab9d591,8d65f21c,b15a7d11 sprite=56bf7d97,36a2a9e2,166ed019,983f19f9
+  aperture-sprite=discarded-mismatch
+
 Tests:
   vultra_tests.exe: 146 tests, 0 failures (before the post-blit diagnostic
-  experiment). Fresh binaries were subsequently blocked by Smart App Control.
+  experiment). Fresh binaries were subsequently blocked by Smart App Control;
+  the live-before/post-blit patch could not be executed.
 
 Scope:
   The sprite is rendered by the helper into a KMT sRGB texture, compared with

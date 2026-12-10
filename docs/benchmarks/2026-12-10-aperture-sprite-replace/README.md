@@ -21,6 +21,21 @@ aperture-sprite=replaced
 
 Vulkan validation was requested; the log contains 0 `ERROR`/VUID lines.
 
+A second live run produced a real mismatch and correctly discarded it:
+
+```text
+aperture-sprite=prepared
+aperture-sprite=match=0
+  reference=522d282b,eab9d591,8d65f21c,b15a7d11
+  sprite   =56bf7d97,36a2a9e2,166ed019,983f19f9
+aperture-sprite=discarded-mismatch
+```
+
+This shows the captured before-image does not always match the live frame;
+replacement is fail-closed. A live-before patch exists in the external patch
+`%TEMP%\vultra-t135-livebefore-postblit.patch` but could not be built/run because
+Smart App Control blocked every freshly rebuilt `vultra_bench.exe`.
+
 ## What happens
 
 1. At draw-10 prepare, the proxy creates a single-sample 1280x720 shared KMT
@@ -40,6 +55,7 @@ Vulkan validation was requested; the log contains 0 `ERROR`/VUID lines.
 ## Files
 
 - `sprite-draw.txt` — raw proxy log with prepared/match/replaced.
+- `negative-control.txt` — live mismatch with discard (no overwrite).
 - `vulkan-log.txt` — helper Vulkan instance/device log.
 - `shader-report.json` — shader-capture report for the run.
 - `run-summary.json` — build, adapter, checksums and limits.
