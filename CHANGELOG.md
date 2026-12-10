@@ -1314,6 +1314,21 @@ ADR-060.
   (`live-render-shared-status=ok`, `replace-shared-upload`/`replace-skip`).
   Only `DrawIndexed` is wired; independent review is requested.
 
+## GPU-shared pre-draw RTV (T-109 / T-107b)
+
+- ABI 5 adds `VultraLiveRenderSharedFlaggedLiveBefore`.
+- Opt-in `VULTRA_LIVE_RENDER_LIVE_BEFORE=1` creates a shared NT-handle D3D11
+  copy of the game RTV before the real draw, copies the target on the GPU,
+  waits for the D3D11 queue, and passes the handle to the helper.
+- The helper imports the shared RTV as `VK_FORMAT_R8G8B8A8_UNORM`, copies it
+  into its internal color image with `vkCmdCopyImage`, and skips creation and
+  upload of the 8 MB `rtv_before.bin` host-visible buffer.
+- In-game 20MTD draw 1 logged `postdraw-live-before=applied`,
+  `postdraw-prepared`, `postdraw-flag=1`, `postdraw-captured` and
+  `postdraw-applied`; the target matched `rtv_after.bin` exactly.
+- ABI 4 host-upload fallback remains. Captured texture/VB/IB/CB uploads and a
+  persistent residency cache are still outstanding.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

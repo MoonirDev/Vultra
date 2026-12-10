@@ -3535,6 +3535,13 @@ inline bool LiveRenderPostDrawCaptureRequested() {
     return length > 0 && length < MAX_PATH;
 }
 
+inline bool LiveRenderLiveBeforeEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_LIVE_BEFORE", text, 8);
+    return length == 1 && text[0] == L'1';
+}
+
 // External mode requires the ABI 3+ evidence exports at load.
 // A stale ABI 3 DLL without them must not reach either the shared or pixel path.
 inline bool ExternalLiveAbiSupported(unsigned abi_version,
@@ -3559,6 +3566,10 @@ struct LiveRendererState {
     using SharedFlaggedFn = int (*)(const char*, void*, void*, unsigned, unsigned,
                                     unsigned, unsigned long long, int, int,
                                     const unsigned*, char*, size_t);
+    using SharedFlaggedLiveBeforeFn = int (*)(const char*, void*, void*, void*,
+                                              unsigned, unsigned, unsigned,
+                                              unsigned long long, int, int,
+                                              const unsigned*, char*, size_t);
     using VersionFn = unsigned (*)();
     using ValidationFn = int (*)();
     using ValidationErrorsFn = unsigned (*)();
@@ -3569,6 +3580,7 @@ struct LiveRendererState {
     SharedFn shared = nullptr;
     SharedGpuFn shared_gpu = nullptr;
     SharedFlaggedFn shared_flagged = nullptr;
+    SharedFlaggedLiveBeforeFn shared_flagged_live_before = nullptr;
     VersionFn version = nullptr;
     ValidationFn validation = nullptr;
     ValidationErrorsFn validation_errors = nullptr;
@@ -3662,7 +3674,7 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         return false;
     }
     live.abi_version = live.version();
-    if (live.abi_version == 0 || live.abi_version > 4) {
+    if (live.abi_version == 0 || live.abi_version > 5) {
         WriteDrawLine("live-render-abi-mismatch\n");
         if (error) *error = "VultraLiveRender ABI version is unsupported";
         return false;
@@ -3679,6 +3691,9 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         GetProcAddress(live.module, "VultraLiveRenderSharedGpu"));
     live.shared_flagged = reinterpret_cast<LiveRendererState::SharedFlaggedFn>(
         GetProcAddress(live.module, "VultraLiveRenderSharedFlagged"));
+    live.shared_flagged_live_before =
+        reinterpret_cast<LiveRendererState::SharedFlaggedLiveBeforeFn>(
+            GetProcAddress(live.module, "VultraLiveRenderSharedFlaggedLiveBefore"));
     live.validation = reinterpret_cast<LiveRendererState::ValidationFn>(
         GetProcAddress(live.module, "VultraLiveRenderLastValidationEnabled"));
     live.validation_errors = reinterpret_cast<LiveRendererState::ValidationErrorsFn>(
@@ -4214,6 +4229,30 @@ inline bool MakePostDrawObjects(ID3D11Device* device,
     return true;
 }
 
+inline bool WaitForD3D11Queue(ID3D11DeviceContext* context) {
+    if (context == nullptr) return false;
+    ID3D11Device* device = nullptr;
+    context->GetDevice(&device);
+    if (device == nullptr) return false;
+    D3D11_QUERY_DESC desc{};
+    desc.Query = D3D11_QUERY_EVENT;
+    ID3D11Query* query = nullptr;
+    if (FAILED(device->CreateQuery(&desc, &query)) || query == nullptr) {
+        device->Release();
+        return false;
+    }
+    device->Release();
+    context->End(query);
+    context->Flush();
+    HRESULT result = S_FALSE;
+    for (int i = 0; i < 5000 && result == S_FALSE; ++i) {
+        result = context->GetData(query, nullptr, 0, 0);
+        if (result == S_FALSE) Sleep(1);
+    }
+    query->Release();
+    return result == S_OK;
+}
+
 inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                                        ID3D11DeviceContext* context,
                                        PostDrawReplacement* post,
@@ -4365,15 +4404,62 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
         expected.values[0] ^= 1u;
         WriteDrawLine("postdraw-expected=wrong\n");
     }
+
+    ID3D11Texture2D* before_texture = nullptr;
+    IDXGIResource1* before_resource = nullptr;
+    HANDLE before_handle = nullptr;
+    const bool live_before_requested = LiveRenderLiveBeforeEnabled();
+    if (live_before_requested) {
+        D3D11_TEXTURE2D_DESC before_desc = desc;
+        before_desc.MipLevels = 1;
+        before_desc.ArraySize = 1;
+        before_desc.Usage = D3D11_USAGE_DEFAULT;
+        before_desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+        before_desc.CPUAccessFlags = 0;
+        before_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE |
+                                D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+        if (FAILED(device->CreateTexture2D(&before_desc, nullptr, &before_texture)) ||
+            before_texture == nullptr) {
+            WriteDrawLine("postdraw-live-before-create-failed\n");
+        } else {
+            context->CopyResource(before_texture, post->target);
+            if (!WaitForD3D11Queue(context)) {
+                WriteDrawLine("postdraw-live-before-copy-failed\n");
+            } else if (FAILED(before_texture->QueryInterface(
+                           IID_PPV_ARGS(&before_resource))) ||
+                       before_resource == nullptr ||
+                       FAILED(before_resource->CreateSharedHandle(
+                           nullptr, DXGI_SHARED_RESOURCE_READ, nullptr,
+                           &before_handle)) ||
+                       before_handle == nullptr) {
+                WriteDrawLine("postdraw-live-before-handle-failed\n");
+            }
+        }
+    }
+
     {
         std::lock_guard<std::mutex> lock(live.mutex);
         if (EnsureLiveRendererLoaded(live, error) && live.abi_version >= 4 &&
             live.shared_flagged != nullptr) {
             char message[512] = {};
-            const int status = live.shared_flagged(
-                state->directory.c_str(), color_handle, flag_handle, state->width,
-                state->height, state->format, adapter_luid, 1, 1, expected.values,
-                message, sizeof(message));
+            int status = 0;
+            if (live_before_requested && before_handle != nullptr &&
+                live.abi_version >= 5 &&
+                live.shared_flagged_live_before != nullptr) {
+                status = live.shared_flagged_live_before(
+                    state->directory.c_str(), color_handle, flag_handle,
+                    before_handle, state->width, state->height, state->format,
+                    adapter_luid, 1, 1, expected.values, message, sizeof(message));
+                if (status != 0) WriteDrawLine("postdraw-live-before=applied\n");
+            } else {
+                status = live.shared_flagged(
+                    state->directory.c_str(), color_handle, flag_handle,
+                    state->width, state->height, state->format, adapter_luid, 1, 1,
+                    expected.values, message, sizeof(message));
+                if (live_before_requested) {
+                    WriteDrawLine("postdraw-live-before=unavailable\n");
+                }
+            }
             if (status != 0) {
                 helper_ok = VerifyExternalLiveRender(live, error);
                 if (helper_ok) WriteDrawLine("postdraw-prepared\n");
@@ -4387,6 +4473,9 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
             *error = "post-draw requires ABI 4 VultraLiveRenderSharedFlagged";
         }
     }
+    if (before_handle != nullptr) CloseHandle(before_handle);
+    if (before_resource != nullptr) before_resource->Release();
+    if (before_texture != nullptr) before_texture->Release();
     CloseHandle(color_handle);
     CloseHandle(flag_handle);
     color_resource->Release();

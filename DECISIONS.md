@@ -1039,9 +1039,11 @@ evidence:
 5. Independent review of the expanded scope.
 
 The next work on the resource-residency track is T-107b (live GPU resource
-residency). It removes captured-resource host uploads, not GPU-to-CPU readback.
-Promotion of postdraw to the default remains blocked by the ADR-061 criteria
-above; do not conflate zero-readback with zero-upload. T-107a may be promoted
-later without changing the helper contract.
+residency). Its first increment (T-109/ABI 5) shares the pre-draw RTV and skips
+the 8 MB `rtv_before` host upload; texture/VB/IB/CB uploads and persistent
+caching remain. It does not remove GPU-to-CPU readback. Promotion of postdraw to
+the default remains blocked by the ADR-061 criteria above; do not conflate
+zero-readback with zero-upload. T-107a may be promoted later without changing
+the helper contract.
 
 See `docs/benchmarks/2026-12-10-t108-postdraw-flag/`, T-107, T-108 and T-109.

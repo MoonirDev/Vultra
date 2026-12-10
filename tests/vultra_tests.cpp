@@ -6405,6 +6405,9 @@ VULTRA_TEST(live_renderer_abi_errors) {
         using SharedFlaggedFn = int (*)(const char*, void*, void*, unsigned, unsigned,
                                         unsigned, unsigned long long, int, int,
                                         const unsigned*, char*, size_t);
+        using SharedFlaggedLiveBeforeFn =
+            int (*)(const char*, void*, void*, void*, unsigned, unsigned, unsigned,
+                    unsigned long long, int, int, const unsigned*, char*, size_t);
         using ValidationFn = int (*)();
         using ValidationCountFn = unsigned (*)();
         using TextFn = const char* (*)();
@@ -6418,6 +6421,9 @@ VULTRA_TEST(live_renderer_abi_errors) {
             reinterpret_cast<SharedGpuFn>(GetProcAddress(module, "VultraLiveRenderSharedGpu"));
         const auto shared_flagged = reinterpret_cast<SharedFlaggedFn>(
             GetProcAddress(module, "VultraLiveRenderSharedFlagged"));
+        const auto shared_flagged_live_before =
+            reinterpret_cast<SharedFlaggedLiveBeforeFn>(
+                GetProcAddress(module, "VultraLiveRenderSharedFlaggedLiveBefore"));
         const auto validation = reinterpret_cast<ValidationFn>(
             GetProcAddress(module, "VultraLiveRenderLastValidationEnabled"));
         const auto validation_count = reinterpret_cast<ValidationCountFn>(
@@ -6433,12 +6439,13 @@ VULTRA_TEST(live_renderer_abi_errors) {
         CHECK(shared != nullptr);
         CHECK(shared_gpu != nullptr);
         CHECK(shared_flagged != nullptr);
+        CHECK(shared_flagged_live_before != nullptr);
         CHECK(validation != nullptr);
         CHECK(validation_count != nullptr);
         CHECK(translator != nullptr);
         CHECK(backend != nullptr);
         CHECK(denorm != nullptr);
-        if (version != nullptr) CHECK_EQ(version(), 4u);
+        if (version != nullptr) CHECK_EQ(version(), 5u);
         if (validation != nullptr) {
             const int state = validation();
             CHECK(state == 0 || state == 1);
@@ -6484,6 +6491,19 @@ VULTRA_TEST(live_renderer_abi_errors) {
                                     reinterpret_cast<void*>(1),
                                     reinterpret_cast<void*>(2), 1920, 1080, 28, 0, 0,
                                     1, expected, error, sizeof(error)),
+                     0);
+        }
+        if (shared_flagged_live_before != nullptr) {
+            unsigned expected[4] = {};
+            char error[256] = {};
+            CHECK_EQ(shared_flagged_live_before(nullptr, nullptr, nullptr, nullptr,
+                                                0, 0, 0, 0, 0, 0, expected, error,
+                                                sizeof(error)),
+                     0);
+            CHECK_EQ(shared_flagged_live_before(
+                         "Z:\\vultra-missing-capture", reinterpret_cast<void*>(1),
+                         reinterpret_cast<void*>(2), reinterpret_cast<void*>(3), 1920,
+                         1080, 28, 0, 0, 1, expected, error, sizeof(error)),
                      0);
         }
         if (render != nullptr) {

@@ -1,10 +1,12 @@
 # T-107 zero-readback analysis
 
 Date: 2026-12-07
-Status: T-107a first increment implemented experimentally as T-108 (ABI 4 GPU
-flag + opt-in post-draw overwrite); independent review pending. The pre-draw
-checksum gate remains the default, so the 16-byte readback is still present on
-that path. T-105/T-106 remain accepted experimental.
+Status: T-107a first increment implemented experimentally as T-108. T-107b first
+increment implemented experimentally as T-109: the pre-draw RTV is now supplied
+as a GPU-shared texture and copied GPU-to-GPU, skipping the 8 MB `rtv_before`
+host upload. The pre-draw checksum gate remains the default, so the 16-byte
+readback is still present on that path. Texture/VB/IB/CB uploads and persistent
+GPU residency remain. T-105/T-106 remain accepted experimental.
 
 ## Current path
 

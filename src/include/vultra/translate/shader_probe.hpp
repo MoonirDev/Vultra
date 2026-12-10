@@ -400,6 +400,15 @@ bool RenderCapturedDrawToSharedFlagged(
     bool has_adapter_luid, bool keyed_mutex, const GpuChecksum& expected,
     std::string* error);
 
+// T-107b first increment: the pre-draw RTV is supplied as a D3D11 shared
+// texture instead of being uploaded from rtv_before.bin. The helper imports it
+// and copies it into its internal color image on the GPU.
+bool RenderCapturedDrawToSharedFlaggedLiveBefore(
+    const std::string& capture_dir, void* shared_handle, void* flag_handle,
+    void* before_handle, uint32_t width, uint32_t height, uint32_t dxgi_format,
+    uint64_t adapter_luid, bool has_adapter_luid, bool keyed_mutex,
+    const GpuChecksum& expected, std::string* error);
+
 // Effective validation-layer state from the last captured-draw Vulkan instance.
 bool LiveRenderLastValidationEnabled();
 // GPU name selected by the last captured-draw Vulkan render (empty before one).

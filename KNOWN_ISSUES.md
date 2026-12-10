@@ -545,6 +545,14 @@
   poison/capture controls disable predication. Other draw types and non-NVIDIA
   postdraw are untested.
 
+- **K-052b** T-109 adds ABI 5 `VultraLiveRenderSharedFlaggedLiveBefore` and
+  opt-in `VULTRA_LIVE_RENDER_LIVE_BEFORE=1`. The pre-draw RTV is copied into a
+  shared NT-handle D3D11 texture, imported by Vulkan and copied GPU-to-GPU;
+  the 8 MB `rtv_before` host upload is skipped when this succeeds. Texture, VB,
+  IB and constant-buffer uploads remain, as does the ABI 4 host-upload fallback.
+  The shared-before path is one 20MTD UNORM draw; no persistent cache or
+  cross-vendor live-before validation. Independent review is pending.
+
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game
   captures (Lethal Company, Fallout Shelter, Subnautica) had an all-zero stencil

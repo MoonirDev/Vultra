@@ -3192,7 +3192,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     uint64_t required_luid = 0, bool has_required_luid = false,
     GpuChecksum* gpu_checksum_output = nullptr,
     bool external_backend_shaders = false, HANDLE flag_texture = nullptr,
-    const GpuChecksum* expected_checksum = nullptr) {
+    const GpuChecksum* expected_checksum = nullptr,
+    HANDLE before_texture = nullptr) {
     CapturedDrawRenderResult result;
     g_last_validation_error_count.store(0);
     g_last_validation_enabled.store(-1);
@@ -3281,6 +3282,9 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     vk::BufferAllocation checksum_readback;
     VkImage flag_image = VK_NULL_HANDLE;
     VkDeviceMemory flag_memory = VK_NULL_HANDLE;
+    VkImage before_image = VK_NULL_HANDLE;
+    VkDeviceMemory before_memory = VK_NULL_HANDLE;
+    const bool use_live_before = before_texture != nullptr;
     VkShaderModule flag_shader = VK_NULL_HANDLE;
     VkDescriptorSetLayout flag_layout = VK_NULL_HANDLE;
     VkPipelineLayout flag_pipeline_layout = VK_NULL_HANDLE;
@@ -3334,6 +3338,12 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         }
         if (flag_memory != VK_NULL_HANDLE) {
             fn.vkFreeMemory(handle, flag_memory, nullptr);
+        }
+        if (before_image != VK_NULL_HANDLE) {
+            fn.vkDestroyImage(handle, before_image, nullptr);
+        }
+        if (before_memory != VK_NULL_HANDLE) {
+            fn.vkFreeMemory(handle, before_memory, nullptr);
         }
         if (pipeline != VK_NULL_HANDLE) fn.vkDestroyPipeline(handle, pipeline, nullptr);
         if (pipeline_layout != VK_NULL_HANDLE) {
@@ -3431,9 +3441,13 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         draw.texture_width, draw.texture_height, texture_format,
         VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
         VK_IMAGE_ASPECT_COLOR_BIT, &error);
-    color_upload = device->CreateBuffer(
-        draw.before.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    if (!use_live_before) {
+        color_upload = device->CreateBuffer(
+            draw.before.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+    }
     texture_upload = device->CreateBuffer(
         draw.texture_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
@@ -3459,7 +3473,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     uniform2 = device->CreateBuffer(
         draw.constant_buffers[2].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    if (!color_image.image || !texture_image.image || !color_upload.buffer ||
+    if (!color_image.image || !texture_image.image ||
+        (!use_live_before && !color_upload.buffer) ||
         !texture_upload.buffer || (!use_gpu_checksum && !readback.buffer) ||
         !vertex_buffer.buffer || !index_buffer.buffer || !uniform0.buffer ||
         !uniform1.buffer || !uniform2.buffer) {
@@ -3467,7 +3482,9 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         cleanup();
         return result;
     }
-    std::memcpy(color_upload.mapped, draw.before.data(), draw.before.size());
+    if (!use_live_before) {
+        std::memcpy(color_upload.mapped, draw.before.data(), draw.before.size());
+    }
     std::memcpy(texture_upload.mapped, draw.texture_data.data(), draw.texture_data.size());
     std::memcpy(vertex_buffer.mapped, draw.vertex_data.data(), draw.vertex_data.size());
     std::memcpy(index_buffer.mapped, draw.index_data.data(), draw.index_data.size());
@@ -3966,6 +3983,115 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         result.flag_texture_ok = true;
     }
 
+    if (use_live_before) {
+        const VkFormat before_format = rt_format;
+        VkPhysicalDeviceExternalImageFormatInfo before_external_format{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
+        before_external_format.handleType =
+            VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT;
+        VkPhysicalDeviceImageFormatInfo2 before_format_info{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
+        before_format_info.format = before_format;
+        before_format_info.type = VK_IMAGE_TYPE_2D;
+        before_format_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+        before_format_info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        before_format_info.pNext = &before_external_format;
+        VkExternalImageFormatProperties before_external_properties{
+            VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
+        VkImageFormatProperties2 before_properties{
+            VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+        before_properties.pNext = &before_external_properties;
+        const VkResult before_format_result =
+            instance->loader().functions().vkGetPhysicalDeviceImageFormatProperties2(
+                selected->physical_device, &before_format_info, &before_properties);
+        if (before_format_result != VK_SUCCESS ||
+            (before_external_properties.externalMemoryProperties.externalMemoryFeatures &
+             VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) == 0) {
+            result.error = "the D3D11 before texture is not importable";
+            cleanup();
+            return result;
+        }
+        VkExternalMemoryImageCreateInfo before_external_image{
+            VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO};
+        before_external_image.handleTypes =
+            VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT;
+        VkImageCreateInfo before_image_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        before_image_info.pNext = &before_external_image;
+        before_image_info.imageType = VK_IMAGE_TYPE_2D;
+        before_image_info.format = before_format;
+        before_image_info.extent = {draw.width, draw.height, 1};
+        before_image_info.mipLevels = 1;
+        before_image_info.arrayLayers = 1;
+        before_image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+        before_image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+        before_image_info.usage = before_format_info.usage;
+        before_image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        before_image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        if (fn.vkCreateImage(handle, &before_image_info, nullptr, &before_image) !=
+            VK_SUCCESS) {
+            result.error = "vkCreateImage failed for the D3D11 before texture";
+            cleanup();
+            return result;
+        }
+        VkMemoryRequirements before_requirements{};
+        fn.vkGetImageMemoryRequirements(handle, before_image, &before_requirements);
+        const auto get_before_handle_properties =
+            reinterpret_cast<PFN_vkGetMemoryWin32HandlePropertiesKHR>(
+                fn.vkGetDeviceProcAddr(handle, "vkGetMemoryWin32HandlePropertiesKHR"));
+        if (get_before_handle_properties == nullptr) {
+            result.error = "vkGetMemoryWin32HandlePropertiesKHR is not available";
+            cleanup();
+            return result;
+        }
+        VkMemoryWin32HandlePropertiesKHR before_handle_properties{
+            VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR};
+        const VkResult before_handle_result = get_before_handle_properties(
+            handle, VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT, before_texture,
+            &before_handle_properties);
+        if (before_handle_result != VK_SUCCESS) {
+            result.error =
+                "vkGetMemoryWin32HandlePropertiesKHR failed for the before texture (VkResult " +
+                std::to_string(static_cast<int>(before_handle_result)) + ")";
+            cleanup();
+            return result;
+        }
+        const uint32_t before_compatible_types =
+            before_requirements.memoryTypeBits & before_handle_properties.memoryTypeBits;
+        uint32_t before_memory_type = device->FindMemoryType(
+            before_compatible_types, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (before_memory_type == UINT32_MAX) {
+            before_memory_type = device->FindMemoryType(before_compatible_types, 0);
+        }
+        if (before_memory_type == UINT32_MAX) {
+            result.error = "no compatible Vulkan memory type for the before texture";
+            cleanup();
+            return result;
+        }
+        VkMemoryDedicatedAllocateInfo before_dedicated{
+            VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
+        before_dedicated.image = before_image;
+        VkImportMemoryWin32HandleInfoKHR before_import{
+            VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR};
+        before_import.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT;
+        before_import.handle = before_texture;
+        before_import.pNext = &before_dedicated;
+        VkMemoryAllocateInfo before_allocate{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        before_allocate.allocationSize = before_requirements.size;
+        before_allocate.memoryTypeIndex = before_memory_type;
+        before_allocate.pNext = &before_import;
+        if (fn.vkAllocateMemory(handle, &before_allocate, nullptr, &before_memory) !=
+            VK_SUCCESS) {
+            result.error = "vkAllocateMemory failed for the before texture";
+            cleanup();
+            return result;
+        }
+        if (fn.vkBindImageMemory(handle, before_image, before_memory, 0) != VK_SUCCESS) {
+            result.error = "vkBindImageMemory failed for the before texture";
+            cleanup();
+            return result;
+        }
+    }
+
     VkDescriptorSetLayoutBinding ubo_bindings[3] = {};
     for (uint32_t i = 0; i < 3; ++i) {
         ubo_bindings[i].binding = i;
@@ -4269,8 +4395,33 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     copy.imageSubresource.layerCount = 1;
     copy.imageExtent = {draw.width, draw.height, 1};
-    fn.vkCmdCopyBufferToImage(command_buffer, color_upload.buffer, color_image.image,
-                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    if (use_live_before) {
+        VkImageMemoryBarrier before_barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        before_barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        before_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        before_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        before_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        before_barrier.image = before_image;
+        before_barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        before_barrier.subresourceRange.levelCount = 1;
+        before_barrier.subresourceRange.layerCount = 1;
+        before_barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
+                                1, &before_barrier);
+        VkImageCopy image_copy{};
+        image_copy.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        image_copy.srcSubresource.layerCount = 1;
+        image_copy.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        image_copy.dstSubresource.layerCount = 1;
+        image_copy.extent = {draw.width, draw.height, 1};
+        fn.vkCmdCopyImage(command_buffer, before_image,
+                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, color_image.image,
+                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &image_copy);
+    } else {
+        fn.vkCmdCopyBufferToImage(command_buffer, color_upload.buffer, color_image.image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    }
     barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -10975,6 +11126,71 @@ bool RenderCapturedDrawToSharedFlagged(
         !render.flag_texture_ok) {
         if (error) {
             *error = render.error.empty() ? "Vulkan flagged shared replay failed"
+                                          : render.error;
+        }
+        return false;
+    }
+    if (validation &&
+        (!render.validation_enabled || LiveRenderLastValidationErrorCount() != 0)) {
+        if (error) {
+            *error = render.validation_enabled
+                         ? "Vulkan validation reported errors in the live render"
+                         : "Vulkan validation was requested but not enabled";
+        }
+        return false;
+    }
+    return true;
+}
+
+bool RenderCapturedDrawToSharedFlaggedLiveBefore(
+    const std::string& capture_dir, void* shared_handle, void* flag_handle,
+    void* before_handle, uint32_t width, uint32_t height, uint32_t dxgi_format,
+    uint64_t adapter_luid, bool has_adapter_luid, bool keyed_mutex,
+    const GpuChecksum& expected, std::string* error) {
+    if (shared_handle == nullptr || flag_handle == nullptr || before_handle == nullptr) {
+        if (error) *error = "null shared color, flag or before texture";
+        return false;
+    }
+    InitializeLiveRenderLog();
+    CapturedDrawData draw;
+    std::string load_error;
+    if (!LoadCapturedDraw(capture_dir, &draw, &load_error)) {
+        if (error) *error = load_error;
+        return false;
+    }
+    if (!SharedCaptureFormatMatches(draw.rtv_format, dxgi_format, error)) {
+        return false;
+    }
+    constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
+    constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
+    if (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash) {
+        if (error) *error = "no translated shader pair for the captured VS/PS hashes";
+        return false;
+    }
+    if (draw.width != width || draw.height != height) {
+        if (error) *error = "the shared texture extent does not match the captured draw";
+        return false;
+    }
+    std::vector<uint8_t> vs_spirv;
+    std::vector<uint8_t> ps_spirv;
+    bool external = false;
+    if (!LoadLiveShaderPair(draw, &vs_spirv, &ps_spirv, &external, error)) {
+        return false;
+    }
+    wchar_t validation_text[8] = {};
+    const DWORD validation_length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", validation_text, 8);
+    const bool validation =
+        validation_length == 1 && validation_text[0] == L'1';
+    const CapturedDrawRenderResult render = RenderCapturedDrawVulkan(
+        draw, vs_spirv, ps_spirv, validation, static_cast<HANDLE>(shared_handle),
+        width, height, keyed_mutex, adapter_luid, has_adapter_luid, nullptr,
+        external, static_cast<HANDLE>(flag_handle), &expected,
+        static_cast<HANDLE>(before_handle));
+    if (!render.render_ok || !render.shared_texture_ok ||
+        !render.flag_texture_ok) {
+        if (error) {
+            *error = render.error.empty() ? "Vulkan live-before flagged replay failed"
                                           : render.error;
         }
         return false;

@@ -262,8 +262,8 @@ struct LiveHelper {
             if (error) *error = "helper is missing ABI-3 shared-GPU exports";
             return false;
         }
-        if (version() < 3 || version() > 4) {
-            if (error) *error = "helper ABI is not 3 or 4";
+        if (version() < 3 || version() > 5) {
+            if (error) *error = "helper ABI is not 3-5";
             return false;
         }
         return true;
