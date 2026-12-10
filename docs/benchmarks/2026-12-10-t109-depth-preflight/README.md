@@ -35,8 +35,12 @@ until AMD, Intel and WARP (or at least the other local GPUs) are tested.
 The helper's test-only `VultraLiveRenderProbeDepthKmt` creates a Vulkan
 instance/device on the matching adapter, queries
 `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT`, imports the KMT handle
-with `VK_FORMAT_D32_SFLOAT_S8_UINT` and `TRANSFER_SRC`, allocates/binds memory
-and reports success.
+with `VK_FORMAT_D32_SFLOAT_S8_UINT` and `TRANSFER_SRC`, allocates/binds memory,
+then transitions the imported image from the D3D11-implied `GENERAL` layout and
+copies both the depth and stencil aspects into an internal
+`DEPTH_STENCIL_ATTACHMENT` image. When `VULTRA_LIVE_RENDER_VALIDATION=1` the
+probe requests validation and fails if the layer is not enabled or reports an
+error.
 
 ## What the probe proves and does not prove
 
@@ -46,15 +50,18 @@ Proves, on one adapter/driver:
   `vkGetMemoryWin32HandlePropertiesKHR`;
 - a `VK_FORMAT_D32_SFLOAT_S8_UINT` external image can be created with
   `D3D11_TEXTURE_KMT_BIT`, `TRANSFER_SRC`, one mip/one array/single-sample;
-- memory can be allocated with the handle and bound to that image.
+- memory can be allocated with the handle and bound to that image;
+- the imported image can be transitioned from `GENERAL` and copied
+  (`DEPTH|STENCIL`) into an internal attachment image, and the submit/wait
+  completes with zero validation errors when validation is enabled.
 
 Does not prove:
 
-- layout transition from the D3D11-implied `GENERAL` layout;
-- `vkCmdCopyImage` of the depth or stencil aspect, or any content/checksum;
-- use as a depth attachment, sampling, or combined D32S8 stencil correctness;
-- import on the helper's actual render device (the probe creates a fresh
-  validation-disabled device);
+- the copied depth/stencil content matches the D3D11 source (no readback or
+  checksum);
+- use as a depth attachment for a draw, sampling, or combined D32S8 stencil
+  behavior in the renderer;
+- import on the helper's render device (the probe creates its own device);
 - reverse synchronization for the next D3D11 write, or handle ownership across
   frames;
 - D3D11-side copy correctness (the debug layer was off; `CopyResource` is void).
@@ -92,6 +99,18 @@ create/import failures. Each of the 9 logged errors returned false, so the real
 D3D11 depth draw ran and the frame was not replaced; that behavior is
 code-inspected, not a visual or frame-capture comparison.
 
+### Transition/copy increment
+
+The probe was then extended to transition the imported image from `GENERAL` and
+copy both depth/stencil aspects into an internal attachment image, with
+validation requested through the same env flag. The later run reached 2
+`postdraw-live-depth=prepared` and 2 `postdraw-live-depth=kmt-copy-ok` lines,
+with 0 observed copy/create failures and 0 validation errors. Both observed
+draws succeeded; the sample is 2 draws because the capture threshold ended
+before more frames reached the depth draw. It still does not check copied
+content or use the image as a depth attachment. Logs:
+`ingame-depth-copy.txt`, `ingame-depth-copy-vulkan.log`. Build: `PENDING`.
+
 The depth pair was reached on later frames after the first segment's different
 draw order; the ordinal detail relies on the prior per-frame evidence, because
 this capture log lacks frame markers. It remains a capability preflight, not a
@@ -117,9 +136,9 @@ against the next D3D11 write. The legacy `SHARED` route cannot be combined with
 
 The ABI 7 renderer still needs to:
 
-- import the KMT depth image on the helper's real device and copy/transition it
-  into the internal D32 depth image, including the stencil aspect and a content
-  check;
+- import the KMT depth image on the helper's real device, transition/copy it into
+  the internal D32S8 depth image (this probe proves the transition/copy on its
+  own device), add a content/stencil check, and use it as the depth attachment;
 - bind the live three-VB/IB/four-CB bundle at the computed offsets instead of
   host uploads;
 - keep the captured BC3 texture chain for this slice;

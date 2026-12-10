@@ -11581,9 +11581,14 @@ bool ProbeLiveDepthKmtImport(void* depth_handle, uint32_t width, uint32_t height
     InitializeLiveRenderLog();
     vk::Loader loader;
     if (!loader.Initialize(error)) return false;
+    wchar_t validation_text[8] = {};
+    const DWORD validation_length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", validation_text, 8);
+    const bool validation =
+        validation_length == 1 && validation_text[0] == L'1';
     vk::Instance::Options options;
-    options.enable_validation = false;
-    options.enable_debug_messages = false;
+    options.enable_validation = validation;
+    options.enable_debug_messages = validation;
     auto instance = vk::Instance::Create(loader, options, error);
     if (!instance) return false;
     const auto gpus = instance->EnumerateGpus(error);
@@ -11602,7 +11607,7 @@ bool ProbeLiveDepthKmtImport(void* depth_handle, uint32_t width, uint32_t height
         if (error) *error = "no usable Vulkan GPU for the KMT depth probe";
         return false;
     }
-    auto device = vk::Device::Create(loader, *selected, false, error, true, false,
+    auto device = vk::Device::Create(loader, *selected, validation, error, true, false,
                                      false, false, false);
     if (!device) return false;
     const auto& fn = device->fn();
@@ -11713,10 +11718,162 @@ bool ProbeLiveDepthKmtImport(void* depth_handle, uint32_t width, uint32_t height
         return false;
     }
     const VkResult bind_result = fn.vkBindImageMemory(handle, image, memory, 0);
-    fn.vkFreeMemory(handle, memory, nullptr);
-    fn.vkDestroyImage(handle, image, nullptr);
     if (bind_result != VK_SUCCESS) {
+        fn.vkFreeMemory(handle, memory, nullptr);
+        fn.vkDestroyImage(handle, image, nullptr);
         if (error) *error = "vkBindImageMemory failed for the KMT depth probe";
+        return false;
+    }
+
+    // Import/bind alone does not prove the image can be transitioned from the
+    // D3D11-implied GENERAL layout or copied. Create an internal D32S8 target,
+    // transition the KMT image, copy both aspects and submit. This still does
+    // not check content or use it as a depth attachment.
+    VkImage internal = VK_NULL_HANDLE;
+    VkDeviceMemory internal_memory = VK_NULL_HANDLE;
+    const auto release_images = [&]() {
+        if (internal_memory != VK_NULL_HANDLE) {
+            fn.vkFreeMemory(handle, internal_memory, nullptr);
+            internal_memory = VK_NULL_HANDLE;
+        }
+        if (internal != VK_NULL_HANDLE) {
+            fn.vkDestroyImage(handle, internal, nullptr);
+            internal = VK_NULL_HANDLE;
+        }
+        fn.vkFreeMemory(handle, memory, nullptr);
+        fn.vkDestroyImage(handle, image, nullptr);
+    };
+    VkImageCreateInfo internal_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    internal_info.imageType = VK_IMAGE_TYPE_2D;
+    internal_info.format = format;
+    internal_info.extent = {width, height, 1};
+    internal_info.mipLevels = 1;
+    internal_info.arrayLayers = 1;
+    internal_info.samples = VK_SAMPLE_COUNT_1_BIT;
+    internal_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    internal_info.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
+                          VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    internal_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    internal_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    if (fn.vkCreateImage(handle, &internal_info, nullptr, &internal) != VK_SUCCESS) {
+        release_images();
+        if (error) *error = "vkCreateImage failed for the internal depth copy";
+        return false;
+    }
+    VkMemoryRequirements internal_requirements{};
+    fn.vkGetImageMemoryRequirements(handle, internal, &internal_requirements);
+    const uint32_t internal_type = device->FindMemoryType(
+        internal_requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (internal_type == UINT32_MAX) {
+        release_images();
+        if (error) *error = "no device-local memory type for the internal depth copy";
+        return false;
+    }
+    VkMemoryDedicatedAllocateInfo internal_dedicated{
+        VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
+    internal_dedicated.image = internal;
+    VkMemoryAllocateInfo internal_allocate{
+        VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    internal_allocate.allocationSize = internal_requirements.size;
+    internal_allocate.memoryTypeIndex = internal_type;
+    internal_allocate.pNext = &internal_dedicated;
+    if (fn.vkAllocateMemory(handle, &internal_allocate, nullptr, &internal_memory) !=
+        VK_SUCCESS) {
+        release_images();
+        if (error) *error = "vkAllocateMemory failed for the internal depth copy";
+        return false;
+    }
+    if (fn.vkBindImageMemory(handle, internal, internal_memory, 0) != VK_SUCCESS) {
+        release_images();
+        if (error) *error = "vkBindImageMemory failed for the internal depth copy";
+        return false;
+    }
+    VkCommandBuffer command = device->AllocateCommandBuffer(error);
+    VkFence fence = command ? device->CreateFence(false, error) : VK_NULL_HANDLE;
+    if (command == VK_NULL_HANDLE || fence == VK_NULL_HANDLE) {
+        if (command != VK_NULL_HANDLE) device->FreeCommandBuffer(command);
+        if (fence != VK_NULL_HANDLE) fn.vkDestroyFence(handle, fence, nullptr);
+        release_images();
+        if (error && error->empty()) *error = "KMT depth copy command/fence creation failed";
+        return false;
+    }
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    fn.vkBeginCommandBuffer(command, &begin);
+    const VkImageSubresourceRange depth_range{
+        VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 1, 0, 1};
+    VkImageMemoryBarrier to_source{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    to_source.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    to_source.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    to_source.image = image;
+    to_source.subresourceRange = depth_range;
+    to_source.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+    to_source.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    to_source.srcAccessMask = 0;
+    to_source.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
+                            1, &to_source);
+    VkImageMemoryBarrier to_destination{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    to_destination.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    to_destination.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    to_destination.image = internal;
+    to_destination.subresourceRange = depth_range;
+    to_destination.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    to_destination.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    to_destination.srcAccessMask = 0;
+    to_destination.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
+                            1, &to_destination);
+    VkImageCopy copy{};
+    copy.srcSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT |
+                                     VK_IMAGE_ASPECT_STENCIL_BIT;
+    copy.srcSubresource.mipLevel = 0;
+    copy.srcSubresource.baseArrayLayer = 0;
+    copy.srcSubresource.layerCount = 1;
+    copy.dstSubresource = copy.srcSubresource;
+    copy.extent = {width, height, 1};
+    fn.vkCmdCopyImage(command, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, internal,
+                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    VkImageMemoryBarrier to_attachment{
+        VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    to_attachment.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    to_attachment.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    to_attachment.image = internal;
+    to_attachment.subresourceRange = depth_range;
+    to_attachment.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    to_attachment.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    to_attachment.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    to_attachment.dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                                  VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                                VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                            0, 0, nullptr, 0, nullptr, 1, &to_attachment);
+    fn.vkEndCommandBuffer(command);
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &command;
+    const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
+    const VkResult wait_result =
+        submit_result == VK_SUCCESS
+            ? fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX)
+            : submit_result;
+    device->FreeCommandBuffer(command);
+    fn.vkDestroyFence(handle, fence, nullptr);
+    release_images();
+    if (submit_result != VK_SUCCESS || wait_result != VK_SUCCESS) {
+        if (error) *error = "KMT depth layout transition/copy submit failed";
+        return false;
+    }
+    if (validation && (!instance->validation_enabled() ||
+                       instance->validation_error_count() != 0)) {
+        if (error) {
+            *error = instance->validation_enabled()
+                         ? "Vulkan validation reported errors in the KMT depth copy"
+                         : "Vulkan validation was requested but not enabled";
+        }
         return false;
     }
     return true;

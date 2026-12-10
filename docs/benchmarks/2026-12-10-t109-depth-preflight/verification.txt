@@ -1,15 +1,23 @@
-build=Vultra 0.1.0 (Release, build 2026-12-10T08:06:32Z 6a5dc06778ac)
-depth_prepared=10
-kmt_import_ok=9 observed (10th probe outcome unknown; process killed at capture threshold)
-kmt_import_failed=0 observed
-create_failed=0 observed
-error_lines=9 (9/10 prepares; 10th prepare has no result line)
+import_only_build=Vultra 0.1.0 (Release, build 2026-12-10T08:06:32Z 6a5dc06778ac)
+import_only_depth_prepared=10
+import_only_kmt_import_ok=9 observed (10th probe outcome unknown; process killed at capture threshold)
+import_only_kmt_import_failed=0 observed
+import_only_error_lines=9 (9/10 prepares; 10th prepare has no result line)
+
+copy_build=PENDING (clean re-pin)
+copy_depth_prepared=2
+copy_kmt_transition_copy_ok=2 observed
+copy_kmt_failed=0 observed
+copy_error_lines=2
+copy_validation_enabled=yes (probe fails if the layer is unavailable or reports an error)
+copy_vulkan_errors=0 (helper log)
+
 depth_source_format=19 (R32G8X24_TYPELESS)
 depth_view_format=20 (D32_FLOAT_S8X24_UINT)
 dimensions=1920x1080
-replacement=not wired; the 9 logged errors returned false and the real draw ran (code-inspected, not frame-captured)
+probe=KMT import/bind + GENERAL-layout transition + depth/stencil copy into an internal attachment image; no content/checksum, depth-attachment draw or helper-render-device import
+replacement=not wired; the preflight returns false and the real draw runs (code-inspected, not frame-captured)
 per_frame_match=recurring depth pair reached on later frames; ordinal detail relies on prior per-frame evidence (this log has no frame markers)
-probe=KMT handle import/bind on a fresh validation-disabled Vulkan device; no layout transition, copy, render, content/stencil check
 scope=one RTX 5060/NVIDIA adapter, Vulkan 1.4.357; legacy D3D11_RESOURCE_MISC_SHARED route is not strictly runtime-validated
 tests=144 unit tests, 0 failures (layout boundaries); CTest 3/3
 automated_preflight_test=none (manual in-game evidence)

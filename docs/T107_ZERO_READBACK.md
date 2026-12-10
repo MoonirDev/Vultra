@@ -79,10 +79,12 @@ proxies). The exact captured 20MTD argument tuple is one-time; the Unity shader
 pair recurs at frame ordinal 0 in later segments with advancing arguments, and
 the invariant recurring draw is the depth-background pair. A test-only live
 depth preflight shows direct D3D11 NT-handle depth sharing fails (`E_INVALIDARG`)
-but legacy KMT depth sharing and Vulkan `D3D11_TEXTURE_KMT_BIT` import/bind
-succeed on one RTX 5060/NVIDIA run (no transition/copy/content/render check; not
-strictly runtime-validated; no AMD/Intel/WARP); the depth renderer is not wired
-yet. Cross-frame cache hits remain unexercised
+but legacy KMT depth sharing works: the helper imports/binds it, transitions it
+from `GENERAL` and copies both depth/stencil aspects into an internal attachment
+image (validation enabled; content/checksum and depth-attachment use unproven) on
+one RTX 5060/NVIDIA run; the legacy route is not strictly runtime-validated and
+has no AMD/Intel/WARP coverage. The depth renderer is not wired yet. Cross-frame
+cache hits remain unexercised
 until the ABI 7 depth renderer or Aperture/MSAA wrapper exists. The helper still creates a Vulkan instance/device/pipeline per call; the
 64-byte texture upload and the disk read/host vectors still exist.
 

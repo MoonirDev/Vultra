@@ -1544,17 +1544,22 @@ is not strictly runtime-validated, and there is no AMD/Intel/WARP coverage. A
 test-only helper export, `VultraLiveRenderProbeDepthKmt`, creates a Vulkan
 instance/device on the matching adapter, queries
 `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT`, imports the KMT depth as
-`VK_FORMAT_D32_SFLOAT_S8_UINT` with `TRANSFER_SRC`, and binds memory. It proves
-import/bind only (no layout transition, copy, content/stencil check, render or
-helper-device import) on a fresh validation-disabled device.
+`VK_FORMAT_D32_SFLOAT_S8_UINT` with `TRANSFER_SRC`, allocates/binds memory,
+transitions it from `GENERAL` and copies both depth/stencil aspects into an
+internal attachment image. It proves import/bind/transition/copy only (no
+content/checksum, depth-attachment draw or helper-render-device import).
+Validation is requested with the normal env flag and the probe fails if the
+layer is unavailable or reports an error.
 
-The depth-pair draw matched on later frames: 10 `postdraw-live-depth=prepared`
-(width 1920, height 1080, source format 19), 9 observed `kmt-import-ok`, 9
-`postdraw-error=live depth renderer not wired` lines and 0 observed
-create/import failures. The 10th prepare's probe outcome is unknown because the
-process was killed at the capture threshold. Each of the 9 logged errors
-returned false, so the real draw ran (code-inspected; no frame capture), and
-the frame was not replaced. This is a capability preflight, not a replacement.
+The depth-pair draw matched on later frames: the import-only run has 10
+`postdraw-live-depth=prepared` lines (width 1920, height 1080, source format
+19), 9 observed `kmt-import-ok`, 9 `postdraw-error=live depth renderer not
+wired` lines and 0 observed create/import failures. The 10th prepare's probe
+outcome is unknown because the process was killed at the capture threshold. The
+later transition/copy run reached 2 prepares and 2 observed `kmt-copy-ok` lines
+with validation enabled and 0 failures; content/stencil correctness is still not
+checked. Each preflight returned false, so the real draw ran (code-inspected; no
+frame capture), and the frame was not replaced. This is a capability preflight, not a replacement.
 The 3-VB/IB/4-CB depth bundle layout is unit-tested, including boundaries, but
 is not used by the preflight. Remaining: the ABI 7 renderer using the KMT depth
 (with handle lifetime/reverse sync), live bundle, captured BC3 chain and shared

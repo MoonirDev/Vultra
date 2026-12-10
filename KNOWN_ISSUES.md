@@ -677,22 +677,29 @@
   in that one run (source format 19/R32G8X24_TYPELESS, view format 20), and the
   helper's `VultraLiveRenderProbeDepthKmt` imports/binds it as
   `VK_FORMAT_D32_SFLOAT_S8_UINT` with
-  `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT` and `TRANSFER_SRC`.
+  `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT` and `TRANSFER_SRC`,
+  transitions it from `GENERAL`, copies both depth/stencil aspects into an
+  internal attachment image and submits; with validation requested it fails if
+  the layer is not enabled or reports an error.
   The recurring depth pair matched on later frames: 10 prepared, 9 observed KMT
-  imports, 9 logged errors, 0 observed failures; the 10th probe outcome is
-  unknown. The preflight returns false and the real draw runs (code-inspected).
+  imports, 9 logged errors, 0 observed failures in the import-only run; the
+  10th probe outcome is unknown. The later transition/copy run reached 2
+  prepares, 2 observed KMT `GENERAL`-layout transition/depth+stencil copies and
+  0 failures with validation enabled. The preflight returns false and the real
+  draw runs (code-inspected).
   The 3-VB/IB/4-CB depth bundle layout is unit-tested, including boundaries, but
   is not used by the preflight.
 
   Limits: the legacy route is not strictly runtime-validated and is scoped to
   one RTX 5060/NVIDIA adapter (Vulkan 1.4.357); no AMD/Intel/WARP. The probe
-  uses a fresh validation-disabled device and proves only KMT import/bind -- no
-  layout transition, copy, content/stencil check, depth-attachment use or
-  helper-device import. There is no keyed mutex or reverse synchronization; the
-  KMT handle is borrowed from the D3D11 texture, which the preflight releases
-  after the probe. Per matched draw it copies about 16.6 MB and creates a Vulkan
-  instance/device; no depth cache. D32S8 only, single-sample, 1 mip/1 array,
-  1920x1080. No D3D11 debug layer, no GPU handle-leak measurement. Remaining:
+  creates its own device and proves only KMT import/bind, the `GENERAL` layout
+  transition and a depth/stencil copy -- no content/checksum, depth-attachment
+  draw, sampling or helper-render-device import. There is no keyed mutex or
+  reverse synchronization; the KMT handle is borrowed from the D3D11 texture,
+  which the preflight releases after the probe. Per matched draw it copies about
+  16.6 MB and creates a Vulkan instance/device; no depth cache. D32S8 only,
+  single-sample, 1 mip/1 array, 1920x1080. No D3D11 debug layer, no GPU
+  handle-leak measurement. Remaining:
   ABI 7 depth renderer using the KMT depth, live bundle, captured BC3 chain,
   shared color/flag/before, plus handle lifetime/reverse sync and an ABI-cap /
   stale-DLL test bump to 7; then cross-frame cache hits/repeated imports and an

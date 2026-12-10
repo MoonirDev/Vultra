@@ -376,3 +376,143 @@ stale-DLL tests. Record that in the ABI 7 task.
    it as acceptance of the ABI 7 depth renderer; that requires the layout
    transition/copy/render path, content/correctness checks, cross-vendor
    coverage, and a synchronization/lifetime design.
+
+---
+
+## Re-review (2026-12-10)
+
+Scope: `6a5dc06` (fixes) and `8b9e843` (re-pinned evidence); HEAD is `8b9e843`.
+`git diff --stat 6a5dc06..HEAD -- src tests` is empty, so the reviewed source is
+`6a5dc06`; the evidence build is `2026-12-10T08:06:32Z 6a5dc06778ac`.
+
+Worktree note: at review time, `src/translate/device_wrapper.hpp` and
+`src/translate/shader_probe.cpp` also had uncommitted changes beyond HEAD
+(including `kmt-copy-ok`, a transition/copy probe and validation-env wiring).
+This addendum covers HEAD `8b9e843` only; those uncommitted changes were not
+reviewed or modified.
+
+Tests: ran `build\bin\vultra_tests.exe` at HEAD: **144 tests, 0 failures**;
+`live_depth_bundle_layout` passed with the added boundary cases. I did not rerun
+the in-game capture, CTest, Vulkan validation, the D3D11 debug layer or
+`verify-cleanup.ps1`; the re-pinned logs were read only.
+
+Verdict: **accept experimental retention of the test-only preflight.** This
+addendum supersedes the original "request fixes" verdict. H1, H2, M1-M7 and
+L1-L7 are fixed or adequately documented; no Critical, High or Medium finding
+remains. One Low diagnostic residual and the documented residual limitations
+remain.
+
+### Prior findings
+
+- **H1 fixed.** `LiveDepthTarget` now holds only the texture, borrowed handle and
+  dimensions; `Release` nulls the KMT handle without `CloseHandle`
+  (`device_wrapper.hpp:4600-4621`). The comments explicitly say the handle must
+  not be passed to `CloseHandle`/`DuplicateHandle` and is tied to the texture
+  lifetime (`:4602-4604`, `:4624-4626`). `CreateSharedDepthTarget` calls
+  `out->Release()` at `:4636`; no depth-handle `CloseHandle` remains.
+- **H2 fixed.** `TASKS.md:183` and `PROJECT_STATE.md:176` now say the **fourth**
+  increment's re-review accepted experimental retention and that fifth-increment
+  fixes are applied with re-review requested. K-052f says "review fixes applied,
+  re-review requested" (`KNOWN_ISSUES.md:699-700`). No fifth-increment acceptance
+  claim remains.
+- **M1 fixed.** The legacy KMT claim is scoped to the RTX 5060/NVIDIA Vulkan
+  1.4.357 run and explicitly marked not strictly runtime-validated, with no
+  AMD/Intel/WARP coverage, in `README.md:30-33`, K-052f (`:687-688`),
+  `COMPATIBILITY.md:51`, `BENCHMARKS.md:1541-1543`, `TASKS.md:183` and
+  `PROJECT_STATE.md:176`.
+- **M2 fixed.** The unused `resource`/`mutex` fields are gone; the struct and
+  `CreateSharedDepthTarget` comments describe a legacy `D3D11_RESOURCE_MISC_SHARED`
+  KMT borrowed handle with no keyed mutex (`device_wrapper.hpp:4600-4626`). The
+  lookup uses `IDXGIResource` (`:4673-4683`).
+- **M3 fixed in `*error`.** The exact strings are now:
+  `"live depth helper unavailable"` (`:5215`),
+  `"live depth KMT probe export unavailable"` (`:5218`),
+  `"live depth KMT import failed: <probe error>"` (`:5228-5229`),
+  `"live depth renderer not wired"` (`:5236`) and
+  `"live depth preflight failed"` (`:5239`). The caller logs the value as
+  `postdraw-error=` (`:2919`), so the log line carries the distinction. The
+  re-pinned evidence only exercises the success path; see the Low residual below.
+- **M4 fixed.** `README.md:41-60` now has a "What the probe proves and does not
+  prove" block covering the D3D11-implied layout transition, copy/content,
+  depth attachment/sampling/stencil, the fresh validation-disabled device,
+  reverse synchronization and handle ownership. K-052f covers the same points in
+  its Limits paragraph (`KNOWN_ISSUES.md:687-695`); "depth-attachment use" is
+  the render-use statement there.
+- **M5 fixed.** The cost/lifetime/reverse-sync limits are documented in
+  `README.md:105-114`, K-052f (`:691-695`), `COMPATIBILITY.md:51` and
+  TASKS/PROJECT_STATE: ~16.6 MB copy, up to 5000 ms queue wait, fresh Vulkan
+  instance/device, borrowed handle released after the probe, no keyed mutex or
+  reverse sync and no depth cache.
+- **M6 fixed.** `README.md:86-98` and `verification.txt` now record 10 prepared,
+  9 observed imports, 9 error lines, an unknown 10th outcome, and a
+  code-inspected real-draw/no-replacement claim with no frame-capture claim.
+  `BENCHMARKS.md:1551-1557`, `CHANGELOG.md:1437-1440`, `COMPATIBILITY.md:51`,
+  K-052f (`:681-683`) and TASKS/PROJECT_STATE align. The re-pinned log confirms
+  10 prepared, 9 `kmt-import-ok`, 9 `postdraw-error` lines and 0 failure lines.
+- **M7 fixed.** `COMPATIBILITY.md:51` and K-052f (`:687-700`) carry the compact
+  limits; `TASKS.md:183` points to K-052f. README/verification also record no
+  positive automated preflight test, the future-ABI-7 layout helper, the
+  validation-off probe and the ABI 6->7 cap/stale-DLL work.
+- **L1 fixed.** `CreateSharedDepthTarget` resets `*out` via `out->Release()` at
+  `:4636`; the format-unsupported and all later failure paths leave no stale
+  handle or texture. The reset occurs after the null-argument guard, which is
+  harmless for the only caller.
+- **L2 fixed/documentation.** `README.md:140-142`, `verification.txt`
+  (`automated_preflight_test=none`) and `COMPATIBILITY.md:51` state there is no
+  positive automated test for the preflight/probe; the evidence remains manual
+  in-game evidence. No automated test was added.
+- **L3 fixed.** The format-query pointer is null-checked and fails closed
+  (`shader_probe.cpp:11627-11633`). There is no test for the guard, but it is a
+  simple fail-closed path.
+- **L4 fixed/documentation.** `README.md:100-103`, K-052f (`:684-685`) and
+  `BENCHMARKS.md:1558-1559` state the 3-VB/4-CB layout is a future ABI 7
+  renderer helper and is not used by the preflight.
+- **L5 fixed.** `tests/vultra_tests.cpp:6672-6691` adds null-CB/null-out,
+  zero-total, 4-CB overflow, a 16,760,832-byte pass case (16,384x1,023,
+  65,472 groups) and a 16,777,216-byte fail case (65,536 groups). The full run
+  passed 144/0. The "largest" case is correct: 16,777,216 rounds to height 1,024
+  and would exceed the 65,535-group dispatch limit.
+- **L6 fixed/documentation.** `README.md:56-57`, K-052f (`:689`),
+  `verification.txt` and `BENCHMARKS.md:1548-1549` state the probe uses a fresh
+  validation-disabled device; no validation-clean claim is made.
+- **L7 fixed/documentation.** `README.md:128-129`, K-052f (`:697-698`),
+  `COMPATIBILITY.md:51` and TASKS/PROJECT_STATE record the future ABI cap and
+  stale-DLL test move from 6 to 7; the current code still caps at 6
+  (`device_wrapper.hpp:3948-3951`), as expected.
+
+### Remaining findings
+
+- **Low R1 (diagnostics only):** the dedicated `postdraw-live-depth` line for
+  both helper-load failure and missing probe export is the same
+  `kmt-probe-unavailable` (`device_wrapper.hpp:5216`, `:5219`); the exact
+  distinction is only in the subsequent `postdraw-error=` line. In addition,
+  `EnsureLiveRendererLoaded`'s detailed error is overwritten by the generic
+  `"live depth helper unavailable"` (`:5214-5215`), and the helper/probe failure
+  branches are code-inspected only because the re-pinned run exercised the
+  success path. This does not affect the fail-closed behavior or the real draw;
+  it only makes future failure diagnosis less specific.
+
+No Critical, High or Medium findings remain.
+
+### Residual limitations
+
+These are documented in README/K-052f/COMPATIBILITY and are not new review
+findings: one RTX 5060/NVIDIA adapter and one 20MTD depth draw; no AMD/Intel/
+WARP; legacy KMT is not strictly runtime-validated; the probe proves import/bind
+only on a fresh validation-disabled device, not layout transition/copy/content/
+stencil/render on the helper device; no keyed mutex or reverse synchronization;
+the borrowed KMT handle is released after the probe; no depth-target cache;
+~16.6 MB copy plus Vulkan instance/device and up to 5000 ms wait per matched
+draw; no D3D11 debug layer, Vulkan validation or GPU handle-leak measurement;
+no positive automated preflight test; ABI cap/stale-DLL tests remain at 6; the
+10th prepared draw's outcome is unknown; the real-draw/no-replacement claim is
+code-inspected, not frame-captured.
+
+### Re-review verdict
+
+**Accept experimental retention of the test-only preflight.** Update
+TASKS/PROJECT_STATE/K-052f from "re-review requested" to "re-review accepted
+with residual Lows" and cite this note. Do not treat this acceptance as
+validation of a wired ABI 7 depth renderer; that still requires the layout
+transition/copy/render path, content/stencil checks, cross-vendor evidence,
+handle lifetime/reverse sync, and the ABI 6->7 cap/stale-DLL updates.

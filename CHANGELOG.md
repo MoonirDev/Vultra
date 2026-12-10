@@ -1434,16 +1434,20 @@ ADR-060.
   handle as `VK_FORMAT_D32_SFLOAT_S8_UINT` with `D3D11_TEXTURE_KMT_BIT` and
   `TRANSFER_SRC` on a fresh validation-disabled device; it proves import/bind
   only (no transition/copy/content/stencil/render check).
-- The recurring depth pair matched per frame: 10 prepares, 9 observed KMT
-  imports, 9 error lines, 0 observed failures; the 10th probe outcome is
-  unknown. The preflight returns false (`live depth renderer not wired`), so the
-  real draw runs (code-inspected). Added the 3-VB/IB/4-CB depth bundle layout and
-  `live_depth_bundle_layout` test, including null/zero/overflow/dispatch
-  boundaries. 144 tests, CTest 3/3. Review fixes: the KMT handle is treated as
-  borrowed (no `CloseHandle`), preflight/helper/probe errors are distinct, and
-  claims are scoped to the tested adapter. The ABI 7 depth renderer, handle
-  lifetime/reverse sync, ABI-cap test bump and actual cross-frame depth
-  replacement remain outstanding.
+- The recurring depth pair matched per frame: the import-only run has 10
+  prepares, 9 observed KMT imports, 9 error lines, 0 observed failures (the
+  10th probe outcome is unknown). The later transition/copy run has 2 prepares
+  and 2 observed `kmt-copy-ok` lines with validation enabled and 0 failures.
+  The probe now transitions the imported depth from `GENERAL` and copies both
+  aspects into an internal attachment image; content/stencil correctness is
+  still not checked. The preflight returns false (`live depth renderer not
+  wired`), so the real draw runs (code-inspected). Added the 3-VB/IB/4-CB depth
+  bundle layout and `live_depth_bundle_layout` test, including
+  null/zero/overflow/dispatch boundaries. 144 tests, CTest 3/3. Review fixes:
+  the KMT handle is treated as borrowed (no `CloseHandle`), preflight/helper/
+  probe errors are distinct, and claims are scoped to the tested adapter. The
+  ABI 7 depth renderer, handle lifetime/reverse sync, ABI-cap test bump and
+  actual cross-frame depth replacement remain outstanding.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

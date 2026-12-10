@@ -5211,23 +5211,24 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                           live_depth.width, live_depth.height, live_depth.format);
             WriteDrawLine(line);
             LiveRendererState& preflight_live = LiveRenderer();
-            if (!EnsureLiveRendererLoaded(preflight_live, error)) {
-                preflight_error = "live depth helper unavailable";
-                WriteDrawLine("postdraw-live-depth=kmt-probe-unavailable\n");
+            std::string helper_error;
+            if (!EnsureLiveRendererLoaded(preflight_live, &helper_error)) {
+                preflight_error = "live depth helper unavailable: " + helper_error;
+                WriteDrawLine("postdraw-live-depth=kmt-helper-unavailable\n");
             } else if (preflight_live.probe_depth_kmt == nullptr) {
                 preflight_error = "live depth KMT probe export unavailable";
-                WriteDrawLine("postdraw-live-depth=kmt-probe-unavailable\n");
+                WriteDrawLine("postdraw-live-depth=kmt-probe-export-missing\n");
             } else {
                 char probe_error[256] = {};
                 const int probe_ok = preflight_live.probe_depth_kmt(
                     live_depth.handle, live_depth.width, live_depth.height,
                     adapter_luid, 1, probe_error, sizeof(probe_error));
                 if (probe_ok != 0) {
-                    WriteDrawLine("postdraw-live-depth=kmt-import-ok\n");
+                    WriteDrawLine("postdraw-live-depth=kmt-copy-ok\n");
                 } else {
-                    preflight_error = "live depth KMT import failed: " +
+                    preflight_error = "live depth KMT transition/copy failed: " +
                                       std::string(probe_error);
-                    WriteDrawLine(("postdraw-live-depth=kmt-import-failed=" +
+                    WriteDrawLine(("postdraw-live-depth=kmt-copy-failed=" +
                                    std::string(probe_error) + "\n")
                                       .c_str());
                 }
