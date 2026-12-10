@@ -5078,14 +5078,30 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                     cb_desc[1].ByteWidth, cb_desc[2].ByteWidth, poison, 0, 0, 1,
                     &live_bundle);
                 if (cache_ok && LiveRenderLiveResourcesCacheSelfTestEnabled()) {
+                    // Simulate the helper's key handshake so the second pack
+                    // uses the normal producer acquire-0/release-1 protocol.
+                    bool key_handoff = false;
+                    if (live_bundle.texture != nullptr) {
+                        IDXGIKeyedMutex* fake_consumer = nullptr;
+                        if (SUCCEEDED(live_bundle.texture->QueryInterface(
+                                IID_PPV_ARGS(&fake_consumer))) &&
+                            fake_consumer != nullptr) {
+                            const HRESULT acq = fake_consumer->AcquireSync(1, 5000);
+                            key_handoff = acq == S_OK || acq == WAIT_ABANDONED;
+                            if (key_handoff) {
+                                key_handoff =
+                                    SUCCEEDED(fake_consumer->ReleaseSync(0));
+                            }
+                            fake_consumer->Release();
+                        }
+                    }
                     LiveResourceBundle second;
-                    // The first pack released key 1; consume and hand key 1 to
-                    // the helper without a real Vulkan consumer in between.
-                    if (PackLiveResourcesIntoSharedTexture(
+                    if (key_handoff &&
+                        PackLiveResourcesIntoSharedTexture(
                             device, context, vb, ib, cbs, vb_desc.ByteWidth,
                             ib_desc.ByteWidth, cb_desc[0].ByteWidth,
                             cb_desc[1].ByteWidth, cb_desc[2].ByteWidth, poison, 0,
-                            1, 1, &second)) {
+                            0, 1, &second)) {
                         live_bundle = second;
                         WriteDrawLine("postdraw-live-resources=selftest\n");
                     } else {
