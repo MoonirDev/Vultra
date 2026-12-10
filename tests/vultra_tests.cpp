@@ -6420,9 +6420,10 @@ VULTRA_TEST(live_renderer_abi_errors) {
                     size_t);
         using SharedFlaggedLiveDepthResourcesFn =
             int (*)(const char*, void*, void*, void*, void*, void*, unsigned,
-                    unsigned, const unsigned*, const unsigned*, unsigned, unsigned,
-                    const unsigned*, const unsigned*, unsigned, unsigned, unsigned,
-                    unsigned long long, int, const unsigned*, char*, size_t);
+                    unsigned, const unsigned*, const unsigned*, const unsigned*,
+                    unsigned, unsigned, const unsigned*, const unsigned*, unsigned,
+                    unsigned, unsigned, unsigned long long, int, const unsigned*,
+                    char*, size_t);
         using ValidationFn = int (*)();
         using ValidationCountFn = unsigned (*)();
         using TextFn = const char* (*)();
@@ -6491,8 +6492,8 @@ VULTRA_TEST(live_renderer_abi_errors) {
             char error[128] = {};
             CHECK_EQ(shared_flagged_live_depth_resources(
                          nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0,
-                         offsets, sizes, 0, 0, offsets, sizes, 0, 0, 0, 0, 0,
-                         expected, error, sizeof(error)),
+                         offsets, sizes, sizes, 0, 0, offsets, sizes, 0, 0, 0, 0,
+                         0, expected, error, sizeof(error)),
                      0);
         }
         if (validation != nullptr) {

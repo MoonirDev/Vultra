@@ -26,7 +26,27 @@ reference checksum is stale for the live frame (see below).
 
 ## Evidence
 
-Build: `2026-12-10T09:44:38Z 56602a1565b4` (clean Release build).
+Build: `PENDING` (clean re-pin after the review fixes).
+
+Environment (both runs):
+
+```text
+VULTRA_LIVE_RENDER=1
+VULTRA_LIVE_RENDER_POSTDRAW=1
+VULTRA_LIVE_RENDER_LIVE_BEFORE=1
+VULTRA_LIVE_RENDER_LIVE_RESOURCES=1
+VULTRA_LIVE_RENDER_LIVE_DEPTH_PREFLIGHT=1
+VULTRA_LIVE_RENDER_VALIDATION=1
+VULTRA_LIVE_RENDER_EXTERNAL=1
+VULTRA_LIVE_RENDERER=<vultra_live_render.dll>
+VULTRA_DRAW_REPLACE_DIR=<20MTD draw-2 depth capture>
+VULTRA_DRAW_REPLACE_INDEX=1
+```
+
+The live-bundle run additionally sets
+`VULTRA_LIVE_RENDER_LIVE_DEPTH_RESOURCES=1`; the default run leaves it unset.
+The helper log records `live depth validation enabled=1 messenger=1` for each
+render, so the 0-error claim is pinned to an active messenger.
 
 ### Default ABI 7 path plus depth cache
 
@@ -41,8 +61,10 @@ depth cache hits/misses: 7 / 1
 Vulkan validation:       0 errors
 ```
 
-The cross-frame depth cache works and the accepted captured path still matches
-the captured reference exactly.
+The cross-frame depth cache works and the accepted captured path matches the
+captured four-word GPU checksum (not byte-exact pixels or the final RTV). The
+bench JSON reports `exit_code=1` with `capture_end_reason=frame-threshold`; that
+is the harness terminating the game, not a helper failure.
 
 ### Opt-in ABI 8 live bundle
 
@@ -73,6 +95,11 @@ bytes with the capture:
 | cb1 | 176 | 176 | yes |
 | cb2 | 368 | 368 | **no** |
 | cb3 | 32 | 32 | yes |
+
+Raw SHA-256 evidence is in `live-vs-capture.txt`; it is reproducible by setting
+`VULTRA_LIVE_RENDER_DEPTH_DUMP=1` for one live-bundle run and comparing
+`%TEMP%\vultra-depth-live\*.bin` with `%TEMP%\vultra-20mtd-draw2-depth3`
+(`vb*.bin`, `ib.bin`, `vs_cb*.bin`). The dump is test-only and one-shot.
 
 The live CB0/CB2 values (camera/transform state) differ from the captured
 frame. The captured `rtv_after` checksum is therefore stale for the live frame,

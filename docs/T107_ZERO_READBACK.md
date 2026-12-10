@@ -95,7 +95,10 @@ hits, while the opt-in live bundle packs 9/9 but yields flag=0 because live
 CB0/CB2 differ from the capture, so the captured reference checksum is stale and
 the overwrite is correctly refused. It is still a
 post-draw overwrite (the real draw runs), not a skipped draw;
-cross-frame cache hits and the live 3VB/4CB bundle remain unexercised. The helper still creates a Vulkan instance/device/pipeline per call; the
+the cross-frame depth cache and the opt-in live 3VB/4CB bundle are now
+exercised (default 8/8 flag=1 with 7 cache hits; live bundle 9/9 prepared,
+flag=0 because CB0/CB2 differ). The helper still creates a Vulkan
+instance/device/pipeline per call; the
 64-byte texture upload and the disk read/host vectors still exist.
 
 "Zero-readback" normally means no GPU->CPU readback, not no CPU->GPU upload.

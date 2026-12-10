@@ -3853,9 +3853,10 @@ struct LiveRendererState {
                 size_t);
     using SharedFlaggedLiveDepthResourcesFn =
         int (*)(const char*, void*, void*, void*, void*, void*, unsigned,
-                unsigned, const unsigned*, const unsigned*, unsigned, unsigned,
-                const unsigned*, const unsigned*, unsigned, unsigned, unsigned,
-                unsigned long long, int, const unsigned*, char*, size_t);
+                unsigned, const unsigned*, const unsigned*, const unsigned*,
+                unsigned, unsigned, const unsigned*, const unsigned*, unsigned,
+                unsigned, unsigned, unsigned long long, int, const unsigned*,
+                char*, size_t);
     using ProbeDepthKmtFn = int (*)(void*, unsigned, unsigned,
                                     unsigned long long, int, char*, size_t);
     using VersionFn = unsigned (*)();
@@ -4662,6 +4663,12 @@ inline void InvalidateLivePackResources() {
     cache.entry.ReleaseSizeDependent();
 }
 
+inline void InvalidateLiveDepthPackResources() {
+    LivePackCache& cache = LiveDepthPackResources();
+    std::lock_guard<std::mutex> lock(cache.mutex);
+    cache.entry.ReleaseSizeDependent();
+}
+
 struct LiveDepthTarget {
     ID3D11Texture2D* texture = nullptr;
     // Borrowed legacy KMT handle from IDXGIResource::GetSharedHandle. It is
@@ -5343,7 +5350,7 @@ inline bool PackLiveDepthResourcesIntoSharedTexture(
     predication_saved = true;
 
     const uint32_t effective_poison_offset =
-        poison ? layout.ib_offset + 13u : poison_offset;
+        poison ? layout.ib_offset : poison_offset;
     const uint32_t param_values[4] = {width, height, poison ? 1u : 0u,
                                       effective_poison_offset};
     context->UpdateSubresource(entry.params, 0, nullptr, param_values, 0, 0);
@@ -5736,6 +5743,7 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
         }
         LiveDepthResourceBundle depth_bundle;
         bool depth_bundle_ready = false;
+        UINT depth_strides[3] = {};
         if (shared_ok && before_ok && LiveRenderLiveDepthResourcesEnabled() &&
             live.abi_version >= 8 &&
             live.shared_flagged_live_depth_resources != nullptr) {
@@ -5747,6 +5755,7 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
             DXGI_FORMAT ib_format = DXGI_FORMAT_UNKNOWN;
             UINT ib_offset = 0;
             context->IAGetVertexBuffers(0, 3, vbs, strides, vb_offsets);
+            for (int i = 0; i < 3; ++i) depth_strides[i] = strides[i];
             context->IAGetIndexBuffer(&ib, &ib_format, &ib_offset);
             context->VSGetConstantBuffers(0, 4, cbs);
             D3D11_BUFFER_DESC vb_desc[3] = {};
@@ -5779,6 +5788,31 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                 cb_sizes[0], cb_sizes[1], cb_sizes[2], cb_sizes[3],
                 available ? 1u : 0u);
             WriteDrawLine(input_line);
+            wchar_t dump_text[8] = {};
+            if (GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_DEPTH_DUMP",
+                                        dump_text, 8) > 0) {
+                static bool dumped = false;
+                if (!dumped) {
+                    wchar_t temp[MAX_PATH] = {};
+                    if (GetTempPathW(MAX_PATH, temp) > 0) {
+                        const std::wstring dir =
+                            std::wstring(temp) + L"vultra-depth-live";
+                        CreateDirectoryW(dir.c_str(), nullptr);
+                        uint64_t bytes = 0;
+                        CaptureBuffer(context, vbs[0], 0, dir + L"\\vb0.bin", &bytes);
+                        CaptureBuffer(context, vbs[1], 0, dir + L"\\vb1.bin", &bytes);
+                        CaptureBuffer(context, vbs[2], 0, dir + L"\\vb2.bin", &bytes);
+                        CaptureBuffer(context, ib, 0, dir + L"\\ib.bin", &bytes);
+                        for (int i = 0; i < 4; ++i) {
+                            wchar_t name[32] = {};
+                            std::swprintf(name, 32, L"\\cb%d.bin", i);
+                            CaptureBuffer(context, cbs[i], 0, dir + name, &bytes);
+                        }
+                        WriteDrawLine("postdraw-live-depth-resources=dumped\n");
+                        dumped = true;
+                    }
+                }
+            }
             const bool poison = LiveRenderLiveResourcesPoisonEnabled();
             if (available &&
                 PackLiveDepthResourcesIntoSharedTexture(
@@ -5814,11 +5848,15 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                     state->directory.c_str(), color_handle, flag_handle,
                     before_handle, live_depth.handle, depth_bundle.handle,
                     depth_bundle.width, depth_bundle.height, depth_bundle.vb_offset,
-                    depth_bundle.vb_size, depth_bundle.ib_offset,
+                    depth_bundle.vb_size, depth_strides, depth_bundle.ib_offset,
                     depth_bundle.ib_size, depth_bundle.cb_offset,
                     depth_bundle.cb_size, state->width, state->height,
                     state->format, adapter_luid, 1, expected.values, message,
                     sizeof(message));
+                if (status == 0) {
+                    InvalidateLiveDepthPackResources();
+                    WriteDrawLine("postdraw-live-depth-resources=invalidated\n");
+                }
             } else {
                 status = live.shared_flagged_live_depth(
                     state->directory.c_str(), color_handle, flag_handle,

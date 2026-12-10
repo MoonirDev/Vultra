@@ -7408,6 +7408,7 @@ struct LiveDepthBundle {
     uint32_t height = 0;
     uint32_t vb_offset[3] = {};
     uint32_t vb_size[3] = {};
+    uint32_t vb_stride[3] = {};
     uint32_t ib_offset = 0;
     uint32_t ib_size = 0;
     uint32_t cb_offset[4] = {};
@@ -7484,8 +7485,10 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             bool bundle_ok = bundle.texture != nullptr && bundle.width > 0 &&
                              bundle.height > 0;
             for (size_t i = 0; i < 3 && bundle_ok; ++i) {
-                bundle_ok = bundle.vb_size[i] >= draw.vertex_bindings[i].data.size() &&
-                            in_bundle(bundle.vb_offset[i], bundle.vb_size[i]);
+                bundle_ok =
+                    bundle.vb_size[i] >= draw.vertex_bindings[i].data.size() &&
+                    bundle.vb_stride[i] == draw.vertex_bindings[i].stride &&
+                    in_bundle(bundle.vb_offset[i], bundle.vb_size[i]);
             }
             bundle_ok = bundle_ok &&
                         bundle.ib_size >= draw.index_data.size() &&
@@ -7533,6 +7536,13 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     result.validation_messenger_active = instance->debug_messenger_active();
     result.validation_error_count = instance->validation_error_count();
     result.validation_note = std::string(instance->validation_note());
+    if (live != nullptr) {
+        log::Write(log::Level::Info, "vulkan",
+                   std::string("live depth validation enabled=") +
+                       (result.validation_enabled ? "1" : "0") +
+                       " messenger=" +
+                       (result.validation_messenger_active ? "1" : "0"));
+    }
     const auto gpus = instance->EnumerateGpus(&error);
     const gpu::GpuInfo* selected = nullptr;
     if (live != nullptr && live->has_adapter_luid) {
@@ -8784,6 +8794,23 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
                                 VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0,
                                 nullptr, 1, &release_depth);
+        if (use_live_bundle) {
+            VkImageMemoryBarrier release_bundle{
+                VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+            release_bundle.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            release_bundle.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            release_bundle.image = live_bundle_image;
+            release_bundle.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            release_bundle.subresourceRange.levelCount = 1;
+            release_bundle.subresourceRange.layerCount = 1;
+            release_bundle.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            release_bundle.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+            release_bundle.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            release_bundle.dstAccessMask = 0;
+            fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                    VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr,
+                                    0, nullptr, 1, &release_bundle);
+        }
     } else {
         fn.vkCmdCopyImageToBuffer(command, color_image.image,
                                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer,
@@ -12591,12 +12618,12 @@ bool RenderCapturedDepthBackgroundToSharedLiveResources(
     const std::string& capture_dir, void* color_handle, void* flag_handle,
     void* before_handle, void* depth_handle, void* bundle_texture,
     uint32_t bundle_width, uint32_t bundle_height, const uint32_t vb_offset[3],
-    const uint32_t vb_size[3], uint32_t ib_offset, uint32_t ib_size,
-    const uint32_t cb_offset[4], const uint32_t cb_size[4], uint32_t width,
-    uint32_t height, uint32_t dxgi_format, uint64_t adapter_luid,
+    const uint32_t vb_size[3], const uint32_t vb_stride[3], uint32_t ib_offset,
+    uint32_t ib_size, const uint32_t cb_offset[4], const uint32_t cb_size[4],
+    uint32_t width, uint32_t height, uint32_t dxgi_format, uint64_t adapter_luid,
     bool has_adapter_luid, const GpuChecksum& expected, std::string* error) {
     if (bundle_texture == nullptr || vb_offset == nullptr || vb_size == nullptr ||
-        cb_offset == nullptr || cb_size == nullptr) {
+        vb_stride == nullptr || cb_offset == nullptr || cb_size == nullptr) {
         if (error) *error = "null live depth bundle arguments";
         return false;
     }
@@ -12607,6 +12634,7 @@ bool RenderCapturedDepthBackgroundToSharedLiveResources(
     for (int i = 0; i < 3; ++i) {
         bundle.vb_offset[i] = vb_offset[i];
         bundle.vb_size[i] = vb_size[i];
+        bundle.vb_stride[i] = vb_stride[i];
     }
     bundle.ib_offset = ib_offset;
     bundle.ib_size = ib_size;
