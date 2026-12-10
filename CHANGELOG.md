@@ -1387,7 +1387,7 @@ ADR-060.
   miss and also matches. Draw 4 (same shader pair, different start/base;
   unchanged RTV) passes as argument/ordinal coverage.
 - Review fixes: packing is gated on live-before and a valid before handle;
-  acquire/release/queue and failed ABI 6 helper calls invalidate the
+  acquire/release/queue and failed ABI 8 helper calls invalidate the
   size-dependent cache objects; the returned bundle owns AddRef'd
   texture/resource and a duplicated NT handle; the cache is process-lifetime
   retained. A missing-shader helper run logs `failed`/`invalidated`, and a
@@ -1510,8 +1510,8 @@ ADR-060.
   release; the helper flag/sums were already matching. The flag log now reads
   while the mutex is held, and a test-only 16-byte readback logs both four-word
   sums and the helper flag.
-- Clean-build: 12 frames, 6 gate runs, 6 helper `flag_result=1`, 6 reference
-  `flag=1`, 6 `postdraw-flag=1`, 0 failures, 6 validation lines, 0 errors;
+- Clean-build: 11 frames, 8 gate runs, 8 helper `flag_result=1`, 8 reference
+  `flag=1`, 8 `postdraw-flag=1`, 0 failures, 8 validation lines, 0 errors;
   helper/reference sums identical. First positive ABI 9 live-depth replacement
   for the tested draw/adapter.
 - Still opt-in: four-sum equality without a positive control or byte-level

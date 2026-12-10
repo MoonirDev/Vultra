@@ -1,66 +1,96 @@
-2026-12-10 05:28:21.524 [INFO] [vulkan] loader=vulkan-1.dll
-2026-12-10 05:28:21.525 [INFO] [vulkan] loader API version 1.4.309
-2026-12-10 05:28:21.614 [INFO] [vulkan] instance API version 1.2.0
-2026-12-10 05:28:21.614 [INFO] [vulkan] live depth validation enabled=1 messenger=1
-2026-12-10 05:28:21.622 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
-2026-12-10 05:28:21.622 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
-2026-12-10 05:28:21.622 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
-2026-12-10 05:28:21.622 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
-2026-12-10 05:28:21.705 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
-2026-12-10 05:28:21.713 [INFO] [vulkan] live depth reference sums helper=1030447051,1068276893,3229011723,1892008086 reference=1030447051,1068276893,3229011723,1892008086
-2026-12-10 05:28:21.713 [INFO] [vulkan] live depth reference flag_result=1
-2026-12-10 05:28:21.850 [INFO] [vulkan] loader=vulkan-1.dll
-2026-12-10 05:28:21.851 [INFO] [vulkan] loader API version 1.4.309
-2026-12-10 05:28:21.888 [INFO] [vulkan] instance API version 1.2.0
-2026-12-10 05:28:21.889 [INFO] [vulkan] live depth validation enabled=1 messenger=1
-2026-12-10 05:28:21.897 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
-2026-12-10 05:28:21.897 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
-2026-12-10 05:28:21.897 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
-2026-12-10 05:28:21.897 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
-2026-12-10 05:28:21.953 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
-2026-12-10 05:28:21.962 [INFO] [vulkan] live depth reference sums helper=666833424,2874534082,4143091333,4077802077 reference=666833424,2874534082,4143091333,4077802077
-2026-12-10 05:28:21.962 [INFO] [vulkan] live depth reference flag_result=1
-2026-12-10 05:28:22.096 [INFO] [vulkan] loader=vulkan-1.dll
-2026-12-10 05:28:22.097 [INFO] [vulkan] loader API version 1.4.309
-2026-12-10 05:28:22.135 [INFO] [vulkan] instance API version 1.2.0
-2026-12-10 05:28:22.135 [INFO] [vulkan] live depth validation enabled=1 messenger=1
-2026-12-10 05:28:22.144 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
-2026-12-10 05:28:22.144 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
-2026-12-10 05:28:22.144 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
-2026-12-10 05:28:22.144 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
-2026-12-10 05:28:22.229 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
-2026-12-10 05:28:22.239 [INFO] [vulkan] live depth reference sums helper=2173310530,1801711474,1961756446,4019975174 reference=2173310530,1801711474,1961756446,4019975174
-2026-12-10 05:28:22.239 [INFO] [vulkan] live depth reference flag_result=1
-2026-12-10 05:28:22.373 [INFO] [vulkan] loader=vulkan-1.dll
-2026-12-10 05:28:22.373 [INFO] [vulkan] loader API version 1.4.309
-2026-12-10 05:28:22.411 [INFO] [vulkan] instance API version 1.2.0
-2026-12-10 05:28:22.411 [INFO] [vulkan] live depth validation enabled=1 messenger=1
-2026-12-10 05:28:22.419 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
-2026-12-10 05:28:22.419 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
-2026-12-10 05:28:22.419 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
-2026-12-10 05:28:22.419 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
-2026-12-10 05:28:22.482 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
-2026-12-10 05:28:22.489 [INFO] [vulkan] live depth reference sums helper=2316554109,56220731,492067105,3685560413 reference=2316554109,56220731,492067105,3685560413
-2026-12-10 05:28:22.489 [INFO] [vulkan] live depth reference flag_result=1
-2026-12-10 05:28:22.614 [INFO] [vulkan] loader=vulkan-1.dll
-2026-12-10 05:28:22.615 [INFO] [vulkan] loader API version 1.4.309
-2026-12-10 05:28:22.655 [INFO] [vulkan] instance API version 1.2.0
-2026-12-10 05:28:22.656 [INFO] [vulkan] live depth validation enabled=1 messenger=1
-2026-12-10 05:28:22.664 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
-2026-12-10 05:28:22.664 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
-2026-12-10 05:28:22.664 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
-2026-12-10 05:28:22.665 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
-2026-12-10 05:28:22.745 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
-2026-12-10 05:28:22.753 [INFO] [vulkan] live depth reference sums helper=2144693498,949763792,3970367998,4108156976 reference=2144693498,949763792,3970367998,4108156976
-2026-12-10 05:28:22.753 [INFO] [vulkan] live depth reference flag_result=1
-2026-12-10 05:28:22.895 [INFO] [vulkan] loader=vulkan-1.dll
-2026-12-10 05:28:22.895 [INFO] [vulkan] loader API version 1.4.309
-2026-12-10 05:28:22.933 [INFO] [vulkan] instance API version 1.2.0
-2026-12-10 05:28:22.933 [INFO] [vulkan] live depth validation enabled=1 messenger=1
-2026-12-10 05:28:22.941 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
-2026-12-10 05:28:22.941 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
-2026-12-10 05:28:22.942 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
-2026-12-10 05:28:22.942 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
-2026-12-10 05:28:23.033 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
-2026-12-10 05:28:23.044 [INFO] [vulkan] live depth reference sums helper=3142170273,2964381741,181928415,4082611747 reference=3142170273,2964381741,181928415,4082611747
-2026-12-10 05:28:23.044 [INFO] [vulkan] live depth reference flag_result=1
+2026-12-10 05:33:22.287 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 05:33:22.288 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 05:33:22.360 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 05:33:22.360 [INFO] [vulkan] live depth validation enabled=1 messenger=1
+2026-12-10 05:33:22.368 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 05:33:22.368 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 05:33:22.368 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 05:33:22.368 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
+2026-12-10 05:33:22.410 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 05:33:22.419 [INFO] [vulkan] live depth reference sums helper=3092302845,2414809093,1969424082,1185711234 reference=3092302845,2414809093,1969424082,1185711234
+2026-12-10 05:33:22.419 [INFO] [vulkan] live depth reference flag_result=1
+2026-12-10 05:33:22.424 [INFO] [vulkan] live depth reference pixel_diff mismatched=0 max_delta=0
+2026-12-10 05:33:22.534 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 05:33:22.535 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 05:33:22.570 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 05:33:22.571 [INFO] [vulkan] live depth validation enabled=1 messenger=1
+2026-12-10 05:33:22.578 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 05:33:22.578 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 05:33:22.579 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 05:33:22.579 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
+2026-12-10 05:33:22.621 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 05:33:22.629 [INFO] [vulkan] live depth reference sums helper=419742658,361957568,2624902340,4220858647 reference=419742658,361957568,2624902340,4220858647
+2026-12-10 05:33:22.629 [INFO] [vulkan] live depth reference flag_result=1
+2026-12-10 05:33:22.633 [INFO] [vulkan] live depth reference pixel_diff mismatched=0 max_delta=0
+2026-12-10 05:33:22.742 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 05:33:22.743 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 05:33:22.777 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 05:33:22.777 [INFO] [vulkan] live depth validation enabled=1 messenger=1
+2026-12-10 05:33:22.785 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 05:33:22.785 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 05:33:22.785 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 05:33:22.785 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
+2026-12-10 05:33:22.835 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 05:33:22.842 [INFO] [vulkan] live depth reference sums helper=1068644561,599333737,2276931548,4147927833 reference=1068644561,599333737,2276931548,4147927833
+2026-12-10 05:33:22.842 [INFO] [vulkan] live depth reference flag_result=1
+2026-12-10 05:33:22.846 [INFO] [vulkan] live depth reference pixel_diff mismatched=0 max_delta=0
+2026-12-10 05:33:22.956 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 05:33:22.956 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 05:33:22.989 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 05:33:22.989 [INFO] [vulkan] live depth validation enabled=1 messenger=1
+2026-12-10 05:33:22.997 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 05:33:22.997 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 05:33:22.997 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 05:33:22.997 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
+2026-12-10 05:33:23.039 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 05:33:23.046 [INFO] [vulkan] live depth reference sums helper=834502206,1631093467,835401505,1676372037 reference=834502206,1631093467,835401505,1676372037
+2026-12-10 05:33:23.046 [INFO] [vulkan] live depth reference flag_result=1
+2026-12-10 05:33:23.050 [INFO] [vulkan] live depth reference pixel_diff mismatched=0 max_delta=0
+2026-12-10 05:33:23.162 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 05:33:23.163 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 05:33:23.195 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 05:33:23.195 [INFO] [vulkan] live depth validation enabled=1 messenger=1
+2026-12-10 05:33:23.204 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 05:33:23.205 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 05:33:23.205 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 05:33:23.205 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
+2026-12-10 05:33:23.246 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 05:33:23.254 [INFO] [vulkan] live depth reference sums helper=3354020320,2461898966,933172815,1063624784 reference=3354020320,2461898966,933172815,1063624784
+2026-12-10 05:33:23.254 [INFO] [vulkan] live depth reference flag_result=1
+2026-12-10 05:33:23.259 [INFO] [vulkan] live depth reference pixel_diff mismatched=0 max_delta=0
+2026-12-10 05:33:23.367 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 05:33:23.368 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 05:33:23.404 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 05:33:23.404 [INFO] [vulkan] live depth validation enabled=1 messenger=1
+2026-12-10 05:33:23.412 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 05:33:23.412 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 05:33:23.412 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 05:33:23.412 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
+2026-12-10 05:33:23.457 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 05:33:23.464 [INFO] [vulkan] live depth reference sums helper=3084320280,693099441,4098382105,2003253513 reference=3084320280,693099441,4098382105,2003253513
+2026-12-10 05:33:23.464 [INFO] [vulkan] live depth reference flag_result=1
+2026-12-10 05:33:23.470 [INFO] [vulkan] live depth reference pixel_diff mismatched=0 max_delta=0
+2026-12-10 05:33:23.580 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 05:33:23.580 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 05:33:23.616 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 05:33:23.616 [INFO] [vulkan] live depth validation enabled=1 messenger=1
+2026-12-10 05:33:23.624 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 05:33:23.624 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 05:33:23.624 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 05:33:23.624 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
+2026-12-10 05:33:23.666 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 05:33:23.674 [INFO] [vulkan] live depth reference sums helper=3757180509,2745504059,3199537682,910187314 reference=3757180509,2745504059,3199537682,910187314
+2026-12-10 05:33:23.674 [INFO] [vulkan] live depth reference flag_result=1
+2026-12-10 05:33:23.679 [INFO] [vulkan] live depth reference pixel_diff mismatched=0 max_delta=0
+2026-12-10 05:33:23.787 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 05:33:23.787 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 05:33:23.823 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 05:33:23.823 [INFO] [vulkan] live depth validation enabled=1 messenger=1
+2026-12-10 05:33:23.831 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 05:33:23.831 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 05:33:23.831 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 05:33:23.831 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32, VK_KHR_win32_keyed_mutex
+2026-12-10 05:33:23.872 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 05:33:23.879 [INFO] [vulkan] live depth reference sums helper=3501021660,3509304026,766324532,2548556373 reference=3501021660,3509304026,766324532,2548556373
+2026-12-10 05:33:23.879 [INFO] [vulkan] live depth reference flag_result=1
+2026-12-10 05:33:23.883 [INFO] [vulkan] live depth reference pixel_diff mismatched=0 max_delta=0

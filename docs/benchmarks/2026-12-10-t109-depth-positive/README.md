@@ -15,7 +15,7 @@ used to prove the compare, without CPU image readback.
 
 ## Evidence
 
-Build: `2026-12-10T11:27:21Z a7a0f149cb4a` (clean Release build).
+Build: `2026-12-10T11:32:24Z b4c2f6b1703b` (clean Release build).
 
 Environment:
 
@@ -35,23 +35,26 @@ VULTRA_DRAW_REPLACE_DIR=<20MTD draw-2 depth capture>
 VULTRA_DRAW_REPLACE_INDEX=1
 ```
 
-Result: 12 frames captured; the gate ran on 6 depth draws:
+Result: 11 frames captured; the gate ran on 8 depth draws:
 
 ```text
 postdraw-live-depth-reference=deferred
 postdraw-live-depth-reference=applied
 postdraw-live-depth-reference=flag=1
 postdraw-flag=1
+live depth reference pixel_diff mismatched=0 max_delta=0
 ```
 
-Counts: 6 deferred, 6 applied, 6 reference `flag=1`, 6 `postdraw-flag=1`, 0
-`flag=0`, 0 helper/copy failures, 6 helper `flag_result=1`, 6 logged sum pairs,
-6 `live depth validation enabled=1 messenger=1` lines, 0 Vulkan errors.
-The logged helper and reference sums are identical on every run.
+Counts: 8 deferred, 8 applied, 8 reference `flag=1`, 8 `postdraw-flag=1`, 0
+`flag=0`, 0 helper/copy failures, 8 helper `flag_result=1`, 8 logged sum pairs,
+8 pixel diffs with `mismatched=0 max_delta=0`, 8 `live depth validation
+enabled=1 messenger=1` lines, 0 Vulkan errors. The logged helper and reference
+sums are identical on every run.
 
-This means: for the 6 reached depth draws on this adapter, the live-bundle
-render matched the real post-draw RTV's four-word GPU checksum, the GPU flag
-was 1, and the existing post-draw pass overwrote the RTV with the helper color.
+This means: for the 8 reached depth draws on this adapter, the live-bundle
+render was **byte-identical** to the real post-draw RTV (full RGBA pixel diff),
+the GPU flag was 1, and the existing post-draw pass overwrote the RTV with the
+helper color.
 
 ## What this does and does not prove
 
@@ -60,23 +63,23 @@ Proves on the tested draw/adapter:
 - live IA VB0-2/IB/VS CB0-3 packing and binding (with stride validation);
 - the live KMT depth import/path and the cross-frame depth/pack caches;
 - the same-frame GPU reference gate produces `flag=1`;
-- the post-draw overwrite path runs with `postdraw-flag=1`.
+- the post-draw overwrite path runs with `postdraw-flag=1`;
+- with the test-only diff enabled, the helper render is byte-identical to the
+  real post-draw RTV (`mismatched=0 max_delta=0`) for every reached draw.
 
 Does not prove:
 
-- byte-exact pixels or a final presented-frame comparison; the gate is four
-  32-bit reduction sums and can collide in principle;
-- all frames (6/12 reached the depth draw in this run);
-- a positive control (identical reference into both sums);
+- all frames (8/11 reached the depth draw in this run);
+- a positive control (identical reference into both sums) or that the four-sum
+  gate alone cannot collide; the pixel diff is test-only;
 - AMD/Intel/WARP, a second game, or a GPU handle-leak measurement;
-- live PS SRV/BC3 texture handling: the helper still uses the captured texture
-  chain; the checksum match for this draw indicates it matched the real frame,
-  but texture changes/other draws are not covered.
+- live PS SRV/BC3 texture handling for other draws: the helper still uses the
+  captured texture chain; this draw's texture happened to match the real frame.
 
 ## Remaining work
 
-- Add a positive control and a test-only pixel diff, then a stronger byte-level
-  gate before promoting the live bundle to the default.
+- Add a positive control and decide whether the four-sum gate needs a stronger
+  always-on check before promoting the live bundle to the default.
 - Test a second supported title (Aperture MSAA/sRGB or another capture).
 - Cross-vendor runs and GPU handle-leak measurement.
 - The helper still creates a Vulkan instance/device/pipeline per call; the

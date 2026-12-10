@@ -742,11 +742,11 @@
   sum sets and add a test-only pixel diff, then a positive `flag=1` run. The
   ninth increment fixes the proxy flag read (it was after the keyed-mutex
   release) and adds a 16-byte sum/flag readback. Clean-build positive run:
-  12 frames, 6 gate runs, 6 applied, 6 helper `flag_result=1`, 6 reference
-  `flag=1`, 6 `postdraw-flag=1`, 0 failures, 6 validation lines, 0 errors;
+  11 frames, 8 gate runs, 8 applied, 8 helper `flag_result=1`, 8 reference
+  `flag=1`, 8 `postdraw-flag=1`, 0 failures, 8 validation lines, 0 errors;
   helper/reference sums identical. This is the first positive ABI 9 live-depth
   replacement for the tested draw/adapter. Still opt-in: four-sum equality
-  without a positive control or byte-level pixel proof, no second game,
+  the always-on gate is a four-sum equality; the test-only pixel diff is byte-exact, but there is no positive control, no second game,
   AMD/Intel/WARP coverage or GPU handle-leak measurement. 144 tests; review
   requested.
 
