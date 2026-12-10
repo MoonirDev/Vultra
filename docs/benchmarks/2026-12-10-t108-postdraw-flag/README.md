@@ -7,7 +7,7 @@ was accepted; the sRGB expansion was conditionally accepted. The pre-draw
 checksum gate remains the default; literal zero-readback is not yet the default
 behavior.
 
-Build: `2026-12-10T01:29:55Z e1211bb14c44`.
+Build: `2026-12-10T01:58:14Z aae24755cacb`.
 
 ## What changed
 

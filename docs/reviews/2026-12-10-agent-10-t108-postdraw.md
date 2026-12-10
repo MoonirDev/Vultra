@@ -133,6 +133,9 @@ Residual Lows: the sRGB fixture is a uniform opaque color; sRGB sampling,
 partial alpha and nonzero-before blending are untested; draw-4 lacks a poison
 control; the future sRGB proxy poison clear needs sRGB-aware expectations.
 
+Fix set `aae2475` closes M1-M6 and reclassifies draw 4; residual Lows remain as
+documented.
+
 
 ## Re-review request
 
