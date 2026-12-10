@@ -425,6 +425,7 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
     } temp_guard{temp_root};
     constexpr uintmax_t kMaxSequenceBytes = 1024ull * 1024ull * 1024ull;
     std::vector<uint8_t> previous_pixels;
+    std::vector<uint8_t> final_pixels;
     for (size_t i = 0; i < entries.size(); ++i) {
         const auto& entry = entries[i];
         const std::filesystem::path source = base / entry.second;
@@ -518,6 +519,10 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         draw.rendered_checksum = replay.rendered_checksum;
         draw.reference_checksum = replay.reference_checksum;
         result.draws.push_back(draw);
+        // Track the last attempted draw's image separately from the chaining
+        // feed. If this draw fails, an earlier draw's image must never be
+        // exported as the final frame.
+        final_pixels = replay.rendered_pixels;
         if (!replay.success || replay.rendered_pixels.empty()) {
             result.outcome = "replay-failed";
             result.error = "draw " + std::to_string(entry.first) +
@@ -535,27 +540,30 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         result.final_rendered_checksum = last.rendered_checksum;
         result.final_reference_checksum = last.reference_checksum;
     }
-    if (!image_path.empty() && !previous_pixels.empty() &&
-        !frame.draws.empty()) {
+    if (!image_path.empty() && !frame.draws.empty()) {
         result.image_path = image_path;
         result.image_width = frame.draws.back().width;
         result.image_height = frame.draws.back().height;
-        const uint64_t expected =
-            static_cast<uint64_t>(result.image_width) *
-            static_cast<uint64_t>(result.image_height) * 4ull;
-        if (expected != previous_pixels.size()) {
-            result.image_error =
-                "final image size does not match the last draw manifest";
+        if (final_pixels.empty()) {
+            result.image_error = "final draw produced no replay image";
         } else {
-            result.image_checksum = vultra::checksum::Fnv1a64(
-                previous_pixels.data(), previous_pixels.size());
-            std::string error;
-            if (WriteBmp32(vultra::platform::WideFromUtf8(image_path),
-                           result.image_width, result.image_height,
-                           previous_pixels, &error)) {
-                result.image_exported = true;
+            const uint64_t expected =
+                static_cast<uint64_t>(result.image_width) *
+                static_cast<uint64_t>(result.image_height) * 4ull;
+            if (expected != final_pixels.size()) {
+                result.image_error =
+                    "final image size does not match the last draw manifest";
             } else {
-                result.image_error = error;
+                result.image_checksum = vultra::checksum::Fnv1a64(
+                    final_pixels.data(), final_pixels.size());
+                std::string error;
+                if (WriteBmp32(vultra::platform::WideFromUtf8(image_path),
+                               result.image_width, result.image_height,
+                               final_pixels, &error)) {
+                    result.image_exported = true;
+                } else {
+                    result.image_error = error;
+                }
             }
         }
     }

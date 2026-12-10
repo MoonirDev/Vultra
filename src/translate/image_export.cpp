@@ -72,6 +72,13 @@ bool WriteBmp32(const std::filesystem::path& path, uint32_t width,
         if (error) *error = "could not open the BMP output";
         return false;
     }
+    const auto fail_output = [&](const char* message) {
+        file.close();
+        std::error_code ec;
+        std::filesystem::remove(path, ec);
+        if (error) *error = message;
+        return false;
+    };
     file.write(reinterpret_cast<const char*>(header.data()),
                static_cast<std::streamsize>(header.size()));
     std::vector<uint8_t> row(static_cast<size_t>(width) * 4u);
@@ -89,7 +96,17 @@ bool WriteBmp32(const std::filesystem::path& path, uint32_t width,
                    static_cast<std::streamsize>(row.size()));
     }
     if (!file.good()) {
-        if (error) *error = "could not write the BMP output";
+        return fail_output("could not write the BMP output");
+    }
+    file.flush();
+    if (!file.good()) {
+        return fail_output("could not flush the BMP output");
+    }
+    file.close();
+    if (file.fail()) {
+        std::error_code ec;
+        std::filesystem::remove(path, ec);
+        if (error) *error = "could not close the BMP output";
         return false;
     }
     return true;

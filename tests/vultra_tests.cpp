@@ -7594,7 +7594,16 @@ VULTRA_TEST(bmp32_export_header_and_pixels) {
     CHECK_EQ(u32(14), 40u);
     CHECK_EQ(u32(18), 2u);
     CHECK_EQ(u32(22), 2u);
+    CHECK_EQ(bytes[26], 1);
+    CHECK_EQ(bytes[27], 0);
     CHECK_EQ(bytes[28], 32);
+    CHECK_EQ(bytes[29], 0);
+    CHECK_EQ(u32(30), 0u);
+    CHECK_EQ(u32(34), 16u);
+    CHECK_EQ(u32(38), 2835u);
+    CHECK_EQ(u32(42), 2835u);
+    CHECK_EQ(u32(46), 0u);
+    CHECK_EQ(u32(50), 0u);
     // Bottom-up: the first pixel row is the source's bottom row (blue, white).
     CHECK_EQ(bytes[54 + 0], 255);
     CHECK_EQ(bytes[54 + 1], 0);
@@ -7607,6 +7616,7 @@ VULTRA_TEST(bmp32_export_header_and_pixels) {
     // Top row is written last: red has B=0, R=255.
     CHECK_EQ(bytes[54 + 8 + 0], 0);
     CHECK_EQ(bytes[54 + 8 + 2], 255);
+    CHECK_EQ(bytes[54 + 8 + 3], 255);
     CHECK(!vultra::translate::WriteBmp32(path, 2, 2,
                                          std::vector<uint8_t>(15), &error));
     std::error_code ec;
@@ -7656,8 +7666,86 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
     CHECK_EQ(with_image.image_checksum, with_image.final_rendered_checksum);
     CHECK_EQ(fs::file_size(image_path),
              54ull + 1920ull * 1080ull * 4ull);
+    std::ifstream image_file(image_path, std::ios::binary);
+    const std::vector<uint8_t> image_bytes(
+        (std::istreambuf_iterator<char>(image_file)),
+        std::istreambuf_iterator<char>());
+    CHECK_EQ(image_bytes.size(), 54ull + 1920ull * 1080ull * 4ull);
+    std::vector<uint8_t> exported_rgba(1920ull * 1080ull * 4ull);
+    for (uint32_t y = 0; y < 1080; ++y) {
+        const uint32_t source_y = 1080u - 1u - y;
+        const uint8_t* row =
+            image_bytes.data() + 54u + static_cast<size_t>(y) * 1920u * 4u;
+        for (uint32_t x = 0; x < 1920; ++x) {
+            const size_t target =
+                (static_cast<size_t>(source_y) * 1920u + x) * 4u;
+            exported_rgba[target + 0] = row[x * 4u + 2];
+            exported_rgba[target + 1] = row[x * 4u + 1];
+            exported_rgba[target + 2] = row[x * 4u + 0];
+            exported_rgba[target + 3] = row[x * 4u + 3];
+        }
+    }
+    CHECK_EQ(vultra::checksum::Fnv1a64(exported_rgba.data(),
+                                       exported_rgba.size()),
+             with_image.image_checksum);
     std::error_code image_ec;
     fs::remove(image_path, image_ec);
+
+    {
+    // A failed final draw must export its own attempted image (or none), never
+    // an earlier draw's image as the final frame.
+    const auto after2_path =
+        fs::path(*directory) / "draw_2" / "rtv_after.bin";
+    std::ifstream after2_file(after2_path, std::ios::binary);
+    const std::string after2_bytes(
+        (std::istreambuf_iterator<char>(after2_file)),
+        std::istreambuf_iterator<char>());
+    CHECK(!after2_bytes.empty());
+    struct BinaryRestore {
+        fs::path path;
+        std::string bytes;
+        ~BinaryRestore() {
+            std::ofstream out(path, std::ios::binary | std::ios::trunc);
+            out.write(bytes.data(),
+                      static_cast<std::streamsize>(bytes.size()));
+        }
+    } restore_after{after2_path, after2_bytes};
+    std::string corrupted = after2_bytes;
+    corrupted[0] ^= 0xFF;
+    {
+        std::ofstream out(after2_path,
+                          std::ios::binary | std::ios::trunc);
+        out.write(corrupted.data(),
+                  static_cast<std::streamsize>(corrupted.size()));
+    }
+    const auto failed_image_path =
+        fs::temp_directory_path() /
+        ("vultra-seq-failed-" + std::to_string(GetCurrentProcessId()) +
+         ".bmp");
+    const auto failed_final = vultra::translate::RunCapturedFrameSequence(
+        *directory, false, -1, false, failed_image_path.string());
+    std::printf(
+        "frame-sequence-failed-final success=%d outcome=%s image_exported=%d "
+        "image_checksum=%016llx final_rendered=%016llx first_rendered=%016llx "
+        "error=%s\n",
+        failed_final.success ? 1 : 0, failed_final.outcome.c_str(),
+        failed_final.image_exported ? 1 : 0,
+        static_cast<unsigned long long>(failed_final.image_checksum),
+        static_cast<unsigned long long>(failed_final.final_rendered_checksum),
+        failed_final.draws.empty()
+            ? 0ull
+            : static_cast<unsigned long long>(
+                  failed_final.draws.front().rendered_checksum),
+        failed_final.image_error.c_str());
+    CHECK(!failed_final.success);
+    CHECK_EQ(failed_final.outcome, std::string("replay-failed"));
+    CHECK(failed_final.image_exported);
+    CHECK_EQ(failed_final.image_checksum, failed_final.final_rendered_checksum);
+    CHECK(!failed_final.draws.empty());
+    CHECK(failed_final.image_checksum !=
+          failed_final.draws.front().rendered_checksum);
+    fs::remove(failed_image_path, image_ec);
+    }
 
     // The control inverts the first replay's output before feeding the second
     // draw. If the second draw consumes the feed, its final comparison must
