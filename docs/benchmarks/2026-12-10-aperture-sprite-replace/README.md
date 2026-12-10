@@ -1,9 +1,13 @@
 # Aperture live sprite render and MSAA RTV replacement (T-135 increment 3)
 
-Status: experimental, one title, one draw, one adapter. The captured Aperture
-sprite is rendered by the helper, uploaded into a legacy KMT sRGB texture,
-compared with the live post-draw resolve, and blitted into the real 4x MSAA RTV
-only when the four-word checksums match.
+Status: experimental, one title, one draw, one adapter. This is the original
+increment-3 evidence, built from source `cb04161` with a dirty build id.
+
+> **Superseded for overwrite verification:** the follow-up
+> `docs/benchmarks/2026-12-10-aperture-sprite-verify/` fixes the blit state
+> restoration and adds a post-blit resolve, a poisoned-target proof and a
+> forced wrong-sprite control on clean build `403bec4`. This file remains the
+> historical record of the first successful match/blit.
 
 Build: `2026-12-10T15:13:04Z e05c0d8f2880-dirty` (source committed as
 `cb04161`). The dirty build is the code under test; a clean rebuild was later
@@ -50,21 +54,22 @@ Smart App Control blocked every freshly rebuilt `vultra_bench.exe`.
    checksum differs from the live reference, it logs
    `aperture-sprite=discarded-mismatch` and leaves the real draw intact.
 5. On a match, a fullscreen D3D11 pass writes the sprite texture into the real
-   4x MSAA RTV and logs `replaced`. The pass restores the saved pipeline state.
+   4x MSAA RTV and logs `replaced`. This original run did not read the target
+   back after the blit; the follow-up does.
 
 ## Files
 
-- `sprite-draw.txt` — raw proxy log with prepared/match/replaced.
-- `negative-control.txt` — live mismatch with discard (no overwrite).
-- `vulkan-log.txt` — helper Vulkan instance/device log.
-- `shader-report.json` — shader-capture report for the run.
-- `run-summary.json` — build, adapter, checksums and limits.
+- `sprite-draw.txt` - raw proxy log with prepared/match/replaced.
+- `negative-control.txt` - live mismatch with discard (no overwrite).
+- `vulkan-log.txt` - helper Vulkan instance/device log.
+- `shader-report.json` - shader-capture report for the run.
+- `run-summary.json` - build, adapter, checksums and limits.
 
 ## Limits
 
-- The final RTV is **not read back after the blit**; `replaced` means the
-  fullscreen pass submitted successfully. The comparison happens before the
-  overwrite.
+- This original run did not read the final RTV back after the blit; `replaced`
+  means the fullscreen pass submitted successfully. The follow-up closes this
+  gap with a post-blit resolve and a poisoned-target proof.
 - The helper uses the captured before-image/BC1/CB0, not a general live
   translation of Aperture state.
 - One draw/title/adapter. No AMD/Intel/WARP coverage, no second title, no
@@ -76,5 +81,5 @@ Smart App Control blocked every freshly rebuilt `vultra_bench.exe`.
 
 ## Next step
 
-Add a post-blit resolve/readback comparison and a negative control (wrong sprite
-or wrong reference) to prove both replacement and fail-closed discard.
+See `docs/benchmarks/2026-12-10-aperture-sprite-verify/` for the review fixes,
+post-blit overwrite proof and fail-closed control.

@@ -771,12 +771,20 @@
   Control blocks loading the new unsigned helper from the repository path. The
   sprite is rendered into the imported KMT texture, compared with the live
   post-draw reference and blitted into the real MSAA RTV when the checksums
-  match (`match=1`, `replaced`). The final RTV after the blit is not read back.
-  The test-only preflight matches global draw ordinal 10; normal per-frame
-  replacement is unchanged. One adapter/title; no final-frame comparison,
-  cross-vendor coverage or synthetic MSAA regression test. Evidence:
+  match (`match=1`, `replaced`). The review-fix verification now resolves and
+  reads the target after the blit: with the target cleared to magenta,
+  `post-blit-match=1` and post=sprite=`56bf7d97,36a2a9e2,166ed019,983f19f9`; a
+  forced wrong-sprite control logs `match=0`/`discarded-mismatch`. The blit
+  restores RTV/DSV, shader class instances, predication, IA/OM/RS state, PS
+  SRVs and all viewports/scissors, and bypasses the draw hook. Replay
+  validation is gated and logged, non-coherent uploads are flushed, and the
+  replay/import require the same adapter LUID. The test-only preflight matches
+  global draw ordinal 10; normal per-frame replacement is unchanged. One
+  adapter/title; no cross-vendor coverage or synthetic MSAA game regression
+  test beyond the WARP blit-state test. Evidence:
   `docs/benchmarks/2026-12-10-aperture-msaa-preflight/`,
-  `docs/benchmarks/2026-12-10-aperture-color-import/`.
+  `docs/benchmarks/2026-12-10-aperture-color-import/`,
+  `docs/benchmarks/2026-12-10-aperture-sprite-verify/`.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game

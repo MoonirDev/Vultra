@@ -1,0 +1,30 @@
+Vultra Aperture sprite overwrite verification (T-135 review fixes)
+Date: 2026-12-10
+
+Runtime source: commit 403bec4 (clean tree)
+Evidence build: Vultra 0.1.0 (Release, build 2026-12-10T16:20:33Z 403bec4a53d4)
+
+Positive poisoned-target run:
+  aperture-sprite=prepared
+  aperture-sprite=match=1 reference=56bf7d97,36a2a9e2,166ed019,983f19f9 sprite=56bf7d97,36a2a9e2,166ed019,983f19f9
+  aperture-sprite=poison=1
+  aperture-sprite=post-blit-match=1 poison=1 reference=56bf7d97,36a2a9e2,166ed019,983f19f9 sprite=56bf7d97,36a2a9e2,166ed019,983f19f9 post=56bf7d97,36a2a9e2,166ed019,983f19f9
+  aperture-sprite=replaced
+
+Negative forced wrong-sprite run:
+  aperture-sprite=prepared
+  aperture-sprite=match=0 reference=56bf7d97,36a2a9e2,166ed019,983f19f9 sprite=fd545fdc,61a79b6b,620cfb60,67efc50d
+  aperture-sprite=discarded-mismatch
+
+Vulkan validation:
+  replay: gpu=NVIDIA GeForce RTX 5060 control=0/1
+  validation_enabled=1 messenger=1 validation_errors=0
+  no [ERROR]/VUID lines in either helper log
+
+Tests:
+  vultra_tests.exe: 149 tests, 0 failures (clean build)
+  Includes aperture_sprite_blit_preserves_context_state on WARP.
+
+Scope:
+  One title/draw/adapter. The helper replays captured Aperture state, not a
+  general live translation. The poison flag is diagnostic only.
