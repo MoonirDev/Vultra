@@ -600,6 +600,24 @@
   per-run poison/ABI 5 target hashes are archived in
   `poison-target-hash.txt`/`abi5-target-hash.txt`.
 
+- **K-052d** T-109 third increment adds a process-persistent D3D11 pack cache:
+  compiled compute shader, parameter buffer, raw-view staging buffer/SRV and the
+  shared texture/UAV/keyed mutex/resource/NT handle are reused while the layout
+  matches. The cache is exercised by a same-prepare self-test
+  (`VULTRA_LIVE_RENDER_LIVE_RESOURCES_CACHE_SELFTEST=1`) that logs a miss then a
+  hit (`hits=1 misses=1`) and an exact target. It is not verified across frames:
+  the replacement matcher fires once per process because `DrawOrdinal()` is not
+  reset per frame. Draw 4 (same shader pair, different start/base) also passes,
+  but its `rtv_before` and `rtv_after` are identical, so it is argument/ordinal
+  coverage only. A second game is blocked: Aperture is 4x MSAA sRGB with a
+  separate replay path, Lethal Company uses unsupported BC3/mips, and no other
+  capture has an approved live shader pair. The helper still creates a Vulkan
+  instance/device/pipeline per call; the 64-byte texture upload, disk read/host
+  vectors and host-visible upload buffers remain. The cache has one
+  size-dependent entry and assumes serialized immediate-context hook calls. No
+  performance or GPU-handle-leak measurement. 142 tests; review of the cache is
+  requested.
+
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game
   captures (Lethal Company, Fallout Shelter, Subnautica) had an all-zero stencil

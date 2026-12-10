@@ -1455,6 +1455,40 @@ upload buffers and a persistent cache remain; one game/draw/UNORM and the
 RTX 5060 only. No performance or GPU-handle-leak result is claimed. 142 tests.
 Evidence: `docs/benchmarks/2026-12-10-t109-live-resources/`.
 
+## Persistent pack resource cache (T-109 third increment)
+
+The ABI 6 pack now keeps its compiled compute shader, 16-byte parameter buffer,
+raw-view staging buffer/SRV, shared `R8_UINT` texture/UAV/keyed mutex/resource
+and NT handle in a process-persistent cache. The size-dependent objects are
+reused while the layout's width/height/packed size match; a layout change
+releases and recreates them. Per-call work remains the keyed-mutex
+acquire/release, buffer copies, dispatch, queue wait and helper Vulkan call.
+
+`VULTRA_LIVE_RENDER_LIVE_RESOURCES_CACHE_SELFTEST=1` packs the same live state
+twice in one prepare. The draw 1 run logged:
+
+```text
+postdraw-live-resources=cache-miss
+postdraw-live-resources-cache hits=0 misses=1
+postdraw-live-resources=cache-hit
+postdraw-live-resources-cache hits=1 misses=1
+postdraw-live-resources=selftest
+postdraw-live-resources=prepared
+postdraw-flag=1
+```
+
+The target matched `rtv_after.bin` exactly and the helper validation log had no
+ERROR/VUID lines. The normal cache path (self-test off) logs only the miss and
+also matches exactly. Draw 4 with the same shader pair and different
+start/base passes the same self-test; its `rtv_before` and `rtv_after` are
+identical, so it is argument/ordinal coverage, not a visible second draw. A
+second game remains blocked: Aperture is 4x MSAA sRGB with a separate replay
+path, Lethal Company uses unsupported BC3/mips, and no other capture has an
+approved live shader pair. The helper still creates a Vulkan
+instance/device/pipeline per call; cross-frame cache hits are not exercised
+because the replacement fires once per process. 142 tests, CTest 3/3.
+Evidence: `docs/benchmarks/2026-12-10-t109-live-cache/`.
+
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
 
 ABI 4 adds `VultraLiveRenderSharedFlagged`; `image_flag.comp` compares the GPU

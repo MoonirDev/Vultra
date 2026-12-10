@@ -1367,6 +1367,28 @@ ADR-060.
   flips the first used index and produces `postdraw-flag=0` with the target
   intact. 142 tests.
 
+## Persistent pack resource cache (T-109 / T-107b third increment)
+
+- The ABI 6 pack keeps its compiled compute shader, 16-byte parameter buffer,
+  raw-view staging buffer/SRV, shared texture/UAV/keyed mutex/resource and NT
+  handle in a process-persistent cache. Size-dependent objects are reused while
+  the layout's width/height/packed size match; a layout change recreates them.
+- The per-call work that remains is the keyed-mutex acquire/release, live
+  buffer-to-buffer copies, compute dispatch, D3D11 queue wait, compute
+  state/predication save and restore, and the helper Vulkan call.
+- Test-only `VULTRA_LIVE_RENDER_LIVE_RESOURCES_CACHE_SELFTEST=1` packs the same
+  live state twice in one prepare. Draw 1 logged `cache-miss`, `cache-hit`,
+  `hits=1 misses=1`, `selftest`, `prepared`, flag=1 and an exact target with no
+  validation errors. The normal cache path (no self-test) logs only the miss and
+  also matches. Draw 4 (same shader pair, different start/base; unchanged RTV)
+  passes the same check as argument/ordinal coverage.
+- A second game remains blocked: Aperture is 4x MSAA sRGB with a separate replay
+  path, Lethal Company uses unsupported BC3/mips, and no other capture has an
+  approved live shader pair. The helper still creates a Vulkan
+  instance/device/pipeline per call, and cross-frame cache hits are not
+  exercised because the replacement fires once per process. 142 tests, CTest
+  3/3.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

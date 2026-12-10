@@ -67,9 +67,12 @@ ABI 6 now shares the live VB/IB/VS-CB bytes through a compute-packed shared
 texture (T-109 second increment), so those host uploads are skipped on the
 opt-in live-resources path. Imported D3D11 source images use
 `VK_IMAGE_LAYOUT_GENERAL` as the first old layout (the external implied layout)
-while creation keeps `UNDEFINED`; the pack layout is bounded in 64-bit. The
-64-byte texture upload and the disk read/host vectors still exist, and a
-persistent GPU cache is not implemented.
+while creation keeps `UNDEFINED`; the pack layout is bounded in 64-bit. A
+process-persistent D3D11 pack cache (T-109 third increment) now reuses the
+shader, params, raw-view buffer/SRV and shared texture/handle while the layout
+matches, exercised by a same-prepare cache self-test. The helper still creates
+a Vulkan instance/device/pipeline per call; the 64-byte texture upload and the
+disk read/host vectors still exist.
 
 "Zero-readback" normally means no GPU->CPU readback, not no CPU->GPU upload.
 If the requirement is literally no CPU->GPU transfer either, the remaining
