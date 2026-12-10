@@ -1440,14 +1440,14 @@ ADR-060.
   and 2 observed `kmt-copy-ok` lines with validation enabled and 0 failures.
   The probe now transitions the imported depth from `GENERAL` and copies both
   aspects into an internal attachment image; content/stencil correctness is
-  still not checked. The preflight returns false (`live depth renderer not
-  wired`), so the real draw runs (code-inspected). Added the 3-VB/IB/4-CB depth
+  still not checked. The preflight returned false (`live depth renderer not
+  wired`), so the real draw ran (code-inspected). Added the 3-VB/IB/4-CB depth
   bundle layout and `live_depth_bundle_layout` test, including
   null/zero/overflow/dispatch boundaries. 144 tests, CTest 3/3. Review fixes:
   the KMT handle is treated as borrowed (no `CloseHandle`), preflight/helper/
   probe errors are distinct, and claims are scoped to the tested adapter. The
-  ABI 7 depth renderer, handle lifetime/reverse sync, ABI-cap test bump and
-  actual cross-frame depth replacement remain outstanding.
+  ABI 7 depth renderer followed in the sixth increment; handle lifetime/reverse
+  sync and actual cross-frame depth replacement remain outstanding.
 
 ## Live depth-background wrapper (T-109 sixth increment)
 

@@ -711,3 +711,165 @@ must not precede a confirmed fence wait. After those fixes, the remaining Lows
 are documentation/robustness items, not blockers for this test-only slice. This
 acceptance does not cover copied content, depth-attachment rendering, helper-
 device import, reverse synchronization, or cross-vendor behavior.
+
+---
+
+## ABI 7 review (2026-12-10)
+
+Scope: `7c83410` (implementation) and `1e030ac` (evidence/docs); HEAD is
+`1e030ac`. `git diff --stat 7c83410..HEAD -- src tests` is empty; evidence build
+is `2026-12-10T08:45:19Z 4b0a111cb8f5` (the review-note commit after the
+implementation). The copy-probe M1/M2 fixes are present in
+`ProbeLiveDepthKmtImport` (`7c83410`); the live path still lacks them (M1/M2).
+
+Tests: ran `build\bin\vultra_tests.exe` at HEAD: **144 tests, 0 failures**. I did
+not rerun the in-game capture, CTest, Vulkan validation, the D3D11 debug layer or
+`verify-cleanup.ps1`; the pinned logs were read only. The worktree was clean and
+no implementation files were modified.
+
+Verdict: **request fixes before accepting the ABI 7 wrapper as experimental
+retention.** The tested adapter produced a strong 8/8 `flag=1` result and the
+import/copy/keys/ownership design is largely correct, but the live helper misses
+the validation-messenger and fence-failure safeguards that the copy probe just
+added, does not verify the keyed-mutex extension, and an ABI 6 test tool remains
+stale. No Critical or High finding; 4 Medium, 6 Low.
+
+### What is correct
+
+- **Imports/usages/layouts.** Shared color/flag use `TRANSFER_DST`, before/depth
+  use `TRANSFER_SRC`; the KMT depth is transitioned `GENERAL` ->
+  `TRANSFER_SRC_OPTIMAL` and copied (`DEPTH|STENCIL`) into the internal
+  attachment, then the internal image proceeds
+  `UNDEFINED` -> `TRANSFER_DST` -> `DEPTH_STENCIL_ATTACHMENT`. The render pass,
+  BC3 chain, three VBs/IB/four VS CBs and blend/depth state match the captured
+  draw. The live before image is copied into the internal color before the
+  draw; the internal color is copied to the shared color and back to `GENERAL`.
+- **Keyed-mutex keys/order.** Helper: color acquire 0/release 1, flag 0/1,
+  before 1/0 (`shader_probe.cpp:8618-8629`). Proxy: before acquire 0/release 1
+  (`device_wrapper.hpp:5292-5295`), flag readback acquire 1/release 1
+  (`:5333-5336`), Apply acquires color/flag 1 (`:5787-5794`) and releases both
+  with 0 (`:5939-5940`). This is consistent; I found no deadlock or key-order
+  defect.
+- **Ownership.** `post->color`/`post->flag` are created directly into `post`;
+  helper resources/handles are released after the synchronous helper call;
+  `before_texture` is released; the borrowed KMT depth is released after the
+  helper; `post->target`/`target_rtv` are set before the branch. On helper or
+  shared-texture failure the caller's `postdraw.Release()` cleans the partial
+  objects. `MakePostDrawObjects` creates the SRVs/states and `post->active` is
+  set only after success; Apply releases `post` at the end.
+- **Checksum/flag.** The checksum source is the rendered internal color, copied
+  to a buffer sized `draw.before.size()`; the expected values are
+  `state->expected_gpu_checksum` computed from `rtv_after.bin` (same
+  8,294,400-byte extent in this capture). The flag shader compares the four
+  sums and writes the 1x1 flag. I found no stale-data path: checksum, flag copy,
+  keyed submission and wait are ordered in one command buffer. `flag=1` proves
+  the 4x32-bit checksum match, not byte-exact pixels or the final presented
+  frame.
+- **ABI.** `VultraLiveRenderAbiVersion` returns 7; the proxy cap is 7; the ABI
+  test expects version 7, the new export and null rejection; the bad-ABI mock
+  returns 8. An ABI 6 DLL without the export fails closed through the
+  helper-unavailable path. The preflight and proxy error strings are distinct.
+- **Evidence counts.** `ingame-depth-live.txt` has 8 `prepared`, 8
+  `postdraw-live-depth=applied flag=1`, 8 `postdraw-frame=1` and 8
+  `postdraw-applied`, with no helper/depth failure lines. `run.json` records 11
+  captured frames, 8 of which reached the depth draw; the docs correctly say
+  8/11 reached and all 8 applied. The Vulkan log has 8 device sequences.
+  "0 validation errors" is accepted only as 0 counted errors (M1).
+
+### Findings
+
+- **Medium M1 - The live helper does not require an active validation
+  messenger.** `RenderCapturedDepthBackgroundToSharedLive` checks
+  `render.validation_enabled` and `render.validation_error_count`
+  (`shader_probe.cpp:12358-12366`) but not
+  `Instance::debug_messenger_active()`. `Instance::Create` can leave the layer
+  enabled while creating no debug messenger
+  (`src/vulkan/instance.cpp:144-160`); `validation_error_count` then stays zero.
+  The copy probe already uses `debug_messenger_active()`
+  (`shader_probe.cpp:12672-12675`), but the live path does not. The 64-line
+  in-game Vulkan log has no validation-layer/messenger line, so the "0
+  validation errors" claim in README/K-052f/BENCHMARKS/COMPATIBILITY/TASKS/
+  PROJECT_STATE/CHANGELOG/T107 is not fully proven. Fix: require
+  `debug_messenger_active()` when validation is requested and fail closed
+  otherwise.
+- **Medium M2 - The live helper releases imported images after a failed fence
+  wait without `vkDeviceWaitIdle`.** On submit/wait failure it destroys the
+  fence, frees the command buffer and calls `cleanup()` immediately
+  (`shader_probe.cpp:8639-8647`). A failed wait does not establish that the
+  imported color/before/flag/depth memory is no longer in use. The copy probe
+  now calls `vkDeviceWaitIdle` before cleanup (`:12659-12668`); the live helper
+  should do the same (or leave the resources for process teardown). This is a
+  failure-path lifetime issue, not observed in the successful 8/8 run.
+- **Medium M3 - Keyed-mutex extension support is not checked.** The helper
+  creates its device with external memory and keyed mutex enabled
+  (`shader_probe.cpp:7516-7518`) and unconditionally attaches
+  `VkWin32KeyedMutexAcquireReleaseInfoKHR` for color/flag/before
+  (`:8615-8637`). `Instance::DeviceExtensionsFor` only adds
+  `VK_KHR_win32_keyed_mutex` when the physical device supports it
+  (`src/vulkan/instance.cpp:198-206`); if it is unsupported, the submit still
+  carries the structure and synchronization is invalid. Check
+  `selected->SupportsExtension(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME)` and
+  fail before importing. This also needs a documented keyed-mutex-extension
+  limit.
+- **Medium M4 - The ABI 3 live-shared harness still rejects ABI 7.**
+  `src/benchmark/live_shared_harness.cpp:265-267` rejects
+  `version() < 3 || version() > 6` with "helper ABI is not 3-6". The ABI 7 bump
+  therefore breaks the existing `--translation-live-shared` harness against the
+  new DLL even though the ABI 3/4/5 exports remain. Update the range/feature
+  checks and add ABI 7 coverage.
+- **Low L1 - There is no live flag=0/negative control.** The helper returns
+  success regardless of the flag value (`shader_probe.cpp:8652-8654`); the
+  proxy logs `postdraw-live-depth=applied flag=%u` and calls
+  `MakePostDrawObjects`/Apply whenever the helper succeeds
+  (`device_wrapper.hpp:5348-5365`). The fullscreen shader does discard on flag 0
+  (`:4432`), and the ABI 4 poison controls cover that shader, but this live path
+  has no flag=0 run. Add a live poison/flag=0 control or state that the gate is
+  code-inspected/reused.
+- **Low L2 - `flag=1` is a checksum result, not a final-frame comparison.** It
+  proves the four GPU checksum sums of the helper color match the captured
+  `rtv_after`; it does not prove byte-exact color, the final overwritten RTV, or
+  the presented frame. README:68-72 correctly says no visual/frame capture, but
+  the "through the already-validated post-draw pass" wording should not be read
+  as a final live-frame validation.
+- **Low L3 - Preflight docs are stale now that ABI 7 is wired.**
+  `COMPATIBILITY.md:52` still says "ABI 7 depth renderer/cross-frame replacement
+  remain; ABI cap and stale-DLL tests must move 6->7";
+  `BENCHMARKS.md:1564-1566` still lists the ABI 7 renderer/6->7 move as
+  remaining; `PROJECT_STATE.md:3` says last updated after the ABI 5/6
+  increments. Update the historical preflight rows/header to point at the ABI 7
+  row.
+- **Low L4 - `run.json` reports `exit_code: 1` with `success: true`.**
+  `docs/benchmarks/2026-12-10-t109-depth-live/run.json:15` conflicts with
+  `:52`; the harness note does not explain the game exit code. The proxy log is
+  a separate capture, but the evidence should state why the process exit code
+  is 1.
+- **Low L5 - `vkBeginCommandBuffer`/`vkEndCommandBuffer` returns are ignored.**
+  `shader_probe.cpp:8314` and `:8605` do not check the result; a recording
+  failure is deferred to submit/validation. Fail early.
+- **Low L6 - The external before/depth images are not transitioned back to
+  `GENERAL`.** They are destroyed after the helper in this path, so there is no
+  current use-after-layout bug; a future persistent renderer must hand the
+  layouts back or otherwise synchronize.
+
+### Residual limitations
+
+The documented limits are accurate: one RTX 5060/NVIDIA adapter (Vulkan
+1.4.357), one 20MTD depth draw, 8/11 frames reached, captured invariant
+BC3/3VB/IB/4CB data rather than the live 3-VB/4-CB bundle, no cross-frame depth
+cache or reverse synchronization, no final visual/frame capture, no stencil/
+content check, no AMD/Intel/WARP, no D3D11 debug layer, no GPU handle-leak
+measurement, and no positive automated ABI 7 harness test. The flag gate and
+8/8 result are accepted for the tested adapter only; the live path is a
+post-draw overwrite and the real D3D11 draw still runs.
+
+### ABI 7 verdict
+
+**Request fixes for M1-M4 before accepting the ABI 7 wrapper as experimental
+retention.** The import/copy/key/ownership design and the 8/8 `flag=1` evidence
+are accepted for the tested adapter, but the live path should not be accepted
+while the validation-messenger check is missing (M1), the failed-fence cleanup
+can release in-use imported memory (M2), keyed-mutex support is unchecked (M3),
+and the ABI 3 harness still rejects ABI 7 (M4). After those fixes and the Low
+documentation corrections, experimental retention is reasonable; this review
+does not accept the final-frame/visual claim, flag=0 behavior, cross-vendor
+behavior, or the live 3-VB/4-CB/cache path.

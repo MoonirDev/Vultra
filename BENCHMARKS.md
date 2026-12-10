@@ -1561,9 +1561,10 @@ with validation enabled and 0 failures; content/stencil correctness is still not
 checked. Each preflight returned false, so the real draw ran (code-inspected; no
 frame capture), and the frame was not replaced. This is a capability preflight, not a replacement.
 The 3-VB/IB/4-CB depth bundle layout is unit-tested, including boundaries, but
-is not used by the preflight. Remaining: the ABI 7 renderer using the KMT depth
-(with handle lifetime/reverse sync), live bundle, captured BC3 chain and shared
-color/flag/before; ABI cap/stale-DLL tests must move 6->7. 144 tests, CTest 3/3.
+is not used by the preflight. The ABI 7 renderer now uses the KMT depth and
+shared color/flag/before (see the live-depth section); handle lifetime/reverse
+sync, the live 3VB/4CB bundle and cross-frame caching remain. The ABI cap and
+stale/bad-ABI fixtures moved to 7. 144 tests, CTest 3/3.
 Limits are listed in `KNOWN_ISSUES.md` K-052f and `COMPATIBILITY.md`. Evidence:
 `docs/benchmarks/2026-12-10-t109-depth-preflight/`.
 
