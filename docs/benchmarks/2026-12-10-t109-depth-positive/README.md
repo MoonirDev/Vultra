@@ -15,7 +15,7 @@ used to prove the compare, without CPU image readback.
 
 ## Evidence
 
-Build: `2026-12-10T11:32:24Z b4c2f6b1703b` (clean Release build).
+Build: `2026-12-10T11:44:49Z b9a0c0528c34` (clean Release build).
 
 Environment:
 

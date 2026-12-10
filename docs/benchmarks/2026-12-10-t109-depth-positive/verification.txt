@@ -1,4 +1,4 @@
-build=Vultra 0.1.0 (Release, build 2026-12-10T11:32:24Z b4c2f6b1703b)
+build=Vultra 0.1.0 (Release, build 2026-12-10T11:44:49Z b9a0c0528c34)
 abi=9
 frames_captured=11
 run_json_exit_code=1 (capture_end_reason=frame-threshold; harness termination, not a helper failure)

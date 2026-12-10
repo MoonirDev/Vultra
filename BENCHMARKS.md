@@ -1641,7 +1641,7 @@ tested draw/adapter: the live 3-VB/IB/4-CB bundle render matched the real
 post-draw RTV and the post-draw pass overwrote it. Still opt-in because the gate
 is a always-on four-sum equality; the test-only pixel diff is byte-exact, but there is no positive control; no
 second game, AMD/Intel/WARP or GPU handle-leak measurement. Build
-`2026-12-10T11:27:21Z b4c2f6b1703b`; 144 tests, CTest 3/3. Evidence:
+`2026-12-10T11:27:21Z b9a0c0528c34`; 144 tests, CTest 3/3. Evidence:
 `docs/benchmarks/2026-12-10-t109-depth-positive/`.
 
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
