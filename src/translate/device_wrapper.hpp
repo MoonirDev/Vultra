@@ -4130,6 +4130,7 @@ float4 PSMain(VSOut i) : SV_Target {
 
 inline bool MakePostDrawObjects(ID3D11Device* device,
                                 PostDrawReplacement* post,
+                                DXGI_FORMAT color_format,
                                 std::string* error) {
     ID3DBlob* vs_blob = nullptr;
     ID3DBlob* ps_blob = nullptr;
@@ -4155,7 +4156,10 @@ inline bool MakePostDrawObjects(ID3D11Device* device,
         return false;
     }
     D3D11_SHADER_RESOURCE_VIEW_DESC color_srv_desc{};
-    color_srv_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    color_srv_desc.Format =
+        color_format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
+            ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
+            : DXGI_FORMAT_R8G8B8A8_UNORM;
     color_srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
     color_srv_desc.Texture2D.MipLevels = 1;
     hr = device->CreateShaderResourceView(post->color, &color_srv_desc,
@@ -4351,7 +4355,11 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
         WriteDrawLine("postdraw-prepare-failed\n");
         return false;
     }
-    if (!MakePostDrawObjects(device, post, error)) {
+    if (!MakePostDrawObjects(device, post,
+                             rtv_desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
+                                 ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
+                                 : DXGI_FORMAT_R8G8B8A8_UNORM,
+                             error)) {
         WriteDrawLine("postdraw-prepare-failed\n");
         return false;
     }
