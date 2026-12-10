@@ -6285,6 +6285,180 @@ VULTRA_TEST(aperture_sprite_blit_rejects_null_state) {
     CHECK(!vultra::translate::detail::ResolveD3D11AdapterLuid(nullptr, &luid));
 }
 
+VULTRA_TEST(aperture_sprite_blit_preserves_context_state) {
+    HMODULE d3d11 = LoadLibraryW(L"d3d11.dll");
+    CHECK(d3d11 != nullptr);
+    if (d3d11 == nullptr) return;
+    using CreateDeviceFn = HRESULT(WINAPI*)(
+        IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT,
+        const D3D_FEATURE_LEVEL*, UINT, UINT, ID3D11Device**,
+        D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
+    const auto create_device = reinterpret_cast<CreateDeviceFn>(
+        GetProcAddress(d3d11, "D3D11CreateDevice"));
+    CHECK(create_device != nullptr);
+    if (create_device == nullptr) {
+        FreeLibrary(d3d11);
+        return;
+    }
+    ID3D11Device* device = nullptr;
+    ID3D11DeviceContext* context = nullptr;
+    D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
+    const HRESULT create_hr = create_device(
+        nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+        D3D11_SDK_VERSION, &device, &level, &context);
+    CHECK(SUCCEEDED(create_hr));
+    CHECK(device != nullptr);
+    CHECK(context != nullptr);
+    if (device == nullptr || context == nullptr) {
+        if (context != nullptr) context->Release();
+        if (device != nullptr) device->Release();
+        FreeLibrary(d3d11);
+        return;
+    }
+
+    D3D11_TEXTURE2D_DESC target_desc{};
+    target_desc.Width = 16;
+    target_desc.Height = 16;
+    target_desc.MipLevels = 1;
+    target_desc.ArraySize = 1;
+    target_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    target_desc.SampleDesc.Count = 4;
+    target_desc.Usage = D3D11_USAGE_DEFAULT;
+    target_desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+    ID3D11Texture2D* target = nullptr;
+    ID3D11RenderTargetView* target_rtv = nullptr;
+    CHECK(SUCCEEDED(
+        device->CreateTexture2D(&target_desc, nullptr, &target)));
+    CHECK(target != nullptr);
+    if (target != nullptr) {
+        CHECK(SUCCEEDED(
+            device->CreateRenderTargetView(target, nullptr, &target_rtv)));
+    }
+
+    D3D11_TEXTURE2D_DESC source_desc = target_desc;
+    source_desc.SampleDesc.Count = 1;
+    source_desc.BindFlags =
+        D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    ID3D11Texture2D* source = nullptr;
+    ID3D11RenderTargetView* source_rtv = nullptr;
+    CHECK(SUCCEEDED(
+        device->CreateTexture2D(&source_desc, nullptr, &source)));
+    CHECK(source != nullptr);
+    if (source != nullptr) {
+        CHECK(SUCCEEDED(
+            device->CreateRenderTargetView(source, nullptr, &source_rtv)));
+    }
+
+    D3D11_TEXTURE2D_DESC marker_desc = source_desc;
+    marker_desc.Width = 4;
+    marker_desc.Height = 4;
+    ID3D11Texture2D* marker = nullptr;
+    ID3D11ShaderResourceView* marker_srv = nullptr;
+    CHECK(SUCCEEDED(
+        device->CreateTexture2D(&marker_desc, nullptr, &marker)));
+    CHECK(marker != nullptr);
+    if (marker != nullptr) {
+        CHECK(SUCCEEDED(
+            device->CreateShaderResourceView(marker, nullptr, &marker_srv)));
+    }
+
+    if (target_rtv != nullptr && source_rtv != nullptr &&
+        marker_srv != nullptr) {
+        const float green[4] = {0.0f, 1.0f, 0.0f, 1.0f};
+        const float black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        context->ClearRenderTargetView(source_rtv, green);
+        ID3D11RenderTargetView* no_rtv[1] = {nullptr};
+        context->OMSetRenderTargets(1, no_rtv, nullptr);
+        context->OMSetRenderTargets(1, &target_rtv, nullptr);
+        context->ClearRenderTargetView(target_rtv, black);
+        context->PSSetShaderResources(0, 1, &marker_srv);
+        const D3D11_VIEWPORT viewports[2] = {
+            {0.0f, 0.0f, 16.0f, 16.0f, 0.0f, 1.0f},
+            {0.0f, 0.0f, 8.0f, 8.0f, 0.0f, 1.0f}};
+        context->RSSetViewports(2, viewports);
+        const D3D11_RECT scissors[2] = {
+            {0, 0, 16, 16}, {0, 0, 8, 8}};
+        context->RSSetScissorRects(2, scissors);
+
+        std::string error;
+        CHECK(vultra::translate::detail::BlitColorTextureToRtv(
+            device, context, target_rtv, source, 16, 16, &error));
+        CHECK(error.empty());
+
+        ID3D11ShaderResourceView* restored_srv = nullptr;
+        context->PSGetShaderResources(0, 1, &restored_srv);
+        CHECK(restored_srv == marker_srv);
+        if (restored_srv != nullptr) restored_srv->Release();
+
+        ID3D11RenderTargetView* restored_rtv = nullptr;
+        context->OMGetRenderTargets(1, &restored_rtv, nullptr);
+        CHECK(restored_rtv == target_rtv);
+        if (restored_rtv != nullptr) restored_rtv->Release();
+
+        UINT viewport_count = 2;
+        D3D11_VIEWPORT restored_viewports[2] = {};
+        context->RSGetViewports(&viewport_count, restored_viewports);
+        CHECK_EQ(viewport_count, 2u);
+        CHECK(restored_viewports[0].Width == 16.0f);
+        CHECK(restored_viewports[1].Width == 8.0f);
+
+        UINT scissor_count = 2;
+        D3D11_RECT restored_scissors[2] = {};
+        context->RSGetScissorRects(&scissor_count, restored_scissors);
+        CHECK_EQ(scissor_count, 2u);
+        CHECK_EQ(restored_scissors[1].right, 8L);
+
+        ID3D11VertexShader* restored_vs = nullptr;
+        context->VSGetShader(&restored_vs, nullptr, nullptr);
+        CHECK(restored_vs == nullptr);
+        if (restored_vs != nullptr) restored_vs->Release();
+
+        D3D11_TEXTURE2D_DESC resolve_desc = target_desc;
+        resolve_desc.SampleDesc.Count = 1;
+        resolve_desc.BindFlags = 0;
+        ID3D11Texture2D* resolved = nullptr;
+        CHECK(SUCCEEDED(
+            device->CreateTexture2D(&resolve_desc, nullptr, &resolved)));
+        D3D11_TEXTURE2D_DESC staging_desc = resolve_desc;
+        staging_desc.Usage = D3D11_USAGE_STAGING;
+        staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        ID3D11Texture2D* staging = nullptr;
+        CHECK(SUCCEEDED(
+            device->CreateTexture2D(&staging_desc, nullptr, &staging)));
+        if (resolved != nullptr && staging != nullptr) {
+            context->ResolveSubresource(resolved, 0, target, 0,
+                                        target_desc.Format);
+            context->CopyResource(staging, resolved);
+            context->Flush();
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            const HRESULT map_hr =
+                context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped);
+            CHECK(SUCCEEDED(map_hr));
+            if (SUCCEEDED(map_hr)) {
+                const auto* pixel =
+                    static_cast<const unsigned char*>(mapped.pData);
+                CHECK_EQ(pixel[0], 0);
+                CHECK_EQ(pixel[1], 255);
+                CHECK_EQ(pixel[2], 0);
+                CHECK_EQ(pixel[3], 255);
+                context->Unmap(staging, 0);
+            }
+        }
+        if (staging != nullptr) staging->Release();
+        if (resolved != nullptr) resolved->Release();
+    }
+
+    if (marker_srv != nullptr) marker_srv->Release();
+    if (marker != nullptr) marker->Release();
+    if (source_rtv != nullptr) source_rtv->Release();
+    if (source != nullptr) source->Release();
+    if (target_rtv != nullptr) target_rtv->Release();
+    if (target != nullptr) target->Release();
+    context->Release();
+    device->Release();
+    FreeLibrary(d3d11);
+}
+
 VULTRA_TEST(depth_background_replay_requires_captured_streams) {
     namespace fs = std::filesystem;
     const auto directory =
