@@ -1237,3 +1237,160 @@ accept a live-bundle replacement claim or a positive ABI 8 `flag=1` claim; the
 live reference gate remains the right next step. After M1-M3 and the Lows,
 experimental retention of the bundle is reasonable, subject to the same
 single-adapter, no-cross-vendor limits.
+
+---
+
+## ABI 8 re-review (2026-12-10)
+
+Scope: HEAD `858381d` (evidence/docs) over fixes `0b1a67a` (source/tests/docs)
+and `1e4586a` (review record). `git diff --stat 0b1a67a..HEAD -- src tests` is
+empty, so the source under review is exactly the fixed implementation. Evidence
+build is `2026-12-10T10:16:18Z 1e4586ac7a13`; the clean-build re-pin is
+`858381d`.
+
+Tests: ran `build\bin\vultra_tests.exe` at HEAD: **144 tests, 0 failures**. I
+did not rerun the in-game capture, CTest, Vulkan validation, the D3D11 debug
+layer or `verify-cleanup.ps1`; I read the pinned logs and re-hashed the pinned
+temp dump files. No implementation files were modified.
+
+Verdict: **accept experimental retention of the cross-frame depth cache and the
+opt-in ABI 8 bundle; do not accept a live-bundle replacement claim.** M1-M3 are
+fixed: the stride metadata is carried and validated, the depth pack cache is
+invalidated on ABI 8 failure, and the validation-enabled/messenger evidence is
+pinned. The cache/default path is 9/9 `flag=1` with 8 hits/1 miss and 0
+validation errors; the opt-in bundle is 8/8 prepared, 7 pack hits/1 miss and
+8/8 `flag=0` with 0 validation errors. It is prepared and fail-closed, not a
+positive live replacement; the live reference gate remains next. Remaining
+items are Low docs/test-coverage/ABI-hygiene notes, not blockers for retention.
+
+### M1-M3 verification
+
+- **M1 fixed in code and fail-closed before binding.** The proxy fills
+  `depth_strides[3]` from the live IA state and passes it in the ABI 8 call
+  (`device_wrapper.hpp:5758`, `:5851`). The helper copies it into
+  `LiveDepthBundle::vb_stride` (`shader_probe.cpp:12637`) and rejects any
+  mismatch with `draw.vertex_bindings[i].stride` before importing or binding
+  (`:7487-7491`). A mismatch returns `unsupported-live`, so no keyed submit or
+  post-draw overwrite occurs. The pinned run's live strides (12/8/0) match;
+  the mismatch path itself was not exercised (L3).
+- **M2 fixed; the invalidated path is wired but not observed.** The new
+  `InvalidateLiveDepthPackResources` releases the depth pack cache's
+  size-dependent texture/UAV/SRV/packed buffer/mutex/resource/NT handle
+  (`device_wrapper.hpp:4666-4670`), and the proxy calls it when the ABI 8 helper
+  returns 0 (`:5856-5859`) before releasing the caller's bundle. The next pack
+  sees `entry.texture == nullptr`, recreates the texture/handle, and acquires
+  key 0; the stuck-key stall from the previous review is removed. The pinned
+  run has `live_bundle_invalidations=0` and no
+  `postdraw-live-depth-resources=invalidated` line, so the failure/next-frame
+  path is code-inspected rather than runtime-exercised (L3).
+- **M3 fixed and the 0-error claim is supportable.** The helper logs
+  `live depth validation enabled=1 messenger=1` for each live instance
+  (`shader_probe.cpp:7541`); the pinned Vulkan logs contain 9 lines for the
+  default run and 8 for the live-bundle run. The final check still rejects
+  `validation_enabled == false`, an inactive messenger or a nonzero final error
+  count (`:12591-12602`). The README pins
+  `VULTRA_LIVE_RENDER_VALIDATION=1` and both depth opt-ins, and the evidence
+  reports 0 validation errors. The line is emitted at instance creation, but
+  the final count gate and the successful runs make the 0-error claim
+  supportable.
+
+### Low-item verification
+
+- **Poison offset fixed.** The depth pack now uses
+  `effective_poison_offset = layout.ib_offset` (`device_wrapper.hpp:5352-5353`),
+  the first live index byte, instead of the old `ib_offset + 13` padding. A
+  depth poison run was not pinned, so the control is code-correct but not
+  runtime-exercised.
+- **Bundle image returns to `GENERAL`.** The helper records
+  `TRANSFER_SRC_OPTIMAL -> GENERAL` for `live_bundle_image` before ending the
+  command buffer (`shader_probe.cpp:8798-8812`). The depth/before hand-backs
+  remain, and color/flag still end in `GENERAL`.
+- **Raw live-vs-capture evidence is pinned and reproducible.** I recomputed
+  SHA-256 from `%TEMP%\vultra-depth-live` and
+  `%TEMP%\vultra-20mtd-draw2-depth3` for the sampled streams: `vb0`, `ib`,
+  `cb0` vs `vs_cb0`, and `cb2` vs `vs_cb2` match the pinned
+  `live-vs-capture.txt` hashes (identical for VB/IB, different for CB0/CB2).
+  The README gives the one-shot `VULTRA_LIVE_RENDER_DEPTH_DUMP=1` command and
+  maps `cb*.bin` to the capture's `vs_cb*.bin` files.
+- **README scope checks pass.** The README now distinguishes the four-word GPU
+  checksum from byte-exact/final pixels (line 65), explains `exit_code=1` as
+  frame-threshold termination (line 66), and pins the environment including
+  both `...LIVE_DEPTH_PREFLIGHT=1` and the opt-in `...LIVE_DEPTH_RESOURCES=1`.
+  The raw SHA file, build stamp and counts are consistent.
+- **Most stale claims are corrected.** `COMPATIBILITY.md` row 52 points to the
+  ABI 8 cache row, and the sixth-increment prose in `PROJECT_STATE.md`/`TASKS.md`
+  now says the bundle/cache were added in the seventh increment. `T107` no
+  longer says the cache/live bundle are unexercised. Two stale count/build
+  claims remain (L1).
+
+### Remaining Low findings
+
+- **Low L1 - `BENCHMARKS.md` and `T107` still carry pre-re-pin counts/build.**
+  `BENCHMARKS.md:1602-1610` says the default run is 11 frames and the live run
+  12 frames/9 resources with build `56602a1`; the pinned evidence is default
+  12 frames/9 draws, live 11 frames/8 draws/8 resources, build `1e4586a`.
+  `docs/T107_ZERO_READBACK.md:89-99` still says the default is 8/8 with 7 cache
+  hits and the live bundle 9/9; the current evidence is 9/9 with 8 hits and
+  8/8. `COMPATIBILITY.md`, `PROJECT_STATE.md`, `TASKS.md`, `KNOWN_ISSUES.md`
+  and `CHANGELOG.md` have the corrected counts.
+- **Low L2 - The ABI 8 export signature changed without a version bump.** The
+  new `vb_stride` parameter changes
+  `VultraLiveRenderSharedFlaggedLiveDepthResources`, but
+  `VultraLiveRenderAbiVersion` remains 8, the proxy cap remains 8 and the
+  harness accepts 3-8. A stale ABI 8 DLL built before `0b1a67a` would pass the
+  version gate and be called with the new signature. The proxy and DLL are
+  built together and ABI 8 is still experimental, so this is acceptable for
+  retention; before any external/stale-DLL use, bump to ABI 9 or add a
+  signature/version check and a stale-ABI-8 fixture.
+- **Low L3 - The two new negative paths are code-inspected only.** There is no
+  pinned stride-mismatch run and no helper-failure run; `live_bundle_invalidations=0`
+  and no `invalidated` line. Add a test-only mismatched-stride case and a
+  helper-failure injection that observes `postdraw-live-depth-resources=invalidated`
+  and the next frame's re-created key-0 acquisition.
+- **Low L4 - The stride-mismatch error text is still generic.** A mismatch
+  reports "the live depth bundle is smaller than the capture"
+  (`shader_probe.cpp:7503`), which is misleading for a stride failure. Split
+  the error text.
+- **Low L5 - The depth cache mutex still does not cover helper lifetime.** The
+  cache lock covers the copy/wait, but the helper uses the returned
+  texture/handle after the lock is released; the tested path is one immediate
+  context. Document the single-context limit or add an in-use guard.
+- **Low L6 - No runtime ABI 7 fallback on ABI 8 helper failure.** Pack/export
+  failure falls back; a helper return of 0 skips the postdraw for that frame
+  and now invalidates the cache. This is fail-closed; the docs should say
+  "fallback on pack/export failure" rather than imply every failure falls back.
+- **Low L7 - The depth poison control is not pinned.** The offset is correct,
+  but no `...LIVE_RESOURCES_POISON=1` depth run is recorded; the first-index
+  poison behavior remains code-inspected.
+- **Low L8 - No positive ABI 8 `flag=1`, live reference gate or ABI 8 harness
+  test.** The bundle is prepared/fail-closed only; the cache/default ABI 7 path
+  is the accepted one. This is documented and remains the next step, not a new
+  blocker.
+
+### Evidence check
+
+Default run: 12 frames, 9 depth draws, 9 prepared/applied `flag=1`, 8 depth
+cache hits/1 miss, 9 validation-enabled/messenger lines, 0 validation errors,
+0 failure lines. Live-bundle run: 11 frames, 8 depth draws, 8 resources
+prepared, 7 pack hits/1 miss, 8 `flag=0`, 7 depth cache hits/1 miss, 8
+validation-enabled/messenger lines, 0 validation errors, 0 invalidation lines.
+The `flag=0` result leaves the RTV untouched through the shader gate; this is
+not a positive live replacement. Both `run-*.json` files report build
+`1e4586a`, `capture_end_reason=frame-threshold` and `exit_code=1`, which the
+README now explains. The 8/8 live-bundle result is 8 reached-and-applied draws
+out of 11 captured frames, not all frames. The cache/default 9/9 is 9 of 12.
+
+### ABI 8 re-review verdict
+
+**Accept experimental retention of the cross-frame depth cache and the opt-in
+ABI 8 bundle for the tested adapter; do not accept a live-bundle replacement
+claim.** M1-M3 are fixed and consistent: the live strides are validated before
+binding, the depth pack cache is invalidated on helper failure and re-creates
+with key 0, and the validation-enabled/messenger lines pin the 0-error claim.
+The default ABI 7 path remains 9/9 `flag=1` with 8/1 cache hits and no observed
+failures; the live bundle remains prepared and fail-closed at 8/8 `flag=0`.
+The remaining Lows are documentation/count/build corrections, ABI 8
+signature/version hygiene, and missing negative-path/poison evidence. The live
+reference gate and a positive ABI 8 `flag=1` run are still required before any
+live replacement or default promotion; cross-vendor, second-game, final-frame,
+depth-content and GPU-handle-leak coverage remain outside this acceptance.
