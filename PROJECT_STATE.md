@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-10, after the T-109 ABI 5/6 live-resource increments, the ABI 7 live depth wrapper, the ABI 8 live depth bundle/cache increment, and the ABI 9 live reference gate.
+Last updated: 2026-12-10, after the T-109 ABI 5/6 live-resource increments, the ABI 7 live depth wrapper, the ABI 8 live depth bundle/cache increment, the ABI 9 live reference gate, and launcher GPU selection (T-134).
 Goal.md status matrix: `docs/GOAL_STATUS.md`.
 
 ## Summary
@@ -69,7 +69,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
 | CI pipeline | Configuration added, not run | Hosted Windows build/test + manual-dispatch self-hosted `vultra-gpu` validation job; see `docs/CI.md`; T-020 |
-| Unit tests | 144/144 pass | `vultra_tests.exe`; CTest 3/3 passed (unit + launcher UI smoke + isolated addon host) |
+| Unit tests | 145/145 pass | `vultra_tests.exe`; CTest 3/3 passed (unit + launcher UI smoke + isolated addon host) |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Graphics/compute queue split | T-027: `Device::Create` creates a second queue and command pool when `compute_family` differs from graphics and has timestamps; compute benchmarks submit to the compute queue and use compute-family timestamp bits. The selector prefers a dedicated compute-only timestamp-valid family. Unit tests cover selection, split/fallback and graphics-only rejection; NVIDIA GPUs use compute family 2 and the AMD iGPU family 1. A validation-enabled quick compute run is byte-exact (`0x81c061fa84190959`, 0 mismatches); the timestamp-less split fallback remains code-inspected. 126 tests | `docs/benchmarks/2026-12-09-t027-compute-queue-quick.json`; T-027 |
@@ -84,6 +84,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Launcher benchmark button | Starts child benchmark, reloads report, shows validated results | `docs/evidence/launcher-benchmark-run-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-quick.json` |
 | Launcher quick path | UI run sent 32 compute / 16 render passes; new report loaded; screenshot shows exact 0 px | `docs/evidence/launcher-post-review-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-post-review-quick.json` |
 | Launcher full-suite path | UI run sent 3 compute / 5 render passes and 2 layers; report matches; both validated | `docs/evidence/launcher-full-suite-post-review-2026-12-06.png`; `docs/benchmarks/2026-12-06-launcher-full-suite-post-review-small.json` |
+| Launcher GPU selection | Dashboard cards and Settings list every usable device with a persisted on/off selection; **Use all** and **Discrete only** actions exclude integrated/virtual GPUs without editing JSON. `rendering.selected_gpus` is stored in config; an empty list means all usable. Benchmark children get an explicit `--gpus` list for a strict subset and `--single-only` for one selected GPU; bridge children use the first two selected devices and reject fewer than two. Real hardware: RTX 5060 + RTX 3050 selected, AMD iGPU excluded; `--gpus 0,1 --quick` was `all_valid=true`, `distributed=true`, 0 mismatched pixels, GPU 2 `selected=false`; seeded launcher smoke reported `3 usable, 2 selected`, `gpu_selected=[0,1]`. Applies to Vultra child processes only; games still launch unmodified | `docs/benchmarks/2026-12-10-gpu-selection/`; T-134 |
 | Legacy report handling | Schema-1 report shown as `unverified`; with no live scan, GPU cards show UNKNOWN | `docs/evidence/launcher-legacy-report-2026-12-06.png`, `docs/evidence/launcher-legacy-unknown-2026-12-06.png` |
 | Report history | Benchmark page lists the ten newest `benchmark-*.json` reports with timestamp, host, workload and validation/legacy status; selecting a row loads it through the existing parser, merges GPU participation by UUID/PCI and marks the row selected. Discovery/selection helper unit-tested; 127 tests | `docs/evidence/launcher-report-history-2026-12-09.png`; T-025 |
 | Addon manifest loader | Schema/API v1 metadata validation with fail-closed permissions, dotted host/addon version ranges, path-safe IDs/entry points, duplicate-ID rejection and immediate-subdirectory scanning. Reads only `addon.json`; skips symlinks/reparse points; never loads native code, creates processes or touches games. Native-code sandboxing is not claimed | `docs/ADDONS.md`; `examples/addons/example-telemetry/addon.json`; T-125 |
@@ -196,7 +197,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 | Multi-GPU execution | Working (MVP) | One logical device per GPU, calibrated weights; skipped requested-distributed runs are not marked validated |
 | Scheduler | Working (MVP) | Calibrated compute weights, min tile rows, largest remainder |
 | CPU readback/composition | Working | Host-cached staging; compose included in wall time |
-| Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About |
+| Launcher UI | Working (MVP) | Win32 + Direct2D; Dashboard/Benchmark/Library/Settings/About; persisted per-device GPU selection |
 | Game library | Manual only | File picker adds an `.exe`; launches it unmodified |
 | JSON/config/paths/logging | Working | Schema-2 reports, configure-time build ID, unit-tested; per-user data under `%LOCALAPPDATA%\Vultra` |
 | Unit tests | Working | 140 cases; CTest integration; still thin around CLI/launcher parsing |

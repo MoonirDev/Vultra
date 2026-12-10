@@ -97,6 +97,15 @@ std::string FormatDouble(const char* format, double value) {
     return buffer;
 }
 
+std::wstring JoinGpuIndices(const std::vector<uint32_t>& indices) {
+    std::wstring result;
+    for (size_t i = 0; i < indices.size(); ++i) {
+        if (i != 0) result += L',';
+        result += std::to_wstring(indices[i]);
+    }
+    return result;
+}
+
 const GpuView* FindReportGpu(const BenchmarkSummaryView& report, const GpuView& live) {
     if (!live.uuid.empty()) {
         for (const auto& gpu : report.gpus) {
@@ -502,6 +511,13 @@ void App::FinishUiSmoke(bool passed, const std::string& error) {
     root.Set("selected_path", selected_path);
     root.Set("last_benchmark_path", vm_.last_benchmark.json_path);
     root.Set("status_message", vm_.status_message);
+    root.Set("gpu_note", vm_.gpu_note);
+    root.Set("gpu_count", static_cast<uint64_t>(vm_.gpus.size()));
+    json::Value selected_gpus = json::Value::Array{};
+    for (const uint32_t index : SelectedGpuIndices(vm_.gpus)) {
+        selected_gpus.Push(static_cast<uint32_t>(index));
+    }
+    root.Set("gpu_selected", std::move(selected_gpus));
     root.Set("page", vm_.page == Page::Benchmark ? "benchmark" : "other");
     root.Set("timestamp", paths::TimestampForFilename());
     std::error_code ec;
@@ -591,6 +607,51 @@ void App::OnAction(const UiAction& action) {
         vm_.multi_gpu_enabled = !vm_.multi_gpu_enabled;
         vm_.SetStatus(vm_.multi_gpu_enabled ? "Multi-GPU will be requested by default (experimental)."
                                             : "Multi-GPU disabled by default.");
+        Invalidate();
+        break;
+    case UiAction::Kind::ToggleGpuSelection: {
+        const auto index = static_cast<uint32_t>(action.value < 0 ? 0 : action.value);
+        const GpuView* target = nullptr;
+        for (const auto& gpu : vm_.gpus) {
+            if (gpu.index == index) target = &gpu;
+        }
+        if (target == nullptr || !target->usable) {
+            vm_.SetStatus("GPU " + std::to_string(index) + " is not usable for Vultra runs.", true);
+        } else if (!ToggleGpuSelection(index, &vm_.gpus)) {
+            vm_.SetStatus("Keep at least one usable GPU selected.", true);
+        } else {
+            const bool now_selected = std::any_of(
+                vm_.gpus.begin(), vm_.gpus.end(),
+                [&](const GpuView& gpu) { return gpu.index == index && gpu.selected; });
+            const size_t count = SelectedGpuIndices(vm_.gpus).size();
+            vm_.SetStatus("GPU " + std::to_string(index) + (now_selected ? " selected" : " excluded") +
+                          " for Vultra runs; " + std::to_string(count) + " GPU(s) selected.");
+            vm_.AddActivity(LocalTimeString() + "  GPU " + std::to_string(index) +
+                            (now_selected ? " selected" : " excluded"));
+        }
+        Invalidate();
+        break;
+    }
+    case UiAction::Kind::SelectAllGpus: {
+        const size_t count = SelectAllGpus(&vm_.gpus);
+        if (count == 0) {
+            vm_.SetStatus("No usable GPU is available to select.", true);
+        } else {
+            vm_.SetStatus("All " + std::to_string(count) + " usable GPU(s) selected for Vultra runs.");
+            vm_.AddActivity(LocalTimeString() + "  selected all usable GPUs");
+        }
+        Invalidate();
+        break;
+    }
+    case UiAction::Kind::SelectDiscreteGpus:
+        if (!SelectDiscreteGpus(&vm_.gpus)) {
+            vm_.SetStatus("No usable discrete GPU was found; the previous selection is unchanged.", true);
+        } else {
+            const size_t count = SelectedGpuIndices(vm_.gpus).size();
+            vm_.SetStatus("Selected " + std::to_string(count) +
+                          " discrete GPU(s); integrated/virtual devices are excluded.");
+            vm_.AddActivity(LocalTimeString() + "  selected discrete GPUs only");
+        }
         Invalidate();
         break;
     case UiAction::Kind::ToggleValidation:
@@ -695,8 +756,24 @@ void App::StartBenchmark(bool quick) {
         args.push_back(L"--layers");
         args.push_back(std::to_wstring(benchmark.render_layers));
     }
+
+    // The launcher selection is authoritative when a live scan exists. Without
+    // a scan, fall back to the persisted list; an empty list keeps the CLI's
+    // automatic all-usable behavior.
+    const auto selection = BuildBenchmarkGpuSelection(
+        vm_.gpus, store_.config().rendering.selected_gpus, vm_.multi_gpu_enabled);
+    if (!selection.valid) {
+        vm_.SetStatus(selection.error, true);
+        return;
+    }
+    if (!selection.gpus.empty()) {
+        // Always pass the explicit list when a selection is known, so a device
+        // that becomes usable after the scan cannot silently receive work.
+        args.push_back(L"--gpus");
+        args.push_back(JoinGpuIndices(selection.gpus));
+    }
+    if (selection.single_only) args.push_back(L"--single-only");
     if (vm_.validation) args.push_back(L"--validation");
-    if (!vm_.multi_gpu_enabled) args.push_back(L"--single-only");
 
     std::string error;
     if (!client_.StartBenchmark(bench_executable_, args, &error)) {
@@ -704,10 +781,21 @@ void App::StartBenchmark(bool quick) {
         vm_.AddActivity(LocalTimeString() + "  benchmark failed to start: " + error);
         return;
     }
+    std::string selection_text;
+    if (!selection.gpus.empty()) {
+        selection_text = ", GPU";
+        for (size_t i = 0; i < selection.gpus.size(); ++i) {
+            if (i != 0) selection_text += ",";
+            selection_text += std::to_string(selection.gpus[i]);
+        }
+    }
     vm_.busy = true;
     vm_.busy_label = client_.label();
-    vm_.SetStatus(std::string("Benchmark started") + (quick ? " (quick preset)." : " (full suite)."));
-    vm_.AddActivity(LocalTimeString() + "  started benchmark child process");
+    vm_.SetStatus(std::string("Benchmark started") + (quick ? " (quick preset" : " (full suite") + selection_text +
+                  (selection.single_only ? ", single-GPU)." : ", multi-GPU)."));
+    vm_.AddActivity(LocalTimeString() + "  started benchmark child process" +
+                    (selection.gpus.empty() ? std::string()
+                                            : " for GPU " + selection_text.substr(5)));
     Invalidate();
 }
 
@@ -723,6 +811,15 @@ void App::StartHostBridge() {
     std::vector<std::wstring> args;
     args.push_back(L"--iterations");
     args.push_back(std::to_wstring(store_.config().benchmark.iterations));
+    const auto bridge = BuildBridgeGpuSelection(vm_.gpus, store_.config().rendering.selected_gpus);
+    if (!bridge.valid) {
+        vm_.SetStatus(bridge.error, true);
+        return;
+    }
+    if (bridge.filtered) {
+        args.push_back(L"--gpus");
+        args.push_back(JoinGpuIndices(bridge.gpus));
+    }
     if (vm_.validation) args.push_back(L"--validation");
 
     std::string error;
@@ -733,7 +830,10 @@ void App::StartHostBridge() {
     }
     vm_.busy = true;
     vm_.busy_label = client_.label();
-    vm_.SetStatus("Host-staged cross-device transfer started.");
+    vm_.SetStatus(bridge.gpus.size() == 2
+                      ? "Host-staged transfer started on GPU " + std::to_string(bridge.gpus[0]) + " -> GPU " +
+                            std::to_string(bridge.gpus[1]) + "."
+                      : "Host-staged cross-device transfer started.");
     vm_.AddActivity(LocalTimeString() + "  started host bridge child process");
     Invalidate();
 }
@@ -750,6 +850,15 @@ void App::StartHostMemoryBridge() {
     std::vector<std::wstring> args;
     args.push_back(L"--iterations");
     args.push_back(std::to_wstring(store_.config().benchmark.iterations));
+    const auto bridge = BuildBridgeGpuSelection(vm_.gpus, store_.config().rendering.selected_gpus);
+    if (!bridge.valid) {
+        vm_.SetStatus(bridge.error, true);
+        return;
+    }
+    if (bridge.filtered) {
+        args.push_back(L"--gpus");
+        args.push_back(JoinGpuIndices(bridge.gpus));
+    }
     if (vm_.validation) args.push_back(L"--validation");
 
     std::string error;
@@ -760,7 +869,10 @@ void App::StartHostMemoryBridge() {
     }
     vm_.busy = true;
     vm_.busy_label = client_.label();
-    vm_.SetStatus("Shared-host-memory cross-device transfer started.");
+    vm_.SetStatus(bridge.gpus.size() == 2
+                      ? "Shared-host-memory transfer started on GPU " + std::to_string(bridge.gpus[0]) + " -> GPU " +
+                            std::to_string(bridge.gpus[1]) + "."
+                      : "Shared-host-memory cross-device transfer started.");
     vm_.AddActivity(LocalTimeString() + "  started shared-memory bridge child process");
     Invalidate();
 }
@@ -840,13 +952,17 @@ void App::PollClient() {
         std::string parse_error;
         if (ParseGpuList(*outcome.json_text, &gpus, &parse_error)) {
             vm_.gpus = std::move(gpus);
+            ApplyGpuSelection(store_.config().rendering.selected_gpus, &vm_.gpus);
             MergeReportParticipation(vm_);
             size_t usable = 0;
+            size_t selected = 0;
             for (const auto& gpu : vm_.gpus) {
                 if (gpu.usable) ++usable;
+                if (gpu.usable && gpu.selected) ++selected;
             }
             vm_.gpu_note = std::to_string(vm_.gpus.size()) + " Vulkan device(s), " +
-                           std::to_string(usable) + " usable for benchmarking.";
+                           std::to_string(usable) + " usable for benchmarking, " +
+                           std::to_string(selected) + " selected.";
             vm_.SetStatus("Detected " + vm_.gpu_note);
             vm_.AddActivity(LocalTimeString() + "  scan: " + vm_.gpu_note);
         } else {
@@ -863,7 +979,10 @@ void App::PollClient() {
             // benchmark report. Report GPU entries are a fallback only; merge
             // participation flags by UUID/PCI, with index only as a legacy
             // fallback.
-            if (vm_.gpus.empty()) vm_.gpus = vm_.last_benchmark.gpus;
+            if (vm_.gpus.empty()) {
+                vm_.gpus = vm_.last_benchmark.gpus;
+                ApplyGpuSelection(store_.config().rendering.selected_gpus, &vm_.gpus);
+            }
             MergeReportParticipation(vm_);
             RefreshReportHistory();
             const auto& loaded = vm_.last_benchmark;
@@ -976,7 +1095,10 @@ bool App::LoadReport(const std::string& path) {
     }
     summary.json_path = path;
     vm_.last_benchmark = std::move(summary);
-    if (vm_.gpus.empty()) vm_.gpus = vm_.last_benchmark.gpus;
+    if (vm_.gpus.empty()) {
+        vm_.gpus = vm_.last_benchmark.gpus;
+        ApplyGpuSelection(store_.config().rendering.selected_gpus, &vm_.gpus);
+    }
     MergeReportParticipation(vm_);
     MarkSelectedReport(&vm_.report_history, path);
     if (vm_.last_benchmark.legacy_report) {
@@ -1370,6 +1492,24 @@ void App::LaunchGame(const std::string& id) {
 
 void App::SaveSettings() {
     auto& rendering = store_.config().rendering;
+    const auto usable = UsableGpuIndices(vm_.gpus);
+    const auto selected = SelectedGpuIndices(vm_.gpus);
+    if (!vm_.gpus.empty()) {
+        if (selected.empty()) {
+            vm_.SetStatus("Select at least one usable GPU before saving settings.", true);
+            return;
+        }
+        // Keep "empty = every usable GPU" automatic behavior when nothing is
+        // excluded, so a newly installed GPU is not silently left out.
+        const bool all_usable = selected.size() == usable.size() &&
+                                std::equal(selected.begin(), selected.end(), usable.begin());
+        rendering.selected_gpus.clear();
+        if (!all_usable) {
+            for (const uint32_t index : selected) {
+                rendering.selected_gpus.push_back(static_cast<int>(index));
+            }
+        }
+    }
     rendering.multi_gpu = vm_.multi_gpu_enabled;
     rendering.vsync = vm_.vsync;
     rendering.mode = vm_.rendering_mode;
@@ -1380,7 +1520,11 @@ void App::SaveSettings() {
         vm_.SetStatus("Could not save settings: " + error, true);
         return;
     }
-    vm_.SetStatus("Settings saved to " + store_.path().string());
+    std::string selection_note;
+    if (!selected.empty()) {
+        selection_note = " " + std::to_string(selected.size()) + " GPU(s) selected.";
+    }
+    vm_.SetStatus("Settings saved to " + store_.path().string() + selection_note);
     vm_.AddActivity(LocalTimeString() + "  settings saved");
     Invalidate();
 }
@@ -1404,6 +1548,10 @@ void App::ApplyConfig() {
     vm_.vsync = config.rendering.vsync;
     vm_.overlay_enabled = config.overlay_enabled;
     vm_.rendering_mode = config.rendering.mode;
+    if (std::any_of(vm_.gpus.begin(), vm_.gpus.end(),
+                    [](const GpuView& gpu) { return gpu.usable_known; })) {
+        ApplyGpuSelection(config.rendering.selected_gpus, &vm_.gpus);
+    }
     vm_.data_directory = paths::DataDir().string();
     vm_.config_path = store_.path().string();
     vm_.benchmark_note = "Full suite uses config.json: " + std::to_string(config.benchmark.width) + "x" +

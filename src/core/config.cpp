@@ -29,6 +29,29 @@ std::vector<std::string> ReadStringArray(const json::Value* value) {
     return result;
 }
 
+json::Value IntArray(const std::vector<int>& values) {
+    json::Value array = json::Value::Array{};
+    for (const int value : values) array.Push(value);
+    return array;
+}
+
+// Device indices are untrusted input from a hand-editable JSON file. Ignore
+// out-of-range/non-numeric entries instead of letting a bad config disable the
+// launcher or pass nonsense to the child process.
+std::vector<int> ReadIntArray(const json::Value* value) {
+    std::vector<int> result;
+    if (!value) return result;
+    for (const auto& item : value->AsArray()) {
+        if (!item.IsNumber()) continue;
+        const int index = item.AsInt(-1);
+        if (index < 0 || index > 1023) continue;
+        if (std::find(result.begin(), result.end(), index) != result.end()) continue;
+        result.push_back(index);
+        if (result.size() >= 32) break;
+    }
+    return result;
+}
+
 bool ReplaceFile(const std::filesystem::path& source, const std::filesystem::path& destination) {
     std::error_code ec;
 #ifdef _WIN32
@@ -152,6 +175,7 @@ std::string ToJson(const AppConfig& c) {
     rendering.Set("transfer_compression", c.rendering.transfer_compression);
     rendering.Set("vsync", c.rendering.vsync);
     rendering.Set("primary_gpu", c.rendering.primary_gpu);
+    rendering.Set("selected_gpus", IntArray(c.rendering.selected_gpus));
     rendering.Set("target_fps", c.rendering.target_fps);
     root.Set("rendering", std::move(rendering));
 
@@ -213,6 +237,7 @@ bool FromJson(const std::string& text, AppConfig* config, std::string* error) {
         if (const auto* v = r->Find("transfer_compression")) c.rendering.transfer_compression = v->AsBool(true);
         if (const auto* v = r->Find("vsync")) c.rendering.vsync = v->AsBool(true);
         if (const auto* v = r->Find("primary_gpu")) c.rendering.primary_gpu = v->AsInt(-1);
+        if (const auto* v = r->Find("selected_gpus")) c.rendering.selected_gpus = ReadIntArray(v);
         if (const auto* v = r->Find("target_fps")) c.rendering.target_fps = v->AsInt(0);
     }
     if (const auto* b = parsed->Find("benchmark"); b && b->IsObject()) {

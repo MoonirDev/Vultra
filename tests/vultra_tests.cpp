@@ -651,6 +651,7 @@ VULTRA_TEST(config_roundtrip) {
     config.rendering.multi_gpu = false;
     config.rendering.vsync = false;
     config.rendering.primary_gpu = 1;
+    config.rendering.selected_gpus = {0, 2};
     config.benchmark.width = 1920;
     config.benchmark.height = 1080;
     config.benchmark.iterations = 7;
@@ -673,6 +674,9 @@ VULTRA_TEST(config_roundtrip) {
     CHECK_EQ(parsed.rendering.multi_gpu, config.rendering.multi_gpu);
     CHECK_EQ(parsed.rendering.vsync, config.rendering.vsync);
     CHECK_EQ(parsed.rendering.primary_gpu, config.rendering.primary_gpu);
+    CHECK_EQ(parsed.rendering.selected_gpus.size(), static_cast<size_t>(2));
+    CHECK_EQ(parsed.rendering.selected_gpus[0], 0);
+    CHECK_EQ(parsed.rendering.selected_gpus[1], 2);
     CHECK_EQ(parsed.benchmark.width, config.benchmark.width);
     CHECK_EQ(parsed.benchmark.height, config.benchmark.height);
     CHECK_EQ(parsed.benchmark.iterations, config.benchmark.iterations);
@@ -685,6 +689,14 @@ VULTRA_TEST(config_roundtrip) {
     CHECK_EQ(clamped.benchmark.width, 8192u);
     CHECK_EQ(clamped.benchmark.height, 8192u);
     CHECK_EQ(parsed.benchmark.validation, config.benchmark.validation);
+
+    vultra::config::AppConfig sanitized;
+    CHECK(vultra::config::FromJson(
+        R"({"rendering":{"selected_gpus":[2,2,-1,1024,0,"one",3]}})", &sanitized, &error));
+    CHECK_EQ(sanitized.rendering.selected_gpus.size(), static_cast<size_t>(3));
+    CHECK_EQ(sanitized.rendering.selected_gpus[0], 2);
+    CHECK_EQ(sanitized.rendering.selected_gpus[1], 0);
+    CHECK_EQ(sanitized.rendering.selected_gpus[2], 3);
 }
 
 VULTRA_TEST(profile_roundtrip_and_validation) {
@@ -4096,6 +4108,134 @@ VULTRA_TEST(report_history_discovery_and_selection) {
     CHECK(!entries[1].selected);
 
     fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(launcher_gpu_selection) {
+    std::vector<vultra::launcher::GpuView> gpus(3);
+    gpus[0].index = 0;
+    gpus[0].usable = true;
+    gpus[0].usable_known = true;
+    gpus[0].discrete = true;
+    gpus[1].index = 1;
+    gpus[1].usable = true;
+    gpus[1].usable_known = true;
+    gpus[1].discrete = false;
+    gpus[2].index = 2;
+    gpus[2].usable = false;
+    gpus[2].usable_known = true;
+
+    vultra::launcher::ApplyGpuSelection({}, &gpus);
+    CHECK(gpus[0].selected);
+    CHECK(gpus[1].selected);
+    CHECK(!gpus[2].selected);
+    CHECK_EQ(vultra::launcher::SelectedGpuIndices(gpus).size(), static_cast<size_t>(2));
+
+    vultra::launcher::ApplyGpuSelection({1}, &gpus);
+    CHECK(!gpus[0].selected);
+    CHECK(gpus[1].selected);
+    CHECK(!gpus[2].selected);
+
+    // The last selected usable GPU cannot be deselected.
+    CHECK(!vultra::launcher::ToggleGpuSelection(1, &gpus));
+    CHECK(gpus[1].selected);
+    CHECK(vultra::launcher::ToggleGpuSelection(0, &gpus));
+    CHECK(gpus[0].selected);
+    CHECK(gpus[1].selected);
+    CHECK(!vultra::launcher::ToggleGpuSelection(2, &gpus));
+
+    CHECK(vultra::launcher::SelectDiscreteGpus(&gpus));
+    CHECK(gpus[0].selected);
+    CHECK(!gpus[1].selected);
+    CHECK_EQ(vultra::launcher::SelectAllGpus(&gpus), static_cast<size_t>(2));
+    CHECK(gpus[1].selected);
+
+    // A stale saved list that matches no live device falls back to all usable.
+    vultra::launcher::ApplyGpuSelection({99}, &gpus);
+    CHECK(gpus[0].selected);
+    CHECK(gpus[1].selected);
+
+    std::vector<vultra::launcher::GpuView> integrated_only(1);
+    integrated_only[0].index = 0;
+    integrated_only[0].usable = true;
+    integrated_only[0].usable_known = true;
+    integrated_only[0].discrete = false;
+    CHECK(!vultra::launcher::SelectDiscreteGpus(&integrated_only));
+
+    // The child-process argument builder follows the same selection.
+    const auto all_selected =
+        vultra::launcher::BuildBenchmarkGpuSelection(gpus, {}, true);
+    CHECK(all_selected.valid);
+    CHECK(!all_selected.filtered);
+    CHECK(!all_selected.single_only);
+    CHECK_EQ(all_selected.gpus.size(), static_cast<size_t>(2));
+
+    gpus[1].selected = false;
+    const auto one_selected =
+        vultra::launcher::BuildBenchmarkGpuSelection(gpus, {}, true);
+    CHECK(one_selected.valid);
+    CHECK(one_selected.filtered);
+    CHECK(one_selected.single_only);
+    CHECK_EQ(one_selected.gpus.size(), static_cast<size_t>(1));
+    CHECK_EQ(one_selected.gpus[0], 0u);
+
+    // Three usable devices with one excluded: an explicit --gpus 0,1 filter
+    // must be passed so the integrated GPU never receives work.
+    std::vector<vultra::launcher::GpuView> three(3);
+    for (uint32_t i = 0; i < 3; ++i) {
+        three[i].index = i;
+        three[i].usable = true;
+        three[i].usable_known = true;
+    }
+    vultra::launcher::ApplyGpuSelection({0, 1}, &three);
+    const auto exclude_one =
+        vultra::launcher::BuildBenchmarkGpuSelection(three, {}, true);
+    CHECK(exclude_one.valid);
+    CHECK(exclude_one.filtered);
+    CHECK(!exclude_one.single_only);
+    CHECK_EQ(exclude_one.gpus.size(), static_cast<size_t>(2));
+    CHECK_EQ(exclude_one.gpus[0], 0u);
+    CHECK_EQ(exclude_one.gpus[1], 1u);
+
+    gpus[0].selected = false;
+    CHECK(!vultra::launcher::BuildBenchmarkGpuSelection(gpus, {}, true).valid);
+
+    const auto configured = vultra::launcher::BuildBenchmarkGpuSelection(
+        {}, {1, 2, 2, -1}, true);
+    CHECK(configured.valid);
+    CHECK(configured.filtered);
+    CHECK_EQ(configured.gpus.size(), static_cast<size_t>(2));
+    CHECK_EQ(configured.gpus[0], 1u);
+    CHECK_EQ(configured.gpus[1], 2u);
+
+    const auto automatic = vultra::launcher::BuildBenchmarkGpuSelection({}, {}, true);
+    CHECK(automatic.valid);
+    CHECK(!automatic.filtered);
+    CHECK(automatic.gpus.empty());
+
+    // Legacy report fallback GPUs have no live usability state; they must not
+    // block a run or swallow a persisted selection.
+    std::vector<vultra::launcher::GpuView> legacy(1);
+    legacy[0].index = 0;
+    legacy[0].usable = false;
+    legacy[0].usable_known = false;
+    const auto legacy_configured =
+        vultra::launcher::BuildBenchmarkGpuSelection(legacy, {1, 2}, true);
+    CHECK(legacy_configured.valid);
+    CHECK(legacy_configured.filtered);
+    CHECK_EQ(legacy_configured.gpus.size(), static_cast<size_t>(2));
+    CHECK(!vultra::launcher::BuildBenchmarkGpuSelection(legacy, {}, true).filtered);
+    CHECK_EQ(vultra::launcher::BuildBridgeGpuSelection(legacy, {0, 1}).gpus.size(),
+             static_cast<size_t>(2));
+
+    gpus[0].selected = true;
+    gpus[1].selected = true;
+    const auto bridge = vultra::launcher::BuildBridgeGpuSelection(gpus, {});
+    CHECK(bridge.valid);
+    CHECK_EQ(bridge.gpus.size(), static_cast<size_t>(2));
+    const auto bridge_configured = vultra::launcher::BuildBridgeGpuSelection({}, {0, 1, 2});
+    CHECK(bridge_configured.valid);
+    CHECK_EQ(bridge_configured.gpus.size(), static_cast<size_t>(2));
+    CHECK(!vultra::launcher::BuildBridgeGpuSelection({}, {0}).valid);
 }
 
 VULTRA_TEST(overlay_frame_stats_and_metrics) {

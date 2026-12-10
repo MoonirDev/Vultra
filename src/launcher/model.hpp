@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -29,9 +30,160 @@ struct GpuView {
     bool usable_known = false;
     bool participated = false;
     bool discrete = false;
+    // Launcher selection for child-process work (benchmarks/bridges).
+    bool selected = false;
     std::string queue_summary;
     std::vector<std::string> features;
 };
+
+// Selection helpers are shared by the UI, the persisted config and the child
+// process argument builder so the three cannot disagree about what "selected"
+// means. Selection only ever contains usable devices.
+inline std::vector<uint32_t> UsableGpuIndices(const std::vector<GpuView>& gpus) {
+    std::vector<uint32_t> result;
+    for (const auto& gpu : gpus) {
+        if (gpu.usable) result.push_back(gpu.index);
+    }
+    return result;
+}
+
+inline std::vector<uint32_t> SelectedGpuIndices(const std::vector<GpuView>& gpus) {
+    std::vector<uint32_t> result;
+    for (const auto& gpu : gpus) {
+        if (gpu.usable && gpu.selected) result.push_back(gpu.index);
+    }
+    return result;
+}
+
+// Empty requested list means automatic: every usable GPU. A stale list that
+// matches no current usable device falls back to automatic rather than leaving
+// the launcher unable to run anything.
+inline void ApplyGpuSelection(const std::vector<int>& requested, std::vector<GpuView>* gpus) {
+    if (gpus == nullptr) return;
+    const bool automatic = requested.empty();
+    bool selected_any = false;
+    for (auto& gpu : *gpus) {
+        const bool listed =
+            !automatic &&
+            std::find(requested.begin(), requested.end(), static_cast<int>(gpu.index)) !=
+                requested.end();
+        gpu.selected = gpu.usable && (automatic || listed);
+        if (gpu.selected) selected_any = true;
+    }
+    if (!automatic && !selected_any) {
+        for (auto& gpu : *gpus) gpu.selected = gpu.usable;
+    }
+}
+
+inline size_t SelectAllGpus(std::vector<GpuView>* gpus) {
+    if (gpus == nullptr) return 0;
+    size_t count = 0;
+    for (auto& gpu : *gpus) {
+        gpu.selected = gpu.usable;
+        if (gpu.selected) ++count;
+    }
+    return count;
+}
+
+// Selects only discrete GPUs. Returns false and leaves the previous selection
+// intact when the machine exposes no usable discrete device.
+inline bool SelectDiscreteGpus(std::vector<GpuView>* gpus) {
+    if (gpus == nullptr) return false;
+    const bool any_discrete = std::any_of(gpus->begin(), gpus->end(), [](const GpuView& gpu) {
+        return gpu.usable && gpu.discrete;
+    });
+    if (!any_discrete) return false;
+    for (auto& gpu : *gpus) gpu.selected = gpu.usable && gpu.discrete;
+    return true;
+}
+
+// Refuses to deselect the last usable selected GPU so the launcher always has
+// a valid child-process target. Returns false for unknown/unusable devices.
+inline bool ToggleGpuSelection(uint32_t index, std::vector<GpuView>* gpus) {
+    if (gpus == nullptr) return false;
+    GpuView* target = nullptr;
+    size_t selected_count = 0;
+    for (auto& gpu : *gpus) {
+        if (gpu.index == index) target = &gpu;
+        if (gpu.usable && gpu.selected) ++selected_count;
+    }
+    if (target == nullptr || !target->usable) return false;
+    if (target->selected && selected_count <= 1) return false;
+    target->selected = !target->selected;
+    return true;
+}
+
+struct GpuRunSelection {
+    bool valid = true;
+    std::string error;
+    std::vector<uint32_t> gpus; // empty means "let the CLI auto-select"
+    bool filtered = false;      // pass an explicit --gpus list
+    bool single_only = false;   // pass --single-only
+};
+
+inline std::vector<uint32_t> ConfiguredGpuList(const std::vector<int>& configured) {
+    std::vector<uint32_t> result;
+    for (const int index : configured) {
+        if (index < 0 || index > 1023) continue;
+        const auto value = static_cast<uint32_t>(index);
+        if (std::find(result.begin(), result.end(), value) != result.end()) continue;
+        result.push_back(value);
+        if (result.size() >= 32) break;
+    }
+    return result;
+}
+
+// Child-process arguments must agree with the visible selection. With a live
+// scan, only usable selected devices can run; without one, the persisted list
+// is the fallback and an empty list keeps the CLI's automatic behavior.
+inline GpuRunSelection BuildBenchmarkGpuSelection(const std::vector<GpuView>& gpus,
+                                                  const std::vector<int>& configured,
+                                                  bool multi_gpu_enabled) {
+    GpuRunSelection result;
+    const bool has_live_usability =
+        std::any_of(gpus.begin(), gpus.end(), [](const GpuView& gpu) {
+            return gpu.usable_known;
+        });
+    if (gpus.empty() || !has_live_usability) {
+        // A legacy report fallback has no live selection state; use the
+        // persisted list or let the CLI auto-select instead of blocking.
+        result.gpus = ConfiguredGpuList(configured);
+        result.filtered = !result.gpus.empty();
+        result.single_only = !multi_gpu_enabled || result.gpus.size() == 1;
+        return result;
+    }
+    result.gpus = SelectedGpuIndices(gpus);
+    if (result.gpus.empty()) {
+        result.valid = false;
+        result.error = "Select at least one usable GPU before running a benchmark.";
+        return result;
+    }
+    const size_t usable = UsableGpuIndices(gpus).size();
+    result.filtered = result.gpus.size() < usable;
+    result.single_only = !multi_gpu_enabled || result.gpus.size() == 1;
+    return result;
+}
+
+// The bridge probes operate on exactly two devices. More than two selected
+// devices means the first two are used; fewer than two is an error.
+inline GpuRunSelection BuildBridgeGpuSelection(const std::vector<GpuView>& gpus,
+                                               const std::vector<int>& configured) {
+    GpuRunSelection result;
+    const bool has_live_usability =
+        std::any_of(gpus.begin(), gpus.end(), [](const GpuView& gpu) {
+            return gpu.usable_known;
+        });
+    result.gpus = (gpus.empty() || !has_live_usability) ? ConfiguredGpuList(configured)
+                                                        : SelectedGpuIndices(gpus);
+    if (!result.gpus.empty() && result.gpus.size() < 2) {
+        result.valid = false;
+        result.error = "Select at least two usable GPUs for a bridge probe.";
+        return result;
+    }
+    if (result.gpus.size() > 2) result.gpus.resize(2);
+    result.filtered = !result.gpus.empty();
+    return result;
+}
 
 struct WorkloadView {
     bool recorded = false;

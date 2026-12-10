@@ -3233,3 +3233,16 @@ identity, GPU usability/participation and per-iteration samples.
 - 4K/full-suite cross-vendor validation; only the quick 3-GPU run is measured.
 - 4+ GPUs, discrete AMD/Intel, eGPU or hybrid laptop configurations.
 - Power, clocks, temperature and fan data.
+
+## Launcher GPU selection (T-134, 2026-12-10)
+
+The launcher now exposes a persisted per-device selection so an integrated GPU
+can be excluded from Vultra work. On this machine (RTX 5060, RTX 3050, AMD
+Radeon iGPU), `--gpus 0,1 --quick` with GPU 2 excluded produced
+`all_valid=true`, `distributed_validated=true`, compute
+`0x81c061fa84190959`, render `0xc0bf72ab99d4366b` and zero mismatched pixels;
+the report marks GPU 2 `selected=false`/`participated=false`. A seeded real
+launcher smoke reported `3 Vulkan device(s), 3 usable for benchmarking, 2
+selected` and `gpu_selected=[0,1]`. 145 unit tests, CTest 3/3. This controls
+benchmark/bridge child processes only; games still launch unmodified. Evidence:
+`docs/benchmarks/2026-12-10-gpu-selection/`.

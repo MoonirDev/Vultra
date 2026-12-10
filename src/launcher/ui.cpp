@@ -476,13 +476,22 @@ void Ui::DrawHeader(const ViewModel& vm, float width) {
         const D2D1_RECT_F badge = D2D1::RectF(pill_right - 150.0f, 26.0f, pill_right, 52.0f);
         Pill(badge, "EXPERIMENTAL", kAmber);
         size_t usable = 0;
+        size_t selected = 0;
         size_t unknown = 0;
         for (const auto& gpu : vm.gpus) {
             if (!gpu.usable_known) ++unknown;
-            else if (gpu.usable) ++usable;
+            else if (gpu.usable) {
+                ++usable;
+                if (gpu.selected) ++selected;
+            }
         }
-        std::string gpu_count = std::to_string(usable) + " usable GPU(s)";
-        if (unknown > 0) gpu_count += " / " + std::to_string(unknown) + " unknown";
+        std::string gpu_count;
+        if (unknown > 0 && usable == 0) {
+            gpu_count = std::to_string(unknown) + " GPU(s), usability unknown";
+        } else {
+            gpu_count = std::to_string(selected) + " of " + std::to_string(usable) + " GPU(s) selected";
+            if (unknown > 0) gpu_count += " / " + std::to_string(unknown) + " unknown";
+        }
         Text(gpu_count, D2D1::RectF(badge.left - 190.0f, badge.top, badge.left - 10.0f, badge.bottom),
              small_format_.Get(), kMuted, DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
@@ -523,14 +532,14 @@ void Ui::DrawDashboard(const ViewModel& vm, float x, float y, float width) {
         float row_y = y;
         for (const auto& gpu : vm.gpus) {
             const float card_x = x + static_cast<float>(column) * (card_width + kCardGap);
-            DrawGpuCard(gpu, card_x, row_y, card_width, 152.0f);
+            DrawGpuCard(gpu, card_x, row_y, card_width, 188.0f);
             ++column;
             if (column == columns) {
                 column = 0;
-                row_y += 168.0f;
+                row_y += 204.0f;
             }
         }
-        if (column != 0) row_y += 168.0f;
+        if (column != 0) row_y += 204.0f;
         y = row_y + 8.0f;
     }
 
@@ -540,20 +549,54 @@ void Ui::DrawDashboard(const ViewModel& vm, float x, float y, float width) {
         if (!gpu.usable_known) ++unknown;
         else if (gpu.usable) ++usable;
     }
-    const bool multi = usable >= 2;
+    const auto usable_indices = UsableGpuIndices(vm.gpus);
+    const auto selected_indices = SelectedGpuIndices(vm.gpus);
+
+    if (!vm.gpus.empty()) {
+        Panel(D2D1::RectF(x, y, x + width, y + 92.0f));
+        Text("GPU selection for Vultra runs", D2D1::RectF(x + 20.0f, y + 12.0f, x + width - 280.0f, y + 32.0f),
+             card_title_format_.Get(), kText);
+        std::string summary =
+            std::to_string(selected_indices.size()) + " of " + std::to_string(usable_indices.size()) +
+            " usable GPU(s) selected";
+        if (!selected_indices.empty()) {
+            summary += "  |  using";
+            for (size_t i = 0; i < selected_indices.size() && i < 4; ++i) {
+                summary += (i == 0 ? " GPU " : ", GPU ") + std::to_string(selected_indices[i]);
+            }
+            if (selected_indices.size() > 4) summary += ", +" + std::to_string(selected_indices.size() - 4);
+        }
+        Text(Elide(summary, 100), D2D1::RectF(x + 20.0f, y + 34.0f, x + width - 20.0f, y + 52.0f),
+             small_format_.Get(), kMuted);
+        Text("Applies to Vultra benchmark and bridge child processes. Games still launch unmodified; the live "
+             "game renderer is not implemented.",
+             D2D1::RectF(x + 20.0f, y + 56.0f, x + width - 280.0f, y + 86.0f), small_format_.Get(), kDim,
+             DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
+        Button(D2D1::RectF(x + width - 264.0f, y + 14.0f, x + width - 142.0f, y + 46.0f), "Use all", false,
+               !vm.busy && !usable_indices.empty(), UiAction{UiAction::Kind::SelectAllGpus, 0, {}});
+        Button(D2D1::RectF(x + width - 130.0f, y + 14.0f, x + width - 20.0f, y + 46.0f), "Discrete only", false,
+               !vm.busy && !usable_indices.empty(), UiAction{UiAction::Kind::SelectDiscreteGpus, 0, {}});
+        y += 108.0f;
+    }
+
+    const bool multi = selected_indices.size() >= 2;
     Panel(D2D1::RectF(x, y, x + width, y + 92.0f), multi);
     FillRounded(D2D1::RectF(x + 20.0f, y + 24.0f, x + 32.0f, y + 36.0f), 6.0f,
                 multi ? kGreen : (unknown > 0 ? kAmber : kMuted));
-    Text(multi ? "Multi-GPU validation path ready" : (unknown > 0 ? "GPU usability unknown" : "Single-GPU execution"),
+    Text(multi ? "Multi-GPU validation path ready"
+               : (usable >= 2 ? "Single-GPU run selected" : (unknown > 0 ? "GPU usability unknown" : "Single-GPU execution")),
          D2D1::RectF(x + 44.0f, y + 16.0f, x + width - 20.0f, y + 40.0f), card_title_format_.Get(), kText);
     Text(multi ? "Weighted row tiles are rendered on independent logical devices, then read back and composed on "
                  "the CPU to validate the combined frame. This is a benchmark/validation path, not the "
                  "production Vultra Bridge."
-               : (unknown > 0
-                      ? "The loaded report predates the usability fields. Run Detect again to query the live "
-                        "devices; the launcher will not infer usability from a legacy selection flag."
-                      : "Two or more usable Vulkan devices are required to validate distributed execution. The "
-                        "launcher does not fabricate a second device."),
+               : (usable >= 2
+                      ? "Only one GPU is selected, so Vultra will request a validated single-GPU reference and "
+                        "skip distributed execution. Select two or more devices above to exercise the multi-GPU path."
+                      : (unknown > 0
+                             ? "The loaded report predates the usability fields. Run Detect again to query the live "
+                               "devices; the launcher will not infer usability from a legacy selection flag."
+                             : "Two or more usable Vulkan devices are required to validate distributed execution. "
+                               "The launcher does not fabricate a second device.")),
          D2D1::RectF(x + 44.0f, y + 42.0f, x + width - 20.0f, y + 82.0f), small_format_.Get(), kMuted,
          DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
     y += 108.0f;
@@ -637,6 +680,25 @@ float Ui::DrawGpuCard(const GpuView& gpu, float x, float y, float width, float h
     }
     Text(Elide(capability, 60), D2D1::RectF(x + 18.0f, y + 130.0f, x + width - 18.0f, y + 146.0f),
          small_format_.Get(), capability_color);
+    if (gpu.usable_known && gpu.usable) {
+        const D2D1_RECT_F select_rect = D2D1::RectF(x + 14.0f, y + 152.0f, x + width - 14.0f, y + 180.0f);
+        const bool hovered = Hovered(select_rect);
+        FillRounded(select_rect, 8.0f, gpu.selected ? kGreenSoft : Color(hovered ? 0x232B3A : 0x1E2431));
+        StrokeRounded(select_rect, 8.0f, gpu.selected ? Color(0x3DDC97, 0.7f) : kBorder);
+        const D2D1_RECT_F box = D2D1::RectF(select_rect.left + 10.0f, select_rect.top + 7.0f,
+                                           select_rect.left + 24.0f, select_rect.top + 21.0f);
+        FillRounded(box, 4.0f, gpu.selected ? kGreen : Color(0x2A3142));
+        StrokeRounded(box, 4.0f, gpu.selected ? kGreen : kDim);
+        Text(gpu.selected ? "Selected for Vultra runs" : "Excluded from Vultra runs",
+             D2D1::RectF(select_rect.left + 34.0f, select_rect.top + 5.0f, select_rect.right - 10.0f,
+                         select_rect.bottom - 5.0f),
+             small_format_.Get(), gpu.selected ? kGreen : kMuted);
+        AddHit(select_rect, UiAction{UiAction::Kind::ToggleGpuSelection, static_cast<int>(gpu.index), {}});
+    } else {
+        Text(gpu.usable_known ? "Unavailable devices cannot be selected"
+                              : "Selection unavailable in a legacy report",
+             D2D1::RectF(x + 18.0f, y + 158.0f, x + width - 18.0f, y + 176.0f), small_format_.Get(), kDim);
+    }
     return y + height;
 }
 
@@ -1206,6 +1268,39 @@ void Ui::DrawSettingsPage(const ViewModel& vm, float x, float y, float width) {
                   "CPU/RAM. No game injection or live game FPS.",
                   vm.overlay_enabled, UiAction{UiAction::Kind::ToggleOverlay, 0, {}}, x, y, width);
     y += 86.0f;
+
+    Text("Benchmark GPU selection", D2D1::RectF(x, y, x + width, y + 24.0f), heading_format_.Get(), kText);
+    y += 30.0f;
+    bool any_usable = false;
+    for (const auto& gpu : vm.gpus) {
+        if (!gpu.usable_known || !gpu.usable) continue;
+        any_usable = true;
+        std::string description = gpu.vendor + " / " + FormatBytes(gpu.memory_bytes) + " / " +
+                                  (gpu.discrete ? "discrete" : "integrated or virtual") +
+                                  " / Vulkan " + gpu.api_version;
+        DrawToggleRow("GPU " + std::to_string(gpu.index) + "  |  " + Elide(gpu.name, 44), description,
+                      gpu.selected, UiAction{UiAction::Kind::ToggleGpuSelection,
+                                             static_cast<int>(gpu.index), {}},
+                      x, y, width);
+        y += 78.0f;
+    }
+    if (!any_usable) {
+        Panel(D2D1::RectF(x, y, x + width, y + 54.0f));
+        Text(vm.gpus.empty() ? "No live GPU scan is loaded. Use Detect again on the Dashboard."
+                             : "No usable GPU is available for selection.",
+             D2D1::RectF(x + 20.0f, y + 16.0f, x + width - 20.0f, y + 38.0f), small_format_.Get(), kDim);
+        y += 66.0f;
+    } else {
+        Button(D2D1::RectF(x, y, x + 112.0f, y + 32.0f), "Use all", false, !vm.busy,
+               UiAction{UiAction::Kind::SelectAllGpus, 0, {}});
+        Button(D2D1::RectF(x + 124.0f, y, x + 260.0f, y + 32.0f), "Discrete only", false, !vm.busy,
+               UiAction{UiAction::Kind::SelectDiscreteGpus, 0, {}});
+        Text("Applies to benchmark and bridge child processes.", D2D1::RectF(x + 276.0f, y + 8.0f,
+                                                                            x + width, y + 28.0f),
+             small_format_.Get(), kDim);
+        y += 46.0f;
+    }
+    y += 8.0f;
 
     Text("Rendering mode", D2D1::RectF(x, y, x + width, y + 24.0f), heading_format_.Get(), kText);
     y += 32.0f;

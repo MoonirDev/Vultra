@@ -53,6 +53,23 @@ automation sequence in the real app:
 
 The mode only runs when the flag is present; normal launches are unchanged.
 
+## GPU selection diagnostics
+
+The smoke JSON also records `gpu_count`, `gpu_note` and `gpu_selected` (the
+indices of usable devices selected in the launcher). This makes it possible to
+seed an isolated `config.json` with `rendering.selected_gpus` and verify that
+the launcher applied it without clicking a specific card:
+
+```text
+gpu_count=3
+gpu_note=3 Vulkan device(s), 3 usable for benchmarking, 2 selected.
+gpu_selected=0,1
+```
+
+The smoke does not run a benchmark; the child-argument selection is covered by
+the launcher helper unit tests plus a direct `vultra_bench --gpus 0,1` run
+(T-134).
+
 ## Fixture checks
 
 The external script asserts the JSON fields (`passed`, `window_created`,

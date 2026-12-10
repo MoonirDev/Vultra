@@ -1518,6 +1518,31 @@ ADR-060.
   pixel proof; no second game, AMD/Intel/WARP coverage or GPU handle-leak
   measurement. 144 tests, CTest 3/3.
 
+## GPU selection for launcher runs (2026-12-10)
+
+- The Dashboard GPU cards and Settings page now expose a per-device selection.
+  Unselected devices never receive benchmark or bridge work, so an integrated
+  GPU can be excluded without editing JSON or the command line.
+- Added **Use all** and **Discrete only** actions. The latter excludes
+  integrated/virtual devices in one click and leaves the previous selection
+  intact when no usable discrete GPU exists.
+- Selection is persisted as `rendering.selected_gpus` in `config.json`; an
+  empty list keeps the backward-compatible "all usable GPUs" behavior.
+- `StartBenchmark` passes an explicit `--gpus` list when the selection is a
+  strict subset, and automatically requests `--single-only` when only one GPU
+  is selected. Host/shared-memory bridge runs use the first two selected
+  devices and reject fewer than two.
+- The selection applies to Vultra child processes only. Games still launch
+  unmodified; the live game renderer remains unimplemented, so per-profile GPU
+  routing is not claimed.
+- Real-hardware check: RTX 5060 + RTX 3050 selected, AMD Radeon iGPU excluded;
+  `--gpus 0,1 --quick` produced `all_valid=true`, `distributed=true`, zero
+  mismatched pixels and `selected=false` for GPU 2. A seeded launcher UI smoke
+  reported `3 Vulkan device(s), 3 usable for benchmarking, 2 selected` with
+  `gpu_selected=[0,1]`.
+- 145 unit tests, CTest 3/3. Evidence:
+  `docs/benchmarks/2026-12-10-gpu-selection/`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

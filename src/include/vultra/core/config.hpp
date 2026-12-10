@@ -28,6 +28,9 @@ struct RenderingPreferences {
     bool transfer_compression = true;
     bool vsync = true;
     int primary_gpu = -1;
+    // Explicit device indices used by benchmark/bridge child processes.
+    // Empty means "every usable GPU" so old configs keep their behavior.
+    std::vector<int> selected_gpus;
     int target_fps = 0;
 };
 
