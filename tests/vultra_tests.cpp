@@ -6491,6 +6491,8 @@ VULTRA_TEST(frame_events_record_clear_copy_resolve_ids) {
             // target, not slot 0.
             CHECK_EQ(rtv_ids[3], rtv_ids[2]);
             CHECK_EQ(resource_ids[3], resource_ids[2]);
+            CHECK(rtv_ids[3] != 0);
+            CHECK(resource_ids[3] != 0);
         }
     }
     vultra::translate::detail::ResetDrawLogPathCacheForTests();

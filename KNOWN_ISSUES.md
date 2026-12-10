@@ -1006,8 +1006,8 @@
   linked test/bench binaries are Smart App Control-blocked (Device Guard 4551),
   so the test is unexecuted; a live metadata-only scan was also blocked (no
   draw log). Limits: no scan evidence; IDs use the same pointer-keyed map
-  (aliasing after release); the draw log grows with every draw; only one
-  target identity is recorded per draw.
+  (aliasing after release); the draw-log file grows with every logged draw;
+  only one target identity is recorded per draw.
 
 - **K-069** T-143 frame-sequence image export is a synthetic-fixture BMP
   artifact, not presentation. `WriteBmp32` writes a 32-bit bottom-up BGRA BMP;

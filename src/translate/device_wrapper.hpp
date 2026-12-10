@@ -2683,7 +2683,6 @@ inline void AttachDeferredCommandList(ID3D11DeviceContext* context,
 
 struct DrawLogPathState {
     std::wstring path;
-    bool initialized = false;
 };
 
 inline DrawLogPathState& DrawLogPathStorage() {
@@ -2718,6 +2717,7 @@ inline const std::wstring& DrawLogPath() {
     return DrawLogPathStorage().path;
 }
 
+// Test-only: callers must be quiescent (no concurrent LogDraw).
 inline void ResetDrawLogPathCacheForTests() {
     std::lock_guard<std::mutex> lock(DrawLogPathInitMutex());
     DrawLogPathStorage().path.clear();
