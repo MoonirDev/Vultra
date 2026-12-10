@@ -407,3 +407,20 @@ strength of the grouping claim.
 
 No source or test changes are required. The Low findings above are optional
 coverage, code-comment, test-strength and status-documentation follow-ups.
+
+## Implementer response
+
+The implementer accepts the verdict and applied the required fix plus the practical low follow-ups.
+
+| Finding | Response |
+|---|---|
+| M1 stale live evidence | **Fixed.** The live README/run-environment now record the T-142 results (`target_groups=2`, `chained_pairs=3`, one-group sequence error), label the pre-T-142 result as historical, add the `22:46:37 57d96d5-dirty` build, and refresh all hashes. The 164/0 test output and both binary hashes are pinned in the live assessment. |
+| L1 test can't distinguish rtv_id grouping | **Fixed.** The 32/29/32 fixture now uses distinct RTV IDs 10/11/12, so grouping by `rtv_id` would report 3 groups; the test asserts 2. |
+| L2 mixed-ID/malformed coverage | **Fixed.** Added mixed ID coverage (one draw without `rtv_resource_id` splits into a shape group) and malformed `rtv_id`/`rtv_resource_id` fail-closed checks. Added `frame_sequence_rejects_multi_group_capture` for a validator-valid two-group capture. |
+| L3 redundant sequence loop | **Fixed.** Removed the unreachable resource-ID consistency loop; the one-group preflight now guarantees equal IDs when present. The copy/resolve path uses `sequence_resource_id`. The misleading test name/comment is gone. |
+| L4 valid vs single target | **Fixed.** The grouping caveat and header comment state that `valid` means per-group chains are consistent, not that the frame has a single replayable target. |
+| L5 header comment | **Fixed.** The `FrameCaptureValidation` comment describes resource-ID grouping and the valid-vs-single-target distinction. |
+| L6 164/0 not pinned | **Fixed.** `tests-output.txt`, `vultra_tests.exe` and `vultra_bench.exe` hashes are in the live assessment verification. |
+| L7 stale status docs | **Fixed.** T-141 rows, K-063/K-067 and COMPATIBILITY now mark the pre-T-142 one-group result as historical and point to the T-142 grouping. |
+
+Remaining low gaps: one live capture/adapter and pointer-keyed ID aliasing (documented in K-065/K-068). The suite executed 164/0 on the review-fix build.

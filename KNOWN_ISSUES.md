@@ -980,9 +980,11 @@
   game's shader hashes are zero in the recorded run because DXBC capture was
   not enabled; the validator does not require them. The T-136 manifest records
   target format/extent/samples but not a stable resource identity (T-138 adds
-  `rtv_id`), so the validator still groups by those fields and two different
-  same-format targets in one frame are treated as one group; the chain check is
-  necessary but not sufficient proof of a single target. One title/range/adapter.
+  `rtv_id`); T-142 later groups by `rtv_resource_id` when present, so the
+  current validator does not conflate same-shape resources. The historical
+  T-136 run still falls back to shape grouping because its manifests lack
+  resource IDs; the chain check there is necessary but not sufficient proof of
+  a single target. One title/range/adapter.
 
 - **K-064** T-137 frame-sequence replay is a two-draw host-memory composite, not
   a general full-frame replay. It uses the existing per-draw Vulkan paths for a
@@ -1008,14 +1010,14 @@
 
 - **K-067** T-141 live 806-810 capture assessment is one run, no replay. The
   capture has 5 draws on two alternating resources (29 and 32), 17 shaders and
-  3,207 events (48 in range, no clear). The frame validator accepts it as one
-  target group because it groups by format/extent/samples; the T-140 resource-ID
-  guard rejects it before replay. Two draws use the supported Unity sprite
-  pair, three use an unsupported pair. The earlier `at_draw=808` clear did not
-  reproduce because draw ordinals shift between runs, so no live intermediate
-  clear was applied. The ~260 MB draw binaries and full event log are not
-  committed; the DXBC binaries are not committed (only the shader manifest).
-  One title/range/adapter.
+  3,207 events (48 in range, no clear). The pre-T-142 shape-only validator
+  accepted it as one target group; T-142's resource-aware grouping reports two
+  groups and the sequence rejects it at the one-group preflight. Two draws use
+  the supported Unity sprite pair, three use an unsupported pair. The earlier
+  `at_draw=808` clear did not reproduce because draw ordinals shift between
+  runs, so no live intermediate clear was applied. The ~260 MB draw binaries
+  and full event log are not committed; the DXBC binaries are not committed
+  (only the shader manifest). One title/range/adapter.
 
 - **K-066** T-140 frame-sequence event guards are test-only. The sequence
   classifies in-window clears, copies and resolves: pre-first and wrong-`rtv_id`
