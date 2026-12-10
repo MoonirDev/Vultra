@@ -1586,3 +1586,90 @@ ownership/failure-cleanup defects, and the four-sum positive control is still
 missing. After those fixes and the Lows, experimental retention of the
 opt-in gate is reasonable; a positive live replacement remains blocked on the
 reference mismatch/pixel-diff work.
+
+---
+
+## ABI 9 re-review (2026-12-10)
+
+Scope: HEAD `688d3db`; code fix `9dbfba8`, review record `28b91f6`, evidence
+re-pin `688d3db`. `git diff --stat 9dbfba8..HEAD -- src tests CMakeLists.txt`
+is empty. Evidence build is `2026-12-10T11:17:14Z 28b91f68db5d`.
+
+Tests: ran `build\bin\vultra_tests.exe`: **144 tests, 0 failures**. I did not
+rerun the game, CTest, Vulkan validation or cleanup; I read the pinned logs.
+
+Verdict: **accept experimental retention of the opt-in ABI 9 reference gate;
+no positive live replacement is accepted.** M1/M2 are fixed; the gate remains
+fail-closed at 9/9 `flag=0` with 0 failures and 0 validation errors. The
+remaining L1-L6 items are documented limitations, not blockers for retaining
+the opt-in negative gate. The default ABI 7 captured and ABI 8 strided paths
+remain unchanged.
+
+### M1/M2 confirmation
+
+- **M1 fixed.** `PostDrawReplacement` now has an AddRef'd
+  `depth_texture` (`device_wrapper.hpp:2867`), set from
+  `live_depth.texture` (`:5967-5969`), and released in `Release` (`:2895-2897`).
+  `live_depth.Release()` (`:6003`) drops the cache/local reference, while the
+  post keeps the texture alive for the deferred Apply and its borrowed KMT
+  handle cannot outlive it. The README and `verification.txt` record that the
+  cache lock covers only the copy/queue wait, not the helper's later use, and
+  that the gate is single immediate-context/swapchain.
+- **M2 fixed.** The reference branch's `release_resources` lambda
+  (`device_wrapper.hpp:5925-5942`) releases the color/flag/before/reference
+  `IDXGIResource1` refs. On `create_shared` failure the partial
+  reference texture/handle, color/flag/before handles/resources,
+  `before_texture`, depth bundle and `live_depth` are cleaned before return
+  (`:5948-5957`). On `MakePostDrawObjects` failure the resource refs and
+  `live_depth` are released while the caller's `postdraw.Release()` cleans the
+  stored post handles/textures/depth texture/bundle (`:5992-5997`). On success
+  the resources are released after transfer and `live_depth` is released
+  (`:6001-6003`); the post still owns its handles/textures and the AddRef'd
+  depth texture. The reference resource is released/null before the lambda, so
+  there is no double release. The leaks identified in the prior review are
+  closed by inspection; no failure-injection run is pinned.
+
+### L1-L6 confirmation
+
+- **L1:** README and `verification.txt` explicitly say the four-sum equality is
+  not a pixel proof, a zero/colliding sum could in principle produce `flag=1`,
+  and no positive control or `flag=1` run exists. The 9/9 negative result is
+  fail-closed only; no live replacement claim.
+- **L2:** README explains `run.json` `exit_code=1` as
+  `capture_end_reason=frame-threshold` harness termination; the verification
+  repeats it.
+- **L3:** the dead empty reference check is gone, the generic
+  `RenderCapturedDrawVulkan` checksum pool is back to 2 descriptors, and the
+  depth path still uses 4 descriptors for its two sets.
+- **L4:** the mismatch cause remains provisional (live PS SRV/BC3 or pipeline
+  state; sampler/mip and reference copy format/timing are also listed); no sum
+  log or pixel diff is pinned. The next step is correctly identified.
+- **L5:** `verification.txt` records `same_frame_fallback=none`: a
+  reference-helper failure skips the overwrite for that frame rather than
+  retrying ABI 7. No positive ABI 9 harness test exists; the default ABI 7/8
+  exports remain.
+- **L6:** README/verification document the depth-cache mutex limits and the
+  single immediate-context/swapchain scope with the deferral window.
+
+### Evidence
+
+The pinned run has build `2026-12-10T11:17:14Z 28b91f68db5d`, 12 captured
+frames, 9 `postdraw-live-depth-reference=deferred`, 9 `applied`, 9 `flag=0`,
+0 `flag=1`, 0 copy/helper failures, 9
+`live depth validation enabled=1 messenger=1` lines and 0 validation errors.
+`run.json` reports 12 frames, `capture_end_reason=frame-threshold`,
+`exit_code=1`, `success=true`, with the README explanation. The gate remains
+opt-in and negative; the real draw is not skipped and `flag=0` leaves the RTV
+untouched through the existing shader discard.
+
+### ABI 9 re-review verdict
+
+**Accept experimental retention of the opt-in ABI 9 reference gate for the
+tested adapter; still no positive live replacement claim.** M1/M2 are closed:
+the deferred post owns the depth texture, and the reference-branch resource/
+handle cleanup is present on success and both failure returns. L1-L6 are
+documented limitations (no positive control/pixel proof, provisional mismatch
+cause, no same-frame ABI 7 retry/no positive ABI 9 harness, and the
+single-context cache scope). The ABI 7/8 default paths and evidence counts are
+unchanged. A positive ABI 9 `flag=1`, sum/pixel diff and live replacement
+remain future work.
