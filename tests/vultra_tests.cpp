@@ -7444,7 +7444,7 @@ namespace {
 
 bool WriteFrameSequenceFixture(const std::filesystem::path& directory,
                                uint32_t format, bool with_rtv_id,
-                               bool with_resource_id) {
+                               bool with_resource_id, uint32_t samples = 1) {
     std::error_code ec;
     std::filesystem::remove_all(directory, ec);
     std::filesystem::create_directories(directory / "draw_1", ec);
@@ -7455,7 +7455,8 @@ bool WriteFrameSequenceFixture(const std::filesystem::path& directory,
             "draw_index=" + std::to_string(index) +
             " type=DrawIndexed index_count=6 start_index=0 base_vertex=0 "
             "rtv_format=" + std::to_string(format) +
-            " rtv_width=4 rtv_height=4 rtv_samples=1 rtv_ok=1 "
+            " rtv_width=4 rtv_height=4 rtv_samples=" +
+            std::to_string(samples) + " rtv_ok=1 "
             "vs=0x6fcd67ae46a8a71f ps=0x919ce09b6e36b718";
         if (with_rtv_id) manifest += " rtv_id=1";
         if (with_resource_id) manifest += " rtv_resource_id=14";
@@ -7587,6 +7588,14 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
     CHECK(nonmatching.final_match);
     CHECK_EQ(nonmatching.applied_clears, 0u);
     CHECK_EQ(nonmatching.skipped_clears, 1u);
+    const std::string nonmatching_json = vultra::json::Serialize(
+        vultra::translate::FrameSequenceToJson(nonmatching, "test",
+                                               "2026-12-10"),
+        false);
+    CHECK(nonmatching_json.find("\"skipped_clears\":1") !=
+          std::string::npos);
+    CHECK(nonmatching_json.find("\"unhandled_events\":0") !=
+          std::string::npos);
 
     // A clear at the first captured ordinal is already in the captured before
     // image and must be skipped, not applied.
@@ -7706,6 +7715,102 @@ VULTRA_TEST(frame_sequence_copy_requires_resource_id) {
     CHECK(!result.success);
     CHECK_EQ(result.outcome, std::string("unsupported-capture"));
     CHECK(result.error.find("rtv_resource_id") != std::string::npos);
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(frame_sequence_rejects_mixed_resource_ids) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-frame-seq-mixed-res-" + std::to_string(GetCurrentProcessId()));
+    CHECK(WriteFrameSequenceFixture(directory, 28, true, true));
+    const auto validation =
+        vultra::translate::ValidateCapturedFrame(directory.string());
+    CHECK(validation.valid);
+    const std::string validation_json = vultra::json::Serialize(
+        vultra::translate::FrameValidationToJson(validation, "test",
+                                                 "2026-12-10"),
+        false);
+    CHECK(validation_json.find("\"rtv_resource_id\":14") !=
+          std::string::npos);
+    const auto manifest2 = directory / "draw_2" / "manifest.txt";
+    auto text = vultra::platform::ReadTextFile(manifest2);
+    CHECK(text.has_value());
+    std::string patched = *text;
+    const size_t pos = patched.find("rtv_resource_id=14");
+    CHECK(pos != std::string::npos);
+    patched.replace(pos, std::string("rtv_resource_id=14").size(),
+                    "rtv_resource_id=15");
+    CHECK(vultra::platform::WriteTextFile(manifest2, patched));
+    const auto result = vultra::translate::RunCapturedFrameSequence(
+        directory.string(), false, -1, false);
+    std::printf("frame-sequence-mixed-res outcome=%s error=%s\n",
+                result.outcome.c_str(), result.error.c_str());
+    CHECK(!result.success);
+    CHECK_EQ(result.outcome, std::string("unsupported-capture"));
+    CHECK(result.error.find("disagree") != std::string::npos);
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(frame_sequence_rejects_malformed_events) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-frame-seq-malformed-" + std::to_string(GetCurrentProcessId()));
+    CHECK(WriteFrameSequenceFixture(directory, 28, true, true));
+    struct Case {
+        const char* line;
+        const char* outcome;
+        const char* error;
+    };
+    const Case cases[] = {
+        {"at_draw=2 event=clear rtv_id=1 color=1.0,0.0\n",
+         "unsupported-event", "malformed"},
+        {"at_draw=2 rtv_id=1 color=1.0,0.0,0.0,1.0\n", "unsupported-event",
+         "malformed"},
+        {"at_draw=2 event=bogus rtv_id=1 color=1.0,0.0,0.0,1.0\n",
+         "unsupported-event", "unknown"},
+        {"at_draw=x event=clear rtv_id=1 color=1.0,0.0,0.0,1.0\n",
+         "unsupported-event", "malformed"},
+        {"at_draw=2 event=copy_resource dst_id=14\n",
+         "unsupported-capture", "lacks dst_id/src_id"},
+        {"at_draw=2 event=copy_resource dst_id=x src_id=1\n",
+         "unsupported-event", "malformed"},
+    };
+    for (const auto& test : cases) {
+        CHECK(vultra::platform::WriteTextFile(
+            directory / "frame_events.txt", test.line));
+        const auto result = vultra::translate::RunCapturedFrameSequence(
+            directory.string(), false, -1, false);
+        std::printf("frame-sequence-malformed outcome=%s error=%s line=%s\n",
+                    result.outcome.c_str(), result.error.c_str(), test.line);
+        CHECK(!result.success);
+        CHECK_EQ(result.outcome, std::string(test.outcome));
+        CHECK(result.error.find(test.error) != std::string::npos);
+    }
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(frame_sequence_rejects_multisampled_clear) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-frame-seq-msaa-" + std::to_string(GetCurrentProcessId()));
+    CHECK(WriteFrameSequenceFixture(directory, 28, true, true, 2));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "frame_events.txt",
+        "at_draw=2 event=clear rtv_id=1 "
+        "color=1.000000,0.000000,1.000000,1.000000\n"));
+    const auto result = vultra::translate::RunCapturedFrameSequence(
+        directory.string(), false, -1, false);
+    std::printf("frame-sequence-clear-msaa outcome=%s error=%s\n",
+                result.outcome.c_str(), result.error.c_str());
+    CHECK(!result.success);
+    CHECK_EQ(result.outcome, std::string("unsupported-format"));
+    CHECK(result.error.find("samples 2") != std::string::npos);
     std::error_code ec;
     fs::remove_all(directory, ec);
 }

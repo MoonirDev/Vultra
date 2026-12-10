@@ -114,7 +114,17 @@ struct FrameEvent {
     bool has_draw = false;
     bool has_color = false;
     bool has_ids = false;
+    bool malformed = false;
 };
+
+bool ParseEventU32(const std::string& text, uint32_t* value) {
+    if (text.empty()) return false;
+    char* end = nullptr;
+    const unsigned long parsed = std::strtoul(text.c_str(), &end, 10);
+    if (end == text.c_str() || *end != '\0') return false;
+    *value = static_cast<uint32_t>(parsed);
+    return true;
+}
 
 const char* FrameEventTypeName(FrameEventType type) {
     switch (type) {
@@ -143,6 +153,7 @@ std::vector<FrameEvent> LoadFrameEvents(const std::filesystem::path& base) {
         FrameEvent event;
         bool saw_dst = false;
         bool saw_src = false;
+        bool saw_event = false;
         std::istringstream fields(line);
         std::string token;
         while (fields >> token) {
@@ -151,10 +162,12 @@ std::vector<FrameEvent> LoadFrameEvents(const std::filesystem::path& base) {
             const std::string key = token.substr(0, equals);
             const std::string value = token.substr(equals + 1);
             if (key == "at_draw") {
-                event.at_draw = static_cast<uint32_t>(
-                    std::strtoul(value.c_str(), nullptr, 10));
                 event.has_draw = true;
+                if (!ParseEventU32(value, &event.at_draw)) {
+                    event.malformed = true;
+                }
             } else if (key == "event") {
+                saw_event = true;
                 if (value == "clear") {
                     event.type = FrameEventType::Clear;
                 } else if (value == "copy_resource") {
@@ -167,25 +180,31 @@ std::vector<FrameEvent> LoadFrameEvents(const std::filesystem::path& base) {
                     event.type = FrameEventType::Unknown;
                 }
             } else if (key == "rtv_id") {
-                event.rtv_id = static_cast<uint32_t>(
-                    std::strtoul(value.c_str(), nullptr, 10));
+                if (!ParseEventU32(value, &event.rtv_id)) {
+                    event.malformed = true;
+                }
             } else if (key == "dst_id") {
-                event.dst_id = static_cast<uint32_t>(
-                    std::strtoul(value.c_str(), nullptr, 10));
                 saw_dst = true;
+                if (!ParseEventU32(value, &event.dst_id)) {
+                    event.malformed = true;
+                }
             } else if (key == "src_id") {
-                event.src_id = static_cast<uint32_t>(
-                    std::strtoul(value.c_str(), nullptr, 10));
                 saw_src = true;
+                if (!ParseEventU32(value, &event.src_id)) {
+                    event.malformed = true;
+                }
             } else if (key == "dst_sub") {
-                event.dst_sub = static_cast<uint32_t>(
-                    std::strtoul(value.c_str(), nullptr, 10));
+                if (!ParseEventU32(value, &event.dst_sub)) {
+                    event.malformed = true;
+                }
             } else if (key == "src_sub") {
-                event.src_sub = static_cast<uint32_t>(
-                    std::strtoul(value.c_str(), nullptr, 10));
+                if (!ParseEventU32(value, &event.src_sub)) {
+                    event.malformed = true;
+                }
             } else if (key == "format") {
-                event.format = static_cast<uint32_t>(
-                    std::strtoul(value.c_str(), nullptr, 10));
+                if (!ParseEventU32(value, &event.format)) {
+                    event.malformed = true;
+                }
             } else if (key == "color") {
                 float rgba[4] = {};
                 std::string color = value;
@@ -194,11 +213,17 @@ std::vector<FrameEvent> LoadFrameEvents(const std::filesystem::path& base) {
                 if (color_stream >> rgba[0] >> rgba[1] >> rgba[2] >> rgba[3]) {
                     std::memcpy(event.color, rgba, sizeof(rgba));
                     event.has_color = true;
+                } else {
+                    event.malformed = true;
                 }
             }
         }
-        if (!event.has_draw) continue;
-        if (event.type == FrameEventType::Clear && !event.has_color) continue;
+        if (!event.has_draw || !saw_event) {
+            event.malformed = true;
+        }
+        if (event.type == FrameEventType::Clear && !event.has_color) {
+            event.malformed = true;
+        }
         event.has_ids = saw_dst && saw_src;
         events.push_back(event);
     }
@@ -258,9 +283,37 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             return result;
         }
     }
+    // Stable resource identity must be consistent when present. This is
+    // independent of event types: a sequence that alternates resources is not
+    // one replayable target chain even if the pixel chain happens to match.
+    size_t resource_id_count = 0;
+    uint32_t sequence_resource_id = 0;
+    for (const auto& draw : frame.draws) {
+        if (draw.rtv_resource_id == 0) continue;
+        ++resource_id_count;
+        if (sequence_resource_id == 0) {
+            sequence_resource_id = draw.rtv_resource_id;
+        } else if (sequence_resource_id != draw.rtv_resource_id) {
+            result.outcome = "unsupported-capture";
+            result.error = "draw manifests disagree on rtv_resource_id";
+            return result;
+        }
+    }
+    if (resource_id_count != 0 && resource_id_count != frame.draws.size()) {
+        result.outcome = "unsupported-capture";
+        result.error = "only some draw manifests carry rtv_resource_id";
+        return result;
+    }
     const uint32_t first_ordinal = entries.front().first;
     const uint32_t last_ordinal = entries.back().first;
     const std::vector<FrameEvent> events = LoadFrameEvents(base);
+    for (const auto& event : events) {
+        if (event.malformed) {
+            result.outcome = "unsupported-event";
+            result.error = "malformed frame event line";
+            return result;
+        }
+    }
     std::vector<AppliedClear> applied_clears;
     for (const auto& event : events) {
         if (event.at_draw < first_ordinal || event.at_draw > last_ordinal) {
@@ -324,26 +377,14 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
                     " lacks dst_id/src_id";
                 return result;
             }
-            uint32_t target_resource_id = 0;
-            for (const auto& draw_entry : frame.draws) {
-                if (draw_entry.rtv_resource_id == 0) {
-                    result.outcome = "unsupported-capture";
-                    result.error =
-                        "copy/resolve events require rtv_resource_id in every "
-                        "draw manifest";
-                    return result;
-                }
-                if (target_resource_id == 0) {
-                    target_resource_id = draw_entry.rtv_resource_id;
-                } else if (target_resource_id !=
-                           draw_entry.rtv_resource_id) {
-                    result.outcome = "unsupported-capture";
-                    result.error =
-                        "draw manifests disagree on rtv_resource_id";
-                    return result;
-                }
+            if (resource_id_count != frame.draws.size()) {
+                result.outcome = "unsupported-capture";
+                result.error =
+                    "copy/resolve events require rtv_resource_id in every "
+                    "draw manifest";
+                return result;
             }
-            if (event.dst_id == target_resource_id) {
+            if (event.dst_id == sequence_resource_id) {
                 ++result.unhandled_events;
                 result.outcome = "unsupported-event";
                 result.error =
@@ -351,7 +392,7 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
                     FrameEventTypeName(event.type) + " event at_draw=" +
                     std::to_string(event.at_draw) +
                     " writes the replayed resource " +
-                    std::to_string(target_resource_id);
+                    std::to_string(sequence_resource_id);
                 return result;
             }
             // Copies/resolves that only read the replayed resource do not
