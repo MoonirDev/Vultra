@@ -6725,11 +6725,6 @@ inline void ApplyPostDrawReplacement(ID3D11DeviceContext* context,
     if (old_srv0 != nullptr) old_srv0->Release();
     if (old_srv1 != nullptr) old_srv1->Release();
     if (old_sampler != nullptr) old_sampler->Release();
-    color_mutex->ReleaseSync(0);
-    flag_mutex->ReleaseSync(0);
-    color_mutex->Release();
-    flag_mutex->Release();
-    WriteDrawLine("postdraw-applied\n");
     if (post->depth_bundle != nullptr) {
         uint32_t reference_flag = 0;
         if (ReadPostDrawFlag(context, post, &reference_flag)) {
@@ -6742,6 +6737,11 @@ inline void ApplyPostDrawReplacement(ID3D11DeviceContext* context,
             WriteDrawLine("postdraw-live-depth-reference=flag-unavailable\n");
         }
     }
+    color_mutex->ReleaseSync(0);
+    flag_mutex->ReleaseSync(0);
+    color_mutex->Release();
+    flag_mutex->Release();
+    WriteDrawLine("postdraw-applied\n");
     post->Release();
 }
 

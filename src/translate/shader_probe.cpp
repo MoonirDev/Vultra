@@ -7627,6 +7627,9 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     VkDeviceMemory live_reference_memory = VK_NULL_HANDLE;
     vk::BufferAllocation reference_source;
     vk::BufferAllocation reference_result;
+    vk::BufferAllocation checksum_readback_live;
+    vk::BufferAllocation reference_readback_live;
+    vk::BufferAllocation flag_readback_live;
     VkDescriptorSet reference_set = VK_NULL_HANDLE;
     VkShaderModule compare_shader = VK_NULL_HANDLE;
     VkDescriptorSetLayout compare_layout = VK_NULL_HANDLE;
@@ -7746,6 +7749,9 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         }
         device->DestroyBuffer(reference_source);
         device->DestroyBuffer(reference_result);
+        device->DestroyBuffer(checksum_readback_live);
+        device->DestroyBuffer(reference_readback_live);
+        device->DestroyBuffer(flag_readback_live);
         device->DestroyBuffer(live_bundle_buffer);
         device->DestroyBuffer(checksum_source);
         device->DestroyBuffer(checksum_result);
@@ -8300,13 +8306,31 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
                     VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
                     VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                 VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &error);
+            checksum_readback_live = device->CreateBuffer(
+                4 * sizeof(uint32_t), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                &error, true);
+            reference_readback_live = device->CreateBuffer(
+                4 * sizeof(uint32_t), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                &error, true);
+            flag_readback_live = device->CreateBuffer(
+                sizeof(uint32_t), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                &error, true);
         }
         if (checksum_shader == VK_NULL_HANDLE ||
             checksum_source.buffer == VK_NULL_HANDLE ||
             checksum_result.buffer == VK_NULL_HANDLE ||
             (live->reference != nullptr &&
              (reference_source.buffer == VK_NULL_HANDLE ||
-              reference_result.buffer == VK_NULL_HANDLE))) {
+              reference_result.buffer == VK_NULL_HANDLE ||
+              checksum_readback_live.mapped == nullptr ||
+              reference_readback_live.mapped == nullptr ||
+              flag_readback_live.mapped == nullptr))) {
             result.outcome = "setup-failed";
             result.error = error.empty() ? "live checksum resource creation failed" : error;
             cleanup();
@@ -9164,6 +9188,75 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         result.error = "depth background submit/wait failed";
         cleanup();
         return result;
+    }
+    if (live != nullptr && live->reference != nullptr) {
+        VkCommandBuffer read_command = device->AllocateCommandBuffer(&error);
+        VkFence read_fence =
+            read_command ? device->CreateFence(false, &error) : VK_NULL_HANDLE;
+        if (read_command != VK_NULL_HANDLE && read_fence != VK_NULL_HANDLE) {
+            VkCommandBufferBeginInfo read_begin{
+                VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            read_begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+            fn.vkBeginCommandBuffer(read_command, &read_begin);
+            VkBufferMemoryBarrier sum_barriers[3] = {};
+            for (uint32_t i = 0; i < 3; ++i) {
+                sum_barriers[i].sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+                sum_barriers[i].srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+                sum_barriers[i].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                sum_barriers[i].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                sum_barriers[i].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                sum_barriers[i].buffer =
+                    i == 0 ? checksum_result.buffer
+                           : (i == 1 ? reference_result.buffer : flag_result.buffer);
+                sum_barriers[i].offset = 0;
+                sum_barriers[i].size =
+                    i == 2 ? sizeof(uint32_t) : 4 * sizeof(uint32_t);
+            }
+            fn.vkCmdPipelineBarrier(read_command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                    VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 3,
+                                    sum_barriers, 0, nullptr);
+            VkBufferCopy copy_live{0, 0, 4 * sizeof(uint32_t)};
+            fn.vkCmdCopyBuffer(read_command, checksum_result.buffer,
+                               checksum_readback_live.buffer, 1, &copy_live);
+            fn.vkCmdCopyBuffer(read_command, reference_result.buffer,
+                               reference_readback_live.buffer, 1, &copy_live);
+            VkBufferCopy copy_flag{0, 0, sizeof(uint32_t)};
+            fn.vkCmdCopyBuffer(read_command, flag_result.buffer,
+                               flag_readback_live.buffer, 1, &copy_flag);
+            fn.vkEndCommandBuffer(read_command);
+            VkSubmitInfo read_submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+            read_submit.commandBufferCount = 1;
+            read_submit.pCommandBuffers = &read_command;
+            if (fn.vkQueueSubmit(device->queue(), 1, &read_submit, read_fence) ==
+                    VK_SUCCESS &&
+                fn.vkWaitForFences(handle, 1, &read_fence, VK_TRUE, UINT64_MAX) ==
+                    VK_SUCCESS) {
+                const uint32_t* live_sums =
+                    static_cast<const uint32_t*>(checksum_readback_live.mapped);
+                const uint32_t* reference_sums =
+                    static_cast<const uint32_t*>(reference_readback_live.mapped);
+                log::Write(log::Level::Info, "vulkan",
+                           "live depth reference sums helper=" +
+                               std::to_string(live_sums[0]) + "," +
+                               std::to_string(live_sums[1]) + "," +
+                               std::to_string(live_sums[2]) + "," +
+                               std::to_string(live_sums[3]) + " reference=" +
+                               std::to_string(reference_sums[0]) + "," +
+                               std::to_string(reference_sums[1]) + "," +
+                               std::to_string(reference_sums[2]) + "," +
+                               std::to_string(reference_sums[3]));
+                const uint32_t* flag_value =
+                    static_cast<const uint32_t*>(flag_readback_live.mapped);
+                log::Write(log::Level::Info, "vulkan",
+                           "live depth reference flag_result=" +
+                               std::to_string(*flag_value));
+            }
+            fn.vkDestroyFence(handle, read_fence, nullptr);
+            device->FreeCommandBuffer(read_command);
+        } else {
+            if (read_command != VK_NULL_HANDLE) device->FreeCommandBuffer(read_command);
+            if (read_fence != VK_NULL_HANDLE) fn.vkDestroyFence(handle, read_fence, nullptr);
+        }
     }
     result.render_ok = true;
     result.shared_texture_ok = live != nullptr;
