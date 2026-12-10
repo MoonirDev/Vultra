@@ -1,6 +1,6 @@
 # Vultra - Task Board
 
-Updated: 2026-12-10, after the live in-process external-shader replacement (T-133), the T-108 ABI 4 GPU-flag/post-draw increment, the T-109 GPU-shared pre-draw RTV and live VB/IB/CB bundle increments, ADR-061, launcher GPU selection (T-134), and the Aperture 4x MSAA sRGB capture/preflight (T-135).
+Updated: 2026-12-10, after the live in-process external-shader replacement (T-133), the T-108 ABI 4 GPU-flag/post-draw increment, the T-109 GPU-shared pre-draw RTV and live VB/IB/CB bundle increments, ADR-061, launcher GPU selection (T-134), and the Aperture 4x MSAA sRGB capture/preflight plus verified one-draw sprite overwrite and H1 blit fixes (T-135).
 
 ## In progress
 **T-107a/T-108 first increment is implemented experimentally and under review.**

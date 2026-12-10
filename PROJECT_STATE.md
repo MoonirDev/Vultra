@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-10, after the T-109 ABI 5-9 live-depth increments, launcher GPU selection (T-134), and the Aperture 4x MSAA sRGB capture/preflight plus verified sprite overwrite (T-135).
+Last updated: 2026-12-10, after the T-109 ABI 5-9 live-depth increments, launcher GPU selection (T-134), and the Aperture 4x MSAA sRGB capture/preflight plus verified one-draw sprite overwrite and H1 blit fixes (T-135).
 Goal.md status matrix: `docs/GOAL_STATUS.md`.
 
 ## Summary
