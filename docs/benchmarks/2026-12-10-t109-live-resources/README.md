@@ -65,6 +65,7 @@ VULTRA_LIVE_RENDER_EXTERNAL=1
 VULTRA_DRAW_REPLACE_INDEX=1
 ```
 
+Build: `2026-12-10T03:44:11Z 51ac11cbe638` (clean Release build).
 Game: 20 Minutes Till Dawn, `DrawIndexed`, draw index 1, 1920x1080,
 `R8G8B8A8_UNORM` (DXGI 28). The shader pair is the external
 `dxbc-spirv`-translated Unity pair.

@@ -1,4 +1,4 @@
-﻿build=Vultra 0.1.0 (Release, build 2026-12-10T03:38:56Z b4eb7bae3f34-dirty)
+﻿build=Vultra 0.1.0 (Release, build 2026-12-10T03:44:11Z 51ac11cbe638)
 capture_size=8294400
 reference_size=8294400
 capture_sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
@@ -11,4 +11,6 @@ abi=6 VultraLiveRenderSharedFlaggedLiveResources
 keyed_mutex=D3D11 acquire 0/release 1; Vulkan acquire 1/release 0
 bundle=LIVE_RESOURCES R8_UINT shared texture, compute-packed from a raw-view buffer
 fallback=ABI 5 live-before when the ABI 6 bundle is unavailable; ABI 6 call failure fails closed
+regression=LIVE_RESOURCES=0: postdraw-live-before=applied, flag=1, exact target
+cleanup_check=ok
 tests=141 unit tests, 0 failures; CTest 3/3
