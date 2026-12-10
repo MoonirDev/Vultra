@@ -1,0 +1,22 @@
+build=Vultra 0.1.0 (Release, build 2026-12-10T11:27:21Z a7a0f149cb4a)
+abi=9
+frames_captured=12
+run_json_exit_code=1 (capture_end_reason=frame-threshold; harness termination, not a helper failure)
+reference_deferred=6
+reference_applied=6
+reference_flag_1=6
+reference_flag_0=0
+postdraw_flag_1=6
+postdraw_flag_0=0
+helper_flag_result_1=6
+helper_reference_sum_pairs=6 (identical)
+reference_failed=0 observed
+validation_enabled_messenger_lines=6
+vulkan_errors=0
+gate=GPU compare of helper color sums vs post-real-draw RTV sums (image_flag_compare.comp)
+no_cpu_image_readback=yes; test-only 16-byte sum/flag readback only
+result=positive for 6/6 reached depth draws on the tested adapter
+unproven=byte-exact pixels/final frame, all frames, positive control, second game, AMD/Intel/WARP, GPU handle-leak measurement
+default_paths=ABI 7 captured and ABI 8 strided remain available; ABI 9 gate is opt-in
+tests=144 unit tests, 0 failures; CTest 3/3
+cleanup_check=ok via scripts/verify-cleanup.ps1 (staged proxies/processes/temp outputs only; not a GPU handle-leak measurement)

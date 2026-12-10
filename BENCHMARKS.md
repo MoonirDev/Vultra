@@ -1627,6 +1627,24 @@ is validated. Next: log both sum sets and add a test-only pixel diff, then a
 positive `flag=1` run. Build `2026-12-10T11:17:14Z 28b91f68db5d`; 144 tests,
 CTest 3/3. Evidence: `docs/benchmarks/2026-12-10-t109-depth-reference/`.
 
+## Positive ABI 9 live depth replacement (T-109 ninth increment)
+
+The earlier reference-gate `flag=0` was a stale proxy log read after releasing
+the keyed mutex; the helper `flag_result` and both four-word sums were already
+identical. The flag log now reads while the mutex is held, and a test-only
+16-byte readback logs both sum sets and the helper flag.
+
+Clean-build positive run: 12 frames, 6 gate runs, 6 deferred/applied, 6 helper
+`flag_result=1`, 6 reference `flag=1`, 6 `postdraw-flag=1`, 0 `flag=0`, 0
+failures, 6 validation enabled+messenger lines, 0 errors; helper and reference
+sums identical. This is the first positive ABI 9 live-depth replacement for the
+tested draw/adapter: the live 3-VB/IB/4-CB bundle render matched the real
+post-draw RTV and the post-draw pass overwrote it. Still opt-in because the gate
+is a four-sum equality without a positive control or byte-level pixel proof; no
+second game, AMD/Intel/WARP or GPU handle-leak measurement. Build
+`2026-12-10T11:27:21Z a7a0f149cb4a`; 144 tests, CTest 3/3. Evidence:
+`docs/benchmarks/2026-12-10-t109-depth-positive/`.
+
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
 
 ABI 4 adds `VultraLiveRenderSharedFlagged`; `image_flag.comp` compares the GPU

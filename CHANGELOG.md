@@ -1504,6 +1504,20 @@ ADR-060.
 - ABI 9 bumps the proxy cap/tests; the ABI 7 captured and ABI 8 strided exports
   remain. 144 tests, CTest 3/3.
 
+## Positive ABI 9 live depth replacement (T-109 ninth increment)
+
+- The earlier ABI 9 `flag=0` was a stale proxy read after the keyed-mutex
+  release; the helper flag/sums were already matching. The flag log now reads
+  while the mutex is held, and a test-only 16-byte readback logs both four-word
+  sums and the helper flag.
+- Clean-build: 12 frames, 6 gate runs, 6 helper `flag_result=1`, 6 reference
+  `flag=1`, 6 `postdraw-flag=1`, 0 failures, 6 validation lines, 0 errors;
+  helper/reference sums identical. First positive ABI 9 live-depth replacement
+  for the tested draw/adapter.
+- Still opt-in: four-sum equality without a positive control or byte-level
+  pixel proof; no second game, AMD/Intel/WARP coverage or GPU handle-leak
+  measurement. 144 tests, CTest 3/3.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

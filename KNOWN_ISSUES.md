@@ -739,9 +739,16 @@
   gate is fail-closed but the live-bundle render is not yet identical to the
   real post-draw RTV; the likely mismatch is the live PS SRV/BC3 texture or
   uncovered pipeline state, not the validated VB/IB/CB bundle. Next: log both
-  sum sets and add a test-only pixel diff, then a positive `flag=1` run. No
-  positive live replacement, second game, cross-vendor coverage or GPU
-  handle-leak measurement yet. 144 tests; review requested.
+  sum sets and add a test-only pixel diff, then a positive `flag=1` run. The
+  ninth increment fixes the proxy flag read (it was after the keyed-mutex
+  release) and adds a 16-byte sum/flag readback. Clean-build positive run:
+  12 frames, 6 gate runs, 6 applied, 6 helper `flag_result=1`, 6 reference
+  `flag=1`, 6 `postdraw-flag=1`, 0 failures, 6 validation lines, 0 errors;
+  helper/reference sums identical. This is the first positive ABI 9 live-depth
+  replacement for the tested draw/adapter. Still opt-in: four-sum equality
+  without a positive control or byte-level pixel proof, no second game,
+  AMD/Intel/WARP coverage or GPU handle-leak measurement. 144 tests; review
+  requested.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game

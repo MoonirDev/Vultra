@@ -1,0 +1,131 @@
+install immediate
+install immediate
+draw-hooks-repatched
+index=0 type=DrawIndexed count=6 start=0 base=0 instances=1 rtv=1 vs=0x9a2a922d7dd90590 ps=0x391092b7a0b9817f topo=4 layout=0000021A63444108 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,304x0
+index=1 type=DrawIndexed count=6 start=6 base=768 instances=1 rtv=1 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2 topo=4 layout=0000021A63444248 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+replace-legacy-manifest
+replace-args-mismatch
+index=2 type=DrawIndexed count=6 start=0 base=0 instances=1 rtv=1 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781 topo=4 layout=0000021A634444C8 vb=0000021A6373AFA0 stride=12 vb_offset=0 ib=0000021A6373BAA0 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=3 type=DrawIndexed count=6 start=12 base=1536 instances=1 rtv=1 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4 topo=4 layout=0000021A63442D08 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=4 type=DrawIndexed count=6 start=18 base=2304 instances=1 rtv=1 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2 topo=4 layout=0000021A63444248 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=5 type=DrawIndexed count=6 start=0 base=0 instances=1 rtv=1 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781 topo=4 layout=0000021A634444C8 vb=0000021A6373AFA0 stride=12 vb_offset=0 ib=0000021A6373BAA0 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+postdraw-live-depth-cache=miss
+postdraw-live-depth-cache-stats hits=0 misses=1
+postdraw-live-depth=prepared width=1920 height=1080 format=20
+live-render-module-retained
+live-render-abi=9
+postdraw-live-depth-resources=input vb0=48/12/0 vb1=32/8/0 vb2=20/0/0 ib=57/12/0 cb=48/176/368/32 available=1
+postdraw-live-depth-resources=cache-miss
+postdraw-live-depth-resources-cache hits=0 misses=1
+postdraw-live-depth-resources=prepared width=2304 height=1
+postdraw-live-depth-reference=deferred
+postdraw-frame=1 global=5
+postdraw-live-depth-reference=applied
+postdraw-flag=1
+postdraw-captured
+postdraw-live-depth-reference=flag=1
+postdraw-applied
+index=6 type=DrawIndexed count=6 start=24 base=3072 instances=1 rtv=1 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4 topo=4 layout=0000021A63442D08 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=7 type=DrawIndexed count=6 start=30 base=3840 instances=1 rtv=1 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2 topo=4 layout=0000021A63444248 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=8 type=DrawIndexed count=6 start=0 base=0 instances=1 rtv=1 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781 topo=4 layout=0000021A634444C8 vb=0000021A6373AFA0 stride=12 vb_offset=0 ib=0000021A6373BAA0 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+postdraw-live-depth-cache=hit
+postdraw-live-depth-cache-stats hits=1 misses=1
+postdraw-live-depth=prepared width=1920 height=1080 format=20
+postdraw-live-depth-resources=input vb0=48/12/0 vb1=32/8/0 vb2=20/0/0 ib=57/12/0 cb=48/176/368/32 available=1
+postdraw-live-depth-resources=cache-hit
+postdraw-live-depth-resources-cache hits=1 misses=1
+postdraw-live-depth-resources=prepared width=2304 height=1
+postdraw-live-depth-reference=deferred
+postdraw-frame=1 global=8
+postdraw-live-depth-reference=applied
+postdraw-flag=1
+postdraw-captured
+postdraw-live-depth-reference=flag=1
+postdraw-applied
+index=9 type=DrawIndexed count=6 start=36 base=4608 instances=1 rtv=1 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4 topo=4 layout=0000021A63442D08 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=10 type=DrawIndexed count=6 start=42 base=5376 instances=1 rtv=1 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2 topo=4 layout=0000021A63444248 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=11 type=DrawIndexed count=6 start=0 base=0 instances=1 rtv=1 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781 topo=4 layout=0000021A634444C8 vb=0000021A6373AFA0 stride=12 vb_offset=0 ib=0000021A6373BAA0 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+postdraw-live-depth-cache=hit
+postdraw-live-depth-cache-stats hits=2 misses=1
+postdraw-live-depth=prepared width=1920 height=1080 format=20
+postdraw-live-depth-resources=input vb0=48/12/0 vb1=32/8/0 vb2=20/0/0 ib=57/12/0 cb=48/176/368/32 available=1
+postdraw-live-depth-resources=cache-hit
+postdraw-live-depth-resources-cache hits=2 misses=1
+postdraw-live-depth-resources=prepared width=2304 height=1
+postdraw-live-depth-reference=deferred
+postdraw-frame=1 global=11
+postdraw-live-depth-reference=applied
+postdraw-flag=1
+postdraw-captured
+postdraw-live-depth-reference=flag=1
+postdraw-applied
+index=12 type=DrawIndexed count=6 start=48 base=6144 instances=1 rtv=1 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4 topo=4 layout=0000021A63442D08 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=13 type=DrawIndexed count=6 start=54 base=6912 instances=1 rtv=1 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2 topo=4 layout=0000021A63444248 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=14 type=DrawIndexed count=6 start=0 base=0 instances=1 rtv=1 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781 topo=4 layout=0000021A634444C8 vb=0000021A6373AFA0 stride=12 vb_offset=0 ib=0000021A6373BAA0 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+postdraw-live-depth-cache=hit
+postdraw-live-depth-cache-stats hits=3 misses=1
+postdraw-live-depth=prepared width=1920 height=1080 format=20
+postdraw-live-depth-resources=input vb0=48/12/0 vb1=32/8/0 vb2=20/0/0 ib=57/12/0 cb=48/176/368/32 available=1
+postdraw-live-depth-resources=cache-hit
+postdraw-live-depth-resources-cache hits=3 misses=1
+postdraw-live-depth-resources=prepared width=2304 height=1
+postdraw-live-depth-reference=deferred
+postdraw-frame=1 global=14
+postdraw-live-depth-reference=applied
+postdraw-flag=1
+postdraw-captured
+postdraw-live-depth-reference=flag=1
+postdraw-applied
+index=15 type=DrawIndexed count=6 start=60 base=7680 instances=1 rtv=1 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4 topo=4 layout=0000021A63442D08 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=16 type=DrawIndexed count=6 start=66 base=8448 instances=1 rtv=1 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2 topo=4 layout=0000021A63444248 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=17 type=DrawIndexed count=6 start=0 base=0 instances=1 rtv=1 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781 topo=4 layout=0000021A634444C8 vb=0000021A6373AFA0 stride=12 vb_offset=0 ib=0000021A6373BAA0 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+postdraw-live-depth-cache=hit
+postdraw-live-depth-cache-stats hits=4 misses=1
+postdraw-live-depth=prepared width=1920 height=1080 format=20
+postdraw-live-depth-resources=input vb0=48/12/0 vb1=32/8/0 vb2=20/0/0 ib=57/12/0 cb=48/176/368/32 available=1
+postdraw-live-depth-resources=cache-hit
+postdraw-live-depth-resources-cache hits=4 misses=1
+postdraw-live-depth-resources=prepared width=2304 height=1
+postdraw-live-depth-reference=deferred
+postdraw-frame=1 global=17
+postdraw-live-depth-reference=applied
+postdraw-flag=1
+postdraw-captured
+postdraw-live-depth-reference=flag=1
+postdraw-applied
+index=18 type=DrawIndexed count=6 start=72 base=9216 instances=1 rtv=1 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4 topo=4 layout=0000021A63442D08 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=19 type=DrawIndexed count=6 start=78 base=9984 instances=1 rtv=1 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2 topo=4 layout=0000021A63444248 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=20 type=DrawIndexed count=6 start=0 base=0 instances=1 rtv=1 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781 topo=4 layout=0000021A634444C8 vb=0000021A6373AFA0 stride=12 vb_offset=0 ib=0000021A6373BAA0 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+postdraw-live-depth-cache=hit
+postdraw-live-depth-cache-stats hits=5 misses=1
+postdraw-live-depth=prepared width=1920 height=1080 format=20
+postdraw-live-depth-resources=input vb0=48/12/0 vb1=32/8/0 vb2=20/0/0 ib=57/12/0 cb=48/176/368/32 available=1
+postdraw-live-depth-resources=cache-hit
+postdraw-live-depth-resources-cache hits=5 misses=1
+postdraw-live-depth-resources=prepared width=2304 height=1
+postdraw-live-depth-reference=deferred
+postdraw-frame=1 global=20
+postdraw-live-depth-reference=applied
+postdraw-flag=1
+postdraw-captured
+postdraw-live-depth-reference=flag=1
+postdraw-applied
+index=21 type=DrawIndexed count=6 start=84 base=10752 instances=1 rtv=1 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4 topo=4 layout=0000021A63442D08 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=22 type=DrawIndexed count=6 start=90 base=0 instances=1 rtv=1 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2 topo=4 layout=0000021A63444248 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=23 type=DrawIndexed count=6 start=96 base=768 instances=1 rtv=1 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4 topo=4 layout=0000021A63442D08 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+replace-args-mismatch
+index=24 type=DrawIndexed count=6 start=102 base=1536 instances=1 rtv=1 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2 topo=4 layout=0000021A63444248 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=25 type=DrawIndexed count=6 start=108 base=2304 instances=1 rtv=1 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4 topo=4 layout=0000021A63442D08 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+replace-args-mismatch
+index=26 type=DrawIndexed count=6 start=114 base=3072 instances=1 rtv=1 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2 topo=4 layout=0000021A63444248 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=27 type=DrawIndexed count=6 start=120 base=3840 instances=1 rtv=1 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4 topo=4 layout=0000021A63442D08 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+replace-args-mismatch
+index=28 type=DrawIndexed count=6 start=126 base=4608 instances=1 rtv=1 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2 topo=4 layout=0000021A63444248 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=29 type=DrawIndexed count=6 start=132 base=5376 instances=1 rtv=1 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4 topo=4 layout=0000021A63442D08 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+replace-args-mismatch
+index=30 type=DrawIndexed count=6 start=138 base=6144 instances=1 rtv=1 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2 topo=4 layout=0000021A63444248 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=31 type=DrawIndexed count=6 start=144 base=6912 instances=1 rtv=1 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4 topo=4 layout=0000021A63442D08 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+replace-args-mismatch
+index=32 type=DrawIndexed count=6 start=150 base=7680 instances=1 rtv=1 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2 topo=4 layout=0000021A63444248 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+index=33 type=DrawIndexed count=6 start=156 base=8448 instances=1 rtv=1 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4 topo=4 layout=0000021A63442D08 vb=0000021A5FEED4E0 stride=88 vb_offset=0 ib=0000021A5FEECF60 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+replace-args-mismatch
