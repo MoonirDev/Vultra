@@ -21,7 +21,7 @@
     "clear_first_ordinal": "skipped (already in captured before image)",
     "clear_wrong_rtv_id": "skipped and counted",
     "clear_format": "single-sample R8G8B8A8_UNORM (28) only; others unsupported-format",
-    "copy_resolve_writes_target": "unsupported-event and unhandled_events=1",
+    "copy_resolve_writes_target": "unsupported-event and unhandled_events=1 (first blocking write)",
     "copy_resolve_reads_target": "ignored; left to per-draw capture",
     "copy_resolve_missing_resource_id": "unsupported-capture",
     "unknown_event_in_window": "unsupported-event",

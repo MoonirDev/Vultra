@@ -16,9 +16,9 @@ window instead of silently ignoring non-clear events:
   `DXGI_FORMAT_R8G8B8A8_UNORM` (28). Other formats fail closed with
   `unsupported-format`; the RGBA8 fill is not applied to sRGB/BGRA targets.
 - A `copy_resource`, `copy_subresource` or `resolve` that writes the replayed
-  resource fails closed with `unsupported-event` and increments
-  `unhandled_events`. Read-only copies/resolves of the replayed resource are
-  left to the per-draw capture.
+  resource fails closed with `unsupported-event` and sets
+  `unhandled_events=1` (the first blocking write). Read-only copies/resolves of
+  the replayed resource are left to the per-draw capture.
 - Copy/resolve events in the window require `rtv_resource_id` on every draw
   manifest; missing IDs fail closed.
 - Unknown event types in the window fail closed.
