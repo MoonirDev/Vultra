@@ -27,7 +27,7 @@ the second call must exercise the cache-hit path with real D3D11 resources.
 
 ## Evidence
 
-Build: `PENDING` (re-pinned after the clean rebuild).
+Build: `2026-12-10T05:00:28Z 9589ab457602` (clean Release build).
 
 ### Draw 1, cache self-test
 
