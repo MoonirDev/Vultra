@@ -7440,6 +7440,64 @@ VULTRA_TEST(frame_capture_validation_checks_rtv_chain) {
     fs::remove_all(directory, ec);
 }
 
+VULTRA_TEST(frame_capture_groups_by_resource_id) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-frame-res-group-" + std::to_string(GetCurrentProcessId()));
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    for (int i = 2; i <= 4; ++i) {
+        fs::create_directories(directory / ("draw_" + std::to_string(i)), ec);
+    }
+    CHECK(!ec);
+    const uint32_t resources[] = {32, 29, 32};
+    for (int i = 0; i < 3; ++i) {
+        const int ordinal = 2 + i;
+        const std::string manifest =
+            "draw_index=" + std::to_string(ordinal) +
+            " type=DrawIndexed index_count=6 start_index=0 base_vertex=0 "
+            "rtv_format=28 rtv_width=4 rtv_height=4 rtv_samples=1 rtv_ok=1 "
+            "rtv_id=" + std::to_string(resources[i]) +
+            " rtv_resource_id=" + std::to_string(resources[i]) +
+            " vs=0x6fcd67ae46a8a71f ps=0x919ce09b6e36b718\n";
+        CHECK(vultra::platform::WriteTextFile(
+            directory / ("draw_" + std::to_string(ordinal)) / "manifest.txt",
+            manifest));
+        CHECK(vultra::platform::WriteTextFile(
+            directory / ("draw_" + std::to_string(ordinal)) / "rtv_before.bin",
+            std::string(64, '\x11')));
+        CHECK(vultra::platform::WriteTextFile(
+            directory / ("draw_" + std::to_string(ordinal)) / "rtv_after.bin",
+            std::string(64, '\x11')));
+    }
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "frame.txt",
+        "range=2-4\ndraw=2 dir=draw_2\ndraw=3 dir=draw_3\ndraw=4 dir=draw_4\n"));
+    auto result =
+        vultra::translate::ValidateCapturedFrame(directory.string());
+    CHECK(result.valid);
+    CHECK_EQ(result.draw_count, 3u);
+    CHECK_EQ(result.target_groups, 2u);
+    CHECK_EQ(result.chained_pairs, 1u);
+    CHECK_EQ(result.chain_mismatches, 0u);
+    const std::string json = vultra::json::Serialize(
+        vultra::translate::FrameValidationToJson(result, "test",
+                                                 "2026-12-10"),
+        false);
+    CHECK(json.find("stable rtv_resource_id") != std::string::npos);
+
+    // The same resource ID group must chain on its own pixels; a mismatch in
+    // that group invalidates the capture even though the shapes match.
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "draw_4" / "rtv_before.bin", std::string(64, '\x22')));
+    result = vultra::translate::ValidateCapturedFrame(directory.string());
+    CHECK(!result.valid);
+    CHECK_EQ(result.chain_mismatches, 1u);
+    CHECK(result.error.find("chain mismatch") != std::string::npos);
+    fs::remove_all(directory, ec);
+}
+
 namespace {
 
 bool WriteFrameSequenceFixture(const std::filesystem::path& directory,
@@ -7749,7 +7807,11 @@ VULTRA_TEST(frame_sequence_rejects_mixed_resource_ids) {
                 result.outcome.c_str(), result.error.c_str());
     CHECK(!result.success);
     CHECK_EQ(result.outcome, std::string("unsupported-capture"));
-    CHECK(result.error.find("disagree") != std::string::npos);
+    // Resource-aware validation now catches the mixed IDs before the sequence
+    // preflight: each resource group has too few draws to chain.
+    CHECK(result.error.find("frame capture is invalid") !=
+          std::string::npos);
+    CHECK(result.error.find("chain") != std::string::npos);
     std::error_code ec;
     fs::remove_all(directory, ec);
 }

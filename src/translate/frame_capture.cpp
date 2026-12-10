@@ -229,10 +229,17 @@ FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
         result.last_after_checksum = summary.after_checksum;
         saw_before = true;
         saw_after = true;
-        const std::string key = std::to_string(summary.rtv_format) + "|" +
-                                std::to_string(summary.width) + "|" +
-                                std::to_string(summary.height) + "|" +
-                                std::to_string(summary.samples);
+        const std::string key =
+            summary.rtv_resource_id != 0
+                ? "res:" + std::to_string(summary.rtv_resource_id) + "|" +
+                      std::to_string(summary.rtv_format) + "|" +
+                      std::to_string(summary.width) + "|" +
+                      std::to_string(summary.height) + "|" +
+                      std::to_string(summary.samples)
+                : "shape:" + std::to_string(summary.rtv_format) + "|" +
+                      std::to_string(summary.width) + "|" +
+                      std::to_string(summary.height) + "|" +
+                      std::to_string(summary.samples);
         auto& group = groups[key];
         if (!group.last_after.empty()) {
             if (group.last_after.size() == before.size() &&
@@ -284,9 +291,10 @@ json::Value FrameValidationToJson(const FrameCaptureValidation& result,
              json::HexU64(result.first_before_checksum));
     root.Set("last_after_checksum", json::HexU64(result.last_after_checksum));
     root.Set("grouping_caveat",
-             "targets are grouped by format/extent/samples; different "
-             "resources with the same shape are conflated, so the chain check "
-             "is necessary but not sufficient proof of a single target");
+             "targets are grouped by stable rtv_resource_id when present, "
+             "otherwise by format/extent/samples; draws without an ID fall "
+             "back to shape grouping, so a mixed-ID capture can report more "
+             "than one group");
     json::Value draws = json::Value::Array{};
     for (const auto& draw : result.draws) {
         json::Value item = json::Value::Object{};
