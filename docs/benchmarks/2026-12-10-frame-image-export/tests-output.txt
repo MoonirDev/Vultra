@@ -158,6 +158,7 @@ frame-sequence outcome=frame-sequence-replayed error= draws=2
   draw 1 outcome=game-draw-replayed error= success=1 match=1 delta=0 mism=0
   draw 2 outcome=game-depth-background-replayed error= success=1 match=1 delta=0 mism=0
 frame-sequence-image exported=1 width=1920 height=1080 checksum=f2c6d30f04050f96 error=
+frame-sequence-failed-final success=0 outcome=replay-failed image_exported=1 image_checksum=f2c6d30f04050f96 final_rendered=f2c6d30f04050f96 first_rendered=d3bee66eb0f86325 error=
 frame-sequence-perturbed outcome=replay-failed error=draw 2 did not produce a replay image: depth background replay did not match the captured RTV final_match=0 mism=2073600
 frame-sequence-clear outcome=replay-failed error=draw 2 did not produce a replay image: depth background replay did not match the captured RTV applied=1 skipped=0 final_match=0 mism=2073600
 frame-sequence-clear-other outcome=frame-sequence-replayed applied=0 skipped=1 final_match=1

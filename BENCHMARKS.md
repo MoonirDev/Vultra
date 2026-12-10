@@ -3486,4 +3486,7 @@ and the JSON reports `image_exported`, `image_path`, `image_width`,
 `B7AAD88AC4367EC104929563BDDC8F776081FEE52F8ADBEF810081D1BB9ECCAC`; its
 `image_checksum=0xf2c6d30f04050f96` matches the final rendered checksum. 165
 tests, 0 failures; the 8.3 MB image and fixture binaries are not committed.
-Evidence: `docs/benchmarks/2026-12-10-frame-image-export/`.
+`WriteBmp32` flushes and closes before reporting success and removes partial
+files; a failed final draw exports its own attempted image, never the previous
+draw's (verified by corrupting draw 2's reference). Evidence:
+`docs/benchmarks/2026-12-10-frame-image-export/`.

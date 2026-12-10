@@ -1852,7 +1852,10 @@ appeared, at within-frame ordinal 0 (80 resets total).
 - The 1920x1080 synthetic two-draw image is 8,294,454 bytes, SHA-256
   `B7AAD88A...`; `image_checksum=0xf2c6d30f04050f96` matches the final rendered
   checksum. 165 tests, 0 failures. The 8.3 MB image and fixture binaries are
-  not committed. Evidence: `docs/benchmarks/2026-12-10-frame-image-export/`.
+  not committed. `WriteBmp32` flushes/closes before success and removes partial
+  files; a failed final draw exports its own attempted image, never an earlier
+  draw's (corrupt-reference control). Evidence:
+  `docs/benchmarks/2026-12-10-frame-image-export/`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

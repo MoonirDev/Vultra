@@ -14,6 +14,10 @@ replayed image; it is not general translation or presentation.
   and `image_error`.
 - `vultra_bench --translation-frame-sequence --frame-sequence-image <bmp>`
   writes the image and reports it in the JSON. An export failure exits 2.
+- `WriteBmp32` flushes and closes the file before reporting success; write,
+  flush or close failures remove the partial file.
+- A failed final draw exports that draw's attempted image, never the previous
+  draw's image; if the draw produced no image, `image_error` is set.
 
 ## Executed coverage
 
@@ -21,7 +25,11 @@ replayed image; it is not general translation or presentation.
   checks the 2x2 BMP header, file size, BGRA order, bottom-up rows and an
   invalid-size rejection.
 - The opt-in two-draw sequence exports a 1920x1080 BMP and asserts
-  `image_checksum == final_rendered_checksum`.
+  `image_checksum == final_rendered_checksum`; it also decodes the written BMP
+  back to RGBA and checks the FNV checksum.
+- A failed-final-draw control corrupts draw 2's reference image and verifies
+  the export carries draw 2's rendered image (`0xf2c6d30f04050f96`), not draw
+  1's (`0xd3bee66eb0f86325`).
 - CLI run on the synthetic fixture:
 
 ```text

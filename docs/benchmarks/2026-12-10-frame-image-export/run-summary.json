@@ -13,8 +13,8 @@
                   "one_adapter":  true
               },
     "source":  {
-                   "head_at_link":  "f24dc44",
-                   "build":  "Vultra 0.1.0 (Release, build 2026-12-10T23:03:47Z f24dc4482c31-dirty)",
+                   "head_at_link":  "a8df25e",
+                   "build":  "Vultra 0.1.0 (Release, build 2026-12-10T23:15:53Z a8df25eeb3c0-dirty)",
                    "source_identity":  "Dirty build: T-143 changes were uncommitted at link time."
                },
     "image":  {
@@ -38,12 +38,13 @@
                                  "image_checksum":  "0xf2c6d30f04050f96",
                                  "final_rendered_checksum":  "0xf2c6d30f04050f96"
                              },
-                     "decoder_check":  "System.Drawing.Bitmap loads 1920x1080 Format32bppRgb; pixel(0,0)=ARGB(255,35,31,32)"
+                     "decoder_check":  "System.Drawing.Bitmap loads 1920x1080 Format32bppRgb; pixel(0,0)=ARGB(255,35,31,32)",
+                     "failed_final_draw":  "corrupt draw 2 reference; export carries draw 2\u0027s rendered checksum 0xf2c6d30f04050f96, not draw 1\u0027s 0xd3bee66eb0f86325"
                  },
     "hashes":  {
-                   "tests_output_sha256":  "2CE4C68B1DE562640DB338AF80F89C341850D4B296D54CB5B170E4AAE099B1CB",
-                   "test_binary_sha256":  "2B65446B8DD7FAFAF9DFE41F555E63A326A054B739DABED7C026B51588ACCE25",
-                   "bench_binary_sha256":  "52AEE8E2EE67905BEF5DA11F7CCBB2C0AB37CBF5BC4E62D3EFADC8BB6DB89A33"
+                   "tests_output_sha256":  "7F00F99CE931997BC5A37930100FCAE13AC7F81AB884ACB6E378F85D52547AA2",
+                   "test_binary_sha256":  "30440077FA368DDB7EBBA00309767EF2B8B54354530DA07CF3A6A6CEF8FB4E94",
+                   "bench_binary_sha256":  "A94A34C980672B98FCC0446DECA30B248CE8E24337845B0A64EBDCAB944D2FF6"
                },
     "limitations":  [
                         "Synthetic two-draw fixture only; not a live full-frame replay.",
@@ -51,6 +52,7 @@
                         "image_checksum is FNV-1a over RGBA, not a cryptographic hash.",
                         "File export is not swapchain presentation or overlay.",
                         "Copies/resolves that write the replayed resource still fail closed.",
+                        "A failed final draw exports its own attempted image, not an earlier one.",
                         "One title/adapter; captured-state instrumentation, not general translation."
                     ]
 }

@@ -2,7 +2,7 @@ Frame-sequence image export - verification excerpts
 Date: 2026-12-10
 
 Build string:
-  Vultra 0.1.0 (Release, build 2026-12-10T23:03:47Z f24dc4482c31-dirty)
+  Vultra 0.1.0 (Release, build 2026-12-10T23:15:53Z a8df25eeb3c0-dirty)
 
 Full suite:
   $env:VULTRA_FRAME_SEQUENCE_TEST_DIR = "$env:TEMP\vultra-20mtd-seq"
@@ -10,34 +10,35 @@ Full suite:
   exit=0; 165 test(s), 0 failure(s).
 
   bmp32_export_header_and_pixels passes (header, size, BGRA order, bottom-up,
-  invalid-size rejection). The opt-in sequence exports a 1920x1080 BMP and
-  asserts image_checksum == final_rendered_checksum.
+  invalid-size rejection). The opt-in sequence exports a 1920x1080 BMP, decodes
+  it back to RGBA and asserts the FNV checksum. A failed-final-draw control
+  corrupts draw 2's reference and verifies the export carries draw 2's rendered
+  image (0xf2c6d30f04050f96), not draw 1's (0xd3bee66eb0f86325).
 
 CLI:
   build\bin\vultra_bench.exe --translation-frame-sequence \
     --draw-capture-dir %TEMP%\vultra-20mtd-seq \
-    --frame-sequence-image %TEMP%\vultra-seq-cli2.bmp \
-    --json %TEMP%\vultra-seq-cli2.json
+    --frame-sequence-image %TEMP%\vultra-seq-cli3.bmp \
+    --json %TEMP%\vultra-seq-cli3.json
   exit=0; image_exported=true, 1920x1080,
   image_checksum=0xf2c6d30f04050f96, final_rendered_checksum=0xf2c6d30f04050f96.
   BMP size=8294454 bytes (54 + 1920*1080*4).
   BMP SHA-256=B7AAD88AC4367EC104929563BDDC8F776081FEE52F8ADBEF810081D1BB9ECCAC
 
 File SHA-256:
-  2CE4C68B1DE562640DB338AF80F89C341850D4B296D54CB5B170E4AAE099B1CB  tests-output.txt
-  67EE122B40B7AEF1619E4F2027FF85BDA286F8451183D1A3F2889BE1A4693A0F  cli-output.txt
-  BF490DB5AAC592B54437AF31155A0D0BDCE3F11027A3CA1C5D1B69B9474795AA  sequence-report.json
+  7F00F99CE931997BC5A37930100FCAE13AC7F81AB884ACB6E378F85D52547AA2  tests-output.txt
+  4AB9BC864D73B477FB70ED4AB69D4EBAAE35C2860C9E1992CF68426E1CE9A40B  cli-output.txt
+  1B40173C9532335188DD298D8FE97C208CB06B86976F06B2B974CBE6C1640CD0  sequence-report.json
   5569F0FAD13C6A51EDAAE9B24047AB4B677CC67462C7E2FC6478517CAC47C0D8  bmp-header.txt
   9ACDFAA2E852462519FFB665ACBB83F052E236610EA6DCBB88B2655C6675FEB7  decoder-check.txt
-  9C62FC3D9DF18A55E1D54E47E4A05871AF5DD07D11E1FF6B6AC06B8392A36F3A  README.md
-  7E9484A8EDD607D28611A9D8745DE00B58E9D43A114E0C06B5DECA27EE83A9CB  run-summary.json
+  2EB6D1CC578A986C5F1B376232F74021305A58F45A852FE10FD3246AB20C2AF8  README.md
+  4F517EB10299445E43EB3DE05F96B963BBDFB84775C0EC7729C9083F6116BD20  run-summary.json
 
 Binary SHA-256:
-  2B65446B8DD7FAFAF9DFE41F555E63A326A054B739DABED7C026B51588ACCE25  vultra_tests.exe
-  52AEE8E2EE67905BEF5DA11F7CCBB2C0AB37CBF5BC4E62D3EFADC8BB6DB89A33  vultra_bench.exe
+  30440077FA368DDB7EBBA00309767EF2B8B54354530DA07CF3A6A6CEF8FB4E94  vultra_tests.exe
+  A94A34C980672B98FCC0446DECA30B248CE8E24337845B0A64EBDCAB944D2FF6  vultra_bench.exe
 
 Note:
   The 8.3 MB BMP and the fixture's binary captures are not committed. The
   committed header hex, size, SHA-256 and checksum are the evidence. The build
-  is dirty because T-143 was uncommitted at link time.
-
+  is dirty because the T-143 review fixes were uncommitted at link time.
