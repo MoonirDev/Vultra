@@ -1550,8 +1550,9 @@ ADR-060.
   child. A seeded launcher UI smoke reported
   `3 Vulkan device(s), 3 usable for benchmarking, 2 selected` with
   `gpu_selected=[0,1]`.
-- 145 unit tests, CTest 3/3. Evidence:
-  `docs/benchmarks/2026-12-10-gpu-selection/`.
+- 145 unit tests, CTest 3/3. Independent review accepted the feature after two
+  fix rounds (`docs/reviews/2026-12-10-agent-10-t134-gpu-selection.md`).
+  Evidence: `docs/benchmarks/2026-12-10-gpu-selection/`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

@@ -136,6 +136,6 @@ New unit coverage:
   The benchmark-button argument path is covered by the unit-tested helper plus
   the direct `--gpus 0,1` child run, not by a click-driven UI benchmark run.
 - Independent review rounds 1 and 2 found persistence/legacy, dashboard-state
-  and bridge fail-closed issues; the fixes are applied and final re-review is
-  pending. No AMD/Intel-only selection run, no GPU handle-leak measurement, and
-  no test of a device disappearing between scan and run.
+  and bridge fail-closed issues; the fixes are applied and the final review
+  accepted the feature. No AMD/Intel-only selection run, no GPU handle-leak
+  measurement, and no test of a device disappearing between scan and run.
