@@ -3440,11 +3440,11 @@ Executed on the synthetic two-draw fixture: matching clear `applied=1`/2,073,600
 pixel mismatch; non-matching and pre-first clears `applied=0`/`skipped=1` with
 an exact final match; read-only copy `unhandled=0`/match; writing copy and
 resolve `unsupported-event`/`unhandled=1`; format 87 `unsupported-format`;
-missing resource ID `unsupported-capture`. The last full suite ran 160/0; the
-review-fix build compiles 163 tests but is Smart App Control-blocked, so the
-malformed-event, mixed-resource-ID and MSAA cases were executed through
-`vultra_bench` CLI (same `RunCapturedFrameSequence` implementation). Test-only
-evidence; no live replay. Evidence:
+missing resource ID `unsupported-capture`. The review-fix build executed 163
+tests, 0 failures; an earlier build was intermittently Smart App Control-
+blocked, and the malformed-event, mixed-resource-ID and MSAA cases were also
+executed through `vultra_bench` CLI (same `RunCapturedFrameSequence`
+implementation). Test-only evidence; no live replay. Evidence:
 `docs/benchmarks/2026-12-10-frame-sequence-guards/`.
 
 ## Live 806-810 capture assessment (T-141, 2026-12-10)

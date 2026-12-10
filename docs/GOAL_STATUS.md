@@ -131,9 +131,10 @@ status index, not a claim of completeness.
   2,073,600 pixels). T-140 fails closed when a copy/resolve writes the replayed
   resource, skips/counts pre-first or wrong-`rtv_id` clears, and rejects
   non-RGBA8 clears; copies/resolves are still not replayed. Malformed event
-  lines, unknown events and mixed stable resource IDs fail closed. The last
-  full suite ran 160/0; the review-fix build compiles 163 tests but is SAC-
-  blocked, so the new guard cases ran through the CLI. A live 806-810 capture
+  lines, unknown events and mixed stable resource IDs fail closed. The
+  review-fix build executed 163 tests, 0 failures; an earlier build was
+  intermittently SAC-blocked, and the new guard cases also ran through the CLI.
+  A live 806-810 capture
   assessment found a two-resource frame that the validator accepted but the
   resource-ID guard rejects; no in-window clear reproduced, and two of five
   draws use an unsupported shader pair. The new `--translation-vgir` mode

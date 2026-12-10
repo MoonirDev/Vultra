@@ -1,109 +1,119 @@
-{
-  "schema": 1,
-  "date": "2026-12-10",
-  "title": "Frame-sequence event guards",
-  "status": "experimental",
-  "scope": {
-    "kind": "test-only",
-    "fixture": "synthetic two-draw 20MTD sequence fixture",
-    "draw_1": "Unity sprite",
-    "draw_2": "depth background",
-    "live_game_run": false,
-    "one_title": true,
-    "one_adapter": true
-  },
-  "source": {
-    "head_at_link": "395623b",
-    "build": "Vultra 0.1.0 (Release, build 2026-12-10T22:10:27Z 395623bb8e4e-dirty)",
-    "source_identity": "Dirty build: the T-140 review fixes (malformed-event parsing, unconditional resource-ID check, tests) were uncommitted at link time. The last executed 160-test suite was built from ccc009f-dirty."
-  },
-  "guards": {
-    "clear_first_ordinal": "skipped (already in captured before image)",
-    "clear_wrong_rtv_id": "skipped and counted",
-    "clear_format": "single-sample R8G8B8A8_UNORM (28) only; others unsupported-format",
-    "copy_resolve_writes_target": "unsupported-event and unhandled_events=1 (first blocking write)",
-    "copy_resolve_reads_target": "ignored; left to per-draw capture",
-    "copy_resolve_missing_resource_id": "unsupported-capture",
-    "mixed_resource_ids": "unsupported-capture when IDs are present and disagree",
-    "malformed_event_line": "unsupported-event (strict numeric/color/event parsing)",
-    "unknown_event_in_window": "unsupported-event",
-    "manifest_order_mismatch": "unsupported-capture"
-  },
-  "executed": {
-    "last_full_suite": {
-      "build": "2026-12-10T21:55:00Z ccc009fb636c-dirty",
-      "suite": "160 tests, 0 failures",
-      "output": "tests-output.txt"
-    },
-    "review_fix_suite": {
-      "build": "2026-12-10T22:10:27Z 395623bb8e4e-dirty",
-      "suite": "163 tests compiled; execution blocked by Smart App Control (Device Guard exit 4551)",
-      "output": "tests-output-blocked.txt"
-    },
-    "cli_verification": {
-      "tool": "build\\bin\\vultra_bench.exe (allowed)",
-      "output": "cli-guard-output.txt",
-      "cases": {
-        "malformed_color": "unsupported-event: malformed frame event line",
-        "unknown_event": "unsupported-event: unknown frame event at_draw=2",
-        "missing_event_token": "unsupported-event: malformed frame event line",
-        "missing_src_id": "unsupported-capture: copy_resource lacks dst_id/src_id",
-        "nonmatching_clear": "success, applied=0, skipped=1, final_match=true",
-        "multisampled_clear": "unsupported-format: samples 2",
-        "mixed_resource_ids": "unsupported-capture: draw manifests disagree on rtv_resource_id"
-      }
-    },
-    "original_guard_cases": {
-      "clear_matching": {
-        "applied_clears": 1,
-        "skipped_clears": 0,
-        "final_match": false,
-        "final_mismatched_pixels": 2073600
-      },
-      "clear_nonmatching": {
-        "applied_clears": 0,
-        "skipped_clears": 1,
-        "final_match": true
-      },
-      "clear_prefirst": {
-        "applied_clears": 0,
-        "skipped_clears": 1,
-        "final_match": true
-      },
-      "copy_read_only": {
-        "unhandled_events": 0,
-        "final_match": true
-      },
-      "copy_writes_target": {
-        "outcome": "unsupported-event",
-        "unhandled_events": 1
-      },
-      "resolve_writes_target": {
-        "outcome": "unsupported-event",
-        "unhandled_events": 1
-      },
-      "clear_unsupported_format": {
-        "outcome": "unsupported-format",
-        "format": 87
-      },
-      "copy_missing_resource_id": {
-        "outcome": "unsupported-capture"
-      }
-    }
-  },
-  "hashes": {
-    "review_fix_test_binary_sha256": "08D9D0F22FB2D5F6D8CBB620E8B53645A489F3E3DABC21D91C0546BC9C454D0F",
-    "last_full_suite_output_sha256": "F2F94BDE3A88835AE15EF035EE441607D9E47EC5F6DB94B82CB2129EA6B3D535",
-    "blocked_output_sha256": "428B79611D29AA9969B1F7106B3E12EF2EF7302DEA56F485B7D25973DE893FE5",
-    "cli_guard_output_sha256": "BC21F2A95386A8ED3AA70822F6829F05AA10066A3FF3EF01CA1736742D60BA1D"
-  },
-  "limitations": [
-    "Test-only evidence; no live game run for this increment.",
-    "The 163-test review-fix harness is Smart App Control-blocked; only the CLI guard cases were executed on that build.",
-    "Copies/resolves that write the target fail closed; they are not replayed.",
-    "Clear fill supports only single-sample RGBA8 UNORM; sRGB/BGRA and MSAA fail closed.",
-    "Skipped clears are counted, not individually logged with a reason.",
-    "Pointer-keyed IDs can alias after release; the process-wide event log and LoadFrameEvents read are uncapped.",
-    "One title/adapter fixture; captured-state instrumentation, not general translation."
-  ]
+﻿{
+    "schema":  1,
+    "date":  "2026-12-10",
+    "title":  "Frame-sequence event guards",
+    "status":  "experimental",
+    "scope":  {
+                  "kind":  "test-only",
+                  "fixture":  "synthetic two-draw 20MTD sequence fixture",
+                  "draw_1":  "Unity sprite",
+                  "draw_2":  "depth background",
+                  "live_game_run":  false,
+                  "one_title":  true,
+                  "one_adapter":  true
+              },
+    "source":  {
+                   "head_at_link":  "23434c3",
+                   "build":  "Vultra 0.1.0 (Release, build 2026-12-10T22:22:39Z 23434c34c2e8-dirty)",
+                   "source_identity":  "Dirty build: the T-140 review fixes (malformed-event parsing, unconditional resource-ID check, tests) were uncommitted at link time. The 163-test suite executed on this build."
+               },
+    "guards":  {
+                   "clear_first_ordinal":  "skipped (already in captured before image)",
+                   "clear_wrong_rtv_id":  "skipped and counted",
+                   "clear_format":  "single-sample R8G8B8A8_UNORM (28) only; others unsupported-format",
+                   "copy_resolve_writes_target":  "unsupported-event and unhandled_events=1 (first blocking write)",
+                   "copy_resolve_reads_target":  "ignored; left to per-draw capture",
+                   "copy_resolve_missing_resource_id":  "unsupported-capture",
+                   "mixed_resource_ids":  "unsupported-capture when IDs are present and disagree",
+                   "malformed_event_line":  "unsupported-event (strict numeric/color/event parsing)",
+                   "unknown_event_in_window":  "unsupported-event",
+                   "manifest_order_mismatch":  "unsupported-capture"
+               },
+    "executed":  {
+                     "last_full_suite":  {
+                                             "build":  "2026-12-10T21:55:00Z ccc009fb636c-dirty",
+                                             "suite":  "160 tests, 0 failures",
+                                             "output":  "tests-output-prefix-160.txt"
+                                         },
+                     "review_fix_suite":  {
+                                              "build":  "2026-12-10T22:22:39Z 23434c34c2e8-dirty",
+                                              "suite":  "163 tests, 0 failures",
+                                              "output":  "tests-output.txt"
+                                          },
+                     "cli_verification":  {
+                                              "tool":  "build\\bin\\vultra_bench.exe (allowed)",
+                                              "output":  "cli-guard-output.txt",
+                                              "cases":  {
+                                                            "malformed_color":  "unsupported-event: malformed frame event line",
+                                                            "unknown_event":  "unsupported-event: unknown frame event at_draw=2",
+                                                            "missing_event_token":  "unsupported-event: malformed frame event line",
+                                                            "missing_src_id":  "unsupported-capture: copy_resource lacks dst_id/src_id",
+                                                            "nonmatching_clear":  "success, applied=0, skipped=1, final_match=true",
+                                                            "multisampled_clear":  "unsupported-format: samples 2",
+                                                            "mixed_resource_ids":  "unsupported-capture: draw manifests disagree on rtv_resource_id",
+                                                            "clear_missing_rtv_id":  "unsupported-event: malformed frame event line",
+                                                            "negative_at_draw":  "unsupported-event: malformed frame event line",
+                                                            "color_trailing_content":  "unsupported-event: malformed frame event line"
+                                                        }
+                                          },
+                     "original_guard_cases":  {
+                                                  "clear_matching":  {
+                                                                         "applied_clears":  1,
+                                                                         "skipped_clears":  0,
+                                                                         "final_match":  false,
+                                                                         "final_mismatched_pixels":  2073600
+                                                                     },
+                                                  "clear_nonmatching":  {
+                                                                            "applied_clears":  0,
+                                                                            "skipped_clears":  1,
+                                                                            "final_match":  true
+                                                                        },
+                                                  "clear_prefirst":  {
+                                                                         "applied_clears":  0,
+                                                                         "skipped_clears":  1,
+                                                                         "final_match":  true
+                                                                     },
+                                                  "copy_read_only":  {
+                                                                         "unhandled_events":  0,
+                                                                         "final_match":  true
+                                                                     },
+                                                  "copy_writes_target":  {
+                                                                             "outcome":  "unsupported-event",
+                                                                             "unhandled_events":  1
+                                                                         },
+                                                  "resolve_writes_target":  {
+                                                                                "outcome":  "unsupported-event",
+                                                                                "unhandled_events":  1
+                                                                            },
+                                                  "clear_unsupported_format":  {
+                                                                                   "outcome":  "unsupported-format",
+                                                                                   "format":  87
+                                                                               },
+                                                  "copy_missing_resource_id":  {
+                                                                                   "outcome":  "unsupported-capture"
+                                                                               }
+                                              },
+                     "blocked_attempt":  {
+                                             "build":  "2026-12-10T22:10:27Z 395623bb8e4e-dirty",
+                                             "result":  "Smart App Control block (Device Guard exit 4551); the block lifted for the 22:22:39 build",
+                                             "output":  "tests-output-blocked.txt"
+                                         }
+                 },
+    "hashes":  {
+                   "review_fix_test_binary_sha256":  "4FAAFC9CE7C07E8EE050F7275684E201CD705A8491711A2AFD6D53DB81B33A99",
+                   "last_full_suite_output_sha256":  "DA1D537D21D44C9C115A578DBB979CF5B1A3EEEAC02264DDD69F52999258F86E",
+                   "blocked_output_sha256":  "428B79611D29AA9969B1F7106B3E12EF2EF7302DEA56F485B7D25973DE893FE5",
+                   "cli_guard_output_sha256":  "E905673F5461A98BC02857F385BCD80FA9840672474B52CCEAA74A152AC7185D",
+                   "prefix_160_output_sha256":  "F2F94BDE3A88835AE15EF035EE441607D9E47EC5F6DB94B82CB2129EA6B3D535",
+                   "vultra_bench_sha256":  "65E483099CD7CC0016E05B70E340EBF4C7156DD35BEE78C3CFBA47A406A07961"
+               },
+    "limitations":  [
+                        "Test-only evidence; no live game run for this increment.",
+                        "The 163-test suite executed after an intermittent Smart App Control block lifted; the blocked attempt is retained in tests-output-blocked.txt.",
+                        "Copies/resolves that write the target fail closed; they are not replayed.",
+                        "Clear fill supports only single-sample RGBA8 UNORM; sRGB/BGRA and MSAA fail closed.",
+                        "Skipped clears are counted, not individually logged with a reason.",
+                        "Pointer-keyed IDs can alias after release; the process-wide event log and LoadFrameEvents read are uncapped.",
+                        "One title/adapter fixture; captured-state instrumentation, not general translation."
+                    ]
 }

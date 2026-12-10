@@ -15,10 +15,10 @@
     "live_game_run": true
   },
   "source": {
-    "head_at_link": "395623b",
-    "build": "Vultra 0.1.0 (Release, build 2026-12-10T22:10:27Z 395623bb8e4e-dirty)",
+    "head_at_link": "23434c3",
+    "build": "Vultra 0.1.0 (Release, build 2026-12-10T22:22:39Z 23434c34c2e8-dirty)",
     "source_commit": "9280e6d",
-    "source_identity": "The capture ran on the ccc009f-dirty build; the sequence report was regenerated with the T-140 review-fix build 395623b-dirty."
+    "source_identity": "The capture ran on the ccc009f-dirty build; the sequence report was regenerated with the T-140 review-fix build 23434c3-dirty."
   },
   "capture": {
     "events_total": 3207,
@@ -61,9 +61,9 @@
     "all_draws_supported": false
   },
   "limitations": [
-    "No in-window clear was captured; the earlier at_draw=808 clear did not reproduce because draw ordinals shift between runs.",
+    "The earlier at_draw=808 clear came from the separate 0-2 process-wide event log and did not reproduce; draw ordinals shift between runs.",
     "No live between-draw clear was applied; clear application remains validated only by the synthetic test.",
-    "The validator accepted a two-resource capture; T-140's resource-ID guard rejects it before replay when the manifests carry IDs.",
+    "The live capture also has copy events, so it does not isolate the unconditional resource-ID branch; the mixed-ID CLI fixture does.",
     "Two of five draws use an unsupported shader pair.",
     "One title/range/adapter; ~260 MB draw binaries and the full event log are not committed."
   ]

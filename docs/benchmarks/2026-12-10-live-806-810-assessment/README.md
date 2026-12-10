@@ -18,7 +18,7 @@ range `806-810` to place that clear between draws.
 - `VULTRA_DXBC_CAPTURE_DIR=%TEMP%\vultra-20mtd-clear808\shaders`
 - Proxies staged as `d3d11.dll`/`dxgi.dll`, game started, 15 s, process tree
   terminated, proxies removed.
-- Build `Vultra 0.1.0 (Release, build 2026-12-10T22:10:27Z 395623bb8e4e-dirty)`.
+- Build `Vultra 0.1.0 (Release, build 2026-12-10T22:22:39Z 23434c34c2e8-dirty)`.
 
 The capture produced 5 draws, 17 shader files (13 KB) and 3,207 events. The
 ~260 MB draw binaries are not committed.
@@ -51,8 +51,9 @@ is unconditional when the manifests carry IDs (T-140 review fix); the committed
 sequence report was regenerated with that build. No replay was attempted.
 
 The run did **not** reproduce an in-window clear: the 48 in-range events are
-copies only. Draw ordinals shift between runs, so the earlier `at_draw=808`
-clear did not land in this range. No live between-draw clear was applied.
+copies only. The earlier `at_draw=808` clear came from the process-wide event
+log of the separate 0-2 run, not from this capture; draw ordinals shift between
+runs, so it did not land in this range. No live between-draw clear was applied.
 
 ## Shader coverage
 
@@ -69,9 +70,9 @@ binaries are not committed.
 - One title, one range, one adapter; no cross-vendor coverage.
 - The validator's grouping caveat is real: it accepts a two-resource capture.
 - T-140's resource-ID guard caught this before replay once the manifests carried
-  IDs; the check is now unconditional when IDs are present. A capture whose
-  manifests omit resource IDs still falls back to the validator's shape
-  grouping.
+  IDs; the check is now unconditional when IDs are present. Because this capture
+  also has copy events, it does not by itself isolate the unconditional branch;
+  the mixed-ID fixture in the T-140 CLI evidence does.
 - No live intermediate clear was applied; clear application remains validated
   only by the synthetic two-draw test.
 - Copies/resolves are not replayed; writing copies fail closed.

@@ -1013,10 +1013,11 @@
   `R8G8B8A8_UNORM` (28) or fail `unsupported-format`; copies/resolves that write
   the replayed resource fail `unsupported-event`; read-only copies are left to
   the per-draw capture; missing `rtv_resource_id`, malformed event lines,
-  unknown events and disagreeing stable resource IDs fail closed. The last full
-  suite ran 160/0; the review-fix build compiles 163 tests but is Smart App
-  Control-blocked (Device Guard exit 4551), so the new malformed/mixed-ID/MSAA
-  cases were executed through the allowed `vultra_bench` CLI. Limits:
+  unknown events and disagreeing stable resource IDs fail closed. The
+  review-fix build executed 163 tests, 0 failures; an earlier build was
+  intermittently Smart App Control-blocked (Device Guard exit 4551), and the
+  new malformed/mixed-ID/MSAA cases were also executed through the
+  `vultra_bench` CLI. Limits:
   copies/resolves are still not replayed; skipped clears are counted but not
   individually logged; no live frame with an intermediate clear has been
   replayed; the live 0-2 event log's in-range copies read resource 14 rather
@@ -1029,7 +1030,7 @@
   RTV/resource IDs. The WARP test and a live 20MTD range 0-2 capture pass; all
   three manifests report `rtv_id=1 rtv_resource_id=14`. Limits: the event log is
   process-wide, grows beyond the captured range and is unbounded (3,216 events
-  in a 15 s run); the sequence's `LoadClearEvents` reads the whole event file
+  in a 15 s run); the sequence's `LoadFrameEvents` reads the whole event file
   uncapped; payloads
   record IDs and subresource indices, not copied bytes or boxes; the 162.9 MB
   binary capture and full event log are not committed. T-139 applies

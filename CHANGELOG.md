@@ -1809,10 +1809,11 @@ appeared, at within-frame ordinal 0 (80 resets total).
   2,073,600-pixel mismatch; non-matching and pre-first clears `applied=0`,
   `skipped=1`, exact match; read-only copy `unhandled=0`, match; writing copy
   and resolve `unsupported-event`, `unhandled=1`; format 87
-  `unsupported-format`; missing resource ID `unsupported-capture`. The last full
-  suite ran 160/0; the review-fix build compiles 163 tests but is Smart App
-  Control-blocked, so the malformed/mixed-ID/MSAA cases ran through the
-  `vultra_bench` CLI. Test-only evidence; no live replay.
+  `unsupported-format`; missing resource ID `unsupported-capture`. The
+  review-fix build executed 163 tests, 0 failures; an earlier build was
+  intermittently Smart App Control-blocked, and the malformed/mixed-ID/MSAA
+  cases also ran through the `vultra_bench` CLI. Test-only evidence; no live
+  replay.
 - Evidence: `docs/benchmarks/2026-12-10-frame-sequence-guards/`.
 
 ## Live 806-810 capture assessment (T-141, 2026-12-10)

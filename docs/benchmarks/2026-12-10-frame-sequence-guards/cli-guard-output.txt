@@ -1,5 +1,8 @@
-T-140 guard CLI verification (build 2026-12-10T22:10:27Z 395623bb8e4e-dirty)
+T-140 guard CLI verification (build 2026-12-10T22:22:39Z 23434c34c2e8-dirty)
 [malformed-color] exit=3 outcome=unsupported-event error=malformed frame event line applied=0 skipped=0 unhandled=0 final_match=False
+[clear-missing-rtv-id] exit=3 outcome=unsupported-event error=malformed frame event line applied=0 skipped=0 unhandled=0 final_match=False
+[negative-at-draw] exit=3 outcome=unsupported-event error=malformed frame event line applied=0 skipped=0 unhandled=0 final_match=False
+[color-trailing] exit=3 outcome=unsupported-event error=malformed frame event line applied=0 skipped=0 unhandled=0 final_match=False
 [unknown-event] exit=3 outcome=unsupported-event error=unknown frame event at_draw=2 applied=0 skipped=0 unhandled=0 final_match=False
 [missing-event] exit=3 outcome=unsupported-event error=malformed frame event line applied=0 skipped=0 unhandled=0 final_match=False
 [missing-src] exit=2 outcome=unsupported-capture error=frame event copy_resource at_draw=2 lacks dst_id/src_id applied=0 skipped=0 unhandled=0 final_match=False

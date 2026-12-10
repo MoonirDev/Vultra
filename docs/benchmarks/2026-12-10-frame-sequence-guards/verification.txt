@@ -2,46 +2,66 @@ Frame-sequence event guards - verification excerpts
 Date: 2026-12-10
 
 Build strings:
-  Last full suite: Vultra 0.1.0 (Release, build 2026-12-10T21:55:00Z ccc009fb636c-dirty)
-  Review fixes:    Vultra 0.1.0 (Release, build 2026-12-10T22:10:27Z 395623bb8e4e-dirty)
+  160-test pre-fix suite: Vultra 0.1.0 (Release, build 2026-12-10T21:55:00Z ccc009fb636c-dirty)
+  Review-fix suite:       Vultra 0.1.0 (Release, build 2026-12-10T22:22:39Z 23434c34c2e8-dirty)
 
-Last full suite (pre-fix build):
+Full suite (review-fix build):
   $env:VULTRA_FRAME_SEQUENCE_TEST_DIR = "$env:TEMP\vultra-20mtd-seq"
   build\bin\vultra_tests.exe
-  exit=0; 160 test(s), 0 failure(s).
+  exit=0; 163 test(s), 0 failure(s).
 
-Review-fix build:
-  build\bin\vultra_tests.exe
-  exit=4551; "was blocked by your organization's Device Guard policy."
-  The 163-test binary compiles but cannot execute under Smart App Control.
+  The previous 160/0 output is retained as tests-output-prefix-160.txt. An
+  earlier 22:10:27 build was blocked by Smart App Control (Device Guard exit
+  4551); that block lifted for the 22:22:39 build. The blocked attempt is
+  retained as tests-output-blocked.txt.
+
+Guard lines (163-test run):
+  frame-sequence-clear            applied=1 skipped=0 final_match=0 mism=2073600
+  frame-sequence-clear-other      applied=0 skipped=1 final_match=1
+  frame-sequence-clear-prefirst   applied=0 skipped=1 final_match=1
+  frame-sequence-copy-read        unhandled=0 final_match=1
+  frame-sequence-copy-write       outcome=unsupported-event unhandled=1
+  frame-sequence-resolve-write    outcome=unsupported-event unhandled=1
+  frame-sequence-clear-format     outcome=unsupported-format (format 87)
+  frame-sequence-copy-no-res      outcome=unsupported-capture (rtv_resource_id)
+  frame-sequence-mixed-res        outcome=unsupported-capture (disagree)
+  frame-sequence-clear-msaa       outcome=unsupported-format (samples 2)
+  malformed cases                 unsupported-event / unsupported-capture
 
 CLI verification (same RunCapturedFrameSequence implementation):
   build\bin\vultra_bench.exe --translation-frame-sequence \
     --draw-capture-dir <fixture> --json <report>
 
-  [malformed-color]     exit=3 outcome=unsupported-event
+  [malformed-color]       exit=3 outcome=unsupported-event
     error=malformed frame event line
-  [unknown-event]       exit=3 outcome=unsupported-event
+  [clear-missing-rtv-id]  exit=3 outcome=unsupported-event
+    error=malformed frame event line
+  [negative-at-draw]      exit=3 outcome=unsupported-event
+    error=malformed frame event line
+  [color-trailing]        exit=3 outcome=unsupported-event
+    error=malformed frame event line
+  [unknown-event]         exit=3 outcome=unsupported-event
     error=unknown frame event at_draw=2
-  [missing-event]       exit=3 outcome=unsupported-event
+  [missing-event]         exit=3 outcome=unsupported-event
     error=malformed frame event line
-  [missing-src]         exit=2 outcome=unsupported-capture
+  [missing-src]           exit=2 outcome=unsupported-capture
     error=frame event copy_resource at_draw=2 lacks dst_id/src_id
-  [nonmatching-clear]   exit=0 outcome=frame-sequence-replayed
+  [nonmatching-clear]     exit=0 outcome=frame-sequence-replayed
     applied=0 skipped=1 unhandled=0 final_match=True
-  [multisampled-clear]  exit=3 outcome=unsupported-format
-    error=clear event at_draw=2 targets format 28 samples 2; only
-          single-sample DXGI_FORMAT_R8G8B8A8_UNORM (28) is supported
-  [mixed-resource-ids]  exit=2 outcome=unsupported-capture
+  [multisampled-clear]    exit=3 outcome=unsupported-format
+    error=clear event at_draw=2 targets format 28 samples 2
+  [mixed-resource-ids]    exit=2 outcome=unsupported-capture
     error=draw manifests disagree on rtv_resource_id
 
 File SHA-256:
-  F2F94BDE3A88835AE15EF035EE441607D9E47EC5F6DB94B82CB2129EA6B3D535  tests-output.txt
+  DA1D537D21D44C9C115A578DBB979CF5B1A3EEEAC02264DDD69F52999258F86E  tests-output.txt
+  F2F94BDE3A88835AE15EF035EE441607D9E47EC5F6DB94B82CB2129EA6B3D535  tests-output-prefix-160.txt
   428B79611D29AA9969B1F7106B3E12EF2EF7302DEA56F485B7D25973DE893FE5  tests-output-blocked.txt
-  BC21F2A95386A8ED3AA70822F6829F05AA10066A3FF3EF01CA1736742D60BA1D  cli-guard-output.txt
+  E905673F5461A98BC02857F385BCD80FA9840672474B52CCEAA74A152AC7185D  cli-guard-output.txt
 
-Test binary SHA-256:
-  08D9D0F22FB2D5F6D8CBB620E8B53645A489F3E3DABC21D91C0546BC9C454D0F
+Binary SHA-256:
+  4FAAFC9CE7C07E8EE050F7275684E201CD705A8491711A2AFD6D53DB81B33A99  vultra_tests.exe
+  65E483099CD7CC0016E05B70E340EBF4C7156DD35BEE78C3CFBA47A406A07961  vultra_bench.exe
 
 Note:
   The fixture manifests are patched with rtv_id=1 and rtv_resource_id=14 and
