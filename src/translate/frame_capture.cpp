@@ -193,8 +193,20 @@ FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
         ParseU32(fields, "rtv_width", &summary.width);
         ParseU32(fields, "rtv_height", &summary.height);
         ParseU32(fields, "rtv_samples", &summary.samples);
-        ParseU32(fields, "rtv_id", &summary.rtv_id);
-        ParseU32(fields, "rtv_resource_id", &summary.rtv_resource_id);
+        const bool has_rtv_id = fields.find("rtv_id") != fields.end();
+        if (has_rtv_id && !ParseU32(fields, "rtv_id", &summary.rtv_id)) {
+            result.error = "draw " + std::to_string(summary.ordinal) +
+                           " has a malformed rtv_id";
+            return result;
+        }
+        const bool has_resource_id =
+            fields.find("rtv_resource_id") != fields.end();
+        if (has_resource_id &&
+            !ParseU32(fields, "rtv_resource_id", &summary.rtv_resource_id)) {
+            result.error = "draw " + std::to_string(summary.ordinal) +
+                           " has a malformed rtv_resource_id";
+            return result;
+        }
         summary.vs_hash = FieldOrEmpty(fields, "vs");
         summary.ps_hash = FieldOrEmpty(fields, "ps");
         if (rtv_ok == 0) {
@@ -294,7 +306,8 @@ json::Value FrameValidationToJson(const FrameCaptureValidation& result,
              "targets are grouped by stable rtv_resource_id when present, "
              "otherwise by format/extent/samples; draws without an ID fall "
              "back to shape grouping, so a mixed-ID capture can report more "
-             "than one group");
+             "than one group; valid means the per-group chains are consistent, "
+             "not that the frame has a single replayable target");
     json::Value draws = json::Value::Array{};
     for (const auto& draw : result.draws) {
         json::Value item = json::Value::Object{};

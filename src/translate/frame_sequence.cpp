@@ -298,26 +298,14 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             return result;
         }
     }
-    // Stable resource identity must be consistent when present. This is
-    // independent of event types: a sequence that alternates resources is not
-    // one replayable target chain even if the pixel chain happens to match.
-    size_t resource_id_count = 0;
+    // The validator groups by stable resource ID when present, so a single
+    // target group means every draw either has no resource ID or shares one.
     uint32_t sequence_resource_id = 0;
     for (const auto& draw : frame.draws) {
-        if (draw.rtv_resource_id == 0) continue;
-        ++resource_id_count;
-        if (sequence_resource_id == 0) {
+        if (draw.rtv_resource_id != 0) {
             sequence_resource_id = draw.rtv_resource_id;
-        } else if (sequence_resource_id != draw.rtv_resource_id) {
-            result.outcome = "unsupported-capture";
-            result.error = "draw manifests disagree on rtv_resource_id";
-            return result;
+            break;
         }
-    }
-    if (resource_id_count != 0 && resource_id_count != frame.draws.size()) {
-        result.outcome = "unsupported-capture";
-        result.error = "only some draw manifests carry rtv_resource_id";
-        return result;
     }
     const uint32_t first_ordinal = entries.front().first;
     const uint32_t last_ordinal = entries.back().first;
@@ -392,7 +380,7 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
                     " lacks dst_id/src_id";
                 return result;
             }
-            if (resource_id_count != frame.draws.size()) {
+            if (sequence_resource_id == 0) {
                 result.outcome = "unsupported-capture";
                 result.error =
                     "copy/resolve events require rtv_resource_id in every "

@@ -28,9 +28,11 @@ struct FrameDrawSummary {
 };
 
 // Validation of a frame-range capture. It checks that the frame manifest is
-// present, every draw manifest parses, and consecutive draws on the same target
-// chain (draw N's rtv_after equals draw N+1's rtv_before). This is capture
-// coverage, not a Vulkan replay of the frame.
+// present, every draw manifest parses, and draws on the same target chain
+// within that target group (draw N's rtv_after equals the next draw's
+// rtv_before). Targets are grouped by stable rtv_resource_id when present and
+// by format/extent/samples otherwise. This is capture coverage, not a Vulkan
+// replay of the frame; `valid` does not imply a single replayable target.
 struct FrameCaptureValidation {
     bool valid = false;
     std::string error;
