@@ -326,12 +326,12 @@ changes runtime behaviour.
 
 | Finding | Response |
 |---|---|
-| L1 | **Fixed.** The two source comments no longer claim D3D11 cannot query OM UAVs. They now state that the no-rebind design deliberately avoids querying or rebinding UAVs because rebinding render targets would implicitly unbind UAV slots below the new RTV count, and preserving the existing OM state is simpler and safer than a UAV save/restore round trip. Comment-only change; rebuilt. The rebuild's suite ran 150/151: both Aperture tests pass, and the only failure is the known Smart App Control block on the freshly linked `vultra_bench.exe` child (`cli_rejects_out_of_range_scheduler_gpu`, CodeIntegrity event 3077). |
+| L1 | **Fixed.** The two source comments no longer claim D3D11 cannot query OM UAVs. They now state that the no-rebind design deliberately avoids querying or rebinding UAVs because rebinding render targets would implicitly unbind UAV slots below the new RTV count, and preserving the existing OM state is simpler and safer than a UAV save/restore round trip. Comment-only change; rebuilt. After the additional test below, the suite registers 152 tests; the fresh build passes every Aperture test but runs 150/152 because Smart App Control blocks loading the freshly linked `vultra_live_render.dll` for two live-renderer tests (CodeIntegrity event 3077); an earlier build also saw the `vultra_bench.exe` child blocked. |
 | L2 | **Fixed.** The `rtv=1` wording now says it is one non-null RTV and attributes the slot-0 sole-RTV precondition to the successful `replaced` outcome. Updated in `TASKS.md`, `PROJECT_STATE.md`, `BENCHMARKS.md`, `COMPATIBILITY.md`, `KNOWN_ISSUES.md`, `CHANGELOG.md`, both evidence READMEs and the round-2 response. |
-| L3 | **Documented residual.** Multiple RTVs, a sole RTV above slot 0, OM UAV slots 2-7, an issued predicate and a poison/post unit test remain uncovered; the norebind README lists them as explicit coverage gaps. The critical 1-RTV/UAV-slot-1 and 0-RTV/UAV-slot-0 states are covered. |
+| L3 | **Mostly fixed.** New WARP test `aperture_sprite_blit_rejects_non_slot_zero_states` covers two bound RTVs (both preserved), a sole non-null RTV in slot 1 (fail closed) and a UAV in slot 3 preserved across a successful blit. Remaining gaps: OM UAV slots 2 and 4-7, an issued predicate and the poison/post sequence as a unit test. |
 | L4 | **Fixed.** The raw 151/0 test output is committed as `tests-output.txt` in the norebind evidence directory (SHA-256 `F83CEA42321CFBF2B8C91CD56237A98D89FABB015EC99EB50C2307DA19F572A5`) and cited in `verification.txt` and `run-summary.json`. |
 
 `TASKS.md` and `PROJECT_STATE.md` now link this review and mark increment 3
 accepted with Low findings only. The live evidence remains the `de1be62` run;
-the comment and documentation corrections after this review do not alter the
-built behaviour, so no new live run is claimed for them.
+the comment, documentation and test-only corrections after this review do not
+alter the built behaviour, so no new live run is claimed for them.

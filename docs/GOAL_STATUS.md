@@ -92,10 +92,15 @@ status index, not a claim of completeness.
   render-target/UAV rebinding calls: the blit requires the target to be the sole
   bound RTV and fails closed otherwise, draws with the existing OM state, and
   disables depth with a temporary depth-stencil state. The post-blit sentinel is
-  chosen so its checksum differs from the sprite, and all 151 tests pass
-  (including both Aperture WARP tests; an earlier run was blocked only by
-  Smart App Control on the `vultra_bench.exe` child, and the final rerun
-  passed). The no-rebind/sentinel path was then executed live on the same source
+  chosen so its checksum differs from the sprite. The live-run build passed all
+  151 tests (including both Aperture WARP tests); the later
+  `aperture_sprite_blit_rejects_non_slot_zero_states` test adds multiple-RTV,
+  sole-RTV-at-slot-1 and UAV-slot-3 coverage. The suite now registers 152 tests;
+  on the fresh build every Aperture test passes but 150/152 run because Smart
+  App Control blocks loading the freshly linked `vultra_live_render.dll` for two
+  live-renderer tests (event 3077), and an earlier build saw the
+  `vultra_bench.exe` child blocked. These are environment blocks. The
+  no-rebind/sentinel path was then executed live on the same source
   (build `2026-12-10T18:08:07Z 23acff5e58cc-dirty`, source committed as
   `4743784`): normal and poison runs both `replaced` with `post-blit-match=1`,
   the poison clear changed the target and the post resolve matched the sprite,

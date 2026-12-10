@@ -69,3 +69,14 @@ Test binary (same build):
 
 Raw test output:
   F83CEA42321CFBF2B8C91CD56237A98D89FABB015EC99EB50C2307DA19F572A5  tests-output.txt
+
+Later test-only increment (round-3 review follow-up):
+  Added aperture_sprite_blit_rejects_non_slot_zero_states: two bound RTVs fail
+  closed with both preserved, a sole non-null RTV in slot 1 fails closed, and a
+  UAV in slot 3 survives a successful blit. The suite now registers 152 tests.
+  Fresh-build result: 150/152, with both Aperture tests plus the new test
+  passing; the two failures are live_renderer_abi_errors and
+  live_renderer_rejects_malformed_capture because Smart App Control blocks
+  loading the freshly linked vultra_live_render.dll (CodeIntegrity event 3077).
+  This is an environment block, not an assertion failure. No new live run is
+  claimed for this test-only increment.

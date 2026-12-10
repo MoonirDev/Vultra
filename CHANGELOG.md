@@ -1663,10 +1663,18 @@ ADR-060.
   `discarded-verify-sentinel-ambiguous`.
 - WARP coverage: pinned `D3D_FEATURE_LEVEL_11_0`, added the 0-RTV + UAV-slot-0
   fail-closed case and the zero-viewport/scissor restore check. Final suite:
-  151 tests, 0 failures. An earlier run failed only
+  151 tests, 0 failures on the live-run build. An earlier run failed only
   `cli_rejects_out_of_range_scheduler_gpu`, whose child `vultra_bench.exe` was
   blocked by Smart App Control (CodeIntegrity event 3077); the final rerun
   passed.
+- Round-3 review follow-up adds
+  `aperture_sprite_blit_rejects_non_slot_zero_states`: two bound RTVs fail
+  closed with both preserved, a sole non-null RTV in slot 1 fails closed, and a
+  UAV in slot 3 survives a successful blit. The suite now registers 152 tests;
+  on the fresh build every Aperture test passes but 150/152 run because Smart
+  App Control blocks loading the freshly linked `vultra_live_render.dll` for
+  `live_renderer_abi_errors` and `live_renderer_rejects_malformed_capture`
+  (event 3077). This is an environment block, not an assertion failure.
 - The no-rebind/sentinel path was executed live on the same source (build
   `2026-12-10T18:08:07Z 23acff5e58cc-dirty`; the working-tree changes were
   committed unchanged as `4743784` immediately after link). Normal and poison

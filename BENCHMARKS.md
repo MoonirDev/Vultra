@@ -3323,12 +3323,16 @@ the same adapter LUID. The last clean-build execution of these controls was
 source-identical build (`2026-12-10T16:55:10Z 273459ebb2fd-dirty`, source
 `4d24f50`) because Smart App Control blocked executing the clean `4d24f50`
 rebuild. 149 tests passed on that same-source build; both runs had 0 Vulkan
-validation errors. The final round-2 source has 151 tests, 0 failures, including
-the new FL11.0, 0-RTV/UAV-slot-0 and zero-viewport/scissor WARP checks. An
-earlier run of the same suite failed only
-`cli_rejects_out_of_range_scheduler_gpu`, whose child `vultra_bench.exe` was
-blocked by Smart App Control (CodeIntegrity event 3077); the final rerun
-passed.
+validation errors. The final round-2 source has 152 tests. The live-run build
+passed 151/151, including the FL11.0, 0-RTV/UAV-slot-0 and zero-viewport/scissor
+WARP checks; the later `aperture_sprite_blit_rejects_non_slot_zero_states` test
+adds multiple-RTV, sole-RTV-at-slot-1 and UAV-slot-3 coverage. On the fresh
+build all Aperture tests pass but the suite runs 150/152 because Smart App
+Control blocks loading the freshly linked `vultra_live_render.dll` for
+`live_renderer_abi_errors` and `live_renderer_rejects_malformed_capture`
+(CodeIntegrity event 3077); an earlier build also saw the
+`cli_rejects_out_of_range_scheduler_gpu` child `vultra_bench.exe` blocked.
+These are environment blocks, not assertion failures.
 
 The no-rebind/sentinel path was then executed live on the same source (build
 `2026-12-10T18:08:07Z 23acff5e58cc-dirty`; the working-tree changes were

@@ -793,11 +793,17 @@
   normal per-frame replacement is unchanged. The H1 follow-up evidence build
   (`273459ebb2fd-dirty`) is source-identical to commit `4d24f50`; Smart App
   Control enforcement blocked executing the clean rebuild, so no clean-build
-  execution is claimed. The final round-2 suite has 151 tests and 0 failures,
-  including the FL11.0, 0-RTV/UAV-slot-0 and zero-viewport/scissor WARP checks;
-  an earlier run failed only `cli_rejects_out_of_range_scheduler_gpu` because
-  Smart App Control intermittently blocked launching the freshly linked
-  `vultra_bench.exe` (event 3077), and the final rerun passed. The
+  execution is claimed. The final round-2 source has 152 tests. The live-run
+  build passed 151/151, including the FL11.0, 0-RTV/UAV-slot-0 and
+  zero-viewport/scissor WARP checks; the later
+  `aperture_sprite_blit_rejects_non_slot_zero_states` test adds multiple-RTV,
+  sole-RTV-at-slot-1 and UAV-slot-3 coverage. On the fresh build every Aperture
+  test passes but the suite runs 150/152 because Smart App Control blocks
+  loading the freshly linked `vultra_live_render.dll` for
+  `live_renderer_abi_errors` and `live_renderer_rejects_malformed_capture`
+  (event 3077); an earlier build also saw the
+  `cli_rejects_out_of_range_scheduler_gpu` child blocked. These are environment
+  blocks, not assertion failures. The
   no-rebind/sentinel path was executed live on the same source (build
   `2026-12-10T18:08:07Z 23acff5e58cc-dirty`, source committed as `4743784`
   immediately after link): normal and poison runs both `replaced` with

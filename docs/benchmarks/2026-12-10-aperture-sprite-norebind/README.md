@@ -8,9 +8,11 @@ opt-in and fail-closed; it is not general translation.
 Independent round-3 review:
 `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r3.md` (accept; Low
 findings only). The comment-accuracy (L1), `rtv=1` wording (L2) and raw test
-log (L4) findings were corrected after the review; the optional additional test
-cases (L3) remain documented residual coverage. The comment and test-log
-corrections do not change runtime behavior.
+log (L4) findings were corrected after the review, and the new
+`aperture_sprite_blit_rejects_non_slot_zero_states` test closes most of L3
+(multiple RTVs, sole RTV at slot 1, UAV slot 3). The remaining L3 gaps are
+documented below. The comment and test corrections do not change runtime
+behavior.
 
 ## What changed since the previous evidence
 
@@ -43,7 +45,12 @@ contract. It is superseded by this directory for the current source.
   build/commit timing, not by a cryptographic source hash.
 - The test binary from the same build ran 151 tests with 0 failures
   (SHA-256 `96F39EDADD63FF9706CB180760AC8B9BC52E963B0F77A7AD7B9532EE3852343B`);
-  the raw output is committed as `tests-output.txt`.
+  the raw output is committed as `tests-output.txt`. A later test-only
+  increment added `aperture_sprite_blit_rejects_non_slot_zero_states`; the
+  suite now registers 152 tests. On the fresh build every Aperture test passes
+  but 150/152 run because Smart App Control blocks loading the freshly linked
+  `vultra_live_render.dll` for `live_renderer_abi_errors` and
+  `live_renderer_rejects_malformed_capture` (CodeIntegrity event 3077).
 - Helper: `build\bin\vultra_live_render.dll`, staged next to `deskjob.exe` only
   for the runs because Smart App Control blocks loading the fresh unsigned
   helper from the repository path into the game; removed after each run.
@@ -114,15 +121,15 @@ the blit itself is not a game draw ordinal. Each run has exactly one
 ## What this evidence does not show
 
 - It does not bind a live OM UAV at the sprite draw, so it does not directly
-  observe UAV preservation in the game. The WARP test
-  `aperture_sprite_blit_requires_sole_bound_target` covers the 0-RTV + UAV-slot-0
-  fail-closed case, and the no-rebind code path makes preservation structural.
+  observe UAV preservation in the game. The WARP tests
+  `aperture_sprite_blit_requires_sole_bound_target` (0 RTV + UAV slot 0) and
+  `aperture_sprite_blit_rejects_non_slot_zero_states` (multiple RTVs, sole RTV
+  at slot 1, UAV slot 3 preserved) cover the structural cases; the no-rebind
+  code path makes preservation structural.
 - It does not cover multiple RTVs at the target draw; the new code fails closed
-  if the target is not the sole RTV.
-- A sole non-null RTV in a slot above 0 is rejected by the code but has no
-  dedicated unit case; the fail-closed WARP test covers 0 RTV + UAV slot 0.
-  OM UAV slots 2-7, an issued predicate and the poison/post sequence as a unit
-  test remain uncovered.
+  if the target is not the sole RTV. The WARP test covers that fail-closed path.
+- OM UAV slots 2 and 4-7, an issued predicate and the poison/post sequence as a
+  unit test remain uncovered.
 - It is one title, one draw, one adapter and a captured-state replay, not
   general live translation.
 - The poison flag is diagnostic and clears the real target.
