@@ -1611,6 +1611,22 @@ remains the accepted ABI 7 captured replay until a live reference gate exists.
 Build `2026-12-10T10:27:21Z ba946c1c5f5d`; 144 tests, CTest 3/3. Evidence:
 `docs/benchmarks/2026-12-10-t109-depth-bundle/`.
 
+## ABI 9 live depth reference gate (T-109 eighth increment)
+
+The depth helper is deferred until after the real draw. The proxy copies the
+real RTV into a shared reference texture; the helper imports it, computes the
+same four 32-bit GPU sums for its live-bundle render and the reference, and
+compares them in `image_flag_compare.comp`. No CPU image readback is used.
+
+Clean-build run: 12 frames, 9 gate runs, 9 applied, 9 `flag=0`, 0 copy/helper
+failures, 9 `live depth validation enabled=1 messenger=1` lines, 0 validation
+errors. The gate is fail-closed but the live-bundle render does not yet match
+the real post-draw RTV. The likely mismatch is the still-captured PS SRV/BC3
+texture or pipeline state not covered by the manifest; the live VB/IB/CB bundle
+is validated. Next: log both sum sets and add a test-only pixel diff, then a
+positive `flag=1` run. Build `2026-12-10T11:02:16Z e55684565614`; 144 tests,
+CTest 3/3. Evidence: `docs/benchmarks/2026-12-10-t109-depth-reference/`.
+
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
 
 ABI 4 adds `VultraLiveRenderSharedFlagged`; `image_flag.comp` compares the GPU

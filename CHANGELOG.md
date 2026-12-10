@@ -1488,6 +1488,22 @@ ADR-060.
   gate exists. No positive ABI 8 flag=1 run, second game, cross-vendor coverage
   or GPU handle-leak measurement. 144 tests, CTest 3/3.
 
+## Live depth reference gate (T-109 eighth increment)
+
+- ABI 9 `VultraLiveRenderSharedFlaggedLiveDepthReference` plus
+  `VULTRA_LIVE_RENDER_DEPTH_REFERENCE=1`: the depth helper runs after the real
+  draw, imports a shared copy of the real RTV, and compares the helper and
+  reference four-word GPU sums in `image_flag_compare.comp` (no CPU image
+  readback).
+- Clean-build: 12 frames, 9 gate runs, 9 applied, 9 `flag=0`, 0 copy/helper
+  failures, 9 validation enabled+messenger lines, 0 errors. The gate is
+  fail-closed; the live-bundle render is not yet identical to the real RTV.
+- Likely mismatch: the still-captured PS SRV/BC3 texture or uncovered pipeline
+  state; the live VB/IB/CB bundle is validated. Next: log both sum sets and add
+  a test-only pixel diff, then a positive `flag=1` run.
+- ABI 9 bumps the proxy cap/tests; the ABI 7 captured and ABI 8 strided exports
+  remain. 144 tests, CTest 3/3.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

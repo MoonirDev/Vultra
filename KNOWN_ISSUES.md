@@ -730,6 +730,19 @@
   game, cross-vendor coverage or GPU handle-leak measurement. 144 tests; review
   requested.
 
+  Eighth increment: ABI 9 `VultraLiveRenderSharedFlaggedLiveDepthReference`
+  plus opt-in `VULTRA_LIVE_RENDER_DEPTH_REFERENCE=1` defers the depth helper
+  until after the real draw, imports a shared copy of the real RTV, computes
+  both four-word sums and compares them on the GPU in
+  `image_flag_compare.comp`. Clean-build run: 12 frames, 9 gate runs, 9 applied,
+  9 `flag=0`, 0 failures, 9 validation enabled+messenger lines, 0 errors. The
+  gate is fail-closed but the live-bundle render is not yet identical to the
+  real post-draw RTV; the likely mismatch is the live PS SRV/BC3 texture or
+  uncovered pipeline state, not the validated VB/IB/CB bundle. Next: log both
+  sum sets and add a test-only pixel diff, then a positive `flag=1` run. No
+  positive live replacement, second game, cross-vendor coverage or GPU
+  handle-leak measurement yet. 144 tests; review requested.
+
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game
   captures (Lethal Company, Fallout Shelter, Subnautica) had an all-zero stencil
