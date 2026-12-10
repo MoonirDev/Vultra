@@ -1047,3 +1047,37 @@ zero-readback with zero-upload. T-107a may be promoted later without changing
 the helper contract.
 
 See `docs/benchmarks/2026-12-10-t108-postdraw-flag/`, T-107, T-108 and T-109.
+
+## ADR-062 - Frame-range capture and sequence replay are validation tooling
+
+Context: T-136–T-144 built a capture/validate/replay pipeline around the staged
+D3D11 proxies. It can replay a validated multi-draw range through the existing
+per-draw Vulkan paths, apply between-draw clears, reject unhandled events, group
+targets by stable resource IDs and export the final image. It is not a general
+frame graph or full-frame translation.
+
+Decision:
+
+1. Keep the frame-range pipeline opt-in (`VULTRA_DRAW_FULL_RANGE`,
+   `VULTRA_FRAME_EVENTS`, `--translation-frame-sequence`); games remain
+   unmodified and proxies are staged/removed per run.
+2. Treat `ValidateCapturedFrame` as capture coverage: `valid` means per-group
+   chains are consistent, not that the frame has one replayable target. The
+   sequence preflight separately requires one target group and every
+   consecutive draw chained.
+3. Fail closed on malformed events, unknown events, missing stable IDs,
+   non-RGBA8/MSAA clears and copies/resolves that write the replayed resource.
+   Read-only copies/resolves remain the per-draw capture's responsibility.
+4. Keep the image export a deterministic file artifact (BMP), not presentation.
+5. Do not describe the pipeline as general translation, full-frame replay,
+   multi-GPU rendering or a production runtime. The documented limits (one
+   title/adapter, supported shader paths, pointer-keyed IDs, unbounded event
+   log) remain until broader evidence exists.
+
+Consequences: the pipeline is useful for correctness/regression work and can
+reject frames it cannot faithfully replay; it deliberately refuses captures
+that a permissive compositor would silently mis-render. Promotion beyond
+experimental requires additional titles/adapters, arbitrary shader coverage,
+and a frame graph/presentation path.
+
+See `ARCHITECTURE.md`, T-136–T-144, and `docs/benchmarks/2026-12-10-frame-*`.

@@ -417,6 +417,40 @@ readback checksums, and records create/readback/present HRESULTs plus cleanup
 status. The probe briefly shows a fixed-size window and requires an interactive
 desktop; it is still pass-through, not translation.
 
+### Frame-range capture and sequence replay
+
+The frame-range tools are validation instrumentation, not a general frame graph.
+They are opt-in through the staged D3D11/DXGI proxies; games run unmodified and
+no injection or system modification is used.
+
+- `VULTRA_DRAW_FULL_DIR` + `VULTRA_DRAW_FULL_RANGE=start-end` capture each draw
+  in the inclusive range into `draw_<ordinal>` with `manifest.txt`,
+  `rtv_before.bin` and `rtv_after.bin`; `frame.txt` lists the range and ordered
+  directories.
+- `VULTRA_FRAME_EVENTS` (or `<dir>\frame_events.txt`) records clears, copies,
+  resolves and stable RTV/resource IDs with `at_draw` semantics. IDs are
+  assigned on first sight and reused for the process lifetime.
+- `ValidateCapturedFrame` parses manifests and checks that draws on the same
+  target chain. Targets are grouped by stable `rtv_resource_id` when present and
+  by format/extent/samples otherwise; `valid` means the per-group chains are
+  consistent, not that the frame has a single replayable target.
+- `vultra_bench --translation-frame-sequence` requires one target group and
+  every consecutive draw chained. It replays each draw through the existing
+  per-draw Vulkan path, writes the rendered pixels as the next draw's
+  `rtv_before`, applies matching between-draw clears, and compares the final
+  image with the last `rtv_after`.
+- Event guards fail closed: malformed lines, unknown events, non-RGBA8/MSAA
+  clears, missing IDs and copies/resolves that write the replayed resource are
+  rejected. Read-only copies/resolves are left to the per-draw capture.
+- `--frame-sequence-image` exports the final RGBA image as a dependency-free
+  32-bit BMP; a failed final draw exports its own attempted image or none,
+  never an earlier frame.
+
+Limits are recorded in `KNOWN_ISSUES.md`: the pipeline is experimental, the
+live captures are one title/adapter, pointer-keyed IDs can alias after release,
+the event log is process-wide and unbounded, and the replay covers only the
+supported per-draw shader paths. It is not full-frame replay or presentation.
+
 ### Distributed presentation
 
 `vultra_bench --present-distributed` runs one distributed render and exposes the

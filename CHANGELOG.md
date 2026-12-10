@@ -1868,6 +1868,9 @@ appeared, at within-frame ordinal 0 (80 resets total).
   draw. The build compiles, but the freshly linked test/bench binaries are
   Smart App Control-blocked (Device Guard 4551); the test is source-only/
   unexecuted and a live metadata scan produced no log.
+- Documented the frame-range capture/validation/replay pipeline in
+  `ARCHITECTURE.md` and ADR-062, including the fail-closed event rules and the
+  explicit non-goals (general translation, full-frame replay, presentation).
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
