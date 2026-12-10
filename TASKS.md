@@ -203,3 +203,8 @@ is off by default and compute/runtime integration remains T-016b.
 - The AMD integrated GPU is now available and the 3-GPU quick run validates
   exactly. Discrete AMD/Intel hardware and a 4K cross-vendor run are not
   available yet.
+- Smart App Control intermittently blocks freshly linked unsigned binaries
+  (`vultra_tests.exe`, `vultra_bench.exe`, proxy DLLs) with Device Guard exit
+  4551. T-144's WARP draw-log test and a live metadata scan are
+  source-only/unexecuted; T-139/T-140 had similar blocks that later lifted.
+  The machine owner declined signing/system changes.

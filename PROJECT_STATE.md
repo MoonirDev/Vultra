@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-10, after the T-109 ABI 5-9 live-depth increments, launcher GPU selection (T-134), the Aperture 4x MSAA sRGB capture/preflight plus verified one-draw sprite overwrite, H1 blit fixes, round-2 fail-closed no-rebind fixes, opt-in per-frame sprite replacement, and frame-range draw capture with chain validation (T-135/T-136).
+Last updated: 2026-12-10, after the frame-event/sequence increments (T-137–T-143: two-draw replay, event capture, between-draw clears, resource-aware validation, BMP image export) and the source-only draw-log stable-ID increment (T-144). Smart App Control intermittently blocks freshly linked unsigned test/bench/proxy binaries; T-144's test and a live metadata scan are unexecuted.
 Goal.md status matrix: `docs/GOAL_STATUS.md`.
 
 ## Summary
