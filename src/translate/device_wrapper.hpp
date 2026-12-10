@@ -3542,6 +3542,17 @@ inline bool LiveRenderLiveBeforeEnabled() {
     return length == 1 && text[0] == L'1';
 }
 
+inline bool LiveRenderLiveResourcesEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_LIVE_RESOURCES", text, 8);
+    return length == 1 && text[0] == L'1';
+}
+
+inline uint32_t AlignLiveResourceSize(uint32_t size) {
+    return (size + 255u) & ~255u;
+}
+
 // External mode requires the ABI 3+ evidence exports at load.
 // A stale ABI 3 DLL without them must not reach either the shared or pixel path.
 inline bool ExternalLiveAbiSupported(unsigned abi_version,
@@ -3570,6 +3581,12 @@ struct LiveRendererState {
                                               unsigned, unsigned, unsigned,
                                               unsigned long long, int, int,
                                               const unsigned*, char*, size_t);
+    using SharedFlaggedLiveResourcesFn =
+        int (*)(const char*, void*, void*, void*, void*, unsigned, unsigned,
+                unsigned, unsigned, unsigned, unsigned, unsigned, unsigned,
+                unsigned, unsigned, unsigned, unsigned, unsigned, unsigned,
+                unsigned, unsigned long long, int, int, const unsigned*, char*,
+                size_t);
     using VersionFn = unsigned (*)();
     using ValidationFn = int (*)();
     using ValidationErrorsFn = unsigned (*)();
@@ -3581,6 +3598,7 @@ struct LiveRendererState {
     SharedGpuFn shared_gpu = nullptr;
     SharedFlaggedFn shared_flagged = nullptr;
     SharedFlaggedLiveBeforeFn shared_flagged_live_before = nullptr;
+    SharedFlaggedLiveResourcesFn shared_flagged_live_resources = nullptr;
     VersionFn version = nullptr;
     ValidationFn validation = nullptr;
     ValidationErrorsFn validation_errors = nullptr;
@@ -3674,7 +3692,7 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         return false;
     }
     live.abi_version = live.version();
-    if (live.abi_version == 0 || live.abi_version > 5) {
+    if (live.abi_version == 0 || live.abi_version > 6) {
         WriteDrawLine("live-render-abi-mismatch\n");
         if (error) *error = "VultraLiveRender ABI version is unsupported";
         return false;
@@ -3694,6 +3712,10 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
     live.shared_flagged_live_before =
         reinterpret_cast<LiveRendererState::SharedFlaggedLiveBeforeFn>(
             GetProcAddress(live.module, "VultraLiveRenderSharedFlaggedLiveBefore"));
+    live.shared_flagged_live_resources =
+        reinterpret_cast<LiveRendererState::SharedFlaggedLiveResourcesFn>(
+            GetProcAddress(live.module,
+                           "VultraLiveRenderSharedFlaggedLiveResources"));
     live.validation = reinterpret_cast<LiveRendererState::ValidationFn>(
         GetProcAddress(live.module, "VultraLiveRenderLastValidationEnabled"));
     live.validation_errors = reinterpret_cast<LiveRendererState::ValidationErrorsFn>(
@@ -4157,6 +4179,306 @@ float4 PSMain(VSOut i) : SV_Target {
     return SUCCEEDED(hr) && blob != nullptr && *blob != nullptr;
 }
 
+inline bool WaitForD3D11Queue(ID3D11DeviceContext* context);
+
+inline bool CompileLivePackShader(ID3DBlob** blob) {
+    static const char* kSource = R"(
+ByteAddressBuffer PackSource : register(t0);
+RWTexture2D<uint> PackDest : register(u0);
+cbuffer PackParams : register(b0) {
+    uint PackWidth;
+    uint PackHeight;
+    uint PackPad0;
+    uint PackPad1;
+};
+[numthreads(64, 1, 1)]
+void CSMain(uint3 id : SV_DispatchThreadID) {
+    uint base = id.x * 4u;
+    uint word = PackSource.Load(base);
+    [unroll]
+    for (uint k = 0u; k < 4u; ++k) {
+        uint index = base + k;
+        if (index >= PackWidth * PackHeight) return;
+        PackDest[uint2(index % PackWidth, index / PackWidth)] =
+            (word >> (k * 8u)) & 0xFFu;
+    }
+}
+)";
+    const D3DCompileFn compile = LoadD3DCompile();
+    if (compile == nullptr) return false;
+    ID3DBlob* errors = nullptr;
+    const HRESULT hr = compile(kSource, std::strlen(kSource), "vultra_live_pack",
+                               nullptr, nullptr, "CSMain", "cs_5_0",
+                               D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, blob, &errors);
+    if (errors != nullptr) errors->Release();
+    return SUCCEEDED(hr) && blob != nullptr && *blob != nullptr;
+}
+
+// D3D11 only permits CopySubresourceRegion between resources of the same type,
+// so buffers cannot be copied directly into a texture. This packs the live
+// VB/IB/CB bytes into a temporary raw-view buffer (buffer-to-buffer copies) and
+// uses a compute shader to write them into the shared R8_UINT texture.
+struct LiveResourceBundle {
+    ID3D11Texture2D* texture = nullptr;
+    IDXGIResource1* resource = nullptr;
+    HANDLE handle = nullptr;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t vb_offset = 0;
+    uint32_t vb_size = 0;
+    uint32_t ib_offset = 0;
+    uint32_t ib_size = 0;
+    uint32_t cb0_offset = 0;
+    uint32_t cb0_size = 0;
+    uint32_t cb1_offset = 0;
+    uint32_t cb1_size = 0;
+    uint32_t cb2_offset = 0;
+    uint32_t cb2_size = 0;
+    void Release() {
+        if (handle != nullptr) {
+            CloseHandle(handle);
+            handle = nullptr;
+        }
+        if (resource != nullptr) {
+            resource->Release();
+            resource = nullptr;
+        }
+        if (texture != nullptr) {
+            texture->Release();
+            texture = nullptr;
+        }
+    }
+};
+
+inline bool PackLiveResourcesIntoSharedTexture(
+    ID3D11Device* device, ID3D11DeviceContext* context, ID3D11Buffer* vb,
+    ID3D11Buffer* ib, ID3D11Buffer* const cbs[3], uint32_t vb_size,
+    uint32_t ib_size, uint32_t cb0_size, uint32_t cb1_size, uint32_t cb2_size,
+    LiveResourceBundle* bundle) {
+    if (device == nullptr || context == nullptr || vb == nullptr || ib == nullptr ||
+        cbs == nullptr || cbs[0] == nullptr || cbs[1] == nullptr ||
+        cbs[2] == nullptr || bundle == nullptr) {
+        return false;
+    }
+    const uint32_t vb_offset = 0;
+    const uint32_t ib_offset = AlignLiveResourceSize(vb_offset + vb_size);
+    const uint32_t cb0_offset = AlignLiveResourceSize(ib_offset + ib_size);
+    const uint32_t cb1_offset = AlignLiveResourceSize(cb0_offset + cb0_size);
+    const uint32_t cb2_offset = AlignLiveResourceSize(cb1_offset + cb1_size);
+    const uint64_t bundle_size = AlignLiveResourceSize(cb2_offset + cb2_size);
+    const uint32_t width =
+        static_cast<uint32_t>((std::min)(bundle_size, static_cast<uint64_t>(16384)));
+    const uint32_t height =
+        static_cast<uint32_t>((bundle_size + width - 1) / width);
+    const uint32_t texel_count = width * height;
+    const uint32_t packed_size = (texel_count + 3u) & ~3u;
+
+    ID3D11Texture2D* texture = nullptr;
+    ID3D11UnorderedAccessView* uav = nullptr;
+    ID3D11Buffer* packed = nullptr;
+    ID3D11ShaderResourceView* packed_srv = nullptr;
+    ID3D11ComputeShader* shader = nullptr;
+    ID3D11Buffer* params = nullptr;
+    ID3DBlob* shader_blob = nullptr;
+    IDXGIKeyedMutex* mutex = nullptr;
+    ID3D11ComputeShader* old_shader = nullptr;
+    ID3D11ShaderResourceView* old_srv = nullptr;
+    ID3D11UnorderedAccessView* old_uav = nullptr;
+    ID3D11Buffer* old_params = nullptr;
+    bool acquired = false;
+    bool copied = false;
+    bool dispatched = false;
+    bool old_shader_saved = false;
+    bool old_srv_saved = false;
+    bool old_uav_saved = false;
+    bool old_params_saved = false;
+    const auto cleanup = [&]() {
+        if (old_shader_saved && old_shader != nullptr) old_shader->Release();
+        if (old_srv_saved && old_srv != nullptr) old_srv->Release();
+        if (old_uav_saved && old_uav != nullptr) old_uav->Release();
+        if (old_params_saved && old_params != nullptr) old_params->Release();
+        if (mutex != nullptr) mutex->Release();
+        if (shader_blob != nullptr) shader_blob->Release();
+        if (params != nullptr) params->Release();
+        if (shader != nullptr) shader->Release();
+        if (packed_srv != nullptr) packed_srv->Release();
+        if (packed != nullptr) packed->Release();
+        if (uav != nullptr) uav->Release();
+        if (texture != nullptr) texture->Release();
+    };
+
+    D3D11_TEXTURE2D_DESC texture_desc{};
+    texture_desc.Width = width;
+    texture_desc.Height = height;
+    texture_desc.MipLevels = 1;
+    texture_desc.ArraySize = 1;
+    texture_desc.Format = DXGI_FORMAT_R8_UINT;
+    texture_desc.SampleDesc.Count = 1;
+    texture_desc.Usage = D3D11_USAGE_DEFAULT;
+    texture_desc.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
+    texture_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE |
+                             D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+    HRESULT hr = device->CreateTexture2D(&texture_desc, nullptr, &texture);
+    if (FAILED(hr) || texture == nullptr) {
+        char line[96] = {};
+        std::snprintf(line, sizeof(line),
+                      "postdraw-live-resources=create-failed hr=0x%08X\n",
+                      static_cast<unsigned>(hr));
+        WriteDrawLine(line);
+        cleanup();
+        return false;
+    }
+    D3D11_UNORDERED_ACCESS_VIEW_DESC uav_desc{};
+    uav_desc.Format = DXGI_FORMAT_R8_UINT;
+    uav_desc.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2D;
+    uav_desc.Texture2D.MipSlice = 0;
+    hr = device->CreateUnorderedAccessView(texture, &uav_desc, &uav);
+    if (FAILED(hr) || uav == nullptr) {
+        WriteDrawLine("postdraw-live-resources=uav-failed\n");
+        cleanup();
+        return false;
+    }
+    D3D11_BUFFER_DESC packed_desc{};
+    packed_desc.ByteWidth = packed_size;
+    packed_desc.Usage = D3D11_USAGE_DEFAULT;
+    packed_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    packed_desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS;
+    hr = device->CreateBuffer(&packed_desc, nullptr, &packed);
+    if (FAILED(hr) || packed == nullptr) {
+        WriteDrawLine("postdraw-live-resources=pack-buffer-failed\n");
+        cleanup();
+        return false;
+    }
+    D3D11_SHADER_RESOURCE_VIEW_DESC packed_srv_desc{};
+    packed_srv_desc.Format = DXGI_FORMAT_R32_TYPELESS;
+    packed_srv_desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFEREX;
+    packed_srv_desc.BufferEx.FirstElement = 0;
+    packed_srv_desc.BufferEx.NumElements = packed_size / 4;
+    packed_srv_desc.BufferEx.Flags = D3D11_BUFFEREX_SRV_FLAG_RAW;
+    hr = device->CreateShaderResourceView(packed, &packed_srv_desc, &packed_srv);
+    if (FAILED(hr) || packed_srv == nullptr) {
+        WriteDrawLine("postdraw-live-resources=pack-srv-failed\n");
+        cleanup();
+        return false;
+    }
+    if (!CompileLivePackShader(&shader_blob)) {
+        WriteDrawLine("postdraw-live-resources=shader-compile-failed\n");
+        cleanup();
+        return false;
+    }
+    hr = device->CreateComputeShader(shader_blob->GetBufferPointer(),
+                                     shader_blob->GetBufferSize(), nullptr,
+                                     &shader);
+    if (FAILED(hr) || shader == nullptr) {
+        WriteDrawLine("postdraw-live-resources=shader-create-failed\n");
+        cleanup();
+        return false;
+    }
+    D3D11_BUFFER_DESC params_desc{};
+    params_desc.ByteWidth = 16;
+    params_desc.Usage = D3D11_USAGE_DEFAULT;
+    params_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    hr = device->CreateBuffer(&params_desc, nullptr, &params);
+    if (FAILED(hr) || params == nullptr) {
+        WriteDrawLine("postdraw-live-resources=params-failed\n");
+        cleanup();
+        return false;
+    }
+    const uint32_t param_values[4] = {width, height, 0, 0};
+    context->UpdateSubresource(params, 0, nullptr, param_values, 0, 0);
+
+    if (SUCCEEDED(texture->QueryInterface(IID_PPV_ARGS(&mutex))) &&
+        mutex != nullptr) {
+        const HRESULT acquire = mutex->AcquireSync(0, 5000);
+        acquired = acquire == S_OK || acquire == WAIT_ABANDONED;
+    }
+    if (!acquired) {
+        WriteDrawLine("postdraw-live-resources=acquire-failed\n");
+        cleanup();
+        return false;
+    }
+    const auto copy = [&](ID3D11Buffer* source, uint32_t destination_offset,
+                          uint32_t size) {
+        D3D11_BOX box{};
+        box.left = 0;
+        box.right = size;
+        box.top = 0;
+        box.bottom = 1;
+        box.front = 0;
+        box.back = 1;
+        context->CopySubresourceRegion(packed, 0, destination_offset, 0, 0,
+                                       source, 0, &box);
+    };
+    copy(vb, vb_offset, vb_size);
+    copy(ib, ib_offset, ib_size);
+    copy(cbs[0], cb0_offset, cb0_size);
+    copy(cbs[1], cb1_offset, cb1_size);
+    copy(cbs[2], cb2_offset, cb2_size);
+
+    context->CSGetShader(&old_shader, nullptr, nullptr);
+    old_shader_saved = true;
+    context->CSGetShaderResources(0, 1, &old_srv);
+    old_srv_saved = true;
+    context->CSGetUnorderedAccessViews(0, 1, &old_uav);
+    old_uav_saved = true;
+    context->CSGetConstantBuffers(0, 1, &old_params);
+    old_params_saved = true;
+
+    ID3D11ShaderResourceView* bind_srv = packed_srv;
+    ID3D11UnorderedAccessView* bind_uav = uav;
+    ID3D11Buffer* bind_params = params;
+    context->CSSetShader(shader, nullptr, 0);
+    context->CSSetShaderResources(0, 1, &bind_srv);
+    context->CSSetUnorderedAccessViews(0, 1, &bind_uav, nullptr);
+    context->CSSetConstantBuffers(0, 1, &bind_params);
+    context->Dispatch((texel_count + 255) / 256, 1, 1);
+    dispatched = true;
+
+    ID3D11ShaderResourceView* null_srv = nullptr;
+    ID3D11UnorderedAccessView* null_uav = nullptr;
+    context->CSSetShaderResources(0, 1, &null_srv);
+    context->CSSetUnorderedAccessViews(0, 1, &null_uav, nullptr);
+    context->CSSetShader(old_shader, nullptr, 0);
+    context->CSSetShaderResources(0, 1, &old_srv);
+    context->CSSetUnorderedAccessViews(0, 1, &old_uav, nullptr);
+    context->CSSetConstantBuffers(0, 1, &old_params);
+    if (FAILED(mutex->ReleaseSync(1))) {
+        WriteDrawLine("postdraw-live-resources=release-failed\n");
+    } else if (dispatched && WaitForD3D11Queue(context)) {
+        copied = true;
+    } else {
+        WriteDrawLine("postdraw-live-resources=copy-failed\n");
+    }
+    if (copied &&
+        SUCCEEDED(texture->QueryInterface(IID_PPV_ARGS(&bundle->resource))) &&
+        bundle->resource != nullptr &&
+        SUCCEEDED(bundle->resource->CreateSharedHandle(
+            nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+            nullptr, &bundle->handle)) &&
+        bundle->handle != nullptr) {
+        bundle->width = width;
+        bundle->height = height;
+        bundle->vb_offset = vb_offset;
+        bundle->vb_size = vb_size;
+        bundle->ib_offset = ib_offset;
+        bundle->ib_size = ib_size;
+        bundle->cb0_offset = cb0_offset;
+        bundle->cb0_size = cb0_size;
+        bundle->cb1_offset = cb1_offset;
+        bundle->cb1_size = cb1_size;
+        bundle->cb2_offset = cb2_offset;
+        bundle->cb2_size = cb2_size;
+        bundle->texture = texture;
+        texture = nullptr;
+        cleanup();
+        return true;
+    }
+    if (copied) WriteDrawLine("postdraw-live-resources=handle-failed\n");
+    bundle->Release();
+    cleanup();
+    return false;
+}
+
 inline bool MakePostDrawObjects(ID3D11Device* device,
                                 PostDrawReplacement* post,
                                 DXGI_FORMAT color_format,
@@ -4462,15 +4784,77 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
         }
     }
 
+    LiveResourceBundle live_bundle;
+    bool live_resources_ready = false;
+    if (LiveRenderLiveResourcesEnabled()) {
+        ID3D11Buffer* vb = nullptr;
+        ID3D11Buffer* ib = nullptr;
+        ID3D11Buffer* cbs[3] = {};
+        UINT stride = 0;
+        UINT vb_offset = 0;
+        DXGI_FORMAT ib_format = DXGI_FORMAT_UNKNOWN;
+        UINT ib_offset = 0;
+        context->IAGetVertexBuffers(0, 1, &vb, &stride, &vb_offset);
+        context->IAGetIndexBuffer(&ib, &ib_format, &ib_offset);
+        context->VSGetConstantBuffers(0, 3, cbs);
+        D3D11_BUFFER_DESC vb_desc{};
+        D3D11_BUFFER_DESC ib_desc{};
+        D3D11_BUFFER_DESC cb_desc[3] = {};
+        if (vb != nullptr) vb->GetDesc(&vb_desc);
+        if (ib != nullptr) ib->GetDesc(&ib_desc);
+        for (int i = 0; i < 3; ++i) {
+            if (cbs[i] != nullptr) cbs[i]->GetDesc(&cb_desc[i]);
+        }
+        if (vb == nullptr || ib == nullptr || cbs[0] == nullptr ||
+            cbs[1] == nullptr || cbs[2] == nullptr || vb_desc.ByteWidth == 0 ||
+            ib_desc.ByteWidth == 0 || cb_desc[0].ByteWidth == 0 ||
+            cb_desc[1].ByteWidth == 0 || cb_desc[2].ByteWidth == 0) {
+            WriteDrawLine("postdraw-live-resources=unavailable\n");
+        } else {
+            if (PackLiveResourcesIntoSharedTexture(
+                    device, context, vb, ib, cbs, vb_desc.ByteWidth,
+                    ib_desc.ByteWidth, cb_desc[0].ByteWidth,
+                    cb_desc[1].ByteWidth, cb_desc[2].ByteWidth,
+                    &live_bundle)) {
+                live_resources_ready = true;
+                WriteDrawLine("postdraw-live-resources=prepared\n");
+            }
+        }
+        if (vb != nullptr) vb->Release();
+        if (ib != nullptr) ib->Release();
+        for (int i = 0; i < 3; ++i) {
+            if (cbs[i] != nullptr) cbs[i]->Release();
+        }
+    }
+
     {
         std::lock_guard<std::mutex> lock(live.mutex);
         if (EnsureLiveRendererLoaded(live, error) && live.abi_version >= 4 &&
             live.shared_flagged != nullptr) {
             char message[512] = {};
             int status = 0;
-            if (live_before_requested && before_handle != nullptr &&
-                live.abi_version >= 5 &&
-                live.shared_flagged_live_before != nullptr) {
+            if (live_resources_ready && live_before_requested &&
+                before_handle != nullptr && live.abi_version >= 6 &&
+                live.shared_flagged_live_resources != nullptr) {
+                status = live.shared_flagged_live_resources(
+                    state->directory.c_str(), color_handle, flag_handle,
+                    before_handle, live_bundle.handle, live_bundle.width,
+                    live_bundle.height, live_bundle.vb_offset, live_bundle.vb_size,
+                    live_bundle.ib_offset, live_bundle.ib_size,
+                    live_bundle.cb0_offset, live_bundle.cb0_size,
+                    live_bundle.cb1_offset, live_bundle.cb1_size,
+                    live_bundle.cb2_offset, live_bundle.cb2_size, state->width,
+                    state->height, state->format, adapter_luid, 1, 1,
+                    expected.values, message, sizeof(message));
+                if (status != 0) {
+                    WriteDrawLine("postdraw-live-before=applied\n");
+                    WriteDrawLine("postdraw-live-resources=applied\n");
+                } else {
+                    WriteDrawLine("postdraw-live-resources=failed\n");
+                }
+            } else if (live_before_requested && before_handle != nullptr &&
+                       live.abi_version >= 5 &&
+                       live.shared_flagged_live_before != nullptr) {
                 status = live.shared_flagged_live_before(
                     state->directory.c_str(), color_handle, flag_handle,
                     before_handle, state->width, state->height, state->format,
@@ -4505,6 +4889,7 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
     if (before_handle != nullptr) CloseHandle(before_handle);
     if (before_resource != nullptr) before_resource->Release();
     if (before_texture != nullptr) before_texture->Release();
+    live_bundle.Release();
     CloseHandle(color_handle);
     CloseHandle(flag_handle);
     color_resource->Release();
@@ -4624,7 +5009,6 @@ inline void ApplyPostDrawReplacement(ID3D11DeviceContext* context,
         post->Release();
         return;
     }
-
     ID3D11VertexShader* old_vs = nullptr;
     ID3D11PixelShader* old_ps = nullptr;
     ID3D11GeometryShader* old_gs = nullptr;

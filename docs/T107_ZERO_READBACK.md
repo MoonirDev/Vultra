@@ -4,9 +4,15 @@ Date: 2026-12-07
 Status: T-107a first increment implemented experimentally as T-108. T-107b first
 increment implemented experimentally as T-109: the pre-draw RTV is now supplied
 as a GPU-shared texture and copied GPU-to-GPU, skipping the 8 MB `rtv_before`
-host upload. The pre-draw checksum gate remains the default, so the 16-byte
-readback is still present on that path. Texture/VB/IB/CB uploads and persistent
-GPU residency remain. T-105/T-106 remain accepted experimental.
+host upload. T-107b second increment adds ABI 6
+`VultraLiveRenderSharedFlaggedLiveResources`: with
+`VULTRA_LIVE_RENDER_LIVE_RESOURCES=1` the proxy reads the live IA VB/IB and VS
+CB0-2, compute-packs them into a shared R8_UINT texture, and the helper copies
+them into one device buffer and binds it at offsets, skipping the captured
+VB/IB/CB host uploads. The pre-draw checksum gate remains the default, so the
+16-byte readback is still present on that path. The 64-byte texture upload, disk
+read/host vectors and persistent GPU residency remain. T-105/T-106 remain
+accepted experimental.
 
 ## Current path
 
@@ -48,7 +54,7 @@ have Vulkan overwrite it only on a checksum match. On mismatch the proxy would
 copy the pre-draw content back, so the draw is omitted but the target is not
 corrupted. That is **not** a real-draw fallback and can visibly drop the draw.
 
-## Why captured-resource host uploads remain
+## Why captured-resource host uploads remained before ABI 6
 
 The capture is a disk snapshot. The helper has no live GPU copy of the game's
 VB/IB/UBOs/texture, so the first use must transfer those bytes CPU->GPU. A
@@ -57,9 +63,14 @@ not the first one. Removing captured-resource uploads entirely requires live
 GPU resource capture/shared game resources (T-095/T-101 follow-on), which is a
 different feature and does not follow from zero-readback.
 
+ABI 6 now shares the live VB/IB/VS-CB bytes through a compute-packed shared
+texture (T-109 second increment), so those host uploads are skipped on the
+opt-in live-resources path. The 64-byte texture upload and the disk read/host
+vectors still exist, and a persistent GPU cache is not implemented.
+
 "Zero-readback" normally means no GPU->CPU readback, not no CPU->GPU upload.
-If the requirement is literally no CPU->GPU transfer either, it is blocked on
-live GPU resource residency.
+If the requirement is literally no CPU->GPU transfer either, the remaining
+64-byte texture upload and any fallback path still violate it.
 
 ## Options
 

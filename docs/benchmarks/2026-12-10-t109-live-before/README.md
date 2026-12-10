@@ -53,9 +53,10 @@ mismatched_bytes=0
 
 ## Limits
 
-- This removes the pre-draw RTV host upload only. Captured texture, VB, IB and
-  constant-buffer uploads remain; buffer residency is the next T-107b step.
-  The `rtv_before.bin` disk read and 8 MB host allocation also remain.
+- This removes the pre-draw RTV host upload only. The ABI 6 follow-up
+  (`docs/benchmarks/2026-12-10-t109-live-resources/`) adds live VB/IB/CB
+  residency; captured texture uploads, the `rtv_before.bin` disk read and 8 MB
+  host allocation remain on this ABI 5 path.
 - Live-before requires a shared NT-handle copy and a D3D11 queue wait per
   prepared draw; it is not a persistent resource cache. Performance versus the
   host upload is **untested**.

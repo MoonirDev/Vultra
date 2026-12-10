@@ -15,7 +15,7 @@ void WriteError(char* error, size_t error_size, const std::string& message) {
 } // namespace
 
 extern "C" __declspec(dllexport) unsigned VultraLiveRenderAbiVersion() {
-    return 5;
+    return 6;
 }
 
 extern "C" __declspec(dllexport) int VultraLiveRenderLastValidationEnabled() {
@@ -163,6 +163,44 @@ extern "C" __declspec(dllexport) int VultraLiveRenderSharedFlaggedLiveBefore(
         return 0;
     } catch (...) {
         WriteError(error, error_size, "live-before flagged unknown exception");
+        return 0;
+    }
+}
+
+extern "C" __declspec(dllexport) int VultraLiveRenderSharedFlaggedLiveResources(
+    const char* capture_dir, void* shared_handle, void* flag_handle,
+    void* before_handle, void* bundle_texture, unsigned bundle_width,
+    unsigned bundle_height, unsigned vb_offset, unsigned vb_size, unsigned ib_offset,
+    unsigned ib_size, unsigned cb0_offset, unsigned cb0_size, unsigned cb1_offset,
+    unsigned cb1_size, unsigned cb2_offset, unsigned cb2_size, unsigned width,
+    unsigned height, unsigned dxgi_format, unsigned long long adapter_luid,
+    int has_adapter_luid, int keyed_mutex, const unsigned* expected, char* error,
+    size_t error_size) {
+    if (capture_dir == nullptr || shared_handle == nullptr || flag_handle == nullptr ||
+        before_handle == nullptr || bundle_texture == nullptr || expected == nullptr) {
+        WriteError(error, error_size, "invalid live-resources arguments");
+        return 0;
+    }
+    try {
+        std::string render_error;
+        vultra::translate::GpuChecksum checksum;
+        std::memcpy(checksum.values, expected, sizeof(checksum.values));
+        if (!vultra::translate::RenderCapturedDrawToSharedFlaggedLiveResources(
+                capture_dir, shared_handle, flag_handle, before_handle,
+                bundle_texture, bundle_width, bundle_height, vb_offset, vb_size,
+                ib_offset, ib_size, cb0_offset, cb0_size, cb1_offset, cb1_size,
+                cb2_offset, cb2_size, width, height, dxgi_format, adapter_luid,
+                has_adapter_luid != 0, keyed_mutex != 0, checksum, &render_error)) {
+            WriteError(error, error_size, render_error);
+            return 0;
+        }
+        return 1;
+    } catch (const std::exception& exception) {
+        WriteError(error, error_size,
+                   std::string("live-resources exception: ") + exception.what());
+        return 0;
+    } catch (...) {
+        WriteError(error, error_size, "live-resources unknown exception");
         return 0;
     }
 }

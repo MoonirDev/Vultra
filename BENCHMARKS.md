@@ -1410,11 +1410,35 @@ logged `postdraw-live-before=applied`, `postdraw-prepared`, `postdraw-flag=1`,
 `rtv_after.bin` (`mismatched_bytes=0`, same SHA-256). The ABI 4 host-upload
 fallback remains only when ABI 5 is unavailable; an ABI 5 call failure fails
 closed. The 8 MB disk read/host
-vector and texture/VB/IB/CB uploads remain; performance versus upload is
-untested. A follow-up VB/IB/CB shared-buffer bundle attempt failed at
-`CreateBuffer` with `E_INVALIDARG` (`0x80070057`) on the RTX 5060, so no ABI 6
-was shipped; a texture-backed bundle or persistent cache is next. Evidence:
+vector and texture/VB/IB/CB uploads remain on the ABI 5 path; performance
+versus upload is untested. Evidence:
 `docs/benchmarks/2026-12-10-t109-live-before/`.
+
+## GPU-shared live VB/IB/CB bundle (T-109 / T-107b second increment)
+
+ABI 6 `VultraLiveRenderSharedFlaggedLiveResources` accepts one shared
+keyed-mutex `R8_UINT` texture containing the live VB, IB and VS CB0-2 bytes.
+With `VULTRA_LIVE_RENDER_LIVE_RESOURCES=1` (and post-draw + live-before), the
+proxy reads the currently bound D3D11 buffers and copies them into a temporary
+raw-view buffer with buffer-to-buffer copies. A compute shader packs the bytes
+into the shared texture because D3D11 `CopySubresourceRegion` requires
+same-type resources; a direct buffer-to-texture copy produced an all-zero
+texture, and a single shared-buffer bundle was rejected by
+`CreateBuffer` with `E_INVALIDARG` (`0x80070057`). The helper imports the
+texture, copies it into one device buffer and binds VB/IB/CB at byte offsets,
+skipping the captured VB/IB/CB host uploads.
+
+The 20MTD draw 1 in-game run logged
+`postdraw-live-resources=prepared`, `postdraw-live-before=applied`,
+`postdraw-live-resources=applied`, `postdraw-prepared`, `postdraw-flag=1`,
+`postdraw-captured` and `postdraw-applied`; the target exactly matched
+`rtv_after.bin` (`mismatched_bytes=0`, SHA-256
+`17705F08...3ED020`), with 0 Vulkan ERROR/VUID lines. The ABI 5 regression with
+`LIVE_RESOURCES=0` also passed. An ABI 6 call failure fails closed; ABI 5
+live-before is used only when the bundle is unavailable. The 64-byte texture
+upload, disk read/host vectors, per-frame bundle resources and a persistent
+cache remain; one game/draw/UNORM and the RTX 5060 only. No performance result
+is claimed. Evidence: `docs/benchmarks/2026-12-10-t109-live-resources/`.
 
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
 

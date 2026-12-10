@@ -409,6 +409,19 @@ bool RenderCapturedDrawToSharedFlaggedLiveBefore(
     uint64_t adapter_luid, bool has_adapter_luid, bool keyed_mutex,
     const GpuChecksum& expected, std::string* error);
 
+// T-107b texture-backed bundle: live VB/IB/CB bytes are packed into a shared
+// D3D11 texture, imported as a Vulkan image, GPU-copied into one buffer and
+// bound at the supplied byte offsets.
+bool RenderCapturedDrawToSharedFlaggedLiveResources(
+    const std::string& capture_dir, void* shared_handle, void* flag_handle,
+    void* before_handle, void* bundle_texture, uint32_t bundle_width,
+    uint32_t bundle_height, uint32_t vb_offset, uint32_t vb_size,
+    uint32_t ib_offset, uint32_t ib_size, uint32_t cb0_offset, uint32_t cb0_size,
+    uint32_t cb1_offset, uint32_t cb1_size, uint32_t cb2_offset, uint32_t cb2_size,
+    uint32_t width, uint32_t height, uint32_t dxgi_format, uint64_t adapter_luid,
+    bool has_adapter_luid, bool keyed_mutex, const GpuChecksum& expected,
+    std::string* error);
+
 // Effective validation-layer state from the last captured-draw Vulkan instance.
 bool LiveRenderLastValidationEnabled();
 // GPU name selected by the last captured-draw Vulkan render (empty before one).

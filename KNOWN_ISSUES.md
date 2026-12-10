@@ -555,10 +555,29 @@
   one 20MTD UNORM draw with no positive automated ABI 5 harness test or
   imported-before negative control; sRGB and cross-vendor live-before are
   untested, and the imported source is read from an UNDEFINED initial layout on
-  the tested driver. Independent review accepted experimental retention. A
-  follow-up single shared-buffer bundle for VB/IB/CB failed at `CreateBuffer`
-  with `E_INVALIDARG` (`0x80070057`) on the RTX 5060; no ABI 6 was shipped. The
-  next attempt should use a texture-backed bundle or a persistent helper cache.
+  the tested driver. Independent review accepted experimental retention for the
+  ABI 5 increment.
+
+- **K-052c** T-109 second increment adds ABI 6
+  `VultraLiveRenderSharedFlaggedLiveResources` and opt-in
+  `VULTRA_LIVE_RENDER_LIVE_RESOURCES=1` (used with post-draw and live-before).
+  The proxy reads the live IA VB/IB and VS CB0-2, copies them buffer-to-buffer
+  into a raw-view D3D11 buffer, compute-packs the bytes into a keyed-mutex shared
+  R8_UINT texture, and the helper imports it and copies it into one device
+  buffer bound at byte offsets. This skips the captured VB/IB/CB host uploads.
+  A single shared-buffer bundle was rejected by `CreateBuffer` with
+  `E_INVALIDARG` (`0x80070057`) on the RTX 5060, and a direct buffer-to-texture
+  `CopySubresourceRegion` produced an all-zero texture because D3D11 requires
+  same-type resources; the compute pack replaces both. In-game 20MTD draw 1:
+  `postdraw-live-resources=prepared/applied`, `postdraw-live-before=applied`,
+  flag=1, exact target, 0 validation errors. An ABI 6 call failure fails closed;
+  ABI 5 live-before is used only when the bundle is unavailable. Limitations:
+  one game/draw/UNORM and the RTX 5060 only; sRGB and cross-vendor import
+  untested; the imported image uses UNDEFINED; the 64-byte texture upload, disk
+  read/host vectors and per-frame bundle resources remain; no persistent cache
+  or performance measurement; no positive automated ABI 6 harness test or
+  negative control; the compute path has no D3D11 debug-layer check.
+  Independent review requested.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game

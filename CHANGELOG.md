@@ -1330,7 +1330,33 @@ ADR-060.
 - ABI 4 host-upload fallback remains only when ABI 5 is unavailable; an ABI 5
   call failure fails closed. Captured texture/VB/IB/CB uploads,
   the disk read/host vector and a persistent residency cache are still
-  outstanding.
+  outstanding on the ABI 5 path.
+
+## GPU-shared live VB/IB/CB bundle (T-109 / T-107b second increment)
+
+- ABI 6 adds `VultraLiveRenderSharedFlaggedLiveResources`.
+- Opt-in `VULTRA_LIVE_RENDER_LIVE_RESOURCES=1` (with post-draw and live-before)
+  reads the live IA VB/IB and VS CB0-2, buffer-to-buffer copies them into a
+  temporary raw-view D3D11 buffer, and compute-packs the bytes into a
+  keyed-mutex shared `R8_UINT` texture.
+- The helper imports the texture, acquires/releases the keyed mutex, copies it
+  into one device-local buffer with `vkCmdCopyImageToBuffer`, and binds VB/IB/CB
+  at the packed byte offsets. The captured VB/IB/CB host uploads are skipped.
+- The packing compute shader is required because D3D11
+  `CopySubresourceRegion` only copies between same-type resources; a direct
+  buffer-to-texture copy produced an all-zero texture. A single shared-buffer
+  bundle had already failed at `CreateBuffer` with `E_INVALIDARG`
+  (`0x80070057`).
+- In-game 20MTD draw 1 logged `postdraw-live-resources=prepared`,
+  `postdraw-live-before=applied`, `postdraw-live-resources=applied`,
+  `postdraw-prepared`, `postdraw-flag=1`, `postdraw-captured` and
+  `postdraw-applied`; the target matched `rtv_after.bin` exactly and the helper
+  validation log had no ERROR/VUID lines. The ABI 5 regression with
+  `LIVE_RESOURCES=0` also passed.
+- An ABI 6 call failure fails closed; ABI 5 live-before is used only when the
+  bundle is unavailable. The 64-byte texture upload, disk read/host vectors,
+  per-frame bundle resources and persistent cache remain; only one game, draw,
+  UNORM target and the RTX 5060 are tested.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
