@@ -55,3 +55,4 @@ sequence validated.
 - `sequence-report.json` - report with the image fields.
 - `bmp-header.txt` - first 54 BMP bytes, size and SHA-256.
 - `run-summary.json`, `verification.txt` - provenance and hashes.
+

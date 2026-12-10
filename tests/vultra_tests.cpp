@@ -7575,7 +7575,7 @@ VULTRA_TEST(bmp32_export_header_and_pixels) {
         255, 255, 255, 255, // bottom-right white
     };
     std::string error;
-    CHECK(vultra::translate::WriteBmp32(path.string(), 2, 2, rgba, &error));
+    CHECK(vultra::translate::WriteBmp32(path, 2, 2, rgba, &error));
     std::ifstream file(path, std::ios::binary);
     const std::vector<uint8_t> bytes(
         (std::istreambuf_iterator<char>(file)),
@@ -7607,7 +7607,7 @@ VULTRA_TEST(bmp32_export_header_and_pixels) {
     // Top row is written last: red has B=0, R=255.
     CHECK_EQ(bytes[54 + 8 + 0], 0);
     CHECK_EQ(bytes[54 + 8 + 2], 255);
-    CHECK(!vultra::translate::WriteBmp32(path.string(), 2, 2,
+    CHECK(!vultra::translate::WriteBmp32(path, 2, 2,
                                          std::vector<uint8_t>(15), &error));
     std::error_code ec;
     fs::remove(path, ec);

@@ -1,6 +1,7 @@
 #include "vultra/translate/frame_sequence.hpp"
 
 #include "vultra/core/checksum.hpp"
+#include "vultra/core/platform.hpp"
 #include "vultra/translate/frame_capture.hpp"
 #include "vultra/translate/image_export.hpp"
 #include "vultra/translate/shader_probe.hpp"
@@ -549,8 +550,9 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             result.image_checksum = vultra::checksum::Fnv1a64(
                 previous_pixels.data(), previous_pixels.size());
             std::string error;
-            if (WriteBmp32(image_path, result.image_width,
-                           result.image_height, previous_pixels, &error)) {
+            if (WriteBmp32(vultra::platform::WideFromUtf8(image_path),
+                           result.image_width, result.image_height,
+                           previous_pixels, &error)) {
                 result.image_exported = true;
             } else {
                 result.image_error = error;

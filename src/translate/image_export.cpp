@@ -1,6 +1,7 @@
 #include "vultra/translate/image_export.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <string>
@@ -27,8 +28,9 @@ void WriteI32(std::vector<uint8_t>* out, int32_t value) {
 
 } // namespace
 
-bool WriteBmp32(const std::string& path, uint32_t width, uint32_t height,
-                const std::vector<uint8_t>& rgba, std::string* error) {
+bool WriteBmp32(const std::filesystem::path& path, uint32_t width,
+                uint32_t height, const std::vector<uint8_t>& rgba,
+                std::string* error) {
     if (width == 0 || height == 0) {
         if (error) *error = "BMP extent must be nonzero";
         return false;
