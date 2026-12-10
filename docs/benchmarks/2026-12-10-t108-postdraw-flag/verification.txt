@@ -1,9 +1,9 @@
 T-108 / T-107a evidence
-build=Vultra 0.1.0 (Release, build 2026-12-10T00:20:57Z 81c025f3eef4-dirty)
+build=Vultra 0.1.0 (Release, build 2026-12-10T00:24:53Z 32fa0e1e5e01)
 flag_harness: success=True outcome=validated helper_abi=4 reference_match=True mismatched_bytes=0 max_delta=0 validation_clean=True external_verified=True flag_test=True flag_match=True flag_mismatch_detected=True flag_match_value=1 flag_mismatch_value=0
 postdraw: live-render-external=verified postdraw-prepared postdraw-captured postdraw-applied
 postdraw_target: exact_match=True mismatched_bytes=0 max_delta=0 sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
 postdraw_wrong: postdraw-expected=wrong; target equals reference because the snapshot is the real draw output; flag=0 is proven by the harness
 predraw_harness: success=True outcome=validated helper_abi=4 reference_match=True mismatched_bytes=0 external_verified=True translator=external-backend
 predraw_ingame: live-render-shared-status=ok gpu-checksum=253801eb904e01153e44ac6396e10102 validation-errors=0 replace-shared-upload replace-skip
-tests: 140 unit tests, 0 failures
+tests: 140 unit tests, 0 failures; CTest 3/3
