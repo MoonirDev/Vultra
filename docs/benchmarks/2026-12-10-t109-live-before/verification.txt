@@ -1,5 +1,5 @@
-T-109 / T-107b evidence
-build=Vultra 0.1.0 (Release, build 2026-12-10T02:38:34Z 855b72257695)
+﻿T-109 / T-107b evidence
+build=Vultra 0.1.0 (Release, build 2026-12-10T03:04:23Z a97777d990df)
 live_before=postdraw-live-before=applied
 markers=postdraw-prepared,postdraw-flag=1,postdraw-captured,postdraw-applied
 target=exact_match True mismatched_bytes=0 sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020

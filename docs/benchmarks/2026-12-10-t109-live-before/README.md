@@ -1,8 +1,8 @@
-# T-109 / T-107b: GPU-shared pre-draw RTV
+﻿# T-109 / T-107b: GPU-shared pre-draw RTV
 
 Date: 2026-12-10
 Status: experimental first increment. Independent review requested.
-Build: `2026-12-10T02:38:34Z 855b72257695`.
+Build: `2026-12-10T03:04:23Z a97777d990df`.
 
 ## What changed
 
