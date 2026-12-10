@@ -7,6 +7,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -119,10 +120,14 @@ struct FrameEvent {
 
 bool ParseEventU32(const std::string& text, uint32_t* value) {
     if (text.empty()) return false;
-    char* end = nullptr;
-    const unsigned long parsed = std::strtoul(text.c_str(), &end, 10);
-    if (end == text.c_str() || *end != '\0') return false;
-    *value = static_cast<uint32_t>(parsed);
+    uint32_t parsed = 0;
+    const auto result =
+        std::from_chars(text.data(), text.data() + text.size(), parsed);
+    if (result.ec != std::errc() ||
+        result.ptr != text.data() + text.size()) {
+        return false;
+    }
+    *value = parsed;
     return true;
 }
 
@@ -154,6 +159,7 @@ std::vector<FrameEvent> LoadFrameEvents(const std::filesystem::path& base) {
         bool saw_dst = false;
         bool saw_src = false;
         bool saw_event = false;
+        bool saw_rtv = false;
         std::istringstream fields(line);
         std::string token;
         while (fields >> token) {
@@ -180,6 +186,7 @@ std::vector<FrameEvent> LoadFrameEvents(const std::filesystem::path& base) {
                     event.type = FrameEventType::Unknown;
                 }
             } else if (key == "rtv_id") {
+                saw_rtv = true;
                 if (!ParseEventU32(value, &event.rtv_id)) {
                     event.malformed = true;
                 }
@@ -211,8 +218,13 @@ std::vector<FrameEvent> LoadFrameEvents(const std::filesystem::path& base) {
                 std::replace(color.begin(), color.end(), ',', ' ');
                 std::istringstream color_stream(color);
                 if (color_stream >> rgba[0] >> rgba[1] >> rgba[2] >> rgba[3]) {
-                    std::memcpy(event.color, rgba, sizeof(rgba));
-                    event.has_color = true;
+                    color_stream >> std::ws;
+                    if (!color_stream.eof()) {
+                        event.malformed = true;
+                    } else {
+                        std::memcpy(event.color, rgba, sizeof(rgba));
+                        event.has_color = true;
+                    }
                 } else {
                     event.malformed = true;
                 }
@@ -222,6 +234,9 @@ std::vector<FrameEvent> LoadFrameEvents(const std::filesystem::path& base) {
             event.malformed = true;
         }
         if (event.type == FrameEventType::Clear && !event.has_color) {
+            event.malformed = true;
+        }
+        if (event.type == FrameEventType::Clear && !saw_rtv) {
             event.malformed = true;
         }
         event.has_ids = saw_dst && saw_src;
@@ -579,7 +594,7 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
              "between-draw clears are applied from frame_events.txt when rtv_id "
              "matches and the target is single-sample R8G8B8A8_UNORM; "
              "copy/resolve events that write the replayed resource fail closed, "
-             "read-only copies are left to the per-draw capture");
+             "read-only copies/resolves are left to the per-draw capture");
     json::Value draws = json::Value::Array{};
     for (const auto& draw : result.draws) {
         json::Value item = json::Value::Object{};
