@@ -5740,9 +5740,11 @@ inline bool ReadColorTextureChecksum(ID3D11Device* device,
 // Fullscreen single-sample -> MSAA target write. The pixel shader uses
 // Texture2D.Load so the sRGB SRV/RTV round trip preserves the encoded bytes.
 // The blit requires its target to already be the sole bound RTV and draws with
-// that OM state: D3D11 cannot query OM UAV bindings, and any
-// OMSetRenderTargets* call implicitly unbinds UAV slots below the new RTV
-// count. The state the blit explicitly binds is saved and restored, and the
+// that OM state. It deliberately does not query or rebind OM UAVs: rebinding
+// render targets would implicitly unbind UAV slots below the new RTV count
+// (D3D11_KEEP_UNORDERED_ACCESS_VIEWS only preserves slots >= the new count), and
+// the no-rebind contract preserves the existing bindings without a save/restore
+// round trip. The state the blit explicitly binds is saved and restored, and the
 // proxy's draw hook is bypassed so the blit cannot leak bindings or ordinals
 // into the next game draw.
 inline bool BlitColorTextureToRtv(ID3D11Device* device,
@@ -5755,10 +5757,12 @@ inline bool BlitColorTextureToRtv(ID3D11Device* device,
         if (error) *error = "invalid color blit arguments";
         return false;
     }
-    // Fail closed unless the draw target is the only bound RTV. Rebinding the
-    // RTV here would implicitly unbind any UAV in a slot below the new RTV
-    // count (D3D11_KEEP_UNORDERED_ACCESS_VIEWS only preserves slots >= the new
-    // count), and D3D11 has no getter to capture and restore those UAVs.
+    // Fail closed unless the draw target is the only bound RTV. The blit does
+    // not call OMSetRenderTargets* or rebind OM UAVs: such a call would
+    // implicitly unbind UAV slots below the new RTV count
+    // (D3D11_KEEP_UNORDERED_ACCESS_VIEWS only preserves slots >= the new count),
+    // and preserving the existing OM state is simpler and safer than a UAV
+    // query/restore round trip.
     ID3D11RenderTargetView* bound_rtvs[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
     ID3D11DepthStencilView* bound_dsv = nullptr;
     context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,
