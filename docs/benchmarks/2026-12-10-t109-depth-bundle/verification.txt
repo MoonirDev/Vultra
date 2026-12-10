@@ -28,6 +28,7 @@ live_bundle_result=flag=0 is correct; captured rtv_after checksum is stale for l
 default_path_result=flag=1 captured replay; cross-frame depth cache hit 7/8
 poison_offset=layout.ib_offset (first index byte)
 helper_failure_cache=invalidated on ABI 8 failure (not observed in this run)
+stride_mismatch=rejected before import/bind; the mismatch path was code-inspected, not run (no pinned negative-stride run)
 abi_signature=export name VultraLiveRenderSharedFlaggedLiveDepthResourcesStrided (stale ABI 8 DLL falls back to ABI 7)
 remaining=live reference gate, positive ABI 8 flag=1, second game, cross-vendor, GPU handle-leak measurement
 tests=144 unit tests, 0 failures; CTest 3/3

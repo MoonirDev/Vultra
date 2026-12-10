@@ -1394,3 +1394,51 @@ signature/version hygiene, and missing negative-path/poison evidence. The live
 reference gate and a positive ABI 8 `flag=1` run are still required before any
 live replacement or default promotion; cross-vendor, second-game, final-frame,
 depth-content and GPU-handle-leak coverage remain outside this acceptance.
+
+---
+
+## ABI 8 Low-fix confirmation (2026-12-10)
+
+Scope: HEAD `5ef63eb`; code fix `e82f596`, review record `ba946c1`, evidence
+re-pin `5ef63eb`. `git diff --stat e82f596..HEAD -- src tests` is empty. Tests:
+ran `build\bin\vultra_tests.exe`: **144 tests, 0 failures**. I did not rerun the
+game, CTest, Vulkan validation or cleanup.
+
+Confirmed:
+- **Strided export/fallback.** The old export name is gone from source and
+  tests; the proxy resolves
+  `VultraLiveRenderSharedFlaggedLiveDepthResourcesStrided`
+  (`device_wrapper.hpp:4001`, `live_render.cpp:269`,
+  `vultra_tests.cpp:6454`). A stale ABI 8 DLL without that name leaves
+  `shared_flagged_live_depth_resources == nullptr`; the depth branch requires
+  the pointer and uses the ABI 7 `VultraLiveRenderSharedFlaggedLiveDepth` call
+  instead. This is a fail-closed fallback, not a version bump.
+- **Error text.** `shader_probe.cpp:7504` now reports "the live depth bundle
+  size or vertex stride does not match the capture."
+- **T107 counts** are now 8/8 with 7 cache hits and 8/8 live prepared/`flag=0`;
+  these match the pinned evidence.
+- **Remaining Lows documented.** README "What remains" records the
+  depth-cache mutex/single-context limit, the no-same-frame-ABI-7-retry
+  behavior, and the missing positive live reference; `verification.txt:30`
+  records that helper-failure invalidation was not observed.
+
+Remaining Low, not a code blocker:
+- **`BENCHMARKS.md:1602-1605` still says the default run is 12 frames with 9
+  validation enabled/messenger lines.** The pinned evidence, README and
+  `verification.txt` say **11 frames and 8 validation lines**; the live-bundle
+  counts in BENCHMARKS (11 frames/8 resources/7 pack hits/8 `flag=0`/7 depth
+  hits/8 validation) are correct. This is the only remaining count mismatch in
+  the requested checks.
+- The no-pinned **stride-mismatch** run is not explicitly called out; the
+  verification only records that helper-failure invalidation was not observed.
+  A one-line note would close that documentation gap.
+
+**Verdict: confirm experimental retention of the cross-frame depth cache and
+the opt-in ABI 8 bundle; no code-level blocker.** The cache/default path is
+8/8 `flag=1` with 7 hits/1 miss; the live bundle is prepared 8/8 and
+fail-closed 8/8 `flag=0`, with 0 validation errors; the strided-export rename
+makes stale ABI 8 DLLs fall back safely. The live-bundle claim remains
+prepared/fail-closed, not a positive live replacement. The Low-fix set is not
+fully closed only by the BENCHMARKS default count (12/9 vs the pinned 11/8) and
+the missing stride-mismatch note; both are documentation-only corrections. The
+live reference gate and a positive ABI 8 `flag=1` run remain the next steps.

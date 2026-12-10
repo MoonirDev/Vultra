@@ -1599,8 +1599,8 @@ depth layout. The proxy keeps the packed D3D11 objects in a dedicated
 process-persistent cache and reuses the legacy shared depth texture/KMT handle
 across frames.
 
-Clean-build default path (ABI 7 captured replay, depth bundle opt-in off): 12
-frames, 8 depth draws, 8 `flag=1`, depth cache 7 hits/1 miss, 9
+Clean-build default path (ABI 7 captured replay, depth bundle opt-in off): 11
+frames, 8 depth draws, 8 `flag=1`, depth cache 7 hits/1 miss, 8
 validation-enabled/messenger lines, 0 errors. Opt-in ABI 8 run: 11 frames, 8
 depth draws, 8 resources prepared, pack cache 7 hits/1 miss, 8 `flag=0`, 7 depth
 cache hits, 8 validation-enabled/messenger lines, 0 errors. A test-only one-shot
