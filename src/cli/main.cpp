@@ -156,10 +156,10 @@ void PrintUsage() {
         "  --stencil-readback-value <n> Stencil clear value for the probe (0-255, default 0x5A)\n"
         "  --stencil-readback-warp     Use the WARP D3D11 device for the probe\n"
         "  --translation-vgir          Build a single-draw VGIR dependency graph from a captured draw\n"
-        "  --translation-live-shared  ABI-4 live-shared round trip and negative-input harness (one DXGI adapter; external shaders and GPU flag optional)\n"
+        "  --translation-live-shared  ABI-3+ live-shared round trip and negative-input harness (one DXGI adapter; external shaders and GPU flag optional)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX\n"
         "  --draw-replay-external-backend  Translate the captured draw's DXBC through the external backend (draw/live-shared)\n"
-        "  --translation-live-shared-flag  ABI-4 GPU flag test: expect 1 for the correct checksum and 0 for a wrong one\n"
+        "  --translation-live-shared-flag  ABI-4+ GPU flag test: expect 1 for the correct checksum and 0 for a wrong one\n"
         "  --draw-replay-shader-dir <dir>  Shader inventory directory (manifest.txt + shader_N_*.dxbc)\n"
         "  --draw-replay-control       Use the deliberately wrong control pixel shader (expected mismatch)\n"
         "  --atlas-perturb-srv1        Zero the captured second PS SRV (expected mismatch)\n"
@@ -1946,7 +1946,7 @@ int wmain(int argc, wchar_t** argv) {
             vultra::bench::LiveSharedHarnessToJson(result, vultra::BuildInfoSummary(),
                                                   vultra::bench::UtcTimestamp()),
             true);
-        std::cout << "\nVultra live-shared ABI-3 round-trip harness\n";
+        std::cout << "\nVultra live-shared ABI-3+ round-trip harness\n";
         std::cout << serialized << "\n";
 
         const auto path = json_path.empty()

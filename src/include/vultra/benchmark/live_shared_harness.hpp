@@ -61,7 +61,14 @@ bool ExternalLiveEvidenceMatches(bool external_requested,
                                  bool translator_export_present,
                                  const char* translator);
 
-// Out-of-game ABI-3 round trip: create a typeless keyed-mutex D3D11 texture,
+// Helper ABI range accepted by the standalone live-shared harness. The
+// in-game proxy accepts 1-10; this harness needs at least ABI 3 for the
+// shared-GPU checksum export.
+inline bool LiveSharedHelperAbiSupported(unsigned version) {
+    return version >= 3 && version <= 10;
+}
+
+// Out-of-game ABI-3+ round trip: create a typeless keyed-mutex D3D11 texture,
 // call VultraLiveRenderSharedGpu from vultra_live_render.dll, read the shared
 // allocation back through staging, compare it with the capture's rtv_after.bin,
 // and compare the helper's GPU checksum with the CPU reduction. Also exercises

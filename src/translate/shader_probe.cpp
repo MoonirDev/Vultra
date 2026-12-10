@@ -13525,6 +13525,26 @@ bool ProbeLiveDepthKmtImport(void* depth_handle, uint32_t width, uint32_t height
     return true;
 }
 
+bool DxgiColorFormatToVk(uint32_t dxgi_format, uint32_t* vk_format) {
+    if (vk_format == nullptr) return false;
+    switch (dxgi_format) {
+    case 28: // DXGI_FORMAT_R8G8B8A8_UNORM
+        *vk_format = VK_FORMAT_R8G8B8A8_UNORM;
+        return true;
+    case 29: // DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
+        *vk_format = VK_FORMAT_R8G8B8A8_SRGB;
+        return true;
+    case 87: // DXGI_FORMAT_B8G8R8A8_UNORM
+        *vk_format = VK_FORMAT_B8G8R8A8_UNORM;
+        return true;
+    case 88: // DXGI_FORMAT_B8G8R8A8_UNORM_SRGB
+        *vk_format = VK_FORMAT_B8G8R8A8_SRGB;
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool ProbeLiveColorKmtImport(void* color_handle, uint32_t width, uint32_t height,
                              uint32_t dxgi_format, uint64_t adapter_luid,
                              bool has_adapter_luid, GpuChecksum* checksum,
@@ -13533,24 +13553,18 @@ bool ProbeLiveColorKmtImport(void* color_handle, uint32_t width, uint32_t height
         if (error) *error = "invalid KMT color probe arguments";
         return false;
     }
-    VkFormat format = VK_FORMAT_UNDEFINED;
-    switch (dxgi_format) {
-    case 28: // DXGI_FORMAT_R8G8B8A8_UNORM
-        format = VK_FORMAT_R8G8B8A8_UNORM;
-        break;
-    case 29: // DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
-        format = VK_FORMAT_R8G8B8A8_SRGB;
-        break;
-    case 87: // DXGI_FORMAT_B8G8R8A8_UNORM
-        format = VK_FORMAT_B8G8R8A8_UNORM;
-        break;
-    case 88: // DXGI_FORMAT_B8G8R8A8_UNORM_SRGB
-        format = VK_FORMAT_B8G8R8A8_SRGB;
-        break;
-    default:
+    if (width > 16384 || height > 16384 ||
+        static_cast<size_t>(width) >
+            (SIZE_MAX / 4) / static_cast<size_t>(height)) {
+        if (error) *error = "KMT color dimensions are too large";
+        return false;
+    }
+    uint32_t vk_format_value = 0;
+    if (!DxgiColorFormatToVk(dxgi_format, &vk_format_value)) {
         if (error) *error = "unsupported KMT color format";
         return false;
     }
+    const VkFormat format = static_cast<VkFormat>(vk_format_value);
     InitializeLiveRenderLog();
     vk::Loader loader;
     if (!loader.Initialize(error)) return false;
@@ -13825,7 +13839,16 @@ bool ProbeLiveColorKmtImport(void* color_handle, uint32_t width, uint32_t height
         range.memory = readback_memory;
         range.offset = 0;
         range.size = VK_WHOLE_SIZE;
-        invalidate(handle, 1, &range);
+        const VkResult invalidate_result = invalidate(handle, 1, &range);
+        if (invalidate_result != VK_SUCCESS) {
+            fn.vkUnmapMemory(handle, readback_memory);
+            release();
+            if (error) {
+                *error = "vkInvalidateMappedMemoryRanges failed for the KMT color readback (VkResult " +
+                         std::to_string(static_cast<int>(invalidate_result)) + ")";
+            }
+            return false;
+        }
     }
     *checksum = ComputeGpuChecksum(static_cast<const uint8_t*>(mapped),
                                    static_cast<size_t>(pixel_bytes));

@@ -476,6 +476,10 @@ bool ProbeLiveColorKmtImport(void* color_handle, uint32_t width, uint32_t height
                              bool has_adapter_luid, GpuChecksum* checksum,
                              std::string* error);
 
+// Maps a supported DXGI color format to its Vulkan format value. Returns false
+// for formats the color-import probe does not support.
+bool DxgiColorFormatToVk(uint32_t dxgi_format, uint32_t* vk_format);
+
 // Effective validation-layer state from the last captured-draw Vulkan instance.
 bool LiveRenderLastValidationEnabled();
 // GPU name selected by the last captured-draw Vulkan render (empty before one).

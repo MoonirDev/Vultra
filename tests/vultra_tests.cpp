@@ -6851,6 +6851,26 @@ VULTRA_TEST(live_renderer_external_rejects_stale_abi3) {
     std::filesystem::remove_all(directory, ec);
 }
 
+VULTRA_TEST(live_helper_abi_and_color_format_mapping) {
+    CHECK(!vultra::bench::LiveSharedHelperAbiSupported(2));
+    CHECK(vultra::bench::LiveSharedHelperAbiSupported(3));
+    CHECK(vultra::bench::LiveSharedHelperAbiSupported(9));
+    CHECK(vultra::bench::LiveSharedHelperAbiSupported(10));
+    CHECK(!vultra::bench::LiveSharedHelperAbiSupported(11));
+
+    uint32_t vk_format = 0;
+    CHECK(vultra::translate::DxgiColorFormatToVk(28, &vk_format));
+    CHECK_EQ(vk_format, static_cast<uint32_t>(VK_FORMAT_R8G8B8A8_UNORM));
+    CHECK(vultra::translate::DxgiColorFormatToVk(29, &vk_format));
+    CHECK_EQ(vk_format, static_cast<uint32_t>(VK_FORMAT_R8G8B8A8_SRGB));
+    CHECK(vultra::translate::DxgiColorFormatToVk(87, &vk_format));
+    CHECK_EQ(vk_format, static_cast<uint32_t>(VK_FORMAT_B8G8R8A8_UNORM));
+    CHECK(vultra::translate::DxgiColorFormatToVk(88, &vk_format));
+    CHECK_EQ(vk_format, static_cast<uint32_t>(VK_FORMAT_B8G8R8A8_SRGB));
+    CHECK(!vultra::translate::DxgiColorFormatToVk(99, &vk_format));
+    CHECK(!vultra::translate::DxgiColorFormatToVk(29, nullptr));
+}
+
 VULTRA_TEST(live_renderer_bad_abi_stays_failed) {
     const auto mock = vultra::paths::ExecutableDir() /
                       "vultra_mock_live_render_bad_abi.dll";

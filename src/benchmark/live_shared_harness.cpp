@@ -259,11 +259,11 @@ struct LiveHelper {
         gpu_name = reinterpret_cast<GpuNameFn>(
             GetProcAddress(module, "VultraLiveRenderLastGpuName"));
         if (version == nullptr || shared_gpu == nullptr) {
-            if (error) *error = "helper is missing ABI-3 shared-GPU exports";
+            if (error) *error = "helper is missing ABI-3+ shared-GPU exports";
             return false;
         }
-        if (version() < 3 || version() > 9) {
-            if (error) *error = "helper ABI is not 3-9";
+        if (version() < 3 || !LiveSharedHelperAbiSupported(version())) {
+            if (error) *error = "helper ABI is not 3-10";
             return false;
         }
         return true;
@@ -1025,7 +1025,7 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     }
     root.Set("negative_cases", std::move(cases));
     root.Set("note",
-             "Out-of-game ABI-3/4 round trip. The shared texture readback is "
+             "Out-of-game ABI-3/4+ round trip. The shared texture readback is "
              "compared byte-for-byte with rtv_after.bin and the helper GPU "
              "checksum is compared with the CPU reduction. This does not replace "
              "the in-game evidence and does not remove the 16-byte gate readback "
