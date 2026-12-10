@@ -1507,25 +1507,28 @@ resets the frame ordinal before the draw hooks run. The process-global ordinal
 is unchanged for logging and full-draw capture. `VULTRA_LIVE_RENDER_FRAME_LOG=1`
 logs `postdraw-frame-reset` and candidate args/hashes.
 
-The 20MTD run captured 11 frames and logged:
+The 20MTD draw log has 17 frame segments, 16 consumed resets and 17
+frame-1 candidates:
 
 ```text
-11 postdraw-frame-reset
-12 postdraw-candidate
-  first: count=6 start=6 base=768 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2
-  later: count=6 start=0 base=0 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781
-1 postdraw-prepared
-postdraw-frame=1
+first: frame=1 global=1 count=6 start=6 base=768 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2
+later: frame=1 global=5,8,11,... count=6 start=0 base=0 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781
+1 postdraw-prepared (first segment only)
+postdraw-frame=1 global=1
 postdraw-flag=1
 ```
 
-The first candidate matches the captured Unity pair and the target matches
-`rtv_after.bin` exactly with zero validation errors. The later frame-1
-candidates are a repeated fullscreen draw using the depth-background pair, so
-they fail the shader/args match. This verifies the per-frame reset and candidate
-selection but **does not** exercise cross-frame cache hits or repeated handle
-imports; the captured draw is one-time and the repeated draw needs a specialized
-live wrapper. `live_frame_ordinal_resets_on_present_signal` covers the reset
+The exact captured Unity tuple occurs once and the single prepare is
+first-segment-only; the target matches `rtv_after.bin` exactly with zero
+validation errors. The Unity pair recurs at frame ordinal 0 in later segments
+with advancing `start/base`, not at the captured tuple. The later frame-1
+candidates are the invariant depth-background draw, so they fail the shader/args
+match. This verifies the per-frame reset and candidate selection but **does
+not** exercise cross-frame cache hits or repeated handle imports. The
+depth-background draw is the only recurring draw with invariant arguments, which
+motivates a specialized live wrapper. The bench `frames_captured=16` is a
+swapchain backbuffer count, not a draw-segment/Present count.
+`live_frame_ordinal_resets_on_present_signal` covers only the in-process reset
 logic. 143 tests, CTest 3/3. Evidence:
 `docs/benchmarks/2026-12-10-t109-perframe/`.
 

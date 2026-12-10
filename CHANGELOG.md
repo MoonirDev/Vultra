@@ -1408,14 +1408,19 @@ ADR-060.
 - Added `VULTRA_LIVE_RENDER_FRAME_LOG=1` to log frame resets and candidate
   count/start/base/VS/PS, and the
   `live_frame_ordinal_resets_on_present_signal` unit test.
-- The 20MTD run captured 11 frames: 11 resets, 12 frame-1 candidates, one
-  prepared replacement. The first candidate matches the captured Unity pair
-  and applies exactly (`postdraw-frame=1`, flag=1, exact target). Later frame-1
-  candidates are a repeated `start=0/base=0` draw using the depth-background
-  pair, which the ABI 6 wrapper does not support. Cross-frame cache hits and
-  repeated handle imports therefore remain unexercised; a specialized live
-  depth-background wrapper or Aperture/MSAA support is next. 143 tests, CTest
-  3/3.
+- The 20MTD draw log has 17 frame segments, 16 consumed resets and 17 frame-1
+  candidates. The exact captured Unity tuple occurs once and the single prepare
+  is first-segment-only (`postdraw-frame=1 global=1`, flag=1, exact target). The
+  Unity pair recurs at frame ordinal 0 in later segments with advancing
+  `start/base`; the later frame-1 candidates are the invariant depth-background
+  draw (`start=0/base=0`), which the ABI 6 wrapper does not support. The bench
+  `frames_captured=16` is a swapchain backbuffer count, not a draw-segment
+  count. Cross-frame cache hits and repeated handle imports remain unexercised;
+  a specialized live depth-background wrapper (the only recurring draw with
+  invariant arguments) or Aperture/MSAA support is next. Review corrections
+  distinguish the one-time exact tuple from the recurring shader pair and
+  document process-global/multi-context/Present2/event-failure limits. 143
+  tests, CTest 3/3.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

@@ -642,15 +642,27 @@
 - **K-052e** T-109 fourth increment adds per-frame replacement matching: a
   separate frame draw ordinal is reset by a named auto-reset event signalled in
   the D3D11 and DXGI Present wrappers; draw hooks consume it before matching.
-  The global draw ordinal remains for logging/capture. The 20MTD run captured
-  11 frames and logged 11 `postdraw-frame-reset` plus 12 frame-1 candidates. Only
-  the first candidate matches the captured Unity pair (`start=6/base=768`) and
-  applies exactly; the later frame-1 candidates are a repeated fullscreen draw
-  with `start=0/base=0` and the depth-background pair
-  (`0x9d5a.../0xd8e9...`), which the ABI 6 wrapper does not support. Therefore
-  cross-frame cache hits and repeated Vulkan handle imports remain unexercised.
-  A specialized live depth-background wrapper or Aperture/MSAA support is the
-  next step. 143 tests; no review yet.
+  The global draw ordinal remains for logging/capture. The pinned 20MTD draw
+  log has 17 frame segments, 16 consumed resets and 17 frame-1 candidates. The
+  exact captured Unity tuple (`start=6/base=768`) occurs once and the single
+  prepare is first-segment-only. The Unity pair recurs at frame ordinal 0 in
+  later segments with advancing `start/base`; the later frame-1 candidates are
+  the invariant depth-background draw (`start=0/base=0`,
+  `0x9d5a.../0xd8e9...`), which the ABI 6 wrapper does not support. The bench
+  `frames_captured=16` is a swapchain backbuffer count, not a draw-segment or
+  Present count. Cross-frame cache hits and repeated Vulkan handle imports
+  remain unexercised; a specialized live depth-background wrapper (the only
+  recurring draw with invariant arguments) or Aperture/MSAA support is next.
+  Residual limits: the frame ordinal/event are process-global; deferred/
+  multi-context/multi-device/multi-swapchain use is untested;
+  `IDXGISwapChain2::Present2` bypasses the signal; event-creation failure is
+  logged but has no DXGI-only fallback; the event name is predictable by
+  same-session processes; the direct reset plus event reset is redundant and
+  nested wrappers can double-signal; the older pre-draw fallback remains
+  once-per-process via the global ordinal. The unit test only covers in-process
+  signal/consume, not the swapchain/DLL wiring. 143 tests; review note
+  `docs/reviews/2026-12-10-agent-10-t109-perframe.md`; evidence/claims corrected
+  and re-review requested.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game

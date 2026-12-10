@@ -75,9 +75,11 @@ refresh control. Packing is gated on live-before; ABI 6 helper/acquire/queue
 failures invalidate the cache, and the returned bundle owns AddRef'd
 texture/resource plus a duplicated handle. Replacement matching now uses a
 per-frame ordinal reset at Present (named event shared by the D3D11/DXGI
-proxies); the 20MTD target draw is one-time, so cross-frame cache hits remain
-unexercised until a specialized live depth-background or Aperture/MSAA wrapper
-exists. The helper still creates a Vulkan instance/device/pipeline per call; the
+proxies). The exact captured 20MTD argument tuple is one-time; the Unity shader
+pair recurs at frame ordinal 0 in later segments with advancing arguments, and
+the invariant recurring draw is the depth-background pair. Cross-frame cache
+hits remain unexercised until a specialized live depth-background or
+Aperture/MSAA wrapper exists. The helper still creates a Vulkan instance/device/pipeline per call; the
 64-byte texture upload and the disk read/host vectors still exist.
 
 "Zero-readback" normally means no GPU->CPU readback, not no CPU->GPU upload.

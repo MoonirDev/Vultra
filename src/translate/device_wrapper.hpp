@@ -2898,9 +2898,14 @@ inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT
             static_cast<unsigned long long>(candidate_ps_hash));
         WriteDrawLine(candidate_line);
     }
+    // Per-frame matching is only for the opt-in live post-draw path. The older
+    // pre-draw replacement stays once-per-process, as before this increment.
+    const uint32_t match_ordinal =
+        (LiveRenderEnabled() && LiveRenderPostDrawEnabled()) ? frame_ordinal
+                                                             : ordinal;
     const bool replacement_match =
         !deferred && ReplacementConfigured() &&
-        frame_ordinal == ReplacementIndex() &&
+        match_ordinal == ReplacementIndex() &&
         ReplacementMatchesDraw(context, index_count, start_index, base_vertex);
     PostDrawReplacement postdraw;
     bool postdraw_prepared = false;

@@ -1,14 +1,18 @@
-﻿build=Vultra 0.1.0 (Release, build 2026-12-10T05:50:04Z 903a5b1270dd)
-frames_captured=11
-frame_resets=11
-frame_candidates=12
+﻿build=Vultra 0.1.0 (Release, build 2026-12-10T06:13:49Z 0728ef094fa5)
+frame_segments=17
+consumed_resets=16
+frame_candidates=17
 prepared=1
-first_candidate=count=6 start=6 base=768 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2
-later_candidate=count=6 start=0 base=0 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781
+bench_frames_captured=16 (swapchain backbuffer captures, not draw segments or Present calls)
+first_candidate=frame=1 global=1 count=6 start=6 base=768 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2
+later_candidate=frame=1 global=5,8,11,... count=6 start=0 base=0 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781
+unity_pair_recurs=yes, at frame ordinal 0 in later segments with advancing start/base (18/2304, 30/3840, ..., 90/0)
+exact_captured_tuple_count=1 (segment 1 only)
+successful_prepare=first-segment-only
 target_match=True
 capture_sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
 reference_sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
 vulkan_errors=0
-cross_frame_cache_hits=not_exercised (captured Unity draw is one-time; repeated later-frame draw uses the unsupported depth-background pair)
+cross_frame_cache_hits=not_exercised; the captured tuple is one-time and the invariant recurring draw is the depth-background pair
 tests=143 unit tests, 0 failures; CTest 3/3
 cleanup_check=ok via scripts/verify-cleanup.ps1 (staged proxies/processes/temp outputs only; not a GPU handle-leak measurement)
