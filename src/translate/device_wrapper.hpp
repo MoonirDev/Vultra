@@ -2807,7 +2807,43 @@ inline uint32_t NextDrawOrdinal(ID3D11DeviceContext* context) {
 }
 
 struct ReplacementCapture;
+struct LiveDepthResourceBundle {
+    ID3D11Texture2D* texture = nullptr;
+    IDXGIResource1* resource = nullptr;
+    HANDLE handle = nullptr;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t vb_offset[3] = {};
+    uint32_t vb_size[3] = {};
+    uint32_t vb_stride[3] = {};
+    uint32_t ib_offset = 0;
+    uint32_t ib_size = 0;
+    uint32_t cb_offset[4] = {};
+    uint32_t cb_size[4] = {};
+    void Release() {
+        if (handle != nullptr) {
+            CloseHandle(handle);
+            handle = nullptr;
+        }
+        if (resource != nullptr) {
+            resource->Release();
+            resource = nullptr;
+        }
+        if (texture != nullptr) {
+            texture->Release();
+            texture = nullptr;
+        }
+    }
+};
+
 struct PostDrawReplacement {
+    using DepthReferenceFn = int (*)(const char*, void*, void*, void*, void*,
+                                     void*, void*, unsigned, unsigned,
+                                     const unsigned*, const unsigned*,
+                                     const unsigned*, unsigned, unsigned,
+                                     const unsigned*, const unsigned*, unsigned,
+                                     unsigned, unsigned, unsigned long long, int,
+                                     char*, size_t);
     ID3D11Device* device = nullptr;
     ID3D11Texture2D* target = nullptr;
     ID3D11RenderTargetView* target_rtv = nullptr;
@@ -2823,7 +2859,20 @@ struct PostDrawReplacement {
     ID3D11RasterizerState* raster = nullptr;
     uint32_t width = 0;
     uint32_t height = 0;
+    uint32_t depth_format = 0;
     bool active = false;
+    bool depth_reference = false;
+    std::string depth_capture_dir;
+    HANDLE depth_handle = nullptr;
+    HANDLE color_handle = nullptr;
+    HANDLE flag_handle = nullptr;
+    HANDLE before_handle = nullptr;
+    HANDLE reference_handle = nullptr;
+    ID3D11Texture2D* before_texture = nullptr;
+    ID3D11Texture2D* reference_texture = nullptr;
+    LiveDepthResourceBundle* depth_bundle = nullptr;
+    DepthReferenceFn depth_reference_fn = nullptr;
+    uint64_t depth_luid = 0;
 
     void Release() {
         if (raster != nullptr) raster->Release();
@@ -2836,6 +2885,39 @@ struct PostDrawReplacement {
         if (color_srv != nullptr) color_srv->Release();
         if (flag != nullptr) flag->Release();
         if (color != nullptr) color->Release();
+        if (depth_bundle != nullptr) {
+            depth_bundle->Release();
+            delete depth_bundle;
+            depth_bundle = nullptr;
+        }
+        if (depth_handle != nullptr) depth_handle = nullptr;
+        if (color_handle != nullptr) {
+            CloseHandle(color_handle);
+            color_handle = nullptr;
+        }
+        if (flag_handle != nullptr) {
+            CloseHandle(flag_handle);
+            flag_handle = nullptr;
+        }
+        if (before_handle != nullptr) {
+            CloseHandle(before_handle);
+            before_handle = nullptr;
+        }
+        if (reference_handle != nullptr) {
+            CloseHandle(reference_handle);
+            reference_handle = nullptr;
+        }
+        if (before_texture != nullptr) {
+            before_texture->Release();
+            before_texture = nullptr;
+        }
+        if (reference_texture != nullptr) {
+            reference_texture->Release();
+            reference_texture = nullptr;
+        }
+        depth_reference = false;
+        depth_reference_fn = nullptr;
+        depth_capture_dir.clear();
         if (target_rtv != nullptr) target_rtv->Release();
         if (target != nullptr) target->Release();
         if (device != nullptr) device->Release();
@@ -3675,6 +3757,15 @@ inline bool LiveRenderLiveDepthResourcesEnabled() {
     return length == 1 && text[0] == L'1';
 }
 
+// Test-only live reference gate: compare the live-bundle render with a shared
+// copy of the real post-draw RTV on the GPU.
+inline bool LiveRenderDepthReferenceEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length = GetEnvironmentVariableW(
+        L"VULTRA_LIVE_RENDER_DEPTH_REFERENCE", text, 8);
+    return length == 1 && text[0] == L'1';
+}
+
 // Test-only control: flips the high byte of the first packed index so the GPU
 // checksum must mismatch. It proves the packed live bytes feed the replay.
 inline bool LiveRenderLiveResourcesPoisonEnabled() {
@@ -3857,6 +3948,11 @@ struct LiveRendererState {
                 unsigned, unsigned, const unsigned*, const unsigned*, unsigned,
                 unsigned, unsigned, unsigned long long, int, const unsigned*,
                 char*, size_t);
+    using SharedFlaggedLiveDepthReferenceFn =
+        int (*)(const char*, void*, void*, void*, void*, void*, void*, unsigned,
+                unsigned, const unsigned*, const unsigned*, const unsigned*,
+                unsigned, unsigned, const unsigned*, const unsigned*, unsigned,
+                unsigned, unsigned, unsigned long long, int, char*, size_t);
     using ProbeDepthKmtFn = int (*)(void*, unsigned, unsigned,
                                     unsigned long long, int, char*, size_t);
     using VersionFn = unsigned (*)();
@@ -3873,6 +3969,7 @@ struct LiveRendererState {
     SharedFlaggedLiveResourcesFn shared_flagged_live_resources = nullptr;
     SharedFlaggedLiveDepthFn shared_flagged_live_depth = nullptr;
     SharedFlaggedLiveDepthResourcesFn shared_flagged_live_depth_resources = nullptr;
+    SharedFlaggedLiveDepthReferenceFn shared_flagged_live_depth_reference = nullptr;
     ProbeDepthKmtFn probe_depth_kmt = nullptr;
     VersionFn version = nullptr;
     ValidationFn validation = nullptr;
@@ -3967,7 +4064,7 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         return false;
     }
     live.abi_version = live.version();
-    if (live.abi_version == 0 || live.abi_version > 8) {
+    if (live.abi_version == 0 || live.abi_version > 9) {
         WriteDrawLine("live-render-abi-mismatch\n");
         if (error) *error = "VultraLiveRender ABI version is unsupported";
         return false;
@@ -3999,6 +4096,10 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         reinterpret_cast<LiveRendererState::SharedFlaggedLiveDepthResourcesFn>(
             GetProcAddress(live.module,
                            "VultraLiveRenderSharedFlaggedLiveDepthResourcesStrided"));
+    live.shared_flagged_live_depth_reference =
+        reinterpret_cast<LiveRendererState::SharedFlaggedLiveDepthReferenceFn>(
+            GetProcAddress(live.module,
+                           "VultraLiveRenderSharedFlaggedLiveDepthReference"));
     live.probe_depth_kmt = reinterpret_cast<LiveRendererState::ProbeDepthKmtFn>(
         GetProcAddress(live.module, "VultraLiveRenderProbeDepthKmt"));
     live.validation = reinterpret_cast<LiveRendererState::ValidationFn>(
@@ -4539,33 +4640,6 @@ struct LiveResourceBundle {
 
 // Depth draw bundle: three vertex streams, one index buffer and four VS
 // constant buffers packed into one shared texture.
-struct LiveDepthResourceBundle {
-    ID3D11Texture2D* texture = nullptr;
-    IDXGIResource1* resource = nullptr;
-    HANDLE handle = nullptr;
-    uint32_t width = 0;
-    uint32_t height = 0;
-    uint32_t vb_offset[3] = {};
-    uint32_t vb_size[3] = {};
-    uint32_t ib_offset = 0;
-    uint32_t ib_size = 0;
-    uint32_t cb_offset[4] = {};
-    uint32_t cb_size[4] = {};
-    void Release() {
-        if (handle != nullptr) {
-            CloseHandle(handle);
-            handle = nullptr;
-        }
-        if (resource != nullptr) {
-            resource->Release();
-            resource = nullptr;
-        }
-        if (texture != nullptr) {
-            texture->Release();
-            texture = nullptr;
-        }
-    }
-};
 
 // Process-persistent pack objects. The layout-dependent resources are reused
 // while the width/height/packed size stay the same; a layout change releases
@@ -5141,13 +5215,14 @@ inline bool PackLiveResourcesIntoSharedTexture(
 inline bool PackLiveDepthResourcesIntoSharedTexture(
     ID3D11Device* device, ID3D11DeviceContext* context,
     ID3D11Buffer* const vbs[3], ID3D11Buffer* ib,
-    ID3D11Buffer* const cbs[4], const uint32_t vb_sizes[3], uint32_t ib_size,
+    ID3D11Buffer* const cbs[4], const uint32_t vb_sizes[3],
+    const uint32_t vb_strides[3], uint32_t ib_size,
     const uint32_t cb_sizes[4], bool poison, uint32_t poison_offset,
     uint32_t acquire_key, uint32_t release_key,
     LiveDepthResourceBundle* bundle) {
     if (device == nullptr || context == nullptr || vbs == nullptr ||
         ib == nullptr || cbs == nullptr || vb_sizes == nullptr ||
-        cb_sizes == nullptr || bundle == nullptr) {
+        vb_strides == nullptr || cb_sizes == nullptr || bundle == nullptr) {
         return false;
     }
     for (int i = 0; i < 3; ++i) {
@@ -5424,6 +5499,7 @@ inline bool PackLiveDepthResourcesIntoSharedTexture(
     for (int i = 0; i < 3; ++i) {
         bundle->vb_offset[i] = layout.vb_offset[i];
         bundle->vb_size[i] = layout.vb_size[i];
+        bundle->vb_stride[i] = vb_strides[i];
     }
     bundle->ib_offset = layout.ib_offset;
     bundle->ib_size = layout.ib_size;
@@ -5816,8 +5892,8 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
             const bool poison = LiveRenderLiveResourcesPoisonEnabled();
             if (available &&
                 PackLiveDepthResourcesIntoSharedTexture(
-                    device, context, vbs, ib, cbs, vb_sizes, ib_desc.ByteWidth,
-                    cb_sizes, poison, 0, 0, 1, &depth_bundle)) {
+                    device, context, vbs, ib, cbs, vb_sizes, depth_strides,
+                    ib_desc.ByteWidth, cb_sizes, poison, 0, 0, 1, &depth_bundle)) {
                 depth_bundle_ready = true;
                 char resource_line[128] = {};
                 std::snprintf(resource_line, sizeof(resource_line),
@@ -5834,6 +5910,57 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
             for (int i = 0; i < 4; ++i) {
                 if (cbs[i] != nullptr) cbs[i]->Release();
             }
+        }
+        if (shared_ok && before_ok && depth_bundle_ready &&
+            LiveRenderDepthReferenceEnabled() &&
+            live.shared_flagged_live_depth_reference != nullptr) {
+            ID3D11Texture2D* reference_texture = nullptr;
+            IDXGIResource1* reference_resource = nullptr;
+            HANDLE reference_handle = nullptr;
+            if (!create_shared(desc.Format, desc.Width, desc.Height,
+                               D3D11_BIND_RENDER_TARGET |
+                                   D3D11_BIND_SHADER_RESOURCE,
+                               &reference_texture, &reference_resource,
+                               &reference_handle)) {
+                WriteDrawLine("postdraw-live-depth-reference=create-failed\n");
+                depth_bundle.Release();
+                return false;
+            }
+            if (reference_resource != nullptr) reference_resource->Release();
+            post->depth_reference = true;
+            post->depth_capture_dir = state->directory;
+            post->depth_handle = live_depth.handle;
+            post->depth_luid = adapter_luid;
+            post->depth_format = state->format;
+            post->depth_reference_fn = live.shared_flagged_live_depth_reference;
+            post->color_handle = color_handle;
+            color_handle = nullptr;
+            post->flag_handle = flag_handle;
+            flag_handle = nullptr;
+            post->before_handle = before_handle;
+            before_handle = nullptr;
+            post->reference_handle = reference_handle;
+            reference_handle = nullptr;
+            post->before_texture = before_texture;
+            before_texture = nullptr;
+            post->reference_texture = reference_texture;
+            post->depth_bundle = new LiveDepthResourceBundle(depth_bundle);
+            depth_bundle.handle = nullptr;
+            depth_bundle.texture = nullptr;
+            depth_bundle.resource = nullptr;
+            std::string post_error;
+            if (!MakePostDrawObjects(device, post, DXGI_FORMAT(state->format),
+                                     &post_error)) {
+                WriteDrawLine(("postdraw-live-depth-reference=post-objects-failed=" +
+                               post_error + "\n")
+                                  .c_str());
+                if (error) *error = post_error;
+                return false;
+            }
+            post->active = true;
+            WriteDrawLine("postdraw-live-depth-reference=deferred\n");
+            live_depth.Release();
+            return true;
         }
         int status = 0;
         char message[512] = {};
@@ -6337,6 +6464,68 @@ inline void CapturePostDrawTarget(ID3D11DeviceContext* context,
 inline void ApplyPostDrawReplacement(ID3D11DeviceContext* context,
                                      PostDrawReplacement* post) {
     if (context == nullptr || post == nullptr || !post->active) return;
+    if (post->depth_reference && post->depth_reference_fn != nullptr &&
+        post->depth_bundle != nullptr) {
+        if (post->reference_texture == nullptr || post->target == nullptr) {
+            WriteDrawLine("postdraw-live-depth-reference=missing-texture\n");
+            post->Release();
+            return;
+        }
+        bool reference_ok = false;
+        IDXGIKeyedMutex* reference_mutex = nullptr;
+        if (SUCCEEDED(post->reference_texture->QueryInterface(
+                IID_PPV_ARGS(&reference_mutex))) &&
+            reference_mutex != nullptr) {
+            const HRESULT acquire = reference_mutex->AcquireSync(0, 5000);
+            if (acquire == S_OK || acquire == WAIT_ABANDONED) {
+                context->CopyResource(post->reference_texture, post->target);
+                reference_ok = SUCCEEDED(reference_mutex->ReleaseSync(1));
+            }
+            reference_mutex->Release();
+        }
+        if (reference_ok) reference_ok = WaitForD3D11Queue(context);
+        if (!reference_ok) {
+            WriteDrawLine("postdraw-live-depth-reference=copy-failed\n");
+            post->Release();
+            return;
+        }
+        char message[512] = {};
+        const int status = post->depth_reference_fn(
+            post->depth_capture_dir.c_str(), post->color_handle,
+            post->flag_handle, post->before_handle, post->depth_handle,
+            post->reference_handle, post->depth_bundle->handle,
+            post->depth_bundle->width, post->depth_bundle->height,
+            post->depth_bundle->vb_offset, post->depth_bundle->vb_size,
+            post->depth_bundle->vb_stride, post->depth_bundle->ib_offset,
+            post->depth_bundle->ib_size, post->depth_bundle->cb_offset,
+            post->depth_bundle->cb_size, post->width, post->height,
+            post->depth_format, post->depth_luid, 1, message, sizeof(message));
+        if (status == 0) {
+            WriteDrawLine(("postdraw-live-depth-reference=failed=" +
+                           std::string(message) + "\n")
+                              .c_str());
+            post->Release();
+            return;
+        }
+        WriteDrawLine("postdraw-live-depth-reference=applied\n");
+        post->depth_reference = false;
+        if (post->before_handle != nullptr) {
+            CloseHandle(post->before_handle);
+            post->before_handle = nullptr;
+        }
+        if (post->reference_handle != nullptr) {
+            CloseHandle(post->reference_handle);
+            post->reference_handle = nullptr;
+        }
+        if (post->before_texture != nullptr) {
+            post->before_texture->Release();
+            post->before_texture = nullptr;
+        }
+        if (post->reference_texture != nullptr) {
+            post->reference_texture->Release();
+            post->reference_texture = nullptr;
+        }
+    }
     IDXGIKeyedMutex* color_mutex = nullptr;
     IDXGIKeyedMutex* flag_mutex = nullptr;
     bool acquired = false;
@@ -6500,6 +6689,18 @@ inline void ApplyPostDrawReplacement(ID3D11DeviceContext* context,
     color_mutex->Release();
     flag_mutex->Release();
     WriteDrawLine("postdraw-applied\n");
+    if (post->depth_bundle != nullptr) {
+        uint32_t reference_flag = 0;
+        if (ReadPostDrawFlag(context, post, &reference_flag)) {
+            char reference_line[64] = {};
+            std::snprintf(reference_line, sizeof(reference_line),
+                          "postdraw-live-depth-reference=flag=%u\n",
+                          reference_flag);
+            WriteDrawLine(reference_line);
+        } else {
+            WriteDrawLine("postdraw-live-depth-reference=flag-unavailable\n");
+        }
+    }
     post->Release();
 }
 

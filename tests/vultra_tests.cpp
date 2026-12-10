@@ -6424,6 +6424,12 @@ VULTRA_TEST(live_renderer_abi_errors) {
                     unsigned, unsigned, const unsigned*, const unsigned*, unsigned,
                     unsigned, unsigned, unsigned long long, int, const unsigned*,
                     char*, size_t);
+        using SharedFlaggedLiveDepthReferenceFn =
+            int (*)(const char*, void*, void*, void*, void*, void*, void*,
+                    unsigned, unsigned, const unsigned*, const unsigned*,
+                    const unsigned*, unsigned, unsigned, const unsigned*,
+                    const unsigned*, unsigned, unsigned, unsigned,
+                    unsigned long long, int, char*, size_t);
         using ValidationFn = int (*)();
         using ValidationCountFn = unsigned (*)();
         using TextFn = const char* (*)();
@@ -6452,6 +6458,10 @@ VULTRA_TEST(live_renderer_abi_errors) {
             reinterpret_cast<SharedFlaggedLiveDepthResourcesFn>(
                 GetProcAddress(module,
                                "VultraLiveRenderSharedFlaggedLiveDepthResourcesStrided"));
+        const auto shared_flagged_live_depth_reference =
+            reinterpret_cast<SharedFlaggedLiveDepthReferenceFn>(
+                GetProcAddress(module,
+                               "VultraLiveRenderSharedFlaggedLiveDepthReference"));
         const auto validation = reinterpret_cast<ValidationFn>(
             GetProcAddress(module, "VultraLiveRenderLastValidationEnabled"));
         const auto validation_count = reinterpret_cast<ValidationCountFn>(
@@ -6471,12 +6481,13 @@ VULTRA_TEST(live_renderer_abi_errors) {
         CHECK(shared_flagged_live_resources != nullptr);
         CHECK(shared_flagged_live_depth != nullptr);
         CHECK(shared_flagged_live_depth_resources != nullptr);
+        CHECK(shared_flagged_live_depth_reference != nullptr);
         CHECK(validation != nullptr);
         CHECK(validation_count != nullptr);
         CHECK(translator != nullptr);
         CHECK(backend != nullptr);
         CHECK(denorm != nullptr);
-        if (version != nullptr) CHECK_EQ(version(), 8u);
+        if (version != nullptr) CHECK_EQ(version(), 9u);
         if (shared_flagged_live_depth != nullptr) {
             const unsigned expected[4] = {};
             char error[128] = {};
@@ -6494,6 +6505,16 @@ VULTRA_TEST(live_renderer_abi_errors) {
                          nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0,
                          offsets, sizes, sizes, 0, 0, offsets, sizes, 0, 0, 0, 0,
                          0, expected, error, sizeof(error)),
+                     0);
+        }
+        if (shared_flagged_live_depth_reference != nullptr) {
+            const unsigned offsets[4] = {};
+            const unsigned sizes[4] = {};
+            char error[128] = {};
+            CHECK_EQ(shared_flagged_live_depth_reference(
+                         nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                         nullptr, 0, 0, offsets, sizes, sizes, 0, 0, offsets,
+                         sizes, 0, 0, 0, 0, 0, error, sizeof(error)),
                      0);
         }
         if (validation != nullptr) {
