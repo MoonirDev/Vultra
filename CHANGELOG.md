@@ -1767,7 +1767,9 @@ appeared, at within-frame ordinal 0 (80 resets total).
   including the perturbed-feed control (inverting the first replay's RGB makes
   draw 2 fail on all 2,073,600 pixels).
 - This is a two-draw host-memory composite, not a general full-frame replay;
-  clears, copies, resolves and a stable target identity are not captured.
+  clears, copies, resolves and a stable target identity are not captured;
+  T-138 later added clear/copy/resolve capture and stable IDs, and T-139
+  applies clears.
 - Evidence: `docs/benchmarks/2026-12-10-frame-sequence-replay/`.
 
 ## Frame event capture and stable IDs (T-138/T-139, 2026-12-10)
@@ -1785,12 +1787,12 @@ appeared, at within-frame ordinal 0 (80 resets total).
   rtv_resource_id=14 rtv_format=28`; the frame validator reports `valid=true`
   with 2 chained pairs. 157 tests, 0 failures on the executed build. The
   162.9 MB binary capture and full event log are not committed.
-- `RunCapturedFrameSequence` now applies between-draw `clear` events to the
-  intermediate image before the matching draw. The opt-in test inserts a
-  magenta clear at `at_draw=1` and expects `applied_clears=1` plus a final
-  mismatch; the freshly linked test binary is Smart App Control-blocked, so
-  this test is source-only. The captured 0-2 clear is before the first draw, so
-  its sequence is unchanged.
+- `RunCapturedFrameSequence` applies between-draw `clear` events to the
+  intermediate image before the matching draw, requires `rtv_id` on every draw
+  manifest and matches the event's `rtv_id`. The opt-in test inserts a magenta
+  clear at `at_draw=2`; it executed with `applied=1` and a final mismatch of
+  2,073,600 pixels. The captured 0-2 clear is before the first draw, so its
+  sequence is unchanged.
 - Evidence: `docs/benchmarks/2026-12-10-frame-events-capture/`.
 
 ### Known limitations

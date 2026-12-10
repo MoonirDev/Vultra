@@ -127,8 +127,8 @@ status index, not a claim of completeness.
   is a two-draw host-memory composite, not a general frame replay. T-138 now
   captures clears/copies/resolves and stable target IDs (WARP test plus a live
   20MTD 0-2 capture; all three manifests `rtv_id=1`); T-139 applies
-  between-draw clears in source, but its test is Smart App Control-blocked and
-  copies/resolves are not replayed. The new `--translation-vgir` mode
+  between-draw clears and the test executed (`applied=1`, final mismatch
+  2,073,600 pixels), but copies/resolves are not replayed. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,

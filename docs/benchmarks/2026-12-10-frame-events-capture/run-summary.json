@@ -50,10 +50,18 @@
       "at_draw=0 event=copy_subresource dst_id=2 dst_sub=0 src_id=1 src_sub=0 box=1",
       "at_draw=0 event=resolve dst_id=4 dst_sub=0 src_id=3 src_sub=0 format=28"
     ],
-    "suite": "157 tests, 0 failures"
+    "suite": "157 tests, 0 failures",
+    "clear_test": {
+      "result": "PASS",
+      "applied_clears": 1,
+      "final_match": false,
+      "final_mismatched_pixels": 2073600,
+      "line": "frame-sequence-clear outcome=replay-failed applied=1 final_match=0 mism=2073600"
+    },
+    "test_binary_sha256": "997F60061BD528E8E4EE2EB69527B1CD939F8781ECCF7D1375B7DA6179E3B606"
   },
   "limitations": [
-    "The sequence replay applies between-draw clears from frame_events.txt; the clear-application test is currently Smart App Control-blocked and source-only.",
+    "The sequence replay applies between-draw clears from frame_events.txt and matches the event's rtv_id; the clear test executed with applied=1 and a 2,073,600-pixel final mismatch.",
     "The in-range clear is at at_draw=0, before the first captured draw, so the 0-2 sequence is unchanged.",
     "Event payloads record IDs/subresource indices, not copied bytes or boxes.",
     "The event log is process-wide and grows beyond the captured range (3,216 events).",

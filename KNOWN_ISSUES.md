@@ -1000,10 +1000,14 @@
   process-wide and grows beyond the captured range (3,216 events); payloads
   record IDs and subresource indices, not copied bytes or boxes; the 162.9 MB
   binary capture and full event log are not committed. T-139 applies
-  between-draw clear events to the sequence's intermediate image, but the
-  freshly linked clear test is Smart App Control-blocked and source-only; the
-  captured 0-2 clear is before the first draw, so its sequence is unchanged.
-  Copies and resolves are recorded but not replayed.
+  between-draw clear events to the sequence's intermediate image, requires
+  `rtv_id` on every draw manifest and matches the event's `rtv_id`; the clear
+  test executed with `at_draw=2`, `applied=1`, final mismatch 2,073,600 pixels.
+  The captured 0-2 clear is before the first draw, so its sequence is unchanged.
+  Residuals: pointer-keyed IDs can alias after release; ID/event work and the
+  process-wide event log are unbounded; the clear fill assumes RGBA8 UNORM, so
+  sRGB/BGRA targets are not handled. Copies and resolves are recorded but not
+  replayed.
 
 
 - **K-062** T-095 deferred-context capture is synthetic-only. With

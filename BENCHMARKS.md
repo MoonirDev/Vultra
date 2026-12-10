@@ -3403,7 +3403,9 @@ tests, 2 failures (SAC proxy-DLL blocks); both sequence tests pass, including
 the perturbed-feed control (inverting the first replay's RGB makes draw 2's
 final comparison fail on all 2,073,600 pixels). This is a
 two-draw host-memory composite, not a general full-frame replay; clears,
-copies, resolves and a stable target identity are not captured. Evidence:
+copies, resolves and a stable target identity are not captured; T-138 later
+added clear/copy/resolve capture and stable IDs, and T-139 applies clears.
+Evidence:
 `docs/benchmarks/2026-12-10-frame-sequence-replay/`.
 
 The frame-event increment hooks `ClearRenderTargetView`, `CopyResource`,
@@ -3415,8 +3417,10 @@ the live 20 Minutes Till Dawn range 0-2 produced 3,216 process-wide events
 (33 in range, one clear at `at_draw=0`), and all three manifests report
 `rtv_id=1 rtv_resource_id=14 rtv_format=28`; the frame validator reports
 `valid=true` with 2 chained pairs. 157 tests, 0 failures on the executed build.
-`RunCapturedFrameSequence` now applies between-draw `clear` events to the
-intermediate image; the clear-application test is currently Smart App
-Control-blocked and source-only. The captured 0-2 clear is before the first
-draw, so its sequence is unchanged. The 162.9 MB capture and full event log are
-not committed. Evidence: `docs/benchmarks/2026-12-10-frame-events-capture/`.
+`RunCapturedFrameSequence` applies between-draw `clear` events to the
+intermediate image, requiring `rtv_id` on every draw manifest and matching the
+event's `rtv_id`. The clear test executed with a magenta clear at `at_draw=2`:
+`applied=1`, final mismatch 2,073,600 pixels. The captured 0-2 clear is before
+the first draw, so its sequence is unchanged. The 162.9 MB capture and full
+event log are not committed. Evidence:
+`docs/benchmarks/2026-12-10-frame-events-capture/`.

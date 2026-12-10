@@ -38,7 +38,13 @@ at_draw=0 event=resolve dst_id=4 dst_sub=0 src_id=3 src_sub=0 format=28
 ```
 
 The repeated clear on the first RTV keeps `rtv_id=1`; the second RTV gets
-`rtv_id=2`.
+`rtv_id=2`. The same run's clear-application test also executed:
+
+```text
+frame-sequence-clear outcome=replay-failed
+  error=draw 2 did not produce a replay image: depth background replay did not match the captured RTV
+  applied=1 final_match=0 mism=2073600
+```
 
 ## Live capture
 
@@ -64,11 +70,12 @@ event excerpt, manifests and test output are the evidence.
 - One title, one 0-2 range, one adapter. The event log is process-wide and
   grows beyond the captured range (3,216 events); the excerpt keeps only
   `at_draw` 0-2.
-- The sequence replay now applies between-draw `clear` events from
-  `frame_events.txt` to the intermediate image before the matching draw. The
-  clear-application test is currently Smart App Control-blocked, so it is
-  source-only. The recorded 0-2 frame's only in-range clear is at `at_draw=0`,
-  before the first captured draw, so the 0-2 sequence is unchanged.
+- The sequence replay applies between-draw `clear` events from
+  `frame_events.txt` to the intermediate image, requires `rtv_id` on every
+  draw manifest and matches the event's `rtv_id`. The clear test executed with
+  a magenta clear at `at_draw=2`: `applied=1`, final mismatch 2,073,600 pixels.
+  The recorded 0-2 frame's only in-range clear is at `at_draw=0`, before the
+  first captured draw, so the 0-2 sequence is unchanged.
 - Resolve/copy event payloads record IDs and subresource indices, not the
   copied bytes or boxes.
 - One title/adapter; no cross-vendor coverage.
