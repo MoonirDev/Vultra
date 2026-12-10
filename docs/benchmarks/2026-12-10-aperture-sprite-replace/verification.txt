@@ -1,0 +1,27 @@
+Vultra Aperture live sprite replacement (T-135 increment 3)
+Date: 2026-12-10
+
+Runtime source: commit cb04161
+Evidence build: Vultra 0.1.0 (Release, build 2026-12-10T15:13:04Z e05c0d8f2880-dirty)
+
+Adapter:
+  NVIDIA GeForce RTX 5060
+  LUID 00000000:000104dd vendor 0x10de device 0x2d05
+
+Live output:
+  aperture-sprite=prepared
+  aperture-sprite=match=1 reference=56bf7d97,36a2a9e2,166ed019,983f19f9 sprite=56bf7d97,36a2a9e2,166ed019,983f19f9
+  aperture-sprite=replaced
+
+Vulkan validation:
+  requested=1, ERROR/VUID lines=0
+
+Tests:
+  vultra_tests.exe: 146 tests, 0 failures (before the post-blit diagnostic
+  experiment). Fresh binaries were subsequently blocked by Smart App Control.
+
+Scope:
+  The sprite is rendered by the helper into a KMT sRGB texture, compared with
+  the live post-draw resolve, and blitted into the real 4x MSAA RTV only on a
+  checksum match. The final RTV after the blit is not read back. One draw/title/
+  adapter; no general translation or second-title support.

@@ -1593,6 +1593,24 @@ ADR-060.
   policy; 146 tests pass. CTest is 2/3 because Smart App Control blocks the unsigned bad-ABI addon test DLL; the live-shared harness validates helper ABI 10 with validation enabled (`outcome=validated`, checksum/reference match, 0 validation errors).
   Evidence: `docs/benchmarks/2026-12-10-aperture-color-import/`.
 
+## Aperture live sprite replacement (T-135 increment 3, 2026-12-10)
+
+- ABI 10 adds `VultraLiveRenderApertureSpriteToKmt`: the helper replays the
+  captured sprite, uploads the rendered sRGB pixels into a legacy KMT color
+  texture through Vulkan, and returns the checksum.
+- The proxy creates a shared KMT sprite target, resolves the real post-draw 4x
+  MSAA RTV as a live reference, reads both back through D3D11, and only blits the
+  sprite into the real MSAA RTV when the four-word checksums match.
+- Real Desk Job run: `prepared`, `match=1` (reference=sprite=
+  `56bf7d97,36a2a9e2,166ed019,983f19f9`), `replaced`, 0 Vulkan validation errors.
+  Fail-closed on mismatch, helper/readback failure or blit failure.
+- Limits: the final RTV is not read back after the blit; the sprite uses the
+  captured before-image/BC1/CB0 rather than general live Aperture state; one
+  draw/title/adapter. Evidence build `e05c0d8f2880-dirty` (source `cb04161`);
+  later fresh binaries were blocked by Smart App Control. 146 tests passed
+  before the post-blit diagnostic experiment.
+  Evidence: `docs/benchmarks/2026-12-10-aperture-sprite-replace/`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

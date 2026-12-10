@@ -3284,3 +3284,13 @@ binary is blocked by the same policy. 146 unit tests pass; the live-shared
 harness validates ABI 10 with validation enabled (checksum/reference match,
 0 errors). Evidence:
 `docs/benchmarks/2026-12-10-aperture-color-import/`.
+
+Increment 3 adds live sprite replacement. The helper replays the captured
+Aperture sprite, uploads the rendered sRGB pixels into the KMT texture, and the
+proxy resolves the real post-draw 4x MSAA RTV as a reference. On clean-build
+code (dirty id `e05c0d8f2880`, source `cb04161`) the log shows
+`aperture-sprite=match=1` with identical checksums
+`56bf7d97,36a2a9e2,166ed019,983f19f9`, then `aperture-sprite=replaced`, with 0
+Vulkan validation errors. Mismatch/helper/readback/blit failures discard the
+replacement. The final RTV after the blit is not read back; one draw/title/
+adapter. Evidence: `docs/benchmarks/2026-12-10-aperture-sprite-replace/`.

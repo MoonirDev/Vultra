@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "tool": "vultra_t135_aperture_sprite_replace",
+  "date": "2026-12-10",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-10T15:13:04Z e05c0d8f2880-dirty)",
+  "runtime_source_commit": "cb04161",
+  "game": "D:\\SteamLibrary\\steamapps\\common\\Aperture Desk Job\\game\\bin\\win64\\deskjob.exe",
+  "game_args": "-windowed -w 1280 -h 720",
+  "adapter": {
+    "luid": "00000000:000104dd",
+    "vendor_id": "0x10de",
+    "device_id": "0x2d05",
+    "name": "NVIDIA GeForce RTX 5060"
+  },
+  "sprite": {
+    "capture": "%TEMP%\\vultra-aperture-idx10-reviewfix",
+    "draw_index": 10,
+    "width": 1280,
+    "height": 720,
+    "dxgi_format": 29,
+    "reference_checksum": ["0x56bf7d97", "0x36a2a9e2", "0x166ed019", "0x983f19f9"],
+    "sprite_checksum": ["0x56bf7d97", "0x36a2a9e2", "0x166ed019", "0x983f19f9"],
+    "match": true,
+    "replaced": true,
+    "vulkan_validation_requested": true,
+    "vulkan_validation_errors": 0,
+    "final_rtv_readback": false
+  },
+  "tests": {
+    "unit_tests": 146,
+    "unit_failures": 0,
+    "note": "146/146 passed before the post-blit diagnostic experiment. Subsequent fresh binaries were blocked by Smart App Control, so the final clean-build rerun could not execute. The replace run above is from the committed sprite code with a dirty build id."
+  },
+  "limits": {
+    "sprite_rendered_into_kmt": true,
+    "live_postdraw_reference_compared": true,
+    "real_rtv_overwritten": true,
+    "final_rtv_read_back_after_blit": false,
+    "second_title_generalized": false
+  }
+}

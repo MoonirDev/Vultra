@@ -769,9 +769,10 @@
   `56bf7d97,36a2a9e2,166ed019,983f19f9`, 0 validation errors; clean build
   `acc052391138`). The helper was staged next to the game because Smart App
   Control blocks loading the new unsigned helper from the repository path. The
-  sprite is not rendered into the imported image or written back to the real
-  RTV. The
-  test-only preflight matches global draw ordinal 10; normal per-frame
+  sprite is rendered into the imported KMT texture, compared with the live
+  post-draw reference and blitted into the real MSAA RTV when the checksums
+  match (`match=1`, `replaced`). The final RTV after the blit is not read back.
+  The test-only preflight matches global draw ordinal 10; normal per-frame
   replacement is unchanged. One adapter/title; no final-frame comparison,
   cross-vendor coverage or synthetic MSAA regression test. Evidence:
   `docs/benchmarks/2026-12-10-aperture-msaa-preflight/`,
