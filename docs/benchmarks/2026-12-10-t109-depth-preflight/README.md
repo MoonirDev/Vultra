@@ -1,8 +1,9 @@
 # T-109 / T-107b fifth increment: live depth-target capability preflight
 
-Status: experimental enabling slice. The specialized depth-background renderer
-is not wired yet, but the live depth-target path and per-frame matching on the
-recurring depth draw are now exercised.
+Status: historical preflight. The specialized depth-background renderer has since
+been wired experimentally (ABI 7, see
+`docs/benchmarks/2026-12-10-t109-depth-live/`); this note records the earlier
+capability slice and per-frame matching on the recurring depth draw.
 
 ## Why this slice exists
 

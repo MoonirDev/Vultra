@@ -1,0 +1,99 @@
+# T-109 / T-107b sixth increment: ABI 7 live depth-background wrapper
+
+Status: experimental. The recurring 20MTD depth-background draw is now rendered
+by the live helper into shared color/before/flag textures, using the live KMT
+depth target, and the post-draw fullscreen pass overwrites the game RTV when the
+GPU flag is 1. This is a post-draw replacement, not a skipped draw: the real
+D3D11 draw still runs and the overwrite is the replacement step.
+
+## Scope
+
+- Draw: `vs=0x9d5a11256c26965a`, `ps=0xd8e97a3256713781`; 1920x1080,
+  single-sample, D32_FLOAT_S8X24 depth, R8G8B8A8_UNORM color.
+- Helper ABI 7 `VultraLiveRenderSharedFlaggedLiveDepth`.
+- Imports: shared color/before/flag (NT handles + keyed mutex) and the legacy
+  D3D11 KMT depth handle (no keyed mutex).
+- Reused from the captured draw: BC3 mip chain, three vertex streams, index
+  buffer and four VS constant buffers. These arguments are invariant for this
+  draw; the live 3-VB/IB/4-CB bundle is not wired in this increment.
+- The helper transitions the imported depth from `GENERAL`, copies both aspects
+  into the internal attachment image, renders with `GREATER_EQUAL`, no depth
+  writes and ONE/INV_SRC_ALPHA blending, then runs the existing GPU
+  checksum/flag shader.
+- The proxy reads the 1-byte flag, keeps the color/flag textures alive, and the
+  existing `ApplyPostDrawReplacement` fullscreen pass copies shared color over
+  the RTV only when the flag is 1.
+
+## Evidence
+
+Build: `2026-12-10T08:45:19Z 4b0a111cb8f5` (clean Release build).
+
+Environment (same opt-in shape as the previous depth preflight):
+
+```text
+VULTRA_LIVE_RENDER=1
+VULTRA_LIVE_RENDER_SHARED=0
+VULTRA_LIVE_RENDER_POSTDRAW=1
+VULTRA_LIVE_RENDER_LIVE_BEFORE=1
+VULTRA_LIVE_RENDER_LIVE_RESOURCES=1
+VULTRA_LIVE_RENDER_LIVE_DEPTH_PREFLIGHT=1
+VULTRA_LIVE_RENDER_VALIDATION=1
+VULTRA_LIVE_RENDER_EXTERNAL=1
+VULTRA_LIVE_RENDER_SHADER_DIR=<translated shader dir>
+VULTRA_DXBC_SPIRV_BACKEND=<dxbc_compiler.exe>
+VULTRA_LIVE_RENDERER=<vultra_live_render.dll>
+VULTRA_DRAW_REPLACE_DIR=<20MTD draw-2 depth capture>
+VULTRA_DRAW_REPLACE_INDEX=1
+VULTRA_DRAW_CAPTURE=<proxy draw log>
+VULTRA_LIVE_RENDER_LOG=<helper log>
+```
+
+Result: 11 frames captured; the per-frame matcher reached the recurring depth
+draw on 8 of them. All 8 logged:
+
+```text
+postdraw-live-depth=prepared width=1920 height=1080 format=19
+postdraw-live-depth=applied flag=1
+postdraw-frame=1 global=<n>
+postdraw-applied
+```
+
+Counts: 8 prepared, 8 applied, 8 `flag=1`, 8 `postdraw-applied`, 0 observed
+helper/depth failures. The helper Vulkan log has 0 validation errors with
+validation enabled. This exercises repeated NT-handle imports of the shared
+color/before/flag textures and the KMT depth across frames.
+
+## What the flag does and does not prove
+
+`flag=1` means the GPU checksum of the live-rendered color matches the captured
+`rtv_after` checksum exactly; the proxy then overwrites the game RTV with that
+color through the already-validated post-draw pass. It does not:
+
+- provide a visual or frame-capture comparison of the final presented frame;
+- prove every frame reaches the depth draw (8/11 did in this run);
+- prove the live 3-VB/4-CB bundle path (captured invariant geometry is reused);
+- prove content/stencil correctness of the KMT copy (the flag covers the color
+  output, not the depth attachment contents);
+- provide reverse synchronization for the next D3D11 write or a depth-target
+  cache;
+- cover AMD/Intel/WARP or another game;
+- measure GPU handle leaks.
+
+## Remaining work
+
+- Pack and bind the live 3-VB/IB/4-CB bundle instead of captured data.
+- Add a cross-frame depth/shared-resource cache and a handle-lifetime/reverse
+  synchronization design.
+- Add an automated positive ABI 7 harness test (the current tests cover the
+  export, null-argument rejection and layout).
+- Validate the post-draw overwrite against a reference frame and other games
+  (Aperture MSAA/MSAA resolve, Lethal Company BC3/mips).
+- Address the review limits: one adapter/driver, legacy KMT route not strictly
+  runtime-validated, no D3D11 debug layer, no GPU handle-leak measurement.
+
+## Tests
+
+`vultra_tests.exe`: 144 tests, 0 failures. CTest: 3/3. The ABI test now expects
+version 7, checks the new export and its null-argument rejection; the bad-ABI
+fixture returns 8. `verify-cleanup.ps1`: clean (staged proxies/processes/temp
+outputs only; not a GPU handle-leak measurement).

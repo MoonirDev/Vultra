@@ -1449,6 +1449,27 @@ ADR-060.
   ABI 7 depth renderer, handle lifetime/reverse sync, ABI-cap test bump and
   actual cross-frame depth replacement remain outstanding.
 
+## Live depth-background wrapper (T-109 sixth increment)
+
+- ABI 7 `VultraLiveRenderSharedFlaggedLiveDepth` plus
+  `VULTRA_LIVE_RENDER_LIVE_DEPTH_PREFLIGHT=1`: imports shared color/before/flag
+  and the legacy KMT depth, transitions/copies both depth aspects, renders the
+  20MTD depth draw with the captured invariant BC3/3VB/IB/4CB data, and writes
+  the GPU checksum/flag. On flag=1 the existing post-draw fullscreen pass
+  overwrites the RTV; the real D3D11 draw still runs.
+- Clean-build in-game: 11 frames, 8 depth draws reached, 8
+  `postdraw-live-depth=applied flag=1`, 8 `postdraw-applied`, 0 helper/depth
+  failures, 0 Vulkan validation errors. `flag=1` proves the live-rendered color
+  checksum matches the captured `rtv_after`; it does not prove a visual/frame
+  capture, all frames, the live 3VB/4CB bundle, depth content/stencil, reverse
+  sync or cross-vendor behavior.
+- The probe now requires an active validation messenger when validation is
+  requested and checks submit/wait before releasing imported memory. ABI 7 bumps
+  the proxy cap and stale/bad-ABI fixtures; the ABI test checks the new export
+  and null-argument rejection. 144 tests, CTest 3/3.
+- The live 3VB/4CB bundle, cross-frame depth cache, reverse synchronization,
+  positive automated ABI 7 harness test and visual/reference comparison remain.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

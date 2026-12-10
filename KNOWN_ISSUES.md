@@ -692,19 +692,25 @@
 
   Limits: the legacy route is not strictly runtime-validated and is scoped to
   one RTX 5060/NVIDIA adapter (Vulkan 1.4.357); no AMD/Intel/WARP. The probe
-  creates its own device and proves only KMT import/bind, the `GENERAL` layout
+  creates its own device and proves KMT import/bind, the `GENERAL` layout
   transition and a depth/stencil copy -- no content/checksum, depth-attachment
   draw, sampling or helper-render-device import. There is no keyed mutex or
   reverse synchronization; the KMT handle is borrowed from the D3D11 texture,
   which the preflight releases after the probe. Per matched draw it copies about
   16.6 MB and creates a Vulkan instance/device; no depth cache. D32S8 only,
   single-sample, 1 mip/1 array, 1920x1080. No D3D11 debug layer, no GPU
-  handle-leak measurement. Remaining:
-  ABI 7 depth renderer using the KMT depth, live bundle, captured BC3 chain,
-  shared color/flag/before, plus handle lifetime/reverse sync and an ABI-cap /
-  stale-DLL test bump to 7; then cross-frame cache hits/repeated imports and an
-  exact depth-draw replacement. 144 tests; review fixes applied, re-review
-  requested.
+  handle-leak measurement.
+
+  Sixth increment: ABI 7 `VultraLiveRenderSharedFlaggedLiveDepth` is wired as an
+  opt-in post-draw replacement. It imports shared color/before/flag plus the KMT
+  depth, renders with the captured invariant BC3/3VB/IB/4CB data and the GPU
+  checksum/flag, and the existing post-draw pass overwrites the RTV only on
+  flag=1; the real draw still runs. Clean-build in-game: 11 frames, 8 depth
+  draws reached, 8 prepared/applied, 8 `flag=1`, 8 `postdraw-applied`, 0
+  helper/depth failures, 0 Vulkan validation errors. Remaining: live 3VB/4CB
+  bundle, cross-frame depth cache, reverse sync/handle lifetime, positive
+  automated ABI 7 harness test, visual/frame-capture comparison, AMD/Intel/WARP,
+  GPU handle-leak measurement. 144 tests; review requested.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game

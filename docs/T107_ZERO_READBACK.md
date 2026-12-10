@@ -83,9 +83,13 @@ but legacy KMT depth sharing works: the helper imports/binds it, transitions it
 from `GENERAL` and copies both depth/stencil aspects into an internal attachment
 image (validation enabled; content/checksum and depth-attachment use unproven) on
 one RTX 5060/NVIDIA run; the legacy route is not strictly runtime-validated and
-has no AMD/Intel/WARP coverage. The depth renderer is not wired yet. Cross-frame
-cache hits remain unexercised
-until the ABI 7 depth renderer or Aperture/MSAA wrapper exists. The helper still creates a Vulkan instance/device/pipeline per call; the
+has no AMD/Intel/WARP coverage. ABI 7 `VultraLiveRenderSharedFlaggedLiveDepth`
+now renders the recurring depth draw from shared color/before/flag plus the KMT
+depth, reusing captured invariant BC3/3VB/IB/4CB data, and gates the existing
+post-draw overwrite on the GPU flag; the clean-build in-game run applied 8/8
+reached depth draws with `flag=1` and 0 validation errors. It is still a
+post-draw overwrite (the real draw runs), not a skipped draw;
+cross-frame cache hits and the live 3VB/4CB bundle remain unexercised. The helper still creates a Vulkan instance/device/pipeline per call; the
 64-byte texture upload and the disk read/host vectors still exist.
 
 "Zero-readback" normally means no GPU->CPU readback, not no CPU->GPU upload.

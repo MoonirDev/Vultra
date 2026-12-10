@@ -1567,6 +1567,27 @@ color/flag/before; ABI cap/stale-DLL tests must move 6->7. 144 tests, CTest 3/3.
 Limits are listed in `KNOWN_ISSUES.md` K-052f and `COMPATIBILITY.md`. Evidence:
 `docs/benchmarks/2026-12-10-t109-depth-preflight/`.
 
+## ABI 7 live depth-background wrapper (T-109 sixth increment)
+
+The recurring depth draw is now rendered by
+`VultraLiveRenderSharedFlaggedLiveDepth` into shared color/before/flag textures
+with the live KMT depth. The helper transitions the depth from `GENERAL`, copies
+both aspects into the internal attachment, renders with the captured invariant
+BC3/3VB/IB/4CB data, and writes the GPU checksum/flag. The proxy reads the 1-byte
+flag and keeps the color/flag textures alive for the existing post-draw
+fullscreen pass; the real D3D11 draw still runs and the overwrite is gated on
+`flag=1`.
+
+Clean-build in-game run (11 frames): the per-frame matcher reached the depth
+draw 8 times; all 8 logged `postdraw-live-depth=prepared`,
+`postdraw-live-depth=applied flag=1`, `postdraw-frame=1` and `postdraw-applied`.
+0 helper/depth failures and 0 Vulkan validation errors. `flag=1` means the GPU
+checksum of the live-rendered color exactly matches the captured `rtv_after`;
+it does not prove a visual/frame-capture comparison, all frames, the live
+3VB/4CB bundle, depth content/stencil, reverse synchronization or cross-vendor
+behavior. Build `2026-12-10T08:45:19Z 4b0a111cb8f5`; 144 tests, CTest 3/3.
+Evidence: `docs/benchmarks/2026-12-10-t109-depth-live/`.
+
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
 
 ABI 4 adds `VultraLiveRenderSharedFlagged`; `image_flag.comp` compares the GPU
