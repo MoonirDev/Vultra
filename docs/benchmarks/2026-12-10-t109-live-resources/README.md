@@ -76,7 +76,7 @@ replaces both; these are implementation notes, not archived error logs.
 
 ## Evidence
 
-Build: `2026-12-10T04:28:22Z 73876d485c81` (clean Release build).
+Build: `2026-12-10T04:30:33Z 7d4c2332ea9f` (clean Release build).
 Game: 20 Minutes Till Dawn, `DrawIndexed`, draw index 1, 1920x1080,
 `R8G8B8A8_UNORM` (DXGI 28). The shader pair is the external
 `dxbc-spirv`-translated Unity pair.
