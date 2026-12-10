@@ -1,4 +1,4 @@
-# T-108 / T-107a: GPU flag and post-draw conditional overwrite
+﻿# T-108 / T-107a: GPU flag and post-draw conditional overwrite
 
 Date: 2026-12-10
 Status: experimental first increment implemented. ABI 4 adds a GPU pass/fail
@@ -6,7 +6,7 @@ flag and the proxy can use it in an opt-in post-draw mode. Independent review
 is requested. The pre-draw checksum gate remains the default; literal
 zero-readback is not yet the default behavior.
 
-Build: `2026-12-10T00:24:53Z 32fa0e1e5e01`.
+Build: `2026-12-10T00:28:28Z edf6a1b4a515`.
 
 ## What changed
 
