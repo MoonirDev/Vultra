@@ -86,7 +86,7 @@ one RTX 5060/NVIDIA run; the legacy route is not strictly runtime-validated and
 has no AMD/Intel/WARP coverage. ABI 7 `VultraLiveRenderSharedFlaggedLiveDepth`
 now renders the recurring depth draw from shared color/before/flag plus the KMT
 depth, reusing captured invariant BC3/3VB/IB/4CB data, and gates the existing
-post-draw overwrite on the GPU flag; the clean-build in-game run applied 9/9
+post-draw overwrite on the GPU flag; the clean-build in-game run applied 8/8
 reached depth draws with `flag=1` and 0 validation errors, and a wrong-checksum
 control reached 7 draws with 7 `flag=0`/`postdraw-flag=0` and 0 `flag=1`, so the
 shader discarded the overwrite. It is still a

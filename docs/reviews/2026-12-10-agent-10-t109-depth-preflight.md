@@ -1023,3 +1023,11 @@ AMD/Intel/WARP, GPU handle leaks or the D3D11 debug layer. Non-blocking
 follow-ups: check the begin/end command-buffer results, update the
 `PROJECT_STATE.md` header, and add a positive automated ABI 7 harness test and
 a final-frame reference comparison.
+
+Final Low-item re-pin: build `2026-12-10T09:26:08Z 7cc4f9ab1a33`; normal
+11 frames / 8 reached `flag=1` / 8 `postdraw-applied` / 0 validation errors;
+wrong-checksum control 10 frames / 7 `flag=0` / 7 `postdraw-flag=0`. The
+independent re-review accepted experimental retention for the tested adapter;
+the remaining items are Low and non-blocking (positive ABI 7 harness test, final
+frame comparison, ignored begin/end results were then checked, and the
+`PROJECT_STATE` header was corrected).

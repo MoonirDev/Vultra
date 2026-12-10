@@ -26,7 +26,7 @@ D3D11 draw still runs and the overwrite is the replacement step.
 
 ## Evidence
 
-Build: `2026-12-10T09:10:42Z 4885049e91e5` (clean Release build).
+Build: `2026-12-10T09:26:08Z 7cc4f9ab1a33` (clean Release build).
 
 Environment (same opt-in shape as the previous depth preflight):
 
@@ -48,8 +48,8 @@ VULTRA_DRAW_CAPTURE=<proxy draw log>
 VULTRA_LIVE_RENDER_LOG=<helper log>
 ```
 
-Result: 12 frames captured; the per-frame matcher reached the recurring depth
-draw on 9 of them. All 9 logged:
+Result: 11 frames captured; the per-frame matcher reached the recurring depth
+draw on 8 of them. All 8 logged:
 
 ```text
 postdraw-live-depth=prepared width=1920 height=1080 format=19
@@ -58,7 +58,7 @@ postdraw-frame=1 global=<n>
 postdraw-applied
 ```
 
-Counts: 9 prepared, 9 applied, 9 `flag=1`, 9 `postdraw-applied`, 0 observed
+Counts: 8 prepared, 8 applied, 8 `flag=1`, 8 `postdraw-applied`, 0 observed
 helper/depth failures. The helper Vulkan log has 0 validation errors with
 validation enabled, an active messenger is required, and `VK_KHR_win32_keyed_mutex`
 is checked before the keyed submit. This exercises repeated NT-handle imports of
@@ -88,7 +88,7 @@ pass. It is not a byte-exact-pixel or final-presented-RTV comparison. It does
 not:
 
 - provide a visual or frame-capture comparison of the final presented frame;
-- prove every frame reaches the depth draw (9/12 did in this run);
+- prove every frame reaches the depth draw (8/11 did in this run);
 - prove the live 3-VB/4-CB bundle path (captured invariant geometry is reused);
 - prove content/stencil correctness of the KMT copy (the flag covers the color
   output, not the depth attachment contents);

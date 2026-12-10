@@ -1,14 +1,14 @@
-build=Vultra 0.1.0 (Release, build 2026-12-10T09:10:42Z 4885049e91e5)
-frames_captured=12
-depth_prepared=9
-depth_applied=9
-flag_1=9
+build=Vultra 0.1.0 (Release, build 2026-12-10T09:26:08Z 7cc4f9ab1a33)
+frames_captured=11
+depth_prepared=8
+depth_applied=8
+flag_1=8
 flag_0=0
-postdraw_applied=9 (pass ran; the shader gates the write)
+postdraw_applied=8 (pass ran; the shader gates the write)
 helper_or_depth_failed=0 observed
 vulkan_errors=0 (validation enabled, active messenger required)
 
-negative_control_build=Vultra 0.1.0 (Release, build 2026-12-10T09:10:42Z 4885049e91e5)
+negative_control_build=Vultra 0.1.0 (Release, build 2026-12-10T09:26:08Z 7cc4f9ab1a33)
 negative_control_frames=10
 negative_control_prepared=7
 negative_control_flag_0=7

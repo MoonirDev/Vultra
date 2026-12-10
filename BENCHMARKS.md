@@ -1579,8 +1579,8 @@ flag and keeps the color/flag textures alive for the existing post-draw
 fullscreen pass; the real D3D11 draw still runs and the overwrite is gated on
 `flag=1`.
 
-Clean-build in-game run (12 frames): the per-frame matcher reached the depth
-draw 9 times; all 9 logged `postdraw-live-depth=prepared`,
+Clean-build in-game run (11 frames): the per-frame matcher reached the depth
+draw 8 times; all 8 logged `postdraw-live-depth=prepared`,
 `postdraw-live-depth=applied flag=1`, `postdraw-frame=1` and `postdraw-applied`.
 0 helper/depth failures and 0 Vulkan validation errors. A wrong-checksum control
 reached 7 draws with 7 `flag=0`/`postdraw-flag=0` and 0 `flag=1`, so the shader
@@ -1588,7 +1588,7 @@ discarded the overwrite. `flag=1` means the four 32-bit GPU checksum sums of the
 live-rendered color match the captured `rtv_after`; it does not prove a
 visual/frame-capture comparison, byte-exact pixels, all frames, the live
 3VB/4CB bundle, depth content/stencil, reverse synchronization or cross-vendor
-behavior. Build `2026-12-10T09:10:42Z 4885049e91e5`; 144 tests, CTest 3/3.
+behavior. Build `2026-12-10T09:26:08Z 7cc4f9ab1a33`; 144 tests, CTest 3/3.
 Evidence: `docs/benchmarks/2026-12-10-t109-depth-live/`.
 
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
