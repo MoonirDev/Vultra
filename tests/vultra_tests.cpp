@@ -4667,6 +4667,22 @@ VULTRA_TEST(live_shared_harness_report) {
     CHECK(text.find("\"bad-format\"") != std::string::npos);
 }
 
+VULTRA_TEST(shared_capture_format_guard) {
+    std::string error;
+    CHECK(vultra::translate::SharedCaptureFormatMatches(28, 28, &error));
+    CHECK(error.empty());
+    CHECK(vultra::translate::SharedCaptureFormatMatches(29, 29, &error));
+    CHECK(error.empty());
+    CHECK(!vultra::translate::SharedCaptureFormatMatches(29, 28, &error));
+    CHECK(error.find("does not match") != std::string::npos);
+    error.clear();
+    CHECK(!vultra::translate::SharedCaptureFormatMatches(28, 29, &error));
+    CHECK(error.find("does not match") != std::string::npos);
+    error.clear();
+    CHECK(!vultra::translate::SharedCaptureFormatMatches(28, 99, &error));
+    CHECK(error.find("UNORM/SRGB") != std::string::npos);
+}
+
 VULTRA_TEST(live_shared_external_requires_shader_dir) {
     const auto result = vultra::bench::RunLiveSharedHarness(
         "C:/nonexistent", 0, true, "", true);

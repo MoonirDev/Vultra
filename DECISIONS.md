@@ -1018,13 +1018,15 @@ See `docs/T107_ZERO_READBACK.md`, T-107, T-108 and T-109.
 
 Status: accepted
 
-T-108/T-107a is accepted as experimental for the one-draw scope. Evidence now
-covers the UNORM helper/harness, an sRGB-encoded helper/harness target, and two
-20MTD `DrawIndexed` instances including a depth/blend state. The post-draw proxy
-has **not** been validated on a real sRGB target, a second game, a non-indexed
-or instanced draw, another vendor, or a multi-draw capture. Lethal Company has
-an sRGB target but its Unity draw uses a BC3 texture and 12-mip chain that the
-generic live path does not support.
+T-108/T-107a is accepted as experimental for the one-draw (per-run) scope.
+Evidence now covers the UNORM helper/harness, an sRGB-encoded helper/harness
+target, and a second 20MTD `DrawIndexed` ordinal/argument match. Draw 4 has
+`rtv_changed=false` and the same output SHA as draw 1; it is plumbing coverage
+only, not distinct visual/state coverage. The post-draw proxy has **not** been
+validated on a real sRGB target, a second game, a non-indexed or instanced
+draw, another vendor, or a multi-draw capture. Lethal Company has an sRGB
+target but its Unity draw uses a BC3 texture and 12-mip chain that the generic
+live path does not support.
 
 Decision: keep the pre-draw checksum gate as the default. Do not make
 `VULTRA_LIVE_RENDER_POSTDRAW=1` the default until all of the following have
@@ -1036,9 +1038,10 @@ evidence:
 4. Multi-draw/multi-capture behavior and draw-ordinal transparency.
 5. Independent review of the expanded scope.
 
-The next implementation work is T-107b (live GPU resource residency), because
-the remaining zero-readback limitation is the captured-resource host upload, not
-the checksum gate. T-107a may be promoted later without changing the helper
-contract.
+The next work on the resource-residency track is T-107b (live GPU resource
+residency). It removes captured-resource host uploads, not GPU-to-CPU readback.
+Promotion of postdraw to the default remains blocked by the ADR-061 criteria
+above; do not conflate zero-readback with zero-upload. T-107a may be promoted
+later without changing the helper contract.
 
 See `docs/benchmarks/2026-12-10-t108-postdraw-flag/`, T-107, T-108 and T-109.

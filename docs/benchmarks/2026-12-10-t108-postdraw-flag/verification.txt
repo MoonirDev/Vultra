@@ -10,4 +10,4 @@ poison_wrong: flag=0 target_matches_reference=False poison_pixels=2073600 other_
 predraw_harness: success=True outcome=validated helper_abi=4 reference_match=True mismatched_bytes=0 external_verified=True translator=external-backend
 predraw_ingame: live-render-shared-status=ok gpu-checksum=253801eb904e01153e44ac6396e10102 validation-errors=0 replace-shared-upload replace-skip
 decision: ADR-061 keeps postdraw opt-in; T-107b is next
-tests: 140 unit tests, 0 failures; CTest 3/3
+tests: 141 unit tests, 0 failures; CTest 3/3

@@ -1,0 +1,2 @@
+﻿sRGB fixture: copy vultra-20mtd-draw1-final, change rtv_format=28 to 29, encode each R,G,B byte with the standard sRGB transfer function (alpha unchanged) in rtv_before.bin and rtv_after.bin. No texture/manifest geometry changes.
+draw4 capture: VULTRA_DRAW_FULL_DIR=<temp>\vultra-20mtd-draw4 VULTRA_DRAW_FULL_INDEX=4, 1920x1080 windowed 20MTD.

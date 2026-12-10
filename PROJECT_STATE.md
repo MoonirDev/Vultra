@@ -69,7 +69,7 @@ recorded without adjustment in `BENCHMARKS.md`.
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
 | CI pipeline | Configuration added, not run | Hosted Windows build/test + manual-dispatch self-hosted `vultra-gpu` validation job; see `docs/CI.md`; T-020 |
-| Unit tests | 140/140 pass | `vultra_tests.exe`; CTest 3/3 passed (unit + launcher UI smoke + isolated addon host) |
+| Unit tests | 141/141 pass | `vultra_tests.exe`; CTest 3/3 passed (unit + launcher UI smoke + isolated addon host) |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Graphics/compute queue split | T-027: `Device::Create` creates a second queue and command pool when `compute_family` differs from graphics and has timestamps; compute benchmarks submit to the compute queue and use compute-family timestamp bits. The selector prefers a dedicated compute-only timestamp-valid family. Unit tests cover selection, split/fallback and graphics-only rejection; NVIDIA GPUs use compute family 2 and the AMD iGPU family 1. A validation-enabled quick compute run is byte-exact (`0x81c061fa84190959`, 0 mismatches); the timestamp-less split fallback remains code-inspected. 126 tests | `docs/benchmarks/2026-12-09-t027-compute-queue-quick.json`; T-027 |

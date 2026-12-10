@@ -1427,13 +1427,16 @@ post-draw RTV format is validated against the capture and the helper supports
 UNORM/SRGB shared color; an sRGB-encoded harness target matches exactly, while
 a real sRGB proxy target remains untested. The shared color texture has
 render-target bind flags, the helper receives the D3D adapter LUID, and the
-pass restores class instances/GS/HS/DS/predication/viewports. A second 20MTD draw (index 4; different VB/IB range, depth test and alpha blend)
-also replayed exactly and produced the same exact post-draw target hash. An
+pass restores class instances/GS/HS/DS/predication/viewports. A second 20MTD
+draw (index 4) matches the post-draw target, but this is ordinal/argument and
+manifest-parsing coverage only: its RTV is unchanged, before/after match draw 1,
+and the captured depth state is ALWAYS/no-write while the generic replay has no
+depth attachment. An
 sRGB-encoded copy of draw 1 (`rtv_format=29`) passed the ABI 4 flag harness
 exactly (`dxgi_format=29`, `mismatched_bytes=0`, flag 1/0); the helper now
 imports `VK_FORMAT_R8G8B8A8_SRGB`. A real sRGB proxy target is still untested:
 Lethal Company uses an sRGB target but a BC3/12-mip texture that the generic
-live path does not support. Post-draw remains opt-in per ADR-061. 140 unit
+live path does not support. Post-draw remains opt-in per ADR-061. 141 unit
 tests; CTest 3/3. Evidence:
 `docs/benchmarks/2026-12-10-t108-postdraw-flag/`.
 

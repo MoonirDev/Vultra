@@ -2,9 +2,10 @@
 
 Date: 2026-12-10
 Status: experimental first increment implemented. ABI 4 adds a GPU pass/fail
-flag and the proxy can use it in an opt-in post-draw mode. Independent review
-is requested. The pre-draw checksum gate remains the default; literal
-zero-readback is not yet the default behavior.
+flag and the proxy can use it in an opt-in post-draw mode. The one-draw fix set
+was accepted; the sRGB expansion was conditionally accepted. The pre-draw
+checksum gate remains the default; literal zero-readback is not yet the default
+behavior.
 
 Build: `2026-12-10T01:29:55Z e1211bb14c44`.
 
@@ -146,9 +147,18 @@ validation_clean=True external_verified=True
 flag_match_value=1 flag_mismatch_value=0
 ```
 
-This validates the sRGB helper/harness target. A real sRGB **proxy** target is
-still untested: Lethal Company has an sRGB target but its Unity draw uses a BC3
-texture plus a 12-mip chain, which the generic live path does not support.
+This validates one uniform opaque sRGB attachment encode. The ABI 3 CPU shared
+export remains UNORM-only and now rejects a capture whose manifest format does
+not match the requested format; the ABI 4 GPU/flag paths accept UNORM/SRGB. The
+sRGB manifest is archived as `srgb-manifest.txt`; the fixture was produced by
+changing `rtv_format` to 29 and applying the standard sRGB transfer function to
+each R/G/B byte in `rtv_before/after` (alpha unchanged). It does not test sRGB
+sampling, partial alpha or nonzero-before blending.
+
+A real sRGB **proxy** target is still untested: Lethal Company has an sRGB
+target but its Unity draw uses a BC3 texture plus a 12-mip chain, which the
+generic live path does not support (`lethal-srgb-manifest.txt` archives the
+manifest: `rtv_format=29`, `texture_format=77`, `texture_mips=12`).
 
 ### Second draw instance
 
@@ -158,8 +168,14 @@ was exact (`max_delta=0`, `validation_error_count=0`; `rtv_changed=false`
 because the menu fade is uniform). The in-game post-draw run logged
 `postdraw-prepared`, `postdraw-flag=1`, `postdraw-captured`,
 `postdraw-applied`; the captured target matched the draw-4 `rtv_after.bin`
-exactly (same SHA-256, 0 mismatched bytes). This broadens proxy coverage to a
-second draw/state, not a new visual scene or game.
+exactly (same SHA-256, 0 mismatched bytes).
+
+**Classification:** draw-ordinal/argument-matching and manifest-parsing
+coverage only. Draw 4's before/after and draw 1's after share the same SHA, the
+depth state is ALWAYS/no-write and the generic replay has no depth attachment,
+and the blend state matches draw 1. It does not prove distinct visual/state
+replay and must not satisfy ADR-061 criterion 2 or 4. The draw-4 manifest and
+offline replay are archived as `draw4-manifest.txt` and `draw4-replay.json`.
 
 ### Coverage decision
 
@@ -184,5 +200,6 @@ in ADR-061.
   not read the checksum or flag back. The poison/flag control is also
   test-only.
 - Captured-resource host uploads remain (T-107b).
-- One 1920x1080 RGBA8 draw, one game, external `dxbc-spirv` only.
-- Independent review of the ABI 4/flag/post-draw path is requested.
+- One game, one shader pair, two draw instances (one visually unchanged); one
+  1920x1080 RGBA8 target, external `dxbc-spirv` only.
+- Promotion of postdraw to default remains pending the ADR-061 criteria.

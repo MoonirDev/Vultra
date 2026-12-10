@@ -374,6 +374,11 @@ bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_han
                                 uint64_t adapter_luid, bool has_adapter_luid,
                                 bool keyed_mutex, uint64_t* checksum, std::string* error);
 
+// Shared-format gate for the ABI 4 GPU/flagged path. Accepts UNORM/SRGB and
+// requires the requested shared format to match the capture manifest.
+bool SharedCaptureFormatMatches(uint32_t capture_format, uint32_t requested_format,
+                                std::string* error);
+
 // GPU-checksum variant of the shared render. The helper renders into the
 // caller-owned D3D11 shared texture, copies the internal image to a device-local
 // buffer, runs the image_checksum compute shader and reads back only 16 bytes.

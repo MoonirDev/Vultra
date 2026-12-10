@@ -17,9 +17,9 @@ E-1 commit added RTV-format-aware SRV selection, but did not validate the RTV
 format.
 
 **Fix:** the post-draw path now rejects any RTV whose format does not equal the
-captured format, and the helper/harness support `R8G8B8A8_UNORM_SRGB` with an
-RTV-format-aware SRV. A real sRGB proxy target remains untested; `edf6a1b`
-keeps the format-aware SRV selection.
+captured format (`28`). sRGB postdraw is explicitly unsupported rather than
+silently color-shifted. `edf6a1b` keeps the format-aware SRV selection for a
+future supported path.
 
 ## Medium
 
@@ -86,8 +86,8 @@ records `helper_abi=4`.
 - Added flagged-export negative cases: null flag handle, bad format, bad extent
   and wrong LUID.
 - `ExternalLiveAbiSupported` comment no longer says ABI 3 only.
-- sRGB helper/harness support is validated; a real sRGB proxy target,
-  non-`DrawIndexed` postdraw and a second game remain untested.
+- sRGB and non-`DrawIndexed` postdraw are documented as
+  unsupported/untested.
 
 ## Re-review
 
@@ -105,6 +105,34 @@ Lows were addressed in the final pass (commit `07af3eb`):
 
 Zero-viewport/class-instance restoration remains code-inspected without a
 dedicated test (documented residual).
+
+## sRGB expansion re-review (e1211bb)
+
+Verdict: **conditional accept** of the ABI 4 sRGB/format-guard code; reject the
+"second draw with depth/blend state coverage" claim as stated.
+
+- sRGB helper/harness path is correct for one uniform opaque sRGB attachment
+  encode. The fixture is a standard encoding, not circular, but narrow.
+- Draw 4 has `rtv_changed=false`; its before/after and draw 1's after share the
+  same SHA. The exact match proves draw-ordinal/argument matching and manifest
+  parsing, not a distinct visual/state replay. Depth is ALWAYS/no-write and the
+  generic replay has no depth attachment. Draw 4 must not satisfy ADR-061
+  criterion 2 or 4.
+- M1: the ABI 3 CPU shared path lacked the manifest-format guard. Fixed by an
+  explicit UNORM-only capture check.
+- M2: ADR-061 conflated zero-readback with zero-upload. Corrected.
+- M3: K-052a's stale "sRGB rejected" text corrected.
+- M4: this addendum separates the old one-draw acceptance from the sRGB
+  expansion review.
+- M5: added `SharedCaptureFormatMatches` tests for 28/29 mismatches and invalid
+  formats.
+- M6: draw-4/sRGB input fixtures remain outside the repository; manifests and
+  commands are documented, and the 8 MB targets remain archived by hash only.
+
+Residual Lows: the sRGB fixture is a uniform opaque color; sRGB sampling,
+partial alpha and nonzero-before blending are untested; draw-4 lacks a poison
+control; the future sRGB proxy poison clear needs sRGB-aware expectations.
+
 
 ## Re-review request
 

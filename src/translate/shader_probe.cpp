@@ -1124,8 +1124,7 @@ VkFormat ToVkFormat(uint32_t dxgi_format, bool* srgb) {
     }
 }
 
-bool ToVkVertexFormat(uint32_t dxgi_format, uint32_t location, VkFormat* format) {
-    switch (dxgi_format) {
+bool ToVkVertexFormat(uint32_t dxgi_format, uint32_t location, VkFormat* format) {    switch (dxgi_format) {
     case 2:
         *format = VK_FORMAT_R32G32B32A32_SFLOAT;
         return true;
@@ -10774,6 +10773,22 @@ bool RenderCapturedDrawPixels(const std::string& capture_dir, std::vector<uint8_
     return true;
 }
 
+bool SharedCaptureFormatMatches(uint32_t capture_format, uint32_t requested_format,
+                                std::string* error) {
+    if (requested_format != 28 && requested_format != 29) {
+        if (error) {
+            *error =
+                "the shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM/SRGB";
+        }
+        return false;
+    }
+    if (capture_format != requested_format) {
+        if (error) *error = "the shared texture format does not match the capture";
+        return false;
+    }
+    return true;
+}
+
 bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_handle,
                                 uint32_t width, uint32_t height, uint32_t dxgi_format,
                                 uint64_t adapter_luid, bool has_adapter_luid,
@@ -10783,7 +10798,10 @@ bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_han
         return false;
     }
     if (dxgi_format != 28) {
-        if (error) *error = "the shared-texture path currently supports DXGI_FORMAT_R8G8B8A8_UNORM";
+        if (error) {
+            *error =
+                "the shared-texture path currently supports DXGI_FORMAT_R8G8B8A8_UNORM";
+        }
         return false;
     }
     InitializeLiveRenderLog();
@@ -10791,6 +10809,12 @@ bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_han
     std::string load_error;
     if (!LoadCapturedDraw(capture_dir, &draw, &load_error)) {
         if (error) *error = load_error;
+        return false;
+    }
+    if (draw.rtv_format != 28) {
+        if (error) {
+            *error = "the ABI 3 CPU shared path supports UNORM captures only";
+        }
         return false;
     }
     constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
@@ -10847,13 +10871,6 @@ bool RenderCapturedDrawToSharedGpuChecksum(
         if (error) *error = "null shared texture or GPU checksum output";
         return false;
     }
-    if (dxgi_format != 28 && dxgi_format != 29) {
-        if (error) {
-            *error =
-                "the GPU-checksum shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM/SRGB";
-        }
-        return false;
-    }
     InitializeLiveRenderLog();
     CapturedDrawData draw;
     std::string load_error;
@@ -10861,8 +10878,7 @@ bool RenderCapturedDrawToSharedGpuChecksum(
         if (error) *error = load_error;
         return false;
     }
-    if (draw.rtv_format != dxgi_format) {
-        if (error) *error = "the shared texture format does not match the capture";
+    if (!SharedCaptureFormatMatches(draw.rtv_format, dxgi_format, error)) {
         return false;
     }
     constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
@@ -10920,13 +10936,6 @@ bool RenderCapturedDrawToSharedFlagged(
         if (error) *error = "null shared color or flag texture";
         return false;
     }
-    if (dxgi_format != 28 && dxgi_format != 29) {
-        if (error) {
-            *error =
-                "the flagged shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM/SRGB";
-        }
-        return false;
-    }
     InitializeLiveRenderLog();
     CapturedDrawData draw;
     std::string load_error;
@@ -10934,8 +10943,7 @@ bool RenderCapturedDrawToSharedFlagged(
         if (error) *error = load_error;
         return false;
     }
-    if (draw.rtv_format != dxgi_format) {
-        if (error) *error = "the shared texture format does not match the capture";
+    if (!SharedCaptureFormatMatches(draw.rtv_format, dxgi_format, error)) {
         return false;
     }
     constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
