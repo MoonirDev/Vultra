@@ -1670,9 +1670,9 @@ ADR-060.
 - Round-3 review follow-up adds
   `aperture_sprite_blit_rejects_non_slot_zero_states`: two bound RTVs fail
   closed with both preserved, a sole non-null RTV in slot 1 fails closed, and a
-  UAV in slot 3 survives a successful blit. The suite now registers 152 tests;
-  on the fresh build every Aperture test passes but 150/152 run because Smart
-  App Control blocks loading the freshly linked `vultra_live_render.dll` for
+  UAV in slot 3 survives a successful blit. The suite then registered 152 tests;
+  on that build every Aperture test passed but 150/152 ran because Smart App
+  Control blocked loading the freshly linked `vultra_live_render.dll` for
   `live_renderer_abi_errors` and `live_renderer_rejects_malformed_capture`
   (event 3077). This is an environment block, not an assertion failure.
 - The no-rebind/sentinel path was executed live on the same source (build
@@ -1704,7 +1704,8 @@ ADR-060.
   requires the captured arguments, viewport, topology, scissor and VS/PS hashes.
 - Investigation: a 12-second manual run with frame logging and DXBC capture
   logged 8,859 draw-log lines, 80 `postdraw-frame-reset` lines, 8,775 draws and
-  48 hits of the sprite shader pair, one per frame at within-frame ordinal 0.
+  48 hits of the sprite shader pair, one in each of the 48 frames where the pair
+appeared, at within-frame ordinal 0 (80 resets total).
   Present/Present1 frame resets work; the earlier 12-draw log was short because
   the 10-frame capture threshold stopped the game early.
 - Live run (build `2026-12-10T19:08:57Z ef111cb27d01-dirty`,
@@ -1713,10 +1714,12 @@ ADR-060.
   `match=0`/`discarded-mismatch` on a different live reference
   (`522d282b,eab9d591,8d65f21c,b15a7d11`); all six helper replays report 0
   validation errors. The helper still creates a Vulkan device per replacement.
-- Tests: 152 registered; every Aperture test passes. Each fresh build has had
-  one Smart App Control-blocked freshly linked binary test (this run:
-  `dxbc_spirv_cli_translates_with_mock_backend`, 151/152); these are
-  environment blocks, not assertion failures.
+- Tests: 153 registered; the new `aperture_per_frame_match_truth_table` passes.
+  The truth-table build runs 149/153 because Smart App Control blocks four
+  freshly linked binaries (`vultra_dxbc_spirv.exe` for two CLI tests,
+  `vultra_d3d11_proxy.dll`/staged copy for two proxy tests); the pre-truth-table
+  binary passed 152/0 on a rerun. These are environment blocks, not assertion
+  failures.
 - Evidence: `docs/benchmarks/2026-12-10-aperture-sprite-perframe/`.
 
 ### Known limitations

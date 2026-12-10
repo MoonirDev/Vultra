@@ -33,9 +33,10 @@ Environment:
   VULTRA_DRAW_REPLACE_INDEX=0
   VULTRA_DRAW_CAPTURE=<draw-perframe.txt source>
 
-Investigation run (not part of the replacement evidence):
+Investigation run (archived as investigation-draw-framelog.txt):
   12-second manual launch with VULTRA_LIVE_RENDER_FRAME_LOG=1 and
   VULTRA_DXBC_CAPTURE_DIR set. 8,859 draw-log lines, 80 frame resets,
-  8,775 draws, 48 sprite shader-pair hits, one per frame at within-frame
-  ordinal 0. This established that Present/Present1 frame resets work and
-  the earlier 10-frame benchmark log was short, not broken.
+  8,775 draws, 48 sprite shader-pair hits, one in each of the 48 frames where
+  the pair appeared, at within-frame ordinal 0. This established that
+  Present/Present1 frame resets work and the earlier 10-frame benchmark log
+  was short, not broken.

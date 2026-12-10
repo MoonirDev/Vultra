@@ -22,17 +22,19 @@
   },
   "investigation": {
     "method": "12-second manual launch with frame logging and DXBC shader capture",
+    "draw_log": "investigation-draw-framelog.txt",
+    "draw_log_sha256": "B4059222B51BACB8D1B42CCB6E0A723E3D0D6AA1C6DCF13D6A55ECEB94FDF55F",
     "draw_log_lines": 8859,
     "frame_resets": 80,
     "draws": 8775,
     "sprite_shader_pair_hits": 48,
     "sprite_within_frame_ordinal": 0,
-    "conclusion": "Present/Present1 frame resets work; the earlier 12-draw benchmark log was short because the 10-frame capture threshold stopped the game early."
+    "conclusion": "Present/Present1 frame resets work; the sprite pair appeared once in each of the 48 frames where it occurred. The earlier 12-draw benchmark log was short because the 10-frame capture threshold stopped the game early."
   },
   "runs": [
     {
       "name": "per-frame",
-      "helper_start_utc": "2026-12-10T13:09:44Z",
+      "helper_start_utc": "2026-12-10T19:09:44Z",
       "extra_env": "VULTRA_LIVE_RENDER_APERTURE_SPRITE_PERFRAME=1; VULTRA_DRAW_REPLACE_INDEX=0",
       "frames_captured": 11,
       "capture_errors": 0,
@@ -57,6 +59,16 @@
     "capture_errors": 0,
     "success": true,
     "exit_code_note": "exit_code=1 is the game process termination code after the frame-threshold stop; terminated=true and success=true."
+  },
+  "tests": {
+    "registered": 153,
+    "pre_truth_table_rerun": "152/0",
+    "truth_table_build_result": "149/153; the new aperture_per_frame_match_truth_table passes, four freshly linked binaries are blocked by Smart App Control (CodeIntegrity event 3077)",
+    "output_pre_truth_table": "tests-output.txt",
+    "output_pre_truth_table_sha256": "63AA2901495DCB719432B2290010789103C1C542B9FB0B377E967DEBA11D75E3",
+    "output_truth_table": "tests-output-153.txt",
+    "output_truth_table_sha256": "0B6645848217155C6B1850DD919EBA26905E0384F54EDD3BD7420F702239210D",
+    "earlier_run_note": "The pre-truth-table binary's first run had one failure, dxbc_spirv_cli_translates_with_mock_backend, because Smart App Control blocked vultra_dxbc_spirv.exe; a rerun passed 152/0. After adding the truth-table test the fresh build is blocked on four binaries; this is an environment block, not an assertion failure."
   },
   "limitations": [
     "One title, one loading-sequence draw pattern, one adapter.",

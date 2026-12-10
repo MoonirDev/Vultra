@@ -11,8 +11,9 @@ default remains the global single-draw match.
 A 12-second manual run with `VULTRA_LIVE_RENDER_FRAME_LOG=1` and
 `VULTRA_DXBC_CAPTURE_DIR` set produced 8,859 draw-log lines, 80
 `postdraw-frame-reset` lines and 8,775 draws. The captured sprite shader pair
-(`vs=0x6fcd67ae46a8a71f`, `ps=0x919ce09b6e36b718`) appeared 48 times, once per
-frame at within-frame ordinal 0. The earlier benchmark log had only 12 draws
+(`vs=0x6fcd67ae46a8a71f`, `ps=0x919ce09b6e36b718`) appeared 48 times, once in
+each of the 48 frames where that pair appeared (80 frame resets total). The
+earlier benchmark log had only 12 draws
 because the 10-frame capture threshold stops the game early, not because frame
 resets were broken. Present/Present1 frame resets work; the sprite is the first
 draw of each frame in the observed loading sequence.
@@ -79,15 +80,27 @@ the game; it was removed after the run.
   fail-closed gate is exercised per frame.
 - All six helper replay lines report
   `control=0 validation_enabled=1 messenger=1 validation_errors=0`.
+- Tests: 153 registered. The new `aperture_per_frame_match_truth_table` passes;
+  the truth-table build runs 149/153 because Smart App Control blocks four
+  freshly linked binaries (`vultra_dxbc_spirv.exe` for two CLI tests,
+  `vultra_d3d11_proxy.dll`/staged copy for two proxy tests; CodeIntegrity event
+  3077). The pre-truth-table binary passed 152/0 on a rerun. These are
+  environment blocks, not assertion failures.
 
 ## Limits
 
 - One title, one loading-sequence draw pattern, one adapter (RTX 5060, LUID
   `00000000:000104dd`).
 - The helper still creates a Vulkan instance/device/pipeline per replacement;
-  six replacements took several seconds. No caching or frame-rate claim.
-- The two mismatched frames show the sprite content changes; the capture is a
-  static snapshot, so only identical frames are replaced.
+  six prepares/replays took several seconds (each replay creates two Vulkan
+  device sequences) and four were replacements. No caching or frame-rate
+  claim.
+- The two mismatched frames had a different full live target reference
+  (`522d282b,eab9d591,8d65f21c,b15a7d11`); the gate does not isolate which
+  sub-region changed. The capture is a static snapshot, so only identical
+  frames are replaced.
+- The process-global ordinal, deferred contexts, multiple swapchains and
+  Present2 are not covered; the known residuals are documented in K-052e.
 - Captured-state replay, not general live translation.
 - No poison/wrong-sprite control was repeated in per-frame mode; those controls
   remain covered by the single-draw evidence.
@@ -96,8 +109,12 @@ the game; it was removed after the run.
 
 - `draw-perframe.txt` - proxy draw log with the per-frame match sequence.
 - `vulkan-log.txt` - helper logs with six validation-enabled replays.
+- `investigation-draw-framelog.txt` - 12-second frame-reset investigation log.
 - `shader-report.json` - benchmark report with build id and frame capture.
 - `bench-output.txt` - benchmark stdout/stderr tail.
+- `tests-output.txt` - pre-truth-table 152/0 `vultra_tests.exe` rerun.
+- `tests-output-153.txt` - truth-table build (149/153; four SAC-blocked
+  binaries).
 - `run-environment.txt` - exact command and environment.
 - `verification.txt` - extracted lines and hashes.
 - `run-summary.json` - machine-readable summary.

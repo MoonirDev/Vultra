@@ -793,16 +793,16 @@
   normal per-frame replacement is unchanged. The H1 follow-up evidence build
   (`273459ebb2fd-dirty`) is source-identical to commit `4d24f50`; Smart App
   Control enforcement blocked executing the clean rebuild, so no clean-build
-  execution is claimed. The final round-2 source has 152 tests. The live-run
+  execution is claimed. The final round-2 source has 153 tests. The live-run
   build passed 151/151, including the FL11.0, 0-RTV/UAV-slot-0 and
   zero-viewport/scissor WARP checks; the later
   `aperture_sprite_blit_rejects_non_slot_zero_states` test adds multiple-RTV,
-  sole-RTV-at-slot-1 and UAV-slot-3 coverage. Every Aperture test passes. Each
-  fresh build has had one Smart App Control-blocked freshly linked binary test:
-  the post-review run blocked the `vultra_live_render.dll` tests (150/152), the
-  per-frame run blocked `dxbc_spirv_cli_translates_with_mock_backend` (151/152),
-  and an earlier build blocked the `vultra_bench.exe` child. These are
-  environment blocks, not assertion failures. The
+  sole-RTV-at-slot-1 and UAV-slot-3 coverage. Every Aperture test passes. The
+  truth-table build runs 149/153 because Smart App Control blocks four freshly
+  linked binaries (`vultra_dxbc_spirv.exe` for two CLI tests,
+  `vultra_d3d11_proxy.dll`/staged copy for two proxy tests); the pre-truth-table
+  binary passed 152/0 on a rerun. These are environment blocks, not assertion
+  failures. The
   no-rebind/sentinel path was executed live on the same source (build
   `2026-12-10T18:08:07Z 23acff5e58cc-dirty`, source committed as `4743784`
   immediately after link): normal and poison runs both `replaced` with

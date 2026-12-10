@@ -3323,16 +3323,15 @@ the same adapter LUID. The last clean-build execution of these controls was
 source-identical build (`2026-12-10T16:55:10Z 273459ebb2fd-dirty`, source
 `4d24f50`) because Smart App Control blocked executing the clean `4d24f50`
 rebuild. 149 tests passed on that same-source build; both runs had 0 Vulkan
-validation errors. The final round-2 source has 152 tests. The live-run build
+validation errors. The final round-2 source has 153 tests. The live-run build
 passed 151/151, including the FL11.0, 0-RTV/UAV-slot-0 and zero-viewport/scissor
 WARP checks; the later `aperture_sprite_blit_rejects_non_slot_zero_states` test
 adds multiple-RTV, sole-RTV-at-slot-1 and UAV-slot-3 coverage. Every Aperture
-test passes. Each fresh build has had one Smart App Control-blocked freshly
-linked binary test: the post-review run blocked the `vultra_live_render.dll`
-tests (150/152), the per-frame run blocked
-`dxbc_spirv_cli_translates_with_mock_backend` (151/152), and an earlier build
-blocked the `cli_rejects_out_of_range_scheduler_gpu` child. These are
-environment blocks, not assertion failures.
+test passes. The truth-table build runs 149/153 because Smart App Control blocks
+four freshly linked binaries (`vultra_dxbc_spirv.exe` for two CLI tests,
+`vultra_d3d11_proxy.dll`/staged copy for two proxy tests); the pre-truth-table
+binary passed 152/0 on a rerun. These are environment blocks, not assertion
+failures.
 
 The no-rebind/sentinel path was then executed live on the same source (build
 `2026-12-10T18:08:07Z 23acff5e58cc-dirty`; the working-tree changes were
@@ -3360,8 +3359,8 @@ The per-frame increment adds
 the within-frame draw ordinal instead of the global ordinal, while the default
 sprite path and the preflight keep the global match. A 12-second investigation
 with frame logging and DXBC capture logged 8,859 lines, 80 frame resets, 8,775
-draws and 48 hits of the sprite shader pair, one per frame at within-frame
-ordinal 0. The live run (build `2026-12-10T19:08:57Z ef111cb27d01-dirty`,
+draws and 48 hits of the sprite shader pair, one in each of the 48 frames where
+the pair appeared, at within-frame ordinal 0 (80 resets total). The live run (build `2026-12-10T19:08:57Z ef111cb27d01-dirty`,
 `VULTRA_DRAW_REPLACE_INDEX=0`) captured 11 frames with 0 capture errors and
 prepared 6 sprite matches: 4 `match=1`/`replaced` with `post-blit-match=1` and
 0 validation errors, and 2 `match=0`/`discarded-mismatch` because the live
