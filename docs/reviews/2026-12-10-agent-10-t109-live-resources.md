@@ -405,3 +405,195 @@ Minimum before acceptance:
 
 The Low findings can be accepted as documented residuals for the experimental
 retention, but they should be recorded in K-052c and the evidence README.
+
+## Re-review addendum (2026-12-10, HEAD 55084a7)
+
+This addendum supersedes the pre-fix verdict above.
+
+Scope: `d0c35f5` (fixes for H1/H2/M1/M2/M4/M7 plus the layout unit test),
+`7d4c233` (follow-up code comment and evidence/docs), `73876d4` (interim logs)
+and `55084a7` (evidence pin). `git diff --stat 7d4c233..HEAD -- src tests
+shaders CMakeLists.txt` is empty, so the reviewed source is the
+`7d4c233`/`d0c35f5` code.
+
+I ran `build\bin\vultra_tests.exe`: **142 test(s), 0 failure(s)**. `ctest` is
+not on `PATH`; the archived `build/Testing/Temporary/LastTest.log` records
+`vultra_tests`, `vultra_launcher_smoke` and `vultra_addon_host_smoke` as
+`Test Passed` (3/3, 22:31 build); I did not rerun ctest. I read the archived
+positive, poison and ABI 5 regression logs. I did **not** rerun the in-game
+capture, Vulkan validation, the D3D11 debug layer or `verify-cleanup.ps1`; the
+8 MB targets remain external and their hashes were not recomputed.
+
+### Resolution status
+
+| Finding | Status after fixes |
+|---|---|
+| H1 | **Resolved** in code; spec-correct; archived logs show no VUID/ERROR and the validation gate passed (not rerun). |
+| H2 | **Resolved** in code; 64-bit layout bound and `too-large` fallback are correct. The unit test is over-limit/overflow/empty, not an exact-threshold test (Low). |
+| M1 | **Resolved by inspection**; CS class instances are saved/restored/released. No dedicated test. |
+| M2 | **Resolved by inspection**; predication is saved, disabled around `UpdateSubresource`/copies/dispatch, and restored. No dedicated test. |
+| M3 | **Resolved as documentation**; hot-path costs are now stated in the README/K-052c. Performance remains unmeasured. |
+| M4 | **Resolved for ABI/export**; pack is gated on ABI 6 and the export. The pack gate does not also require live-before/before-handle (Low). |
+| M5 | **Resolved for the claim made** by the poison control; no automated ABI 6 harness or live-source provenance test remains (Low). |
+| M6 | **Resolved as documentation**; `cleanup_check` scope is stated. No GPU-handle-leak measurement remains (Low). |
+| M7 | **Resolved for the zero-offset restriction**; IA stride/offset/format are parsed and matched, with `ia-mismatch`. No mismatch test. |
+| L1-L8 | L1 covered by H2; L2 handled for ABI 6 by M7; L3/L5/L7/L8 fixed in docs; L4 message fixed but no ABI 6 harness; L6 remains (Low). |
+
+### H1 - GENERAL old layout with UNDEFINED creation
+
+`shader_probe.cpp:4590` now sets `bundle_barrier.oldLayout =
+VK_IMAGE_LAYOUT_GENERAL`, and `:4645` does the same for the ABI 5 before
+image. The creation descriptors still use `initialLayout =
+VK_IMAGE_LAYOUT_UNDEFINED` (`:4199` bundle, `:4092` before). This is
+spec-correct: `VUID-VkImageCreateInfo-pNext-01443` requires `UNDEFINED` at
+creation for an external image, while the Vulkan "Image Layout Rules with
+External Memory" table says a `D3D11_TEXTURE_BIT` image is in `GENERAL` when
+accessed externally and can be assumed to be in that layout when accessed in
+Vulkan after external access. `GENERAL -> TRANSFER_SRC_OPTIMAL` is therefore
+the preserving first transition, not a discard.
+
+The archived `ingame-vulkan-log.txt`, `ingame-vulkan-poison-log.txt` and
+`ingame-vulkan-abi5-log.txt` are 11-line initialization logs with no `ERROR`
+or `VUID` lines. The successful `postdraw-live-resources=applied` and
+`postdraw-live-before=applied` markers require the helper validation gate
+(`shader_probe.cpp:11562-11570` and `:11478-11486`) to pass when
+`VULTRA_LIVE_RENDER_VALIDATION=1` is set as documented (`README.md:92`), so
+the archived evidence is consistent with validation-clean. The logs do not
+contain an explicit "validation enabled" line, and I did not rerun the
+validation path; this is an inference from the gate plus the archived
+environment, not a fresh validation run.
+
+### H2 - 64-bit layout/dispatch bound and the unit test
+
+`device_wrapper.hpp:3602-3632` computes the layout in `uint64_t`, rejects
+`bundle_size > UINT32_MAX`, `height > 16384`, `texel_count > UINT32_MAX`,
+`packed_size > UINT32_MAX` and `dispatch_groups > 65535`, and the pack call
+uses the returned `dispatch_groups` (`:4343-4346`, `:4543`) with the
+`postdraw-live-resources=too-large` marker. The production bound is correct
+by inspection.
+
+`tests/vultra_tests.cpp:6642-6656` covers a normal ~1.2 MB layout (checks
+`vb_offset`, `ib_offset`, `width` and `packed_size`), a 20 MB over-limit
+layout, `UINT32_MAX` overflow and an all-zero layout. It does **not** exercise
+the exact 65535/65536 dispatch-group transition or the 16384/16385 height
+transition, and it does not assert `layout.dispatch_groups` on the success
+case. The code covers the boundary; the test does not pin the exact boundary.
+This is a **Low** test-coverage gap, not a code defect. README/BENCHMARKS/
+K-052c call it a "boundary" test; that wording is slightly stronger than the
+test's actual coverage.
+
+### M1/M2 - class instances and predication
+
+`device_wrapper.hpp:4498` now calls
+`CSGetShader(&old_shader, old_instances, &old_instance_count)`, and
+`:4552-4555` restores with the saved array/count. `:4382-4393` releases the
+instances and shader on cleanup. The 256-entry array matches the D3D11 class
+instance limit, and the restore handles a null shader/count.
+
+`device_wrapper.hpp:4507-4508` calls `GetPredication` and
+`SetPredication(nullptr, FALSE)` before the `UpdateSubresource`, copies and
+dispatch; `:4556` restores the predicate, and `:4382-4387` restores it again
+from the cleanup path if a later step fails. Microsoft's `SetPredication`
+documentation lists Draw, Dispatch, Copy and Update among the affected
+commands, so disabling it around the whole pack is correct.
+
+Both fixes are complete by code inspection. No unit test or in-game state
+exercises a compute shader with class instances or an active predicate; these
+remain **Low** verification gaps.
+
+### M4 - ABI 6 gating
+
+`device_wrapper.hpp:4902-4912` loads the helper under `live.mutex` and only
+packs when `abi_version >= 6` and `shared_flagged_live_resources` is non-null;
+otherwise it logs `postdraw-live-resources=abi-unavailable` and the ABI 5 path
+remains. The positive log shows `live-render-abi=6` before
+`postdraw-live-resources=prepared`, and the ABI 5 regression with
+`LIVE_RESOURCES=0` does not pack. The ABI/export gate is complete.
+
+Residual **Low**: the pack gate does not also require
+`live_before_requested && before_handle != nullptr`, which the ABI 6 call
+condition at `:4971-4973` does require. With `LIVE_RESOURCES=1` but
+`LIVE_BEFORE=0`, or after a failed before copy, the proxy still performs the
+full pack and then does not use it. The `load_error` from the gate is also
+discarded; the later generic error can obscure the actual load failure.
+
+### M7 - IA metadata
+
+`LoadReplacementCapture` now parses `stride`, `vb_offset`, `ib_format` and
+`ib_offset` when the manifest provides them (`device_wrapper.hpp:3213-3266`).
+The ABI 6 pack requires `state->ia_metadata`, exact live/captured stride and
+IB format, matching offsets, and zero `vb_offset`/`ib_offset`
+(`:4932-4937`); otherwise it logs `postdraw-live-resources=ia-mismatch`. The
+positive log's draw has stride 88 and zero offsets, and the pack prepared.
+This resolves M7 for the documented zero-offset restriction.
+
+Residual **Low**: the `ia-mismatch`, `abi-unavailable` and `too-large` paths
+have no unit or in-game exercise; the check is code-inspected. Non-zero IA
+offsets are rejected rather than packed as a slice, which is documented but
+remains untested.
+
+### Poison control and ABI 5 regression
+
+The poison control is real differential evidence for the claim the README
+makes: `VULTRA_LIVE_RENDER_LIVE_RESOURCES_POISON=1` flips the high byte of the
+first used index during the pack (`device_wrapper.hpp:4511-4514`; shader
+`:4280-4285`), and `ingame-postdraw-live-resources-poison.txt` logs
+`postdraw-live-resources=poison`, `prepared`, `live-before=applied`,
+`live-resources=applied`, `postdraw-flag=0`, `postdraw-captured` and
+`postdraw-applied`. The positive run logs `flag=1`. A helper that ignored the
+packed bundle and used the captured host vectors would not see the poison and
+should still produce flag=1, so the poison run supports "the packed live index
+bytes feed the replay and a mismatch is contained."
+
+It does not prove the pack's source was the live D3D buffer rather than an
+identical captured byte stream; the README's caveat says this, and the source
+provenance remains code inspection. The poison target "unchanged" claim is
+only in `target-hash.txt:15`, not a per-run SHA-256 artifact. The poison offset
+(`ib_offset + 13`) is specific to this capture's `start_index=6`; it is
+test-only and documented as such.
+
+The ABI 5 regression log is archived: `live-render-abi=6`,
+`postdraw-live-before=applied`, `postdraw-prepared`, `postdraw-flag=1`,
+`postdraw-captured`, `postdraw-applied`, with no live-resources markers, which
+is consistent with `LIVE_RESOURCES=0`. The exact target is asserted in
+`target-hash.txt:16`, not in a separate per-run hash. This is sufficient as an
+archived regression marker, but not independently recomputable here.
+
+### Remaining findings and verdict
+
+No remaining **Critical** or **High** code findings. I do not consider any
+remaining item a code **Medium**; the residuals are documentation and test/
+evidence coverage:
+
+- **Low - ABI 5 documentation is stale about the shared H1 fix.** `K-052b`
+  (`KNOWN_ISSUES.md:555-558`), the first-increment text in `TASKS.md:183`,
+  `PROJECT_STATE.md:175`, `BENCHMARKS.md:1403`, `COMPATIBILITY.md:48` and
+  `CHANGELOG.md:1324` still describe the ABI 5 before image as `UNDEFINED`
+  layout. The code now uses `GENERAL` for the before image; the ABI 5
+  regression in this evidence set exercises it. The live-before README
+  (`docs/benchmarks/2026-12-10-t109-live-before/README.md:64-68`) is updated;
+  the summary docs should follow.
+- **Low - Exact H2 boundary not tested.** Add 65535/65536 dispatch-group and
+  16384/16385 height cases, and assert `dispatch_groups` on a success case.
+- **Low - Poison/ABI 5 target hashes.** The poison target-unchanged and ABI 5
+  exact-target claims are summarized in `target-hash.txt`, not archived as
+  per-run hashes.
+- **Low - H1 validation evidence line.** The Vulkan logs contain no VUIDs but
+  no explicit validation-enabled line; the gate plus README environment is the
+  basis for "validation-clean."
+- **Low - Residual test gaps.** No dedicated tests for CS class instances,
+  predication, `ia-mismatch`, `abi-unavailable`, `too-large` or the poison
+  offset; no automated ABI 6 harness; no GPU-handle-leak measurement.
+- **Low - Residual code hygiene.** `AlignLiveResourceSize` at
+  `device_wrapper.hpp:3580` is now unused; the helper's `bundle_size =
+  width * height` at `shader_probe.cpp:11536` still makes the extent check at
+  `:3316` tautological; the pack gate could also include live-before/before
+  handle; the M4 `load_error` is discarded.
+
+**New verdict: accept experimental retention.** The H1/H2/M1/M2/M4/M7 code
+fixes are present and correct by inspection and unit execution, the 142-test
+suite passes, the positive and poison runs are archived, and the ABI 5
+regression is archived. The remaining Lows are documentation, exact-boundary
+test coverage and evidence hygiene, not blockers for the opt-in experimental
+path. The ABI 5 summary docs should be corrected before the shared H1 fix is
+described as fully documented.

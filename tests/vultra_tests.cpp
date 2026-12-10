@@ -6646,7 +6646,15 @@ VULTRA_TEST(live_bundle_layout_bounds) {
     CHECK_EQ(layout.vb_offset, 0u);
     CHECK_EQ(layout.ib_offset, 1048576u);
     CHECK_EQ(layout.width, 16384u);
+    CHECK_EQ(layout.dispatch_groups,
+             (layout.width * layout.height + 255u) / 256u);
     CHECK(layout.packed_size >= 1048576u + 131072u + 48u + 176u + 368u);
+    CHECK(vultra::translate::detail::ComputeLiveBundleLayout(
+        16760832, 0, 0, 0, 0, &layout));
+    CHECK_EQ(layout.height, 1023u);
+    CHECK_EQ(layout.dispatch_groups, 65472u);
+    CHECK(vultra::translate::detail::ComputeLiveBundleLayout(
+        16777216, 0, 0, 0, 0, &layout) == false);
     CHECK(vultra::translate::detail::ComputeLiveBundleLayout(
         20000000, 131072, 48, 176, 368, &layout) == false);
     CHECK(vultra::translate::detail::ComputeLiveBundleLayout(

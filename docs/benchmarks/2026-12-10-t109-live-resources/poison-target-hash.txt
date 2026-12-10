@@ -1,0 +1,6 @@
+﻿capture_size=8294400
+reference_size=8294400
+capture_sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
+reference_sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
+exact_match=True
+note=flag=0 discard leaves the real game draw; the captured target is the reference, not the helper output

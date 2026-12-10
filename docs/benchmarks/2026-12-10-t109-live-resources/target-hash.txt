@@ -12,7 +12,7 @@ layout=initialLayout UNDEFINED at creation; first oldLayout GENERAL (D3D11 impli
 keyed_mutex=D3D11 acquire 0/release 1; Vulkan acquire 1/release 0
 bundle=LIVE_RESOURCES R8_UINT shared texture, compute-packed from a raw-view buffer
 fallback=ABI 5 live-before when the bundle or ABI 6 export is unavailable; ABI 6 call failure fails closed
-poison_control=poison,prepared,applied + postdraw-flag=0; target unchanged (game draw preserved); vulkan_errors=0
-abi5_regression=postdraw-live-before=applied, flag=1, exact target; vulkan_errors=0
+poison_control=poison,prepared,applied + postdraw-flag=0; target unchanged (game draw preserved); vulkan_errors=0; hashes=poison-target-hash.txt
+abi5_regression=postdraw-live-before=applied, flag=1, exact target; vulkan_errors=0; hashes=abi5-target-hash.txt
 cleanup_check=ok via scripts/verify-cleanup.ps1 (staged proxies/processes/temp outputs only; not a GPU handle-leak measurement)
 tests=142 unit tests, 0 failures; CTest 3/3

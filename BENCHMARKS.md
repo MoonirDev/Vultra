@@ -1400,7 +1400,8 @@ Evidence: `docs/benchmarks/2026-12-09-t133-live-external-draw/`.
 ## GPU-shared pre-draw RTV (T-109 / T-107b)
 
 ABI 5 `VultraLiveRenderSharedFlaggedLiveBefore` accepts a keyed-mutex shared
-NT-handle copy of the game RTV (UNORM/SRGB, UNDEFINED initial layout). With
+NT-handle copy of the game RTV (UNORM/SRGB; creation layout UNDEFINED, first
+oldLayout GENERAL). With
 `VULTRA_LIVE_RENDER_LIVE_BEFORE=1`, the proxy copies the target to the shared
 texture before the real draw, acquires/releases the D3D11 keyed mutex, waits
 for the queue, and the helper imports it and copies it GPU-to-GPU instead of

@@ -129,7 +129,8 @@ D3D11 replacement discards and leaves the real game draw intact. This proves the
 packed live index bytes feed the replay and that a mismatch is contained. It
 does not by itself prove the bytes came from the live buffer rather than the
 captured host vector; that part remains code inspection plus the exact positive
-match. Log: `ingame-postdraw-live-resources-poison.txt`.
+match. Log: `ingame-postdraw-live-resources-poison.txt`; per-run hashes:
+`poison-target-hash.txt`.
 
 ### ABI 5 regression
 
@@ -137,7 +138,8 @@ With `VULTRA_LIVE_RENDER_LIVE_RESOURCES=0`, the same build logs
 `postdraw-live-before=applied`, `postdraw-prepared`, `postdraw-flag=1`,
 `postdraw-captured` and `postdraw-applied`; the target matches exactly and the
 helper log has no ERROR/VUID lines. Log:
-`ingame-postdraw-abi5-regression.txt`; helper log: `ingame-vulkan-abi5-log.txt`.
+`ingame-postdraw-abi5-regression.txt`; helper log: `ingame-vulkan-abi5-log.txt`;
+per-run hashes: `abi5-target-hash.txt`.
 
 ## Cost and evidence limits
 
@@ -160,6 +162,13 @@ helper log has no ERROR/VUID lines. Log:
 - The imported image uses `initialLayout = UNDEFINED` at creation and a
   `GENERAL -> TRANSFER_SRC_OPTIMAL` first barrier; cross-vendor preservation is
   still unvalidated.
+- The helper sets its bundle extent to `bundle_width * bundle_height`; it
+  trusts the proxy for the packed byte count. The proxy's own 64-bit layout
+  check is the production bound.
+- There is no dedicated unit test for the CS class-instance, predication or
+  IA-mismatch paths; they are inspection/evidence based. The H2 test covers the
+  65,472-group allowed case and the 65,536-group rejection, the 20 MB case, an
+  overflow-sized layout and an empty layout.
 - The markers distinguish helper success from the GPU decision:
   `postdraw-live-resources=applied` means the helper call returned success, not
   that `postdraw-flag=1`. Only `postdraw-flag` (read under the capture test

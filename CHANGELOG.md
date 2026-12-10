@@ -1320,8 +1320,9 @@ ADR-060.
 - Opt-in `VULTRA_LIVE_RENDER_LIVE_BEFORE=1` creates a shared NT-handle D3D11
   copy of the game RTV before the real draw, copies the target on the GPU,
   waits for the D3D11 queue, and passes the handle to the helper.
-- The helper imports the shared RTV as `rt_format` (UNORM/SRGB) with an
-  UNDEFINED initial layout, copies it
+- The helper imports the shared RTV as `rt_format` (UNORM/SRGB) with
+  `initialLayout = UNDEFINED` and a `GENERAL` first old layout (review fix),
+  copies it
   into its internal color image with `vkCmdCopyImage`, and skips creation and
   upload of the 8 MB `rtv_before.bin` host-visible buffer.
 - In-game 20MTD draw 1 logged `postdraw-live-before=applied`,

@@ -554,9 +554,10 @@
   is unavailable. An ABI 5 call failure fails closed. The shared-before path is
   one 20MTD UNORM draw with no positive automated ABI 5 harness test or
   imported-before negative control; sRGB and cross-vendor live-before are
-  untested, and the imported source is read from an UNDEFINED initial layout on
-  the tested driver. Independent review accepted experimental retention for the
-  ABI 5 increment.
+  untested. The imported source uses `initialLayout = UNDEFINED` at creation and
+  `VK_IMAGE_LAYOUT_GENERAL` as the first old layout (the D3D11 external implied
+  layout); cross-vendor preservation is untested. Independent review accepted
+  experimental retention for the ABI 5 increment.
 
 - **K-052c** T-109 second increment adds ABI 6
   `VultraLiveRenderSharedFlaggedLiveResources` and opt-in
@@ -592,7 +593,12 @@
   persistent cache or performance measurement; no positive automated ABI 6
   harness test; `cleanup_check` is not a GPU handle-leak measurement; the
   compute path has no D3D11 debug-layer check. 142 tests including the layout
-  boundary test. Review fixes re-review requested.
+  boundary test. Re-review accepted experimental retention. Residual Low
+  findings: the H2 test now covers the 65,472/65,536 group boundary but not
+  every limit transition; no dedicated tests exercise the CS class-instance,
+  predication or IA-mismatch paths; the helper's bundle extent trusts the proxy;
+  per-run poison/ABI 5 target hashes are archived in
+  `poison-target-hash.txt`/`abi5-target-hash.txt`.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game
