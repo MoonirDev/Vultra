@@ -3302,17 +3302,31 @@ clear changed the checksum (`poison=1 changed=1
 checksum=58cb8c61,f8316c25,aa753065,1b69edd2`), and the post-blit resolve
 matches the sprite checksum (`post-blit-match=1`, post=sprite=
 `56bf7d97,36a2a9e2,166ed019,983f19f9`), proving the blit wrote the target; a
-forced wrong-sprite run logs `match=0`/`discarded-mismatch`. The blit restores
-the state it changes (RTVs/DSV, VS/PS/GS/HS/DS shaders and class instances,
-predication, IA/OM/RS state, PS SRV slot 0, viewports/scissors), preserves OM
-UAVs with `D3D11_KEEP_UNORDERED_ACCESS_VIEWS`, bypasses the draw hook, and
-checks device removal after the draw and both resolves. The post-blit resolve
-uses a fresh texture pre-cleared to magenta, and the first KMT barrier uses
-`UNDEFINED`. Replay validation is gated and logged, non-coherent uploads are
-flushed, and replay/import require the same adapter LUID. The last clean-build
-execution of these controls was `2026-12-10T16:20:33Z 403bec4a53d4`; the H1
-follow-up was re-run on a source-identical build (`2026-12-10T16:55:10Z
-273459ebb2fd-dirty`, source `4d24f50`) because Smart App Control blocked
-executing the clean `4d24f50` rebuild. 149 tests pass on that same-source
-build; both runs had 0 Vulkan validation errors. Evidence:
+forced wrong-sprite run logs `match=0`/`discarded-mismatch`. The executed
+`4d24f50` build restored the state it changed (RTVs/DSV, VS/PS/GS/HS/DS
+shaders and class instances, predication, IA/OM/RS state, PS SRV slot 0,
+viewports/scissors) and preserved UAV slots at or above the new RTV count with
+`D3D11_KEEP_UNORDERED_ACCESS_VIEWS`; round-2 review found that KEEP does not
+preserve UAV slots below `NumRTVs`. The final source therefore removes both
+`OMSetRenderTargetsAndUnorderedAccessViews` calls: `BlitColorTextureToRtv`
+requires the target to be the sole bound RTV and fails closed otherwise, draws
+with the existing OM state, and disables depth with a temporary depth-stencil
+state. The post-blit sentinel is selected from eight solid colors so its CPU
+checksum differs from the sprite checksum; `post_match` also requires
+`post_checksum != verify_checksum`, and the helper logs
+`discarded-verify-sentinel-ambiguous` if every candidate collides. The
+post-blit resolve uses a pre-cleared verification texture (reused, not freshly
+allocated), and the first KMT barrier uses `UNDEFINED`. Replay validation is
+gated and logged, non-coherent uploads are flushed, and replay/import require
+the same adapter LUID. The last clean-build execution of these controls was
+`2026-12-10T16:20:33Z 403bec4a53d4`; the H1 follow-up was re-run on a
+source-identical build (`2026-12-10T16:55:10Z 273459ebb2fd-dirty`, source
+`4d24f50`) because Smart App Control blocked executing the clean `4d24f50`
+rebuild. 149 tests passed on that same-source build; both runs had 0 Vulkan
+validation errors. The final round-2 source has 151 tests, 0 failures, including the new FL11.0,
+0-RTV/UAV-slot-0 and zero-viewport/scissor WARP checks. An earlier run of the
+same suite failed only `cli_rejects_out_of_range_scheduler_gpu`, whose child
+`vultra_bench.exe` was blocked by Smart App Control (CodeIntegrity event 3077);
+the final rerun passed. The new no-rebind/sentinel path is compiled and
+unit-tested but was not re-run against the game. Evidence:
 `docs/benchmarks/2026-12-10-aperture-sprite-verify/`.

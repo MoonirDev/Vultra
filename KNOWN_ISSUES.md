@@ -776,22 +776,36 @@
   poison readback confirms the clear took effect (`poison=1 changed=1`), the
   post-blit resolve matches (`post-blit-match=1`, post=sprite=
   `56bf7d97,36a2a9e2,166ed019,983f19f9`), and a forced wrong-sprite control
-  logs `match=0`/`discarded-mismatch`. The blit saves/restores the state it
-  changes (RTV/DSV, shader class instances, predication, IA/OM/RS state, PS SRV
-  slot 0, all viewports/scissors), preserves OM UAVs with
-  `D3D11_KEEP_UNORDERED_ACCESS_VIEWS`, uses a fresh pre-cleared post-blit
-  verification texture, checks device removal after the levels, and bypasses
-  the draw hook. Replay validation is gated and logged, non-coherent uploads
-  are flushed, and the replay/import require the same adapter LUID. The
-  test-only preflight matches global draw ordinal 10; normal per-frame
-  replacement is unchanged. The H1 follow-up evidence build
+  logs `match=0`/`discarded-mismatch`. The executed `4d24f50` build
+  saved/restored the state it changed (RTV/DSV, shader class instances,
+  predication, IA/OM/RS state, PS SRV slot 0, all viewports/scissors) and used
+  `D3D11_KEEP_UNORDERED_ACCESS_VIEWS`; round-2 review found KEEP does not
+  preserve UAV slots below `NumRTVs`. The final source removes both OM
+  render-target/UAV rebinding calls: the blit requires the target to be the sole
+  bound RTV and fails closed otherwise, draws with the existing OM state, and
+  disables depth with a temporary depth-stencil state. The post-blit sentinel is
+  chosen from eight solid colors so its checksum differs from the sprite
+  checksum, and `post_match` also requires `post_checksum != verify_checksum`.
+  The verification texture is pre-cleared (reused, not freshly allocated), and
+  device removal is checked after each resolve. Replay validation is gated and
+  logged, non-coherent uploads are flushed, and the replay/import require the
+  same adapter LUID. The test-only preflight matches global draw ordinal 10;
+  normal per-frame replacement is unchanged. The H1 follow-up evidence build
   (`273459ebb2fd-dirty`) is source-identical to commit `4d24f50`; Smart App
   Control enforcement blocked executing the clean rebuild, so no clean-build
-  execution is claimed. One adapter/title; no cross-vendor coverage or
-  synthetic MSAA game regression test beyond the WARP blit-state test.
+  execution is claimed. The final round-2 suite has 151 tests and 0 failures,
+  including the FL11.0, 0-RTV/UAV-slot-0 and zero-viewport/scissor WARP checks;
+  an earlier run failed only `cli_rejects_out_of_range_scheduler_gpu` because
+  Smart App Control intermittently blocked launching the freshly linked
+  `vultra_bench.exe` (event 3077), and the final rerun passed. The
+  no-rebind/sentinel path is compiled and unit-tested but was not re-run live;
+  the captured sprite draw reports `rtv=1`. One
+  adapter/title; no cross-vendor coverage or synthetic MSAA game regression test
+  beyond the WARP blit-state tests.
   Evidence: `docs/benchmarks/2026-12-10-aperture-msaa-preflight/`,
   `docs/benchmarks/2026-12-10-aperture-color-import/`,
-  `docs/benchmarks/2026-12-10-aperture-sprite-verify/`.
+  `docs/benchmarks/2026-12-10-aperture-sprite-verify/`,
+  `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r2.md`.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game

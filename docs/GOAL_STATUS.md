@@ -1,6 +1,6 @@
 # Vultra — Goal.md status
 
-Updated: 2026-12-09
+Updated: 2026-12-10
 Authoritative detail: `PROJECT_STATE.md`, `ROADMAP.md`, `TASKS.md`,
 `KNOWN_ISSUES.md`, `BENCHMARKS.md`, `COMPATIBILITY.md`.
 
@@ -85,9 +85,18 @@ status index, not a claim of completeness.
   on a match blits into the real 4x MSAA RTV. A poisoned-target run proves the
   overwrite: the clear is read back (`poison=1 changed=1`), then
   `post-blit-match=1` with post=sprite=`56bf7d97,36a2a9e2,166ed019,983f19f9`;
-  a forced wrong-sprite run is discarded (`match=0`). The blit preserves OM
-  UAVs with `D3D11_KEEP_UNORDERED_ACCESS_VIEWS` and restores the state it
-  changes. One draw/title/adapter; not general live translation. The H1
+  a forced wrong-sprite run is discarded (`match=0`). The executed `4d24f50`
+  build preserved UAV slots at or above the new RTV count with
+  `D3D11_KEEP_UNORDERED_ACCESS_VIEWS`; round-2 review found KEEP does not
+  preserve slots below `NumRTVs`. The final source removes both OM
+  render-target/UAV rebinding calls: the blit requires the target to be the sole
+  bound RTV and fails closed otherwise, draws with the existing OM state, and
+  disables depth with a temporary depth-stencil state. The post-blit sentinel is
+  chosen so its checksum differs from the sprite, and all 151 tests pass
+  (including both Aperture WARP tests; an earlier run was blocked only by
+  Smart App Control on the `vultra_bench.exe` child, and the final rerun
+  passed). The no-rebind/sentinel path is compiled and unit-tested but not
+  re-run live. The H1
   follow-up evidence build is source-identical to `4d24f50` but carries a
   dirty id because Smart App Control blocked the clean rebuild. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path

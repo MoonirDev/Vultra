@@ -2,7 +2,12 @@
 
 Status: experimental, one title, one draw, one adapter. This increment fixes
 the independent review findings on the sprite replacement path and adds a
-positive overwrite proof plus a deterministic fail-closed control.
+positive overwrite proof plus a deterministic fail-closed control. The live runs
+below were executed on the `4d24f50` build, which used
+`D3D11_KEEP_UNORDERED_ACCESS_VIEWS`. Round-2 review established that KEEP does
+not preserve UAV slots below `NumRTVs`; the final source removes OM rebinding
+entirely (see "Round-2 follow-up" below). The new path is compiled and
+unit-tested but was not re-run against the game.
 
 ## Build and evidence provenance
 
@@ -44,8 +49,8 @@ aperture-sprite=replaced
 The poison clear is now read back and compared with the sprite checksum. A
 clear that leaves the target unchanged logs
 `aperture-sprite=discarded-poison-ineffective` and does not blit. The post-blit
-resolve goes into a fresh texture pre-cleared to magenta, so a failed resolve
-cannot silently preserve the pre-blit content.
+resolve goes into a pre-cleared verification texture (reused, not freshly
+allocated), so a failed resolve cannot silently preserve the pre-blit content.
 
 ## Result: forced wrong sprite, discarded
 
@@ -64,18 +69,22 @@ aperture-sprite=discarded-mismatch
 Both runs used the same reference frame checksum, so the positive and negative
 cases are a direct A/B pair.
 
-## Review fixes covered
+## Review fixes covered by the executed `4d24f50` build
 
-- `D3D11_KEEP_UNORDERED_ACCESS_VIEWS` is passed on both
-  `OMSetRenderTargetsAndUnorderedAccessViews` calls. UAV bindings, including
-  slots above the D3D11.0 limit, are preserved; `NumUAVs=0` would unbind them.
+- `D3D11_KEEP_UNORDERED_ACCESS_VIEWS` was passed on both
+  `OMSetRenderTargetsAndUnorderedAccessViews` calls. This preserved UAV slots at
+  or above the new RTV count; round 2 established that it does not preserve
+  slots below `NumRTVs`, so this mechanism is superseded by the no-rebind
+  contract in the next section.
 - The blit saves and restores the state it changes: all RTVs (up to
   `D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT`), the DSV, VS/PS/GS/HS/DS shaders
   and class instances, predication, input layout/topology, blend,
   depth-stencil, rasterizer, PS SRV slot 0, and all 16 viewports/scissors.
   Viewport and scissor restore now also handles the zero-viewport case. It does
   not save or restore IA vertex/index buffers, samplers or PS SRV slots above
-  slot 0; none of those are changed by the blit.
+  slot 0; those are not explicitly bound by the blit, though the runtime may
+  unbind views that conflict with a newly bound render target. The final
+  no-rebind contract avoids that runtime unbinding entirely.
 - The blit calls the proxy's original `Draw` function, so it no longer appears
   as a game draw ordinal. The run log has no blit draw entry after draw 10.
 - The target is resolved and read back after the blit; `replaced` is logged
@@ -90,10 +99,39 @@ cases are a direct A/B pair.
 - The reference resolve texture no longer requests sharing.
 - The first KMT image barrier now uses `VK_IMAGE_LAYOUT_UNDEFINED` because the
   transfer overwrites the image; the previous `GENERAL` source was inaccurate.
-- The WARP unit test binds a marker SRV, a UAV at slot 1, a DSV, a predicate,
-  non-null VS/PS, blend factor/sample mask, stencil reference, rasterizer state
-  and two viewports/scissors, runs the blit, and verifies all of it is restored
-  and the target contains the source color: `149` tests, `0` failures.
+- The executed build's WARP unit test bound a marker SRV, a UAV at slot 1, a
+  DSV, a predicate, non-null VS/PS, blend factor/sample mask, stencil reference,
+  rasterizer state and two viewports/scissors, ran the blit, and verified the
+  state and target color: `149` tests, `0` failures.
+
+## Round-2 follow-up (source and unit tests only)
+
+The round-2 review found that KEEP still unbinds UAV slots below `NumRTVs` and
+that a 0-RTV + UAV-slot-0 state cannot be restored. The final source removes
+both `OMSetRenderTargetsAndUnorderedAccessViews` calls:
+
+- `BlitColorTextureToRtv` first reads the bound RTVs with `OMGetRenderTargets`
+  and fails closed unless the requested target is the sole bound RTV. It never
+  rebinds OM render targets, DSVs or UAVs; the depth test is disabled with a
+  temporary depth-stencil state so the bound DSV cannot reject the fullscreen
+  triangle. This preserves every OM UAV binding structurally.
+- The post-blit verification sentinel is selected from eight solid colors; its
+  CPU checksum must differ from the sprite checksum. `post_match` also requires
+  `post_checksum != verify_checksum`, and the helper logs
+  `discarded-verify-sentinel-ambiguous` if no distinct sentinel exists. This
+  closes the magenta-sprite ambiguity.
+- Comment and README precision issues were corrected. The WARP test is pinned
+  to `D3D_FEATURE_LEVEL_11_0`, covers the 0-RTV + UAV-slot-0 fail-closed case,
+  and covers the zero-viewport/scissor restore. Multiple RTVs and UAV slots
+  above 7 are not covered.
+- Final suite: `151` tests, `0` failures, including both Aperture WARP tests.
+  An earlier run of the same suite failed only
+  `cli_rejects_out_of_range_scheduler_gpu`, whose child `vultra_bench.exe` was
+  blocked by Smart App Control (Code Integrity event 3077); the final rerun
+  passed. The new path was compiled and unit-tested; it was not re-run
+  against the game, so no new live evidence is claimed. The captured sprite
+  draw in `poison-draw.txt` reports `rtv=1`, so the captured state satisfies
+  the sole-RTV precondition.
 
 ## Files
 

@@ -1617,7 +1617,9 @@ ADR-060.
   VS/PS/GS/HS/DS shader class instances, predication, IA/OM/RS state, PS SRV
   slot 0 and all 16 viewports/scissors are saved and restored; OM UAVs,
   including slots above the D3D11.0 limit, are preserved with
-  `D3D11_KEEP_UNORDERED_ACCESS_VIEWS` (`NumUAVs=0` would unbind them); the
+  `D3D11_KEEP_UNORDERED_ACCESS_VIEWS` (`NumUAVs=0` would unbind them); round-2
+  review later found KEEP does not preserve UAV slots below `NumRTVs`, so this
+  mechanism is superseded by the no-rebind fix below; the
   blit calls the proxy's original `Draw` so it no longer consumes a game draw
   ordinal.
 - The post-blit target is resolved and read back. With the target cleared to
@@ -1625,7 +1627,8 @@ ADR-060.
   (`poison=1 changed=1`), and `post-blit-match=1` with post=sprite=
   `56bf7d97,36a2a9e2,166ed019,983f19f9`; `replaced` is logged only on that
   match. A forced wrong-sprite run logs `match=0` and `discarded-mismatch`.
-  The verification resolve targets a fresh texture pre-cleared to magenta and
+  The verification resolve targets a pre-cleared verification texture (reused,
+  not freshly allocated) and
   device removal is checked after each resolve.
 - Replay validation is required and logged before the KMT import
   (`messenger=1 validation_errors=0`); non-coherent upload memory is flushed;
@@ -1645,6 +1648,32 @@ ADR-060.
 - Limits: one title/draw/adapter; captured-state replay, not general
   translation; the poison flag is diagnostic and clears the real target.
   Evidence: `docs/benchmarks/2026-12-10-aperture-sprite-verify/`.
+
+## Aperture sprite blit round-2 fixes (T-135 increment 3c, 2026-12-10)
+
+- Removed both `OMSetRenderTargetsAndUnorderedAccessViews` calls from
+  `BlitColorTextureToRtv`. The helper now requires the requested target to be
+  the sole bound RTV and fails closed otherwise; it draws with the existing OM
+  state and disables depth with a temporary depth-stencil state. This preserves
+  every OM UAV binding structurally, including a slot-0 UAV in a 0-RTV state
+  that `D3D11_KEEP_UNORDERED_ACCESS_VIEWS` cannot restore.
+- The post-blit sentinel is selected from eight solid colors and must have a
+  different CPU checksum from the sprite; `post_match` also requires
+  `post_checksum != verify_checksum`, and a collision logs
+  `discarded-verify-sentinel-ambiguous`.
+- WARP coverage: pinned `D3D_FEATURE_LEVEL_11_0`, added the 0-RTV + UAV-slot-0
+  fail-closed case and the zero-viewport/scissor restore check. Final suite:
+  151 tests, 0 failures. An earlier run failed only
+  `cli_rejects_out_of_range_scheduler_gpu`, whose child `vultra_bench.exe` was
+  blocked by Smart App Control (CodeIntegrity event 3077); the final rerun
+  passed.
+- The new path is compiled and unit-tested but was not re-run against the game;
+  the `4d24f50` live evidence remains the executed build. The captured sprite
+  draw reports `rtv=1`, so the captured state satisfies the sole-RTV
+  precondition.
+- Evidence and review:
+  `docs/benchmarks/2026-12-10-aperture-sprite-verify/`,
+  `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r2.md`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
