@@ -282,7 +282,9 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
 CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capture_dir,
                                                          bool validation,
                                                          bool control = false,
-                                                         int gpu_index = -1);
+                                                         int gpu_index = -1,
+                                                         uint64_t adapter_luid = 0,
+                                                         bool has_adapter_luid = false);
 
 // Replays the captured 20 Minutes Till Dawn depth-tested background draw
 // (vs/ps 0x9d5a11256c26965a / 0xd8e97a3256713781) using the captured depth

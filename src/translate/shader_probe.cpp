@@ -6678,9 +6678,9 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
     return result;
 }
 
-CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capture_dir,
-                                                         bool validation, bool control,
-                                                         int gpu_index) {
+CapturedDrawReplayResult RunCapturedApertureSpriteReplay(
+    const std::string& capture_dir, bool validation, bool control, int gpu_index,
+    uint64_t adapter_luid, bool has_adapter_luid) {
     CapturedDrawReplayResult result;
     result.capture_dir = capture_dir;
     result.outcome = "game-aperture-sprite-replay";
@@ -6736,10 +6736,30 @@ CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capt
         return result;
     }
     result.validation_enabled = instance->validation_enabled();
+    result.validation_messenger_active = instance->debug_messenger_active();
     result.validation_error_count = instance->validation_error_count();
     result.validation_note = std::string(instance->validation_note());
     const auto gpus = instance->EnumerateGpus(&error);
-    const gpu::GpuInfo* selected = SelectReplayGpu(gpus, gpu_index, &error);
+    const gpu::GpuInfo* selected = nullptr;
+    if (has_adapter_luid) {
+        for (const auto& gpu : gpus) {
+            if (!gpu.has_device_luid || gpu.device_luid != adapter_luid) {
+                continue;
+            }
+            if (gpu.usable_for_benchmark()) {
+                selected = &gpu;
+                break;
+            }
+        }
+        if (selected == nullptr) {
+            result.outcome = "setup-failed";
+            result.error =
+                "no usable Vulkan GPU matches the D3D11 adapter LUID";
+            return result;
+        }
+    } else {
+        selected = SelectReplayGpu(gpus, gpu_index, &error);
+    }
     if (selected == nullptr) {
         result.outcome = "setup-failed";
         result.error = error;
@@ -7206,6 +7226,10 @@ CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capt
     }
     result.render_ok = true;
     result.validation_error_count = instance->validation_error_count();
+    result.validation_clean =
+        !validation ||
+        (result.validation_enabled && result.validation_messenger_active &&
+         result.validation_error_count == 0);
     result.reference_available = true;
     result.rtv_changed = draw.before != draw.after;
     result.comparison_ran = true;
@@ -7224,18 +7248,28 @@ CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capt
     result.negative_control_detected = control && !comparison.exact;
     if (control) {
         result.success = result.pipeline_created && result.render_ok &&
-                         result.comparison_ran && result.control_detected;
+                         result.comparison_ran && result.control_detected &&
+                         result.validation_clean;
         result.outcome = result.success ? "control-detected" : "control-failed";
         if (!result.success) {
             result.error = "Aperture sprite negative control did not change the output";
         }
     } else {
         result.success = result.pipeline_created && result.render_ok &&
-                         result.pixels_match;
+                         result.pixels_match && result.validation_clean;
         result.outcome = result.success ? "game-aperture-sprite-replayed" : "failed";
         if (!result.success) {
             result.error = "Aperture sprite replay did not match the captured RTV";
         }
+    }
+    if (!result.validation_clean) {
+        result.outcome = "validation-failed";
+        result.error =
+            !result.validation_enabled
+                ? "Vulkan validation was requested but not enabled"
+                : (!result.validation_messenger_active
+                       ? "Vulkan validation messenger is not active"
+                       : "Vulkan validation reported errors in the Aperture sprite replay");
     }
     result.note =
         "Aperture Desk Job BC1 sRGB sprite replay. The captured vs_4_0/ps_4_0 DXBC "
@@ -13890,14 +13924,33 @@ bool RenderCapturedApertureSpriteToKmt(
         GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", validation_text, 8);
     const bool validation_requested =
         validation_length == 1 && validation_text[0] == L'1';
+    wchar_t control_text[8] = {};
+    const DWORD control_length = GetEnvironmentVariableW(
+        L"VULTRA_LIVE_RENDER_APERTURE_SPRITE_WRONG", control_text, 8);
+    const bool control = control_length == 1 && control_text[0] == L'1';
+    InitializeLiveRenderLog();
     CapturedDrawReplayResult replay = RunCapturedApertureSpriteReplay(
-        capture_dir, validation_requested, false, -1);
+        capture_dir, validation_requested, control, -1, adapter_luid,
+        has_adapter_luid);
+    log::Write(log::Level::Info, "vulkan",
+               std::string("aperture sprite replay gpu=") + replay.vulkan_gpu +
+                   " control=" + (control ? "1" : "0") +
+                   " validation_enabled=" +
+                   (replay.validation_enabled ? "1" : "0") +
+                   " messenger=" +
+                   (replay.validation_messenger_active ? "1" : "0") +
+                   " validation_errors=" +
+                   std::to_string(replay.validation_error_count));
     if (!replay.success || replay.rendered_pixels.empty()) {
         if (error) {
             *error = replay.error.empty()
                          ? "Aperture sprite replay produced no pixels"
                          : replay.error;
         }
+        return false;
+    }
+    if (!replay.validation_clean) {
+        if (error) *error = "Aperture sprite replay validation was not clean";
         return false;
     }
     if (replay.width != width || replay.height != height ||
@@ -14088,6 +14141,18 @@ bool RenderCapturedApertureSpriteToKmt(
         if (error) *error = "no host-visible memory for the Aperture sprite upload";
         return false;
     }
+    bool coherent = false;
+    VkPhysicalDeviceMemoryProperties2 memory_properties{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
+    const auto get_memory_properties =
+        instance->loader().functions().vkGetPhysicalDeviceMemoryProperties2;
+    if (get_memory_properties != nullptr) {
+        get_memory_properties(selected->physical_device, &memory_properties);
+        coherent =
+            (memory_properties.memoryProperties.memoryTypes[buffer_type]
+                 .propertyFlags &
+             VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0;
+    }
     VkMemoryAllocateInfo buffer_allocate{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     buffer_allocate.allocationSize = buffer_requirements.size;
     buffer_allocate.memoryTypeIndex = buffer_type;
@@ -14107,6 +14172,28 @@ bool RenderCapturedApertureSpriteToKmt(
     }
     std::memcpy(mapped, replay.rendered_pixels.data(),
                 static_cast<size_t>(pixel_bytes));
+    if (!coherent) {
+        const auto flush = reinterpret_cast<PFN_vkFlushMappedMemoryRanges>(
+            fn.vkGetDeviceProcAddr(handle, "vkFlushMappedMemoryRanges"));
+        if (flush == nullptr) {
+            fn.vkUnmapMemory(handle, upload_memory);
+            release();
+            if (error) *error =
+                "vkFlushMappedMemoryRanges is unavailable for the sprite upload";
+            return false;
+        }
+        VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
+        range.memory = upload_memory;
+        range.offset = 0;
+        range.size = VK_WHOLE_SIZE;
+        if (flush(handle, 1, &range) != VK_SUCCESS) {
+            fn.vkUnmapMemory(handle, upload_memory);
+            release();
+            if (error) *error =
+                "vkFlushMappedMemoryRanges failed for the sprite upload";
+            return false;
+        }
+    }
     fn.vkUnmapMemory(handle, upload_memory);
 
     VkCommandBuffer command = device->AllocateCommandBuffer(error);

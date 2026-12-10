@@ -6260,6 +6260,31 @@ VULTRA_TEST(aperture_sprite_replay_requires_mip_chain) {
     fs::remove_all(directory, ec);
 }
 
+VULTRA_TEST(aperture_sprite_opt_in_flags_require_exact_one) {
+    using vultra::translate::detail::LiveRenderApertureSpriteEnabled;
+    using vultra::translate::detail::LiveRenderApertureSpritePoisonEnabled;
+    ScopedEnv sprite("VULTRA_LIVE_RENDER_APERTURE_SPRITE", "1");
+    CHECK(LiveRenderApertureSpriteEnabled());
+    vultra::platform::SetEnv("VULTRA_LIVE_RENDER_APERTURE_SPRITE", "0");
+    CHECK(!LiveRenderApertureSpriteEnabled());
+    vultra::platform::SetEnv("VULTRA_LIVE_RENDER_APERTURE_SPRITE", "true");
+    CHECK(!LiveRenderApertureSpriteEnabled());
+    ScopedEnv poison("VULTRA_LIVE_RENDER_APERTURE_SPRITE_POISON", "1");
+    CHECK(LiveRenderApertureSpritePoisonEnabled());
+    vultra::platform::SetEnv("VULTRA_LIVE_RENDER_APERTURE_SPRITE_POISON",
+                             "2");
+    CHECK(!LiveRenderApertureSpritePoisonEnabled());
+}
+
+VULTRA_TEST(aperture_sprite_blit_rejects_null_state) {
+    std::string error;
+    CHECK(!vultra::translate::detail::BlitColorTextureToRtv(
+        nullptr, nullptr, nullptr, nullptr, 0, 0, &error));
+    CHECK(!error.empty());
+    uint64_t luid = 0;
+    CHECK(!vultra::translate::detail::ResolveD3D11AdapterLuid(nullptr, &luid));
+}
+
 VULTRA_TEST(depth_background_replay_requires_captured_streams) {
     namespace fs = std::filesystem;
     const auto directory =

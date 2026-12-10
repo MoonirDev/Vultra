@@ -2865,6 +2865,8 @@ struct PostDrawReplacement {
     std::string depth_capture_dir;
     bool aperture_sprite = false;
     std::string aperture_capture_dir;
+    uint64_t aperture_luid = 0;
+    bool aperture_has_luid = false;
     ID3D11Texture2D* aperture_sprite_texture = nullptr;
     HANDLE aperture_sprite_handle = nullptr;
     HANDLE depth_handle = nullptr;
@@ -2934,6 +2936,8 @@ struct PostDrawReplacement {
         aperture_sprite_handle = nullptr;
         aperture_sprite = false;
         aperture_capture_dir.clear();
+        aperture_luid = 0;
+        aperture_has_luid = false;
         if (target_rtv != nullptr) target_rtv->Release();
         if (target != nullptr) target->Release();
         if (device != nullptr) device->Release();
@@ -3804,6 +3808,16 @@ inline bool LiveRenderApertureSpriteEnabled() {
     wchar_t text[8] = {};
     const DWORD length = GetEnvironmentVariableW(
         L"VULTRA_LIVE_RENDER_APERTURE_SPRITE", text, 8);
+    return length == 1 && text[0] == L'1';
+}
+
+// Test-only overwrite proof: clear the live MSAA target to magenta after the
+// pre-draw match, then blit the sprite. A post-blit resolve that matches the
+// sprite checksum can only happen if the blit actually wrote the target.
+inline bool LiveRenderApertureSpritePoisonEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length = GetEnvironmentVariableW(
+        L"VULTRA_LIVE_RENDER_APERTURE_SPRITE_POISON", text, 8);
     return length == 1 && text[0] == L'1';
 }
 
@@ -5725,6 +5739,8 @@ inline bool ReadColorTextureChecksum(ID3D11Device* device,
 
 // Fullscreen single-sample -> MSAA target write. The pixel shader uses
 // Texture2D.Load so the sRGB SRV/RTV round trip preserves the encoded bytes.
+// The proxy's draw hook is bypassed and the full pipeline state is restored so
+// the blit cannot leak bindings or ordinals into the next game draw.
 inline bool BlitColorTextureToRtv(ID3D11Device* device,
                                   ID3D11DeviceContext* context,
                                   ID3D11RenderTargetView* target,
@@ -5819,13 +5835,38 @@ inline bool BlitColorTextureToRtv(ID3D11Device* device,
         return false;
     }
 
-    ID3D11RenderTargetView* saved_rtv = nullptr;
+    ID3D11RenderTargetView* saved_rtvs[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
     ID3D11DepthStencilView* saved_dsv = nullptr;
-    context->OMGetRenderTargets(1, &saved_rtv, &saved_dsv);
+    context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,
+                                saved_rtvs, &saved_dsv);
+    UINT saved_rtv_count = 0;
+    for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+        if (saved_rtvs[i] != nullptr) saved_rtv_count = i + 1;
+    }
     ID3D11VertexShader* saved_vs = nullptr;
     ID3D11PixelShader* saved_ps = nullptr;
-    context->VSGetShader(&saved_vs, nullptr, nullptr);
-    context->PSGetShader(&saved_ps, nullptr, nullptr);
+    ID3D11GeometryShader* saved_gs = nullptr;
+    ID3D11HullShader* saved_hs = nullptr;
+    ID3D11DomainShader* saved_ds = nullptr;
+    ID3D11ClassInstance* saved_vs_instances[256] = {};
+    ID3D11ClassInstance* saved_ps_instances[256] = {};
+    ID3D11ClassInstance* saved_gs_instances[256] = {};
+    ID3D11ClassInstance* saved_hs_instances[256] = {};
+    ID3D11ClassInstance* saved_ds_instances[256] = {};
+    UINT saved_vs_count = 256;
+    UINT saved_ps_count = 256;
+    UINT saved_gs_count = 256;
+    UINT saved_hs_count = 256;
+    UINT saved_ds_count = 256;
+    context->VSGetShader(&saved_vs, saved_vs_instances, &saved_vs_count);
+    context->PSGetShader(&saved_ps, saved_ps_instances, &saved_ps_count);
+    context->GSGetShader(&saved_gs, saved_gs_instances, &saved_gs_count);
+    context->HSGetShader(&saved_hs, saved_hs_instances, &saved_hs_count);
+    context->DSGetShader(&saved_ds, saved_ds_instances, &saved_ds_count);
+    ID3D11Predicate* saved_predication = nullptr;
+    BOOL saved_predication_value = FALSE;
+    context->GetPredication(&saved_predication, &saved_predication_value);
+    context->SetPredication(nullptr, FALSE);
     ID3D11InputLayout* saved_layout = nullptr;
     context->IAGetInputLayout(&saved_layout);
     D3D11_PRIMITIVE_TOPOLOGY saved_topology = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
@@ -5839,21 +5880,29 @@ inline bool BlitColorTextureToRtv(ID3D11Device* device,
     context->OMGetDepthStencilState(&saved_depth, &saved_stencil_ref);
     ID3D11RasterizerState* saved_raster = nullptr;
     context->RSGetState(&saved_raster);
-    UINT viewport_count = 1;
-    D3D11_VIEWPORT saved_viewport{};
-    context->RSGetViewports(&viewport_count, &saved_viewport);
-    UINT scissor_count = 1;
-    D3D11_RECT saved_scissor{};
-    context->RSGetScissorRects(&scissor_count, &saved_scissor);
+    UINT viewport_count = 16;
+    D3D11_VIEWPORT saved_viewports[16] = {};
+    context->RSGetViewports(&viewport_count, saved_viewports);
+    UINT scissor_count = 16;
+    D3D11_RECT saved_scissors[16] = {};
+    context->RSGetScissorRects(&scissor_count, saved_scissors);
+    ID3D11ShaderResourceView* saved_srv0 = nullptr;
+    context->PSGetShaderResources(0, 1, &saved_srv0);
 
     const FLOAT clear[4] = {};
-    context->OMSetRenderTargets(1, &target, nullptr);
+    // NumUAVs=0 leaves unordered-access views untouched, including D3D11.1
+    // slots above the D3D11.0 limit, while changing the render targets.
+    context->OMSetRenderTargetsAndUnorderedAccessViews(
+        1, &target, nullptr, 0, 0, nullptr, nullptr);
     context->OMSetBlendState(blend, clear, 0xFFFFFFFFu);
     context->OMSetDepthStencilState(depth, 0);
     context->RSSetState(raster);
     context->IASetInputLayout(nullptr);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->VSSetShader(vs, nullptr, 0);
+    context->GSSetShader(nullptr, nullptr, 0);
+    context->HSSetShader(nullptr, nullptr, 0);
+    context->DSSetShader(nullptr, nullptr, 0);
     context->PSSetShader(ps, nullptr, 0);
     context->PSSetShaderResources(0, 1, &srv);
     const D3D11_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(width),
@@ -5862,35 +5911,97 @@ inline bool BlitColorTextureToRtv(ID3D11Device* device,
     const D3D11_RECT scissor{0, 0, static_cast<LONG>(width),
                              static_cast<LONG>(height)};
     context->RSSetScissorRects(1, &scissor);
-    context->Draw(3, 0);
+    ContextHookOriginals* originals = OriginalsForContext(context);
+    if (originals != nullptr && originals->draw != nullptr) {
+        originals->draw(context, 3, 0);
+    } else {
+        context->Draw(3, 0);
+    }
     context->Flush();
+    const HRESULT removed = device->GetDeviceRemovedReason();
+    const bool ok = SUCCEEDED(removed);
+    if (!ok && error) {
+        *error = "D3D11 device was removed during the color blit";
+    }
 
-    context->OMSetRenderTargets(1, &saved_rtv, saved_dsv);
+    context->OMSetRenderTargetsAndUnorderedAccessViews(
+        saved_rtv_count, saved_rtv_count == 0 ? nullptr : saved_rtvs, saved_dsv,
+        0, 0, nullptr, nullptr);
+    context->VSSetShader(saved_vs, saved_vs_instances, saved_vs_count);
+    context->GSSetShader(saved_gs, saved_gs_instances, saved_gs_count);
+    context->HSSetShader(saved_hs, saved_hs_instances, saved_hs_count);
+    context->DSSetShader(saved_ds, saved_ds_instances, saved_ds_count);
+    context->PSSetShader(saved_ps, saved_ps_instances, saved_ps_count);
+    context->SetPredication(saved_predication, saved_predication_value);
+    context->IASetInputLayout(saved_layout);
+    context->IASetPrimitiveTopology(saved_topology);
     context->OMSetBlendState(saved_blend, saved_blend_factor, saved_sample_mask);
     context->OMSetDepthStencilState(saved_depth, saved_stencil_ref);
     context->RSSetState(saved_raster);
-    context->IASetInputLayout(saved_layout);
-    context->IASetPrimitiveTopology(saved_topology);
-    context->VSSetShader(saved_vs, nullptr, 0);
-    context->PSSetShader(saved_ps, nullptr, 0);
-    if (viewport_count == 1) context->RSSetViewports(1, &saved_viewport);
-    if (scissor_count == 1) context->RSSetScissorRects(1, &saved_scissor);
+    context->PSSetShaderResources(0, 1, &saved_srv0);
+    if (viewport_count > 0) {
+        context->RSSetViewports(viewport_count, saved_viewports);
+    }
+    if (scissor_count > 0) {
+        context->RSSetScissorRects(scissor_count, saved_scissors);
+    }
 
-    if (saved_rtv != nullptr) saved_rtv->Release();
+    for (UINT i = 0; i < saved_vs_count; ++i) {
+        if (saved_vs_instances[i] != nullptr) saved_vs_instances[i]->Release();
+    }
+    for (UINT i = 0; i < saved_ps_count; ++i) {
+        if (saved_ps_instances[i] != nullptr) saved_ps_instances[i]->Release();
+    }
+    for (UINT i = 0; i < saved_gs_count; ++i) {
+        if (saved_gs_instances[i] != nullptr) saved_gs_instances[i]->Release();
+    }
+    for (UINT i = 0; i < saved_hs_count; ++i) {
+        if (saved_hs_instances[i] != nullptr) saved_hs_instances[i]->Release();
+    }
+    for (UINT i = 0; i < saved_ds_count; ++i) {
+        if (saved_ds_instances[i] != nullptr) saved_ds_instances[i]->Release();
+    }
+    for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i) {
+        if (saved_rtvs[i] != nullptr) saved_rtvs[i]->Release();
+    }
     if (saved_dsv != nullptr) saved_dsv->Release();
     if (saved_vs != nullptr) saved_vs->Release();
     if (saved_ps != nullptr) saved_ps->Release();
+    if (saved_gs != nullptr) saved_gs->Release();
+    if (saved_hs != nullptr) saved_hs->Release();
+    if (saved_ds != nullptr) saved_ds->Release();
+    if (saved_predication != nullptr) saved_predication->Release();
     if (saved_layout != nullptr) saved_layout->Release();
     if (saved_blend != nullptr) saved_blend->Release();
     if (saved_depth != nullptr) saved_depth->Release();
     if (saved_raster != nullptr) saved_raster->Release();
+    if (saved_srv0 != nullptr) saved_srv0->Release();
     srv->Release();
     raster->Release();
     depth->Release();
     blend->Release();
     vs->Release();
     ps->Release();
-    return true;
+    return ok;
+}
+
+inline bool ResolveD3D11AdapterLuid(ID3D11Device* device, uint64_t* luid) {
+    if (device == nullptr || luid == nullptr) return false;
+    IDXGIDevice* dxgi_device = nullptr;
+    IDXGIAdapter* adapter = nullptr;
+    bool ok = false;
+    if (SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgi_device))) &&
+        dxgi_device != nullptr &&
+        SUCCEEDED(dxgi_device->GetAdapter(&adapter)) && adapter != nullptr) {
+        DXGI_ADAPTER_DESC desc{};
+        if (SUCCEEDED(adapter->GetDesc(&desc))) {
+            std::memcpy(luid, &desc.AdapterLuid, sizeof(*luid));
+            ok = true;
+        }
+    }
+    if (adapter != nullptr) adapter->Release();
+    if (dxgi_device != nullptr) dxgi_device->Release();
+    return ok;
 }
 
 inline bool PreparePostDrawReplacement(ReplacementCapture* state,
@@ -6004,6 +6115,15 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
             WriteDrawLine(failure);
             return false;
         }
+        uint64_t sprite_luid = 0;
+        if (!ResolveD3D11AdapterLuid(device, &sprite_luid)) {
+            sprite_texture->Release();
+            device->Release();
+            texture->Release();
+            rtv->Release();
+            WriteDrawLine("aperture-sprite=adapter-luid-unavailable\n");
+            return false;
+        }
         post->device = device;
         post->target = texture;
         post->target_rtv = rtv;
@@ -6011,6 +6131,8 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
         post->height = state->height;
         post->aperture_sprite = true;
         post->aperture_capture_dir = state->directory;
+        post->aperture_luid = sprite_luid;
+        post->aperture_has_luid = true;
         post->aperture_sprite_texture = sprite_texture;
         post->aperture_sprite_handle = sprite_handle;
         post->active = true;
@@ -6024,21 +6146,7 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
     post->height = state->height;
 
     uint64_t adapter_luid = 0;
-    bool has_adapter_luid = false;
-    IDXGIDevice* dxgi_device = nullptr;
-    IDXGIAdapter* adapter = nullptr;
-    if (SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgi_device))) &&
-        dxgi_device != nullptr && SUCCEEDED(dxgi_device->GetAdapter(&adapter)) &&
-        adapter != nullptr) {
-        DXGI_ADAPTER_DESC adapter_desc{};
-        if (SUCCEEDED(adapter->GetDesc(&adapter_desc))) {
-            std::memcpy(&adapter_luid, &adapter_desc.AdapterLuid,
-                        sizeof(adapter_luid));
-            has_adapter_luid = true;
-        }
-    }
-    if (adapter != nullptr) adapter->Release();
-    if (dxgi_device != nullptr) dxgi_device->Release();
+    const bool has_adapter_luid = ResolveD3D11AdapterLuid(device, &adapter_luid);
     if (!has_adapter_luid) {
         if (error) *error = "post-draw could not resolve the D3D adapter LUID";
         return false;
@@ -7171,22 +7279,12 @@ inline void ApplyApertureSpriteReplacement(ID3D11DeviceContext* context,
         return;
     }
     ID3D11Device* device = post->device;
-    uint64_t adapter_luid = 0;
-    bool has_adapter_luid = false;
-    IDXGIDevice* dxgi_device = nullptr;
-    IDXGIAdapter* adapter = nullptr;
-    if (SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgi_device))) &&
-        dxgi_device != nullptr && SUCCEEDED(dxgi_device->GetAdapter(&adapter)) &&
-        adapter != nullptr) {
-        DXGI_ADAPTER_DESC adapter_desc{};
-        if (SUCCEEDED(adapter->GetDesc(&adapter_desc))) {
-            std::memcpy(&adapter_luid, &adapter_desc.AdapterLuid,
-                        sizeof(adapter_luid));
-            has_adapter_luid = true;
-        }
+    if (!post->aperture_has_luid) {
+        WriteDrawLine("aperture-sprite=adapter-luid-unavailable\n");
+        post->Release();
+        return;
     }
-    if (adapter != nullptr) adapter->Release();
-    if (dxgi_device != nullptr) dxgi_device->Release();
+    const uint64_t adapter_luid = post->aperture_luid;
 
     D3D11_TEXTURE2D_DESC target_desc{};
     post->target->GetDesc(&target_desc);
@@ -7197,27 +7295,16 @@ inline void ApplyApertureSpriteReplacement(ID3D11DeviceContext* context,
     reference_desc.BindFlags =
         D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
     reference_desc.CPUAccessFlags = 0;
-    reference_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
+    reference_desc.MiscFlags = 0;
     ID3D11Texture2D* reference_texture = nullptr;
-    HRESULT reference_hr =
+    const HRESULT reference_hr =
         device->CreateTexture2D(&reference_desc, nullptr, &reference_texture);
-    IDXGIResource* reference_resource = nullptr;
-    HANDLE reference_handle = nullptr;
-    if (SUCCEEDED(reference_hr) && reference_texture != nullptr &&
-        SUCCEEDED(reference_texture->QueryInterface(
-            IID_PPV_ARGS(&reference_resource))) &&
-        reference_resource != nullptr) {
-        reference_hr = reference_resource->GetSharedHandle(&reference_handle);
-    }
-    if (reference_resource != nullptr) reference_resource->Release();
-    if (FAILED(reference_hr) || reference_texture == nullptr ||
-        reference_handle == nullptr) {
+    if (FAILED(reference_hr) || reference_texture == nullptr) {
         char failure[128] = {};
         std::snprintf(failure, sizeof(failure),
                       "aperture-sprite=reference-create-failed hr=0x%08X\n",
                       static_cast<unsigned>(reference_hr));
         WriteDrawLine(failure);
-        if (reference_texture != nullptr) reference_texture->Release();
         post->Release();
         return;
     }
@@ -7261,8 +7348,7 @@ inline void ApplyApertureSpriteReplacement(ID3D11DeviceContext* context,
     const int helper_ok = live.aperture_sprite_to_kmt(
         post->aperture_capture_dir.c_str(), post->aperture_sprite_handle,
         post->width, post->height, static_cast<unsigned>(target_desc.Format),
-        adapter_luid, has_adapter_luid ? 1 : 0, actual, helper_message,
-        sizeof(helper_message));
+        adapter_luid, 1, actual, helper_message, sizeof(helper_message));
     if (helper_ok == 0) {
         char line[768] = {};
         std::snprintf(line, sizeof(line), "aperture-sprite=render-failed=%.700s\n",
@@ -7298,13 +7384,53 @@ inline void ApplyApertureSpriteReplacement(ID3D11DeviceContext* context,
         sprite_checksum.values[2], sprite_checksum.values[3]);
     WriteDrawLine(match_line);
     if (match) {
+        const bool poison = LiveRenderApertureSpritePoisonEnabled();
+        if (poison) {
+            const float poison_color[4] = {1.0f, 0.0f, 1.0f, 1.0f};
+            context->ClearRenderTargetView(post->target_rtv, poison_color);
+            WriteDrawLine("aperture-sprite=poison=1\n");
+        }
         std::string blit_error;
-        if (BlitColorTextureToRtv(device, context, post->target_rtv,
-                                  post->aperture_sprite_texture, post->width,
-                                  post->height, &blit_error)) {
-            WriteDrawLine("aperture-sprite=replaced\n");
-        } else {
+        if (!BlitColorTextureToRtv(device, context, post->target_rtv,
+                                   post->aperture_sprite_texture, post->width,
+                                   post->height, &blit_error)) {
             WriteDrawLine(("aperture-sprite=blit-failed=" + blit_error + "\n").c_str());
+        } else {
+            context->ResolveSubresource(reference_texture, 0, post->target, 0,
+                                        target_desc.Format);
+            const bool post_synced = WaitForD3D11Queue(context);
+            GpuChecksum post_checksum;
+            std::string post_error;
+            const bool post_ok =
+                post_synced &&
+                ReadColorTextureChecksum(device, context, reference_texture,
+                                         target_desc.Format, post->width,
+                                         post->height, &post_checksum,
+                                         &post_error);
+            if (!post_ok) {
+                WriteDrawLine(("aperture-sprite=post-blit-readback-failed=" +
+                               post_error + "\n")
+                                  .c_str());
+            } else {
+                const bool post_match = post_checksum == sprite_checksum;
+                char post_line[448] = {};
+                std::snprintf(
+                    post_line, sizeof(post_line),
+                    "aperture-sprite=post-blit-match=%d poison=%d "
+                    "reference=%08x,%08x,%08x,%08x "
+                    "sprite=%08x,%08x,%08x,%08x "
+                    "post=%08x,%08x,%08x,%08x\n",
+                    post_match ? 1 : 0, poison ? 1 : 0,
+                    reference_checksum.values[0], reference_checksum.values[1],
+                    reference_checksum.values[2], reference_checksum.values[3],
+                    sprite_checksum.values[0], sprite_checksum.values[1],
+                    sprite_checksum.values[2], sprite_checksum.values[3],
+                    post_checksum.values[0], post_checksum.values[1],
+                    post_checksum.values[2], post_checksum.values[3]);
+                WriteDrawLine(post_line);
+                WriteDrawLine(post_match ? "aperture-sprite=replaced\n"
+                                         : "aperture-sprite=post-blit-mismatch\n");
+            }
         }
     } else {
         WriteDrawLine("aperture-sprite=discarded-mismatch\n");
