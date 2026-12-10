@@ -716,7 +716,7 @@
   retention for the tested adapter.
 
   Seventh increment: ABI 8
-  `VultraLiveRenderSharedFlaggedLiveDepthResources` plus opt-in
+  `VultraLiveRenderSharedFlaggedLiveDepthResourcesStrided` plus opt-in
   `VULTRA_LIVE_RENDER_LIVE_DEPTH_RESOURCES=1` packs live IA VB0-2/IB/VS CB0-3
   into a dedicated shared bundle cache and binds them at the depth layout
   offsets; the legacy shared depth texture/KMT handle is cached across frames.

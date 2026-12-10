@@ -6451,7 +6451,7 @@ VULTRA_TEST(live_renderer_abi_errors) {
         const auto shared_flagged_live_depth_resources =
             reinterpret_cast<SharedFlaggedLiveDepthResourcesFn>(
                 GetProcAddress(module,
-                               "VultraLiveRenderSharedFlaggedLiveDepthResources"));
+                               "VultraLiveRenderSharedFlaggedLiveDepthResourcesStrided"));
         const auto validation = reinterpret_cast<ValidationFn>(
             GetProcAddress(module, "VultraLiveRenderLastValidationEnabled"));
         const auto validation_count = reinterpret_cast<ValidationCountFn>(

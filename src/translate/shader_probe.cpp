@@ -7500,7 +7500,8 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             }
             if (!bundle_ok) {
                 result.outcome = "unsupported-live";
-                result.error = "the live depth bundle is smaller than the capture";
+                result.error =
+                    "the live depth bundle size or vertex stride does not match the capture";
                 return result;
             }
         }

@@ -3998,7 +3998,7 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
     live.shared_flagged_live_depth_resources =
         reinterpret_cast<LiveRendererState::SharedFlaggedLiveDepthResourcesFn>(
             GetProcAddress(live.module,
-                           "VultraLiveRenderSharedFlaggedLiveDepthResources"));
+                           "VultraLiveRenderSharedFlaggedLiveDepthResourcesStrided"));
     live.probe_depth_kmt = reinterpret_cast<LiveRendererState::ProbeDepthKmtFn>(
         GetProcAddress(live.module, "VultraLiveRenderProbeDepthKmt"));
     live.validation = reinterpret_cast<LiveRendererState::ValidationFn>(

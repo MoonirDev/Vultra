@@ -7,11 +7,12 @@ reference checksum is stale for the live frame (see below).
 
 ## What changed
 
-- ABI 8 `VultraLiveRenderSharedFlaggedLiveDepthResources` imports a shared
-  `R8_UINT` bundle plus color/before/flag and the legacy KMT depth. The helper
-  copies the bundle into one device buffer and binds three vertex streams at
-  `bundle.vb_offset[]`, the index buffer at `bundle.ib_offset`, and four VS CBs
-  at `bundle.cb_offset[]`.
+- ABI 8 `VultraLiveRenderSharedFlaggedLiveDepthResourcesStrided` imports a
+  shared `R8_UINT` bundle plus color/before/flag and the legacy KMT depth. The
+  helper copies the bundle into one device buffer and binds three vertex streams
+  at `bundle.vb_offset[]`, the index buffer at `bundle.ib_offset`, and four VS
+  CBs at `bundle.cb_offset[]`. The `...Strided` name is a signature check: a
+  stale ABI 8 DLL without it fails to resolve and the proxy falls back to ABI 7.
 - The proxy packs the live IA VB0-2, IB and VS CB0-3 with
   `PackLiveDepthResourcesIntoSharedTexture` (3-VB/IB/4-CB layout) and keeps the
   packed texture/UAV/params/SRV in a separate process-persistent cache. It
@@ -117,7 +118,10 @@ reports `flag=1`, but it is not a live-data replacement.
 - The live bundle path still needs a positive flag=1 run, a second game, and
   cross-vendor coverage.
 - The helper still creates a Vulkan instance/device/pipeline per call; the
-  depth/pack caches are D3D11-side only.
+  depth/pack caches are D3D11-side only. The depth-cache mutex covers the copy
+  and queue wait, not the helper's later use; the live path is currently one
+  immediate context/swapchain, and an ABI 8 helper failure skips the overwrite
+  for that frame rather than retrying ABI 7 in the same frame.
 - No GPU handle-leak measurement; the caches are process-lifetime retained.
 
 ## Tests

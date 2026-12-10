@@ -1476,7 +1476,7 @@ ADR-060.
 
 ## Live depth bundle and cross-frame cache (T-109 seventh increment)
 
-- ABI 8 `VultraLiveRenderSharedFlaggedLiveDepthResources` plus opt-in
+- ABI 8 `VultraLiveRenderSharedFlaggedLiveDepthResourcesStrided` plus opt-in
   `VULTRA_LIVE_RENDER_LIVE_DEPTH_RESOURCES=1` packs live IA VB0-2/IB/VS CB0-3
   into one shared `R8_UINT` bundle and binds them at the depth layout offsets.
   The legacy shared depth texture/KMT handle is cached across frames.

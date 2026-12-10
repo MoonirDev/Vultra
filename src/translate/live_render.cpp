@@ -266,7 +266,7 @@ extern "C" __declspec(dllexport) int VultraLiveRenderSharedFlaggedLiveDepth(
 }
 
 extern "C" __declspec(dllexport) int
-VultraLiveRenderSharedFlaggedLiveDepthResources(
+VultraLiveRenderSharedFlaggedLiveDepthResourcesStrided(
     const char* capture_dir, void* color_handle, void* flag_handle,
     void* before_handle, void* depth_handle, void* bundle_texture,
     unsigned bundle_width, unsigned bundle_height, const unsigned* vb_offset,
