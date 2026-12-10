@@ -3976,6 +3976,9 @@ struct LiveRendererState {
                 unsigned, unsigned, unsigned long long, int, char*, size_t);
     using ProbeDepthKmtFn = int (*)(void*, unsigned, unsigned,
                                     unsigned long long, int, char*, size_t);
+    using ProbeColorKmtFn = int (*)(void*, unsigned, unsigned, unsigned,
+                                    unsigned long long, int, unsigned*, char*,
+                                    size_t);
     using VersionFn = unsigned (*)();
     using ValidationFn = int (*)();
     using ValidationErrorsFn = unsigned (*)();
@@ -3992,6 +3995,7 @@ struct LiveRendererState {
     SharedFlaggedLiveDepthResourcesFn shared_flagged_live_depth_resources = nullptr;
     SharedFlaggedLiveDepthReferenceFn shared_flagged_live_depth_reference = nullptr;
     ProbeDepthKmtFn probe_depth_kmt = nullptr;
+    ProbeColorKmtFn probe_color_kmt = nullptr;
     VersionFn version = nullptr;
     ValidationFn validation = nullptr;
     ValidationErrorsFn validation_errors = nullptr;
@@ -4085,7 +4089,7 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         return false;
     }
     live.abi_version = live.version();
-    if (live.abi_version == 0 || live.abi_version > 9) {
+    if (live.abi_version == 0 || live.abi_version > 10) {
         WriteDrawLine("live-render-abi-mismatch\n");
         if (error) *error = "VultraLiveRender ABI version is unsupported";
         return false;
@@ -4123,6 +4127,8 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
                            "VultraLiveRenderSharedFlaggedLiveDepthReference"));
     live.probe_depth_kmt = reinterpret_cast<LiveRendererState::ProbeDepthKmtFn>(
         GetProcAddress(live.module, "VultraLiveRenderProbeDepthKmt"));
+    live.probe_color_kmt = reinterpret_cast<LiveRendererState::ProbeColorKmtFn>(
+        GetProcAddress(live.module, "VultraLiveRenderProbeColorKmt"));
     live.validation = reinterpret_cast<LiveRendererState::ValidationFn>(
         GetProcAddress(live.module, "VultraLiveRenderLastValidationEnabled"));
     live.validation_errors = reinterpret_cast<LiveRendererState::ValidationErrorsFn>(
@@ -5917,6 +5923,118 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                             static_cast<unsigned>(legacy_format));
                         WriteDrawLine(success);
                         legacy_resolved = true;
+
+                        // Read the resolved D3D11 texture back and compare its
+                        // four-word checksum with the Vulkan import. This
+                        // validates the shared handle contents, not just that
+                        // CreateTexture2D/ResolveSubresource were called.
+                        D3D11_TEXTURE2D_DESC readback_desc = preflight_desc;
+                        readback_desc.Format = legacy_format;
+                        readback_desc.SampleDesc.Count = 1;
+                        readback_desc.SampleDesc.Quality = 0;
+                        readback_desc.MipLevels = 1;
+                        readback_desc.ArraySize = 1;
+                        readback_desc.Usage = D3D11_USAGE_STAGING;
+                        readback_desc.BindFlags = 0;
+                        readback_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                        readback_desc.MiscFlags = 0;
+                        ID3D11Texture2D* readback_texture = nullptr;
+                        const HRESULT readback_create = device->CreateTexture2D(
+                            &readback_desc, nullptr, &readback_texture);
+                        if (SUCCEEDED(readback_create) &&
+                            readback_texture != nullptr) {
+                            context->CopyResource(readback_texture, legacy_texture);
+                            context->Flush();
+                            D3D11_MAPPED_SUBRESOURCE readback_mapped{};
+                            if (SUCCEEDED(context->Map(readback_texture, 0,
+                                                       D3D11_MAP_READ, 0,
+                                                       &readback_mapped))) {
+                                const size_t row_bytes =
+                                    static_cast<size_t>(preflight_desc.Width) * 4;
+                                std::vector<uint8_t> pixels(
+                                    row_bytes * preflight_desc.Height);
+                                for (UINT y = 0; y < preflight_desc.Height; ++y) {
+                                    const auto* row =
+                                        static_cast<const uint8_t*>(
+                                            readback_mapped.pData) +
+                                        static_cast<size_t>(y) *
+                                            readback_mapped.RowPitch;
+                                    std::memcpy(
+                                        pixels.data() + static_cast<size_t>(y) *
+                                                            row_bytes,
+                                        row, row_bytes);
+                                }
+                                context->Unmap(readback_texture, 0);
+                                const GpuChecksum expected =
+                                    ComputeGpuChecksum(pixels.data(),
+                                                       pixels.size());
+                                LiveRendererState& live = LiveRenderer();
+                                std::string helper_error;
+                                const bool helper_ready =
+                                    EnsureLiveRendererLoaded(live, &helper_error) &&
+                                    live.abi_version >= 10 &&
+                                    live.probe_color_kmt != nullptr;
+                                if (helper_ready) {
+                                    unsigned actual[4] = {};
+                                    char helper_message[512] = {};
+                                    const int helper_ok = live.probe_color_kmt(
+                                        legacy_handle, preflight_desc.Width,
+                                        preflight_desc.Height,
+                                        static_cast<unsigned>(legacy_format),
+                                        adapter_luid,
+                                        has_adapter_luid ? 1 : 0, actual,
+                                        helper_message, sizeof(helper_message));
+                                    if (helper_ok != 0) {
+                                        const bool match =
+                                            std::memcmp(actual, expected.values,
+                                                        sizeof(actual)) == 0;
+                                        char match_line[256] = {};
+                                        std::snprintf(
+                                            match_line, sizeof(match_line),
+                                            "aperture-preflight=vulkan-import "
+                                            "match=%d expected=%08x,%08x,%08x,"
+                                            "%08x actual=%08x,%08x,%08x,%08x\n",
+                                            match ? 1 : 0, expected.values[0],
+                                            expected.values[1], expected.values[2],
+                                            expected.values[3], actual[0], actual[1],
+                                            actual[2], actual[3]);
+                                        WriteDrawLine(match_line);
+                                    } else {
+                                        char failure[768] = {};
+                                        std::snprintf(
+                                            failure, sizeof(failure),
+                                            "aperture-preflight=vulkan-import "
+                                            "failed=%.512s\n",
+                                            helper_message[0] != '\0'
+                                                ? helper_message
+                                                : "unknown helper error");
+                                        WriteDrawLine(failure);
+                                    }
+                                } else {
+                                    char unavailable[512] = {};
+                                    std::snprintf(
+                                        unavailable, sizeof(unavailable),
+                                        "aperture-preflight=vulkan-import "
+                                        "unavailable=%.450s\n",
+                                        helper_error.empty()
+                                            ? "ABI 10 color probe export missing"
+                                            : helper_error.c_str());
+                                    WriteDrawLine(unavailable);
+                                }
+                            } else {
+                                WriteDrawLine(
+                                    "aperture-preflight=d3d11-readback "
+                                    "failed=map\n");
+                            }
+                            readback_texture->Release();
+                        } else {
+                            char failure[160] = {};
+                            std::snprintf(failure, sizeof(failure),
+                                          "aperture-preflight=d3d11-readback "
+                                          "failed=create hr=0x%08X\n",
+                                          static_cast<unsigned>(readback_create));
+                            WriteDrawLine(failure);
+                        }
                     }
                     if (legacy_resource != nullptr) legacy_resource->Release();
                     legacy_texture->Release();

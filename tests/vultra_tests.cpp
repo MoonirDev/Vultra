@@ -6618,6 +6618,9 @@ VULTRA_TEST(live_renderer_abi_errors) {
                     const unsigned*, unsigned, unsigned, const unsigned*,
                     const unsigned*, unsigned, unsigned, unsigned,
                     unsigned long long, int, char*, size_t);
+        using ProbeColorKmtFn = int (*)(void*, unsigned, unsigned, unsigned,
+                                        unsigned long long, int, unsigned*, char*,
+                                        size_t);
         using ValidationFn = int (*)();
         using ValidationCountFn = unsigned (*)();
         using TextFn = const char* (*)();
@@ -6650,6 +6653,8 @@ VULTRA_TEST(live_renderer_abi_errors) {
             reinterpret_cast<SharedFlaggedLiveDepthReferenceFn>(
                 GetProcAddress(module,
                                "VultraLiveRenderSharedFlaggedLiveDepthReference"));
+        const auto probe_color = reinterpret_cast<ProbeColorKmtFn>(
+            GetProcAddress(module, "VultraLiveRenderProbeColorKmt"));
         const auto validation = reinterpret_cast<ValidationFn>(
             GetProcAddress(module, "VultraLiveRenderLastValidationEnabled"));
         const auto validation_count = reinterpret_cast<ValidationCountFn>(
@@ -6670,12 +6675,16 @@ VULTRA_TEST(live_renderer_abi_errors) {
         CHECK(shared_flagged_live_depth != nullptr);
         CHECK(shared_flagged_live_depth_resources != nullptr);
         CHECK(shared_flagged_live_depth_reference != nullptr);
+        CHECK(probe_color != nullptr);
         CHECK(validation != nullptr);
         CHECK(validation_count != nullptr);
         CHECK(translator != nullptr);
         CHECK(backend != nullptr);
         CHECK(denorm != nullptr);
-        if (version != nullptr) CHECK_EQ(version(), 9u);
+        if (version != nullptr) CHECK_EQ(version(), 10u);
+        if (probe_color != nullptr) {
+            CHECK_EQ(probe_color(nullptr, 0, 0, 0, 0, 0, nullptr, nullptr, 0), 0);
+        }
         if (shared_flagged_live_depth != nullptr) {
             const unsigned expected[4] = {};
             char error[128] = {};

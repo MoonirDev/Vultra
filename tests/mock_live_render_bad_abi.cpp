@@ -4,7 +4,7 @@
 #include <windows.h>
 
 extern "C" __declspec(dllexport) unsigned VultraLiveRenderAbiVersion() {
-    return 10;
+    return 11;
 }
 
 extern "C" __declspec(dllexport) int VultraLiveRender(const char*, unsigned char*,

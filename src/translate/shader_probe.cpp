@@ -13525,6 +13525,328 @@ bool ProbeLiveDepthKmtImport(void* depth_handle, uint32_t width, uint32_t height
     return true;
 }
 
+bool ProbeLiveColorKmtImport(void* color_handle, uint32_t width, uint32_t height,
+                             uint32_t dxgi_format, uint64_t adapter_luid,
+                             bool has_adapter_luid, GpuChecksum* checksum,
+                             std::string* error) {
+    if (color_handle == nullptr || width == 0 || height == 0 || checksum == nullptr) {
+        if (error) *error = "invalid KMT color probe arguments";
+        return false;
+    }
+    VkFormat format = VK_FORMAT_UNDEFINED;
+    switch (dxgi_format) {
+    case 28: // DXGI_FORMAT_R8G8B8A8_UNORM
+        format = VK_FORMAT_R8G8B8A8_UNORM;
+        break;
+    case 29: // DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
+        format = VK_FORMAT_R8G8B8A8_SRGB;
+        break;
+    case 87: // DXGI_FORMAT_B8G8R8A8_UNORM
+        format = VK_FORMAT_B8G8R8A8_UNORM;
+        break;
+    case 88: // DXGI_FORMAT_B8G8R8A8_UNORM_SRGB
+        format = VK_FORMAT_B8G8R8A8_SRGB;
+        break;
+    default:
+        if (error) *error = "unsupported KMT color format";
+        return false;
+    }
+    InitializeLiveRenderLog();
+    vk::Loader loader;
+    if (!loader.Initialize(error)) return false;
+    wchar_t validation_text[8] = {};
+    const DWORD validation_length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", validation_text, 8);
+    const bool validation =
+        validation_length == 1 && validation_text[0] == L'1';
+    vk::Instance::Options options;
+    options.enable_validation = validation;
+    options.enable_debug_messages = validation;
+    auto instance = vk::Instance::Create(loader, options, error);
+    if (!instance) return false;
+    const auto gpus = instance->EnumerateGpus(error);
+    const gpu::GpuInfo* selected = nullptr;
+    for (const auto& gpu : gpus) {
+        if (has_adapter_luid &&
+            (!gpu.has_device_luid || gpu.device_luid != adapter_luid)) {
+            continue;
+        }
+        if (gpu.usable_for_benchmark()) {
+            selected = &gpu;
+            break;
+        }
+    }
+    if (selected == nullptr) {
+        if (error) *error = "no usable Vulkan GPU for the KMT color probe";
+        return false;
+    }
+    auto device = vk::Device::Create(loader, *selected, validation, error, true, false,
+                                     false, false, false);
+    if (!device) return false;
+    const auto& fn = device->fn();
+    const VkDevice handle = device->handle();
+
+    VkPhysicalDeviceExternalImageFormatInfo external_format{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
+    external_format.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT;
+    VkPhysicalDeviceImageFormatInfo2 format_info{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
+    format_info.format = format;
+    format_info.type = VK_IMAGE_TYPE_2D;
+    format_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    format_info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    format_info.pNext = &external_format;
+    VkExternalImageFormatProperties external_properties{
+        VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
+    VkImageFormatProperties2 properties{
+        VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+    properties.pNext = &external_properties;
+    const auto get_format_properties =
+        instance->loader().functions().vkGetPhysicalDeviceImageFormatProperties2;
+    if (get_format_properties == nullptr) {
+        if (error) *error =
+            "vkGetPhysicalDeviceImageFormatProperties2 is unavailable";
+        return false;
+    }
+    const VkResult format_result = get_format_properties(
+        selected->physical_device, &format_info, &properties);
+    if (format_result != VK_SUCCESS ||
+        (external_properties.externalMemoryProperties.externalMemoryFeatures &
+         VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) == 0) {
+        if (error) *error = "KMT color image is not importable";
+        return false;
+    }
+    VkExternalMemoryImageCreateInfo external_image{
+        VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO};
+    external_image.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT;
+    VkImageCreateInfo image_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    image_info.pNext = &external_image;
+    image_info.imageType = VK_IMAGE_TYPE_2D;
+    image_info.format = format;
+    image_info.extent = {width, height, 1};
+    image_info.mipLevels = 1;
+    image_info.arrayLayers = 1;
+    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    image_info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImage image = VK_NULL_HANDLE;
+    if (fn.vkCreateImage(handle, &image_info, nullptr, &image) != VK_SUCCESS) {
+        if (error) *error = "vkCreateImage failed for the KMT color probe";
+        return false;
+    }
+    VkMemoryRequirements requirements{};
+    fn.vkGetImageMemoryRequirements(handle, image, &requirements);
+    const auto get_handle_properties =
+        reinterpret_cast<PFN_vkGetMemoryWin32HandlePropertiesKHR>(
+            fn.vkGetDeviceProcAddr(handle, "vkGetMemoryWin32HandlePropertiesKHR"));
+    if (get_handle_properties == nullptr) {
+        fn.vkDestroyImage(handle, image, nullptr);
+        if (error) *error = "vkGetMemoryWin32HandlePropertiesKHR is unavailable";
+        return false;
+    }
+    VkMemoryWin32HandlePropertiesKHR handle_properties{
+        VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR};
+    const VkResult handle_result = get_handle_properties(
+        handle, VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT, color_handle,
+        &handle_properties);
+    if (handle_result != VK_SUCCESS) {
+        fn.vkDestroyImage(handle, image, nullptr);
+        if (error) {
+            *error = "vkGetMemoryWin32HandlePropertiesKHR failed for the KMT color probe (VkResult " +
+                     std::to_string(static_cast<int>(handle_result)) + ")";
+        }
+        return false;
+    }
+    const uint32_t compatible_types =
+        requirements.memoryTypeBits & handle_properties.memoryTypeBits;
+    uint32_t memory_type = device->FindMemoryType(
+        compatible_types, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (memory_type == UINT32_MAX) {
+        memory_type = device->FindMemoryType(compatible_types, 0);
+    }
+    if (memory_type == UINT32_MAX) {
+        fn.vkDestroyImage(handle, image, nullptr);
+        if (error) *error = "no compatible memory type for the KMT color probe";
+        return false;
+    }
+    VkMemoryDedicatedAllocateInfo dedicated{
+        VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
+    dedicated.image = image;
+    VkImportMemoryWin32HandleInfoKHR import{
+        VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR};
+    import.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT;
+    import.handle = color_handle;
+    import.pNext = &dedicated;
+    VkMemoryAllocateInfo allocate{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    allocate.allocationSize = requirements.size;
+    allocate.memoryTypeIndex = memory_type;
+    allocate.pNext = &import;
+    VkDeviceMemory image_memory = VK_NULL_HANDLE;
+    if (fn.vkAllocateMemory(handle, &allocate, nullptr, &image_memory) != VK_SUCCESS) {
+        fn.vkDestroyImage(handle, image, nullptr);
+        if (error) *error = "vkAllocateMemory failed for the KMT color probe";
+        return false;
+    }
+    if (fn.vkBindImageMemory(handle, image, image_memory, 0) != VK_SUCCESS) {
+        fn.vkFreeMemory(handle, image_memory, nullptr);
+        fn.vkDestroyImage(handle, image, nullptr);
+        if (error) *error = "vkBindImageMemory failed for the KMT color probe";
+        return false;
+    }
+
+    const VkDeviceSize pixel_bytes =
+        static_cast<VkDeviceSize>(width) * height * 4;
+    VkBufferCreateInfo buffer_info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+    buffer_info.size = pixel_bytes;
+    buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkBuffer readback = VK_NULL_HANDLE;
+    VkDeviceMemory readback_memory = VK_NULL_HANDLE;
+    bool coherent = true;
+    const auto release = [&]() {
+        if (readback_memory != VK_NULL_HANDLE) {
+            fn.vkFreeMemory(handle, readback_memory, nullptr);
+            readback_memory = VK_NULL_HANDLE;
+        }
+        if (readback != VK_NULL_HANDLE) {
+            fn.vkDestroyBuffer(handle, readback, nullptr);
+            readback = VK_NULL_HANDLE;
+        }
+        fn.vkFreeMemory(handle, image_memory, nullptr);
+        fn.vkDestroyImage(handle, image, nullptr);
+    };
+    if (fn.vkCreateBuffer(handle, &buffer_info, nullptr, &readback) != VK_SUCCESS) {
+        release();
+        if (error) *error = "vkCreateBuffer failed for the KMT color readback";
+        return false;
+    }
+    VkMemoryRequirements buffer_requirements{};
+    fn.vkGetBufferMemoryRequirements(handle, readback, &buffer_requirements);
+    uint32_t buffer_type = device->FindMemoryType(
+        buffer_requirements.memoryTypeBits,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (buffer_type == UINT32_MAX) {
+        coherent = false;
+        buffer_type = device->FindMemoryType(
+            buffer_requirements.memoryTypeBits,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT);
+    }
+    if (buffer_type == UINT32_MAX) {
+        release();
+        if (error) *error = "no host-visible memory type for the KMT color readback";
+        return false;
+    }
+    VkMemoryAllocateInfo buffer_allocate{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    buffer_allocate.allocationSize = buffer_requirements.size;
+    buffer_allocate.memoryTypeIndex = buffer_type;
+    if (fn.vkAllocateMemory(handle, &buffer_allocate, nullptr, &readback_memory) !=
+        VK_SUCCESS) {
+        release();
+        if (error) *error = "vkAllocateMemory failed for the KMT color readback";
+        return false;
+    }
+    if (fn.vkBindBufferMemory(handle, readback, readback_memory, 0) != VK_SUCCESS) {
+        release();
+        if (error) *error = "vkBindBufferMemory failed for the KMT color readback";
+        return false;
+    }
+    VkCommandBuffer command = device->AllocateCommandBuffer(error);
+    VkFence fence = command ? device->CreateFence(false, error) : VK_NULL_HANDLE;
+    if (command == VK_NULL_HANDLE || fence == VK_NULL_HANDLE) {
+        if (command != VK_NULL_HANDLE) device->FreeCommandBuffer(command);
+        if (fence != VK_NULL_HANDLE) fn.vkDestroyFence(handle, fence, nullptr);
+        release();
+        if (error && error->empty()) *error = "KMT color command/fence creation failed";
+        return false;
+    }
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    fn.vkBeginCommandBuffer(command, &begin);
+    const VkImageSubresourceRange color_range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    VkImageMemoryBarrier to_source{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    to_source.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    to_source.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    to_source.image = image;
+    to_source.subresourceRange = color_range;
+    to_source.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+    to_source.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    to_source.srcAccessMask = 0;
+    to_source.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
+                            1, &to_source);
+    VkBufferImageCopy copy{};
+    copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    copy.imageSubresource.mipLevel = 0;
+    copy.imageSubresource.baseArrayLayer = 0;
+    copy.imageSubresource.layerCount = 1;
+    copy.imageExtent = {width, height, 1};
+    fn.vkCmdCopyImageToBuffer(command, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                              readback, 1, &copy);
+    fn.vkEndCommandBuffer(command);
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &command;
+    const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
+    const VkResult wait_result =
+        submit_result == VK_SUCCESS
+            ? fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX)
+            : submit_result;
+    if (submit_result != VK_SUCCESS || wait_result != VK_SUCCESS) {
+        fn.vkDeviceWaitIdle(handle);
+        device->FreeCommandBuffer(command);
+        fn.vkDestroyFence(handle, fence, nullptr);
+        release();
+        if (error) *error = "KMT color copy submit failed";
+        return false;
+    }
+    device->FreeCommandBuffer(command);
+    fn.vkDestroyFence(handle, fence, nullptr);
+    void* mapped = nullptr;
+    if (fn.vkMapMemory(handle, readback_memory, 0, pixel_bytes, 0, &mapped) !=
+        VK_SUCCESS || mapped == nullptr) {
+        release();
+        if (error) *error = "vkMapMemory failed for the KMT color readback";
+        return false;
+    }
+    if (!coherent) {
+        const auto invalidate =
+            reinterpret_cast<PFN_vkInvalidateMappedMemoryRanges>(
+                fn.vkGetDeviceProcAddr(handle, "vkInvalidateMappedMemoryRanges"));
+        if (invalidate == nullptr) {
+            fn.vkUnmapMemory(handle, readback_memory);
+            release();
+            if (error) *error = "vkInvalidateMappedMemoryRanges is unavailable";
+            return false;
+        }
+        VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
+        range.memory = readback_memory;
+        range.offset = 0;
+        range.size = VK_WHOLE_SIZE;
+        invalidate(handle, 1, &range);
+    }
+    *checksum = ComputeGpuChecksum(static_cast<const uint8_t*>(mapped),
+                                   static_cast<size_t>(pixel_bytes));
+    fn.vkUnmapMemory(handle, readback_memory);
+    release();
+    if (validation &&
+        (!instance->validation_enabled() ||
+         !instance->debug_messenger_active() ||
+         instance->validation_error_count() != 0)) {
+        if (error) {
+            *error = !instance->validation_enabled()
+                         ? "Vulkan validation was requested but not enabled"
+                         : (!instance->debug_messenger_active()
+                                ? "Vulkan validation messenger is not active"
+                                : "Vulkan validation reported errors in the KMT color copy");
+        }
+        return false;
+    }
+    return true;
+}
+
 json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
                                      const std::string& build, const std::string& timestamp) {
     json::Value root = json::Value::Object{};

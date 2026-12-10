@@ -15,7 +15,7 @@ void WriteError(char* error, size_t error_size, const std::string& message) {
 } // namespace
 
 extern "C" __declspec(dllexport) unsigned VultraLiveRenderAbiVersion() {
-    return 9;
+    return 10;
 }
 
 extern "C" __declspec(dllexport) int VultraLiveRenderLastValidationEnabled() {
@@ -190,6 +190,35 @@ extern "C" __declspec(dllexport) int VultraLiveRenderProbeDepthKmt(
         return 0;
     } catch (...) {
         WriteError(error, error_size, "KMT depth probe unknown exception");
+        return 0;
+    }
+}
+
+extern "C" __declspec(dllexport) int VultraLiveRenderProbeColorKmt(
+    void* color_handle, unsigned width, unsigned height, unsigned dxgi_format,
+    unsigned long long adapter_luid, int has_adapter_luid, unsigned* checksum,
+    char* error, size_t error_size) {
+    if (color_handle == nullptr || checksum == nullptr) {
+        WriteError(error, error_size, "invalid KMT color probe arguments");
+        return 0;
+    }
+    try {
+        std::string probe_error;
+        vultra::translate::GpuChecksum gpu_checksum;
+        if (!vultra::translate::ProbeLiveColorKmtImport(
+                color_handle, width, height, dxgi_format, adapter_luid,
+                has_adapter_luid != 0, &gpu_checksum, &probe_error)) {
+            WriteError(error, error_size, probe_error);
+            return 0;
+        }
+        std::memcpy(checksum, gpu_checksum.values, sizeof(gpu_checksum.values));
+        return 1;
+    } catch (const std::exception& exception) {
+        WriteError(error, error_size,
+                   std::string("KMT color probe exception: ") + exception.what());
+        return 0;
+    } catch (...) {
+        WriteError(error, error_size, "KMT color probe unknown exception");
         return 0;
     }
 }

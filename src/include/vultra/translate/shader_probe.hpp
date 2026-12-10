@@ -468,6 +468,14 @@ bool ProbeLiveDepthKmtImport(void* depth_handle, uint32_t width, uint32_t height
                              uint64_t adapter_luid, bool has_adapter_luid,
                              std::string* error);
 
+// Test-only KMT color import/readback. Imports the legacy D3D11 shared color
+// texture into Vulkan, copies it to a host-visible buffer, and returns the same
+// four-word checksum used by the proxy. It does not render or write back.
+bool ProbeLiveColorKmtImport(void* color_handle, uint32_t width, uint32_t height,
+                             uint32_t dxgi_format, uint64_t adapter_luid,
+                             bool has_adapter_luid, GpuChecksum* checksum,
+                             std::string* error);
+
 // Effective validation-layer state from the last captured-draw Vulkan instance.
 bool LiveRenderLastValidationEnabled();
 // GPU name selected by the last captured-draw Vulkan render (empty before one).
