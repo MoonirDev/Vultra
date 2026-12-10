@@ -50,12 +50,18 @@ struct FrameSequenceReplayResult {
     uint32_t final_mismatched_pixels = 0;
     uint64_t final_rendered_checksum = 0;
     uint64_t final_reference_checksum = 0;
+    bool image_exported = false;
+    std::string image_path;
+    std::string image_error;
+    uint32_t image_width = 0;
+    uint32_t image_height = 0;
+    uint64_t image_checksum = 0;
     std::vector<FrameSequenceDrawResult> draws;
 };
 
 FrameSequenceReplayResult RunCapturedFrameSequence(
     const std::string& capture_dir, bool validation, int gpu_index,
-    bool perturb_intermediate = false);
+    bool perturb_intermediate = false, const std::string& image_path = {});
 
 json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
                                 const std::string& build,

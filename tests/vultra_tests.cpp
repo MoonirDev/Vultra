@@ -34,6 +34,7 @@
 #include "vultra/translate/vgir.hpp"
 #include "vultra/translate/frame_capture.hpp"
 #include "vultra/translate/frame_sequence.hpp"
+#include "vultra/translate/image_export.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/present/present_loop.hpp"
 #include "translate/proxy_staging.hpp"
@@ -7562,6 +7563,56 @@ bool WriteFrameSequenceFixture(const std::filesystem::path& directory,
 
 } // namespace
 
+VULTRA_TEST(bmp32_export_header_and_pixels) {
+    namespace fs = std::filesystem;
+    const auto path =
+        fs::temp_directory_path() /
+        ("vultra-bmp-" + std::to_string(GetCurrentProcessId()) + ".bmp");
+    const std::vector<uint8_t> rgba = {
+        255, 0,   0,   255, // top-left red
+        0,   255, 0,   255, // top-right green
+        0,   0,   255, 255, // bottom-left blue
+        255, 255, 255, 255, // bottom-right white
+    };
+    std::string error;
+    CHECK(vultra::translate::WriteBmp32(path.string(), 2, 2, rgba, &error));
+    std::ifstream file(path, std::ios::binary);
+    const std::vector<uint8_t> bytes(
+        (std::istreambuf_iterator<char>(file)),
+        std::istreambuf_iterator<char>());
+    CHECK_EQ(bytes.size(), 54u + 16u);
+    CHECK_EQ(bytes[0], static_cast<uint8_t>('B'));
+    CHECK_EQ(bytes[1], static_cast<uint8_t>('M'));
+    const auto u32 = [&bytes](size_t offset) {
+        return static_cast<uint32_t>(bytes[offset]) |
+               (static_cast<uint32_t>(bytes[offset + 1]) << 8) |
+               (static_cast<uint32_t>(bytes[offset + 2]) << 16) |
+               (static_cast<uint32_t>(bytes[offset + 3]) << 24);
+    };
+    CHECK_EQ(u32(2), 70u);
+    CHECK_EQ(u32(10), 54u);
+    CHECK_EQ(u32(14), 40u);
+    CHECK_EQ(u32(18), 2u);
+    CHECK_EQ(u32(22), 2u);
+    CHECK_EQ(bytes[28], 32);
+    // Bottom-up: the first pixel row is the source's bottom row (blue, white).
+    CHECK_EQ(bytes[54 + 0], 255);
+    CHECK_EQ(bytes[54 + 1], 0);
+    CHECK_EQ(bytes[54 + 2], 0);
+    CHECK_EQ(bytes[54 + 3], 255);
+    CHECK_EQ(bytes[54 + 4], 255);
+    CHECK_EQ(bytes[54 + 5], 255);
+    CHECK_EQ(bytes[54 + 6], 255);
+    CHECK_EQ(bytes[54 + 7], 255);
+    // Top row is written last: red has B=0, R=255.
+    CHECK_EQ(bytes[54 + 8 + 0], 0);
+    CHECK_EQ(bytes[54 + 8 + 2], 255);
+    CHECK(!vultra::translate::WriteBmp32(path.string(), 2, 2,
+                                         std::vector<uint8_t>(15), &error));
+    std::error_code ec;
+    fs::remove(path, ec);
+}
+
 VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
     namespace fs = std::filesystem;
     const auto directory =
@@ -7585,6 +7636,28 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
     CHECK_EQ(result.matched_draws, 2u);
     CHECK(result.final_mismatched_pixels == 0);
     CHECK(result.final_rendered_checksum == result.final_reference_checksum);
+
+    const auto image_path =
+        fs::temp_directory_path() /
+        ("vultra-seq-" + std::to_string(GetCurrentProcessId()) + ".bmp");
+    const auto with_image = vultra::translate::RunCapturedFrameSequence(
+        *directory, false, -1, false, image_path.string());
+    std::printf(
+        "frame-sequence-image exported=%d width=%u height=%u checksum=%016llx "
+        "error=%s\n",
+        with_image.image_exported ? 1 : 0, with_image.image_width,
+        with_image.image_height,
+        static_cast<unsigned long long>(with_image.image_checksum),
+        with_image.image_error.c_str());
+    CHECK(with_image.success);
+    CHECK(with_image.image_exported);
+    CHECK_EQ(with_image.image_width, 1920u);
+    CHECK_EQ(with_image.image_height, 1080u);
+    CHECK_EQ(with_image.image_checksum, with_image.final_rendered_checksum);
+    CHECK_EQ(fs::file_size(image_path),
+             54ull + 1920ull * 1080ull * 4ull);
+    std::error_code image_ec;
+    fs::remove(image_path, image_ec);
 
     // The control inverts the first replay's output before feeding the second
     // draw. If the second draw consumes the feed, its final comparison must

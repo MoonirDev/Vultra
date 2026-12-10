@@ -2,6 +2,7 @@
 
 #include "vultra/core/checksum.hpp"
 #include "vultra/translate/frame_capture.hpp"
+#include "vultra/translate/image_export.hpp"
 #include "vultra/translate/shader_probe.hpp"
 
 #include <windows.h>
@@ -254,7 +255,7 @@ struct AppliedClear {
 
 FrameSequenceReplayResult RunCapturedFrameSequence(
     const std::string& capture_dir, bool validation, int gpu_index,
-    bool perturb_intermediate) {
+    bool perturb_intermediate, const std::string& image_path) {
     FrameSequenceReplayResult result;
     result.capture_dir = capture_dir;
     result.outcome = "frame-sequence-replay";
@@ -533,6 +534,29 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         result.final_rendered_checksum = last.rendered_checksum;
         result.final_reference_checksum = last.reference_checksum;
     }
+    if (!image_path.empty() && !previous_pixels.empty() &&
+        !frame.draws.empty()) {
+        result.image_path = image_path;
+        result.image_width = frame.draws.back().width;
+        result.image_height = frame.draws.back().height;
+        const uint64_t expected =
+            static_cast<uint64_t>(result.image_width) *
+            static_cast<uint64_t>(result.image_height) * 4ull;
+        if (expected != previous_pixels.size()) {
+            result.image_error =
+                "final image size does not match the last draw manifest";
+        } else {
+            result.image_checksum = vultra::checksum::Fnv1a64(
+                previous_pixels.data(), previous_pixels.size());
+            std::string error;
+            if (WriteBmp32(image_path, result.image_width,
+                           result.image_height, previous_pixels, &error)) {
+                result.image_exported = true;
+            } else {
+                result.image_error = error;
+            }
+        }
+    }
     result.success = result.draws.size() == entries.size() &&
                      result.final_match &&
                      (!validation || result.validation_clean);
@@ -576,6 +600,12 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
              json::HexU64(result.final_rendered_checksum));
     root.Set("final_reference_checksum",
              json::HexU64(result.final_reference_checksum));
+    root.Set("image_exported", result.image_exported);
+    root.Set("image_path", result.image_path);
+    root.Set("image_error", result.image_error);
+    root.Set("image_width", result.image_width);
+    root.Set("image_height", result.image_height);
+    root.Set("image_checksum", json::HexU64(result.image_checksum));
     root.Set("sequence_caveat",
              "uses the existing per-draw Vulkan replay paths; each later draw "
              "receives the previous rendered pixels as its before image; "

@@ -95,7 +95,7 @@ void PrintUsage() {
         "  vultra_bench --stencil-readback-probe [--stencil-readback-value 0x5A] [--stencil-readback-warp] [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --translation-vgir --draw-capture-dir <dir> [--json <path>]\n"
         "  vultra_bench --translation-frame-validate --draw-capture-dir <dir> [--json <path>]\n"
-        "  vultra_bench --translation-frame-sequence --draw-capture-dir <dir> [--json <path>]\n"
+        "  vultra_bench --translation-frame-sequence --draw-capture-dir <dir> [--frame-sequence-image <bmp>] [--json <path>]\n"
         "  vultra_bench --translation-live-shared --draw-capture-dir <dir> [--draw-replay-external-backend --draw-replay-shader-dir <dir>] [--translation-live-shared-flag] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
         "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
@@ -162,6 +162,7 @@ void PrintUsage() {
         "  --translation-vgir          Build a single-draw VGIR dependency graph from a captured draw\n"
         "  --translation-frame-validate  Validate a frame-range capture (draw order and rtv before/after chain)\n"
         "  --translation-frame-sequence  Replay a validated frame-range capture draw by draw through Vulkan\n"
+        "  --frame-sequence-image <bmp>  Export the final replay image as a 32-bit BMP\n"
         "  --translation-live-shared  ABI-3+ live-shared round trip and negative-input harness (one DXGI adapter; external shaders and GPU flag optional)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX, or a VULTRA_DRAW_FULL_RANGE frame capture\n"
         "  --draw-replay-external-backend  Translate the captured draw's DXBC through the external backend (draw/live-shared)\n"
@@ -863,6 +864,7 @@ int wmain(int argc, wchar_t** argv) {
     bool benchmark_requested = false;
     std::string benchmark = "all";
     std::string json_path;
+    std::string frame_sequence_image;
     BenchmarkOptions options;
 
     for (size_t i = 0; i < args.size(); ++i) {
@@ -1011,6 +1013,13 @@ int wmain(int argc, wchar_t** argv) {
             translation_frame_validate = true;
         } else if (arg == "--translation-frame-sequence") {
             translation_frame_sequence = true;
+        } else if (arg == "--frame-sequence-image") {
+            const auto v = value("frame-sequence-image");
+            if (!v) {
+                std::cerr << "--frame-sequence-image requires a path\n";
+                return 2;
+            }
+            frame_sequence_image = *v;
         } else if (arg == "--translation-live-shared") {
             translation_live_shared = true;
         } else if (arg == "--translation-live-shared-flag") {
@@ -2053,7 +2062,8 @@ int wmain(int argc, wchar_t** argv) {
                 ? -1
                 : static_cast<int>(options.gpu_indices.front());
         const auto result = vultra::translate::RunCapturedFrameSequence(
-            draw_capture_dir, validation, replay_gpu);
+            draw_capture_dir, validation, replay_gpu, false,
+            frame_sequence_image);
         const std::string serialized = vultra::json::Serialize(
             vultra::translate::FrameSequenceToJson(
                 result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp()),
@@ -2071,6 +2081,14 @@ int wmain(int argc, wchar_t** argv) {
         }
         std::cout << "Frame sequence report: "
                   << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
+        if (!result.image_error.empty()) {
+            std::cerr << "Frame sequence image export failed: "
+                      << result.image_error << "\n";
+            return 2;
+        }
+        if (result.image_exported) {
+            std::cout << "Frame sequence image: " << result.image_path << "\n";
+        }
         if (!result.success) {
             std::cerr << "Frame sequence replay failed: " << result.error << "\n";
             if (result.outcome == "unsupported-capture" ||
