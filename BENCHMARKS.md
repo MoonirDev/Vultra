@@ -3267,8 +3267,9 @@ device rejects NT-handle + keyed-mutex texture creation at create-texture, so th
 `00000000:000104dd`). The non-MSAA synthetic app capture still validates. The
 test-only preflight uses global draw ordinal 10; normal per-frame replacement
 is unchanged. No Vulkan import, sprite replacement, final presented-frame
-comparison, cross-vendor coverage or synthetic MSAA regression test. 145 tests,
-CTest 3/3. Evidence:
+comparison, cross-vendor coverage or synthetic MSAA regression test. 146 tests;
+CTest 2/3 in this environment because Smart App Control blocks an unsigned addon
+test DLL. Evidence:
 `docs/benchmarks/2026-12-10-aperture-msaa-preflight/`.
 
 ABI 10 adds `VultraLiveRenderProbeColorKmt`. The preflight reads the resolved
@@ -3279,6 +3280,7 @@ This proves Vulkan import/readback of the live resolve; the Aperture sprite is
 not yet rendered into the imported image or written back. Clean build
 `acc052391138`; the helper was staged next to the game because Smart App Control
 blocks loading the new unsigned helper from the repository path. The clean test
-binary is blocked by the same policy; 145 unit tests passed on the incremental
-build. Evidence:
+binary is blocked by the same policy. 146 unit tests pass; the live-shared
+harness validates ABI 10 with validation enabled (checksum/reference match,
+0 errors). Evidence:
 `docs/benchmarks/2026-12-10-aperture-color-import/`.

@@ -42,7 +42,8 @@ the shipped helper. A 20MTD synthetic capture run reports:
 
 ```text
 outcome=validated  helper_abi=10  success=true
-checksum_match=true  reference_match=true  validation_errors=0
+validation_requested=true  validation_enabled=true  validation_errors=0
+checksum_match=true  reference_match=true
 ```
 
 ## Tests and environment
@@ -50,7 +51,7 @@ checksum_match=true  reference_match=true  validation_errors=0
 - 146/146 unit tests pass.
 - CTest is 2/3: `vultra_tests` and `vultra_launcher_smoke` pass;
   `vultra_addon_host_smoke` fails because Smart App Control blocks the unsigned
-  example addon DLL (`badabi.addon_loaded`), not because of this change.
+  bad-ABI addon test DLL (`badabi.addon_loaded`), not because of this change.
 - Smart App Control also blocks loading the new unsigned helper from the
   repository path into `deskjob.exe`. Staging it next to the game executable, as
   the D3D11/DXGI proxies already are, works; the staged copy was removed after

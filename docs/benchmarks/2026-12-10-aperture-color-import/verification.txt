@@ -27,10 +27,10 @@ Vulkan validation:
 Tests:
   vultra_tests.exe: 146 tests, 0 failures
   ctest: 2/3; vultra_tests and launcher smoke pass; addon-host smoke is blocked
-  by Smart App Control loading the unsigned example addon DLL
-  harness: vultra_bench --translation-live-shared with helper ABI 10
+  by Smart App Control loading the unsigned bad-ABI addon test DLL
+  harness: vultra_bench --translation-live-shared --validation with helper ABI 10
     outcome=validated helper_abi=10 checksum_match=true reference_match=true
-    validation_errors=0
+    validation_requested=true validation_enabled=true validation_errors=0
 
 Scope:
   Vulkan imports the legacy KMT color image, copies it to a host buffer and

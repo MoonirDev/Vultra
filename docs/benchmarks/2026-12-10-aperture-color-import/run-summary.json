@@ -34,13 +34,15 @@
     "unit_failures": 0,
     "ctest_passed": 2,
     "ctest_total": 3,
-    "note": "vultra_tests and launcher smoke pass; the addon-host smoke fails because Smart App Control blocks the unsigned example addon DLL. The helper was staged next to the game for the import run because SAC blocks loading the new unsigned helper from the repo path."
+    "note": "vultra_tests and launcher smoke pass; the addon-host smoke fails because Smart App Control blocks the unsigned bad-ABI addon test DLL (badabi.addon_loaded). The helper was staged next to the game for the import run because SAC blocks loading the new unsigned helper from the repo path."
   },
   "live_shared_harness": {
-    "build": "Vultra 0.1.0 (Release, build 2026-12-10T14:44:23Z 46fe4efc017e-dirty)",
-    "source_commit": "46fe4ef",
+    "build": "Vultra 0.1.0 (Release, build 2026-12-10T14:55:25Z 6611ee6f0e26)",
+    "source_commit": "6611ee6",
     "outcome": "validated",
     "helper_abi": 10,
+    "validation_requested": true,
+    "validation_enabled": true,
     "checksum_match": true,
     "reference_match": true,
     "validation_errors": 0

@@ -52,7 +52,16 @@ exit code, stale ABI-3/4 CLI labels.
   match=1, 0 validation errors, harness ABI 10 JSON.
 - `docs/benchmarks/2026-12-10-aperture-msaa-preflight/` — increment 1.
 
-Remaining limits: the Aperture sprite is not rendered into the imported image,
-not written back to the real RTV and not compared against the live post-draw
-target. One adapter/title; no AMD/Intel/WARP or synthetic MSAA regression test.
-Final re-review of these fixes is pending.
+## Round 2 — evidence fixes applied
+
+- The committed harness JSON now comes from clean build `6611ee6f0e26` with
+  `--validation`: `validation_requested=true`, `validation_enabled=true`,
+  `checksum_match=true`, `reference_match=true`, `validation_errors=0`.
+- 146/146 unit tests pass; CTest is 2/3 because Smart App Control blocks the
+  unsigned bad-ABI addon test DLL.
+- TASKS/PROJECT scope “round 3” to increment 1 and record increment 2 review
+  fixes separately.
+- BENCHMARKS/CHANGELOG test counts and fixture naming corrected.
+- The Aperture sprite is still not rendered into the imported image, written
+  back or compared against the live post-draw target. Final evidence check is
+  pending.
