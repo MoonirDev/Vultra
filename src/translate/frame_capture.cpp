@@ -194,6 +194,7 @@ FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
         ParseU32(fields, "rtv_height", &summary.height);
         ParseU32(fields, "rtv_samples", &summary.samples);
         ParseU32(fields, "rtv_id", &summary.rtv_id);
+        ParseU32(fields, "rtv_resource_id", &summary.rtv_resource_id);
         summary.vs_hash = FieldOrEmpty(fields, "vs");
         summary.ps_hash = FieldOrEmpty(fields, "ps");
         if (rtv_ok == 0) {
@@ -295,6 +296,7 @@ json::Value FrameValidationToJson(const FrameCaptureValidation& result,
         item.Set("height", draw.height);
         item.Set("samples", draw.samples);
         item.Set("rtv_id", draw.rtv_id);
+        item.Set("rtv_resource_id", draw.rtv_resource_id);
         item.Set("vs", draw.vs_hash);
         item.Set("ps", draw.ps_hash);
         item.Set("has_before", draw.has_before);

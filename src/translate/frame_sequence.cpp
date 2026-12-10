@@ -93,23 +93,56 @@ bool ParseFrameEntries(const std::filesystem::path& base,
     return true;
 }
 
-struct ClearEvent {
-    uint32_t at_draw = 0;
-    uint32_t rtv_id = 0;
-    float color[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+enum class FrameEventType {
+    Clear,
+    CopyResource,
+    CopySubresource,
+    Resolve,
+    Unknown,
 };
 
-std::vector<ClearEvent> LoadClearEvents(const std::filesystem::path& base) {
-    std::vector<ClearEvent> events;
+struct FrameEvent {
+    uint32_t at_draw = 0;
+    FrameEventType type = FrameEventType::Unknown;
+    uint32_t rtv_id = 0;
+    uint32_t dst_id = 0;
+    uint32_t src_id = 0;
+    uint32_t dst_sub = 0;
+    uint32_t src_sub = 0;
+    uint32_t format = 0;
+    float color[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    bool has_draw = false;
+    bool has_color = false;
+    bool has_ids = false;
+};
+
+const char* FrameEventTypeName(FrameEventType type) {
+    switch (type) {
+    case FrameEventType::Clear:
+        return "clear";
+    case FrameEventType::CopyResource:
+        return "copy_resource";
+    case FrameEventType::CopySubresource:
+        return "copy_subresource";
+    case FrameEventType::Resolve:
+        return "resolve";
+    default:
+        return "unknown";
+    }
+}
+
+std::vector<FrameEvent> LoadFrameEvents(const std::filesystem::path& base) {
+    std::vector<FrameEvent> events;
     const std::string text = ReadText(base / "frame_events.txt");
     if (text.empty()) return events;
     std::istringstream lines(text);
     std::string line;
     while (std::getline(lines, line)) {
-        if (line.find("event=clear") == std::string::npos) continue;
-        ClearEvent event;
-        bool has_draw = false;
-        bool has_color = false;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        FrameEvent event;
+        bool saw_dst = false;
+        bool saw_src = false;
         std::istringstream fields(line);
         std::string token;
         while (fields >> token) {
@@ -120,9 +153,38 @@ std::vector<ClearEvent> LoadClearEvents(const std::filesystem::path& base) {
             if (key == "at_draw") {
                 event.at_draw = static_cast<uint32_t>(
                     std::strtoul(value.c_str(), nullptr, 10));
-                has_draw = true;
+                event.has_draw = true;
+            } else if (key == "event") {
+                if (value == "clear") {
+                    event.type = FrameEventType::Clear;
+                } else if (value == "copy_resource") {
+                    event.type = FrameEventType::CopyResource;
+                } else if (value == "copy_subresource") {
+                    event.type = FrameEventType::CopySubresource;
+                } else if (value == "resolve") {
+                    event.type = FrameEventType::Resolve;
+                } else {
+                    event.type = FrameEventType::Unknown;
+                }
             } else if (key == "rtv_id") {
                 event.rtv_id = static_cast<uint32_t>(
+                    std::strtoul(value.c_str(), nullptr, 10));
+            } else if (key == "dst_id") {
+                event.dst_id = static_cast<uint32_t>(
+                    std::strtoul(value.c_str(), nullptr, 10));
+                saw_dst = true;
+            } else if (key == "src_id") {
+                event.src_id = static_cast<uint32_t>(
+                    std::strtoul(value.c_str(), nullptr, 10));
+                saw_src = true;
+            } else if (key == "dst_sub") {
+                event.dst_sub = static_cast<uint32_t>(
+                    std::strtoul(value.c_str(), nullptr, 10));
+            } else if (key == "src_sub") {
+                event.src_sub = static_cast<uint32_t>(
+                    std::strtoul(value.c_str(), nullptr, 10));
+            } else if (key == "format") {
+                event.format = static_cast<uint32_t>(
                     std::strtoul(value.c_str(), nullptr, 10));
             } else if (key == "color") {
                 float rgba[4] = {};
@@ -131,14 +193,22 @@ std::vector<ClearEvent> LoadClearEvents(const std::filesystem::path& base) {
                 std::istringstream color_stream(color);
                 if (color_stream >> rgba[0] >> rgba[1] >> rgba[2] >> rgba[3]) {
                     std::memcpy(event.color, rgba, sizeof(rgba));
-                    has_color = true;
+                    event.has_color = true;
                 }
             }
         }
-        if (has_draw && has_color) events.push_back(event);
+        if (!event.has_draw) continue;
+        if (event.type == FrameEventType::Clear && !event.has_color) continue;
+        event.has_ids = saw_dst && saw_src;
+        events.push_back(event);
     }
     return events;
 }
+
+struct AppliedClear {
+    uint32_t ordinal = 0;
+    float color[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+};
 
 } // namespace
 
@@ -176,16 +246,122 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         result.outcome = "unsupported-capture";
         return result;
     }
-    const std::vector<ClearEvent> clears = LoadClearEvents(base);
-    if (!clears.empty()) {
-        for (const auto& draw : frame.draws) {
+    if (frame.draws.size() != entries.size()) {
+        result.outcome = "unsupported-capture";
+        result.error = "draw manifest count does not match frame.txt";
+        return result;
+    }
+    for (size_t i = 0; i < entries.size(); ++i) {
+        if (frame.draws[i].ordinal != entries[i].first) {
+            result.outcome = "unsupported-capture";
+            result.error = "draw manifest order does not match frame.txt";
+            return result;
+        }
+    }
+    const uint32_t first_ordinal = entries.front().first;
+    const uint32_t last_ordinal = entries.back().first;
+    const std::vector<FrameEvent> events = LoadFrameEvents(base);
+    std::vector<AppliedClear> applied_clears;
+    for (const auto& event : events) {
+        if (event.at_draw < first_ordinal || event.at_draw > last_ordinal) {
+            continue;
+        }
+        if (event.at_draw == first_ordinal) {
+            // Events at the first ordinal are already reflected in the first
+            // draw's captured before image.
+            if (event.type == FrameEventType::Clear) ++result.skipped_clears;
+            continue;
+        }
+        const size_t index = event.at_draw - first_ordinal;
+        if (index >= frame.draws.size()) {
+            result.outcome = "unsupported-capture";
+            result.error = "frame event at_draw=" +
+                           std::to_string(event.at_draw) +
+                           " is not a captured draw ordinal";
+            return result;
+        }
+        const FrameDrawSummary& draw = frame.draws[index];
+        if (event.type == FrameEventType::Clear) {
             if (draw.rtv_id == 0) {
                 result.outcome = "unsupported-capture";
                 result.error =
                     "clear events require rtv_id in every draw manifest";
                 return result;
             }
+            if (event.rtv_id != draw.rtv_id) {
+                ++result.skipped_clears;
+                continue;
+            }
+            if (draw.rtv_format != 28 || draw.samples != 1) {
+                result.outcome = "unsupported-format";
+                result.error =
+                    "clear event at_draw=" + std::to_string(event.at_draw) +
+                    " targets format " + std::to_string(draw.rtv_format) +
+                    " samples " + std::to_string(draw.samples) +
+                    "; only single-sample DXGI_FORMAT_R8G8B8A8_UNORM (28) is "
+                    "supported";
+                return result;
+            }
+            if (draw.width == 0 || draw.height == 0) {
+                result.outcome = "unsupported-capture";
+                result.error = "clear event target has zero extent";
+                return result;
+            }
+            applied_clears.push_back(
+                {event.at_draw,
+                 {event.color[0], event.color[1], event.color[2], event.color[3]}});
+            continue;
         }
+        if (event.type == FrameEventType::CopyResource ||
+            event.type == FrameEventType::CopySubresource ||
+            event.type == FrameEventType::Resolve) {
+            if (!event.has_ids) {
+                result.outcome = "unsupported-capture";
+                result.error =
+                    std::string("frame event ") +
+                    FrameEventTypeName(event.type) +
+                    " at_draw=" + std::to_string(event.at_draw) +
+                    " lacks dst_id/src_id";
+                return result;
+            }
+            uint32_t target_resource_id = 0;
+            for (const auto& draw_entry : frame.draws) {
+                if (draw_entry.rtv_resource_id == 0) {
+                    result.outcome = "unsupported-capture";
+                    result.error =
+                        "copy/resolve events require rtv_resource_id in every "
+                        "draw manifest";
+                    return result;
+                }
+                if (target_resource_id == 0) {
+                    target_resource_id = draw_entry.rtv_resource_id;
+                } else if (target_resource_id !=
+                           draw_entry.rtv_resource_id) {
+                    result.outcome = "unsupported-capture";
+                    result.error =
+                        "draw manifests disagree on rtv_resource_id";
+                    return result;
+                }
+            }
+            if (event.dst_id == target_resource_id) {
+                ++result.unhandled_events;
+                result.outcome = "unsupported-event";
+                result.error =
+                    std::string("unhandled ") +
+                    FrameEventTypeName(event.type) + " event at_draw=" +
+                    std::to_string(event.at_draw) +
+                    " writes the replayed resource " +
+                    std::to_string(target_resource_id);
+                return result;
+            }
+            // Copies/resolves that only read the replayed resource do not
+            // change the target image and are left to the per-draw capture.
+            continue;
+        }
+        result.outcome = "unsupported-event";
+        result.error = "unknown frame event at_draw=" +
+                       std::to_string(event.at_draw);
+        return result;
     }
     result.draw_count = static_cast<uint32_t>(entries.size());
     const std::filesystem::path temp_root = MakeTempDirectory();
@@ -233,11 +409,20 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             break;
         }
         if (!previous_pixels.empty()) {
-            for (const auto& clear : clears) {
-                if (clear.at_draw != entry.first) continue;
-                if (i >= frame.draws.size() ||
-                    clear.rtv_id != frame.draws[i].rtv_id) {
-                    continue;
+            bool clear_applied = true;
+            for (const auto& clear : applied_clears) {
+                if (clear.ordinal != entry.first) continue;
+                if (i >= frame.draws.size()) continue;
+                const FrameDrawSummary& draw = frame.draws[i];
+                const size_t expected =
+                    static_cast<size_t>(draw.width) * draw.height * 4;
+                if (expected == 0 || previous_pixels.size() != expected) {
+                    result.outcome = "unsupported-capture";
+                    result.error =
+                        "intermediate image size does not match the clear "
+                        "target";
+                    clear_applied = false;
+                    break;
                 }
                 const auto to_byte = [](float value) {
                     value = std::clamp(value, 0.0f, 1.0f);
@@ -252,6 +437,7 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
                 }
                 ++result.applied_clears;
             }
+            if (!clear_applied) break;
             std::vector<uint8_t> feed = previous_pixels;
             if (perturb_intermediate && i == 1) {
                 // Test-only control: invert the RGB channels of the first
@@ -337,6 +523,8 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
     root.Set("draw_count", result.draw_count);
     root.Set("matched_draws", result.matched_draws);
     root.Set("applied_clears", result.applied_clears);
+    root.Set("skipped_clears", result.skipped_clears);
+    root.Set("unhandled_events", result.unhandled_events);
     root.Set("final_match", result.final_match);
     root.Set("final_max_delta", result.final_max_delta);
     root.Set("final_mismatched_pixels", result.final_mismatched_pixels);
@@ -348,7 +536,9 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
              "uses the existing per-draw Vulkan replay paths; each later draw "
              "receives the previous rendered pixels as its before image; "
              "between-draw clears are applied from frame_events.txt when rtv_id "
-             "matches; copies/resolves are recorded by T-138 but not replayed");
+             "matches and the target is single-sample R8G8B8A8_UNORM; "
+             "copy/resolve events that write the replayed resource fail closed, "
+             "read-only copies are left to the per-draw capture");
     json::Value draws = json::Value::Array{};
     for (const auto& draw : result.draws) {
         json::Value item = json::Value::Object{};

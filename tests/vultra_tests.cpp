@@ -7440,6 +7440,43 @@ VULTRA_TEST(frame_capture_validation_checks_rtv_chain) {
     fs::remove_all(directory, ec);
 }
 
+namespace {
+
+bool WriteFrameSequenceFixture(const std::filesystem::path& directory,
+                               uint32_t format, bool with_rtv_id,
+                               bool with_resource_id) {
+    std::error_code ec;
+    std::filesystem::remove_all(directory, ec);
+    std::filesystem::create_directories(directory / "draw_1", ec);
+    std::filesystem::create_directories(directory / "draw_2", ec);
+    if (ec) return false;
+    auto write_draw = [&](int index, char before_byte, char after_byte) {
+        std::string manifest =
+            "draw_index=" + std::to_string(index) +
+            " type=DrawIndexed index_count=6 start_index=0 base_vertex=0 "
+            "rtv_format=" + std::to_string(format) +
+            " rtv_width=4 rtv_height=4 rtv_samples=1 rtv_ok=1 "
+            "vs=0x6fcd67ae46a8a71f ps=0x919ce09b6e36b718";
+        if (with_rtv_id) manifest += " rtv_id=1";
+        if (with_resource_id) manifest += " rtv_resource_id=14";
+        manifest += "\n";
+        const auto draw_dir =
+            directory / ("draw_" + std::to_string(index));
+        return vultra::platform::WriteTextFile(draw_dir / "manifest.txt",
+                                               manifest) &&
+               vultra::platform::WriteTextFile(draw_dir / "rtv_before.bin",
+                                               std::string(64, before_byte)) &&
+               vultra::platform::WriteTextFile(draw_dir / "rtv_after.bin",
+                                               std::string(64, after_byte));
+    };
+    return write_draw(1, '\0', '\x11') && write_draw(2, '\x11', '\x22') &&
+           vultra::platform::WriteTextFile(
+               directory / "frame.txt",
+               "range=1-2\ndraw=1 dir=draw_1\ndraw=2 dir=draw_2\n");
+}
+
+} // namespace
+
 VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
     namespace fs = std::filesystem;
     const auto directory =
@@ -7500,16 +7537,20 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
         restore_manifest2{manifest2,
                           vultra::platform::ReadTextFile(manifest2)},
         restore_events{event_path, vultra::platform::ReadTextFile(event_path)};
-    const auto ensure_rtv_id = [](const fs::path& path) {
+    const auto ensure_field = [](const fs::path& path, const char* key,
+                                 const char* value) {
         const auto text = vultra::platform::ReadTextFile(path);
-        if (!text || text->find("rtv_id=") != std::string::npos) return;
+        if (!text) return;
+        if (text->find(std::string(key) + "=") != std::string::npos) return;
         std::string patched = *text;
         if (!patched.empty() && patched.back() != '\n') patched += ' ';
-        patched += "rtv_id=1\n";
+        patched += std::string(key) + "=" + value + "\n";
         vultra::platform::WriteTextFile(path, patched);
     };
-    ensure_rtv_id(manifest1);
-    ensure_rtv_id(manifest2);
+    ensure_field(manifest1, "rtv_id", "1");
+    ensure_field(manifest1, "rtv_resource_id", "14");
+    ensure_field(manifest2, "rtv_id", "1");
+    ensure_field(manifest2, "rtv_resource_id", "14");
     CHECK(vultra::platform::WriteTextFile(
         event_path,
         "at_draw=2 event=clear rtv_id=1 "
@@ -7517,17 +7558,20 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
     const auto cleared = vultra::translate::RunCapturedFrameSequence(
         *directory, false, -1, false);
     std::printf(
-        "frame-sequence-clear outcome=%s error=%s applied=%u final_match=%d "
-        "mism=%u\n",
+        "frame-sequence-clear outcome=%s error=%s applied=%u skipped=%u "
+        "final_match=%d mism=%u\n",
         cleared.outcome.c_str(), cleared.error.c_str(), cleared.applied_clears,
-        cleared.final_match ? 1 : 0, cleared.final_mismatched_pixels);
+        cleared.skipped_clears, cleared.final_match ? 1 : 0,
+        cleared.final_mismatched_pixels);
     CHECK(!cleared.success);
     CHECK(!cleared.final_match);
     CHECK_EQ(cleared.applied_clears, 1u);
+    CHECK_EQ(cleared.skipped_clears, 0u);
     CHECK_EQ(cleared.final_mismatched_pixels, 2073600u);
 
     // A clear for a different RTV ID must not be applied; the normal sequence
-    // still matches and applied_clears stays zero.
+    // still matches, applied_clears stays zero and the clear is counted as
+    // skipped.
     CHECK(vultra::platform::WriteTextFile(
         event_path,
         "at_draw=2 event=clear rtv_id=2 "
@@ -7535,12 +7579,75 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
     const auto nonmatching = vultra::translate::RunCapturedFrameSequence(
         *directory, false, -1, false);
     std::printf(
-        "frame-sequence-clear-other outcome=%s applied=%u final_match=%d\n",
+        "frame-sequence-clear-other outcome=%s applied=%u skipped=%u "
+        "final_match=%d\n",
         nonmatching.outcome.c_str(), nonmatching.applied_clears,
-        nonmatching.final_match ? 1 : 0);
+        nonmatching.skipped_clears, nonmatching.final_match ? 1 : 0);
     CHECK(nonmatching.success);
     CHECK(nonmatching.final_match);
     CHECK_EQ(nonmatching.applied_clears, 0u);
+    CHECK_EQ(nonmatching.skipped_clears, 1u);
+
+    // A clear at the first captured ordinal is already in the captured before
+    // image and must be skipped, not applied.
+    CHECK(vultra::platform::WriteTextFile(
+        event_path,
+        "at_draw=1 event=clear rtv_id=1 "
+        "color=1.000000,0.000000,1.000000,1.000000\n"));
+    const auto prefirst = vultra::translate::RunCapturedFrameSequence(
+        *directory, false, -1, false);
+    std::printf(
+        "frame-sequence-clear-prefirst outcome=%s applied=%u skipped=%u "
+        "final_match=%d\n",
+        prefirst.outcome.c_str(), prefirst.applied_clears,
+        prefirst.skipped_clears, prefirst.final_match ? 1 : 0);
+    CHECK(prefirst.success);
+    CHECK(prefirst.final_match);
+    CHECK_EQ(prefirst.applied_clears, 0u);
+    CHECK_EQ(prefirst.skipped_clears, 1u);
+
+    // A read-only copy of the replayed resource does not change the target and
+    // is left to the per-draw capture.
+    CHECK(vultra::platform::WriteTextFile(
+        event_path, "at_draw=2 event=copy_resource dst_id=1 src_id=14\n"));
+    const auto read_only_copy = vultra::translate::RunCapturedFrameSequence(
+        *directory, false, -1, false);
+    std::printf(
+        "frame-sequence-copy-read outcome=%s unhandled=%u final_match=%d\n",
+        read_only_copy.outcome.c_str(), read_only_copy.unhandled_events,
+        read_only_copy.final_match ? 1 : 0);
+    CHECK(read_only_copy.success);
+    CHECK(read_only_copy.final_match);
+    CHECK_EQ(read_only_copy.unhandled_events, 0u);
+
+    // A copy that writes the replayed resource is not replayed and must fail
+    // closed rather than silently producing a wrong final image.
+    CHECK(vultra::platform::WriteTextFile(
+        event_path, "at_draw=2 event=copy_resource dst_id=14 src_id=1\n"));
+    const auto writing_copy = vultra::translate::RunCapturedFrameSequence(
+        *directory, false, -1, false);
+    std::printf(
+        "frame-sequence-copy-write outcome=%s error=%s unhandled=%u\n",
+        writing_copy.outcome.c_str(), writing_copy.error.c_str(),
+        writing_copy.unhandled_events);
+    CHECK(!writing_copy.success);
+    CHECK_EQ(writing_copy.outcome, std::string("unsupported-event"));
+    CHECK_EQ(writing_copy.unhandled_events, 1u);
+
+    // A resolve that writes the replayed resource is likewise unhandled.
+    CHECK(vultra::platform::WriteTextFile(
+        event_path,
+        "at_draw=2 event=resolve dst_id=14 dst_sub=0 src_id=3 src_sub=0 "
+        "format=28\n"));
+    const auto writing_resolve = vultra::translate::RunCapturedFrameSequence(
+        *directory, false, -1, false);
+    std::printf(
+        "frame-sequence-resolve-write outcome=%s error=%s unhandled=%u\n",
+        writing_resolve.outcome.c_str(), writing_resolve.error.c_str(),
+        writing_resolve.unhandled_events);
+    CHECK(!writing_resolve.success);
+    CHECK_EQ(writing_resolve.outcome, std::string("unsupported-event"));
+    CHECK_EQ(writing_resolve.unhandled_events, 1u);
 }
 
 VULTRA_TEST(frame_sequence_clear_requires_rtv_id) {
@@ -7548,32 +7655,7 @@ VULTRA_TEST(frame_sequence_clear_requires_rtv_id) {
     const auto directory =
         fs::temp_directory_path() /
         ("vultra-frame-seq-no-rtv-" + std::to_string(GetCurrentProcessId()));
-    std::error_code ec;
-    fs::remove_all(directory, ec);
-    fs::create_directories(directory / "draw_1", ec);
-    fs::create_directories(directory / "draw_2", ec);
-    CHECK(!ec);
-    auto write_draw = [&](int index, char before_byte, char after_byte) {
-        const std::string manifest =
-            "draw_index=" + std::to_string(index) +
-            " type=DrawIndexed index_count=6 start_index=0 base_vertex=0 "
-            "rtv_format=28 rtv_width=4 rtv_height=4 rtv_samples=1 rtv_ok=1 "
-            "vs=0x6fcd67ae46a8a71f ps=0x919ce09b6e36b718\n";
-        CHECK(vultra::platform::WriteTextFile(
-            directory / ("draw_" + std::to_string(index)) / "manifest.txt",
-            manifest));
-        CHECK(vultra::platform::WriteTextFile(
-            directory / ("draw_" + std::to_string(index)) / "rtv_before.bin",
-            std::string(64, before_byte)));
-        CHECK(vultra::platform::WriteTextFile(
-            directory / ("draw_" + std::to_string(index)) / "rtv_after.bin",
-            std::string(64, after_byte)));
-    };
-    write_draw(1, '\0', '\x11');
-    write_draw(2, '\x11', '\x22');
-    CHECK(vultra::platform::WriteTextFile(
-        directory / "frame.txt",
-        "range=1-2\ndraw=1 dir=draw_1\ndraw=2 dir=draw_2\n"));
+    CHECK(WriteFrameSequenceFixture(directory, 28, false, false));
     CHECK(vultra::platform::WriteTextFile(
         directory / "frame_events.txt",
         "at_draw=2 event=clear rtv_id=1 "
@@ -7583,6 +7665,48 @@ VULTRA_TEST(frame_sequence_clear_requires_rtv_id) {
     CHECK(!result.success);
     CHECK_EQ(result.outcome, std::string("unsupported-capture"));
     CHECK(result.error.find("rtv_id") != std::string::npos);
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(frame_sequence_clear_rejects_unsupported_format) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-frame-seq-format-" + std::to_string(GetCurrentProcessId()));
+    CHECK(WriteFrameSequenceFixture(directory, 87, true, true));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "frame_events.txt",
+        "at_draw=2 event=clear rtv_id=1 "
+        "color=1.000000,0.000000,1.000000,1.000000\n"));
+    const auto result = vultra::translate::RunCapturedFrameSequence(
+        directory.string(), false, -1, false);
+    std::printf("frame-sequence-clear-format outcome=%s error=%s\n",
+                result.outcome.c_str(), result.error.c_str());
+    CHECK(!result.success);
+    CHECK_EQ(result.outcome, std::string("unsupported-format"));
+    CHECK(result.error.find("format 87") != std::string::npos);
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(frame_sequence_copy_requires_resource_id) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-frame-seq-no-res-" + std::to_string(GetCurrentProcessId()));
+    CHECK(WriteFrameSequenceFixture(directory, 28, true, false));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "frame_events.txt",
+        "at_draw=2 event=copy_resource dst_id=14 src_id=1\n"));
+    const auto result = vultra::translate::RunCapturedFrameSequence(
+        directory.string(), false, -1, false);
+    std::printf("frame-sequence-copy-no-res outcome=%s error=%s\n",
+                result.outcome.c_str(), result.error.c_str());
+    CHECK(!result.success);
+    CHECK_EQ(result.outcome, std::string("unsupported-capture"));
+    CHECK(result.error.find("rtv_resource_id") != std::string::npos);
+    std::error_code ec;
     fs::remove_all(directory, ec);
 }
 

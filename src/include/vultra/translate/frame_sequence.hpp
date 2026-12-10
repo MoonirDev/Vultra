@@ -43,6 +43,8 @@ struct FrameSequenceReplayResult {
     uint32_t draw_count = 0;
     uint32_t matched_draws = 0;
     uint32_t applied_clears = 0;
+    uint32_t skipped_clears = 0;
+    uint32_t unhandled_events = 0;
     bool final_match = false;
     uint32_t final_max_delta = 0;
     uint32_t final_mismatched_pixels = 0;
