@@ -33,6 +33,7 @@
 #include "vultra/translate/dxbc_spirv.hpp"
 #include "vultra/translate/vgir.hpp"
 #include "vultra/translate/frame_capture.hpp"
+#include "vultra/translate/frame_sequence.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/present/present_loop.hpp"
 #include "translate/proxy_staging.hpp"
@@ -7306,6 +7307,30 @@ VULTRA_TEST(frame_capture_validation_checks_rtv_chain) {
     CHECK(!result.valid);
     CHECK(result.error.find("no captured render target") != std::string::npos);
     fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
+    const auto directory =
+        vultra::platform::GetEnv("VULTRA_FRAME_SEQUENCE_TEST_DIR");
+    if (!directory || directory->empty()) return;
+    const auto result = vultra::translate::RunCapturedFrameSequence(
+        *directory, false, -1);
+    std::printf("frame-sequence outcome=%s error=%s draws=%zu\n",
+                result.outcome.c_str(), result.error.c_str(),
+                result.draws.size());
+    for (const auto& draw : result.draws) {
+        std::printf(
+            "  draw %u outcome=%s error=%s success=%d match=%d delta=%u mism=%u\n",
+            draw.ordinal, draw.outcome.c_str(), draw.error.c_str(),
+            draw.success ? 1 : 0, draw.pixels_match ? 1 : 0, draw.max_delta,
+            draw.mismatched_pixels);
+    }
+    CHECK(result.success);
+    CHECK(result.final_match);
+    CHECK_EQ(result.draw_count, 2u);
+    CHECK_EQ(result.matched_draws, 2u);
+    CHECK(result.final_mismatched_pixels == 0);
+    CHECK(result.final_rendered_checksum == result.final_reference_checksum);
 }
 
 VULTRA_TEST(vgir_validates_each_vertex_slot_size) {

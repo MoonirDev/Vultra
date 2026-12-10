@@ -6157,6 +6157,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
         return result;
     }
     result.rendered_checksum = HashBytes(render.pixels);
+    result.rendered_pixels = render.pixels;
     result.comparison_ran = true;
     const CapturedDrawPixelComparison comparison =
         CompareCapturedDrawPixels(draw.after, render.pixels);
@@ -6632,6 +6633,7 @@ CapturedDrawReplayResult RunCapturedColorDrawReplay(const std::string& capture_d
         static_cast<const uint8_t*>(readback.mapped),
         static_cast<const uint8_t*>(readback.mapped) + draw.after.size());
     result.rendered_checksum = HashBytes(rendered);
+    result.rendered_pixels = rendered;
     const CapturedDrawPixelComparison comparison =
         CompareCapturedDrawPixels(draw.after, rendered);
     result.max_delta = comparison.max_delta;
@@ -9424,6 +9426,7 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         static_cast<const uint8_t*>(readback.mapped),
         static_cast<const uint8_t*>(readback.mapped) + draw.after.size());
     result.rendered_checksum = HashBytes(rendered);
+    result.rendered_pixels = rendered;
     const CapturedDrawPixelComparison comparison =
         CompareCapturedDrawPixels(draw.after, rendered);
     result.max_delta = comparison.max_delta;
@@ -10157,6 +10160,7 @@ CapturedDrawReplayResult RunCapturedAtlasTextReplay(const std::string& capture_d
         static_cast<const uint8_t*>(readback.mapped),
         static_cast<const uint8_t*>(readback.mapped) + draw.after.size());
     result.rendered_checksum = HashBytes(rendered);
+    result.rendered_pixels = rendered;
     const CapturedDrawPixelComparison comparison =
         CompareCapturedDrawPixels(draw.after, rendered);
     result.max_delta = comparison.max_delta;
@@ -10873,6 +10877,7 @@ CapturedDrawReplayResult RunCapturedAtlyssPreviewReplay(const std::string& captu
         static_cast<const uint8_t*>(readback.mapped),
         static_cast<const uint8_t*>(readback.mapped) + draw.after.size());
     result.rendered_checksum = HashBytes(rendered);
+    result.rendered_pixels = rendered;
     const CapturedDrawPixelComparison comparison =
         CompareCapturedDrawPixels(draw.after, rendered);
     result.max_delta = comparison.max_delta;
