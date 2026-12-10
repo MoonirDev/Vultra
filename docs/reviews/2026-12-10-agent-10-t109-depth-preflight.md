@@ -896,3 +896,130 @@ Clean build `2026-12-10T09:10:42Z 4885049e91e5`: normal run 12 frames, 9/9
 reached depth draws applied with `flag=1`, 9 `postdraw-applied`, 0 validation
 errors. Wrong-checksum control: 10 frames, 7/7 reached draws `flag=0`,
 7 `postdraw-flag=0`, 0 `flag=1`. 144 tests, CTest 3/3. Re-review requested.
+
+---
+
+## ABI 7 re-review (2026-12-10)
+
+Scope: current HEAD is `d5c380d` (the stated `8354222` plus a one-line README
+reach-count correction from 8/11 to 9/12); source/tests are from `b62490e`,
+docs/review from `4885049`, evidence from `8354222`. `git diff --stat
+b62490e..HEAD -- src tests` is empty, so the fixes under review are exactly the
+`b62490e` source. Evidence build is `2026-12-10T09:10:42Z 4885049e91e5`.
+
+Tests: ran `build\bin\vultra_tests.exe` at HEAD: **144 tests, 0 failures**. I
+did not rerun the in-game capture, CTest, Vulkan validation, the D3D11 debug
+layer or `verify-cleanup.ps1`; the pinned logs were read only. The worktree was
+clean and no implementation files were modified.
+
+Verdict: **accept experimental retention for the tested adapter.** M1-M4 are
+fixed and the normal/negative-control evidence is internally consistent. No new
+Critical, High or Medium finding. Remaining items are Low robustness/docs gaps:
+ignored begin/end command-buffer results, a stale `PROJECT_STATE.md` header, and
+the already-documented lack of a positive automated ABI 7 harness test, a
+final-frame comparison and cross-vendor/depth-content coverage.
+
+### M1-M4 verification
+
+- **M1 fixed and reachable.** `RunCapturedDepthBackgroundReplay` sets
+  `validation_messenger_active` from `instance->debug_messenger_active()`
+  (`shader_probe.cpp:7488`). The live wrapper reads
+  `VULTRA_LIVE_RENDER_VALIDATION` (`:12372-12376`), passes it into the replay
+  (`:12388`), and fails when validation was requested but the messenger is not
+  active or the final error count is nonzero (`:12398-12408`). The success path
+  refreshes the count after the fence wait and cleanup (`:8708`), so the check
+  is not reading only the pre-render value. `Instance::Create` requests a debug
+  messenger when validation is on (`src/vulkan/instance.cpp:144-160`), and the
+  failure returns before the proxy applies the pass. The 9/9 normal run used
+  the documented `VULTRA_LIVE_RENDER_VALIDATION=1` recipe, so its success
+  implies an active messenger and 0 counted errors. The pinned log does not
+  echo the environment variable; that part of the claim remains tied to the
+  documented run recipe and `verification.txt`, not to an independent log line.
+- **M2 fixed.** On submit or fence-wait failure the live helper now calls
+  `vkDeviceWaitIdle` (`:8680`) before `vkDestroyFence` (`:8682`),
+  `FreeCommandBuffer` (`:8683`) and `cleanup()` (`:8686`). `cleanup()` is the
+  only path that frees the imported color/before/flag/depth `VkDeviceMemory`
+  and images, so none is released before the device is idle. The success path
+  also waits on the fence before freeing the command buffer and calling
+  `cleanup()` (`:8705-8708`). The wait-idle result is not checked, which is
+  acceptable on a device-loss failure but worth remembering.
+- **M3 fixed and correctly placed.** The live path checks
+  `selected->SupportsExtension(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME)` and
+  returns `setup-failed` with a specific error (`:7527-7532`). The check is
+  after `Device::Create` but before the external images are imported
+  (`:7696-7723`) and before the keyed submit (`:8675`). `DeviceExtensionsFor`
+  only enables the extension when supported (`instance.cpp:203-206`), so an
+  unsupported device cannot receive a keyed submit. The keyed-mutex-extension
+  limitation is now explicitly guarded, and the normal Vulkan log lists
+  `VK_KHR_win32_keyed_mutex` on all 9 device sequences.
+- **M4 fixed.** `src/benchmark/live_shared_harness.cpp:265-267` accepts
+  `version() >= 3 && version() <= 7` and reports "helper ABI is not 3-7". The
+  ABI 7 export/version/null test and the bad-ABI 8 mock still pass. A positive
+  harness run that actually calls the ABI 7 export is still absent; the docs
+  list that as remaining work, so this is a coverage gap, not a regression.
+
+### Low-item verification
+
+- **Wrong-checksum control works.** `LiveRenderPostDrawWrongEnabled` reads only
+  `VULTRA_LIVE_RENDER_POSTDRAW_WRONG` (`device_wrapper.hpp:3619-3624`) and flips
+  one expected checksum word for the depth call (`:5305-5307`). Normal run:
+  12 frames, 9 prepared, 9 `applied flag=1`, 9 `postdraw-applied`, 9
+  `postdraw-frame=1`, 0 `expected=wrong`, 0 failure lines. Control: 10 frames,
+  7 prepared, 7 `applied flag=0`, 7 `postdraw-flag=0`, 7 `postdraw-applied`,
+  0 `flag=1`, 0 failure lines. The control is env-gated and inert when unset.
+  It proves the flag path and the shader's flag gate at the flag level; it is
+  still not a final-frame pixel comparison.
+- **Before/depth images return to `GENERAL`.** The before image goes
+  `GENERAL -> TRANSFER_SRC_OPTIMAL` (`:8341-8358`) and back
+  `TRANSFER_SRC_OPTIMAL -> GENERAL` (`:8607-8620`); the KMT depth goes
+  `GENERAL -> TRANSFER_SRC_OPTIMAL` (`:8417-8438`) and back
+  `TRANSFER_SRC_OPTIMAL -> GENERAL` (`:8621-8635`). Both hand-backs are recorded
+  before `vkEndCommandBuffer`. The shared color and flag end in `GENERAL`.
+- **Docs now distinguish checksum from final output.** README, `verification.txt`,
+  `COMPATIBILITY.md` and `BENCHMARKS.md` state that `flag=1` is the four 32-bit
+  GPU checksum matching captured `rtv_after`, not byte-exact pixels or the
+  final presented RTV. README/verification explain `run.json` `exit_code=1` as
+  the harness `frame-threshold` termination, not a helper failure. Current
+  claims no longer say the renderer is not wired or that the ABI cap must move
+  6->7; the preflight row and BENCHMARKS point at the ABI 7 wrapper. One stale
+  line remains: `PROJECT_STATE.md:3` still says last updated after the ABI 5/6
+  increments, although its T-109 row is current.
+- **Low L5 remains.** `vkBeginCommandBuffer` and `vkEndCommandBuffer` results
+  are still ignored (`shader_probe.cpp:8321`, `:8641`). A recording failure is
+  deferred to submit/fence failure, so the path fails closed, but checking the
+  results directly is still the better fix.
+- **L2 remains by design.** No visual or final-RTV capture; `flag=1` covers the
+  helper color checksum only. The docs say so.
+- **Positive ABI 7 harness coverage remains absent.** The docs list it under
+  remaining work; the in-game 9/9 run is the positive execution evidence.
+
+### Evidence check
+
+Normal pinned run: 12 frames captured, 9 device sequences, 9 prepared, 9
+`applied flag=1`, 9 `postdraw-applied`, 9 `postdraw-frame=1`, 0 failure lines.
+The Vulkan log has 9 `created logical device` sequences and no validation
+messages. The 9/9 figure is 9 reached-and-applied draws, not all 12 frames;
+README now says 9/12. The wrong control has 10 frames, 7 device sequences,
+7 prepared, 7 `applied flag=0`, 7 `postdraw-flag=0`, 0 `flag=1`, 0 failures.
+`run.json` and `run-wrong.json` both report build
+`2026-12-10T09:10:42Z 4885049e91e5`, `capture_end_reason=frame-threshold`,
+`success=true` and `exit_code=1`, with the documented threshold explanation.
+The "0 validation errors" result is accepted for this run on the strength of
+the documented validation env plus the new messenger gate; the pinned log
+itself does not echo the env.
+
+### Re-review verdict
+
+**Accept experimental retention of the ABI 7 live depth wrapper for the tested
+adapter.** The validation-messenger gate is real, the failed-submit path waits
+for device idle before reclaiming imported memory, keyed-mutex support is
+checked before import/submit, and the live-shared harness accepts ABI 3-7.
+The clean-build normal run and the wrong-checksum control support the 9/9
+`flag=1` and 7/7 `flag=0` claims, with `postdraw-applied` still meaning the
+pass ran rather than a proven final-frame overwrite. This acceptance does not
+cover byte-exact or final presented pixels, depth content/stencil, the live
+3-VB/4-CB bundle, cross-frame depth caching, reverse synchronization,
+AMD/Intel/WARP, GPU handle leaks or the D3D11 debug layer. Non-blocking
+follow-ups: check the begin/end command-buffer results, update the
+`PROJECT_STATE.md` header, and add a positive automated ABI 7 harness test and
+a final-frame reference comparison.

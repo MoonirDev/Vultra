@@ -8318,7 +8318,14 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
 
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    fn.vkBeginCommandBuffer(command, &begin);
+    if (fn.vkBeginCommandBuffer(command, &begin) != VK_SUCCESS) {
+        fn.vkDestroyFence(handle, fence, nullptr);
+        device->FreeCommandBuffer(command);
+        result.outcome = "failed";
+        result.error = "depth background command buffer begin failed";
+        cleanup();
+        return result;
+    }
     // Depth-background live path: color/depth imports are copied below.
     VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -8638,7 +8645,14 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
                                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer,
                                   1, &copy);
     }
-    fn.vkEndCommandBuffer(command);
+    if (fn.vkEndCommandBuffer(command) != VK_SUCCESS) {
+        fn.vkDestroyFence(handle, fence, nullptr);
+        device->FreeCommandBuffer(command);
+        result.outcome = "failed";
+        result.error = "depth background command buffer end failed";
+        cleanup();
+        return result;
+    }
 
     VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount = 1;

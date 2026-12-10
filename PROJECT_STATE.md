@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-10, after the T-109 ABI 5 live-before and ABI 6 live VB/IB/CB resource increments.
+Last updated: 2026-12-10, after the T-109 ABI 5/6 live-resource increments and the ABI 7 live depth-background wrapper.
 Goal.md status matrix: `docs/GOAL_STATUS.md`.
 
 ## Summary
