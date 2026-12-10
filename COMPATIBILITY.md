@@ -22,7 +22,7 @@
 | Intel GPUs | Untested | No hardware available |
 | Mixed-vendor | Validated in 3-GPU quick run | 2 NVIDIA + AMD integrated; compute and render exact; 4K untested |
 | Integrated + discrete | Validated in 3-GPU quick run | AMD integrated received ~5% of rows; measured weights |
-| Launcher GPU selection | Validated on this machine | Dashboard/Settings per-device selection excludes the AMD iGPU; `--gpus 0,1` benchmark marks GPU 2 `selected=false`, and a single selected GPU (GPU 1) runs `single-gpu-only` with GPU 0/2 idle. Selection applies to benchmark/bridge children only; games are unaffected |
+| Launcher GPU selection | Validated on this machine | Dashboard/Settings per-device selection excludes the AMD iGPU; `--gpus 0,1` benchmark marks GPU 2 `selected=false`, and a single selected GPU (GPU 1) runs `single-gpu-only` with GPU 0/2 idle. A stale list selects nothing and bridge probes refuse with no child process. Selection applies to benchmark/bridge children only; games are unaffected |
 | 3+ GPUs | Validated for 3 GPUs in quick run | 4+ GPUs untested; scheduler supports N devices |
 | eGPU / different PCIe generations | Untested | PCIe/UUID info captured; current NVIDIA link issue documented |
 | Win32 external-memory import | Same-device validated on all three GPUs | `OPAQUE_WIN32` is same-physical-device only; cross-device import is not a valid path |

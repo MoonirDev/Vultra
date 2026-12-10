@@ -1,5 +1,5 @@
 Vultra GPU selection auto-save check
-Build: 2026-12-10T12:28:34Z f37fbe5b7520
+Build: 2026-12-10T12:38:43Z ead3ecd90eb7
 Launcher client: 1280x860 @ 96 DPI
 
 Initial config: {"version":1} -> selected_gpus=[] (automatic: all usable)

@@ -3,7 +3,7 @@
 Status: implemented, real-hardware checked, unit-tested. This controls Vultra
 benchmark and bridge child processes only; it does not route game rendering.
 
-Build used for the archived run: `2026-12-10T12:28:34Z f37fbe5b7520` (clean
+Build used for the archived run: `2026-12-10T12:38:43Z ead3ecd90eb7` (clean
 tree; the unrelated in-progress `src/translate/device_wrapper.hpp` change was
 stashed for the build).
 
@@ -47,6 +47,27 @@ compute checksum `0x81c061fa84190959`, render checksum `0xc0bf72ab99d4366b`
 (matching the single-GPU reference), and GPU 2 reported `selected=false`,
 `participated=false`.
 
+Single-GPU check with only GPU 1 selected:
+
+```text
+vultra_bench.exe --benchmark all --quick --gpus 1 --single-only
+```
+
+Both workloads report `single-gpu-only`, `multi_gpu_requested=false`; only GPU 1
+is selected and participating.
+
+Stale-list check with seeded `selected_gpus=[99]`:
+
+```text
+0 of 3 GPU(s) selected
+Saved selection matched no usable device; select a GPU again.
+Dashboard: No GPU selected
+Click Run bridge -> Select at least two usable GPUs for a bridge probe.
+vultra_bench.exe child processes: 0
+```
+
+`launcher-no-gpu-selected.png` captures that state and the bridge refusal.
+
 Launcher check with a seeded `config.json` containing
 `rendering.selected_gpus=[0,1]`:
 
@@ -88,16 +109,21 @@ New unit coverage:
 - three usable devices with one excluded produce a filtered `--gpus` list;
 - configured-list fallback without a live scan;
 - legacy report fallback does not block a run or discard the persisted list;
-- bridge selection requires two devices and truncates to the first two.
+- legacy-derived `usable` flags never count as selectable;
+- bridge selection requires two live selected devices and fails on zero/one
+  even when a configured list exists; more than two truncates to the first two;
+- single-GPU selection forces `single-only`.
 
 ## Files
 
 - `gpu-list.json` — live device enumeration.
 - `benchmark-gpus-0-1.json` — quick benchmark with GPU 2 excluded.
+- `benchmark-single-gpu-1.json` — single-GPU run with only GPU 1 selected.
 - `ui-smoke.json` — launcher smoke report with `gpu_selected=[0,1]`.
 - `ui-smoke-config.json` — seeded config used by the launcher check.
 - `autosave-verification.txt` — real-click auto-save output.
-- `launcher-gpu-selection.png` — real launcher capture.
+- `launcher-gpu-selection.png` — real launcher capture with GPU 2 excluded.
+- `launcher-no-gpu-selected.png` — stale-list state and blocked bridge click.
 - `verification.txt` — condensed command output.
 
 ## Limits
@@ -109,7 +135,7 @@ New unit coverage:
   the real-click auto-save check verifies that card/Use all changes persist.
   The benchmark-button argument path is covered by the unit-tested helper plus
   the direct `--gpus 0,1` child run, not by a click-driven UI benchmark run.
-- Independent review round 1 found persistence/legacy guard and fallback
-  issues; the fixes are applied and re-review is pending. No AMD/Intel-only
-  selection run, no GPU handle-leak measurement, and no test of a device
-  disappearing between scan and run.
+- Independent review rounds 1 and 2 found persistence/legacy, dashboard-state
+  and bridge fail-closed issues; the fixes are applied and final re-review is
+  pending. No AMD/Intel-only selection run, no GPU handle-leak measurement, and
+  no test of a device disappearing between scan and run.

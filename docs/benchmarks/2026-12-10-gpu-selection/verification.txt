@@ -2,22 +2,21 @@ Vultra launcher GPU selection (T-134)
 Date: 2026-12-10
 
 Build:
-  Vultra 0.1.0 (Release, build 2026-12-10T12:28:34Z f37fbe5b7520)
-  (clean tree at f37fbe5b7520; src/translate/device_wrapper.hpp was stashed)
+  Vultra 0.1.0 (Release, build 2026-12-10T12:38:43Z ead3ecd90eb7)
+  (clean tree at ead3ecd90eb7; src/translate/device_wrapper.hpp was stashed)
 
-Command:
+Multi-GPU command:
   vultra_bench.exe --benchmark all --quick --gpus 0,1 --json benchmark-gpus-0-1.json
-
-Device list:
-  index 0  NVIDIA GeForce RTX 5060   discrete usable
-  index 1  NVIDIA GeForce RTX 3050   discrete usable
-  index 2  AMD Radeon(TM) Graphics   integrated usable (excluded)
-
-Benchmark report:
   all_valid=True distributed_validated=True
   compute checksum=0x81c061fa84190959 mismatched=0
   render  checksum=0xc0bf72ab99d4366b mismatched=0
   selected: GPU 0=true GPU 1=true GPU 2=false
+
+Single-GPU command:
+  vultra_bench.exe --benchmark all --quick --gpus 1 --single-only --json benchmark-single-gpu-1.json
+  all_valid=True multi_requested=False
+  status=single-gpu-only/single-gpu-only
+  selected/participated: GPU 0=false/false GPU 1=true/true GPU 2=false/false
 
 Launcher UI smoke with config rendering.selected_gpus=[0,1]:
   passed=True error=
@@ -28,6 +27,12 @@ Auto-save check (real UI click):
   before= (automatic: all usable)
   after_toggle=1,2 (GPU 0 excluded)
   after_use_all= (automatic: all usable)
+
+Stale-selection check (seeded selected_gpus=[99]):
+  0 of 3 GPU(s) selected; scan warns "Saved selection matched no usable device; select a GPU again."
+  Dashboard shows "No GPU selected".
+  Click Run bridge -> "Select at least two usable GPUs for a bridge probe."
+  vultra_bench.exe child processes: 0
 
 Tests:
   vultra_tests.exe: 145 tests, 0 failures

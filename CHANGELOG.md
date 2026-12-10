@@ -1543,8 +1543,12 @@ ADR-060.
   routing is not claimed.
 - Real-hardware check: RTX 5060 + RTX 3050 selected, AMD Radeon iGPU excluded;
   `--gpus 0,1 --quick` produced `all_valid=true`, `distributed=true`, zero
-  mismatched pixels and `selected=false` for GPU 2. A seeded launcher UI smoke
-  reported `3 Vulkan device(s), 3 usable for benchmarking, 2 selected` with
+  mismatched pixels and `selected=false` for GPU 2. A single selected GPU
+  (`--gpus 1 --single-only`) produced `single-gpu-only` with only GPU 1
+  participating. A seeded stale list (`selected_gpus=[99]`) selected nothing,
+  showed "No GPU selected", and the bridge action refused without launching a
+  child. A seeded launcher UI smoke reported
+  `3 Vulkan device(s), 3 usable for benchmarking, 2 selected` with
   `gpu_selected=[0,1]`.
 - 145 unit tests, CTest 3/3. Evidence:
   `docs/benchmarks/2026-12-10-gpu-selection/`.
