@@ -55,4 +55,14 @@ Final clean evidence build: `2026-12-10T13:42:04Z 26a05ec9144c`. Real run:
 
 Remaining limits: no Vulkan import/open, no sprite replacement, no
 final-frame comparison, one adapter/title, and no synthetic MSAA regression
-test. Re-review of the fixes is pending.
+test.
+
+## Round 2 — accept
+
+Re-review confirmed the six evidence/claim fixes. The implementation is
+accepted as experimental. Residual non-blocking notes (accurate failure HRESULT,
+resolved commands in `run-environment.txt`, and the NT-handle shorthand) were
+addressed in the final documentation/evidence commit. Aperture remains a
+D3D11 capture + resolve + shared-handle milestone, not a Vulkan import or sprite
+replacement.
+

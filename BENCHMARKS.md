@@ -3262,7 +3262,7 @@ with 0 capture errors, first/last checksums
 `rtv_samples=4`, full-target scissor and the expected VS/PS pair. The opt-in
 live preflight calls `ResolveSubresource` on the 4x sRGB RTV and obtains a
 shared handle; resolved contents are not read back or validated. This game's
-device rejects NT sharing, so the legacy KMT handle path succeeds
+device rejects NT-handle + keyed-mutex texture creation at create-texture, so the legacy KMT handle path succeeds
 (`resolved-legacy width=1280 height=720 format=29 samples=4`, RTX 5060 LUID
 `00000000:000104dd`). The non-MSAA synthetic app capture still validates. The
 test-only preflight uses global draw ordinal 10; normal per-frame replacement

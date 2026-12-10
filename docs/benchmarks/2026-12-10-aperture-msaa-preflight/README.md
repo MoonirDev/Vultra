@@ -17,11 +17,12 @@ Build: `2026-12-10T13:42:04Z 26a05ec9144c` (clean tree).
 - Capture error lines report `stage=`, format, extent, sample count and buffer
   index, so an MSAA/format problem is visible without guessing.
 - The opt-in `VULTRA_LIVE_RENDER_APERTURE_PREFLIGHT=1` path runs during
-  post-draw preparation, before the original draw executes. It resolves the
-  live 4x R8G8B8A8_SRGB RTV into a shared texture, tries an NT shared handle
-  first, and falls back to a legacy KMT shared handle when the game's D3D11
-  device rejects NT sharing. The preflight is test-only and returns without
-  replacing the draw.
+  post-draw preparation, before the original draw executes. It calls
+  `ResolveSubresource` on the live 4x R8G8B8A8_SRGB RTV and obtains a shared
+  handle; resolved contents are not read back or validated. It tries an
+  NT-handle + keyed-mutex texture first, then falls back to a legacy KMT shared
+  handle when creation is rejected. The preflight is test-only and returns
+  without replacing the draw.
 - The preflight logs its start parameters, adapter LUID/vendor/device, and the
   failing stage/handle HRESULT. It matches global draw ordinal 10 rather than
   the per-frame ordinal. Normal per-frame replacement behavior is unchanged
@@ -79,8 +80,10 @@ Synthetic regression: the non-MSAA `--translation-app-capture` still reports
 - `rtv-probe.txt` — live RTV format/extent/sample probe.
 - `preflight-draw.txt` — raw proxy log containing the preflight lines.
 - `run-environment.txt` — exact commands and environment.
-- `run-summary.json` — structured summary of the same run.
-- `preflight.json` — shader-capture run report.
+- `run-summary.json` — summary of the runs in this evidence set (frame capture
+  13:43:10Z, full capture 13:43:23Z, preflight 13:43:38Z, app capture
+  13:43:47Z).
+- `preflight.json` — shader-capture run report (not the preflight log).
 - `app-capture.json` — non-MSAA synthetic regression.
 - `verification.txt` — condensed command output.
 
@@ -88,11 +91,12 @@ Synthetic regression: the non-MSAA `--translation-app-capture` still reports
 
 - The preflight calls `ResolveSubresource` and obtains a shared handle; it does
   not read back, import or otherwise validate the resolved pixel contents.
-- NT shared handles are rejected by this game's D3D11 device on the tested RTX
-  5060; only the legacy KMT handle path succeeded. Vulkan import/open and
+- NT-handle + keyed-mutex texture creation is rejected at
+  `stage=create-texture` on the tested RTX 5060; NT sharing alone was not
+  isolated. The legacy KMT handle path succeeded. Vulkan import/open and
   keyed-mutex synchronization are untested.
 - One adapter, one draw, one title. No AMD/Intel/WARP coverage.
 - No synthetic MSAA swapchain regression test; the real game is the evidence.
 - The preflight is opt-in test code, not the production translator.
 - Independent review round 1 accepted the source and required evidence/claim
-  fixes; those fixes are applied and re-review is pending.
+  fixes; round 2 accepted the corrected evidence.

@@ -2988,9 +2988,9 @@ inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT
     }
     // Per-frame matching is only for the opt-in live post-draw path. The older
     // pre-draw replacement stays once-per-process, as before this increment.
-    // The Aperture preflight is a test-only second-title probe; Source 2
-    // presents after every draw, so its frame ordinal never reaches the
-    // captured index. Use the stable global ordinal for that probe only.
+    // The Aperture preflight is a test-only second-title probe and deliberately
+    // matches the global draw ordinal; normal per-frame replacement behavior is
+    // unchanged when the preflight flag is absent.
     const uint32_t match_ordinal =
         (LiveRenderEnabled() && LiveRenderPostDrawEnabled() &&
          !LiveRenderAperturePreflightEnabled())
@@ -5822,7 +5822,10 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                                       WaitForD3D11Queue(context);
                     }
                     resolve_mutex->Release();
+                } else {
+                    nt_hr = E_NOINTERFACE;
                 }
+                if (!nt_resolved && SUCCEEDED(nt_hr)) nt_hr = E_FAIL;
                 if (nt_resolved) {
                     nt_stage = "shared-handle";
                     IDXGIResource1* resolve_resource = nullptr;

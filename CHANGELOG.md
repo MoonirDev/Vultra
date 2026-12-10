@@ -1563,7 +1563,7 @@ ADR-060.
   index on failure.
 - Opt-in `VULTRA_LIVE_RENDER_APERTURE_PREFLIGHT=1` calls `ResolveSubresource`
   on the live 4x sRGB RTV into a shared texture; resolved pixel contents are not
-  read back or validated. The game's D3D11 device rejects NT shared handles, so
+  read back or validated. The game's D3D11 device rejects NT-handle + keyed-mutex texture creation at create-texture, so
   the legacy KMT handle path is used after the fallback. The test-only path
   matches global draw ordinal 10; normal per-frame replacement is unchanged.
 - Real Desk Job run: 12 frames captured, format 29, 0 capture errors, checksums

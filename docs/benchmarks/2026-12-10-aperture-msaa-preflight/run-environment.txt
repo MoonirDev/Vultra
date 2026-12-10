@@ -9,18 +9,21 @@ Game arguments:
   -windowed -w 1280 -h 720
 
 Frame capture:
-  vultra_bench.exe --translation-game-capture --game-exe <game> \
+  vultra_bench.exe --translation-game-capture \
+    --game-exe "D:\SteamLibrary\steamapps\common\Aperture Desk Job\game\bin\win64\deskjob.exe" \
     --game-args "-windowed -w 1280 -h 720" --json frame-capture.json
-  VULTRA_DRAW_CAPTURE=<temporary draw log>
+  VULTRA_DRAW_CAPTURE=%TEMP%\aperture-reviewfix-capture-draw.log
 
 Full draw capture:
-  vultra_bench.exe --translation-game-shaders --game-exe <game> \
-    --game-args "-windowed -w 1280 -h 720" --json <temporary report>
+  vultra_bench.exe --translation-game-shaders \
+    --game-exe "D:\SteamLibrary\steamapps\common\Aperture Desk Job\game\bin\win64\deskjob.exe" \
+    --game-args "-windowed -w 1280 -h 720" --json %TEMP%\aperture-reviewfix-fullcapture.json
   VULTRA_DRAW_FULL_DIR=%TEMP%\vultra-aperture-idx10-reviewfix
   VULTRA_DRAW_FULL_INDEX=10
 
 Live preflight:
-  vultra_bench.exe --translation-game-shaders --game-exe <game> \
+  vultra_bench.exe --translation-game-shaders \
+    --game-exe "D:\SteamLibrary\steamapps\common\Aperture Desk Job\game\bin\win64\deskjob.exe" \
     --game-args "-windowed -w 1280 -h 720" --json preflight.json
   VULTRA_LIVE_RENDER=1
   VULTRA_LIVE_RENDER_POSTDRAW=1
@@ -28,7 +31,7 @@ Live preflight:
   VULTRA_LIVE_RENDER_SHARED=0
   VULTRA_DRAW_REPLACE_DIR=%TEMP%\vultra-aperture-idx10-reviewfix
   VULTRA_DRAW_REPLACE_INDEX=10
-  VULTRA_DRAW_CAPTURE=<preflight-draw.txt source>
+  VULTRA_DRAW_CAPTURE=%TEMP%\aperture-reviewfix-preflight2.log
 
 Adapter recorded by the preflight:
   LUID 00000000:000104dd
