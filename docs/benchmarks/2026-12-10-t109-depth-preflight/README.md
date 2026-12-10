@@ -61,7 +61,7 @@ Does not prove:
 
 ## Evidence
 
-Build: `2026-12-10T07:37:15Z d678c46e098f` (clean Release build).
+Build: `2026-12-10T08:06:32Z 6a5dc06778ac` (clean Release build).
 
 Environment:
 
