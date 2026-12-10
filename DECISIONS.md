@@ -1013,3 +1013,32 @@ literal zero-readback until T-107a is implemented, tested, and independently
 reviewed, and do not claim zero uploads until T-107b exists.
 
 See `docs/T107_ZERO_READBACK.md`, T-107, T-108 and T-109.
+
+## ADR-061 - Post-draw remains opt-in; promotion criteria
+
+Status: accepted
+
+T-108/T-107a is accepted as experimental for the one-draw scope. Evidence now
+covers the UNORM helper/harness, an sRGB-encoded helper/harness target, and two
+20MTD `DrawIndexed` instances including a depth/blend state. The post-draw proxy
+has **not** been validated on a real sRGB target, a second game, a non-indexed
+or instanced draw, another vendor, or a multi-draw capture. Lethal Company has
+an sRGB target but its Unity draw uses a BC3 texture and 12-mip chain that the
+generic live path does not support.
+
+Decision: keep the pre-draw checksum gate as the default. Do not make
+`VULTRA_LIVE_RENDER_POSTDRAW=1` the default until all of the following have
+evidence:
+
+1. A real sRGB proxy target (or a documented sRGB-compatible target path).
+2. A second game or a second draw type with exact post-draw output.
+3. At least one non-NVIDIA adapter, or a documented cross-vendor tolerance.
+4. Multi-draw/multi-capture behavior and draw-ordinal transparency.
+5. Independent review of the expanded scope.
+
+The next implementation work is T-107b (live GPU resource residency), because
+the remaining zero-readback limitation is the captured-resource host upload, not
+the checksum gate. T-107a may be promoted later without changing the helper
+contract.
+
+See `docs/benchmarks/2026-12-10-t108-postdraw-flag/`, T-107, T-108 and T-109.

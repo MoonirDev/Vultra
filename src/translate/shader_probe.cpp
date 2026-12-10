@@ -3736,8 +3736,10 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             cleanup();
             return result;
         }
-        if (rt_format != VK_FORMAT_R8G8B8A8_UNORM) {
-            result.error = "the shared-texture path currently supports R8G8B8A8_UNORM only";
+        if (rt_format != VK_FORMAT_R8G8B8A8_UNORM &&
+            rt_format != VK_FORMAT_R8G8B8A8_SRGB) {
+            result.error =
+                "the shared-texture path currently supports R8G8B8A8 UNORM/SRGB only";
             cleanup();
             return result;
         }
@@ -10845,10 +10847,10 @@ bool RenderCapturedDrawToSharedGpuChecksum(
         if (error) *error = "null shared texture or GPU checksum output";
         return false;
     }
-    if (dxgi_format != 28) {
+    if (dxgi_format != 28 && dxgi_format != 29) {
         if (error) {
             *error =
-                "the GPU-checksum shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM";
+                "the GPU-checksum shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM/SRGB";
         }
         return false;
     }
@@ -10857,6 +10859,10 @@ bool RenderCapturedDrawToSharedGpuChecksum(
     std::string load_error;
     if (!LoadCapturedDraw(capture_dir, &draw, &load_error)) {
         if (error) *error = load_error;
+        return false;
+    }
+    if (draw.rtv_format != dxgi_format) {
+        if (error) *error = "the shared texture format does not match the capture";
         return false;
     }
     constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
@@ -10914,10 +10920,10 @@ bool RenderCapturedDrawToSharedFlagged(
         if (error) *error = "null shared color or flag texture";
         return false;
     }
-    if (dxgi_format != 28) {
+    if (dxgi_format != 28 && dxgi_format != 29) {
         if (error) {
             *error =
-                "the flagged shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM";
+                "the flagged shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM/SRGB";
         }
         return false;
     }
@@ -10926,6 +10932,10 @@ bool RenderCapturedDrawToSharedFlagged(
     std::string load_error;
     if (!LoadCapturedDraw(capture_dir, &draw, &load_error)) {
         if (error) *error = load_error;
+        return false;
+    }
+    if (draw.rtv_format != dxgi_format) {
+        if (error) *error = "the shared texture format does not match the capture";
         return false;
     }
     constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";

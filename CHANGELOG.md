@@ -1305,7 +1305,8 @@ ADR-060.
   prove both branches: correct -> `postdraw-flag=1` and exact snapshot; wrong
   -> `postdraw-flag=0` and all 2,073,600 pixels remain the poison color. The
   production path does not read the flag or checksum back.
-- Review fixes: post-draw RTV format validation (sRGB rejected), render-target
+- Review fixes: post-draw RTV format validation, sRGB shared-color support
+  (helper/harness exact; real sRGB proxy target untested), render-target
   bind flags on the shared color texture, D3D adapter LUID enforcement, and
   restoration of VS/PS class instances, GS/HS/DS, predication, viewport count
   and scissor rects. Flagged-export negative cases were added.

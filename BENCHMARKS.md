@@ -1423,11 +1423,18 @@ target becomes the exact snapshot; wrong expected -> `postdraw-flag=0` and all
 post-draw path does not read the flag or checksum back; the default pre-draw
 path still reads 16 checksum bytes. The pre-draw checksum gate under ABI 4 still
 passes (`replace-shared-upload`/`replace-skip`, checksum `253801eb…`). The
-post-draw RTV format is validated (sRGB rejected), the shared color texture has
+post-draw RTV format is validated against the capture and the helper supports
+UNORM/SRGB shared color; an sRGB-encoded harness target matches exactly, while
+a real sRGB proxy target remains untested. The shared color texture has
 render-target bind flags, the helper receives the D3D adapter LUID, and the
-pass restores class instances/GS/HS/DS/predication/viewports. Only `DrawIndexed`
-is wired; independent review requested fixes were applied and re-review is
-pending. 140 unit tests; CTest 3/3. Evidence:
+pass restores class instances/GS/HS/DS/predication/viewports. A second 20MTD draw (index 4; different VB/IB range, depth test and alpha blend)
+also replayed exactly and produced the same exact post-draw target hash. An
+sRGB-encoded copy of draw 1 (`rtv_format=29`) passed the ABI 4 flag harness
+exactly (`dxgi_format=29`, `mismatched_bytes=0`, flag 1/0); the helper now
+imports `VK_FORMAT_R8G8B8A8_SRGB`. A real sRGB proxy target is still untested:
+Lethal Company uses an sRGB target but a BC3/12-mip texture that the generic
+live path does not support. Post-draw remains opt-in per ADR-061. 140 unit
+tests; CTest 3/3. Evidence:
 `docs/benchmarks/2026-12-10-t108-postdraw-flag/`.
 
 ## Live in-process Vulkan draw replacement (T-098)

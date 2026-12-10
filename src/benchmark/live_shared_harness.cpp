@@ -69,7 +69,6 @@ private:
 
 using Microsoft::WRL::ComPtr;
 
-constexpr uint32_t kExpectedFormat = 28; // DXGI_FORMAT_R8G8B8A8_UNORM view
 
 std::string HrString(HRESULT hr) {
     char buffer[32];
@@ -411,9 +410,9 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         result.error = error;
         return result;
     }
-    if (result.dxgi_format != kExpectedFormat) {
+    if (result.dxgi_format != 28 && result.dxgi_format != 29) {
         result.outcome = "unsupported";
-        result.error = "harness currently supports R8G8B8A8_UNORM captures";
+        result.error = "harness currently supports R8G8B8A8 UNORM/SRGB captures";
         return result;
     }
     std::vector<uint8_t> reference;
@@ -567,7 +566,9 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
     // Poison the shared texture so a helper that returns success without
     // writing cannot accidentally match the reference.
     D3D11_RENDER_TARGET_VIEW_DESC rtv_desc{};
-    rtv_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    rtv_desc.Format = result.dxgi_format == 29
+                          ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
+                          : DXGI_FORMAT_R8G8B8A8_UNORM;
     rtv_desc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
     ComPtr<ID3D11RenderTargetView> poison_rtv;
     hr = device->CreateRenderTargetView(shared_texture.Get(), &rtv_desc,

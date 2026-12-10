@@ -118,8 +118,9 @@ The existing pre-draw checksum gate under ABI 4 still passes:
 
 ## Review fixes
 
-- The post-draw target RTV format must equal the captured format (`28`); sRGB
-  RTVs are rejected rather than color-shifted.
+- The post-draw target RTV format must equal the captured format. The helper and
+  harness now support `R8G8B8A8_UNORM_SRGB`; a real sRGB/BC3/mip-chain proxy
+  target remains untested.
 - The post-draw shared color texture is created with
   `D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE`, matching the
   helper's Vulkan color-attachment usage.
@@ -129,6 +130,45 @@ The existing pre-draw checksum gate under ABI 4 still passes:
 - The harness adds flagged-export negative cases: null flag handle, bad format,
   bad extent and wrong LUID.
 
+## Broader coverage
+
+### sRGB flag target
+
+An sRGB-encoded copy of the 20MTD draw 1 capture (`rtv_format=29`, encoded
+`rtv_before/after`) was run through the same ABI 4 flag harness. The live helper
+now accepts `DXGI_FORMAT_R8G8B8A8_UNORM_SRGB` shared color and imports it as
+`VK_FORMAT_R8G8B8A8_SRGB`.
+
+```text
+dxgi_format=29
+reference_match=True mismatched_bytes=0 max_delta=0
+validation_clean=True external_verified=True
+flag_match_value=1 flag_mismatch_value=0
+```
+
+This validates the sRGB helper/harness target. A real sRGB **proxy** target is
+still untested: Lethal Company has an sRGB target but its Unity draw uses a BC3
+texture plus a 12-mip chain, which the generic live path does not support.
+
+### Second draw instance
+
+Captured 20MTD draw 4 (`DrawIndexed`, start 18, base 2304, depth test and
+alpha blend, different VB/IB range). Offline replay through the external pair
+was exact (`max_delta=0`, `validation_error_count=0`; `rtv_changed=false`
+because the menu fade is uniform). The in-game post-draw run logged
+`postdraw-prepared`, `postdraw-flag=1`, `postdraw-captured`,
+`postdraw-applied`; the captured target matched the draw-4 `rtv_after.bin`
+exactly (same SHA-256, 0 mismatched bytes). This broadens proxy coverage to a
+second draw/state, not a new visual scene or game.
+
+### Coverage decision
+
+Post-draw remains **opt-in**. The evidence now covers UNORM/sRGB helper targets
+and two draw instances, but the proxy has no real sRGB target, second game,
+non-`DrawIndexed` type or cross-vendor postdraw. The pre-draw checksum gate
+remains the default; promotion criteria and the next T-107b work are recorded
+in ADR-061.
+
 ## Limits
 
 - Only the captured `DrawIndexed` path is wired; other draw hooks and deferred
@@ -137,8 +177,8 @@ The existing pre-draw checksum gate under ABI 4 still passes:
   design until fallback semantics are reviewed.
 - The post-draw mode is opt-in and requires `VULTRA_LIVE_RENDER=1` as well;
   the pre-draw checksum gate remains the default.
-- sRGB RTVs and non-UNORM capture formats are rejected by the post-draw path;
-  the 20MTD target is UNORM. Other draw types, deferred contexts and
+- Real sRGB proxy targets and non-UNORM/BC3/mip-chain captures remain
+  untested; the 20MTD targets are UNORM. Other draw types, deferred contexts and
   non-NVIDIA postdraw are untested.
 - The test-only RTV capture performs a readback; production post-draw mode does
   not read the checksum or flag back. The poison/flag control is also

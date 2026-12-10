@@ -1,0 +1,6 @@
+﻿draw4_capture_size=8294400
+draw4_reference_size=8294400
+draw4_capture_sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
+draw4_reference_sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
+draw4_exact_match=True
+draw4_log_markers=postdraw-prepared,postdraw-flag=1,postdraw-captured,postdraw-applied

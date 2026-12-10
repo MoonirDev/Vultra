@@ -17,9 +17,9 @@ E-1 commit added RTV-format-aware SRV selection, but did not validate the RTV
 format.
 
 **Fix:** the post-draw path now rejects any RTV whose format does not equal the
-captured format (`28`). sRGB postdraw is explicitly unsupported rather than
-silently color-shifted. `edf6a1b` keeps the format-aware SRV selection for a
-future supported path.
+captured format, and the helper/harness support `R8G8B8A8_UNORM_SRGB` with an
+RTV-format-aware SRV. A real sRGB proxy target remains untested; `edf6a1b`
+keeps the format-aware SRV selection.
 
 ## Medium
 
@@ -86,7 +86,8 @@ records `helper_abi=4`.
 - Added flagged-export negative cases: null flag handle, bad format, bad extent
   and wrong LUID.
 - `ExternalLiveAbiSupported` comment no longer says ABI 3 only.
-- sRGB and non-`DrawIndexed` postdraw are documented as unsupported/untested.
+- sRGB helper/harness support is validated; a real sRGB proxy target,
+  non-`DrawIndexed` postdraw and a second game remain untested.
 
 ## Re-review
 
