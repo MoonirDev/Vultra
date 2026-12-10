@@ -754,17 +754,18 @@
 - **K-052g** T-135 adds Aperture Desk Job live 4x MSAA sRGB capture and a
   test-only preflight. The swapchain capture resolves a multisampled backbuffer
   before staging; the old path created a multisampled staging texture and
-  failed with `E_INVALIDARG`. Real capture: 11 frames, format 29
-  (`R8G8B8A8_UNORM_SRGB`), 1280x720, 0 errors; a full draw-10 capture carries
-  `rtv_samples=4`, `scissor=1`, full-target scissor rect and the expected
-  VS/PS pair. `VULTRA_LIVE_RENDER_APERTURE_PREFLIGHT=1` resolves the live 4x
-  sRGB RTV into a shared texture. This game's D3D11 device rejects NT shared
-  handles (`E_INVALIDARG`), so the legacy KMT path is used
-  (`resolved-legacy width=1280 height=720 format=29 samples=4`). Source 2
-  presents after every draw, so the test-only preflight matches global draw
-  ordinal 10; normal per-frame replacement is unchanged. No Vulkan open/import,
-  sprite replacement, final-frame comparison, cross-vendor coverage or
-  synthetic MSAA regression test yet. Evidence:
+  failed with `E_INVALIDARG`. Real capture: 12 frames, format 29
+  (`R8G8B8A8_UNORM_SRGB`), 1280x720, 0 capture errors; a full draw-10 capture
+  carries `rtv_samples=4`, `scissor=1`, full-target scissor rect and the
+  expected VS/PS pair. `VULTRA_LIVE_RENDER_APERTURE_PREFLIGHT=1` calls
+  `ResolveSubresource` on the live 4x sRGB RTV into a shared texture; resolved
+  contents are not read back or validated. This game's D3D11 device rejects NT
+  shared handles (`E_INVALIDARG`), so the legacy KMT path is used
+  (`resolved-legacy width=1280 height=720 format=29 samples=4`; RTX 5060 LUID
+  `00000000:000104dd`). The test-only preflight matches global draw ordinal 10;
+  normal per-frame replacement is unchanged. No Vulkan open/import, sprite
+  replacement, final-frame comparison, cross-vendor coverage or synthetic MSAA
+  regression test yet. Evidence:
   `docs/benchmarks/2026-12-10-aperture-msaa-preflight/`.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with

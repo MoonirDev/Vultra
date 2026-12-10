@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "tool": "vultra_t135_aperture_preflight_summary",
+  "date": "2026-12-10",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-10T13:42:04Z 26a05ec9144c)",
+  "commit": "26a05ec9144c",
+  "game": "D:\\SteamLibrary\\steamapps\\common\\Aperture Desk Job\\game\\bin\\win64\\deskjob.exe",
+  "game_args": "-windowed -w 1280 -h 720",
+  "adapter": {
+    "luid": "00000000:000104dd",
+    "vendor_id": "0x10de",
+    "device_id": "0x2d05",
+    "name": "NVIDIA GeForce RTX 5060"
+  },
+  "frame_capture": {
+    "outcome": "game-capture-validated",
+    "frames": 12,
+    "capture_errors": 0,
+    "format": 29,
+    "format_name": "R8G8B8A8_UNORM_SRGB",
+    "width": 1280,
+    "height": 720,
+    "first_checksum": "0xd395e456e4e72325",
+    "last_checksum": "0x3f6f41105ca8d063"
+  },
+  "full_draw_capture": {
+    "draw_index": 10,
+    "rtv_format": 29,
+    "rtv_samples": 4,
+    "rtv_width": 1280,
+    "rtv_height": 720,
+    "scissor": true,
+    "scissor_rect": "0,0,1280,720",
+    "vs_hash": "0x6fcd67ae46a8a71f",
+    "ps_hash": "0x919ce09b6e36b718"
+  },
+  "preflight": {
+    "start": "aperture-preflight=start width=1280 height=720 format=29 samples=4 replace_index=10",
+    "adapter": "aperture-preflight=adapter luid=00000000:000104dd vendor=0x10de device=0x2d05",
+    "nt_handle": "aperture-preflight=nt-unavailable stage=create-texture hr=0x80070057",
+    "legacy_handle": "aperture-preflight=resolved-legacy width=1280 height=720 format=29 samples=4",
+    "resolved_contents_validated": false,
+    "vulkan_imported": false
+  },
+  "app_capture": {
+    "outcome": "app-capture-validated",
+    "frames": 5,
+    "capture_errors": 0,
+    "format": 87,
+    "checksum": "0x3e909f32e8ba2325"
+  },
+  "tests": {
+    "unit_tests": 145,
+    "unit_failures": 0,
+    "ctest_passed": 3,
+    "ctest_total": 3
+  }
+}

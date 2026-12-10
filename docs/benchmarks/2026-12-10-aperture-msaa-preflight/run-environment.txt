@@ -1,0 +1,45 @@
+Vultra Aperture Desk Job run environment (T-135)
+Date: 2026-12-10
+Build: Vultra 0.1.0 (Release, build 2026-12-10T13:42:04Z 26a05ec9144c)
+Clean tree at commit 26a05ec9144c.
+
+Game executable:
+  D:\SteamLibrary\steamapps\common\Aperture Desk Job\game\bin\win64\deskjob.exe
+Game arguments:
+  -windowed -w 1280 -h 720
+
+Frame capture:
+  vultra_bench.exe --translation-game-capture --game-exe <game> \
+    --game-args "-windowed -w 1280 -h 720" --json frame-capture.json
+  VULTRA_DRAW_CAPTURE=<temporary draw log>
+
+Full draw capture:
+  vultra_bench.exe --translation-game-shaders --game-exe <game> \
+    --game-args "-windowed -w 1280 -h 720" --json <temporary report>
+  VULTRA_DRAW_FULL_DIR=%TEMP%\vultra-aperture-idx10-reviewfix
+  VULTRA_DRAW_FULL_INDEX=10
+
+Live preflight:
+  vultra_bench.exe --translation-game-shaders --game-exe <game> \
+    --game-args "-windowed -w 1280 -h 720" --json preflight.json
+  VULTRA_LIVE_RENDER=1
+  VULTRA_LIVE_RENDER_POSTDRAW=1
+  VULTRA_LIVE_RENDER_APERTURE_PREFLIGHT=1
+  VULTRA_LIVE_RENDER_SHARED=0
+  VULTRA_DRAW_REPLACE_DIR=%TEMP%\vultra-aperture-idx10-reviewfix
+  VULTRA_DRAW_REPLACE_INDEX=10
+  VULTRA_DRAW_CAPTURE=<preflight-draw.txt source>
+
+Adapter recorded by the preflight:
+  LUID 00000000:000104dd
+  vendor 0x10de (NVIDIA)
+  device 0x2d05 (GeForce RTX 5060)
+
+Synthetic non-MSAA regression:
+  vultra_bench.exe --translation-app-capture --json app-capture.json
+
+Notes:
+  - The full-capture and preflight runs use the shader-capture harness so
+    VULTRA_DXBC_CAPTURE_DIR is populated and shader hashes can be looked up.
+  - preflight.json is the shader-capture report; the preflight-specific output
+    is in preflight-draw.txt and run-summary.json.

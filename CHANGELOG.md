@@ -1561,14 +1561,16 @@ ADR-060.
   `E_INVALIDARG` on Aperture's 4x `R8G8B8A8_UNORM_SRGB` swapchain.
 - Capture diagnostics now report stage, format, extent, sample count and buffer
   index on failure.
-- Opt-in `VULTRA_LIVE_RENDER_APERTURE_PREFLIGHT=1` resolves the live 4x sRGB
-  RTV into a shared texture. The game's D3D11 device rejects NT shared handles,
-  so the legacy KMT handle path is used after the fallback. Source 2 presents
-  after every draw, so this test-only path matches global draw ordinal 10.
-- Real Desk Job run: 11 frames captured, format 29, 0 errors, checksums
+- Opt-in `VULTRA_LIVE_RENDER_APERTURE_PREFLIGHT=1` calls `ResolveSubresource`
+  on the live 4x sRGB RTV into a shared texture; resolved pixel contents are not
+  read back or validated. The game's D3D11 device rejects NT shared handles, so
+  the legacy KMT handle path is used after the fallback. The test-only path
+  matches global draw ordinal 10; normal per-frame replacement is unchanged.
+- Real Desk Job run: 12 frames captured, format 29, 0 capture errors, checksums
   `0xd395e456e4e72325` / `0x3f6f41105ca8d063`; full draw-10 manifest has
   `rtv_samples=4` and full-target scissor; preflight logs
-  `resolved-legacy width=1280 height=720 format=29 samples=4`.
+  `resolved-legacy width=1280 height=720 format=29 samples=4` on the RTX 5060
+  (LUID `00000000:000104dd`).
 - Synthetic non-MSAA app capture still validates. No Vulkan import, sprite
   replacement, cross-vendor coverage or synthetic MSAA regression test yet.
   145 tests, CTest 3/3. Evidence:
