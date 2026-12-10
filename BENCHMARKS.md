@@ -1411,7 +1411,9 @@ logged `postdraw-live-before=applied`, `postdraw-prepared`, `postdraw-flag=1`,
 fallback remains only when ABI 5 is unavailable; an ABI 5 call failure fails
 closed. The 8 MB disk read/host
 vector and texture/VB/IB/CB uploads remain; performance versus upload is
-untested. Evidence:
+untested. A follow-up VB/IB/CB shared-buffer bundle attempt failed at
+`CreateBuffer` with `E_INVALIDARG` (`0x80070057`) on the RTX 5060, so no ABI 6
+was shipped; a texture-backed bundle or persistent cache is next. Evidence:
 `docs/benchmarks/2026-12-10-t109-live-before/`.
 
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)

@@ -555,7 +555,10 @@
   one 20MTD UNORM draw with no positive automated ABI 5 harness test or
   imported-before negative control; sRGB and cross-vendor live-before are
   untested, and the imported source is read from an UNDEFINED initial layout on
-  the tested driver. Independent review is pending.
+  the tested driver. Independent review accepted experimental retention. A
+  follow-up single shared-buffer bundle for VB/IB/CB failed at `CreateBuffer`
+  with `E_INVALIDARG` (`0x80070057`) on the RTX 5060; no ABI 6 was shipped. The
+  next attempt should use a texture-backed bundle or a persistent helper cache.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game
