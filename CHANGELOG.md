@@ -1858,6 +1858,16 @@ appeared, at within-frame ordinal 0 (80 resets total).
   image and sets `image_error` (locked-file control). Evidence:
   `docs/benchmarks/2026-12-10-frame-image-export/`.
 
+## Draw-log stable IDs (T-144, 2026-12-10)
+
+- `LogDraw` records the first bound RTV's stable `rtv_id` and
+  `rtv_resource_id`, so a cheap metadata-only run can find consecutive
+  same-resource draw ranges.
+- The WARP draw-log test checks ID stability across repeated draws and a
+  distinct ID for a second target. The build compiles, but the freshly linked
+  test/bench binaries are Smart App Control-blocked (Device Guard 4551); the
+  test is source-only/unexecuted and a live metadata scan produced no log.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed
