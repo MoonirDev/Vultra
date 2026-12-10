@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "date": "2026-12-10",
+  "title": "Frame-range draw capture and chain validation",
+  "status": "experimental",
+  "scope": {
+    "game": "20 Minutes Till Dawn",
+    "game_exe": "G:\\SteamLibrary\\steamapps\\common\\20MinuteTillDawn\\MinutesTillDawn.exe",
+    "captured_range": "0-2",
+    "draw_count": 3,
+    "resolution": "1920x1080",
+    "rtv_format": 28,
+    "samples": 1,
+    "one_title": true,
+    "one_range": true,
+    "vulkan_replay": false,
+    "general_translation": false
+  },
+  "source": {
+    "head_at_link": "2268ae4",
+    "build": "Vultra 0.1.0 (Release, build 2026-12-10T19:42:24Z 2268ae423d24-dirty)",
+    "source_commit": "e95a151",
+    "source_identity": "Timing-based: the frame-range source changes were committed after the build; HEAD was still 2268ae4, so the embedded id is dirty. No cryptographic source hash is claimed."
+  },
+  "validation": {
+    "valid": true,
+    "draw_count": 3,
+    "target_groups": 1,
+    "chained_pairs": 2,
+    "chain_mismatches": 0,
+    "first_before_checksum": 1114450105632277376,
+    "last_after_checksum": 13212781779363665920
+  },
+  "wider_range_control": {
+    "range": "0-4",
+    "draw_count": 5,
+    "target_groups": 1,
+    "chained_pairs": 0,
+    "chain_mismatches": 1,
+    "error": "draw chain mismatch",
+    "interpretation": "The real frame has an intervening operation or target change between draws 2 and 3; the draw-only capture does not record clears/copies/resolves."
+  },
+  "tests": {
+    "total": 154,
+    "failures": 0,
+    "new_test": "frame_capture_validation_checks_rtv_chain"
+  },
+  "limitations": [
+    "Capture coverage and chain validation only; no Vulkan replay, composition or presentation of the frame.",
+    "Intervening clears, copies, resolves and target changes are not captured; the 0-4 range fails the chain check for that reason.",
+    "The 162 MB binary capture is not committed; it is reproducible with the recorded environment.",
+    "The game's shader hashes are zero because DXBC capture was not enabled; the validator does not require them.",
+    "One title, one range, one adapter; captured-state capture, not general translation."
+  ]
+}

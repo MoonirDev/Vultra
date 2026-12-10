@@ -1,0 +1,49 @@
+Frame-range draw capture - verification excerpts
+Date: 2026-12-10
+
+Build string:
+  Vultra 0.1.0 (Release, build 2026-12-10T19:42:24Z 2268ae423d24-dirty)
+
+frame.txt:
+  draw=0 dir=draw_0
+  draw=1 dir=draw_1
+  draw=2 dir=draw_2
+
+Validator report:
+  valid=true
+  draw_count=3
+  target_groups=1
+  chained_pairs=2
+  chain_mismatches=0
+  first_before_checksum=1114450105632277376
+  last_after_checksum=13212781779363665920
+
+Per-draw target fields (manifests):
+  draw 0: rtv_format=28 rtv_width=1920 rtv_height=1080 rtv_samples=1 rtv_ok=1
+  draw 1: rtv_format=28 rtv_width=1920 rtv_height=1080 rtv_samples=1 rtv_ok=1
+  draw 2: rtv_format=28 rtv_width=1920 rtv_height=1080 rtv_samples=1 rtv_ok=1
+
+Wider range 0-4 control:
+  draw_count=5, target_groups=1, chained_pairs=0, chain_mismatches=1,
+  error="draw chain mismatch". The real frame has an intervening operation or
+  target change between draws 2 and 3; the draw-only capture does not record it.
+
+Test result:
+  154 test(s), 0 failure(s).
+  frame_capture_validation_checks_rtv_chain: PASS.
+  Aperture and per-frame tests: PASS.
+
+File SHA-256:
+  224D117B6E41991CA146F9D9281083B07166F0A5756FE091704FA6177C47F1D3  draw-log-excerpt.txt
+  206DFDC6E047F0D053C5735F6AD4E21C2FA6DC8F29BBCAF0055ABA1FF4A12E5F  frame-report.json
+  E58D9303BCA235936164CBE7D2C79981657AA578E2B7B30DB34922FACD301ECD  frame.txt
+  4E38FC9A7435E87C72B01D4EE865C9B3444FDC3849AF99F15EB85A8236265AEE  validate-output.txt
+  2807C9701472DFC70201223B0B1AA7FF4320B90F1DE0A4501587185D6D05FC83  manifests/draw_0.txt
+  727C73D920B502F0D0639609C7ED20434B1AE5BECC4AF2A12CD3EEC9772F150F  manifests/draw_1.txt
+  B9F51EA422BBA459A221B605FBB68833326326BE61F1E1E412C019AE00AD74F0  manifests/draw_2.txt
+
+Not committed:
+  The 162 MB binary capture (draw_0..2 rtv_before/rtv_after, VB/IB, textures,
+  depth, constant buffers) is reproducible with the environment in
+  run-environment.txt. The committed frame.txt, manifests, report and hashes
+  are the evidence.

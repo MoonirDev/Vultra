@@ -968,6 +968,16 @@
   Reports record `validation_enabled` but not a validation-error count, so a
   zero-error claim also relies on logs.
 
+- **K-062** T-136 frame-range capture is capture coverage and chain validation,
+  not a frame replay. `VULTRA_DRAW_FULL_RANGE` records draw calls only; clears,
+  copies, resolves, resource transitions and target changes between draws are
+  not captured, so a real frame that performs them fails the chain check. The
+  live 20 Minutes Till Dawn 0-4 control fails at the 2-3 pair for this reason;
+  only the 0-2 three-draw chain validates. The 162 MB binary capture is not
+  committed and the validator does not replay the frame through Vulkan. The
+  game's shader hashes are zero in the recorded run because DXBC capture was
+  not enabled; the validator does not require them. One title/range/adapter.
+
 - **K-062** T-095 deferred-context capture is synthetic-only. With
   `VULTRA_DRAW_FULL_DIR` and `VULTRA_DRAW_FULL_DEFERRED=1`, a deferred
   `Draw`/`DrawIndexed` records staging copies for vertex-buffer slot 0, the index

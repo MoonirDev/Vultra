@@ -1,0 +1,33 @@
+Vultra frame-range draw capture run environment
+Date: 2026-12-10
+Build: Vultra 0.1.0 (Release, build 2026-12-10T19:42:24Z 2268ae423d24-dirty)
+Source under test: frame-range capture and validator (committed after the build as e95a151)
+HEAD at link time: 2268ae4
+
+Game:
+  G:\SteamLibrary\steamapps\common\20MinuteTillDawn\MinutesTillDawn.exe
+  launched with no arguments, unmodified.
+
+Proxies:
+  build\bin\vultra_d3d11_proxy.dll staged as d3d11.dll
+  build\bin\vultra_dxgi_proxy.dll staged as dxgi.dll
+  removed after the run.
+
+Environment:
+  VULTRA_DRAW_FULL_DIR=%TEMP%\vultra-20mtd-frame-chain
+  VULTRA_DRAW_FULL_RANGE=0-2
+  VULTRA_DRAW_CAPTURE=%TEMP%\vultra-20mtd-frame-chain\draw-log.txt
+  VULTRA_DRAW_CAPTURE_LIMIT=100000
+
+Run:
+  Start MinutesTillDawn.exe, wait 15 seconds, terminate the process tree.
+
+Validation:
+  vultra_bench.exe --translation-frame-validate \
+    --draw-capture-dir %TEMP%\vultra-20mtd-frame-chain \
+    --json %TEMP%\vultra-20mtd-frame-chain\frame-report.json
+
+Wider-range control:
+  VULTRA_DRAW_FULL_RANGE=0-4 captured 5 draws; validation failed at the 2-3
+  pair with "draw chain mismatch". This is the intervening-operation gap, not
+  a validator defect. The 0-4 capture is not committed.

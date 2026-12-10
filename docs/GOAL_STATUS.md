@@ -114,7 +114,12 @@ status index, not a claim of completeness.
   and discarded 2 on a different live reference, with 0 validation errors. The
   helper still creates a Vulkan device per replacement. The H1
   follow-up evidence build is source-identical to `4d24f50` but carries a
-  dirty id because Smart App Control blocked the clean rebuild. The new `--translation-vgir` mode
+  dirty id because Smart App Control blocked the clean rebuild. The new
+  `--translation-frame-validate` mode loads a frame-range capture
+  (`VULTRA_DRAW_FULL_RANGE`), checks draw order and the `rtv_after` ->
+  `rtv_before` chain; a live 20MTD 3-draw range validates (2 chained pairs, 0
+  mismatches), while a 5-draw control fails at 2-3 because clears/copies are
+  not captured. This is capture coverage, not frame replay. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,

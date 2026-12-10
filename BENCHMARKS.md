@@ -3368,3 +3368,20 @@ reference was `522d282b,eab9d591,8d65f21c,b15a7d11` rather than the captured
 `56bf7d97,36a2a9e2,166ed019,983f19f9`. This is four successful replacements
 in one run, not one; the helper still creates a Vulkan device per replacement.
 Evidence: `docs/benchmarks/2026-12-10-aperture-sprite-perframe/`.
+
+The frame-range capture increment adds
+`VULTRA_DRAW_FULL_RANGE=<start>-<end>`: each draw in the range is captured into
+`base\draw_<ordinal>` and appended to `frame.txt`. The new
+`vultra_bench --translation-frame-validate --draw-capture-dir <dir>` parses
+each manifest, groups draws by render-target format/extent/samples and verifies
+`rtv_after[N] == rtv_before[N+1]` for consecutive draws on the same target. A
+live 20 Minutes Till Dawn run (build
+`2026-12-10T19:42:24Z 2268ae423d24-dirty`, source `e95a151`) captured range
+0-2: 3 draws, 1920x1080 RGBA8, one target group, 2 chained pairs, 0
+mismatches, `valid=true`. A wider 0-4 range captured 5 draws but failed at the
+2-3 pair with `draw chain mismatch` because the real frame performs an
+intervening operation or target change that the draw-only capture does not
+record. This is capture coverage
+and chain validation, not a Vulkan replay/composition of the frame; the 162 MB
+binary capture is not committed. 154 tests, 0 failures. Evidence:
+`docs/benchmarks/2026-12-10-frame-range-capture/`.

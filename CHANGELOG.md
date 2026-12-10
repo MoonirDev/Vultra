@@ -1722,6 +1722,30 @@ appeared, at within-frame ordinal 0 (80 resets total).
   failures.
 - Evidence: `docs/benchmarks/2026-12-10-aperture-sprite-perframe/`.
 
+## Frame-range D3D11 draw capture (T-136, 2026-12-10)
+
+- Added `VULTRA_DRAW_FULL_RANGE=start-end`: each draw in the inclusive range is
+  captured into `base\draw_<ordinal>` and appended to `frame.txt` in draw order.
+  The one-shot capture guard and the `VULTRA_DRAW_FULL_MATCH_SKIP` filter are
+  bypassed only in range mode.
+- Added `vultra_bench --translation-frame-validate --draw-capture-dir <dir>
+  [--json <path>]`: parses each draw manifest, groups draws by render-target
+  format/extent/samples and verifies `rtv_after[N] == rtv_before[N+1]` for
+  consecutive draws on the same target. A mismatch reports `draw chain
+  mismatch` and exits 2.
+- Unit test `frame_capture_validation_checks_rtv_chain` covers a valid
+  two-draw chain and a mutated-before negative.
+- Live 20 Minutes Till Dawn run (build
+  `2026-12-10T19:42:24Z 2268ae423d24-dirty`, source `e95a151`): range 0-2,
+  3 draws, 1920x1080 RGBA8, one target group, 2 chained pairs, 0 mismatches,
+  `valid=true`. A wider 0-4 range captured 5 draws but failed at the 2-3 pair
+  because the real frame performs an intervening operation or target change
+  that the draw-only capture does not record.
+- This is capture coverage and chain validation, not a Vulkan replay or
+  composition of the frame. The 162 MB binary capture is not committed; it is
+  reproducible with the recorded environment. 154 tests, 0 failures.
+- Evidence: `docs/benchmarks/2026-12-10-frame-range-capture/`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed
