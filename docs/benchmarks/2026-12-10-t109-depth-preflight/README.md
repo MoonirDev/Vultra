@@ -34,7 +34,7 @@ and reports success. It does not render or read back.
 
 ## Evidence
 
-Build: `PENDING` (re-pinned after the clean rebuild).
+Build: `2026-12-10T07:37:15Z d678c46e098f` (clean Release build).
 
 Environment:
 

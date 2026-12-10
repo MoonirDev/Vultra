@@ -1,4 +1,4 @@
-build=PENDING
+build=Vultra 0.1.0 (Release, build 2026-12-10T07:37:15Z d678c46e098f)
 depth_prepared=10
 kmt_import_ok=9 observed (last probe line absent after process termination)
 kmt_import_failed=0
