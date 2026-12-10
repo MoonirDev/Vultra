@@ -3663,7 +3663,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         }
         VkDescriptorPoolSize checksum_pool_size{};
         checksum_pool_size.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        checksum_pool_size.descriptorCount = 4;
+        checksum_pool_size.descriptorCount = 2;
         VkDescriptorPoolCreateInfo checksum_pool_info{
             VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         checksum_pool_info.maxSets = 1;
@@ -7434,8 +7434,6 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         result.outcome = "unsupported-capture";
         result.error = error;
         return result;
-    }
-    if (live != nullptr && live->reference != nullptr) {
     }
     result.draw_index = draw.draw_index;
     result.draw_type = "DrawIndexed";

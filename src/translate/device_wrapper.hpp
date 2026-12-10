@@ -2864,6 +2864,7 @@ struct PostDrawReplacement {
     bool depth_reference = false;
     std::string depth_capture_dir;
     HANDLE depth_handle = nullptr;
+    ID3D11Texture2D* depth_texture = nullptr;
     HANDLE color_handle = nullptr;
     HANDLE flag_handle = nullptr;
     HANDLE before_handle = nullptr;
@@ -2891,6 +2892,10 @@ struct PostDrawReplacement {
             depth_bundle = nullptr;
         }
         if (depth_handle != nullptr) depth_handle = nullptr;
+        if (depth_texture != nullptr) {
+            depth_texture->Release();
+            depth_texture = nullptr;
+        }
         if (color_handle != nullptr) {
             CloseHandle(color_handle);
             color_handle = nullptr;
@@ -5917,19 +5922,52 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
             ID3D11Texture2D* reference_texture = nullptr;
             IDXGIResource1* reference_resource = nullptr;
             HANDLE reference_handle = nullptr;
+            const auto release_resources = [&]() {
+                if (color_resource != nullptr) {
+                    color_resource->Release();
+                    color_resource = nullptr;
+                }
+                if (flag_resource != nullptr) {
+                    flag_resource->Release();
+                    flag_resource = nullptr;
+                }
+                if (before_resource != nullptr) {
+                    before_resource->Release();
+                    before_resource = nullptr;
+                }
+                if (reference_resource != nullptr) {
+                    reference_resource->Release();
+                    reference_resource = nullptr;
+                }
+            };
             if (!create_shared(desc.Format, desc.Width, desc.Height,
                                D3D11_BIND_RENDER_TARGET |
                                    D3D11_BIND_SHADER_RESOURCE,
                                &reference_texture, &reference_resource,
                                &reference_handle)) {
                 WriteDrawLine("postdraw-live-depth-reference=create-failed\n");
+                if (reference_texture != nullptr) reference_texture->Release();
+                if (reference_handle != nullptr) CloseHandle(reference_handle);
+                release_resources();
+                if (color_handle != nullptr) CloseHandle(color_handle);
+                if (flag_handle != nullptr) CloseHandle(flag_handle);
+                if (before_handle != nullptr) CloseHandle(before_handle);
+                if (before_texture != nullptr) before_texture->Release();
                 depth_bundle.Release();
+                live_depth.Release();
                 return false;
             }
-            if (reference_resource != nullptr) reference_resource->Release();
+            if (reference_resource != nullptr) {
+                reference_resource->Release();
+                reference_resource = nullptr;
+            }
             post->depth_reference = true;
             post->depth_capture_dir = state->directory;
             post->depth_handle = live_depth.handle;
+            if (live_depth.texture != nullptr) {
+                live_depth.texture->AddRef();
+                post->depth_texture = live_depth.texture;
+            }
             post->depth_luid = adapter_luid;
             post->depth_format = state->format;
             post->depth_reference_fn = live.shared_flagged_live_depth_reference;
@@ -5955,10 +5993,13 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                                post_error + "\n")
                                   .c_str());
                 if (error) *error = post_error;
+                release_resources();
+                live_depth.Release();
                 return false;
             }
             post->active = true;
             WriteDrawLine("postdraw-live-depth-reference=deferred\n");
+            release_resources();
             live_depth.Release();
             return true;
         }
