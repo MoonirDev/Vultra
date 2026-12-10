@@ -3250,3 +3250,19 @@ usable GPUs" without launching a child. A seeded real launcher smoke reported
 `gpu_selected=[0,1]`. 145 unit tests, CTest 3/3. This controls
 benchmark/bridge child processes only; games still launch unmodified. Evidence:
 `docs/benchmarks/2026-12-10-gpu-selection/`.
+
+## Aperture Desk Job 4x MSAA sRGB capture/preflight (T-135, 2026-12-10)
+
+Aperture's swapchain is 4x MSAA `R8G8B8A8_UNORM_SRGB` (format 29). The old
+capture path created a multisampled staging texture and failed with
+`E_INVALIDARG`; the proxy now resolves into a single-sample texture first.
+Clean build `2026-12-10T13:16:11Z d3e26cefb810` captured 11 frames at 1280x720
+with 0 errors, first/last checksums `0xd395e456e4e72325`/`0x3f6f41105ca8d063`.
+A full draw-10 capture has `rtv_samples=4`, full-target scissor and the expected
+VS/PS pair. The opt-in live preflight resolves the 4x sRGB RTV into a shared
+texture; this game's device rejects NT sharing, so the legacy KMT handle path
+succeeds (`resolved-legacy width=1280 height=720 format=29 samples=4`). The
+non-MSAA synthetic app capture still validates. No Vulkan import, sprite
+replacement, final presented-frame comparison, cross-vendor coverage or
+synthetic MSAA regression test. 145 tests, CTest 3/3. Evidence:
+`docs/benchmarks/2026-12-10-aperture-msaa-preflight/`.

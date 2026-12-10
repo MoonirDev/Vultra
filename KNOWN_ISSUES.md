@@ -610,8 +610,9 @@
   reset per frame. Draw 4 (same shader pair, different start/base) also passes,
   but its `rtv_before` and `rtv_after` are identical, so it is argument/ordinal
   coverage only. A second game is blocked: the live wrapper only accepts the
-  pinned 20MTD shader pair; Aperture is 4x MSAA sRGB and needs a specialized
-  live wrapper plus MSAA resolve, Lethal Company fails the pinned pair before
+  pinned 20MTD shader pair. Aperture now has live 4x MSAA sRGB capture and a
+  KMT shared-handle preflight (T-135), but still needs a Vulkan import and a
+  specialized sprite wrapper; Lethal Company fails the pinned pair before
   BC3/mips, and no other capture has an approved pair. The helper still creates
   a Vulkan instance/device/pipeline per call; the 64-byte texture upload, disk
   read/host vectors and host-visible upload buffers remain. The cache has one
@@ -745,10 +746,26 @@
   11 frames, 8 gate runs, 8 applied, 8 helper `flag_result=1`, 8 reference
   `flag=1`, 8 `postdraw-flag=1`, 0 failures, 8 validation lines, 0 errors;
   helper/reference sums identical. This is the first positive ABI 9 live-depth
-  replacement for the tested draw/adapter. Still opt-in: four-sum equality
-  the always-on gate is a four-sum equality; the test-only pixel diff is byte-exact, but there is no positive control, no second game,
-  AMD/Intel/WARP coverage or GPU handle-leak measurement. 144 tests; review
-  requested.
+  replacement for the tested draw/adapter. Still opt-in: the always-on gate is
+  a four-sum equality; the test-only pixel diff is byte-exact, but there is no
+  positive control, no second game, AMD/Intel/WARP coverage or GPU handle-leak
+  measurement. 144 tests; review requested.
+
+- **K-052g** T-135 adds Aperture Desk Job live 4x MSAA sRGB capture and a
+  test-only preflight. The swapchain capture resolves a multisampled backbuffer
+  before staging; the old path created a multisampled staging texture and
+  failed with `E_INVALIDARG`. Real capture: 11 frames, format 29
+  (`R8G8B8A8_UNORM_SRGB`), 1280x720, 0 errors; a full draw-10 capture carries
+  `rtv_samples=4`, `scissor=1`, full-target scissor rect and the expected
+  VS/PS pair. `VULTRA_LIVE_RENDER_APERTURE_PREFLIGHT=1` resolves the live 4x
+  sRGB RTV into a shared texture. This game's D3D11 device rejects NT shared
+  handles (`E_INVALIDARG`), so the legacy KMT path is used
+  (`resolved-legacy width=1280 height=720 format=29 samples=4`). Source 2
+  presents after every draw, so the test-only preflight matches global draw
+  ordinal 10; normal per-frame replacement is unchanged. No Vulkan open/import,
+  sprite replacement, final-frame comparison, cross-vendor coverage or
+  synthetic MSAA regression test yet. Evidence:
+  `docs/benchmarks/2026-12-10-aperture-msaa-preflight/`.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game

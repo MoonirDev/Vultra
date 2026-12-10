@@ -1,0 +1,32 @@
+Vultra Aperture Desk Job 4x MSAA sRGB capture/preflight (T-135)
+Date: 2026-12-10
+
+Build:
+  Vultra 0.1.0 (Release, build 2026-12-10T13:16:11Z d3e26cefb810)
+  (clean tree at d3e26cefb810)
+
+Frame capture (--translation-game-capture):
+  outcome=game-capture-validated frames=11 errors=0
+  format=29 size=1280x720 end=frame-threshold
+  first=0xd395e456e4e72325 last=0x3f6f41105ca8d063
+
+Full draw capture (VULTRA_DRAW_FULL_INDEX=10):
+  manifest: rtv_format=29 samples=4 scissor=1 scissor_rect=0,0,1280,720
+  rtv_probe: texture_format=29 rtv_format=29 1280x720 samples=4
+
+Live preflight output:
+  aperture-preflight=nt-unavailable hr=0x80070057
+  aperture-preflight=resolved-legacy width=1280 height=720 format=29 samples=4
+
+Synthetic non-MSAA regression (--translation-app-capture):
+  outcome=app-capture-validated frames=5 errors=0 format=87 checksum=0x3e909f32e8ba2325
+
+Tests:
+  vultra_tests.exe: 145 tests, 0 failures
+  ctest: 3/3 passed
+
+Scope:
+  Aperture frame capture now works for its 4x R8G8B8A8_SRGB swapchain.
+  The preflight resolves the live 4x sRGB RTV into a shared texture:
+  NT handle is rejected by this game device; legacy KMT handle succeeds.
+  No Vulkan import, sprite replacement or final-frame comparison yet.
