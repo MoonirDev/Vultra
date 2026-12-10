@@ -26,7 +26,7 @@ reference checksum is stale for the live frame (see below).
 
 ## Evidence
 
-Build: `PENDING` (clean re-pin after the review fixes).
+Build: `2026-12-10T10:16:18Z 1e4586ac7a13` (clean Release build).
 
 Environment (both runs):
 
@@ -53,12 +53,12 @@ render, so the 0-error claim is pinned to an active messenger.
 `VULTRA_LIVE_RENDER_LIVE_RESOURCES=1` (Unity bundle), depth bundle opt-in **off**:
 
 ```text
-frames captured:        11
-depth draws reached:     8
-applied flag=1:          8
+frames captured:        12
+depth draws reached:     9
+applied flag=1:          9
 flag=0:                  0
-depth cache hits/misses: 7 / 1
-Vulkan validation:       0 errors
+depth cache hits/misses: 8 / 1
+Vulkan validation:       0 errors (9 enabled+messenger lines)
 ```
 
 The cross-frame depth cache works and the accepted captured path matches the
@@ -71,14 +71,14 @@ is the harness terminating the game, not a helper failure.
 `VULTRA_LIVE_RENDER_LIVE_DEPTH_RESOURCES=1`:
 
 ```text
-frames captured:        12
-depth draws reached:     9
-resources prepared:      9
-pack cache hits/misses:  8 / 1
-applied flag=0:          9
+frames captured:        11
+depth draws reached:     8
+resources prepared:      8
+pack cache hits/misses:  7 / 1
+applied flag=0:          8
 flag=1:                  0
-depth cache hits:        8
-Vulkan validation:       0 errors
+depth cache hits:        7
+Vulkan validation:       0 errors (8 enabled+messenger lines)
 ```
 
 The live bundle is packed and bound without validation errors, but every frame
