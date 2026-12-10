@@ -3837,6 +3837,10 @@ struct LiveRendererState {
                 unsigned, unsigned, unsigned, unsigned, unsigned, unsigned,
                 unsigned, unsigned long long, int, int, const unsigned*, char*,
                 size_t);
+    using SharedFlaggedLiveDepthFn =
+        int (*)(const char*, void*, void*, void*, void*, unsigned, unsigned,
+                unsigned, unsigned long long, int, const unsigned*, char*,
+                size_t);
     using ProbeDepthKmtFn = int (*)(void*, unsigned, unsigned,
                                     unsigned long long, int, char*, size_t);
     using VersionFn = unsigned (*)();
@@ -3851,6 +3855,7 @@ struct LiveRendererState {
     SharedFlaggedFn shared_flagged = nullptr;
     SharedFlaggedLiveBeforeFn shared_flagged_live_before = nullptr;
     SharedFlaggedLiveResourcesFn shared_flagged_live_resources = nullptr;
+    SharedFlaggedLiveDepthFn shared_flagged_live_depth = nullptr;
     ProbeDepthKmtFn probe_depth_kmt = nullptr;
     VersionFn version = nullptr;
     ValidationFn validation = nullptr;
@@ -3945,7 +3950,7 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         return false;
     }
     live.abi_version = live.version();
-    if (live.abi_version == 0 || live.abi_version > 6) {
+    if (live.abi_version == 0 || live.abi_version > 7) {
         WriteDrawLine("live-render-abi-mismatch\n");
         if (error) *error = "VultraLiveRender ABI version is unsupported";
         return false;
@@ -3969,6 +3974,10 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         reinterpret_cast<LiveRendererState::SharedFlaggedLiveResourcesFn>(
             GetProcAddress(live.module,
                            "VultraLiveRenderSharedFlaggedLiveResources"));
+    live.shared_flagged_live_depth =
+        reinterpret_cast<LiveRendererState::SharedFlaggedLiveDepthFn>(
+            GetProcAddress(live.module,
+                           "VultraLiveRenderSharedFlaggedLiveDepth"));
     live.probe_depth_kmt = reinterpret_cast<LiveRendererState::ProbeDepthKmtFn>(
         GetProcAddress(live.module, "VultraLiveRenderProbeDepthKmt"));
     live.validation = reinterpret_cast<LiveRendererState::ValidationFn>(
@@ -5201,49 +5210,174 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
             preflight_depth_view->Release();
         }
         LiveDepthTarget live_depth;
-        const bool preflight_ok = CreateSharedDepthTarget(
+        const bool prepared = CreateSharedDepthTarget(
             device, context, depth_texture, depth_format, &live_depth);
-        std::string preflight_error;
-        if (preflight_ok) {
-            char line[128] = {};
-            std::snprintf(line, sizeof(line),
-                          "postdraw-live-depth=prepared width=%u height=%u format=%u\n",
-                          live_depth.width, live_depth.height, live_depth.format);
-            WriteDrawLine(line);
-            LiveRendererState& preflight_live = LiveRenderer();
-            std::string helper_error;
-            if (!EnsureLiveRendererLoaded(preflight_live, &helper_error)) {
-                preflight_error = "live depth helper unavailable: " + helper_error;
-                WriteDrawLine("postdraw-live-depth=kmt-helper-unavailable\n");
-            } else if (preflight_live.probe_depth_kmt == nullptr) {
-                preflight_error = "live depth KMT probe export unavailable";
-                WriteDrawLine("postdraw-live-depth=kmt-probe-export-missing\n");
-            } else {
-                char probe_error[256] = {};
-                const int probe_ok = preflight_live.probe_depth_kmt(
-                    live_depth.handle, live_depth.width, live_depth.height,
-                    adapter_luid, 1, probe_error, sizeof(probe_error));
-                if (probe_ok != 0) {
-                    WriteDrawLine("postdraw-live-depth=kmt-copy-ok\n");
-                } else {
-                    preflight_error = "live depth KMT transition/copy failed: " +
-                                      std::string(probe_error);
-                    WriteDrawLine(("postdraw-live-depth=kmt-copy-failed=" +
-                                   std::string(probe_error) + "\n")
-                                      .c_str());
-                }
-            }
-            if (preflight_error.empty()) {
-                preflight_error = "live depth renderer not wired";
-            }
-        } else {
-            preflight_error = "live depth preflight failed";
-            WriteDrawLine("postdraw-live-depth=preflight-failed\n");
-        }
-        live_depth.Release();
         if (depth_texture != nullptr) depth_texture->Release();
-        if (error) *error = preflight_error;
-        return false;
+        if (!prepared) {
+            live_depth.Release();
+            if (error) *error = "live depth preflight failed";
+            return false;
+        }
+        char line[128] = {};
+        std::snprintf(line, sizeof(line),
+                      "postdraw-live-depth=prepared width=%u height=%u format=%u\n",
+                      live_depth.width, live_depth.height, live_depth.format);
+        WriteDrawLine(line);
+
+        LiveRendererState& live = LiveRenderer();
+        std::string helper_error;
+        if (!EnsureLiveRendererLoaded(live, &helper_error) ||
+            live.shared_flagged_live_depth == nullptr) {
+            const std::string message =
+                helper_error.empty() ? "live depth renderer export missing"
+                                      : helper_error;
+            WriteDrawLine(("postdraw-live-depth=helper-unavailable=" + message + "\n")
+                              .c_str());
+            if (error) *error = "live depth helper unavailable: " + message;
+            live_depth.Release();
+            return false;
+        }
+
+        ID3D11Texture2D* before_texture = nullptr;
+        IDXGIResource1* before_resource = nullptr;
+        IDXGIResource1* color_resource = nullptr;
+        IDXGIResource1* flag_resource = nullptr;
+        HANDLE before_handle = nullptr;
+        HANDLE color_handle = nullptr;
+        HANDLE flag_handle = nullptr;
+        const auto create_shared = [&](DXGI_FORMAT format, UINT width,
+                                       UINT height, UINT bind_flags,
+                                       ID3D11Texture2D** texture,
+                                       IDXGIResource1** resource,
+                                       HANDLE* handle) {
+            D3D11_TEXTURE2D_DESC texture_desc{};
+            texture_desc.Width = width;
+            texture_desc.Height = height;
+            texture_desc.MipLevels = 1;
+            texture_desc.ArraySize = 1;
+            texture_desc.Format = format;
+            texture_desc.SampleDesc.Count = 1;
+            texture_desc.Usage = D3D11_USAGE_DEFAULT;
+            texture_desc.BindFlags = bind_flags;
+            texture_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE |
+                                     D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+            if (FAILED(device->CreateTexture2D(&texture_desc, nullptr, texture)) ||
+                *texture == nullptr ||
+                FAILED((*texture)->QueryInterface(IID_PPV_ARGS(resource))) ||
+                *resource == nullptr ||
+                FAILED((*resource)->CreateSharedHandle(
+                    nullptr,
+                    DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+                    nullptr, handle)) ||
+                *handle == nullptr) {
+                return false;
+            }
+            return true;
+        };
+        bool shared_ok =
+            create_shared(desc.Format, desc.Width, desc.Height,
+                          D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
+                          &post->color, &color_resource, &color_handle) &&
+            create_shared(desc.Format, desc.Width, desc.Height,
+                          D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
+                          &before_texture, &before_resource, &before_handle) &&
+            create_shared(DXGI_FORMAT_R8_UINT, 1, 1, D3D11_BIND_SHADER_RESOURCE,
+                          &post->flag, &flag_resource, &flag_handle);
+        bool before_ok = false;
+        if (shared_ok) {
+            IDXGIKeyedMutex* before_mutex = nullptr;
+            if (SUCCEEDED(before_texture->QueryInterface(
+                    IID_PPV_ARGS(&before_mutex))) &&
+                before_mutex != nullptr) {
+                const HRESULT acquire = before_mutex->AcquireSync(0, 5000);
+                if (acquire == S_OK || acquire == WAIT_ABANDONED) {
+                    context->CopyResource(before_texture, post->target);
+                    before_ok = SUCCEEDED(before_mutex->ReleaseSync(1));
+                }
+                before_mutex->Release();
+            }
+            if (before_ok) before_ok = WaitForD3D11Queue(context);
+        }
+        int status = 0;
+        char message[512] = {};
+        if (shared_ok && before_ok) {
+            vultra::translate::GpuChecksum expected = state->expected_gpu_checksum;
+            status = live.shared_flagged_live_depth(
+                state->directory.c_str(), color_handle, flag_handle, before_handle,
+                live_depth.handle, state->width, state->height, state->format,
+                adapter_luid, 1, expected.values, message, sizeof(message));
+        } else {
+            std::snprintf(message, sizeof(message), "%s",
+                          shared_ok ? "live depth before copy failed"
+                                    : "live depth shared texture creation failed");
+        }
+        uint32_t flag = 0;
+        if (status != 0) {
+            D3D11_TEXTURE2D_DESC staging_desc{};
+            staging_desc.Width = 1;
+            staging_desc.Height = 1;
+            staging_desc.MipLevels = 1;
+            staging_desc.ArraySize = 1;
+            staging_desc.Format = DXGI_FORMAT_R8_UINT;
+            staging_desc.SampleDesc.Count = 1;
+            staging_desc.Usage = D3D11_USAGE_STAGING;
+            staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            ID3D11Texture2D* staging = nullptr;
+            IDXGIKeyedMutex* flag_mutex = nullptr;
+            if (SUCCEEDED(device->CreateTexture2D(&staging_desc, nullptr,
+                                                  &staging)) &&
+                staging != nullptr &&
+                SUCCEEDED(post->flag->QueryInterface(
+                    IID_PPV_ARGS(&flag_mutex))) &&
+                flag_mutex != nullptr) {
+                const HRESULT acquire = flag_mutex->AcquireSync(1, 5000);
+                if (acquire == S_OK || acquire == WAIT_ABANDONED) {
+                    context->CopyResource(staging, post->flag);
+                    flag_mutex->ReleaseSync(1);
+                    D3D11_MAPPED_SUBRESOURCE mapped{};
+                    if (SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0,
+                                               &mapped))) {
+                        flag = *static_cast<const uint8_t*>(mapped.pData);
+                        context->Unmap(staging, 0);
+                    }
+                }
+                flag_mutex->Release();
+            }
+            if (staging != nullptr) staging->Release();
+        }
+        bool applied = false;
+        if (status != 0) {
+            std::string post_error;
+            if (MakePostDrawObjects(device, post,
+                                    static_cast<DXGI_FORMAT>(state->format),
+                                    &post_error)) {
+                post->active = true;
+                applied = true;
+            } else {
+                std::snprintf(message, sizeof(message), "%s",
+                              post_error.empty()
+                                  ? "post-draw object creation failed"
+                                  : post_error.c_str());
+            }
+        }
+        if (applied) {
+            std::snprintf(line, sizeof(line),
+                          "postdraw-live-depth=applied flag=%u\n", flag);
+            WriteDrawLine(line);
+        } else {
+            WriteDrawLine(("postdraw-live-depth=failed=" + std::string(message) + "\n")
+                              .c_str());
+            if (error) *error = "live depth render failed: " + std::string(message);
+        }
+        if (flag_handle != nullptr) CloseHandle(flag_handle);
+        if (color_handle != nullptr) CloseHandle(color_handle);
+        if (before_handle != nullptr) CloseHandle(before_handle);
+        if (flag_resource != nullptr) flag_resource->Release();
+        if (color_resource != nullptr) color_resource->Release();
+        if (before_resource != nullptr) before_resource->Release();
+        if (before_texture != nullptr) before_texture->Release();
+        live_depth.Release();
+        return applied;
     }
 
     D3D11_TEXTURE2D_DESC shared_desc = desc;

@@ -179,6 +179,8 @@ struct CapturedDrawReplayResult {
     bool denorm_fallback = false;
     bool pipeline_created = false;
     bool render_ok = false;
+    bool shared_texture_ok = false;
+    bool flag_texture_ok = false;
     bool reference_available = false;
     bool comparison_ran = false;
     bool pixels_match = false;
@@ -421,6 +423,16 @@ bool RenderCapturedDrawToSharedFlaggedLiveResources(
     uint32_t width, uint32_t height, uint32_t dxgi_format, uint64_t adapter_luid,
     bool has_adapter_luid, bool keyed_mutex, const GpuChecksum& expected,
     std::string* error);
+
+// ABI 7: live depth-background render. Imports the shared color/flag/before
+// textures plus the legacy KMT depth target, reuses the captured (invariant)
+// BC3 chain, three vertex streams and four VS constant buffers, renders the
+// depth draw and writes the GPU flag.
+bool RenderCapturedDepthBackgroundToSharedLive(
+    const std::string& capture_dir, void* color_handle, void* flag_handle,
+    void* before_handle, void* depth_handle, uint32_t width, uint32_t height,
+    uint32_t dxgi_format, uint64_t adapter_luid, bool has_adapter_luid,
+    const GpuChecksum& expected, std::string* error);
 
 // Test-only capability probe for a legacy D3D11 KMT depth handle. It creates a
 // Vulkan instance/device on the matching adapter and imports/binds the handle;

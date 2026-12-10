@@ -7255,9 +7255,152 @@ CapturedDrawReplayResult RunCapturedApertureSpriteReplay(const std::string& capt
     return result;
 }
 
+static bool ImportD3D11ExternalImage(
+    const vk::Instance& instance, VkPhysicalDevice physical_device,
+    vk::Device& device, VkFormat format, uint32_t width, uint32_t height,
+    VkImageUsageFlags usage, VkExternalMemoryHandleTypeFlagBits handle_type,
+    HANDLE handle, VkImage* image, VkDeviceMemory* memory, std::string* error) {
+    if (handle == nullptr || image == nullptr || memory == nullptr ||
+        width == 0 || height == 0) {
+        if (error) *error = "invalid external image import arguments";
+        return false;
+    }
+    *image = VK_NULL_HANDLE;
+    *memory = VK_NULL_HANDLE;
+    const auto& fn = device.fn();
+    const VkDevice vk_device = device.handle();
+    VkPhysicalDeviceExternalImageFormatInfo external_format{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
+    external_format.handleType = handle_type;
+    VkPhysicalDeviceImageFormatInfo2 format_info{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
+    format_info.format = format;
+    format_info.type = VK_IMAGE_TYPE_2D;
+    format_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    format_info.usage = usage;
+    format_info.pNext = &external_format;
+    VkExternalImageFormatProperties external_properties{
+        VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
+    VkImageFormatProperties2 properties{
+        VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+    properties.pNext = &external_properties;
+    const auto get_format_properties =
+        instance.loader().functions().vkGetPhysicalDeviceImageFormatProperties2;
+    if (get_format_properties == nullptr) {
+        if (error) *error =
+            "vkGetPhysicalDeviceImageFormatProperties2 is unavailable";
+        return false;
+    }
+    const VkResult format_result = get_format_properties(
+        physical_device, &format_info, &properties);
+    if (format_result != VK_SUCCESS ||
+        (external_properties.externalMemoryProperties.externalMemoryFeatures &
+         VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) == 0) {
+        if (error) *error = "the D3D11 external image is not importable";
+        return false;
+    }
+    VkExternalMemoryImageCreateInfo external_image{
+        VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO};
+    external_image.handleTypes = handle_type;
+    VkImageCreateInfo image_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    image_info.pNext = &external_image;
+    image_info.imageType = VK_IMAGE_TYPE_2D;
+    image_info.format = format;
+    image_info.extent = {width, height, 1};
+    image_info.mipLevels = 1;
+    image_info.arrayLayers = 1;
+    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    image_info.usage = usage;
+    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    if (fn.vkCreateImage(vk_device, &image_info, nullptr, image) != VK_SUCCESS) {
+        if (error) *error = "vkCreateImage failed for the D3D11 external image";
+        return false;
+    }
+    VkMemoryRequirements requirements{};
+    fn.vkGetImageMemoryRequirements(vk_device, *image, &requirements);
+    const auto get_handle_properties =
+        reinterpret_cast<PFN_vkGetMemoryWin32HandlePropertiesKHR>(
+            fn.vkGetDeviceProcAddr(vk_device, "vkGetMemoryWin32HandlePropertiesKHR"));
+    if (get_handle_properties == nullptr) {
+        fn.vkDestroyImage(vk_device, *image, nullptr);
+        *image = VK_NULL_HANDLE;
+        if (error) *error = "vkGetMemoryWin32HandlePropertiesKHR is unavailable";
+        return false;
+    }
+    VkMemoryWin32HandlePropertiesKHR handle_properties{
+        VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR};
+    const VkResult handle_result = get_handle_properties(
+        vk_device, handle_type, handle, &handle_properties);
+    if (handle_result != VK_SUCCESS) {
+        fn.vkDestroyImage(vk_device, *image, nullptr);
+        *image = VK_NULL_HANDLE;
+        if (error) {
+            *error = "vkGetMemoryWin32HandlePropertiesKHR failed (VkResult " +
+                     std::to_string(static_cast<int>(handle_result)) + ")";
+        }
+        return false;
+    }
+    const uint32_t compatible_types =
+        requirements.memoryTypeBits & handle_properties.memoryTypeBits;
+    uint32_t memory_type = device.FindMemoryType(
+        compatible_types, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (memory_type == UINT32_MAX) {
+        memory_type = device.FindMemoryType(compatible_types, 0);
+    }
+    if (memory_type == UINT32_MAX) {
+        fn.vkDestroyImage(vk_device, *image, nullptr);
+        *image = VK_NULL_HANDLE;
+        if (error) *error = "no compatible memory type for the external image";
+        return false;
+    }
+    VkMemoryDedicatedAllocateInfo dedicated{
+        VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
+    dedicated.image = *image;
+    VkImportMemoryWin32HandleInfoKHR import{
+        VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR};
+    import.handleType = handle_type;
+    import.handle = handle;
+    import.pNext = &dedicated;
+    VkMemoryAllocateInfo allocate{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    allocate.allocationSize = requirements.size;
+    allocate.memoryTypeIndex = memory_type;
+    allocate.pNext = &import;
+    if (fn.vkAllocateMemory(vk_device, &allocate, nullptr, memory) != VK_SUCCESS) {
+        fn.vkDestroyImage(vk_device, *image, nullptr);
+        *image = VK_NULL_HANDLE;
+        if (error) *error = "vkAllocateMemory failed for the external image";
+        return false;
+    }
+    if (fn.vkBindImageMemory(vk_device, *image, *memory, 0) != VK_SUCCESS) {
+        fn.vkFreeMemory(vk_device, *memory, nullptr);
+        fn.vkDestroyImage(vk_device, *image, nullptr);
+        *memory = VK_NULL_HANDLE;
+        *image = VK_NULL_HANDLE;
+        if (error) *error = "vkBindImageMemory failed for the external image";
+        return false;
+    }
+    return true;
+}
+
+struct LiveDepthHandles {
+    HANDLE color = nullptr;
+    HANDLE flag = nullptr;
+    HANDLE before = nullptr;
+    HANDLE depth = nullptr;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t dxgi_format = 0;
+    uint64_t adapter_luid = 0;
+    bool has_adapter_luid = false;
+    const GpuChecksum* expected = nullptr;
+};
+
 CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& capture_dir,
                                                           bool validation, bool control,
-                                                          int gpu_index) {
+                                                          int gpu_index,
+                                                          const LiveDepthHandles* live = nullptr) {
     CapturedDrawReplayResult result;
     result.capture_dir = capture_dir;
     result.outcome = "game-depth-background-replay";
@@ -7285,6 +7428,35 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         result.outcome = "unsupported-shaders";
         result.error = "captured VS/PS hashes do not match the depth background pair";
         return result;
+    }
+    if (live != nullptr) {
+        if (control) {
+            result.outcome = "unsupported-live";
+            result.error = "a live depth replay cannot run the negative control";
+            return result;
+        }
+        if (live->color == nullptr || live->flag == nullptr ||
+            live->before == nullptr || live->depth == nullptr ||
+            live->expected == nullptr) {
+            result.outcome = "unsupported-live";
+            result.error = "null live depth texture or expected checksum";
+            return result;
+        }
+        if (live->width != draw.width || live->height != draw.height) {
+            result.outcome = "unsupported-live";
+            result.error = "the live color extent does not match the captured draw";
+            return result;
+        }
+        if (live->dxgi_format != draw.rtv_format) {
+            result.outcome = "unsupported-live";
+            result.error = "the live color format does not match the captured draw";
+            return result;
+        }
+        if (draw.rtv_samples != 1 || draw.depth_samples != 1) {
+            result.outcome = "unsupported-live";
+            result.error = "the live depth path requires single-sample targets";
+            return result;
+        }
     }
 
     const std::vector<uint8_t> vs_spirv(vultra::shaders::depth_background_vert.begin(),
@@ -7316,14 +7488,34 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     result.validation_error_count = instance->validation_error_count();
     result.validation_note = std::string(instance->validation_note());
     const auto gpus = instance->EnumerateGpus(&error);
-    const gpu::GpuInfo* selected = SelectReplayGpu(gpus, gpu_index, &error);
+    const gpu::GpuInfo* selected = nullptr;
+    if (live != nullptr && live->has_adapter_luid) {
+        for (const auto& gpu : gpus) {
+            if (!gpu.has_device_luid || gpu.device_luid != live->adapter_luid) {
+                continue;
+            }
+            if (gpu.usable_for_benchmark()) {
+                selected = &gpu;
+                break;
+            }
+        }
+        if (selected == nullptr) {
+            result.outcome = "setup-failed";
+            result.error = "no usable Vulkan GPU matches the D3D11 adapter LUID";
+            return result;
+        }
+    } else {
+        selected = SelectReplayGpu(gpus, gpu_index, &error);
+    }
     if (selected == nullptr) {
         result.outcome = "setup-failed";
         result.error = error;
         return result;
     }
     result.vulkan_gpu = selected->name;
-    auto device = vk::Device::Create(loader, *selected, validation, &error);
+    auto device = vk::Device::Create(loader, *selected, validation, &error,
+                                     live != nullptr, false, false,
+                                     live != nullptr);
     if (!device) {
         result.outcome = "setup-failed";
         result.error = error;
@@ -7354,8 +7546,96 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     VkRenderPass render_pass = VK_NULL_HANDLE;
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
     VkPipeline pipeline = VK_NULL_HANDLE;
+    VkImage live_color_image = VK_NULL_HANDLE;
+    VkDeviceMemory live_color_memory = VK_NULL_HANDLE;
+    VkImage live_before_image = VK_NULL_HANDLE;
+    VkDeviceMemory live_before_memory = VK_NULL_HANDLE;
+    VkImage live_flag_image = VK_NULL_HANDLE;
+    VkDeviceMemory live_flag_memory = VK_NULL_HANDLE;
+    VkImage live_depth_image = VK_NULL_HANDLE;
+    VkDeviceMemory live_depth_memory = VK_NULL_HANDLE;
+    VkShaderModule checksum_shader = VK_NULL_HANDLE;
+    VkShaderModule flag_shader = VK_NULL_HANDLE;
+    VkDescriptorSetLayout checksum_layout = VK_NULL_HANDLE;
+    VkPipeline checksum_pipeline = VK_NULL_HANDLE;
+    VkPipelineLayout checksum_pipeline_layout = VK_NULL_HANDLE;
+    VkDescriptorPool checksum_pool = VK_NULL_HANDLE;
+    VkDescriptorSet checksum_set = VK_NULL_HANDLE;
+    VkDescriptorSetLayout flag_layout = VK_NULL_HANDLE;
+    VkPipeline flag_pipeline = VK_NULL_HANDLE;
+    VkPipelineLayout flag_pipeline_layout = VK_NULL_HANDLE;
+    VkDescriptorPool flag_pool = VK_NULL_HANDLE;
+    VkDescriptorSet flag_set = VK_NULL_HANDLE;
+    vk::BufferAllocation checksum_source;
+    vk::BufferAllocation checksum_result;
+    vk::BufferAllocation flag_result;
 
     const auto cleanup = [&]() {
+        if (checksum_pipeline != VK_NULL_HANDLE) {
+            fn.vkDestroyPipeline(handle, checksum_pipeline, nullptr);
+        }
+        if (flag_pipeline != VK_NULL_HANDLE) {
+            fn.vkDestroyPipeline(handle, flag_pipeline, nullptr);
+        }
+        if (checksum_pipeline_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyPipelineLayout(handle, checksum_pipeline_layout, nullptr);
+        }
+        if (flag_pipeline_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyPipelineLayout(handle, flag_pipeline_layout, nullptr);
+        }
+        if (checksum_pool != VK_NULL_HANDLE) {
+            fn.vkDestroyDescriptorPool(handle, checksum_pool, nullptr);
+        }
+        if (flag_pool != VK_NULL_HANDLE) {
+            fn.vkDestroyDescriptorPool(handle, flag_pool, nullptr);
+        }
+        if (checksum_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyDescriptorSetLayout(handle, checksum_layout, nullptr);
+        }
+        if (flag_layout != VK_NULL_HANDLE) {
+            fn.vkDestroyDescriptorSetLayout(handle, flag_layout, nullptr);
+        }
+        if (checksum_shader != VK_NULL_HANDLE) {
+            fn.vkDestroyShaderModule(handle, checksum_shader, nullptr);
+        }
+        if (flag_shader != VK_NULL_HANDLE) {
+            fn.vkDestroyShaderModule(handle, flag_shader, nullptr);
+        }
+        if (live_color_memory != VK_NULL_HANDLE) {
+            fn.vkFreeMemory(handle, live_color_memory, nullptr);
+            live_color_memory = VK_NULL_HANDLE;
+        }
+        if (live_color_image != VK_NULL_HANDLE) {
+            fn.vkDestroyImage(handle, live_color_image, nullptr);
+            live_color_image = VK_NULL_HANDLE;
+        }
+        if (live_before_memory != VK_NULL_HANDLE) {
+            fn.vkFreeMemory(handle, live_before_memory, nullptr);
+            live_before_memory = VK_NULL_HANDLE;
+        }
+        if (live_before_image != VK_NULL_HANDLE) {
+            fn.vkDestroyImage(handle, live_before_image, nullptr);
+            live_before_image = VK_NULL_HANDLE;
+        }
+        if (live_flag_memory != VK_NULL_HANDLE) {
+            fn.vkFreeMemory(handle, live_flag_memory, nullptr);
+            live_flag_memory = VK_NULL_HANDLE;
+        }
+        if (live_flag_image != VK_NULL_HANDLE) {
+            fn.vkDestroyImage(handle, live_flag_image, nullptr);
+            live_flag_image = VK_NULL_HANDLE;
+        }
+        if (live_depth_memory != VK_NULL_HANDLE) {
+            fn.vkFreeMemory(handle, live_depth_memory, nullptr);
+            live_depth_memory = VK_NULL_HANDLE;
+        }
+        if (live_depth_image != VK_NULL_HANDLE) {
+            fn.vkDestroyImage(handle, live_depth_image, nullptr);
+            live_depth_image = VK_NULL_HANDLE;
+        }
+        device->DestroyBuffer(checksum_source);
+        device->DestroyBuffer(checksum_result);
+        device->DestroyBuffer(flag_result);
         if (pipeline != VK_NULL_HANDLE) fn.vkDestroyPipeline(handle, pipeline, nullptr);
         if (framebuffer != VK_NULL_HANDLE) {
             fn.vkDestroyFramebuffer(handle, framebuffer, nullptr);
@@ -7399,6 +7679,43 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         return result;
     }
 
+    if (live != nullptr) {
+        if (draw.rtv_format != 28) {
+            result.outcome = "unsupported-live";
+            result.error = "the live depth path currently supports R8G8B8A8_UNORM";
+            cleanup();
+            return result;
+        }
+        if (!ImportD3D11ExternalImage(
+                *instance, selected->physical_device, *device,
+                VK_FORMAT_R8G8B8A8_UNORM, draw.width, draw.height,
+                VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT, live->color,
+                &live_color_image, &live_color_memory, &error) ||
+            !ImportD3D11ExternalImage(
+                *instance, selected->physical_device, *device,
+                VK_FORMAT_R8G8B8A8_UNORM, draw.width, draw.height,
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT, live->before,
+                &live_before_image, &live_before_memory, &error) ||
+            !ImportD3D11ExternalImage(
+                *instance, selected->physical_device, *device,
+                VK_FORMAT_R8_UINT, 1, 1, VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT, live->flag,
+                &live_flag_image, &live_flag_memory, &error) ||
+            !ImportD3D11ExternalImage(
+                *instance, selected->physical_device, *device,
+                VK_FORMAT_D32_SFLOAT_S8_UINT, draw.depth_width, draw.depth_height,
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT, live->depth,
+                &live_depth_image, &live_depth_memory, &error)) {
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "live depth image import failed" : error;
+            cleanup();
+            return result;
+        }
+    }
+
     color_image = device->CreateImage2D(
         draw.width, draw.height, VK_FORMAT_R8G8B8A8_UNORM,
         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
@@ -7412,31 +7729,35 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         draw.depth_width, draw.depth_height, VK_FORMAT_D32_SFLOAT_S8_UINT,
         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
         VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, &error);
-    color_upload = device->CreateBuffer(
-        draw.before.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        &error, true);
+    if (live == nullptr) {
+        color_upload = device->CreateBuffer(
+            draw.before.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+    }
     texture_upload = device->CreateBuffer(
         draw.texture_chain.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
         &error, true);
-    const std::vector<uint8_t> depth_data =
-        PackDepthAspect(draw.depth_format, draw.depth_width, draw.depth_height,
-                        draw.depth_before);
-    if (depth_data.empty()) {
-        result.outcome = "setup-failed";
-        result.error = "captured depth aspect could not be packed";
-        cleanup();
-        return result;
+    std::vector<uint8_t> depth_data;
+    if (live == nullptr) {
+        depth_data = PackDepthAspect(draw.depth_format, draw.depth_width,
+                                     draw.depth_height, draw.depth_before);
+        if (depth_data.empty()) {
+            result.outcome = "setup-failed";
+            result.error = "captured depth aspect could not be packed";
+            cleanup();
+            return result;
+        }
+        depth_upload = device->CreateBuffer(
+            depth_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+        readback = device->CreateBuffer(
+            draw.after.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
     }
-    depth_upload = device->CreateBuffer(
-        depth_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        &error, true);
-    readback = device->CreateBuffer(
-        draw.after.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        &error, true);
     for (size_t i = 0; i < draw.vertex_bindings.size(); ++i) {
         vertex_buffers[i] = device->CreateBuffer(
             draw.vertex_bindings[i].data.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
@@ -7454,8 +7775,9 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
         &error, true);
     if (!color_image.image || !texture_image.image || !depth_image.image ||
-        !color_upload.buffer || !texture_upload.buffer || !depth_upload.buffer ||
-        !readback.buffer || !index_buffer.buffer) {
+        (live == nullptr &&
+         (!color_upload.buffer || !depth_upload.buffer || !readback.buffer)) ||
+        !texture_upload.buffer || !index_buffer.buffer) {
         result.outcome = "setup-failed";
         result.error = error.empty() ? "depth background resource creation failed" : error;
         cleanup();
@@ -7477,10 +7799,12 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             return result;
         }
     }
-    std::memcpy(color_upload.mapped, draw.before.data(), draw.before.size());
+    if (live == nullptr) {
+        std::memcpy(color_upload.mapped, draw.before.data(), draw.before.size());
+        std::memcpy(depth_upload.mapped, depth_data.data(), depth_data.size());
+    }
     std::memcpy(texture_upload.mapped, draw.texture_chain.data(),
                 draw.texture_chain.size());
-    std::memcpy(depth_upload.mapped, depth_data.data(), depth_data.size());
     std::memcpy(index_buffer.mapped, draw.index_data.data(), draw.index_data.size());
     for (size_t i = 0; i < draw.vertex_bindings.size(); ++i) {
         std::memcpy(vertex_buffers[i].mapped, draw.vertex_bindings[i].data.data(),
@@ -7777,6 +8101,202 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         return result;
     }
     result.pipeline_created = true;
+    if (live != nullptr) {
+        const std::vector<uint8_t> checksum_spirv(
+            vultra::shaders::image_checksum.begin(),
+            vultra::shaders::image_checksum.end());
+        checksum_shader =
+            device->CreateShaderModule(checksum_spirv.data(), checksum_spirv.size(),
+                                       &error);
+        checksum_source = device->CreateBuffer(
+            draw.before.size(),
+            VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &error);
+        checksum_result = device->CreateBuffer(
+            4 * sizeof(uint32_t),
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &error);
+        if (checksum_shader == VK_NULL_HANDLE ||
+            checksum_source.buffer == VK_NULL_HANDLE ||
+            checksum_result.buffer == VK_NULL_HANDLE) {
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "live checksum resource creation failed" : error;
+            cleanup();
+            return result;
+        }
+        VkDescriptorSetLayoutBinding checksum_bindings[2] = {};
+        for (uint32_t i = 0; i < 2; ++i) {
+            checksum_bindings[i].binding = i;
+            checksum_bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            checksum_bindings[i].descriptorCount = 1;
+            checksum_bindings[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+        }
+        VkDescriptorSetLayoutCreateInfo checksum_layout_info{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        checksum_layout_info.bindingCount = 2;
+        checksum_layout_info.pBindings = checksum_bindings;
+        VkPipelineLayoutCreateInfo checksum_pipeline_info{
+            VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        checksum_pipeline_info.setLayoutCount = 1;
+        checksum_pipeline_info.pSetLayouts = &checksum_layout;
+        VkComputePipelineCreateInfo checksum_compute{
+            VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+        checksum_compute.stage.sType =
+            VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        checksum_compute.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        checksum_compute.stage.module = checksum_shader;
+        checksum_compute.stage.pName = "main";
+        checksum_compute.layout = checksum_pipeline_layout;
+        VkDescriptorPoolSize checksum_pool_size{};
+        checksum_pool_size.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        checksum_pool_size.descriptorCount = 2;
+        VkDescriptorPoolCreateInfo checksum_pool_info{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        checksum_pool_info.maxSets = 1;
+        checksum_pool_info.poolSizeCount = 1;
+        checksum_pool_info.pPoolSizes = &checksum_pool_size;
+        VkDescriptorSetAllocateInfo checksum_alloc{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        checksum_alloc.descriptorPool = checksum_pool;
+        checksum_alloc.descriptorSetCount = 1;
+        checksum_alloc.pSetLayouts = &checksum_layout;
+        if (fn.vkCreateDescriptorSetLayout(handle, &checksum_layout_info, nullptr,
+                                           &checksum_layout) != VK_SUCCESS ||
+            fn.vkCreatePipelineLayout(handle, &checksum_pipeline_info, nullptr,
+                                      &checksum_pipeline_layout) != VK_SUCCESS) {
+            result.outcome = "setup-failed";
+            result.error = "live checksum pipeline layout setup failed";
+            cleanup();
+            return result;
+        }
+        checksum_compute.layout = checksum_pipeline_layout;
+        if (fn.vkCreateComputePipelines(handle, VK_NULL_HANDLE, 1, &checksum_compute,
+                                        nullptr, &checksum_pipeline) != VK_SUCCESS ||
+            fn.vkCreateDescriptorPool(handle, &checksum_pool_info, nullptr,
+                                      &checksum_pool) != VK_SUCCESS) {
+            result.outcome = "setup-failed";
+            result.error = "live checksum pipeline setup failed";
+            cleanup();
+            return result;
+        }
+        checksum_alloc.descriptorPool = checksum_pool;
+        if (fn.vkAllocateDescriptorSets(handle, &checksum_alloc, &checksum_set) !=
+            VK_SUCCESS) {
+            result.outcome = "setup-failed";
+            result.error = "live checksum descriptor allocation failed";
+            cleanup();
+            return result;
+        }
+        VkDescriptorBufferInfo checksum_source_info{checksum_source.buffer, 0,
+                                                    VK_WHOLE_SIZE};
+        VkDescriptorBufferInfo checksum_result_info{checksum_result.buffer, 0,
+                                                    4 * sizeof(uint32_t)};
+        VkWriteDescriptorSet checksum_writes[2] = {};
+        for (uint32_t i = 0; i < 2; ++i) {
+            checksum_writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            checksum_writes[i].dstSet = checksum_set;
+            checksum_writes[i].dstBinding = i;
+            checksum_writes[i].descriptorCount = 1;
+            checksum_writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        }
+        checksum_writes[0].pBufferInfo = &checksum_source_info;
+        checksum_writes[1].pBufferInfo = &checksum_result_info;
+        fn.vkUpdateDescriptorSets(handle, 2, checksum_writes, 0, nullptr);
+
+        const std::vector<uint8_t> flag_spirv(vultra::shaders::image_flag.begin(),
+                                              vultra::shaders::image_flag.end());
+        flag_shader = device->CreateShaderModule(flag_spirv.data(), flag_spirv.size(),
+                                                 &error);
+        flag_result = device->CreateBuffer(
+            sizeof(uint32_t),
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &error);
+        VkDescriptorSetLayoutBinding flag_bindings[2] = {};
+        for (uint32_t i = 0; i < 2; ++i) {
+            flag_bindings[i].binding = i;
+            flag_bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            flag_bindings[i].descriptorCount = 1;
+            flag_bindings[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+        }
+        VkDescriptorSetLayoutCreateInfo flag_layout_info{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        flag_layout_info.bindingCount = 2;
+        flag_layout_info.pBindings = flag_bindings;
+        VkPushConstantRange flag_range{};
+        flag_range.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+        flag_range.size = 4 * sizeof(uint32_t);
+        VkPipelineLayoutCreateInfo flag_pipeline_info{
+            VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        flag_pipeline_info.setLayoutCount = 1;
+        flag_pipeline_info.pSetLayouts = &flag_layout;
+        flag_pipeline_info.pushConstantRangeCount = 1;
+        flag_pipeline_info.pPushConstantRanges = &flag_range;
+        VkComputePipelineCreateInfo flag_compute{
+            VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+        flag_compute.stage.sType =
+            VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        flag_compute.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        flag_compute.stage.module = flag_shader;
+        flag_compute.stage.pName = "main";
+        flag_compute.layout = flag_pipeline_layout;
+        VkDescriptorPoolSize flag_pool_size{};
+        flag_pool_size.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        flag_pool_size.descriptorCount = 2;
+        VkDescriptorPoolCreateInfo flag_pool_info{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        flag_pool_info.maxSets = 1;
+        flag_pool_info.poolSizeCount = 1;
+        flag_pool_info.pPoolSizes = &flag_pool_size;
+        VkDescriptorSetAllocateInfo flag_alloc{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        flag_alloc.descriptorPool = flag_pool;
+        flag_alloc.descriptorSetCount = 1;
+        flag_alloc.pSetLayouts = &flag_layout;
+        if (flag_shader == VK_NULL_HANDLE || flag_result.buffer == VK_NULL_HANDLE ||
+            fn.vkCreateDescriptorSetLayout(handle, &flag_layout_info, nullptr,
+                                           &flag_layout) != VK_SUCCESS ||
+            fn.vkCreatePipelineLayout(handle, &flag_pipeline_info, nullptr,
+                                      &flag_pipeline_layout) != VK_SUCCESS) {
+            result.outcome = "setup-failed";
+            result.error = "live flag pipeline layout setup failed";
+            cleanup();
+            return result;
+        }
+        flag_compute.layout = flag_pipeline_layout;
+        if (fn.vkCreateComputePipelines(handle, VK_NULL_HANDLE, 1, &flag_compute,
+                                        nullptr, &flag_pipeline) != VK_SUCCESS ||
+            fn.vkCreateDescriptorPool(handle, &flag_pool_info, nullptr,
+                                      &flag_pool) != VK_SUCCESS) {
+            result.outcome = "setup-failed";
+            result.error = "live flag pipeline setup failed";
+            cleanup();
+            return result;
+        }
+        flag_alloc.descriptorPool = flag_pool;
+        if (fn.vkAllocateDescriptorSets(handle, &flag_alloc, &flag_set) !=
+            VK_SUCCESS) {
+            result.outcome = "setup-failed";
+            result.error = "live flag descriptor allocation failed";
+            cleanup();
+            return result;
+        }
+        VkDescriptorBufferInfo flag_sums_info{checksum_result.buffer, 0,
+                                              4 * sizeof(uint32_t)};
+        VkDescriptorBufferInfo flag_result_info{flag_result.buffer, 0,
+                                                sizeof(uint32_t)};
+        VkWriteDescriptorSet flag_writes[2] = {};
+        for (uint32_t i = 0; i < 2; ++i) {
+            flag_writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            flag_writes[i].dstSet = flag_set;
+            flag_writes[i].dstBinding = i;
+            flag_writes[i].descriptorCount = 1;
+            flag_writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        }
+        flag_writes[0].pBufferInfo = &flag_sums_info;
+        flag_writes[1].pBufferInfo = &flag_result_info;
+        fn.vkUpdateDescriptorSets(handle, 2, flag_writes, 0, nullptr);
+    }
 
     VkCommandBuffer command = device->AllocateCommandBuffer(&error);
     VkFence fence = command ? device->CreateFence(false, &error) : VK_NULL_HANDLE;
@@ -7792,6 +8312,7 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     fn.vkBeginCommandBuffer(command, &begin);
+    // Depth-background live path: color/depth imports are copied below.
     VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -7809,8 +8330,31 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     copy.imageSubresource.layerCount = 1;
     copy.imageExtent = {draw.width, draw.height, 1};
-    fn.vkCmdCopyBufferToImage(command, color_upload.buffer, color_image.image,
-                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    if (live != nullptr) {
+        VkImageMemoryBarrier before_barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        before_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        before_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        before_barrier.image = live_before_image;
+        before_barrier.subresourceRange = barrier.subresourceRange;
+        before_barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+        before_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        before_barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
+                                1, &before_barrier);
+        VkImageCopy image_copy{};
+        image_copy.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        image_copy.srcSubresource.layerCount = 1;
+        image_copy.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        image_copy.dstSubresource.layerCount = 1;
+        image_copy.extent = {draw.width, draw.height, 1};
+        fn.vkCmdCopyImage(command, live_before_image,
+                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, color_image.image,
+                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &image_copy);
+    } else {
+        fn.vkCmdCopyBufferToImage(command, color_upload.buffer, color_image.image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    }
     barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -7850,6 +8394,7 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
                             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr,
                             1, &barrier);
 
+    // Depth-background live depth copy below.
     barrier.image = depth_image.image;
     barrier.subresourceRange.aspectMask =
         VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
@@ -7861,12 +8406,37 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
                             &barrier);
-    VkBufferImageCopy depth_copy{};
-    depth_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
-    depth_copy.imageSubresource.layerCount = 1;
-    depth_copy.imageExtent = {draw.depth_width, draw.depth_height, 1};
-    fn.vkCmdCopyBufferToImage(command, depth_upload.buffer, depth_image.image,
-                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &depth_copy);
+    if (live != nullptr) {
+        VkImageMemoryBarrier depth_source{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        depth_source.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        depth_source.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        depth_source.image = live_depth_image;
+        depth_source.subresourceRange = barrier.subresourceRange;
+        depth_source.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+        depth_source.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        depth_source.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
+                                1, &depth_source);
+        VkImageCopy image_copy{};
+        image_copy.srcSubresource.aspectMask =
+            VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+        image_copy.srcSubresource.layerCount = 1;
+        image_copy.dstSubresource.aspectMask =
+            VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+        image_copy.dstSubresource.layerCount = 1;
+        image_copy.extent = {draw.depth_width, draw.depth_height, 1};
+        fn.vkCmdCopyImage(command, live_depth_image,
+                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, depth_image.image,
+                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &image_copy);
+    } else {
+        VkBufferImageCopy depth_copy{};
+        depth_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+        depth_copy.imageSubresource.layerCount = 1;
+        depth_copy.imageExtent = {draw.depth_width, draw.depth_height, 1};
+        fn.vkCmdCopyBufferToImage(command, depth_upload.buffer, depth_image.image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &depth_copy);
+    }
     barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     barrier.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -7908,14 +8478,164 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &to_transfer, 0, nullptr,
                             0, nullptr);
-    fn.vkCmdCopyImageToBuffer(command, color_image.image,
-                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1,
-                              &copy);
+    if (live != nullptr) {
+        VkImageMemoryBarrier color_dst{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        color_dst.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        color_dst.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        color_dst.image = live_color_image;
+        color_dst.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        color_dst.subresourceRange.levelCount = 1;
+        color_dst.subresourceRange.layerCount = 1;
+        color_dst.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+        color_dst.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        color_dst.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
+                                1, &color_dst);
+        VkImageCopy color_copy{};
+        color_copy.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        color_copy.srcSubresource.layerCount = 1;
+        color_copy.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        color_copy.dstSubresource.layerCount = 1;
+        color_copy.extent = {draw.width, draw.height, 1};
+        fn.vkCmdCopyImage(command, color_image.image,
+                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, live_color_image,
+                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &color_copy);
+        color_dst.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        color_dst.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        color_dst.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        color_dst.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &color_dst);
+
+        fn.vkCmdFillBuffer(command, checksum_result.buffer, 0,
+                           4 * sizeof(uint32_t), 0);
+        VkBufferMemoryBarrier result_fill{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        result_fill.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        result_fill.dstAccessMask =
+            VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+        result_fill.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        result_fill.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        result_fill.buffer = checksum_result.buffer;
+        result_fill.offset = 0;
+        result_fill.size = 4 * sizeof(uint32_t);
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1,
+                                &result_fill, 0, nullptr);
+        fn.vkCmdCopyImageToBuffer(command, color_image.image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                  checksum_source.buffer, 1, &copy);
+        VkBufferMemoryBarrier source_barrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        source_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        source_barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        source_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        source_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        source_barrier.buffer = checksum_source.buffer;
+        source_barrier.offset = 0;
+        source_barrier.size = VK_WHOLE_SIZE;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1,
+                                &source_barrier, 0, nullptr);
+        fn.vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, checksum_pipeline);
+        fn.vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE,
+                                   checksum_pipeline_layout, 0, 1, &checksum_set, 0,
+                                   nullptr);
+        fn.vkCmdDispatch(command, (draw.width * draw.height + 255) / 256, 1, 1);
+        VkBufferMemoryBarrier sums_read{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        sums_read.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        sums_read.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        sums_read.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        sums_read.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        sums_read.buffer = checksum_result.buffer;
+        sums_read.offset = 0;
+        sums_read.size = 4 * sizeof(uint32_t);
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1,
+                                &sums_read, 0, nullptr);
+        fn.vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, flag_pipeline);
+        fn.vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE,
+                                   flag_pipeline_layout, 0, 1, &flag_set, 0, nullptr);
+        fn.vkCmdPushConstants(command, flag_pipeline_layout,
+                              VK_SHADER_STAGE_COMPUTE_BIT, 0, 4 * sizeof(uint32_t),
+                              live->expected->values);
+        fn.vkCmdDispatch(command, 1, 1, 1);
+        VkBufferMemoryBarrier flag_read{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        flag_read.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+        flag_read.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        flag_read.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        flag_read.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        flag_read.buffer = flag_result.buffer;
+        flag_read.offset = 0;
+        flag_read.size = sizeof(uint32_t);
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1,
+                                &flag_read, 0, nullptr);
+        VkImageMemoryBarrier flag_dst{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        flag_dst.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        flag_dst.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        flag_dst.image = live_flag_image;
+        flag_dst.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        flag_dst.subresourceRange.levelCount = 1;
+        flag_dst.subresourceRange.layerCount = 1;
+        flag_dst.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+        flag_dst.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        flag_dst.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
+                                1, &flag_dst);
+        VkBufferImageCopy flag_copy{};
+        flag_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        flag_copy.imageSubresource.layerCount = 1;
+        flag_copy.imageExtent = {1, 1, 1};
+        fn.vkCmdCopyBufferToImage(command, flag_result.buffer, live_flag_image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &flag_copy);
+        flag_dst.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        flag_dst.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        flag_dst.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        flag_dst.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &flag_dst);
+    } else {
+        fn.vkCmdCopyImageToBuffer(command, color_image.image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer,
+                                  1, &copy);
+    }
     fn.vkEndCommandBuffer(command);
 
     VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &command;
+    VkDeviceMemory keyed_memories[3] = {};
+    uint64_t acquire_keys[3] = {};
+    uint32_t acquire_timeouts[3] = {5000, 5000, 5000};
+    uint64_t release_keys[3] = {};
+    uint32_t keyed_count = 0;
+    VkWin32KeyedMutexAcquireReleaseInfoKHR keyed{
+        VK_STRUCTURE_TYPE_WIN32_KEYED_MUTEX_ACQUIRE_RELEASE_INFO_KHR};
+    if (live != nullptr) {
+        keyed_memories[keyed_count] = live_color_memory;
+        acquire_keys[keyed_count] = 0;
+        release_keys[keyed_count] = 1;
+        ++keyed_count;
+        keyed_memories[keyed_count] = live_flag_memory;
+        acquire_keys[keyed_count] = 0;
+        release_keys[keyed_count] = 1;
+        ++keyed_count;
+        keyed_memories[keyed_count] = live_before_memory;
+        acquire_keys[keyed_count] = 1;
+        release_keys[keyed_count] = 0;
+        ++keyed_count;
+        keyed.acquireCount = keyed_count;
+        keyed.pAcquireSyncs = keyed_memories;
+        keyed.pAcquireKeys = acquire_keys;
+        keyed.pAcquireTimeouts = acquire_timeouts;
+        keyed.releaseCount = keyed_count;
+        keyed.pReleaseSyncs = keyed_memories;
+        keyed.pReleaseKeys = release_keys;
+        submit.pNext = &keyed;
+    }
     const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
     if (submit_result != VK_SUCCESS ||
         fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
@@ -7927,6 +8647,27 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         return result;
     }
     result.render_ok = true;
+    result.shared_texture_ok = live != nullptr;
+    result.flag_texture_ok = live != nullptr;
+    if (live != nullptr) {
+        result.success = result.pipeline_created && result.render_ok;
+        result.outcome = result.success ? "game-depth-background-live" : "failed";
+        if (!result.success) {
+            result.error = "live depth background render failed";
+        }
+        result.note =
+            "20 Minutes Till Dawn live depth-tested background render. Shared "
+            "before/color/flag textures and the live D3D11 KMT depth target are "
+            "imported; the depth is transitioned from GENERAL and copied into the "
+            "internal attachment. Captured BC3 mips, four VS CBs and three vertex "
+            "streams are reused. The GPU checksum/flag shader decides whether the "
+            "proxy may overwrite; content correctness is not read back.";
+        device->FreeCommandBuffer(command);
+        fn.vkDestroyFence(handle, fence, nullptr);
+        cleanup();
+        result.validation_error_count = instance->validation_error_count();
+        return result;
+    }
     result.reference_available = true;
     result.rtv_changed = draw.before != draw.after;
     result.comparison_ran = true;
@@ -7977,6 +8718,12 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     cleanup();
     result.validation_error_count = instance->validation_error_count();
     return result;
+}
+
+CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(
+    const std::string& capture_dir, bool validation, bool control, int gpu_index) {
+    return RunCapturedDepthBackgroundReplay(capture_dir, validation, control,
+                                             gpu_index, nullptr);
 }
 
 CapturedDrawReplayResult RunCapturedAtlasTextReplay(const std::string& capture_dir,
@@ -11571,6 +12318,55 @@ bool RenderCapturedDrawToSharedFlaggedLiveResources(
     return true;
 }
 
+bool RenderCapturedDepthBackgroundToSharedLive(
+    const std::string& capture_dir, void* color_handle, void* flag_handle,
+    void* before_handle, void* depth_handle, uint32_t width, uint32_t height,
+    uint32_t dxgi_format, uint64_t adapter_luid, bool has_adapter_luid,
+    const GpuChecksum& expected, std::string* error) {
+    if (color_handle == nullptr || flag_handle == nullptr ||
+        before_handle == nullptr || depth_handle == nullptr) {
+        if (error) *error = "null live depth color, flag, before or depth texture";
+        return false;
+    }
+    InitializeLiveRenderLog();
+    wchar_t validation_text[8] = {};
+    const DWORD validation_length =
+        GetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_VALIDATION", validation_text, 8);
+    const bool validation =
+        validation_length == 1 && validation_text[0] == L'1';
+    LiveDepthHandles live;
+    live.color = static_cast<HANDLE>(color_handle);
+    live.flag = static_cast<HANDLE>(flag_handle);
+    live.before = static_cast<HANDLE>(before_handle);
+    live.depth = static_cast<HANDLE>(depth_handle);
+    live.width = width;
+    live.height = height;
+    live.dxgi_format = dxgi_format;
+    live.adapter_luid = adapter_luid;
+    live.has_adapter_luid = has_adapter_luid;
+    live.expected = &expected;
+    const CapturedDrawReplayResult render =
+        RunCapturedDepthBackgroundReplay(capture_dir, validation, false, 0, &live);
+    if (!render.render_ok || !render.shared_texture_ok ||
+        !render.flag_texture_ok) {
+        if (error) {
+            *error = render.error.empty() ? "Vulkan live depth replay failed"
+                                          : render.error;
+        }
+        return false;
+    }
+    if (validation &&
+        (!render.validation_enabled || render.validation_error_count != 0)) {
+        if (error) {
+            *error = render.validation_enabled
+                         ? "Vulkan validation reported errors in the live depth render"
+                         : "Vulkan validation was requested but not enabled";
+        }
+        return false;
+    }
+    return true;
+}
+
 bool ProbeLiveDepthKmtImport(void* depth_handle, uint32_t width, uint32_t height,
                              uint64_t adapter_luid, bool has_adapter_luid,
                              std::string* error) {
@@ -11860,19 +12656,29 @@ bool ProbeLiveDepthKmtImport(void* depth_handle, uint32_t width, uint32_t height
         submit_result == VK_SUCCESS
             ? fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX)
             : submit_result;
-    device->FreeCommandBuffer(command);
-    fn.vkDestroyFence(handle, fence, nullptr);
-    release_images();
     if (submit_result != VK_SUCCESS || wait_result != VK_SUCCESS) {
+        // Do not release the imported allocation while a submit may still be
+        // in flight; wait for the device first (best effort on device loss).
+        fn.vkDeviceWaitIdle(handle);
+        device->FreeCommandBuffer(command);
+        fn.vkDestroyFence(handle, fence, nullptr);
+        release_images();
         if (error) *error = "KMT depth layout transition/copy submit failed";
         return false;
     }
-    if (validation && (!instance->validation_enabled() ||
-                       instance->validation_error_count() != 0)) {
+    device->FreeCommandBuffer(command);
+    fn.vkDestroyFence(handle, fence, nullptr);
+    release_images();
+    if (validation &&
+        (!instance->validation_enabled() ||
+         !instance->debug_messenger_active() ||
+         instance->validation_error_count() != 0)) {
         if (error) {
-            *error = instance->validation_enabled()
-                         ? "Vulkan validation reported errors in the KMT depth copy"
-                         : "Vulkan validation was requested but not enabled";
+            *error = !instance->validation_enabled()
+                         ? "Vulkan validation was requested but not enabled"
+                         : (!instance->debug_messenger_active()
+                                ? "Vulkan validation messenger is not active"
+                                : "Vulkan validation reported errors in the KMT depth copy");
         }
         return false;
     }

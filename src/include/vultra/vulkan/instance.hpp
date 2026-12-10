@@ -30,6 +30,7 @@ public:
     Loader& loader() { return *loader_; }
     const Loader& loader() const { return *loader_; }
     bool validation_enabled() const { return validation_enabled_; }
+    bool debug_messenger_active() const { return messenger_ != VK_NULL_HANDLE; }
     bool surface_enabled() const { return surface_enabled_; }
     uint32_t api_version() const { return api_version_; }
     std::string_view validation_note() const { return validation_note_; }

@@ -6414,6 +6414,10 @@ VULTRA_TEST(live_renderer_abi_errors) {
                     unsigned, unsigned, unsigned, unsigned, unsigned, unsigned,
                     unsigned, unsigned long long, int, int, const unsigned*, char*,
                     size_t);
+        using SharedFlaggedLiveDepthFn =
+            int (*)(const char*, void*, void*, void*, void*, unsigned, unsigned,
+                    unsigned, unsigned long long, int, const unsigned*, char*,
+                    size_t);
         using ValidationFn = int (*)();
         using ValidationCountFn = unsigned (*)();
         using TextFn = const char* (*)();
@@ -6434,6 +6438,10 @@ VULTRA_TEST(live_renderer_abi_errors) {
             reinterpret_cast<SharedFlaggedLiveResourcesFn>(
                 GetProcAddress(module,
                                "VultraLiveRenderSharedFlaggedLiveResources"));
+        const auto shared_flagged_live_depth =
+            reinterpret_cast<SharedFlaggedLiveDepthFn>(
+                GetProcAddress(module,
+                               "VultraLiveRenderSharedFlaggedLiveDepth"));
         const auto validation = reinterpret_cast<ValidationFn>(
             GetProcAddress(module, "VultraLiveRenderLastValidationEnabled"));
         const auto validation_count = reinterpret_cast<ValidationCountFn>(
@@ -6451,12 +6459,21 @@ VULTRA_TEST(live_renderer_abi_errors) {
         CHECK(shared_flagged != nullptr);
         CHECK(shared_flagged_live_before != nullptr);
         CHECK(shared_flagged_live_resources != nullptr);
+        CHECK(shared_flagged_live_depth != nullptr);
         CHECK(validation != nullptr);
         CHECK(validation_count != nullptr);
         CHECK(translator != nullptr);
         CHECK(backend != nullptr);
         CHECK(denorm != nullptr);
-        if (version != nullptr) CHECK_EQ(version(), 6u);
+        if (version != nullptr) CHECK_EQ(version(), 7u);
+        if (shared_flagged_live_depth != nullptr) {
+            const unsigned expected[4] = {};
+            char error[128] = {};
+            CHECK_EQ(shared_flagged_live_depth(
+                         nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0, 0, 0, 0,
+                         expected, error, sizeof(error)),
+                     0);
+        }
         if (validation != nullptr) {
             const int state = validation();
             CHECK(state == 0 || state == 1);
