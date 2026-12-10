@@ -1408,7 +1408,7 @@ ADR-060.
 - Added `VULTRA_LIVE_RENDER_FRAME_LOG=1` to log frame resets and candidate
   count/start/base/VS/PS, and the
   `live_frame_ordinal_resets_on_present_signal` unit test.
-- The 20MTD run captured 16 frames: 16 resets, 17 frame-1 candidates, one
+- The 20MTD run captured 11 frames: 11 resets, 12 frame-1 candidates, one
   prepared replacement. The first candidate matches the captured Unity pair
   and applies exactly (`postdraw-frame=1`, flag=1, exact target). Later frame-1
   candidates are a repeated `start=0/base=0` draw using the depth-background

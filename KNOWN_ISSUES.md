@@ -643,7 +643,7 @@
   separate frame draw ordinal is reset by a named auto-reset event signalled in
   the D3D11 and DXGI Present wrappers; draw hooks consume it before matching.
   The global draw ordinal remains for logging/capture. The 20MTD run captured
-  16 frames and logged 16 `postdraw-frame-reset` plus 17 frame-1 candidates. Only
+  11 frames and logged 11 `postdraw-frame-reset` plus 12 frame-1 candidates. Only
   the first candidate matches the captured Unity pair (`start=6/base=768`) and
   applies exactly; the later frame-1 candidates are a repeated fullscreen draw
   with `start=0/base=0` and the depth-background pair

@@ -25,7 +25,7 @@ that is reset at Present instead of the process-global draw ordinal.
 
 ## 20MTD run
 
-Build: `PENDING` (re-pinned after the clean rebuild).
+Build: `2026-12-10T05:50:04Z 903a5b1270dd` (clean Release build).
 
 Environment:
 
@@ -40,12 +40,12 @@ VULTRA_LIVE_RENDER_FRAME_LOG=1
 VULTRA_DRAW_REPLACE_INDEX=1
 ```
 
-The game captured 16 frames. The proxy log contains:
+The game captured 11 frames. The proxy log contains:
 
 ```text
-16 postdraw-frame-reset
-17 postdraw-candidate count=6 start=6 base=768 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2  (first frame only)
-16 postdraw-candidate count=6 start=0 base=0 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781 (later frames)
+11 postdraw-frame-reset
+12 postdraw-candidate count=6 start=6 base=768 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2  (first frame only)
+11 postdraw-candidate count=6 start=0 base=0 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781 (later frames)
 1 postdraw-prepared
 postdraw-frame=1
 postdraw-flag=1

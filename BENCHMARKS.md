@@ -1507,11 +1507,11 @@ resets the frame ordinal before the draw hooks run. The process-global ordinal
 is unchanged for logging and full-draw capture. `VULTRA_LIVE_RENDER_FRAME_LOG=1`
 logs `postdraw-frame-reset` and candidate args/hashes.
 
-The 20MTD run captured 16 frames and logged:
+The 20MTD run captured 11 frames and logged:
 
 ```text
-16 postdraw-frame-reset
-17 postdraw-candidate
+11 postdraw-frame-reset
+12 postdraw-candidate
   first: count=6 start=6 base=768 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2
   later: count=6 start=0 base=0 vs=0x9d5a11256c26965a ps=0xd8e97a3256713781
 1 postdraw-prepared
