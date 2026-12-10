@@ -3397,8 +3397,10 @@ depth-background chain: draw 1 `game-draw-replayed` with `match=1`,
 with `match=1`, `max_delta=0`, 0 mismatched pixels; final
 `frame-sequence-replayed`. The chain is byte-identical (`17705F08...`). The
 `vultra_bench.exe` CLI is Smart App Control-blocked (Device Guard exit 4551),
-so the test harness executed the same `RunCapturedFrameSequence` function. 155
-tests, 2 failures (SAC proxy-DLL blocks); the sequence test passes. This is a
+so the test harness executed the same `RunCapturedFrameSequence` function. 156
+tests, 2 failures (SAC proxy-DLL blocks); both sequence tests pass, including
+the perturbed-feed control (inverting the first replay's RGB makes draw 2's
+final comparison fail on all 2,073,600 pixels). This is a
 two-draw host-memory composite, not a general full-frame replay; clears,
 copies, resolves and a stable target identity are not captured. Evidence:
 `docs/benchmarks/2026-12-10-frame-sequence-replay/`.

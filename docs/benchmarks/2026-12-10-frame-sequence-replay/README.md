@@ -42,7 +42,7 @@ adds `rtv_samples=1` (the captured RTV is single-sample) so the frame validator
 groups the two draws together. This is a fixture metadata correction, not a
 pixel change.
 
-The 18 MB of binary captures are not committed; they are existing local
+The ~72 MB of binary captures are not committed; they are existing local
 captures from the 20 Minutes Till Dawn single-draw work. The committed
 `frame.txt`, manifests, test output and hashes are the evidence.
 
@@ -64,19 +64,27 @@ Result:
 frame-sequence outcome=frame-sequence-replayed error= draws=2
   draw 1 outcome=game-draw-replayed error= success=1 match=1 delta=0 mism=0
   draw 2 outcome=game-depth-background-replayed error= success=1 match=1 delta=0 mism=0
+frame-sequence-perturbed outcome=replay-failed
+  error=draw 2 did not produce a replay image: depth background replay did not match the captured RTV
+  final_match=0 mism=2073600
 [ PASS ] frame_sequence_replays_opt_in_chain
-155 test(s), 2 failure(s)
+[ PASS ] frame_sequence_rejects_invalid_or_multi_target
+156 test(s), 2 failure(s)
 ```
 
 The two failures are the known Smart App Control blocks on
-`staged_proxy_stages_and_cleans_up` and `d3d11_proxy_exports`; the sequence test
-passes. The full suite without the opt-in env is 155 tests with the sequence
-test skipped.
+`staged_proxy_stages_and_cleans_up` and `d3d11_proxy_exports`; both sequence
+tests pass. The perturbed control inverts the first replay's RGB before feeding
+draw 2 and the final comparison fails on all 2,073,600 pixels, proving draw 2
+consumes the first replay's output rather than a captured-before no-op. Without
+`VULTRA_FRAME_SEQUENCE_TEST_DIR` the opt-in test returns early; the harness has
+no separate skip status, so it reports a pass.
 
 ## Limits
 
-- Two draws, one title, one adapter. The first draw is a Unity sprite and the
-  second is the depth-background path; other shader pairs are not covered.
+- Two draws, one title, one adapter (RTX 5060, default selection). The first
+  draw is a Unity sprite and the second is the depth-background path; other
+  shader pairs are not covered.
 - No clears, copies, resolves or stable render-target identity are captured.
   The compositor assumes the captured `rtv_before` chain and does not replay
   non-draw operations.
@@ -85,7 +93,7 @@ test skipped.
   CLI mode is unexecuted; the test harness executes the same function.
 - The intermediate image is passed through host memory (a file copy), not a
   GPU-to-GPU image; this is not a zero-copy frame compositor.
-- The 18 MB binary captures are not committed; the text evidence and hashes are.
+- The ~72 MB binary captures are not committed; the text evidence and hashes are.
 - Captured-state replay, not general translation.
 
 ## Files

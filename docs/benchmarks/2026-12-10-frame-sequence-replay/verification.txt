@@ -1,27 +1,38 @@
 Two-draw frame-sequence replay - verification excerpts
 Date: 2026-12-10
 
-Source commit: bd6ca40
+Source commit: 7264358 (compositor bd6ca40 + review fixes)
 Test binary SHA-256:
-  AB4BB8EA0167F39B1B557652743754E9E175351EEB6CACB1678357679AE58903
+  E6B383C8B0B54CE3AB4127BCFDDF40E585911ACCF41C7672A3EC3452FC3AF08E
 
 Chain:
   draw 1 after = draw 2 before =
   17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
   (SHA-256; byte-identical 8,294,400-byte images)
 
-Test output:
+Normal sequence:
   frame-sequence outcome=frame-sequence-replayed error= draws=2
     draw 1 outcome=game-draw-replayed error= success=1 match=1 delta=0 mism=0
     draw 2 outcome=game-depth-background-replayed error= success=1 match=1 delta=0 mism=0
+
+Perturbed-feed control (invert the first replay's RGB before draw 2):
+  frame-sequence-perturbed outcome=replay-failed
+  error=draw 2 did not produce a replay image:
+        depth background replay did not match the captured RTV
+  final_match=0 mism=2073600
+  This proves draw 2 consumes the first replay's output; a no-op or skipped
+  feed would still match.
+
+Test output:
   [ PASS ] frame_sequence_replays_opt_in_chain
-  155 test(s), 2 failure(s)
+  [ PASS ] frame_sequence_rejects_invalid_or_multi_target
+  156 test(s), 2 failure(s)
 
 The two failures are Smart App Control blocks:
   staged_proxy_stages_and_cleans_up
   d3d11_proxy_exports
-The sequence test passes. Without VULTRA_FRAME_SEQUENCE_TEST_DIR the sequence
-test returns early (skipped).
+The sequence tests pass. The hermetic reject test covers missing range and a
+multi-target A/B/A frame before any Vulkan work.
 
 CLI status:
   vultra_bench.exe --translation-frame-sequence was blocked by Device Guard
@@ -29,12 +40,11 @@ CLI status:
 
 File SHA-256:
   A23D59531A8939229B64E439A923CFD18496D5FCF4DC91B2E6853543FBFCF113  frame.txt
-  2FD3740A7D9D59B110CF0928BFAB96125C61A56EC400F0E7E47A445748D20596  tests-output.txt
+  1565111CC6809071FD626C766C490716AC3CE89B6A9C1B56F4C9C383EDFF22B5  tests-output.txt
   F860D9DE6174F33C59BDC41B783CDE56FDB18D703E62F2783ACBB1FAFCABC9DF  manifests/draw_1.txt
   CEBB6210C158A9E5F1991917986ED016D5CF234123A95EA0E9729B2FE22CE751  manifests/draw_2.txt
 
 Not committed:
-  The 18 MB binary captures (draw_1/draw_2 rtv_before/rtv_after, VB/IB,
-  textures, depth) are existing local captures. The text evidence and hashes
-  above are committed; the capture is reproducible from the earlier
-  single-draw work.
+  The ~72 MB binary fixture (draw_1/draw_2 rtv_before/rtv_after, VB/IB,
+  textures, depth) is existing local captures. The text evidence and hashes
+  above are committed.

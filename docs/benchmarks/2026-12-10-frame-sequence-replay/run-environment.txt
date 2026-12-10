@@ -1,8 +1,8 @@
 Vultra two-draw frame-sequence replay run environment
 Date: 2026-12-10
-Source: commit bd6ca40 (frame-sequence compositor)
+Source: commit 7264358 (compositor bd6ca40 + review fixes)
 Test binary: build\bin\vultra_tests.exe, SHA-256
-  AB4BB8EA0167F39B1B557652743754E9E175351EEB6CACB1678357679AE58903
+  E6B383C8B0B54CE3AB4127BCFDDF40E585911ACCF41C7672A3EC3452FC3AF08E
 
 Capture provenance:
   draw 1: %TEMP%\vultra-20mtd-draw1-final (existing single-draw capture)

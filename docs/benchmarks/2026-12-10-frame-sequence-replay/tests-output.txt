@@ -148,7 +148,9 @@
 frame-sequence outcome=frame-sequence-replayed error= draws=2
   draw 1 outcome=game-draw-replayed error= success=1 match=1 delta=0 mism=0
   draw 2 outcome=game-depth-background-replayed error= success=1 match=1 delta=0 mism=0
+frame-sequence-perturbed outcome=replay-failed error=draw 2 did not produce a replay image: depth background replay did not match the captured RTV final_match=0 mism=2073600
 [ PASS ] frame_sequence_replays_opt_in_chain
+[ PASS ] frame_sequence_rejects_invalid_or_multi_target
 [ PASS ] vgir_validates_each_vertex_slot_size
 [ PASS ] live_renderer_abi_errors
 [ PASS ] live_renderer_external_rejects_stale_abi3
@@ -159,4 +161,4 @@ frame-sequence outcome=frame-sequence-replayed error= draws=2
 [ PASS ] live_bundle_layout_bounds
 [ PASS ] live_renderer_rejects_malformed_capture
 
-155 test(s), 2 failure(s)
+156 test(s), 2 failure(s)

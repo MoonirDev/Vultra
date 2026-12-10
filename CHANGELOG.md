@@ -1761,8 +1761,10 @@ appeared, at within-frame ordinal 0 (80 resets total).
   match=1/delta=0, final `frame-sequence-replayed`, zero mismatched pixels. The
   chain is byte-identical (`17705F08...`).
 - `vultra_bench.exe --translation-frame-sequence` is Smart App Control-blocked
-  (Device Guard exit 4551); the test harness executed the same function. 155
-  tests, 2 failures, both SAC proxy-DLL blocks; the sequence test passes.
+  (Device Guard exit 4551); the test harness executed the same function. 156
+  tests, 2 failures, both SAC proxy-DLL blocks; both sequence tests pass,
+  including the perturbed-feed control (inverting the first replay's RGB makes
+  draw 2 fail on all 2,073,600 pixels).
 - This is a two-draw host-memory composite, not a general full-frame replay;
   clears, copies, resolves and a stable target identity are not captured.
 - Evidence: `docs/benchmarks/2026-12-10-frame-sequence-replay/`.
