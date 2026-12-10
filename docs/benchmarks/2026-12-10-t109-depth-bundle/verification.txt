@@ -1,0 +1,29 @@
+build=Vultra 0.1.0 (Release, build 2026-12-10T09:44:38Z 56602a1565b4)
+abi=8
+
+default_path_frames=11
+default_path_depth_prepared=8
+default_path_flag_1=8
+default_path_flag_0=0
+default_path_depth_cache_hits=7
+default_path_depth_cache_misses=1
+default_path_pack_resources=0
+default_path_vulkan_errors=0
+
+live_bundle_frames=12
+live_bundle_depth_prepared=9
+live_bundle_resources_prepared=9
+live_bundle_pack_cache_hits=8
+live_bundle_pack_cache_misses=1
+live_bundle_flag_1=0
+live_bundle_flag_0=9
+live_bundle_depth_cache_hits=8
+live_bundle_vulkan_errors=0
+
+live_inputs=vb0 48/12/0; vb1 32/8/0; vb2 20/0/0; ib 57/12/0; cb 48/176/368/32
+live_vs_capture=vb0/vb1/vb2/ib/cb1/cb3 identical; cb0 and cb2 differ
+live_bundle_result=flag=0 is correct; captured rtv_after checksum is stale for live CB0/CB2
+default_path_result=flag=1 captured replay; cross-frame depth cache hit 7/8
+remaining=live reference gate, positive ABI 8 flag=1, second game, cross-vendor, GPU handle-leak measurement
+tests=144 unit tests, 0 failures; CTest 3/3
+cleanup_check=ok via scripts/verify-cleanup.ps1 (staged proxies/processes/temp outputs only; not a GPU handle-leak measurement)

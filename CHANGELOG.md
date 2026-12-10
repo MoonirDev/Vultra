@@ -1474,6 +1474,20 @@ ADR-060.
 - The live 3VB/4CB bundle, cross-frame depth cache, reverse synchronization,
   positive automated ABI 7 harness test and visual/reference comparison remain.
 
+## Live depth bundle and cross-frame cache (T-109 seventh increment)
+
+- ABI 8 `VultraLiveRenderSharedFlaggedLiveDepthResources` plus opt-in
+  `VULTRA_LIVE_RENDER_LIVE_DEPTH_RESOURCES=1` packs live IA VB0-2/IB/VS CB0-3
+  into one shared `R8_UINT` bundle and binds them at the depth layout offsets.
+  The legacy shared depth texture/KMT handle is cached across frames.
+- Default ABI 7 path: 8/8 flag=1, depth cache 7 hits/1 miss, 0 validation
+  errors. Live-bundle opt-in: 9/9 resources prepared, pack cache 8 hits/1 miss,
+  9/9 flag=0. Live VB0-2/IB/CB1/CB3 match the capture; CB0/CB2 differ, so the
+  captured `rtv_after` checksum is stale and rejection is correct.
+- The default remains the accepted ABI 7 captured replay until a live reference
+  gate exists. No positive ABI 8 flag=1 run, second game, cross-vendor coverage
+  or GPU handle-leak measurement. 144 tests, CTest 3/3.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

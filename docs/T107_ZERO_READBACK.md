@@ -89,7 +89,11 @@ depth, reusing captured invariant BC3/3VB/IB/4CB data, and gates the existing
 post-draw overwrite on the GPU flag; the clean-build in-game run applied 8/8
 reached depth draws with `flag=1` and 0 validation errors, and a wrong-checksum
 control reached 7 draws with 7 `flag=0`/`postdraw-flag=0` and 0 `flag=1`, so the
-shader discarded the overwrite. It is still a
+shader discarded the overwrite. ABI 8 adds the live 3-VB/IB/4-CB bundle and a
+cross-frame depth cache; the default captured path still passes 8/8 with 7 cache
+hits, while the opt-in live bundle packs 9/9 but yields flag=0 because live
+CB0/CB2 differ from the capture, so the captured reference checksum is stale and
+the overwrite is correctly refused. It is still a
 post-draw overwrite (the real draw runs), not a skipped draw;
 cross-frame cache hits and the live 3VB/4CB bundle remain unexercised. The helper still creates a Vulkan instance/device/pipeline per call; the
 64-byte texture upload and the disk read/host vectors still exist.

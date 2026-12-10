@@ -715,6 +715,21 @@
   GPU handle-leak measurement. 144 tests; re-review accepted experimental
   retention for the tested adapter.
 
+  Seventh increment: ABI 8
+  `VultraLiveRenderSharedFlaggedLiveDepthResources` plus opt-in
+  `VULTRA_LIVE_RENDER_LIVE_DEPTH_RESOURCES=1` packs live IA VB0-2/IB/VS CB0-3
+  into a dedicated shared bundle cache and binds them at the depth layout
+  offsets; the legacy shared depth texture/KMT handle is cached across frames.
+  Default run: 8/8 flag=1, depth cache 7 hits/1 miss, 0 validation errors.
+  Live-bundle run: 9/9 resources prepared, pack cache 8 hits, 9/9 flag=0. A
+  test-only buffer dump showed VB0/VB1/VB2/IB/CB1/CB3 identical to the capture
+  but CB0/CB2 different, so the captured `rtv_after` checksum is stale for the
+  live frame and rejection is correct. The default remains the accepted ABI 7
+  captured replay; a live reference gate (run the real draw, compare on GPU,
+  then gate) is the next step. One adapter; no positive ABI 8 flag=1 run, second
+  game, cross-vendor coverage or GPU handle-leak measurement. 144 tests; review
+  requested.
+
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game
   captures (Lethal Company, Fallout Shelter, Subnautica) had an all-zero stencil

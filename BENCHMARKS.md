@@ -1591,6 +1591,25 @@ visual/frame-capture comparison, byte-exact pixels, all frames, the live
 behavior. Build `2026-12-10T09:26:08Z 7cc4f9ab1a33`; 144 tests, CTest 3/3.
 Evidence: `docs/benchmarks/2026-12-10-t109-depth-live/`.
 
+## ABI 8 live depth bundle and cross-frame depth cache (T-109 seventh increment)
+
+ABI 8 `VultraLiveRenderSharedFlaggedLiveDepthResources` binds live IA VB0-2, IB
+and VS CB0-3 packed into one shared `R8_UINT` texture, using the 3-VB/IB/4-CB
+depth layout. The proxy keeps the packed D3D11 objects in a dedicated
+process-persistent cache and reuses the legacy shared depth texture/KMT handle
+across frames.
+
+Clean-build default path (ABI 7 captured replay, depth bundle opt-in off): 11
+frames, 8 depth draws, 8 `flag=1`, depth cache 7 hits/1 miss, 0 validation
+errors. Opt-in ABI 8 run: 12 frames, 9 depth draws, 9 resources prepared, pack
+cache 8 hits/1 miss, 9 `flag=0`, 0 validation errors. A test-only one-shot dump
+showed live VB0/VB1/VB2/IB/CB1/CB3 identical to the capture but CB0 and CB2
+different (camera/transform state), so the captured `rtv_after` checksum is
+stale for the live frame; `flag=0` correctly refuses the overwrite. The default
+remains the accepted ABI 7 captured replay until a live reference gate exists.
+Build `2026-12-10T09:44:38Z 56602a1565b4`; 144 tests, CTest 3/3. Evidence:
+`docs/benchmarks/2026-12-10-t109-depth-bundle/`.
+
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
 
 ABI 4 adds `VultraLiveRenderSharedFlagged`; `image_flag.comp` compares the GPU
