@@ -1,6 +1,7 @@
 # T-109 / T-107b third increment: persistent pack resource cache
 
-Status: experimental; review fixes applied. The ABI 6 live VB/IB/CB pack keeps
+Status: experimental; re-review accepted experimental retention. The ABI 6
+live VB/IB/CB pack keeps
 its D3D11 resources in a process-persistent cache instead of creating them for
 every prepared draw.
 

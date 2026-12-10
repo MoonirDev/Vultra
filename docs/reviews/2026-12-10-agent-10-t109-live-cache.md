@@ -331,3 +331,146 @@ differential self-test), then fix M1 and M2 before enabling repeated prepares.
 Until then, keep the cache scoped to the same-prepare self-test; it can remain
 experimentally retained but must not be described as a cross-frame/process-
 persistent retention feature.
+
+---
+
+## Re-review addendum (2026-12-10, HEAD `dd8d29b`)
+
+Scope: `2170a8b` (archived the original note), `869a061` (fixes) and
+`dd8d29b` (pinned evidence). `git diff --stat 869a061..HEAD -- src tests
+shaders CMakeLists.txt` is empty, so the evidence build
+`2026-12-10T05:27:08Z 869a061eefa6` is the HEAD source. I ran
+`build\bin\vultra_tests.exe` (142 tests, 0 failures) and read the archived
+logs; I did not rerun the in-game capture, Vulkan validation, D3D11 debug
+layer or cleanup script.
+
+Result: **H1, M1, M2 and M3 are addressed for the reviewed triggers; L1, L5,
+L6 and L7 are fixed.** No remaining Critical/High/Medium finding. **New
+verdict: accept experimental retention**, with the Low residuals below.
+
+### H1 - substantially fixed; one rare post-release edge remains
+
+- The pack is now gated on the exact ABI 6 conditions:
+  `!live_before_requested || before_handle == nullptr` logs
+  `postdraw-live-resources=live-before-unavailable` and does not pack
+  (`device_wrapper.hpp:5066-5070`). `draw1-live-before-disabled.txt:8-14`
+  shows the marker, no cache markers, and the ABI 4 path with `flag=1` and an
+  exact target. `draw1-cache-selftest.txt:9-12` still shows the normal pack and
+  cache-hit sequence when live-before is present.
+- Acquire failures now release the size-dependent objects
+  (`:4624-4636`), as do release failures (`:4701-4706`) and queue-wait
+  failures (`:4707-4712`). A failed ABI 6 helper call invalidates at
+  `:5190-5194`, and a ready-but-unconsumed pack invalidates at `:5229-5232`.
+  `draw1-helper-failure-invalidation.txt:9-15` logs `cache-miss`, `prepared`,
+  `failed`, `invalidated`, `postdraw-prepare-failed` with no post-draw target,
+  and the real draw continues.
+- Is the key-1 leftover fixed? Yes for these triggers: invalidation nulls the
+  cached texture/mutex/handle, so the next pack is a miss and creates a fresh
+  key-0 texture. The evidence proves the invalidation path runs; the subsequent
+  hit is not exercised because the matcher fires once per process, so the
+  recovery itself remains code-inspection.
+- **Low H1a**: `DuplicateHandle` failure after `ReleaseSync(1)` returns without
+  invalidating (`:4714-4721`). The cache stays at key 1; the next hit logs
+  `cache-hit`, stalls 5 s in `AcquireSync(0, 5000)`, then the new acquire-failure
+  invalidation recovers. Rare (handle exhaustion), one-time stall, not the
+  previous permanent failure. Add `entry.ReleaseSizeDependent()` to that path.
+- **Low H1b**: the test-only fake-consumer/key-handoff failure path
+  (`:5148-5152`) leaves the first pack's key 1; same one-stall recovery. Add
+  invalidation when `selftest-failed` is logged, or rely on the acquire failure.
+
+### M1 - fixed
+
+The returned bundle is owning: the pack `AddRef`s the texture and resource and
+duplicates the NT handle (`device_wrapper.hpp:4734-4738`); `Release()` closes
+the duplicate and releases both references (`:4336-4349`); the caller releases
+the bundle at `:5141` (self-test old bundle) and `:5236`. A concurrent cache
+eviction now releases only the cache's own references, so the bundle's
+texture/resource/handle remain valid for the fake consumer and the helper
+without holding `cache.mutex` across the helper call. The successful draw 1
+self-test/normal and draw 4 self-test runs use the duplicate handle and produce
+flag=1/exact targets (the poison-second run intentionally yields flag=0), so
+the Vulkan import and keyed-mutex acquire/release work on the duplicate on this
+machine.
+
+Residual Low: the bundle is a raw owning struct without a destructor/RAII; the
+self-test's `second` copy relies on the absence of a destructor. Concurrent
+producers still contend on the shared keyed mutex; the lifetime hazard is
+removed, the single-thread key serialization assumption remains (README
+`:164-167`).
+
+### M2 - fixed
+
+`LivePackResources()` now returns a process-lifetime `new LivePackCache()`
+(`:4429-4434`); there is no static destructor, so no COM/D3D teardown from
+static destruction. This is consistent with the deliberately retained helper
+module. The cache, its device AddRef and its handles are intentionally leaked
+until process exit; no teardown test or leak measurement exists, which is an
+accepted residual for the opt-in path.
+
+### M3 - poison-second control added; refresh claim has a copy-stage caveat
+
+The second (cache-hit) pack now takes `poison || poison_second`
+(`:5132-5140`). `draw1-cache-poison-second.txt:9-22` logs `cache-miss`,
+`selftest-key-handoff`, `cache-hit`, `poison`, `selftest`,
+`selftest-poison-second`, `flag=0`; the target hash file is exact/unchanged.
+This proves the hit pack re-executes the dispatch with the new params and
+rewrites the cached texture: a pure no-op hit would leave the first pack's
+unpoisoned texture and flag=1. It does **not** prove the buffer-to-buffer copy
+stages re-read the live VB/IB/CB, because both packs pass identical source
+buffers and the poison is applied by the shader after the read; a hit path that
+skipped only the copies would still poison the first pack's identical bytes.
+The copies are unconditional at `:4673-4677` (code inspection). The README
+"refreshes texture contents" should be read as "re-packs/rewrites the texture";
+the copy-stage refresh is code-inspected. Still unproven: cross-frame reuse
+(matcher once), repeated Vulkan imports of the same handle, layout/device
+eviction (code-inspected), and changed-live-source refresh.
+
+### L1 / L5 / L6 / L7
+
+- **L1 fixed**: `COMPATIBILITY.md:50` now says the D3D pack objects are
+  process-cached and the helper Vulkan plus per-prepare before/color/flag
+  objects remain per-call; `PROJECT_STATE.md:176` and `TASKS.md:183` say
+  "cache re-review requested" instead of a premature acceptance. Minor residual:
+  the per-call lists still omit the post-draw D3D objects created by
+  `MakePostDrawObjects` (`:4749`, called at `:5245`); documentation precision
+  only.
+- **L2 addressed in docs**: `README.md:125-134` and `verification.txt:6` now
+  say draw 4 is argument/ordinal/cache coverage, not independent VB/IB/CB proof.
+- **L5 fixed**: `selftest-key-handoff` is logged (`:5128-5131`) and appears in
+  `draw1-cache-selftest.txt:11` and `draw4-cache-selftest.txt:13`.
+- **L6 fixed**: the pack shader returns when `base >= PackWidth * PackHeight`
+  (`:4294`), so the `PackSource.Load` is in bounds; the in-range word is also
+  in bounds because `packed_size = align4(width*height)`. The D3D11 debug layer
+  was still not run.
+- **L7 fixed**: `owns_resources` is removed and the bundle is owning; the pack
+  `AddRef`s/duplicates and the caller releases. Residual Low: raw owning type
+  without a destructor/RAII guard.
+
+### Remaining findings
+
+- **Low R1** - `DuplicateHandle` failure after release is not invalidated
+  (H1a); one-time 5 s stall before recovery. K-052d's "cannot cause a later
+  5 s stall" and the README's invalidation list should be qualified for this
+  path until it is fixed.
+- **Low R2** - test-only key-handoff failure leaves key 1 (H1b).
+- **Low R3** - poison-second proves texture rewrite, not copy-stage refresh
+  from changed live sources; soften the README/verification wording or add a
+  changed-source control.
+- **Low R4** - no automated test executes the gate, invalidation, duplicate or
+  bundle paths; the cache's only test coverage is still the layout-math unit
+  test. A WARP cache test would close this.
+- **Low R5** - the per-call documentation lists omit the post-draw D3D objects.
+- Residual limitations unchanged: one game/draw family/UNORM/RTX 5060;
+  cross-frame and repeated imports not exercised; layout/device eviction
+  code-inspected; single-thread key assumption; no performance, leak or debug
+  layer measurement; sRGB/MSAA/cross-vendor and a second game remain blocked;
+  helper Vulkan per call; 64-byte texture upload/disk/host vectors remain.
+
+### New verdict
+
+**Accept experimental retention.** The H1/M1/M2/M3 fixes address the original
+findings for the reviewed and tested triggers, and the L1/L5/L6/L7 cleanups are
+present. The remaining items are Low/evidence residuals, not blockers for the
+opt-in same-prepare path. Before promoting to cross-frame/repeated-import use,
+fix H1a, add a changed-source refresh control, and exercise a subsequent hit
+after invalidation.

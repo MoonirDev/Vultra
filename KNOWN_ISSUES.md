@@ -629,7 +629,15 @@
   cache-hit path refreshes texture contents (flag=0, target intact);
   `selftest-key-handoff` is logged. A helper-failure run archives
   `failed`/`invalidated`; a live-before-disabled run archives
-  `live-before-unavailable` without packing. Cache re-review requested.
+  `live-before-unavailable` without packing. Cache re-review accepted
+  experimental retention. Residual Lows: a `DuplicateHandle` failure after the
+  pack's key-1 release can cause one 5 s stall before the next acquire failure
+  invalidates and recovers; the test-only key-handoff failure path is not
+  exercised; the poison-second control proves the dispatch/rewrite but not that
+  the buffer-to-buffer copy stages re-read changed live sources (same source
+  buffers); no automated cache test or layout/device-eviction test; the cache is
+  intentionally process-lifetime retained with no teardown test; the per-call
+  cost list omits the post-draw D3D objects.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game
