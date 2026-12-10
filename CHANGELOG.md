@@ -1531,11 +1531,13 @@ ADR-060.
   list keeps the backward-compatible "all usable GPUs" behavior.
 - `StartBenchmark` passes the selected list explicitly as `--gpus` whenever a
   selection is known, and automatically requests `--single-only` when only one
-  GPU is selected. Host/shared-memory bridge runs use the first two selected
-  devices and reject fewer than two.
+  GPU is selected. Host/shared-memory bridge runs require two selected live
+  devices and fail closed on an empty selection instead of auto-selecting
+  excluded GPUs.
 - A saved list that matches no current usable device selects nothing rather
   than silently routing work to excluded devices; the user must select again.
-  Legacy report data cannot overwrite the persisted selection.
+  Legacy report data cannot overwrite the persisted selection, and the
+  selection buttons stay disabled for legacy reports.
 - The selection applies to Vultra child processes only. Games still launch
   unmodified; the live game renderer remains unimplemented, so per-profile GPU
   routing is not claimed.

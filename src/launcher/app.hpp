@@ -66,7 +66,7 @@ private:
     void RemoveProfile(const std::string& id);
     void LaunchGame(const std::string& id);
     void SaveSettings();
-    bool SaveGpuSelection(std::string* error);
+    bool SaveGpuSelection(std::string* error, bool* persisted);
     void OpenFolder(const std::filesystem::path& path);
     void ApplyConfig();
     void UpdateDpi();

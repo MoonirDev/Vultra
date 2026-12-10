@@ -42,7 +42,7 @@ struct GpuView {
 inline std::vector<uint32_t> UsableGpuIndices(const std::vector<GpuView>& gpus) {
     std::vector<uint32_t> result;
     for (const auto& gpu : gpus) {
-        if (gpu.usable) result.push_back(gpu.index);
+        if (gpu.usable_known && gpu.usable) result.push_back(gpu.index);
     }
     return result;
 }
@@ -50,7 +50,7 @@ inline std::vector<uint32_t> UsableGpuIndices(const std::vector<GpuView>& gpus) 
 inline std::vector<uint32_t> SelectedGpuIndices(const std::vector<GpuView>& gpus) {
     std::vector<uint32_t> result;
     for (const auto& gpu : gpus) {
-        if (gpu.usable && gpu.selected) result.push_back(gpu.index);
+        if (gpu.usable_known && gpu.usable && gpu.selected) result.push_back(gpu.index);
     }
     return result;
 }
@@ -66,7 +66,7 @@ inline void ApplyGpuSelection(const std::vector<int>& requested, std::vector<Gpu
             !automatic &&
             std::find(requested.begin(), requested.end(), static_cast<int>(gpu.index)) !=
                 requested.end();
-        gpu.selected = gpu.usable && (automatic || listed);
+        gpu.selected = gpu.usable_known && gpu.usable && (automatic || listed);
     }
 }
 
@@ -74,7 +74,7 @@ inline size_t SelectAllGpus(std::vector<GpuView>* gpus) {
     if (gpus == nullptr) return 0;
     size_t count = 0;
     for (auto& gpu : *gpus) {
-        gpu.selected = gpu.usable;
+        gpu.selected = gpu.usable_known && gpu.usable;
         if (gpu.selected) ++count;
     }
     return count;
@@ -85,10 +85,10 @@ inline size_t SelectAllGpus(std::vector<GpuView>* gpus) {
 inline bool SelectDiscreteGpus(std::vector<GpuView>* gpus) {
     if (gpus == nullptr) return false;
     const bool any_discrete = std::any_of(gpus->begin(), gpus->end(), [](const GpuView& gpu) {
-        return gpu.usable && gpu.discrete;
+        return gpu.usable_known && gpu.usable && gpu.discrete;
     });
     if (!any_discrete) return false;
-    for (auto& gpu : *gpus) gpu.selected = gpu.usable && gpu.discrete;
+    for (auto& gpu : *gpus) gpu.selected = gpu.usable_known && gpu.usable && gpu.discrete;
     return true;
 }
 
@@ -100,9 +100,9 @@ inline bool ToggleGpuSelection(uint32_t index, std::vector<GpuView>* gpus) {
     size_t selected_count = 0;
     for (auto& gpu : *gpus) {
         if (gpu.index == index) target = &gpu;
-        if (gpu.usable && gpu.selected) ++selected_count;
+        if (gpu.usable_known && gpu.usable && gpu.selected) ++selected_count;
     }
-    if (target == nullptr || !target->usable) return false;
+    if (target == nullptr || !target->usable_known || !target->usable) return false;
     if (target->selected && selected_count <= 1) return false;
     target->selected = !target->selected;
     return true;
@@ -191,8 +191,19 @@ inline GpuRunSelection BuildBridgeGpuSelection(const std::vector<GpuView>& gpus,
         std::any_of(gpus.begin(), gpus.end(), [](const GpuView& gpu) {
             return gpu.usable_known;
         });
-    result.gpus = (gpus.empty() || !has_live_usability) ? ConfiguredGpuList(configured)
-                                                        : SelectedGpuIndices(gpus);
+    if (has_live_usability) {
+        // With live data, an empty/one-device selection must fail instead of
+        // letting the CLI auto-select devices the user excluded.
+        result.gpus = SelectedGpuIndices(gpus);
+        if (result.gpus.size() < 2) {
+            result.valid = false;
+            result.error = "Select at least two usable GPUs for a bridge probe.";
+            return result;
+        }
+        if (result.gpus.size() > 2) result.gpus.resize(2);
+        return result;
+    }
+    result.gpus = ConfiguredGpuList(configured);
     if (!result.gpus.empty() && result.gpus.size() < 2) {
         result.valid = false;
         result.error = "Select at least two usable GPUs for a bridge probe.";

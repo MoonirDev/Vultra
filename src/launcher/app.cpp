@@ -620,8 +620,10 @@ void App::OnAction(const UiAction& action) {
         for (const auto& gpu : vm_.gpus) {
             if (gpu.index == index) target = &gpu;
         }
-        if (target == nullptr || !target->usable) {
-            vm_.SetStatus("GPU " + std::to_string(index) + " is not usable for Vultra runs.", true);
+        if (target == nullptr || !target->usable_known || !target->usable) {
+            vm_.SetStatus("GPU " + std::to_string(index) +
+                              " is not selectable (unusable or from a legacy report).",
+                          true);
         } else if (!ToggleGpuSelection(index, &vm_.gpus)) {
             vm_.SetStatus("Keep at least one usable GPU selected.", true);
         } else {
@@ -630,10 +632,11 @@ void App::OnAction(const UiAction& action) {
                 [&](const GpuView& gpu) { return gpu.index == index && gpu.selected; });
             const size_t count = SelectedGpuIndices(vm_.gpus).size();
             std::string save_error;
-            const bool saved = SaveGpuSelection(&save_error);
+            bool persisted = false;
+            const bool saved = SaveGpuSelection(&save_error, &persisted);
             vm_.SetStatus("GPU " + std::to_string(index) + (now_selected ? " selected" : " excluded") +
-                          " for Vultra runs; " + std::to_string(count) + " GPU(s) selected." +
-                          (saved ? " Saved." : " Could not save: " + save_error),
+                              " for Vultra runs; " + std::to_string(count) + " GPU(s) selected." +
+                              (saved ? (persisted ? " Saved." : "") : " Could not save: " + save_error),
                           !saved);
             vm_.AddActivity(LocalTimeString() + "  GPU " + std::to_string(index) +
                             (now_selected ? " selected" : " excluded"));
@@ -642,35 +645,54 @@ void App::OnAction(const UiAction& action) {
         break;
     }
     case UiAction::Kind::SelectAllGpus: {
+        const bool has_live_usability =
+            std::any_of(vm_.gpus.begin(), vm_.gpus.end(),
+                        [](const GpuView& gpu) { return gpu.usable_known; });
+        if (!has_live_usability) {
+            vm_.SetStatus("GPU selection is unavailable in this report. Run Detect again.", true);
+            Invalidate();
+            break;
+        }
         const size_t count = SelectAllGpus(&vm_.gpus);
         if (count == 0) {
             vm_.SetStatus("No usable GPU is available to select.", true);
         } else {
             std::string save_error;
-            const bool saved = SaveGpuSelection(&save_error);
+            bool persisted = false;
+            const bool saved = SaveGpuSelection(&save_error, &persisted);
             vm_.SetStatus("All " + std::to_string(count) + " usable GPU(s) selected for Vultra runs." +
-                              (saved ? " Saved." : " Could not save: " + save_error),
+                              (saved ? (persisted ? " Saved." : "") : " Could not save: " + save_error),
                           !saved);
             vm_.AddActivity(LocalTimeString() + "  selected all usable GPUs");
         }
         Invalidate();
         break;
     }
-    case UiAction::Kind::SelectDiscreteGpus:
+    case UiAction::Kind::SelectDiscreteGpus: {
+        const bool has_live_usability =
+            std::any_of(vm_.gpus.begin(), vm_.gpus.end(),
+                        [](const GpuView& gpu) { return gpu.usable_known; });
+        if (!has_live_usability) {
+            vm_.SetStatus("GPU selection is unavailable in this report. Run Detect again.", true);
+            Invalidate();
+            break;
+        }
         if (!SelectDiscreteGpus(&vm_.gpus)) {
             vm_.SetStatus("No usable discrete GPU was found; the previous selection is unchanged.", true);
         } else {
             const size_t count = SelectedGpuIndices(vm_.gpus).size();
             std::string save_error;
-            const bool saved = SaveGpuSelection(&save_error);
+            bool persisted = false;
+            const bool saved = SaveGpuSelection(&save_error, &persisted);
             vm_.SetStatus("Selected " + std::to_string(count) +
                               " discrete GPU(s); integrated/virtual devices are excluded." +
-                              (saved ? " Saved." : " Could not save: " + save_error),
+                              (saved ? (persisted ? " Saved." : "") : " Could not save: " + save_error),
                           !saved);
             vm_.AddActivity(LocalTimeString() + "  selected discrete GPUs only");
         }
         Invalidate();
         break;
+    }
     case UiAction::Kind::ToggleValidation:
         vm_.validation = !vm_.validation;
         vm_.SetStatus(vm_.validation ? "Vulkan validation will be requested for benchmark children."
@@ -1541,12 +1563,14 @@ void App::SaveSettings() {
     Invalidate();
 }
 
-bool App::SaveGpuSelection(std::string* error) {
+bool App::SaveGpuSelection(std::string* error, bool* persisted) {
+    if (persisted != nullptr) *persisted = false;
     // Legacy report fallbacks and an empty usable set must not rewrite the
     // persisted selection. The caller still saves the rest of the settings.
     if (!PersistGpuSelection(vm_.gpus, &store_.config().rendering.selected_gpus)) {
         return true;
     }
+    if (persisted != nullptr) *persisted = true;
     return store_.Save(error);
 }
 

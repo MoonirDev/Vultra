@@ -4240,8 +4240,9 @@ VULTRA_TEST(launcher_gpu_selection) {
     // block a run or swallow a persisted selection.
     std::vector<vultra::launcher::GpuView> legacy(1);
     legacy[0].index = 0;
-    legacy[0].usable = false;
+    legacy[0].usable = true;
     legacy[0].usable_known = false;
+    CHECK(vultra::launcher::UsableGpuIndices(legacy).empty());
     const auto legacy_configured =
         vultra::launcher::BuildBenchmarkGpuSelection(legacy, {1, 2}, true);
     CHECK(legacy_configured.valid);
@@ -4270,6 +4271,15 @@ VULTRA_TEST(launcher_gpu_selection) {
     const auto bridge = vultra::launcher::BuildBridgeGpuSelection(gpus, {});
     CHECK(bridge.valid);
     CHECK_EQ(bridge.gpus.size(), static_cast<size_t>(2));
+
+    // Live zero/one selection must fail instead of letting the CLI auto-select
+    // devices the user excluded, even when a configured list exists.
+    gpus[0].selected = false;
+    gpus[1].selected = false;
+    CHECK(!vultra::launcher::BuildBridgeGpuSelection(gpus, {0, 1}).valid);
+    gpus[0].selected = true;
+    CHECK(!vultra::launcher::BuildBridgeGpuSelection(gpus, {0, 1}).valid);
+
     const auto bridge_configured = vultra::launcher::BuildBridgeGpuSelection({}, {0, 1, 2});
     CHECK(bridge_configured.valid);
     CHECK_EQ(bridge_configured.gpus.size(), static_cast<size_t>(2));

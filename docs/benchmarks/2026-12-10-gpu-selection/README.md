@@ -19,8 +19,9 @@ stashed for the build).
 - The selected list is passed explicitly to child processes as `--gpus`
   whenever a selection is known; one selected GPU additionally forces
   `--single-only`.
-- Host/shared-memory bridge runs use the first two selected devices and reject
-  fewer than two.
+- Host/shared-memory bridge runs require two selected live devices; an empty or
+  one-device live selection fails instead of letting the CLI auto-select
+  excluded GPUs.
 - The last selected usable GPU cannot be deselected through the UI.
 - A saved list that matches no current usable device selects nothing; the user
   must select again. It never silently routes work to excluded devices.

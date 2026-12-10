@@ -584,6 +584,7 @@ void Ui::DrawDashboard(const ViewModel& vm, float x, float y, float width) {
 
     const bool multi_selected = selected_indices.size() >= 2;
     const bool multi = multi_selected && vm.multi_gpu_enabled;
+    const bool no_selection = !usable_indices.empty() && selected_indices.empty();
     std::string path_title;
     std::string path_text;
     if (multi) {
@@ -595,6 +596,10 @@ void Ui::DrawDashboard(const ViewModel& vm, float x, float y, float width) {
         path_title = "Multi-GPU disabled in Settings";
         path_text = "Multiple usable GPUs are selected, but multi-GPU is disabled. Vultra will request a validated "
                     "single-GPU reference only; enable multi-GPU in Settings to exercise distributed execution.";
+    } else if (no_selection) {
+        path_title = "No GPU selected";
+        path_text = "The saved selection matched no current usable device, or every device was excluded. Select at "
+                    "least one usable GPU above before running a benchmark or bridge.";
     } else if (usable >= 2) {
         path_title = "Single-GPU run selected";
         path_text = "Only one GPU is selected, so Vultra will request a validated single-GPU reference and skip "
@@ -610,7 +615,9 @@ void Ui::DrawDashboard(const ViewModel& vm, float x, float y, float width) {
     }
     Panel(D2D1::RectF(x, y, x + width, y + 92.0f), multi);
     FillRounded(D2D1::RectF(x + 20.0f, y + 24.0f, x + 32.0f, y + 36.0f), 6.0f,
-                multi ? kGreen : (multi_selected ? kAmber : (unknown > 0 ? kAmber : kMuted)));
+                multi ? kGreen
+                      : (multi_selected ? kAmber
+                                        : (no_selection ? kRed : (unknown > 0 ? kAmber : kMuted))));
     Text(path_title, D2D1::RectF(x + 44.0f, y + 16.0f, x + width - 20.0f, y + 40.0f),
          card_title_format_.Get(), kText);
     Text(path_text, D2D1::RectF(x + 44.0f, y + 42.0f, x + width - 20.0f, y + 82.0f), small_format_.Get(), kMuted,
