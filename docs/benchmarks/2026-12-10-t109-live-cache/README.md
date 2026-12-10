@@ -23,7 +23,10 @@ compute-state/predication save and restore, and the helper's Vulkan call.
 The cache is process-persistent, not multi-frame-verified: the replacement
 matcher still fires once per process because `DrawOrdinal()` is not reset per
 frame. A test-only self-test packs the same live state twice in one prepare so
-the second call must exercise the cache-hit path with real D3D11 resources.
+the second call must exercise the cache-hit path with real D3D11 resources. It
+also simulates the helper's keyed-mutex handshake (acquire 1 / release 0)
+between the packs, so the hit uses the normal producer acquire-0/release-1
+protocol before the real helper call.
 
 ## Evidence
 
