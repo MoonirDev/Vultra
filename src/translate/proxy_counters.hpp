@@ -29,6 +29,11 @@ inline HANDLE FrameResetEvent() {
     return event;
 }
 
+inline DWORD FrameResetEventError() {
+    static DWORD error = FrameResetEvent() == nullptr ? GetLastError() : 0;
+    return error;
+}
+
 inline void SignalFrameReset() {
     HANDLE event = FrameResetEvent();
     if (event != nullptr) SetEvent(event);

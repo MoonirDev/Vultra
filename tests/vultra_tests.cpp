@@ -6641,6 +6641,7 @@ VULTRA_TEST(live_renderer_bad_abi_stays_failed) {
 
 VULTRA_TEST(live_frame_ordinal_resets_on_present_signal) {
     using namespace vultra::translate::detail;
+    SetEnvironmentVariableW(L"VULTRA_LIVE_RENDER_FRAME_LOG", L"1");
     ResetFrameDrawOrdinal();
     (void)ConsumeFrameReset();
     CHECK_EQ(NextFrameDrawOrdinal(nullptr), 0u);

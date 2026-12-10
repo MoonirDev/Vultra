@@ -2570,15 +2570,33 @@ inline std::atomic<uint32_t>& DrawOrdinal() {
 // Per-frame draw ordinal used only by replacement matching. It is reset by the
 // wrapped Present/Present1 so the same draw ordinal can match every frame.
 inline bool LiveRenderFrameLogEnabled();
+inline bool ReplacementConfigured();
+inline bool FrameResetTrackingEnabled();
 
 inline std::atomic<uint32_t>& FrameDrawOrdinal() {
     static std::atomic<uint32_t> ordinal{0};
     return ordinal;
 }
 
+inline bool FrameResetTrackingEnabled() {
+    static const bool enabled =
+        ReplacementConfigured() || LiveRenderFrameLogEnabled();
+    return enabled;
+}
+
 inline uint32_t NextFrameDrawOrdinal(ID3D11DeviceContext* context) {
     (void)context;
-    if (ConsumeFrameReset()) {
+    if (FrameResetTrackingEnabled() && FrameResetEvent() == nullptr) {
+        static bool logged = false;
+        if (!logged && LiveRenderFrameLogEnabled()) {
+            char line[80] = {};
+            std::snprintf(line, sizeof(line),
+                          "postdraw-frame-event-unavailable error=%lu\n",
+                          static_cast<unsigned long>(FrameResetEventError()));
+            WriteDrawLine(line);
+            logged = true;
+        }
+    } else if (FrameResetTrackingEnabled() && ConsumeFrameReset()) {
         FrameDrawOrdinal().store(0, std::memory_order_relaxed);
         if (LiveRenderFrameLogEnabled()) {
             WriteDrawLine("postdraw-frame-reset\n");
@@ -2859,8 +2877,8 @@ inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT
     const uint32_t frame_ordinal = NextFrameDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawIndexed", index_count, start_index, base_vertex, 1);
     const bool deferred = context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED;
-    if (LiveRenderFrameLogEnabled() &&
-        frame_ordinal == ReplacementIndex()) {
+    if (LiveRenderFrameLogEnabled() && !deferred &&
+        ReplacementConfigured() && frame_ordinal == ReplacementIndex()) {
         ID3D11VertexShader* candidate_vs = nullptr;
         ID3D11PixelShader* candidate_ps = nullptr;
         context->VSGetShader(&candidate_vs, nullptr, nullptr);
@@ -2871,12 +2889,13 @@ inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT
             LookupShaderHash(candidate_ps, false);
         if (candidate_vs != nullptr) candidate_vs->Release();
         if (candidate_ps != nullptr) candidate_ps->Release();
-        char candidate_line[160] = {};
-        std::snprintf(candidate_line, sizeof(candidate_line),
-                      "postdraw-candidate count=%u start=%u base=%d vs=0x%016llx ps=0x%016llx\n",
-                      index_count, start_index, base_vertex,
-                      static_cast<unsigned long long>(candidate_vs_hash),
-                      static_cast<unsigned long long>(candidate_ps_hash));
+        char candidate_line[192] = {};
+        std::snprintf(
+            candidate_line, sizeof(candidate_line),
+            "postdraw-candidate frame=%u global=%u count=%u start=%u base=%d vs=0x%016llx ps=0x%016llx\n",
+            frame_ordinal, ordinal, index_count, start_index, base_vertex,
+            static_cast<unsigned long long>(candidate_vs_hash),
+            static_cast<unsigned long long>(candidate_ps_hash));
         WriteDrawLine(candidate_line);
     }
     const bool replacement_match =
@@ -2911,9 +2930,9 @@ inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT
         ReportMissingHook("DrawIndexed");
     }
     if (postdraw_prepared) {
-        char frame_line[32] = {};
-        std::snprintf(frame_line, sizeof(frame_line), "postdraw-frame=%u\n",
-                      frame_ordinal);
+        char frame_line[64] = {};
+        std::snprintf(frame_line, sizeof(frame_line),
+                      "postdraw-frame=%u global=%u\n", frame_ordinal, ordinal);
         WriteDrawLine(frame_line);
         ApplyPostDrawReplacement(context, &postdraw);
     }
