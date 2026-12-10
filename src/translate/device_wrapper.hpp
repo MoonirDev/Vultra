@@ -2976,9 +2976,15 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
 inline void ApplyPostDrawReplacement(ID3D11DeviceContext* context,
                                      PostDrawReplacement* post);
 
+// Pure flag predicate for the replacement ordinal source. Exposed for the unit
+// truth table; the hot path passes the current environment flags.
+inline bool UsePerFrameMatch(bool live, bool postdraw, bool preflight,
+                             bool sprite, bool sprite_perframe) {
+    return live && postdraw && !preflight && (!sprite || sprite_perframe);
+}
+
 inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT index_count,
-                                               UINT start_index, INT base_vertex) {
-    const uint32_t ordinal = NextDrawOrdinal(context);
+                                               UINT start_index, INT base_vertex) {    const uint32_t ordinal = NextDrawOrdinal(context);
     const uint32_t frame_ordinal = NextFrameDrawOrdinal(context);
     LogDraw(context, ordinal, "DrawIndexed", index_count, start_index, base_vertex, 1);
     const bool deferred = context->GetType() == D3D11_DEVICE_CONTEXT_DEFERRED;
@@ -3008,13 +3014,13 @@ inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT
     // The Aperture preflight is a test-only second-title probe and deliberately
     // matches the global draw ordinal. The Aperture sprite path matches the
     // global ordinal by default; VULTRA_LIVE_RENDER_APERTURE_SPRITE_PERFRAME=1
-    // switches it to the within-frame ordinal so the sprite is replaced on
-    // every frame (the shader/argument gate still applies to each match).
-    const bool per_frame_match =
-        LiveRenderEnabled() && LiveRenderPostDrawEnabled() &&
-        !LiveRenderAperturePreflightEnabled() &&
-        (!LiveRenderApertureSpriteEnabled() ||
-         LiveRenderApertureSpritePerFrameEnabled());
+    // switches it to the within-frame ordinal so the sprite replacement is
+    // attempted on every frame (the shader/argument gate and the live checksum
+    // still apply to each match, so a changed sprite is discarded).
+    const bool per_frame_match = UsePerFrameMatch(
+        LiveRenderEnabled(), LiveRenderPostDrawEnabled(),
+        LiveRenderAperturePreflightEnabled(), LiveRenderApertureSpriteEnabled(),
+        LiveRenderApertureSpritePerFrameEnabled());
     const uint32_t match_ordinal = per_frame_match ? frame_ordinal : ordinal;
     const bool replacement_match =
         !deferred && ReplacementConfigured() &&

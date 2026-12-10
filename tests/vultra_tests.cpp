@@ -6301,6 +6301,24 @@ VULTRA_TEST(aperture_sprite_opt_in_flags_require_exact_one) {
     CHECK(!LiveRenderApertureSpritePerFrameEnabled());
 }
 
+VULTRA_TEST(aperture_per_frame_match_truth_table) {
+    using vultra::translate::detail::UsePerFrameMatch;
+    // Default post-draw path (no Aperture flags) keeps per-frame matching.
+    CHECK(UsePerFrameMatch(true, true, false, false, false));
+    // Default Aperture sprite path keeps the global ordinal.
+    CHECK(!UsePerFrameMatch(true, true, false, true, false));
+    // Aperture sprite + explicit per-frame flag switches to the frame ordinal.
+    CHECK(UsePerFrameMatch(true, true, false, true, true));
+    // Preflight always keeps the global ordinal.
+    CHECK(!UsePerFrameMatch(true, true, true, false, false));
+    CHECK(!UsePerFrameMatch(true, true, true, true, true));
+    // Post-draw or live render disabled.
+    CHECK(!UsePerFrameMatch(true, false, false, true, true));
+    CHECK(!UsePerFrameMatch(false, true, false, true, true));
+    // The per-frame flag alone does not affect the non-sprite path.
+    CHECK(UsePerFrameMatch(true, true, false, false, true));
+}
+
 VULTRA_TEST(aperture_sprite_blit_rejects_null_state) {
     std::string error;
     CHECK(!vultra::translate::detail::BlitColorTextureToRtv(
