@@ -1821,13 +1821,24 @@ appeared, at within-frame ordinal 0 (80 resets total).
 - Targeted `VULTRA_DRAW_FULL_RANGE=806-810` to place the earlier `at_draw=808`
   clear between draws. The run captured 5 draws, 17 shaders and 3,207 events
   (48 in range) but no in-window clear; draw ordinals shift between runs.
-- The frame validator accepted the capture as one target group with 4 chained
-  pairs, but the manifests alternate resources 29 and 32. The T-140
-  unconditional resource-ID guard rejects the sequence with
-  `draw manifests disagree on rtv_resource_id` before replay.
+- The frame validator originally accepted the capture as one target group with
+  4 chained pairs, but the manifests alternate resources 29 and 32. T-142's
+  resource-aware grouping now reports two groups, and the sequence rejects it
+  at the one-group preflight.
 - Two draws use the supported Unity sprite pair; three use an unsupported pair.
   The ~260 MB draw binaries and DXBC files are not committed. No replay was
   attempted. Evidence: `docs/benchmarks/2026-12-10-live-806-810-assessment/`.
+
+## Resource-aware frame validation (T-142, 2026-12-10)
+
+- `ValidateCapturedFrame` groups draws by stable `rtv_resource_id` when present,
+  falling back to format/extent/samples only when IDs are absent. The live
+  806-810 capture now reports `target_groups=2`/`chained_pairs=3`; the sequence
+  rejects it at the one-group preflight.
+- Added `frame_capture_groups_by_resource_id`: three same-shape draws on
+  resources 32/29/32 produce two groups and one intra-resource chain; perturbing
+  the second 32 draw produces a chain mismatch. 164 tests, 0 failures.
+- Evidence: `docs/benchmarks/2026-12-10-live-806-810-assessment/`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

@@ -996,6 +996,15 @@
   control that inverts the first replay's RGB and makes draw 2 fail on all
   2,073,600 pixels. One title/adapter.
 
+- **K-068** T-142 resource-aware frame validation groups by stable
+  `rtv_resource_id` when present and falls back to format/extent/samples when
+  absent. The live 806-810 capture now reports two groups (resources 29 and 32)
+  and the sequence rejects it at the one-group preflight. Limits: a capture with
+  mixed ID coverage (some draws with IDs, some without) splits into resource and
+  shape groups, which can be valid as a multi-target frame but is not a
+  single-target sequence; the validator does not require IDs. One live
+  capture/adapter.
+
 - **K-067** T-141 live 806-810 capture assessment is one run, no replay. The
   capture has 5 draws on two alternating resources (29 and 32), 17 shaders and
   3,207 events (48 in range, no clear). The frame validator accepts it as one

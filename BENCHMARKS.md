@@ -3459,3 +3459,15 @@ with `draw manifests disagree on rtv_resource_id` before replay. Two draws use
 the supported Unity sprite pair and three use an unsupported pair. The ~260 MB
 draw binaries are not committed; no replay was attempted. Evidence:
 `docs/benchmarks/2026-12-10-live-806-810-assessment/`.
+
+## Resource-aware frame validation (T-142, 2026-12-10)
+
+`ValidateCapturedFrame` now groups draws by stable `rtv_resource_id` when the
+manifest carries one, falling back to format/extent/samples only when IDs are
+absent. The live 806-810 capture, which previously looked like one target group,
+now reports `target_groups=2`, `chained_pairs=3`, `chain_mismatches=0`; the
+sequence rejects it at the one-target-group preflight instead of replaying a
+mixed-resource chain. A new test builds three same-shape draws on resources
+32/29/32, checks two groups and one intra-resource chain, then perturbs the
+second 32 draw and expects a chain mismatch. 164 tests, 0 failures. Evidence:
+`docs/benchmarks/2026-12-10-live-806-810-assessment/`.

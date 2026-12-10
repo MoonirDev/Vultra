@@ -1,70 +1,95 @@
-{
-  "schema": 1,
-  "date": "2026-12-10",
-  "title": "Live 806-810 capture assessment",
-  "status": "experimental",
-  "scope": {
-    "game": "20 Minutes Till Dawn",
-    "range": "806-810",
-    "draw_count": 5,
-    "resolution": "1920x1080",
-    "rtv_format": 28,
-    "one_title": true,
-    "one_range": true,
-    "one_adapter": true,
-    "live_game_run": true
-  },
-  "source": {
-    "head_at_link": "23434c3",
-    "build": "Vultra 0.1.0 (Release, build 2026-12-10T22:22:39Z 23434c34c2e8-dirty)",
-    "source_commit": "9280e6d",
-    "source_identity": "The capture ran on the ccc009f-dirty build; the sequence report was regenerated with the T-140 review-fix build 23434c3-dirty."
-  },
-  "capture": {
-    "events_total": 3207,
-    "events_in_range": 48,
-    "in_range_clears": 0,
-    "in_range_copies": 48,
-    "shader_files": 17,
-    "shader_bytes": 12933,
-    "draw_binaries_bytes_approx": 260000000,
-    "draw_binaries_committed": false
-  },
-  "manifests": {
-    "draw_806": { "rtv_id": 2, "rtv_resource_id": 32, "vs": "0xcb2961c7175ac749", "ps": "0xf63f3ff630febdb4" },
-    "draw_807": { "rtv_id": 1, "rtv_resource_id": 29, "vs": "0x6ac4a20eccdabf3f", "ps": "0x376df559ebf1cde2" },
-    "draw_808": { "rtv_id": 2, "rtv_resource_id": 32, "vs": "0xcb2961c7175ac749", "ps": "0xf63f3ff630febdb4" },
-    "draw_809": { "rtv_id": 1, "rtv_resource_id": 29, "vs": "0x6ac4a20eccdabf3f", "ps": "0x376df559ebf1cde2" },
-    "draw_810": { "rtv_id": 2, "rtv_resource_id": 32, "vs": "0xcb2961c7175ac749", "ps": "0xf63f3ff630febdb4" }
-  },
-  "validation": {
-    "valid": true,
-    "range": "806-810",
-    "draw_count": 5,
-    "target_groups": 1,
-    "chained_pairs": 4,
-    "chain_mismatches": 0,
-    "note": "The validator groups by format/extent/samples and conflates the two 1920x1080 RGBA8 resources."
-  },
-  "sequence": {
-    "success": false,
-    "outcome": "unsupported-capture",
-    "error": "draw manifests disagree on rtv_resource_id",
-    "applied_clears": 0,
-    "skipped_clears": 0,
-    "unhandled_events": 0,
-    "note": "T-140 rejected the mixed-resource capture before replay. The resource-ID check is unconditional when the manifests carry IDs; the report was regenerated with the review-fix build."
-  },
-  "shader_coverage": {
-    "supported_sprite_pair": "0x6ac4a20eccdabf3f / 0x376df559ebf1cde2 (draws 807, 809)",
-    "unsupported_pair": "0xcb2961c7175ac749 / 0xf63f3ff630febdb4 (draws 806, 808, 810)",
-    "all_draws_supported": false
-  },
-  "limitations": [
-    "The earlier at_draw=808 clear came from the separate 0-2 process-wide event log and did not reproduce; draw ordinals shift between runs.",
-    "No live between-draw clear was applied; clear application remains validated only by the synthetic test.",
-    "The live capture also has copy events, so it does not isolate the unconditional resource-ID branch; the mixed-ID CLI fixture does.",
-    "Two of five draws use an unsupported shader pair.",
-    "One title/range/adapter; ~260 MB draw binaries and the full event log are not committed."
-  ]
+﻿{
+    "schema":  1,
+    "date":  "2026-12-10",
+    "title":  "Live 806-810 capture assessment",
+    "status":  "experimental",
+    "scope":  {
+                  "game":  "20 Minutes Till Dawn",
+                  "range":  "806-810",
+                  "draw_count":  5,
+                  "resolution":  "1920x1080",
+                  "rtv_format":  28,
+                  "one_title":  true,
+                  "one_range":  true,
+                  "one_adapter":  true,
+                  "live_game_run":  true
+              },
+    "source":  {
+                   "head_at_link":  "ddc25f1",
+                   "build":  "Vultra 0.1.0 (Release, build 2026-12-10T22:33:19Z ddc25f18b1bf-dirty)",
+                   "source_commit":  "9280e6d",
+                   "source_identity":  "The capture ran on the ccc009f-dirty build; the validator/sequence reports were regenerated with the resource-aware T-142 build ddc25f1-dirty."
+               },
+    "capture":  {
+                    "events_total":  3207,
+                    "events_in_range":  48,
+                    "in_range_clears":  0,
+                    "in_range_copies":  48,
+                    "shader_files":  17,
+                    "shader_bytes":  12933,
+                    "draw_binaries_bytes_approx":  260000000,
+                    "draw_binaries_committed":  false
+                },
+    "manifests":  {
+                      "draw_806":  {
+                                       "rtv_id":  2,
+                                       "rtv_resource_id":  32,
+                                       "vs":  "0xcb2961c7175ac749",
+                                       "ps":  "0xf63f3ff630febdb4"
+                                   },
+                      "draw_807":  {
+                                       "rtv_id":  1,
+                                       "rtv_resource_id":  29,
+                                       "vs":  "0x6ac4a20eccdabf3f",
+                                       "ps":  "0x376df559ebf1cde2"
+                                   },
+                      "draw_808":  {
+                                       "rtv_id":  2,
+                                       "rtv_resource_id":  32,
+                                       "vs":  "0xcb2961c7175ac749",
+                                       "ps":  "0xf63f3ff630febdb4"
+                                   },
+                      "draw_809":  {
+                                       "rtv_id":  1,
+                                       "rtv_resource_id":  29,
+                                       "vs":  "0x6ac4a20eccdabf3f",
+                                       "ps":  "0x376df559ebf1cde2"
+                                   },
+                      "draw_810":  {
+                                       "rtv_id":  2,
+                                       "rtv_resource_id":  32,
+                                       "vs":  "0xcb2961c7175ac749",
+                                       "ps":  "0xf63f3ff630febdb4"
+                                   }
+                  },
+    "validation":  {
+                       "valid":  true,
+                       "range":  "806-810",
+                       "draw_count":  5,
+                       "target_groups":  2,
+                       "chained_pairs":  3,
+                       "chain_mismatches":  0,
+                       "note":  "Resource-aware grouping by stable rtv_resource_id reports two 1920x1080 RGBA8 resources (29 and 32) instead of conflating them by shape."
+                   },
+    "sequence":  {
+                     "success":  false,
+                     "outcome":  "unsupported-capture",
+                     "error":  "frame sequence requires one target group with every consecutive draw chained",
+                     "applied_clears":  0,
+                     "skipped_clears":  0,
+                     "unhandled_events":  0,
+                     "note":  "The resource-aware validator reports two groups; the sequence rejects the capture at the one-group preflight before replay."
+                 },
+    "shader_coverage":  {
+                            "supported_sprite_pair":  "0x6ac4a20eccdabf3f / 0x376df559ebf1cde2 (draws 807, 809)",
+                            "unsupported_pair":  "0xcb2961c7175ac749 / 0xf63f3ff630febdb4 (draws 806, 808, 810)",
+                            "all_draws_supported":  false
+                        },
+    "limitations":  [
+                        "The earlier at_draw=808 clear came from the separate 0-2 process-wide event log and did not reproduce; draw ordinals shift between runs.",
+                        "No live between-draw clear was applied; clear application remains validated only by the synthetic test.",
+                        "The validator now reports two target groups; the sequence requires one. The T-140 resource-ID check remains defense-in-depth.",
+                        "Two of five draws use an unsupported shader pair.",
+                        "One title/range/adapter; ~260 MB draw binaries and the full event log are not committed."
+                    ]
 }

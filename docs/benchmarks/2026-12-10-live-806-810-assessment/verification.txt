@@ -1,25 +1,27 @@
 Live 806-810 capture assessment - verification excerpts
 Date: 2026-12-10
 
-Build string:
-  Capture:      Vultra 0.1.0 (Release, build 2026-12-10T21:55:00Z ccc009fb636c-dirty)
-  Sequence run: Vultra 0.1.0 (Release, build 2026-12-10T22:22:39Z 23434c34c2e8-dirty)
+Build strings:
+  Capture:         Vultra 0.1.0 (Release, build 2026-12-10T21:55:00Z ccc009fb636c-dirty)
+  Validator/seq:   Vultra 0.1.0 (Release, build 2026-12-10T22:33:19Z ddc25f18b1bf-dirty)
 
 Capture:
   range=806-810, 5 draws, 1920x1080 RGBA8, ~260 MB draw binaries (not
   committed), 17 shader files (13 KB, manifest committed), 3,207 events
   (48 in range, copies only, 0 clears).
 
-Frame validator:
-  valid=true, range=806-810, draw_count=5, target_groups=1,
-  chained_pairs=4, chain_mismatches=0.
-  The validator groups by format/extent/samples, so it conflates the two
-  resources (29 and 32) and accepts the capture.
+Frame validator (resource-aware grouping):
+  valid=true, range=806-810, draw_count=5, target_groups=2,
+  chained_pairs=3, chain_mismatches=0.
+  Draws alternate between resources 32 and 29; the validator groups by
+  rtv_resource_id, so it reports two groups instead of conflating them.
 
 Sequence:
   exit=2; success=false, outcome=unsupported-capture,
-  error=draw manifests disagree on rtv_resource_id.
+  error=frame sequence requires one target group with every consecutive draw
+        chained.
   applied_clears=0 skipped_clears=0 unhandled_events=0.
+  The one-group preflight rejects the capture before replay.
 
 Manifests:
   draw_806 rtv_id=2 res=32 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4
@@ -29,13 +31,13 @@ Manifests:
   draw_810 rtv_id=2 res=32 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4
 
 File SHA-256:
-  25879AD89086105E92AC0EE7EAC85370480721B33488FCDDFCCE236A4E09C288  README.md
+  291238A44AB7A65403857B37728543242639522B032C6139FA5581EFD16E6BBE  README.md
   AE8A67A023CDE92A22192873B848888B8D92B63C8FA4564D2F6D516E83FA8662  frame.txt
   E4B15B3B9DEED71DD4AF506F2C08033CEDDC0A481936E864232A0FEEDBC3FF71  frame_events-excerpt.txt
-  7480BC9F194E29062B5473C8BB00BE94FBC0AF7DE0E03FE75029D1E99C0AE460  frame-report.json
-  03ECFE9B1E0226D090D5A394E2A8926934707C8B79DBF37DDC7E298C64B6994C  validate-output.txt
-  3551C6D4F5A431949728F67AD8E41A049B54CC86B682D602B27E03F9D935E3EB  sequence-report.json
-  081CD4868084C97961B12B81914833CC9C8589058D61FC277672E7973D6275AC  sequence-output.txt
+  D475A7C923AA4510A72B1999F737309386CCA26EDD4AA64CCE7583BF9B647B60  frame-report.json
+  CB7B9E374D27765565C2B0056C21124B1C23F8D3C2CFEA8D69F6CF5ABCEB4467  validate-output.txt
+  5B04BA80866FE008971AE29176F5A7EDEE352170BFFAA0802FF14BB1D8357208  sequence-report.json
+  446162E93A4A5881C6F65C0E49A5CA0D060D5DF73BC84C8DF5B38851D29DA2C1  sequence-output.txt
   3EC2519CC2859CEF0766E65F23636F88FB065E484344990733EF06BD66E84BB7  shaders/manifest.txt
   C0AF471417E22D80FA81B89E39C442D33E37655811B0A77ECD7F6E636399D14F  manifests/draw_806.txt
   189D9585C05CA4FFD28C9AD351C30CEABD974620BCC9BD3875F9333911502CD3  manifests/draw_807.txt
@@ -43,4 +45,4 @@ File SHA-256:
   004324C602068BF4387B1C56F60D2D2C979A2C8B3C2C228C10D13CCCE9D7CBC2  manifests/draw_809.txt
   846C2B4872CAF2DD47DD18F39B6057B4D7148CEA65E46976B7C6BFC508D8355D  manifests/draw_810.txt
   0E476CDB5B3C6A8E3058FC0C427F0588FF7520A8E5712EC5B6FC92D3AF5BEF2F  run-environment.txt
-  BED6ED6BF9C98D309557206A98A4FEB865E7CBA83C42A0BB6C561AEC19F2DFE3  run-summary.json
+  2E4F413D975469681FA36742DEFA3F50FAA384DAD971B2D8DE6238EA9E195934  run-summary.json

@@ -19,7 +19,7 @@ range `806-810` to place that clear between draws.
 - Proxies staged as `d3d11.dll`/`dxgi.dll`, game started, 15 s, process tree
   terminated, proxies removed.
 - Capture build: `Vultra 0.1.0 (Release, build 2026-12-10T21:55:00Z ccc009fb636c-dirty)`.
-  Sequence report build: `Vultra 0.1.0 (Release, build 2026-12-10T22:22:39Z 23434c34c2e8-dirty)`.
+  Validator/sequence report build: `Vultra 0.1.0 (Release, build 2026-12-10T22:33:19Z ddc25f18b1bf-dirty)`.
 
 The capture produced 5 draws, 17 shader files (13 KB) and 3,207 events. The
 ~260 MB draw binaries are not committed.
@@ -37,19 +37,19 @@ draw_809 rtv_id=1 res=29 vs=0x6ac4a20eccdabf3f ps=0x376df559ebf1cde2
 draw_810 rtv_id=2 res=32 vs=0xcb2961c7175ac749 ps=0xf63f3ff630febdb4
 ```
 
-The validator groups by format/extent/samples, so it conflates the two 1920x1080
-RGBA8 resources (K-063's caveat). The T-140 sequence preflight rejects the
-capture:
+The resource-aware validator reports two target groups and 3 chained pairs
+instead of conflating the two 1920x1080 RGBA8 resources (K-063's caveat). The
+T-140 sequence preflight rejects the capture:
 
 ```text
 outcome=unsupported-capture
-error=draw manifests disagree on rtv_resource_id
+error=frame sequence requires one target group with every consecutive draw chained
 ```
 
 That is the correct result: the capture is not a single target chain, even
-though the pixel chain happens to match at the switches. The resource-ID check
-is unconditional when the manifests carry IDs (T-140 review fix); the committed
-sequence report was regenerated with that build. No replay was attempted.
+though the pixel chain happens to match at the switches. The validator now
+groups by stable `rtv_resource_id` when present; the T-140 resource-ID check
+remains as defense-in-depth. No replay was attempted.
 
 The run did **not** reproduce an in-window clear: the 48 in-range events are
 copies only. The earlier `at_draw=808` clear came from the process-wide event
@@ -69,11 +69,11 @@ binaries are not committed.
 ## Honest scope
 
 - One title, one range, one adapter; no cross-vendor coverage.
-- The validator's grouping caveat is real: it accepts a two-resource capture.
-- T-140's resource-ID guard caught this before replay once the manifests carried
-  IDs; the check is now unconditional when IDs are present. Because this capture
-  also has copy events, it does not by itself isolate the unconditional branch;
-  the mixed-ID fixture in the T-140 CLI evidence does.
+- The validator's old shape-only grouping conflated the two resources; the
+  resource-aware validator now reports two target groups, and the sequence
+  requires one. The T-140 resource-ID check remains defense-in-depth.
+- The live capture also has copy events, so it does not by itself isolate the
+  unconditional resource-ID branch; the mixed-ID CLI fixture does.
 - No live intermediate clear was applied; clear application remains validated
   only by the synthetic two-draw test.
 - Copies/resolves are not replayed; writing copies fail closed.

@@ -136,7 +136,9 @@ status index, not a claim of completeness.
   intermittently SAC-blocked, and the new guard cases also ran through the CLI.
   A live 806-810 capture
   assessment found a two-resource frame that the validator accepted but the
-  resource-ID guard rejects; no in-window clear reproduced, and two of five
+  resource-ID guard rejects; T-142 now makes the validator group by stable
+  resource ID, so the same capture reports two groups and the sequence rejects
+  it at the one-group preflight. No in-window clear reproduced, and two of five
   draws use an unsupported shader pair. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex

@@ -114,6 +114,7 @@
                         "Clear fill supports only single-sample RGBA8 UNORM; sRGB/BGRA and MSAA fail closed.",
                         "Skipped clears are counted, not individually logged with a reason.",
                         "Pointer-keyed IDs can alias after release; the process-wide event log and LoadFrameEvents read are uncapped.",
+                        "T-142 later moved mixed-resource detection into ValidateCapturedFrame; the mixed-resource CLI line records the T-140 build behavior.",
                         "One title/adapter fixture; captured-state instrumentation, not general translation."
                     ]
 }

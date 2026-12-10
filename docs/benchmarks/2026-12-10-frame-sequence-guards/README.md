@@ -84,6 +84,11 @@ negative `at_draw`, and trailing color content:
 [mixed-resource-ids]    unsupported-capture: disagree on rtv_resource_id
 ```
 
+T-142 later moved mixed-resource detection into `ValidateCapturedFrame`, which
+groups by stable `rtv_resource_id`; the mixed-resource line above records the
+T-140 build behavior, and the live 806-810 evidence records the T-142 behavior
+(validator reports two groups, sequence rejects at the one-group preflight).
+
 ## Limits
 
 - Test-only evidence; no live game run for this increment. The fixture is the
