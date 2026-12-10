@@ -976,7 +976,10 @@
   only the 0-2 three-draw chain validates. The 162 MB binary capture is not
   committed and the validator does not replay the frame through Vulkan. The
   game's shader hashes are zero in the recorded run because DXBC capture was
-  not enabled; the validator does not require them. One title/range/adapter.
+  not enabled; the validator does not require them. The manifest records target
+  format/extent/samples but not a stable resource identity, so two different
+  same-format targets in one frame are treated as one group; the chain check is
+  necessary but not sufficient proof of a single target. One title/range/adapter.
 
 - **K-062** T-095 deferred-context capture is synthetic-only. With
   `VULTRA_DRAW_FULL_DIR` and `VULTRA_DRAW_FULL_DEFERRED=1`, a deferred

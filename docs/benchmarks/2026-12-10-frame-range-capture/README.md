@@ -97,6 +97,10 @@ The `0-4` capture is not committed; the `0-2` chain is the recorded evidence.
 - The 162 MB binary capture (`draw_0..2` rtv/VB/IB/texture/depth files) is not
   committed. It is reproducible with the environment above; the committed
   `frame.txt`, manifests, validator report and hashes are the evidence.
+- The manifest records target format/extent/samples but not a stable resource
+  identity; the validator groups by those fields, so two different same-format
+  targets in one frame are treated as one group. The chain check is therefore a
+  necessary but not sufficient proof of a single target.
 - The game's shader hashes are zero in this run because DXBC capture was not
   enabled; the validator does not require non-zero hashes.
 - Captured-state capture, not general translation.

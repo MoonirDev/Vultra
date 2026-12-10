@@ -1079,6 +1079,11 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
             ordinal > range_end) {
             return false;
         }
+        // A fresh range starts a fresh frame manifest; a reused base directory
+        // must not accumulate stale draw lines from a previous run.
+        if (ordinal == range_start) {
+            DeleteFileW((std::wstring(directory) + L"\\frame.txt").c_str());
+        }
         const std::wstring subdirectory =
             std::wstring(directory) + L"\\draw_" + std::to_wstring(ordinal);
         CreateDirectoryW(subdirectory.c_str(), nullptr);
