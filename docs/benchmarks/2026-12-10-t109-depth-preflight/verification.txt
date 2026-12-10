@@ -4,7 +4,8 @@ import_only_kmt_import_ok=9 observed (10th probe outcome unknown; process killed
 import_only_kmt_import_failed=0 observed
 import_only_error_lines=9 (9/10 prepares; 10th prepare has no result line)
 
-copy_build=PENDING (clean re-pin)
+copy_build=Vultra 0.1.0 (Release, build 2026-12-10T08:19:23Z e0c1d241a238)
+copy_frames_captured=10 (2 reached the recurring depth draw before the threshold)
 copy_depth_prepared=2
 copy_kmt_transition_copy_ok=2 observed
 copy_kmt_failed=0 observed

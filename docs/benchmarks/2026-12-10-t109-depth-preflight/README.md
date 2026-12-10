@@ -109,7 +109,9 @@ with 0 observed copy/create failures and 0 validation errors. Both observed
 draws succeeded; the sample is 2 draws because the capture threshold ended
 before more frames reached the depth draw. It still does not check copied
 content or use the image as a depth attachment. Logs:
-`ingame-depth-copy.txt`, `ingame-depth-copy-vulkan.log`. Build: `PENDING`.
+`ingame-depth-copy.txt`, `ingame-depth-copy-vulkan.log`. Build:
+`2026-12-10T08:19:23Z e0c1d241a238` (clean Release build; 10 frames captured, 2
+reached the depth draw before the threshold).
 
 The depth pair was reached on later frames after the first segment's different
 draw order; the ordinal detail relies on the prior per-frame evidence, because
