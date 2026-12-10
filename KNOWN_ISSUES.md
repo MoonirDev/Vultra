@@ -720,7 +720,7 @@
   `VULTRA_LIVE_RENDER_LIVE_DEPTH_RESOURCES=1` packs live IA VB0-2/IB/VS CB0-3
   into a dedicated shared bundle cache and binds them at the depth layout
   offsets; the legacy shared depth texture/KMT handle is cached across frames.
-  Default run: 9/9 flag=1, depth cache 8 hits/1 miss, 0 validation errors.
+  Default run: 8/8 flag=1, depth cache 7 hits/1 miss, 0 validation errors.
   Live-bundle run: 8/8 resources prepared, pack cache 7 hits, 8/8 flag=0. A
   test-only buffer dump showed VB0/VB1/VB2/IB/CB1/CB3 identical to the capture
   but CB0/CB2 different, so the captured `rtv_after` checksum is stale for the

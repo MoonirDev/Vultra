@@ -1,13 +1,13 @@
-build=Vultra 0.1.0 (Release, build 2026-12-10T10:16:18Z 1e4586ac7a13)
+build=Vultra 0.1.0 (Release, build 2026-12-10T10:27:21Z ba946c1c5f5d)
 abi=8
 
-default_path_frames=12
-default_path_depth_prepared=9
-default_path_flag_1=9
+default_path_frames=11
+default_path_depth_prepared=8
+default_path_flag_1=8
 default_path_flag_0=0
-default_path_depth_cache_hits=8
+default_path_depth_cache_hits=7
 default_path_depth_cache_misses=1
-default_path_validation_enabled_messenger_lines=9
+default_path_validation_enabled_messenger_lines=8
 default_path_vulkan_errors=0
 
 live_bundle_frames=11
@@ -25,9 +25,10 @@ live_bundle_vulkan_errors=0
 live_inputs=vb0 48/12/0; vb1 32/8/0; vb2 20/0/0; ib 57/12/0; cb 48/176/368/32
 live_vs_capture=vb0/vb1/vb2/ib/cb1/cb3 identical; cb0 and cb2 differ (SHA-256 in live-vs-capture.txt)
 live_bundle_result=flag=0 is correct; captured rtv_after checksum is stale for live CB0/CB2
-default_path_result=flag=1 captured replay; cross-frame depth cache hit 8/9
+default_path_result=flag=1 captured replay; cross-frame depth cache hit 7/8
 poison_offset=layout.ib_offset (first index byte)
 helper_failure_cache=invalidated on ABI 8 failure (not observed in this run)
+abi_signature=export name VultraLiveRenderSharedFlaggedLiveDepthResourcesStrided (stale ABI 8 DLL falls back to ABI 7)
 remaining=live reference gate, positive ABI 8 flag=1, second game, cross-vendor, GPU handle-leak measurement
 tests=144 unit tests, 0 failures; CTest 3/3
 cleanup_check=ok via scripts/verify-cleanup.ps1 (staged proxies/processes/temp outputs only; not a GPU handle-leak measurement)

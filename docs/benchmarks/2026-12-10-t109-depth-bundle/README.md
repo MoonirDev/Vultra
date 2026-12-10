@@ -27,7 +27,7 @@ reference checksum is stale for the live frame (see below).
 
 ## Evidence
 
-Build: `2026-12-10T10:16:18Z 1e4586ac7a13` (clean Release build).
+Build: `2026-12-10T10:27:21Z ba946c1c5f5d` (clean Release build).
 
 Environment (both runs):
 
@@ -54,12 +54,12 @@ render, so the 0-error claim is pinned to an active messenger.
 `VULTRA_LIVE_RENDER_LIVE_RESOURCES=1` (Unity bundle), depth bundle opt-in **off**:
 
 ```text
-frames captured:        12
-depth draws reached:     9
-applied flag=1:          9
+frames captured:        11
+depth draws reached:     8
+applied flag=1:          8
 flag=0:                  0
-depth cache hits/misses: 8 / 1
-Vulkan validation:       0 errors (9 enabled+messenger lines)
+depth cache hits/misses: 7 / 1
+Vulkan validation:       0 errors (8 enabled+messenger lines)
 ```
 
 The cross-frame depth cache works and the accepted captured path matches the

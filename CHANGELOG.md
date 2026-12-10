@@ -1480,7 +1480,7 @@ ADR-060.
   `VULTRA_LIVE_RENDER_LIVE_DEPTH_RESOURCES=1` packs live IA VB0-2/IB/VS CB0-3
   into one shared `R8_UINT` bundle and binds them at the depth layout offsets.
   The legacy shared depth texture/KMT handle is cached across frames.
-- Default ABI 7 path: 9/9 flag=1, depth cache 8 hits/1 miss, 0 validation
+- Default ABI 7 path: 8/8 flag=1, depth cache 7 hits/1 miss, 0 validation
   errors. Live-bundle opt-in: 8/8 resources prepared, pack cache 7 hits/1 miss,
   8/8 flag=0. Live VB0-2/IB/CB1/CB3 match the capture; CB0/CB2 differ, so the
   captured `rtv_after` checksum is stale and rejection is correct.

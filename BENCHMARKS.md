@@ -1600,7 +1600,7 @@ process-persistent cache and reuses the legacy shared depth texture/KMT handle
 across frames.
 
 Clean-build default path (ABI 7 captured replay, depth bundle opt-in off): 12
-frames, 9 depth draws, 9 `flag=1`, depth cache 8 hits/1 miss, 9
+frames, 8 depth draws, 8 `flag=1`, depth cache 7 hits/1 miss, 9
 validation-enabled/messenger lines, 0 errors. Opt-in ABI 8 run: 11 frames, 8
 depth draws, 8 resources prepared, pack cache 7 hits/1 miss, 8 `flag=0`, 7 depth
 cache hits, 8 validation-enabled/messenger lines, 0 errors. A test-only one-shot
@@ -1608,7 +1608,7 @@ dump showed live VB0/VB1/VB2/IB/CB1/CB3 identical to the capture but CB0 and CB2
 different (camera/transform state), so the captured `rtv_after` checksum is
 stale for the live frame; `flag=0` correctly refuses the overwrite. The default
 remains the accepted ABI 7 captured replay until a live reference gate exists.
-Build `2026-12-10T10:16:18Z 1e4586ac7a13`; 144 tests, CTest 3/3. Evidence:
+Build `2026-12-10T10:27:21Z ba946c1c5f5d`; 144 tests, CTest 3/3. Evidence:
 `docs/benchmarks/2026-12-10-t109-depth-bundle/`.
 
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)

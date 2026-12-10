@@ -86,17 +86,17 @@ one RTX 5060/NVIDIA run; the legacy route is not strictly runtime-validated and
 has no AMD/Intel/WARP coverage. ABI 7 `VultraLiveRenderSharedFlaggedLiveDepth`
 now renders the recurring depth draw from shared color/before/flag plus the KMT
 depth, reusing captured invariant BC3/3VB/IB/4CB data, and gates the existing
-post-draw overwrite on the GPU flag; the clean-build in-game run applied 9/9
+post-draw overwrite on the GPU flag; the clean-build in-game run applied 8/8
 reached depth draws with `flag=1` and 0 validation errors, and a wrong-checksum
 control reached 7 draws with 7 `flag=0`/`postdraw-flag=0` and 0 `flag=1`, so the
 shader discarded the overwrite. ABI 8 adds the live 3-VB/IB/4-CB bundle and a
-cross-frame depth cache; the default captured path passes 9/9 with 8 cache
+cross-frame depth cache; the default captured path passes 8/8 with 7 cache
 hits/1 miss, while the opt-in live bundle packs 8/8 (7 pack hits/1 miss) but
 yields flag=0 because live CB0/CB2 differ from the capture, so the captured
 reference checksum is stale and the overwrite is correctly refused. It is still a
 post-draw overwrite (the real draw runs), not a skipped draw;
 the cross-frame depth cache and the opt-in live 3VB/4CB bundle are now
-exercised (default 9/9 flag=1 with 8 cache hits; live bundle 8/8 prepared,
+exercised (default 8/8 flag=1 with 7 cache hits; live bundle 8/8 prepared,
 flag=0 because CB0/CB2 differ). The helper still creates a Vulkan
 instance/device/pipeline per call; the
 64-byte texture upload and the disk read/host vectors still exist.
