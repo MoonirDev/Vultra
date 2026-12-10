@@ -44,7 +44,7 @@ exit code, stale ABI-3/4 CLI labels.
 - Shader report’s game-termination `exit_code=1` is documented as the harness
   threshold, not a helper failure.
 - 146/146 unit tests pass. CTest is 2/3 because Smart App Control blocks the
-  unsigned example addon DLL; this is an environment policy block.
+  unsigned bad-ABI addon test DLL; this is an environment policy block.
 
 ## Evidence
 
@@ -63,5 +63,11 @@ exit code, stale ABI-3/4 CLI labels.
   fixes separately.
 - BENCHMARKS/CHANGELOG test counts and fixture naming corrected.
 - The Aperture sprite is still not rendered into the imported image, written
-  back or compared against the live post-draw target. Final evidence check is
-  pending.
+  back or compared against the live post-draw target.
+
+## Round 3 — accept
+
+Final evidence check accepted with no material findings. The committed
+validation-enabled harness JSON, clean import build, test-count/CTest caveat and
+scope wording match the evidence. T-135 increment 2 is accepted as experimental;
+the sprite render/writeback and final-frame comparison remain future work.
