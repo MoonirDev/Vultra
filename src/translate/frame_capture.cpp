@@ -294,6 +294,7 @@ json::Value FrameValidationToJson(const FrameCaptureValidation& result,
         item.Set("width", draw.width);
         item.Set("height", draw.height);
         item.Set("samples", draw.samples);
+        item.Set("rtv_id", draw.rtv_id);
         item.Set("vs", draw.vs_hash);
         item.Set("ps", draw.ps_hash);
         item.Set("has_before", draw.has_before);
