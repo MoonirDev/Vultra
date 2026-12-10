@@ -1802,7 +1802,7 @@ appeared, at within-frame ordinal 0 (80 resets total).
   `skipped_clears`; matching clears require single-sample `R8G8B8A8_UNORM` (28)
   or fail `unsupported-format`; copies/resolves that write the replayed
   resource fail `unsupported-event` and increment `unhandled_events`;
-  read-only copies are left to the per-draw capture; missing
+  read-only copies/resolves are left to the per-draw capture; missing
   `rtv_resource_id`, malformed event lines, unknown event types and disagreeing
   stable resource IDs fail closed. The result JSON carries the new counters.
 - Executed on the synthetic two-draw fixture: matching clear `applied=1` with a

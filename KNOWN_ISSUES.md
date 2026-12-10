@@ -1011,8 +1011,8 @@
   classifies in-window clears, copies and resolves: pre-first and wrong-`rtv_id`
   clears are skipped/counted; matching clears require single-sample
   `R8G8B8A8_UNORM` (28) or fail `unsupported-format`; copies/resolves that write
-  the replayed resource fail `unsupported-event`; read-only copies are left to
-  the per-draw capture; missing `rtv_resource_id`, malformed event lines,
+  the replayed resource fail `unsupported-event`; read-only copies/resolves are
+  left to the per-draw capture; missing `rtv_resource_id`, malformed event lines,
   unknown events and disagreeing stable resource IDs fail closed. The
   review-fix build executed 163 tests, 0 failures; an earlier build was
   intermittently Smart App Control-blocked (Device Guard exit 4551), and the
@@ -1047,7 +1047,7 @@
   is skipped when unset), and the process-wide event log is unbounded; the
   clear fill assumes RGBA8 UNORM, so sRGB/BGRA targets are not handled. Copies
   and resolves are recorded but not replayed; T-140 later fails closed when a
-  copy/resolve writes the replayed resource and leaves read-only copies to the
+  copy/resolve writes the replayed resource and leaves read-only copies/resolves to the
   per-draw capture.
 
 

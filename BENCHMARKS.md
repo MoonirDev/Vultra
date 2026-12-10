@@ -3432,7 +3432,7 @@ Clears at the first captured ordinal or with a non-matching `rtv_id` are
 skipped and counted in `skipped_clears`; matching clears require single-sample
 `R8G8B8A8_UNORM` (28) and otherwise fail `unsupported-format`; copy/resolve
 events that write the replayed resource fail `unsupported-event` and increment
-`unhandled_events`; read-only copies are left to the per-draw capture. Missing
+`unhandled_events`; read-only copies/resolves are left to the per-draw capture. Missing
 `rtv_resource_id`, malformed event lines, unknown event types and disagreeing
 stable resource IDs fail closed. The JSON carries the new counters.
 

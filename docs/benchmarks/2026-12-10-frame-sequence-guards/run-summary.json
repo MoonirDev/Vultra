@@ -30,11 +30,11 @@
                    "manifest_order_mismatch":  "unsupported-capture"
                },
     "executed":  {
-                     "last_full_suite":  {
-                                             "build":  "2026-12-10T21:55:00Z ccc009fb636c-dirty",
-                                             "suite":  "160 tests, 0 failures",
-                                             "output":  "tests-output-prefix-160.txt"
-                                         },
+                     "prefix_160_suite":  {
+                                              "build":  "2026-12-10T21:55:00Z ccc009fb636c-dirty",
+                                              "suite":  "160 tests, 0 failures",
+                                              "output":  "tests-output-prefix-160.txt"
+                                          },
                      "review_fix_suite":  {
                                               "build":  "2026-12-10T22:22:39Z 23434c34c2e8-dirty",
                                               "suite":  "163 tests, 0 failures",
@@ -101,7 +101,7 @@
                  },
     "hashes":  {
                    "review_fix_test_binary_sha256":  "4FAAFC9CE7C07E8EE050F7275684E201CD705A8491711A2AFD6D53DB81B33A99",
-                   "last_full_suite_output_sha256":  "DA1D537D21D44C9C115A578DBB979CF5B1A3EEEAC02264DDD69F52999258F86E",
+                   "review_fix_163_output_sha256":  "DA1D537D21D44C9C115A578DBB979CF5B1A3EEEAC02264DDD69F52999258F86E",
                    "blocked_output_sha256":  "428B79611D29AA9969B1F7106B3E12EF2EF7302DEA56F485B7D25973DE893FE5",
                    "cli_guard_output_sha256":  "E905673F5461A98BC02857F385BCD80FA9840672474B52CCEAA74A152AC7185D",
                    "prefix_160_output_sha256":  "F2F94BDE3A88835AE15EF035EE441607D9E47EC5F6DB94B82CB2129EA6B3D535",

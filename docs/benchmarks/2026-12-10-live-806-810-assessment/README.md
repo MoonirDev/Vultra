@@ -18,7 +18,8 @@ range `806-810` to place that clear between draws.
 - `VULTRA_DXBC_CAPTURE_DIR=%TEMP%\vultra-20mtd-clear808\shaders`
 - Proxies staged as `d3d11.dll`/`dxgi.dll`, game started, 15 s, process tree
   terminated, proxies removed.
-- Build `Vultra 0.1.0 (Release, build 2026-12-10T22:22:39Z 23434c34c2e8-dirty)`.
+- Capture build: `Vultra 0.1.0 (Release, build 2026-12-10T21:55:00Z ccc009fb636c-dirty)`.
+  Sequence report build: `Vultra 0.1.0 (Release, build 2026-12-10T22:22:39Z 23434c34c2e8-dirty)`.
 
 The capture produced 5 draws, 17 shader files (13 KB) and 3,207 events. The
 ~260 MB draw binaries are not committed.
