@@ -2,7 +2,7 @@ Frame event capture and stable IDs - verification excerpts
 Date: 2026-12-10
 
 Build string:
-  Vultra 0.1.0 (Release, build 2026-12-10T21:10:23Z 959cc98ebab7-dirty)
+  Vultra 0.1.0 (Release, build 2026-12-10T21:44:13Z b861e37b5c61-dirty)
 
 WARP test output:
   frame-events:
@@ -16,9 +16,11 @@ WARP test output:
     error=draw 2 did not produce a replay image: depth background replay did
           not match the captured RTV
     applied=1 final_match=0 mism=2073600
-  157 test(s), 0 failure(s)
+  frame-sequence-clear-other outcome=frame-sequence-replayed applied=0 final_match=1
+  [ PASS ] frame_sequence_clear_requires_rtv_id
+  158 test(s), 0 failure(s)
   Clear-test binary SHA-256:
-  997F60061BD528E8E4EE2EB69527B1CD939F8781ECCF7D1375B7DA6179E3B606
+  6E608BFFA80026CF84B21BD4629B14193C6D8AEB0BB15D4509E956C1D47CF26C
 
 The repeated clear on the first RTV keeps rtv_id=1; the second RTV gets
 rtv_id=2.
@@ -43,7 +45,7 @@ Live capture:
 File SHA-256:
   A6C49B4DC8BC42596A2F75885F9A46B99A06FF8B6FB1868F002ECFBAD2AE5BDF  frame.txt
   E781E0B4137DA5DF72B6B2CE13F5D7C4C48B5BB4020852912B5F0DEB9852D745  frame_events-excerpt.txt
-  D7A3F4DF140D9B6DD10DD7D5333A1830CF174E9F13F320B517C87273BA64E6E5  tests-output.txt
+  FBB93F6B08C0609313EAC7DE2980EEB3A073F6A27D460B634E5B01D19EFD1B6D  tests-output.txt
   9EB6A578982E1FC5567B06FE5DC1DB9FFCE14950E254808085D2F89BBEFFBF63  frame-report.json
   64484477D0AFB6734C8AAB3E87F46DA5298E18E9822C865225B8069C9CA9BB00  validate-output.txt
   618895169CD8C46C61E1D446367427F2C520A15E0F474B43BDFF40406B86235E  manifests/draw_0.txt

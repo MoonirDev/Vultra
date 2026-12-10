@@ -50,7 +50,7 @@
       "at_draw=0 event=copy_subresource dst_id=2 dst_sub=0 src_id=1 src_sub=0 box=1",
       "at_draw=0 event=resolve dst_id=4 dst_sub=0 src_id=3 src_sub=0 format=28"
     ],
-    "suite": "157 tests, 0 failures",
+    "suite": "158 tests, 0 failures",
     "clear_test": {
       "result": "PASS",
       "applied_clears": 1,
@@ -58,7 +58,14 @@
       "final_mismatched_pixels": 2073600,
       "line": "frame-sequence-clear outcome=replay-failed applied=1 final_match=0 mism=2073600"
     },
-    "test_binary_sha256": "997F60061BD528E8E4EE2EB69527B1CD939F8781ECCF7D1375B7DA6179E3B606"
+    "nonmatching_clear_test": {
+      "result": "PASS",
+      "applied_clears": 0,
+      "final_match": true,
+      "line": "frame-sequence-clear-other outcome=frame-sequence-replayed applied=0 final_match=1"
+    },
+    "missing_rtv_id_test": "PASS (frame_sequence_clear_requires_rtv_id)",
+    "test_binary_sha256": "6E608BFFA80026CF84B21BD4629B14193C6D8AEB0BB15D4509E956C1D47CF26C"
   },
   "limitations": [
     "The sequence replay applies between-draw clears from frame_events.txt and matches the event's rtv_id; the clear test executed with applied=1 and a 2,073,600-pixel final mismatch.",

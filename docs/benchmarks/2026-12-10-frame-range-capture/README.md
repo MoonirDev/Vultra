@@ -87,7 +87,9 @@ and rejects duplicate, non-contiguous or missing ordinals and any draw with
 A wider range `0-4` was also captured. It fails validation at the 2-3 pair
 (`draw chain mismatch`): the cause may be an intervening clear/copy or a
 same-format resource switch; the draw-only capture cannot distinguish them.
-Recording clears/copies/state changes between draws is the next capture gap.
+Recording clears/copies/state changes between draws is the next capture gap;
+T-138 later recorded clears/copies/resolves and stable IDs, and T-139 applies
+clears. Copies/resolves are still not replayed.
 The `0-4` capture is not committed; the `0-2` chain is the recorded evidence.
 
 ## Limits
@@ -96,9 +98,8 @@ The `0-4` capture is not committed; the `0-2` chain is the recorded evidence.
   not select a GPU, the game ran on the default adapter).
 - Capture coverage and chain validation only. No Vulkan replay, composition or
   presentation of the frame; no frame-graph ordering beyond the draw order.
-- Intervening clears, copies, resolves and target changes are not captured, so
-  a full frame with those operations will fail the chain check. The `0-4` run
-  shows a mismatch; its exact cause is not proven.
+- T-138 later added clear/copy/resolve capture and stable IDs; this validator
+  still only checks the draw-chain pixels.
 - The range is process-global draw ordinals; another immediate/deferred
   context or swapchain can interleave draws into the same range. When the range
   is present it takes precedence over `VULTRA_DRAW_FULL_INDEX`; the index path
@@ -106,10 +107,8 @@ The `0-4` capture is not committed; the `0-2` chain is the recorded evidence.
 - The 162 MB binary capture (`draw_0..2` rtv/VB/IB/texture/depth files) is not
   committed. It is reproducible with the environment above; the committed
   `frame.txt`, manifests, validator report and hashes are the evidence.
-- The manifest records target format/extent/samples but not a stable resource
-  identity; the validator groups by those fields, so two different same-format
-  targets in one frame are treated as one group. The chain check is therefore a
-  necessary but not sufficient proof of a single target.
+- T-138 adds a stable `rtv_id` to the manifest; this validator still groups by
+  target format/extent/samples.
 - The game's shader hashes are zero in this run because DXBC capture was not
   enabled; the validator does not require non-zero hashes.
 - Tests: 154 tests; the final full rerun passed 154/0, the latest rebuild

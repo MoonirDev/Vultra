@@ -970,14 +970,17 @@
 
 - **K-063** T-136 frame-range capture is capture coverage and chain validation,
   not a frame replay. `VULTRA_DRAW_FULL_RANGE` records draw calls only; clears,
-  copies, resolves, resource transitions and target changes between draws are
-  not captured, so a real frame that performs them fails the chain check. The
+  copies, resolves, resource transitions and target changes between draws were
+  not captured in this run (T-138 later added clear/copy/resolve events and
+  stable IDs; T-139 applies clears), so a real frame that performs them fails
+  the chain check. The
   live 20 Minutes Till Dawn 0-4 control fails at the 2-3 pair for this reason;
   only the 0-2 three-draw chain validates. The 162 MB binary capture is not
   committed and the validator does not replay the frame through Vulkan. The
   game's shader hashes are zero in the recorded run because DXBC capture was
-  not enabled; the validator does not require them. The manifest records target
-  format/extent/samples but not a stable resource identity, so two different
+  not enabled; the validator does not require them. The T-136 manifest records
+  target format/extent/samples but not a stable resource identity (T-138 adds
+  `rtv_id`), so the validator still groups by those fields and two different
   same-format targets in one frame are treated as one group; the chain check is
   necessary but not sufficient proof of a single target. One title/range/adapter.
 
@@ -997,17 +1000,24 @@
   `CopyResource`, `CopySubresourceRegion` and `ResolveSubresource` with stable
   RTV/resource IDs. The WARP test and a live 20MTD range 0-2 capture pass; all
   three manifests report `rtv_id=1 rtv_resource_id=14`. Limits: the event log is
-  process-wide and grows beyond the captured range (3,216 events); payloads
+  process-wide, grows beyond the captured range and is unbounded (3,216 events
+  in a 15 s run); the sequence's `LoadClearEvents` reads the whole event file
+  uncapped; payloads
   record IDs and subresource indices, not copied bytes or boxes; the 162.9 MB
   binary capture and full event log are not committed. T-139 applies
   between-draw clear events to the sequence's intermediate image, requires
   `rtv_id` on every draw manifest and matches the event's `rtv_id`; the clear
   test executed with `at_draw=2`, `applied=1`, final mismatch 2,073,600 pixels.
-  The captured 0-2 clear is before the first draw, so its sequence is unchanged.
-  Residuals: pointer-keyed IDs can alias after release; ID/event work and the
-  process-wide event log are unbounded; the clear fill assumes RGBA8 UNORM, so
-  sRGB/BGRA targets are not handled. Copies and resolves are recorded but not
-  replayed.
+  A non-matching `rtv_id=2` clear is skipped (`applied=0`, final match) and a
+  hermetic fixture without manifest `rtv_id` fails closed
+  (`unsupported-capture`); 158 tests, 0 failures. The captured 0-2 clear is
+  before the first draw, so its sequence is unchanged.
+  Residuals: pointer-keyed IDs can alias after release; every hooked call
+  still assigns IDs and formats the event line even when no event path is
+  configured (`FrameEventPath()` probes the environment per call and the write
+  is skipped when unset), and the process-wide event log is unbounded; the
+  clear fill assumes RGBA8 UNORM, so sRGB/BGRA targets are not handled. Copies
+  and resolves are recorded but not replayed.
 
 
 - **K-062** T-095 deferred-context capture is synthetic-only. With

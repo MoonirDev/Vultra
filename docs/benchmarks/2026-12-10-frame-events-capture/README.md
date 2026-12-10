@@ -34,16 +34,18 @@ at_draw=0 event=clear rtv_id=1 color=0.250000,0.500000,0.750000,1.000000
 at_draw=0 event=copy_resource dst_id=2 src_id=1
 at_draw=0 event=copy_subresource dst_id=2 dst_sub=0 src_id=1 src_sub=0 box=1
 at_draw=0 event=resolve dst_id=4 dst_sub=0 src_id=3 src_sub=0 format=28
-157 test(s), 0 failure(s)
+158 test(s), 0 failure(s)
 ```
 
 The repeated clear on the first RTV keeps `rtv_id=1`; the second RTV gets
-`rtv_id=2`. The same run's clear-application test also executed:
+`rtv_id=2`. The same run's clear-application tests also executed:
 
 ```text
 frame-sequence-clear outcome=replay-failed
   error=draw 2 did not produce a replay image: depth background replay did not match the captured RTV
   applied=1 final_match=0 mism=2073600
+frame-sequence-clear-other outcome=frame-sequence-replayed applied=0 final_match=1
+[ PASS ] frame_sequence_clear_requires_rtv_id
 ```
 
 ## Live capture
@@ -90,7 +92,8 @@ event excerpt, manifests and test output are the evidence.
 - `validate-output.txt` - validator stdout/stderr.
 - `manifests/draw_0.txt`, `draw_1.txt`, `draw_2.txt` - draw manifests with
   stable IDs.
-- `tests-output.txt` - 157/0 WARP test output with the event lines.
+- `tests-output.txt` - 158/0 WARP test output with the event lines and the
+  matching/non-matching clear tests.
 - `run-environment.txt` - capture command and build.
 - `verification.txt` - extracted lines and hashes.
 - `run-summary.json` - machine-readable summary.

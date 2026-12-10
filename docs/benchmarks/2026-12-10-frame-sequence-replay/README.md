@@ -6,10 +6,11 @@ draw through the existing per-draw Vulkan paths, and each rendered image is
 written as the next draw's `rtv_before`. The final image is compared with the
 last draw's captured `rtv_after`.
 
-This is **not** a general full-frame replay. It does not capture clears, copies,
-resolves or a stable render-target identity; it uses the existing per-draw
-captures and their supported shader paths. It is the first two-draw Vulkan
-composite, not a frame graph.
+This is **not** a general full-frame replay. T-138 later added clear/copy/
+resolve event capture and stable target IDs, and T-139 applies between-draw
+clears; copies/resolves are recorded but not replayed. This increment uses the
+existing per-draw captures and their supported shader paths. It is the first
+two-draw Vulkan composite, not a frame graph.
 
 ## Change
 
@@ -100,9 +101,10 @@ no separate skip status, so it reports a pass.
 - Two draws, one title, one adapter (RTX 5060, default selection). The first
   draw is a Unity sprite and the second is the depth-background path; other
   shader pairs are not covered.
-- No clears, copies, resolves or stable render-target identity are captured.
-  The compositor assumes the captured `rtv_before` chain and does not replay
-  non-draw operations.
+- This run's captures predate T-138 event capture, so the sequence used the
+  captured `rtv_before` chain only. T-138/T-139 now capture clears/copies/
+  resolves with stable IDs and apply between-draw clears; copies/resolves are
+  still not replayed.
 - The existing captures are from an earlier single-draw session, not a fresh
   frame-range game run. The sequence CLI executed with `--validation` on the
   current build; the freshly linked proxy DLL remains Smart App Control-blocked

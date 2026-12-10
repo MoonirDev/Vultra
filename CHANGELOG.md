@@ -1785,7 +1785,7 @@ appeared, at within-frame ordinal 0 (80 resets total).
 - Live 20MTD range 0-2: 3,216 process-wide events, 33 in range (one clear at
   `at_draw=0`, copies at 0-2), all three manifests `rtv_id=1
   rtv_resource_id=14 rtv_format=28`; the frame validator reports `valid=true`
-  with 2 chained pairs. 157 tests, 0 failures on the executed build. The
+  with 2 chained pairs. 158 tests, 0 failures on the executed build. The
   162.9 MB binary capture and full event log are not committed.
 - `RunCapturedFrameSequence` applies between-draw `clear` events to the
   intermediate image before the matching draw, requires `rtv_id` on every draw
