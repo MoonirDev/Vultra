@@ -1,5 +1,7 @@
 #include "vultra/translate/frame_capture.hpp"
 
+#include "vultra/core/checksum.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -13,7 +15,13 @@
 namespace vultra::translate {
 namespace {
 
+constexpr uintmax_t kMaxFrameTextBytes = 1024 * 1024;
+constexpr uintmax_t kMaxFramePixelBytes = 512ull * 1024ull * 1024ull;
+
 std::string ReadText(const std::filesystem::path& path) {
+    std::error_code ec;
+    const uintmax_t size = std::filesystem::file_size(path, ec);
+    if (ec || size == 0 || size > kMaxFrameTextBytes) return {};
     std::ifstream file(path, std::ios::binary);
     if (!file) return {};
     std::ostringstream stream;
@@ -22,19 +30,13 @@ std::string ReadText(const std::filesystem::path& path) {
 }
 
 std::vector<uint8_t> ReadBytes(const std::filesystem::path& path) {
+    std::error_code ec;
+    const uintmax_t size = std::filesystem::file_size(path, ec);
+    if (ec || size == 0 || size > kMaxFramePixelBytes) return {};
     std::ifstream file(path, std::ios::binary);
     if (!file) return {};
     return std::vector<uint8_t>(std::istreambuf_iterator<char>(file),
                                 std::istreambuf_iterator<char>());
-}
-
-uint64_t Fnv1a64(const std::vector<uint8_t>& bytes) {
-    uint64_t hash = 1469598103934665603ull;
-    for (uint8_t byte : bytes) {
-        hash ^= byte;
-        hash *= 1099511628211ull;
-    }
-    return hash;
 }
 
 std::map<std::string, std::string> ParseManifest(const std::string& text) {
@@ -66,6 +68,26 @@ std::string FieldOrEmpty(const std::map<std::string, std::string>& fields,
     return it == fields.end() ? std::string() : it->second;
 }
 
+bool ParseRange(const std::string& text, uint32_t* start, uint32_t* end) {
+    const size_t dash = text.find('-');
+    if (dash == std::string::npos || dash == 0 || dash + 1 >= text.size()) {
+        return false;
+    }
+    char* first_end = nullptr;
+    char* last_end = nullptr;
+    const std::string first_text = text.substr(0, dash);
+    const std::string last_text = text.substr(dash + 1);
+    const unsigned long first = std::strtoul(first_text.c_str(), &first_end, 10);
+    const unsigned long last = std::strtoul(last_text.c_str(), &last_end, 10);
+    if (first_end == first_text.c_str() || *first_end != 0 ||
+        last_end == last_text.c_str() || *last_end != 0 || last < first) {
+        return false;
+    }
+    *start = static_cast<uint32_t>(first);
+    *end = static_cast<uint32_t>(last);
+    return true;
+}
+
 } // namespace
 
 FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
@@ -80,9 +102,23 @@ FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
     std::istringstream lines(frame_text);
     std::string line;
     std::vector<std::pair<uint32_t, std::string>> entries;
+    bool saw_range = false;
     while (std::getline(lines, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
+        if (line.rfind("range=", 0) == 0) {
+            if (saw_range) {
+                result.error = "frame.txt has more than one range= line";
+                return result;
+            }
+            if (!ParseRange(line.substr(6), &result.range_start,
+                            &result.range_end)) {
+                result.error = "frame.txt range= line is malformed";
+                return result;
+            }
+            saw_range = true;
+            continue;
+        }
         uint32_t ordinal = 0;
         std::string directory;
         std::istringstream fields(line);
@@ -93,7 +129,8 @@ FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
             const std::string key = token.substr(0, equals);
             const std::string value = token.substr(equals + 1);
             if (key == "draw") {
-                ordinal = static_cast<uint32_t>(std::strtoul(value.c_str(), nullptr, 10));
+                ordinal = static_cast<uint32_t>(
+                    std::strtoul(value.c_str(), nullptr, 10));
             } else if (key == "dir") {
                 directory = value;
             }
@@ -104,9 +141,25 @@ FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
         }
         entries.emplace_back(ordinal, directory);
     }
-    if (entries.size() < 2) {
-        result.error = "frame capture needs at least two draws";
+    if (!saw_range) {
+        result.error = "frame.txt has no range= header";
         return result;
+    }
+    const uint64_t expected =
+        static_cast<uint64_t>(result.range_end) - result.range_start + 1;
+    if (entries.size() != expected) {
+        result.error = "frame.txt has " + std::to_string(entries.size()) +
+                       " draws, expected " + std::to_string(expected) +
+                       " for range " + std::to_string(result.range_start) +
+                       "-" + std::to_string(result.range_end);
+        return result;
+    }
+    for (size_t i = 0; i < entries.size(); ++i) {
+        if (entries[i].first != result.range_start + i) {
+            result.error = "frame.txt draw ordinals are not contiguous from " +
+                           std::to_string(result.range_start);
+            return result;
+        }
     }
 
     struct GroupState {
@@ -120,7 +173,7 @@ FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
         const std::string manifest = ReadText(draw_dir / "manifest.txt");
         if (manifest.empty()) {
             result.error = "draw " + std::to_string(entry.first) +
-                           " manifest.txt is missing";
+                           " manifest.txt is missing or too large";
             return result;
         }
         const auto fields = ParseManifest(manifest);
@@ -135,24 +188,38 @@ FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
         ParseU32(fields, "rtv_samples", &summary.samples);
         summary.vs_hash = FieldOrEmpty(fields, "vs");
         summary.ps_hash = FieldOrEmpty(fields, "ps");
-        const std::vector<uint8_t> before = ReadBytes(draw_dir / "rtv_before.bin");
-        const std::vector<uint8_t> after = ReadBytes(draw_dir / "rtv_after.bin");
-        summary.has_before = !before.empty();
-        summary.has_after = !after.empty();
-        summary.after_checksum = Fnv1a64(after);
-        result.draws.push_back(summary);
-        if (result.first_before_checksum == 0 && !before.empty()) {
-            result.first_before_checksum = Fnv1a64(before);
-        }
-        if (!after.empty()) result.last_after_checksum = summary.after_checksum;
-        if (rtv_ok == 0) continue;
-        if (before.empty() || after.empty()) {
+        if (rtv_ok == 0) {
             result.error = "draw " + std::to_string(summary.ordinal) +
-                           " has rtv_ok=1 but missing before/after pixels";
+                           " has no captured render target (rtv_ok=0)";
             return result;
         }
-        saw_before = saw_before || !before.empty();
-        saw_after = saw_after || !after.empty();
+        const std::vector<uint8_t> before =
+            ReadBytes(draw_dir / "rtv_before.bin");
+        const std::vector<uint8_t> after = ReadBytes(draw_dir / "rtv_after.bin");
+        if (before.empty() || after.empty()) {
+            result.error = "draw " + std::to_string(summary.ordinal) +
+                           " is missing before/after pixels or they exceed the "
+                           "validator limit";
+            return result;
+        }
+        if (before.size() != after.size()) {
+            result.error = "draw " + std::to_string(summary.ordinal) +
+                           " before/after pixel sizes differ";
+            return result;
+        }
+        summary.has_before = true;
+        summary.has_after = true;
+        summary.before_checksum =
+            vultra::checksum::Fnv1a64(before.data(), before.size());
+        summary.after_checksum =
+            vultra::checksum::Fnv1a64(after.data(), after.size());
+        result.draws.push_back(summary);
+        if (result.first_before_checksum == 0) {
+            result.first_before_checksum = summary.before_checksum;
+        }
+        result.last_after_checksum = summary.after_checksum;
+        saw_before = true;
+        saw_after = true;
         const std::string key = std::to_string(summary.rtv_format) + "|" +
                                 std::to_string(summary.width) + "|" +
                                 std::to_string(summary.height) + "|" +
@@ -196,14 +263,21 @@ json::Value FrameValidationToJson(const FrameCaptureValidation& result,
     root.Set("build", build);
     root.Set("timestamp", timestamp);
     root.Set("capture_dir", result.capture_dir);
+    root.Set("range", std::to_string(result.range_start) + "-" +
+                          std::to_string(result.range_end));
     root.Set("valid", result.valid);
     root.Set("error", result.error);
     root.Set("draw_count", result.draw_count);
     root.Set("target_groups", result.target_groups);
     root.Set("chained_pairs", result.chained_pairs);
     root.Set("chain_mismatches", result.chain_mismatches);
-    root.Set("first_before_checksum", result.first_before_checksum);
-    root.Set("last_after_checksum", result.last_after_checksum);
+    root.Set("first_before_checksum",
+             json::HexU64(result.first_before_checksum));
+    root.Set("last_after_checksum", json::HexU64(result.last_after_checksum));
+    root.Set("grouping_caveat",
+             "targets are grouped by format/extent/samples; different "
+             "resources with the same shape are conflated, so the chain check "
+             "is necessary but not sufficient proof of a single target");
     json::Value draws = json::Value::Array{};
     for (const auto& draw : result.draws) {
         json::Value item = json::Value::Object{};
@@ -216,7 +290,8 @@ json::Value FrameValidationToJson(const FrameCaptureValidation& result,
         item.Set("ps", draw.ps_hash);
         item.Set("has_before", draw.has_before);
         item.Set("has_after", draw.has_after);
-        item.Set("after_checksum", draw.after_checksum);
+        item.Set("before_checksum", json::HexU64(draw.before_checksum));
+        item.Set("after_checksum", json::HexU64(draw.after_checksum));
         draws.Push(std::move(item));
     }
     root.Set("draws", std::move(draws));

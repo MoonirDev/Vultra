@@ -1068,6 +1068,7 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     wchar_t directory[MAX_PATH] = {};
     const DWORD length = GetEnvironmentVariableW(L"VULTRA_DRAW_FULL_DIR", directory, MAX_PATH);
     if (length == 0 || length >= MAX_PATH) return false;
+    const std::wstring frame_base = directory;
     // Optional frame-range capture: each draw in the range is written to its own
     // subdirectory and appended to frame.txt in draw order. The single-draw
     // VULTRA_DRAW_FULL_INDEX path is unchanged when the range is absent.
@@ -1078,11 +1079,6 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         if (range_start > range_end || ordinal < range_start ||
             ordinal > range_end) {
             return false;
-        }
-        // A fresh range starts a fresh frame manifest; a reused base directory
-        // must not accumulate stale draw lines from a previous run.
-        if (ordinal == range_start) {
-            DeleteFileW((std::wstring(directory) + L"\\frame.txt").c_str());
         }
         const std::wstring subdirectory =
             std::wstring(directory) + L"\\draw_" + std::to_wstring(ordinal);
@@ -1430,6 +1426,16 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     // The single-draw path is one-shot per process. The frame-range path needs
     // one capture per ordinal; the per-draw subdirectory keeps them separate.
     if (!range_capture && captured.exchange(true)) return false;
+    if (range_capture) {
+        static std::atomic<bool> frame_started{false};
+        if (!frame_started.exchange(true)) {
+            const std::string header =
+                "range=" + std::to_string(range_start) + "-" +
+                std::to_string(range_end) + "\n";
+            WriteRawFile(frame_base + L"\\frame.txt", header.data(),
+                         header.size());
+        }
+    }
     if (!CreateDirectoryW(directory, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
         captured.store(false);
         return false;

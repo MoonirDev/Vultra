@@ -21,6 +21,7 @@ struct FrameDrawSummary {
     std::string ps_hash;
     bool has_before = false;
     bool has_after = false;
+    uint64_t before_checksum = 0;
     uint64_t after_checksum = 0;
 };
 
@@ -32,6 +33,8 @@ struct FrameCaptureValidation {
     bool valid = false;
     std::string error;
     std::string capture_dir;
+    uint32_t range_start = 0;
+    uint32_t range_end = 0;
     uint32_t draw_count = 0;
     uint32_t target_groups = 0;
     uint32_t chained_pairs = 0;

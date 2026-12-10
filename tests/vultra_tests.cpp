@@ -7235,7 +7235,8 @@ VULTRA_TEST(frame_capture_validation_checks_rtv_chain) {
         "base_vertex=0 rtv_format=29 rtv_width=4 rtv_height=4 rtv_samples=4 "
         "rtv_ok=1 vs=0x6fcd67ae46a8a71f ps=0x919ce09b6e36b718\n";
     CHECK(vultra::platform::WriteTextFile(
-        directory / "frame.txt", "draw=2 dir=draw_2\ndraw=3 dir=draw_3\n"));
+        directory / "frame.txt",
+        "range=2-3\ndraw=2 dir=draw_2\ndraw=3 dir=draw_3\n"));
     CHECK(vultra::platform::WriteTextFile(
         directory / "draw_2" / "manifest.txt", manifest2));
     CHECK(vultra::platform::WriteTextFile(
@@ -7256,12 +7257,18 @@ VULTRA_TEST(frame_capture_validation_checks_rtv_chain) {
     auto result =
         vultra::translate::ValidateCapturedFrame(directory.string());
     CHECK(result.valid);
+    CHECK_EQ(result.range_start, 2u);
+    CHECK_EQ(result.range_end, 3u);
     CHECK_EQ(result.draw_count, 2u);
     CHECK_EQ(result.target_groups, 1u);
     CHECK_EQ(result.chained_pairs, 1u);
     CHECK_EQ(result.chain_mismatches, 0u);
     CHECK(result.first_before_checksum != 0);
     CHECK(result.last_after_checksum != 0);
+    CHECK_EQ(result.draws[0].before_checksum,
+             vultra::checksum::Fnv1a64(before2.data(), before2.size()));
+    CHECK_EQ(result.draws[1].after_checksum,
+             vultra::checksum::Fnv1a64(after3.data(), after3.size()));
 
     CHECK(vultra::platform::WriteTextFile(
         directory / "draw_3" / "rtv_before.bin", std::string(64, '\x33')));
