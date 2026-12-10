@@ -37,7 +37,8 @@
                                  "image_height":  1080,
                                  "image_checksum":  "0xf2c6d30f04050f96",
                                  "final_rendered_checksum":  "0xf2c6d30f04050f96"
-                             }
+                             },
+                     "decoder_check":  "System.Drawing.Bitmap loads 1920x1080 Format32bppRgb; pixel(0,0)=ARGB(255,35,31,32)"
                  },
     "hashes":  {
                    "tests_output_sha256":  "2CE4C68B1DE562640DB338AF80F89C341850D4B296D54CB5B170E4AAE099B1CB",

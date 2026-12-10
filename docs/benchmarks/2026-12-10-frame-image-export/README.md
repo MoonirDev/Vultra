@@ -35,7 +35,8 @@ BMP SHA-256=B7AAD88AC4367EC104929563BDDC8F776081FEE52F8ADBEF810081D1BB9ECCAC
 
 The checksum matches the accepted T-137 two-draw composite
 (`0xf2c6d30f04050f96`), so the exported image is the same final image the
-sequence validated.
+sequence validated. A standard decoder (`System.Drawing.Bitmap`) loads the BMP
+as 1920x1080 `Format32bppRgb`; `decoder-check.txt` records that.
 
 ## Limits
 
@@ -54,5 +55,6 @@ sequence validated.
 - `cli-output.txt` - CLI run with `--frame-sequence-image`.
 - `sequence-report.json` - report with the image fields.
 - `bmp-header.txt` - first 54 BMP bytes, size and SHA-256.
+- `decoder-check.txt` - System.Drawing decoder dimensions/pixel format.
 - `run-summary.json`, `verification.txt` - provenance and hashes.
 
