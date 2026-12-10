@@ -29,9 +29,13 @@ Wider range 0-4 control:
   target change between draws 2 and 3; the draw-only capture does not record it.
 
 Test result:
-  154 test(s), 0 failure(s).
+  154 test(s), 0 failure(s) on the pre-truncation build.
   frame_capture_validation_checks_rtv_chain: PASS.
-  Aperture and per-frame tests: PASS.
+  The frame.txt truncation follow-up rebuild ran 154 tests with 4 failures:
+  staged_proxy_stages_and_cleans_up, d3d11_proxy_exports,
+  live_renderer_abi_errors and live_renderer_rejects_malformed_capture, all
+  Smart App Control blocks on freshly linked proxy/live-renderer binaries
+  (CodeIntegrity event 3077). The frame test still passes.
 
 File SHA-256:
   224D117B6E41991CA146F9D9281083B07166F0A5756FE091704FA6177C47F1D3  draw-log-excerpt.txt

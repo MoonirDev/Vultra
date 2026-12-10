@@ -1743,7 +1743,9 @@ appeared, at within-frame ordinal 0 (80 resets total).
   that the draw-only capture does not record.
 - This is capture coverage and chain validation, not a Vulkan replay or
   composition of the frame. The 162 MB binary capture is not committed; it is
-  reproducible with the recorded environment. 154 tests, 0 failures.
+  reproducible with the recorded environment. 154 tests; the pre-truncation run
+  passed 154/0, the truncation rebuild's four proxy/live-renderer tests are
+  Smart App Control blocks, and the frame test passes.
 - Evidence: `docs/benchmarks/2026-12-10-frame-range-capture/`.
 
 ### Known limitations

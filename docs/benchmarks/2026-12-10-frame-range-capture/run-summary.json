@@ -42,7 +42,8 @@
   },
   "tests": {
     "total": 154,
-    "failures": 0,
+    "pre_truncation_rerun": "154/0",
+    "truncation_rebuild": "150/154; the frame test passes, four proxy/live-renderer tests are blocked by Smart App Control (CodeIntegrity event 3077)",
     "new_test": "frame_capture_validation_checks_rtv_chain"
   },
   "limitations": [
