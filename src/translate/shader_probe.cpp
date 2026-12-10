@@ -4641,14 +4641,32 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &command_buffer;
-    const VkDeviceMemory keyed_memories[2] = {shared_memory, flag_memory};
-    const uint64_t acquire_keys[2] = {0, 0};
-    const uint32_t acquire_timeouts[2] = {5000, 5000};
-    const uint64_t release_keys[2] = {1, 1};
+    VkDeviceMemory keyed_memories[3] = {};
+    uint64_t acquire_keys[3] = {};
+    uint32_t acquire_timeouts[3] = {5000, 5000, 5000};
+    uint64_t release_keys[3] = {};
+    uint32_t keyed_count = 0;
+    if (shared_texture != nullptr && shared_keyed_mutex) {
+        keyed_memories[keyed_count] = shared_memory;
+        acquire_keys[keyed_count] = 0;
+        release_keys[keyed_count] = 1;
+        ++keyed_count;
+        if (use_flag) {
+            keyed_memories[keyed_count] = flag_memory;
+            acquire_keys[keyed_count] = 0;
+            release_keys[keyed_count] = 1;
+            ++keyed_count;
+        }
+        if (use_live_before) {
+            keyed_memories[keyed_count] = before_memory;
+            acquire_keys[keyed_count] = 1;
+            release_keys[keyed_count] = 0;
+            ++keyed_count;
+        }
+    }
     VkWin32KeyedMutexAcquireReleaseInfoKHR keyed{
         VK_STRUCTURE_TYPE_WIN32_KEYED_MUTEX_ACQUIRE_RELEASE_INFO_KHR};
-    if (shared_texture != nullptr && shared_keyed_mutex) {
-        const uint32_t keyed_count = use_flag ? 2u : 1u;
+    if (keyed_count > 0) {
         keyed.acquireCount = keyed_count;
         keyed.pAcquireSyncs = keyed_memories;
         keyed.pAcquireKeys = acquire_keys;

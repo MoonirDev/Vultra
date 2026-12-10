@@ -8,15 +8,18 @@ Build: `2026-12-10T02:11:08Z 03616533bc0f`.
 
 - ABI 5 adds `VultraLiveRenderSharedFlaggedLiveBefore`.
 - The proxy's opt-in `VULTRA_LIVE_RENDER_LIVE_BEFORE=1` path creates a
-  keyed-mutex D3D11 shared copy of the game RTV before the real draw, copies the
-  target to it on the GPU, waits for the D3D11 queue, and passes its NT handle
-  to the helper.
-- The helper imports the shared RTV as `VK_FORMAT_R8G8B8A8_UNORM`, copies it
+  shared NT-handle D3D11 copy of the game RTV before the real draw, acquires its
+  keyed mutex, copies the target on the GPU, releases key 1, waits for the
+  D3D11 queue, and passes its NT handle to the helper. Vulkan acquires key 1
+  and releases key 0 for that texture.
+- The helper imports the shared RTV as `rt_format` (UNORM or SRGB), copies it
   into its internal color image with `vkCmdCopyImage`, and skips creation and
-  upload of the 8 MB `rtv_before.bin` host-visible buffer.
+  upload of the 8 MB `rtv_before.bin` host-visible buffer. The 8 MB disk read
+  and host vector still occur; only the CPU-to-GPU upload is removed.
 - The existing post-draw flag/overwrite contract is unchanged. If the ABI 5
-  export or shared-before creation fails, the helper falls back to the ABI 4
-  host-upload path and logs `postdraw-live-before=unavailable`.
+  export or shared-before creation fails, the helper uses the ABI 4 host-upload
+  path (`postdraw-live-before=unavailable`); if the ABI 5 call itself fails, the
+  proxy retries ABI 4 and logs `postdraw-live-before=fallback`.
 
 ## In-game evidence
 
@@ -48,10 +51,14 @@ mismatched_bytes=0
 
 - This removes the pre-draw RTV host upload only. Captured texture, VB, IB and
   constant-buffer uploads remain; buffer residency is the next T-107b step.
+  The `rtv_before.bin` disk read and 8 MB host allocation also remain.
 - Live-before requires a shared NT-handle copy and a D3D11 queue wait per
-  prepared draw; it is not a persistent resource cache.
-- One 20MTD `DrawIndexed`, one game, UNORM; the sRGB live-before proxy path is
-  not yet exercised.
+  prepared draw; it is not a persistent resource cache. Performance versus the
+  host upload is **untested**.
+- One 20MTD `DrawIndexed`, one game, UNORM. sRGB and cross-vendor live-before
+  are not exercised.
 - The test-only RTV capture still reads the target back; production live-before
   mode does not.
+- There is no positive automated ABI 5 harness test or imported-before negative
+  control yet; the in-game run is the positive evidence.
 - Post-draw remains opt-in; the pre-draw checksum gate remains the default.

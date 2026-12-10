@@ -4418,20 +4418,43 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
         before_desc.CPUAccessFlags = 0;
         before_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE |
                                 D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+        bool before_copied = false;
         if (FAILED(device->CreateTexture2D(&before_desc, nullptr, &before_texture)) ||
             before_texture == nullptr) {
             WriteDrawLine("postdraw-live-before-create-failed\n");
         } else {
-            context->CopyResource(before_texture, post->target);
-            if (!WaitForD3D11Queue(context)) {
+            IDXGIKeyedMutex* before_mutex = nullptr;
+            if (SUCCEEDED(before_texture->QueryInterface(
+                    IID_PPV_ARGS(&before_mutex))) &&
+                before_mutex != nullptr) {
+                const HRESULT acquire = before_mutex->AcquireSync(0, 5000);
+                if (acquire == S_OK || acquire == WAIT_ABANDONED) {
+                    context->CopyResource(before_texture, post->target);
+                    if (FAILED(before_mutex->ReleaseSync(1))) {
+                        WriteDrawLine("postdraw-live-before-release-failed\n");
+                    } else {
+                        before_copied = true;
+                    }
+                } else {
+                    WriteDrawLine("postdraw-live-before-acquire-failed\n");
+                }
+                before_mutex->Release();
+            } else {
+                WriteDrawLine("postdraw-live-before-mutex-missing\n");
+            }
+            if (before_copied && !WaitForD3D11Queue(context)) {
+                before_copied = false;
                 WriteDrawLine("postdraw-live-before-copy-failed\n");
-            } else if (FAILED(before_texture->QueryInterface(
-                           IID_PPV_ARGS(&before_resource))) ||
-                       before_resource == nullptr ||
-                       FAILED(before_resource->CreateSharedHandle(
-                           nullptr, DXGI_SHARED_RESOURCE_READ, nullptr,
-                           &before_handle)) ||
-                       before_handle == nullptr) {
+            }
+        }
+        if (before_copied) {
+            if (FAILED(before_texture->QueryInterface(
+                    IID_PPV_ARGS(&before_resource))) ||
+                before_resource == nullptr ||
+                FAILED(before_resource->CreateSharedHandle(
+                    nullptr, DXGI_SHARED_RESOURCE_READ, nullptr,
+                    &before_handle)) ||
+                before_handle == nullptr) {
                 WriteDrawLine("postdraw-live-before-handle-failed\n");
             }
         }
@@ -4450,7 +4473,18 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                     state->directory.c_str(), color_handle, flag_handle,
                     before_handle, state->width, state->height, state->format,
                     adapter_luid, 1, 1, expected.values, message, sizeof(message));
-                if (status != 0) WriteDrawLine("postdraw-live-before=applied\n");
+                if (status != 0) {
+                    WriteDrawLine("postdraw-live-before=applied\n");
+                } else {
+                    message[0] = '\0';
+                    status = live.shared_flagged(
+                        state->directory.c_str(), color_handle, flag_handle,
+                        state->width, state->height, state->format, adapter_luid, 1,
+                        1, expected.values, message, sizeof(message));
+                    if (status != 0) {
+                        WriteDrawLine("postdraw-live-before=fallback\n");
+                    }
+                }
             } else {
                 status = live.shared_flagged(
                     state->directory.c_str(), color_handle, flag_handle,

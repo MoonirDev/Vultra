@@ -1399,16 +1399,18 @@ Evidence: `docs/benchmarks/2026-12-09-t133-live-external-draw/`.
 
 ## GPU-shared pre-draw RTV (T-109 / T-107b)
 
-ABI 5 `VultraLiveRenderSharedFlaggedLiveBefore` accepts a shared NT-handle copy
-of the game RTV. With `VULTRA_LIVE_RENDER_LIVE_BEFORE=1`, the proxy copies the
-target to the shared texture before the real draw, waits for the D3D11 queue,
-and the helper imports it and copies it GPU-to-GPU instead of uploading the
-8 MB `rtv_before.bin` host buffer. The 20MTD draw 1 in-game run logged
-`postdraw-live-before=applied`, `postdraw-prepared`, `postdraw-flag=1`,
+ABI 5 `VultraLiveRenderSharedFlaggedLiveBefore` accepts a keyed-mutex shared
+NT-handle copy of the game RTV (UNORM/SRGB, UNDEFINED initial layout). With
+`VULTRA_LIVE_RENDER_LIVE_BEFORE=1`, the proxy copies the target to the shared
+texture before the real draw, acquires/releases the D3D11 keyed mutex, waits
+for the queue, and the helper imports it and copies it GPU-to-GPU instead of
+uploading the 8 MB `rtv_before.bin` host buffer. The 20MTD draw 1 in-game run
+logged `postdraw-live-before=applied`, `postdraw-prepared`, `postdraw-flag=1`,
 `postdraw-captured` and `postdraw-applied`; the target exactly matched
 `rtv_after.bin` (`mismatched_bytes=0`, same SHA-256). The ABI 4 host-upload
-fallback remains if the shared-before path is unavailable. Texture/VB/IB/CB
-uploads and persistent GPU residency remain. Evidence:
+fallback/retry remains if ABI 5 is unavailable or fails. The 8 MB disk read/host
+vector and texture/VB/IB/CB uploads remain; performance versus upload is
+untested. Evidence:
 `docs/benchmarks/2026-12-10-t109-live-before/`.
 
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
