@@ -32,6 +32,8 @@
       "added": "aperture_sprite_blit_rejects_non_slot_zero_states",
       "registered_tests": 152,
       "fresh_build_result": "150/152; every Aperture test passes, two live-renderer tests fail to load the freshly linked vultra_live_render.dll under Smart App Control (CodeIntegrity event 3077)",
+      "fresh_build_output": "tests-output-postreview.txt",
+      "fresh_build_output_sha256": "D347BE0791460B899B1AF2286A44C4E7FC3B3B14A381A88F01748FDFAAC9B51C",
       "live_run": false
     }
   },

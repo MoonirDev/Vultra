@@ -80,3 +80,6 @@ Later test-only increment (round-3 review follow-up):
   loading the freshly linked vultra_live_render.dll (CodeIntegrity event 3077).
   This is an environment block, not an assertion failure. No new live run is
   claimed for this test-only increment.
+
+Post-review test output:
+  D347BE0791460B899B1AF2286A44C4E7FC3B3B14A381A88F01748FDFAAC9B51C  tests-output-postreview.txt

@@ -146,5 +146,8 @@ the blit itself is not a game draw ordinal. Each run has exactly one
   checks.
 - `run-environment.txt` - exact commands and environment.
 - `verification.txt` - extracted verification lines and file hashes.
-- `tests-output.txt` - raw `vultra_tests.exe` output for the 151/0 run.
+- `tests-output.txt` - raw `vultra_tests.exe` output for the 151/0 live-run
+  build.
+- `tests-output-postreview.txt` - raw output for the 152-test post-review build
+  (150 pass; two live-renderer tests blocked by Smart App Control).
 - `run-summary.json` - machine-readable summary.
