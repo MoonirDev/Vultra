@@ -99,4 +99,5 @@ Synthetic regression: the non-MSAA `--translation-app-capture` still reports
 - No synthetic MSAA swapchain regression test; the real game is the evidence.
 - The preflight is opt-in test code, not the production translator.
 - Independent review round 1 accepted the source and required evidence/claim
-  fixes; round 2 accepted the corrected evidence.
+  fixes; round 2 accepted the source and required final evidence/wording
+  corrections; round 3 accepted the final evidence.

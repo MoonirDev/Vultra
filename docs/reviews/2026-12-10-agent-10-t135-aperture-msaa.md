@@ -57,12 +57,20 @@ Remaining limits: no Vulkan import/open, no sprite replacement, no
 final-frame comparison, one adapter/title, and no synthetic MSAA regression
 test.
 
-## Round 2 — accept
+## Round 2 — accept with required fixes (comment/documentation only)
 
 Re-review confirmed the six evidence/claim fixes. The implementation is
-accepted as experimental. Residual non-blocking notes (accurate failure HRESULT,
-resolved commands in `run-environment.txt`, and the NT-handle shorthand) were
-addressed in the final documentation/evidence commit. Aperture remains a
-D3D11 capture + resolve + shared-handle milestone, not a Vulkan import or sprite
-replacement.
+accepted as experimental; two residual wording/provenance fixes were required
+and were applied in the final documentation/evidence commit. A round-3 final
+check was requested. Aperture remains a D3D11 capture + resolve +
+shared-handle milestone, not a Vulkan import or sprite replacement.
+
+## Round 3 — accept
+
+Final check confirmed all required evidence/claim fixes are closed: neutral
+source comment, scoped resolve wording, per-run timestamps/provenance, precise
+NT-handle rejection wording, accurate failure HRESULTs and recorded review
+status. `vultra_tests.exe`: 145/145 pass. T-135 is accepted as experimental;
+the documented limits remain (no Vulkan import, sprite replacement,
+final-frame comparison, cross-vendor coverage or synthetic MSAA test).
 
