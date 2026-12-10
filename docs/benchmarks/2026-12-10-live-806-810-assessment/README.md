@@ -81,6 +81,17 @@ binaries are not committed.
 - The ~260 MB draw binaries and the full 3,207-line event log are not
   committed.
 
+## Next live target
+
+The 806-810 draw log contains a 9-draw run starting at `index=2594` using
+`vs=0x09bbfd619056e9af ps=0x9ca60359f206f3ed`, and the event log has a clear at
+`at_draw=2594` on `rtv_id=3` (the run's first draw). Capturing `2593-2602`
+would place that clear at the second captured draw, where the sequence applies
+it to the intermediate feed. The 806-810 shader inventory contains the matching
+`shader_12_vs.dxbc`/`shader_13_ps.dxbc`, so the external backend is the intended
+replay path. A proxy attempt for this range produced no capture (Smart App
+Control block); the target remains untested.
+
 ## Files
 
 - `frame.txt`, `manifests/draw_806.txt` ... `draw_810.txt` - capture layout.
