@@ -61,10 +61,12 @@ mismatched_bytes=0
   prepared draw; it is not a persistent resource cache. Performance versus the
   host upload is **untested**.
 - One 20MTD `DrawIndexed`, one game, UNORM. sRGB and cross-vendor live-before
-  are not exercised. External-image creation requires `UNDEFINED`; the first
-  barrier may discard contents under the spec, and the keyed-mutex/queue wait
-  orders the D3D11 copy but does not make that layout transition
-  content-preserving. Only the RTX 5060 was tested.
+  are not exercised. External-image creation requires `UNDEFINED`. This archived
+  run used the earlier `UNDEFINED` first barrier; the reviewed code now uses
+  `VK_IMAGE_LAYOUT_GENERAL` as the first old layout (the D3D11 external implied
+  layout), with the ABI 5 regression re-run in
+  `docs/benchmarks/2026-12-10-t109-live-resources/`. Only the RTX 5060 was
+  tested.
 - The test-only RTV capture still reads the target back; production live-before
   mode does not.
 - There is no positive automated ABI 5 harness test or imported-before negative

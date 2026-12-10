@@ -263,7 +263,7 @@ struct LiveHelper {
             return false;
         }
         if (version() < 3 || version() > 6) {
-            if (error) *error = "helper ABI is not 3-5";
+            if (error) *error = "helper ABI is not 3-6";
             return false;
         }
         return true;

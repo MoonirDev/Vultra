@@ -4587,7 +4587,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
 
     if (use_live_resources) {
         VkImageMemoryBarrier bundle_barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-        bundle_barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        bundle_barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
         bundle_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         bundle_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         bundle_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -4642,7 +4642,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     copy.imageExtent = {draw.width, draw.height, 1};
     if (use_live_before) {
         VkImageMemoryBarrier before_barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-        before_barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        before_barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
         before_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         before_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         before_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;

@@ -65,8 +65,11 @@ different feature and does not follow from zero-readback.
 
 ABI 6 now shares the live VB/IB/VS-CB bytes through a compute-packed shared
 texture (T-109 second increment), so those host uploads are skipped on the
-opt-in live-resources path. The 64-byte texture upload and the disk read/host
-vectors still exist, and a persistent GPU cache is not implemented.
+opt-in live-resources path. Imported D3D11 source images use
+`VK_IMAGE_LAYOUT_GENERAL` as the first old layout (the external implied layout)
+while creation keeps `UNDEFINED`; the pack layout is bounded in 64-bit. The
+64-byte texture upload and the disk read/host vectors still exist, and a
+persistent GPU cache is not implemented.
 
 "Zero-readback" normally means no GPU->CPU readback, not no CPU->GPU upload.
 If the requirement is literally no CPU->GPU transfer either, the remaining

@@ -6639,6 +6639,22 @@ VULTRA_TEST(live_renderer_bad_abi_stays_failed) {
     std::filesystem::remove_all(directory, ec);
 }
 
+VULTRA_TEST(live_bundle_layout_bounds) {
+    vultra::translate::detail::LiveBundleLayout layout;
+    CHECK(vultra::translate::detail::ComputeLiveBundleLayout(
+        1048576, 131072, 48, 176, 368, &layout));
+    CHECK_EQ(layout.vb_offset, 0u);
+    CHECK_EQ(layout.ib_offset, 1048576u);
+    CHECK_EQ(layout.width, 16384u);
+    CHECK(layout.packed_size >= 1048576u + 131072u + 48u + 176u + 368u);
+    CHECK(vultra::translate::detail::ComputeLiveBundleLayout(
+        20000000, 131072, 48, 176, 368, &layout) == false);
+    CHECK(vultra::translate::detail::ComputeLiveBundleLayout(
+        UINT32_MAX, UINT32_MAX, 1, 1, 1, &layout) == false);
+    CHECK(vultra::translate::detail::ComputeLiveBundleLayout(
+        0, 0, 0, 0, 0, &layout) == false);
+}
+
 VULTRA_TEST(live_renderer_rejects_malformed_capture) {
     wchar_t module_path[MAX_PATH] = {};
     const DWORD length = GetModuleFileNameW(nullptr, module_path, MAX_PATH);

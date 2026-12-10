@@ -1428,17 +1428,31 @@ texture, and a single shared-buffer bundle was rejected by
 texture, copies it into one device buffer and binds VB/IB/CB at byte offsets,
 skipping the captured VB/IB/CB host uploads.
 
+The first transition of the imported bundle and ABI 5 before images now uses
+`VK_IMAGE_LAYOUT_GENERAL` as the old layout (external D3D11 implied layout),
+while creation keeps `UNDEFINED`. The pack layout is checked in 64-bit and
+rejects bundles over the D3D11 dispatch/texture/32-bit limits with
+`postdraw-live-resources=too-large`; the unit suite includes a boundary test.
+The pack restores CS class instances and predication, runs only when ABI 6 is
+loaded, and requires the live IA stride/offset/index format to match the capture
+(zero offsets).
+
 The 20MTD draw 1 in-game run logged
 `postdraw-live-resources=prepared`, `postdraw-live-before=applied`,
 `postdraw-live-resources=applied`, `postdraw-prepared`, `postdraw-flag=1`,
 `postdraw-captured` and `postdraw-applied`; the target exactly matched
 `rtv_after.bin` (`mismatched_bytes=0`, SHA-256
-`17705F08...3ED020`), with 0 Vulkan ERROR/VUID lines. The ABI 5 regression with
-`LIVE_RESOURCES=0` also passed. An ABI 6 call failure fails closed; ABI 5
-live-before is used only when the bundle is unavailable. The 64-byte texture
-upload, disk read/host vectors, per-frame bundle resources and a persistent
-cache remain; one game/draw/UNORM and the RTX 5060 only. No performance result
-is claimed. Evidence: `docs/benchmarks/2026-12-10-t109-live-resources/`.
+`17705F08...3ED020`), with 0 Vulkan ERROR/VUID lines. The test-only
+`VULTRA_LIVE_RENDER_LIVE_RESOURCES_POISON=1` control flips the first used index,
+logs `postdraw-flag=0` and leaves the real game draw intact. The ABI 5
+regression with `LIVE_RESOURCES=0` also passed. An ABI 6 call failure fails
+closed; ABI 5 live-before is used when the bundle or ABI 6 export is
+unavailable. The pack compiles a shader and creates D3D11/Vulkan objects per
+prepared draw, performs a full queue wait and a synchronous helper call with 5 s
+timeouts; the 64-byte texture upload, disk read/host vectors, host-visible
+upload buffers and a persistent cache remain; one game/draw/UNORM and the
+RTX 5060 only. No performance or GPU-handle-leak result is claimed. 142 tests.
+Evidence: `docs/benchmarks/2026-12-10-t109-live-resources/`.
 
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)
 

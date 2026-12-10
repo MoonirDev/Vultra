@@ -571,13 +571,28 @@
   same-type resources; the compute pack replaces both. In-game 20MTD draw 1:
   `postdraw-live-resources=prepared/applied`, `postdraw-live-before=applied`,
   flag=1, exact target, 0 validation errors. An ABI 6 call failure fails closed;
-  ABI 5 live-before is used only when the bundle is unavailable. Limitations:
+  ABI 5 live-before is used when the bundle is unavailable or the ABI 6 export
+  is missing. Review found two High issues; both are fixed:
+  the first transition of the imported bundle and before images now uses
+  `VK_IMAGE_LAYOUT_GENERAL` (external D3D11 implied layout) while creation keeps
+  `UNDEFINED`; the pack layout is computed in 64-bit and rejects bundles over
+  the D3D11 dispatch/texture/32-bit limits with
+  `postdraw-live-resources=too-large`. The pack also restores compute-shader
+  class instances and predication, packs only when ABI 6 is loaded, and requires
+  the live IA stride/offset/index format to match the capture (zero offsets) or
+  logs `postdraw-live-resources=ia-mismatch`. A test-only
+  `VULTRA_LIVE_RENDER_LIVE_RESOURCES_POISON=1` control flips the first used
+  index and produces `postdraw-flag=0` with the target left intact. Limitations:
   one game/draw/UNORM and the RTX 5060 only; sRGB and cross-vendor import
-  untested; the imported image uses UNDEFINED; the 64-byte texture upload, disk
-  read/host vectors and per-frame bundle resources remain; no persistent cache
-  or performance measurement; no positive automated ABI 6 harness test or
-  negative control; the compute path has no D3D11 debug-layer check.
-  Independent review requested.
+  untested; the imported image uses `UNDEFINED` at creation and `GENERAL` as the
+  first old layout; the 64-byte texture upload, disk read/host vectors,
+  host-visible upload buffers and per-frame bundle resources remain; the pack
+  compiles a shader and creates D3D11/Vulkan objects per prepared draw, performs
+  a full D3D11 queue wait and a synchronous helper call with 5 s timeouts; no
+  persistent cache or performance measurement; no positive automated ABI 6
+  harness test; `cleanup_check` is not a GPU handle-leak measurement; the
+  compute path has no D3D11 debug-layer check. 142 tests including the layout
+  boundary test. Review fixes re-review requested.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game

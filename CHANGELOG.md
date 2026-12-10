@@ -1353,10 +1353,18 @@ ADR-060.
   `postdraw-applied`; the target matched `rtv_after.bin` exactly and the helper
   validation log had no ERROR/VUID lines. The ABI 5 regression with
   `LIVE_RESOURCES=0` also passed.
-- An ABI 6 call failure fails closed; ABI 5 live-before is used only when the
-  bundle is unavailable. The 64-byte texture upload, disk read/host vectors,
-  per-frame bundle resources and persistent cache remain; only one game, draw,
-  UNORM target and the RTX 5060 are tested.
+- An ABI 6 call failure fails closed; ABI 5 live-before is used when the bundle
+  or ABI 6 export is unavailable. The 64-byte texture upload, disk read/host
+  vectors, host-visible upload buffers, per-frame bundle resources and
+  persistent cache remain; only one game, draw, UNORM target and the RTX 5060
+  are tested.
+- Review fixes: the imported source images use `GENERAL` as the first old
+  layout (D3D11 implied layout) while creation keeps `UNDEFINED`; the 64-bit
+  pack layout rejects over-limit bundles with a boundary unit test; CS class
+  instances and predication are restored; packing is gated on ABI 6; live IA
+  stride/offset/index format must match the capture. A test-only poison control
+  flips the first used index and produces `postdraw-flag=0` with the target
+  intact. 142 tests.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
