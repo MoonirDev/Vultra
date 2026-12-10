@@ -1402,7 +1402,7 @@ int wmain(int argc, wchar_t** argv) {
         return 2;
     }
     if (!translation_draw_replay && !translation_live_shared && !translation_vgir &&
-        !translation_frame_validate &&
+        !translation_frame_validate && !translation_frame_sequence &&
         !translation_depth_replay && !translation_depth_replay_gate &&
         !translation_atlas_replay && !translation_atlas_replay_gate &&
         !translation_atlyss_preview && !translation_atlyss_preview_gate &&
@@ -1418,6 +1418,7 @@ int wmain(int argc, wchar_t** argv) {
                      "--translation-mrt-replay, --translation-mrt-replay-gate, "
                      "--translation-instanced-replay, "
                      "--translation-frame-validate, "
+                     "--translation-frame-sequence, "
                      "--translation-vgir or --translation-live-shared\n";
         return 2;
     }
