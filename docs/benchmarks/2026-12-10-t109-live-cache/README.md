@@ -30,7 +30,7 @@ protocol before the real helper call.
 
 ## Evidence
 
-Build: `2026-12-10T05:00:28Z 9589ab457602` (clean Release build).
+Build: `2026-12-10T05:04:42Z 34680c855784` (clean Release build).
 
 ### Draw 1, cache self-test
 

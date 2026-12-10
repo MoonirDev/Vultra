@@ -1,7 +1,7 @@
-build=Vultra 0.1.0 (Release, build 2026-12-10T05:00:28Z 9589ab457602)
-draw1_cache_selftest=exact_match True; cache-miss, cache-hit, hits=1 misses=1, selftest, flag=1, 0 validation errors
+build=Vultra 0.1.0 (Release, build 2026-12-10T05:04:42Z 34680c855784)
+draw1_cache_selftest=exact_match True; cache-miss, fake consumer acquire 1/release 0, cache-hit, hits=1 misses=1, selftest, flag=1, 0 validation errors
 draw1_cache_normal=exact_match True; cache-miss, hits=0 misses=1, flag=1, 0 validation errors
-draw4_cache_selftest=exact_match True; cache-miss, cache-hit, hits=1 misses=1, selftest, flag=1, 0 validation errors
+draw4_cache_selftest=exact_match True; cache-miss, fake consumer, cache-hit, hits=1 misses=1, selftest, flag=1, 0 validation errors
 draw4_note=rtv_before and rtv_after are both 17705F08...3ED020; argument/ordinal coverage only
 tests=142 unit tests, 0 failures; CTest 3/3
 cleanup_check=ok via scripts/verify-cleanup.ps1 (staged proxies/processes/temp outputs only; not a GPU handle-leak measurement)
