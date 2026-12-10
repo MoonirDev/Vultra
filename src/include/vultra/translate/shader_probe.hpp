@@ -118,6 +118,7 @@ struct GameShaderProbeResult {
     bool denorm_fallback = false;
     bool validation_requested = false;
     bool validation_enabled = false;
+    bool validation_messenger_active = false;
     bool validation_clean = true;
     uint32_t validation_error_count = 0;
     std::string validation_note;
@@ -173,6 +174,7 @@ struct CapturedDrawReplayResult {
     std::string vulkan_gpu;
     bool validation_requested = false;
     bool validation_enabled = false;
+    bool validation_messenger_active = false;
     bool validation_clean = true;
     uint32_t validation_error_count = 0;
     std::string validation_note;

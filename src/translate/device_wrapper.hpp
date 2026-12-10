@@ -5302,6 +5302,10 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
         char message[512] = {};
         if (shared_ok && before_ok) {
             vultra::translate::GpuChecksum expected = state->expected_gpu_checksum;
+            if (LiveRenderPostDrawWrongEnabled()) {
+                expected.values[0] ^= 1u;
+                WriteDrawLine("postdraw-live-depth-expected=wrong\n");
+            }
             status = live.shared_flagged_live_depth(
                 state->directory.c_str(), color_handle, flag_handle, before_handle,
                 live_depth.handle, state->width, state->height, state->format,

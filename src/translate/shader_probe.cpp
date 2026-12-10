@@ -7485,6 +7485,7 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         return result;
     }
     result.validation_enabled = instance->validation_enabled();
+    result.validation_messenger_active = instance->debug_messenger_active();
     result.validation_error_count = instance->validation_error_count();
     result.validation_note = std::string(instance->validation_note());
     const auto gpus = instance->EnumerateGpus(&error);
@@ -7523,6 +7524,12 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     }
     const auto& fn = device->fn();
     const VkDevice handle = device->handle();
+    if (live != nullptr &&
+        !selected->SupportsExtension(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME)) {
+        result.outcome = "setup-failed";
+        result.error = "the live depth path requires VK_KHR_win32_keyed_mutex";
+        return result;
+    }
 
     VkShaderModule vs = VK_NULL_HANDLE;
     VkShaderModule ps = VK_NULL_HANDLE;
@@ -8597,6 +8604,35 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
                                 VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0,
                                 nullptr, 1, &flag_dst);
+        VkImageMemoryBarrier release_before{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        release_before.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        release_before.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        release_before.image = live_before_image;
+        release_before.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        release_before.subresourceRange.levelCount = 1;
+        release_before.subresourceRange.layerCount = 1;
+        release_before.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        release_before.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        release_before.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        release_before.dstAccessMask = 0;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &release_before);
+        VkImageMemoryBarrier release_depth{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        release_depth.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        release_depth.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        release_depth.image = live_depth_image;
+        release_depth.subresourceRange.aspectMask =
+            VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+        release_depth.subresourceRange.levelCount = 1;
+        release_depth.subresourceRange.layerCount = 1;
+        release_depth.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        release_depth.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        release_depth.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        release_depth.dstAccessMask = 0;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &release_depth);
     } else {
         fn.vkCmdCopyImageToBuffer(command, color_image.image,
                                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer,
@@ -8639,6 +8675,10 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
     if (submit_result != VK_SUCCESS ||
         fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
+        // A keyed-mutex timeout or device loss may leave the submit in flight;
+        // wait before reclaiming the fence, command buffer and imported images.
+        fn.vkDeviceWaitIdle(handle);
+        result.validation_error_count = instance->validation_error_count();
         fn.vkDestroyFence(handle, fence, nullptr);
         device->FreeCommandBuffer(command);
         result.outcome = "failed";
@@ -12356,11 +12396,14 @@ bool RenderCapturedDepthBackgroundToSharedLive(
         return false;
     }
     if (validation &&
-        (!render.validation_enabled || render.validation_error_count != 0)) {
+        (!render.validation_enabled || !render.validation_messenger_active ||
+         render.validation_error_count != 0)) {
         if (error) {
-            *error = render.validation_enabled
-                         ? "Vulkan validation reported errors in the live depth render"
-                         : "Vulkan validation was requested but not enabled";
+            *error = !render.validation_enabled
+                         ? "Vulkan validation was requested but not enabled"
+                         : (!render.validation_messenger_active
+                                ? "Vulkan validation messenger is not active"
+                                : "Vulkan validation reported errors in the live depth render");
         }
         return false;
     }
