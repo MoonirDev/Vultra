@@ -1,0 +1,43 @@
+Aperture per-frame sprite replacement - verification excerpts
+Date: 2026-12-10
+
+Build string:
+  Vultra 0.1.0 (Release, build 2026-12-10T19:08:57Z ef111cb27d01-dirty)
+
+Benchmark report:
+  capture_errors=0
+  frames_captured=11
+  first_checksum=0xd395e456e4e72325
+  last_checksum=0x3f6f41105ca8d063
+  success=true
+  exit_code=1 (game process termination after the frame threshold; terminated=true)
+
+Draw log summary (draw-perframe.txt):
+  lines=42
+  draws=8
+  aperture-sprite=prepared: 6
+  aperture-sprite=match=1: 4
+  aperture-sprite=match=0: 2
+  aperture-sprite=replaced: 4
+  aperture-sprite=post-blit-match=1: 4
+  aperture-sprite=discarded-mismatch: 2
+
+Per-frame sequence:
+  prepared, postdraw-frame=0 global=2, match=0 reference=522d282b,eab9d591,8d65f21c,b15a7d11 sprite=56bf7d97,36a2a9e2,166ed019,983f19f9, discarded-mismatch
+  prepared, postdraw-frame=0 global=3, match=0 reference=522d282b,eab9d591,8d65f21c,b15a7d11 sprite=56bf7d97,36a2a9e2,166ed019,983f19f9, discarded-mismatch
+  prepared, postdraw-frame=0 global=4, match=1 reference=56bf7d97,36a2a9e2,166ed019,983f19f9 sprite=56bf7d97,36a2a9e2,166ed019,983f19f9
+  post-blit-match=1 poison=0 reference=56bf7d97,36a2a9e2,166ed019,983f19f9 sprite=56bf7d97,36a2a9e2,166ed019,983f19f9 post=56bf7d97,36a2a9e2,166ed019,983f19f9
+  replaced
+  prepared, postdraw-frame=0 global=5, match=1, post-blit-match=1, replaced
+  prepared, postdraw-frame=0 global=6, match=1, post-blit-match=1, replaced
+  prepared, postdraw-frame=0 global=7, match=1, post-blit-match=1, replaced
+
+Helper log:
+  Six replay lines:
+  aperture sprite replay gpu=NVIDIA GeForce RTX 5060 control=0 validation_enabled=1 messenger=1 validation_errors=0
+
+File SHA-256:
+  95C0DE77EE5C89B9806D2FB37BA6C87CE79224E0C47CCC2D534BDD08A08FB2D0  bench-output.txt
+  91F621B4AC09A7A2ADACEFEA158B15E14DFF25E06F1BAEEDFB39762BA470C550  draw-perframe.txt
+  B1CC59A7B44C68D08EDEA2BF6A10EA661A83BE4EEFB51D3E5971500D88965D26  shader-report.json
+  180A552FFB6552EE462C79390FD5A12A337393E0EBEB1826AB8C5FC7FB03D9EA  vulkan-log.txt

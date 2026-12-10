@@ -1,0 +1,96 @@
+2026-12-10 13:09:44.977 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 13:09:44.979 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 13:09:45.099 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 13:09:45.195 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 13:09:45.195 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 13:09:45.195 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 13:09:45.250 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 13:09:45.299 [INFO] [vulkan] aperture sprite replay gpu=NVIDIA GeForce RTX 5060 control=0 validation_enabled=1 messenger=1 validation_errors=0
+2026-12-10 13:09:45.302 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 13:09:45.303 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 13:09:45.380 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 13:09:45.458 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 13:09:45.458 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 13:09:45.458 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 13:09:45.458 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32
+2026-12-10 13:09:45.503 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 13:09:45.558 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 13:09:45.559 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 13:09:45.623 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 13:09:45.693 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 13:09:45.693 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 13:09:45.693 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 13:09:45.737 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 13:09:45.781 [INFO] [vulkan] aperture sprite replay gpu=NVIDIA GeForce RTX 5060 control=0 validation_enabled=1 messenger=1 validation_errors=0
+2026-12-10 13:09:45.783 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 13:09:45.784 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 13:09:45.847 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 13:09:45.921 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 13:09:45.921 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 13:09:45.921 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 13:09:45.921 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32
+2026-12-10 13:09:45.968 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 13:09:46.832 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 13:09:46.834 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 13:09:46.906 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 13:09:46.992 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 13:09:46.992 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 13:09:46.992 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 13:09:47.040 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 13:09:47.085 [INFO] [vulkan] aperture sprite replay gpu=NVIDIA GeForce RTX 5060 control=0 validation_enabled=1 messenger=1 validation_errors=0
+2026-12-10 13:09:47.088 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 13:09:47.089 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 13:09:47.152 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 13:09:47.226 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 13:09:47.227 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 13:09:47.227 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 13:09:47.227 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32
+2026-12-10 13:09:47.282 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 13:09:47.410 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 13:09:47.411 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 13:09:47.492 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 13:09:47.580 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 13:09:47.580 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 13:09:47.580 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 13:09:47.631 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 13:09:47.673 [INFO] [vulkan] aperture sprite replay gpu=NVIDIA GeForce RTX 5060 control=0 validation_enabled=1 messenger=1 validation_errors=0
+2026-12-10 13:09:47.676 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 13:09:47.677 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 13:09:47.748 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 13:09:47.825 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 13:09:47.825 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 13:09:47.825 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 13:09:47.825 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32
+2026-12-10 13:09:47.874 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 13:09:47.940 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 13:09:47.941 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 13:09:48.007 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 13:09:48.080 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 13:09:48.080 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 13:09:48.080 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 13:09:48.129 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 13:09:48.177 [INFO] [vulkan] aperture sprite replay gpu=NVIDIA GeForce RTX 5060 control=0 validation_enabled=1 messenger=1 validation_errors=0
+2026-12-10 13:09:48.179 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 13:09:48.180 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 13:09:48.255 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 13:09:48.356 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 13:09:48.356 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 13:09:48.356 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 13:09:48.356 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32
+2026-12-10 13:09:48.414 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 13:09:48.499 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 13:09:48.501 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 13:09:48.567 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 13:09:48.641 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 13:09:48.641 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 13:09:48.641 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 13:09:48.690 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)
+2026-12-10 13:09:48.732 [INFO] [vulkan] aperture sprite replay gpu=NVIDIA GeForce RTX 5060 control=0 validation_enabled=1 messenger=1 validation_errors=0
+2026-12-10 13:09:48.734 [INFO] [vulkan] loader=vulkan-1.dll
+2026-12-10 13:09:48.735 [INFO] [vulkan] loader API version 1.4.309
+2026-12-10 13:09:48.807 [INFO] [vulkan] instance API version 1.2.0
+2026-12-10 13:09:48.881 [INFO] [gpu] NVIDIA GeForce RTX 5060 [0] NVIDIA 1.4.357, 7.7 GiB, 0000:01:00.0, group 0 of 3
+2026-12-10 13:09:48.881 [INFO] [gpu] NVIDIA GeForce RTX 3050 [1] NVIDIA 1.4.357, 7.9 GiB, 0000:05:00.0, group 1 of 3
+2026-12-10 13:09:48.881 [INFO] [gpu] AMD Radeon(TM) Graphics [2] AMD 1.4.315, 10.5 GiB, Unavailable, group 2 of 3
+2026-12-10 13:09:48.881 [INFO] [vulkan] external-memory device extensions for NVIDIA GeForce RTX 5060: VK_EXT_pci_bus_info, VK_KHR_external_memory, VK_KHR_external_memory_win32
+2026-12-10 13:09:48.925 [INFO] [vulkan] created logical device for NVIDIA GeForce RTX 5060 (graphics family 0, compute family 2)

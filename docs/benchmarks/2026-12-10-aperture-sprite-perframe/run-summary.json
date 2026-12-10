@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "date": "2026-12-10",
+  "title": "Aperture Desk Job per-frame sprite replacement",
+  "status": "experimental",
+  "scope": {
+    "game": "Aperture Desk Job",
+    "draw_pattern": "first draw of each frame in the observed loading sequence",
+    "adapter": "NVIDIA GeForce RTX 5060",
+    "adapter_luid": "00000000:000104dd",
+    "vendor_id": "0x10de",
+    "device_id": "0x2d05",
+    "one_title": true,
+    "one_adapter": true,
+    "general_translation": false
+  },
+  "source": {
+    "head_at_link": "ef111cb",
+    "build": "Vultra 0.1.0 (Release, build 2026-12-10T19:08:57Z ef111cb27d01-dirty)",
+    "source_identity": "Timing-based: the per-frame source changes were committed immediately after the build; HEAD was still ef111cb, so the embedded id is dirty. No cryptographic source hash is claimed.",
+    "change": "VULTRA_LIVE_RENDER_APERTURE_SPRITE_PERFRAME=1 selects the within-frame ordinal for the Aperture sprite match; the default and preflight paths keep the global ordinal."
+  },
+  "investigation": {
+    "method": "12-second manual launch with frame logging and DXBC shader capture",
+    "draw_log_lines": 8859,
+    "frame_resets": 80,
+    "draws": 8775,
+    "sprite_shader_pair_hits": 48,
+    "sprite_within_frame_ordinal": 0,
+    "conclusion": "Present/Present1 frame resets work; the earlier 12-draw benchmark log was short because the 10-frame capture threshold stopped the game early."
+  },
+  "runs": [
+    {
+      "name": "per-frame",
+      "helper_start_utc": "2026-12-10T13:09:44Z",
+      "extra_env": "VULTRA_LIVE_RENDER_APERTURE_SPRITE_PERFRAME=1; VULTRA_DRAW_REPLACE_INDEX=0",
+      "frames_captured": 11,
+      "capture_errors": 0,
+      "prepared": 6,
+      "match": 4,
+      "mismatch": 2,
+      "replaced": 4,
+      "post_match": 4,
+      "discarded": 2,
+      "matched_checksum": "56bf7d97,36a2a9e2,166ed019,983f19f9",
+      "mismatched_reference": "522d282b,eab9d591,8d65f21c,b15a7d11",
+      "validation_errors": 0,
+      "outcome": "four repeated replacements; two frames fail-closed on a different live reference"
+    }
+  ],
+  "benchmark_report": {
+    "format": 29,
+    "width": 1280,
+    "height": 720,
+    "first_checksum": "0xd395e456e4e72325",
+    "last_checksum": "0x3f6f41105ca8d063",
+    "capture_errors": 0,
+    "success": true,
+    "exit_code_note": "exit_code=1 is the game process termination code after the frame-threshold stop; terminated=true and success=true."
+  },
+  "limitations": [
+    "One title, one loading-sequence draw pattern, one adapter.",
+    "The helper creates a Vulkan instance/device/pipeline per replacement; no caching or frame-rate claim.",
+    "The captured sprite is a static snapshot; two frames had a different live reference and were discarded.",
+    "Captured-state replay, not general live translation.",
+    "No per-frame poison/wrong-sprite control; those controls remain covered by the single-draw evidence."
+  ]
+}

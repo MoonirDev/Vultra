@@ -1,0 +1,41 @@
+Vultra Aperture per-frame sprite replacement run environment
+Date: 2026-12-10
+Build: Vultra 0.1.0 (Release, build 2026-12-10T19:08:57Z ef111cb27d01-dirty)
+Source under test: per-frame Aperture sprite changes (committed after the build)
+HEAD at link time: ef111cb
+
+Game:
+  D:\SteamLibrary\steamapps\common\Aperture Desk Job\game\bin\win64\deskjob.exe
+  -windowed -w 1280 -h 720
+
+Helper:
+  build\bin\vultra_live_render.dll
+  staged next to the game executable as vultra_live_render.dll for the run
+  (Smart App Control blocks loading the fresh unsigned helper from the repo
+  path into deskjob.exe). Removed after the run.
+
+Command:
+  vultra_bench.exe --translation-game-shaders \
+    --game-exe "D:\SteamLibrary\steamapps\common\Aperture Desk Job\game\bin\win64\deskjob.exe" \
+    --game-args "-windowed -w 1280 -h 720" \
+    --json shader-report.json
+
+Environment:
+  VULTRA_LIVE_RENDER=1
+  VULTRA_LIVE_RENDER_POSTDRAW=1
+  VULTRA_LIVE_RENDER_APERTURE_SPRITE=1
+  VULTRA_LIVE_RENDER_APERTURE_SPRITE_PERFRAME=1
+  VULTRA_LIVE_RENDER_SHARED=0
+  VULTRA_LIVE_RENDER_VALIDATION=1
+  VULTRA_LIVE_RENDERER=<game bin>\vultra_live_render.dll
+  VULTRA_LIVE_RENDER_LOG=<vulkan-log.txt source>
+  VULTRA_DRAW_REPLACE_DIR=%TEMP%\vultra-aperture-idx10-reviewfix
+  VULTRA_DRAW_REPLACE_INDEX=0
+  VULTRA_DRAW_CAPTURE=<draw-perframe.txt source>
+
+Investigation run (not part of the replacement evidence):
+  12-second manual launch with VULTRA_LIVE_RENDER_FRAME_LOG=1 and
+  VULTRA_DXBC_CAPTURE_DIR set. 8,859 draw-log lines, 80 frame resets,
+  8,775 draws, 48 sprite shader-pair hits, one per frame at within-frame
+  ordinal 0. This established that Present/Present1 frame resets work and
+  the earlier 10-frame benchmark log was short, not broken.

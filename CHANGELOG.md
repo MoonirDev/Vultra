@@ -1695,6 +1695,30 @@ ADR-060.
   `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r3.md` (round-3 review:
   accepted; L1/L2/L4 corrected, L3 documented).
 
+## Aperture per-frame sprite replacement (T-135 increment 3d, 2026-12-10)
+
+- Added opt-in `VULTRA_LIVE_RENDER_APERTURE_SPRITE_PERFRAME=1`: the Aperture
+  sprite match uses the within-frame draw ordinal instead of the process-global
+  ordinal, so the post-draw replacement can run once per frame. The default
+  sprite path and the preflight keep the global ordinal, and every match still
+  requires the captured arguments, viewport, topology, scissor and VS/PS hashes.
+- Investigation: a 12-second manual run with frame logging and DXBC capture
+  logged 8,859 draw-log lines, 80 `postdraw-frame-reset` lines, 8,775 draws and
+  48 hits of the sprite shader pair, one per frame at within-frame ordinal 0.
+  Present/Present1 frame resets work; the earlier 12-draw log was short because
+  the 10-frame capture threshold stopped the game early.
+- Live run (build `2026-12-10T19:08:57Z ef111cb27d01-dirty`,
+  `VULTRA_DRAW_REPLACE_INDEX=0`): 11 frames, 0 capture errors, 6 sprite matches
+  prepared, 4 `match=1`/`replaced` with `post-blit-match=1`, and 2
+  `match=0`/`discarded-mismatch` on a different live reference
+  (`522d282b,eab9d591,8d65f21c,b15a7d11`); all six helper replays report 0
+  validation errors. The helper still creates a Vulkan device per replacement.
+- Tests: 152 registered; every Aperture test passes. Each fresh build has had
+  one Smart App Control-blocked freshly linked binary test (this run:
+  `dxbc_spirv_cli_translates_with_mock_backend`, 151/152); these are
+  environment blocks, not assertion failures.
+- Evidence: `docs/benchmarks/2026-12-10-aperture-sprite-perframe/`.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

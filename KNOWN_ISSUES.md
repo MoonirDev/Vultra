@@ -797,13 +797,12 @@
   build passed 151/151, including the FL11.0, 0-RTV/UAV-slot-0 and
   zero-viewport/scissor WARP checks; the later
   `aperture_sprite_blit_rejects_non_slot_zero_states` test adds multiple-RTV,
-  sole-RTV-at-slot-1 and UAV-slot-3 coverage. On the fresh build every Aperture
-  test passes but the suite runs 150/152 because Smart App Control blocks
-  loading the freshly linked `vultra_live_render.dll` for
-  `live_renderer_abi_errors` and `live_renderer_rejects_malformed_capture`
-  (event 3077); an earlier build also saw the
-  `cli_rejects_out_of_range_scheduler_gpu` child blocked. These are environment
-  blocks, not assertion failures. The
+  sole-RTV-at-slot-1 and UAV-slot-3 coverage. Every Aperture test passes. Each
+  fresh build has had one Smart App Control-blocked freshly linked binary test:
+  the post-review run blocked the `vultra_live_render.dll` tests (150/152), the
+  per-frame run blocked `dxbc_spirv_cli_translates_with_mock_backend` (151/152),
+  and an earlier build blocked the `vultra_bench.exe` child. These are
+  environment blocks, not assertion failures. The
   no-rebind/sentinel path was executed live on the same source (build
   `2026-12-10T18:08:07Z 23acff5e58cc-dirty`, source committed as `4743784`
   immediately after link): normal and poison runs both `replaced` with
@@ -814,13 +813,18 @@
   `replaced` outcome confirms the slot-0 sole-RTV check passed, and the blit
   adds no draw ordinal. No live UAV-bound case was
   exercised; UAV preservation is structural plus the WARP 0-RTV/UAV-slot-0
-  test. One
+  test. The opt-in per-frame flag
+  (`VULTRA_LIVE_RENDER_APERTURE_SPRITE_PERFRAME=1`) matched the within-frame
+  ordinal and replaced 4 of 6 prepared frames in one run; 2 frames were
+  discarded because the live reference differed. The helper still creates a
+  Vulkan device per replacement. One
   adapter/title; no cross-vendor coverage or synthetic MSAA game regression test
   beyond the WARP blit-state tests.
   Evidence: `docs/benchmarks/2026-12-10-aperture-msaa-preflight/`,
   `docs/benchmarks/2026-12-10-aperture-color-import/`,
   `docs/benchmarks/2026-12-10-aperture-sprite-verify/`,
   `docs/benchmarks/2026-12-10-aperture-sprite-norebind/`,
+  `docs/benchmarks/2026-12-10-aperture-sprite-perframe/`,
   `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r2.md`,
   `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r3.md`.
 

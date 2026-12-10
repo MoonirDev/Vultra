@@ -96,16 +96,22 @@ status index, not a claim of completeness.
   151 tests (including both Aperture WARP tests); the later
   `aperture_sprite_blit_rejects_non_slot_zero_states` test adds multiple-RTV,
   sole-RTV-at-slot-1 and UAV-slot-3 coverage. The suite now registers 152 tests;
-  on the fresh build every Aperture test passes but 150/152 run because Smart
-  App Control blocks loading the freshly linked `vultra_live_render.dll` for two
-  live-renderer tests (event 3077), and an earlier build saw the
-  `vultra_bench.exe` child blocked. These are environment blocks. The
+  every Aperture test passes. Each fresh build has had one Smart App
+  Control-blocked freshly linked binary test (the post-review run blocked two
+  live-renderer DLL tests at 150/152; the per-frame run blocked
+  `dxbc_spirv_cli_translates_with_mock_backend` at 151/152). These are
+  environment blocks. The
   no-rebind/sentinel path was then executed live on the same source
   (build `2026-12-10T18:08:07Z 23acff5e58cc-dirty`, source committed as
   `4743784`): normal and poison runs both `replaced` with `post-blit-match=1`,
   the poison clear changed the target and the post resolve matched the sprite,
   and a forced wrong sprite was discarded (`match=0`); all helper logs report 0
-  validation errors. No live UAV-bound case was exercised. The H1
+  validation errors. No live UAV-bound case was exercised. A later opt-in
+  per-frame run (`VULTRA_LIVE_RENDER_APERTURE_SPRITE_PERFRAME=1`,
+  `VULTRA_DRAW_REPLACE_INDEX=0`) logged 80 frame resets and 48 sprite hits in a
+  12-second investigation, then replaced 4 of 6 prepared frames in the live run
+  and discarded 2 on a different live reference, with 0 validation errors. The
+  helper still creates a Vulkan device per replacement. The H1
   follow-up evidence build is source-identical to `4d24f50` but carries a
   dirty id because Smart App Control blocked the clean rebuild. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path

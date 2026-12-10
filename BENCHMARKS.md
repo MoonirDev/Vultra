@@ -3326,13 +3326,13 @@ rebuild. 149 tests passed on that same-source build; both runs had 0 Vulkan
 validation errors. The final round-2 source has 152 tests. The live-run build
 passed 151/151, including the FL11.0, 0-RTV/UAV-slot-0 and zero-viewport/scissor
 WARP checks; the later `aperture_sprite_blit_rejects_non_slot_zero_states` test
-adds multiple-RTV, sole-RTV-at-slot-1 and UAV-slot-3 coverage. On the fresh
-build all Aperture tests pass but the suite runs 150/152 because Smart App
-Control blocks loading the freshly linked `vultra_live_render.dll` for
-`live_renderer_abi_errors` and `live_renderer_rejects_malformed_capture`
-(CodeIntegrity event 3077); an earlier build also saw the
-`cli_rejects_out_of_range_scheduler_gpu` child `vultra_bench.exe` blocked.
-These are environment blocks, not assertion failures.
+adds multiple-RTV, sole-RTV-at-slot-1 and UAV-slot-3 coverage. Every Aperture
+test passes. Each fresh build has had one Smart App Control-blocked freshly
+linked binary test: the post-review run blocked the `vultra_live_render.dll`
+tests (150/152), the per-frame run blocked
+`dxbc_spirv_cli_translates_with_mock_backend` (151/152), and an earlier build
+blocked the `cli_rejects_out_of_range_scheduler_gpu` child. These are
+environment blocks, not assertion failures.
 
 The no-rebind/sentinel path was then executed live on the same source (build
 `2026-12-10T18:08:07Z 23acff5e58cc-dirty`; the working-tree changes were
@@ -3354,3 +3354,18 @@ Evidence: `docs/benchmarks/2026-12-10-aperture-sprite-verify/` (historical
 `docs/benchmarks/2026-12-10-aperture-sprite-norebind/` (current contract);
 round-3 review `docs/reviews/2026-12-10-agent-10-t135-sprite-blit-r3.md`
 accepted with Low findings only.
+
+The per-frame increment adds
+`VULTRA_LIVE_RENDER_APERTURE_SPRITE_PERFRAME=1`: the Aperture sprite match uses
+the within-frame draw ordinal instead of the global ordinal, while the default
+sprite path and the preflight keep the global match. A 12-second investigation
+with frame logging and DXBC capture logged 8,859 lines, 80 frame resets, 8,775
+draws and 48 hits of the sprite shader pair, one per frame at within-frame
+ordinal 0. The live run (build `2026-12-10T19:08:57Z ef111cb27d01-dirty`,
+`VULTRA_DRAW_REPLACE_INDEX=0`) captured 11 frames with 0 capture errors and
+prepared 6 sprite matches: 4 `match=1`/`replaced` with `post-blit-match=1` and
+0 validation errors, and 2 `match=0`/`discarded-mismatch` because the live
+reference was `522d282b,eab9d591,8d65f21c,b15a7d11` rather than the captured
+`56bf7d97,36a2a9e2,166ed019,983f19f9`. This is four successful replacements
+in one run, not one; the helper still creates a Vulkan device per replacement.
+Evidence: `docs/benchmarks/2026-12-10-aperture-sprite-perframe/`.
