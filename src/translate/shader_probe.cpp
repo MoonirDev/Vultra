@@ -11624,9 +11624,15 @@ bool ProbeLiveDepthKmtImport(void* depth_handle, uint32_t width, uint32_t height
     VkImageFormatProperties2 properties{
         VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
     properties.pNext = &external_properties;
-    const VkResult format_result =
-        instance->loader().functions().vkGetPhysicalDeviceImageFormatProperties2(
-            selected->physical_device, &format_info, &properties);
+    const auto get_format_properties =
+        instance->loader().functions().vkGetPhysicalDeviceImageFormatProperties2;
+    if (get_format_properties == nullptr) {
+        if (error) *error =
+            "vkGetPhysicalDeviceImageFormatProperties2 is unavailable";
+        return false;
+    }
+    const VkResult format_result = get_format_properties(
+        selected->physical_device, &format_info, &properties);
     if (format_result != VK_SUCCESS ||
         (external_properties.externalMemoryProperties.externalMemoryFeatures &
          VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) == 0) {

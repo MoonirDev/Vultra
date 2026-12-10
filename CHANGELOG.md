@@ -1428,14 +1428,22 @@ ADR-060.
   `SHARED_NTHANDLE` (typed/typeless, with/without keyed mutex, zero/depth/SRV
   bind flags) returns `E_INVALIDARG` (0x80070057) on the RTX 5060.
 - Legacy `D3D11_RESOURCE_MISC_SHARED` + `IDXGIResource::GetSharedHandle` (KMT)
-  succeeds. Added a test-only `VultraLiveRenderProbeDepthKmt` helper export that
-  imports/binds the KMT handle as `VK_FORMAT_D32_SFLOAT_S8_UINT` with
-  `D3D11_TEXTURE_KMT_BIT` and `TRANSFER_SRC`.
+  succeeds on the tested RTX 5060/NVIDIA run (not strictly runtime-validated;
+  no AMD/Intel/WARP coverage). Added a test-only
+  `VultraLiveRenderProbeDepthKmt` helper export that imports/binds the KMT
+  handle as `VK_FORMAT_D32_SFLOAT_S8_UINT` with `D3D11_TEXTURE_KMT_BIT` and
+  `TRANSFER_SRC` on a fresh validation-disabled device; it proves import/bind
+  only (no transition/copy/content/stencil/render check).
 - The recurring depth pair matched per frame: 10 prepares, 9 observed KMT
-  imports, 0 failures. The preflight returns false (`live depth renderer not
-  wired`), so the real draw runs. Added the 3-VB/IB/4-CB depth bundle layout and
-  `live_depth_bundle_layout` test. 144 tests, CTest 3/3. The ABI 7 depth
-  renderer and actual cross-frame depth replacement remain outstanding.
+  imports, 9 error lines, 0 observed failures; the 10th probe outcome is
+  unknown. The preflight returns false (`live depth renderer not wired`), so the
+  real draw runs (code-inspected). Added the 3-VB/IB/4-CB depth bundle layout and
+  `live_depth_bundle_layout` test, including null/zero/overflow/dispatch
+  boundaries. 144 tests, CTest 3/3. Review fixes: the KMT handle is treated as
+  borrowed (no `CloseHandle`), preflight/helper/probe errors are distinct, and
+  claims are scoped to the tested adapter. The ABI 7 depth renderer, handle
+  lifetime/reverse sync, ABI-cap test bump and actual cross-frame depth
+  replacement remain outstanding.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

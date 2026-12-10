@@ -4599,26 +4599,18 @@ inline void InvalidateLivePackResources() {
 
 struct LiveDepthTarget {
     ID3D11Texture2D* texture = nullptr;
-    IDXGIResource1* resource = nullptr;
-    IDXGIKeyedMutex* mutex = nullptr;
+    // Borrowed legacy KMT handle from IDXGIResource::GetSharedHandle. It is
+    // tied to the texture lifetime and must not be passed to CloseHandle or
+    // DuplicateHandle. Keep the texture alive while the handle is used.
     HANDLE handle = nullptr;
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t format = 0;
 
     void Release() {
-        if (handle != nullptr) {
-            CloseHandle(handle);
-            handle = nullptr;
-        }
-        if (mutex != nullptr) {
-            mutex->Release();
-            mutex = nullptr;
-        }
-        if (resource != nullptr) {
-            resource->Release();
-            resource = nullptr;
-        }
+        // Do not CloseHandle the KMT handle. Releasing the texture invalidates
+        // the borrowed handle.
+        handle = nullptr;
         if (texture != nullptr) {
             texture->Release();
             texture = nullptr;
@@ -4629,8 +4621,9 @@ struct LiveDepthTarget {
     }
 };
 
-// Copy the live depth target into a keyed-mutex shared NT-handle texture for
-// the specialized depth-background wrapper. The source is the game DSV texture.
+// Copy the live depth target into a legacy D3D11_RESOURCE_MISC_SHARED texture.
+// The returned handle is a KMT handle tied to the texture; there is no keyed
+// mutex. The caller must keep the texture alive while the handle is imported.
 inline bool CreateSharedDepthTarget(ID3D11Device* device,
                                     ID3D11DeviceContext* context,
                                     ID3D11Texture2D* source,
@@ -4640,6 +4633,7 @@ inline bool CreateSharedDepthTarget(ID3D11Device* device,
         out == nullptr) {
         return false;
     }
+    out->Release();
     D3D11_TEXTURE2D_DESC source_desc{};
     source->GetDesc(&source_desc);
     if (depth_format != DXGI_FORMAT_D32_FLOAT_S8X24_UINT ||
@@ -5209,6 +5203,7 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
         LiveDepthTarget live_depth;
         const bool preflight_ok = CreateSharedDepthTarget(
             device, context, depth_texture, depth_format, &live_depth);
+        std::string preflight_error;
         if (preflight_ok) {
             char line[128] = {};
             std::snprintf(line, sizeof(line),
@@ -5216,8 +5211,13 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                           live_depth.width, live_depth.height, live_depth.format);
             WriteDrawLine(line);
             LiveRendererState& preflight_live = LiveRenderer();
-            if (EnsureLiveRendererLoaded(preflight_live, error) &&
-                preflight_live.probe_depth_kmt != nullptr) {
+            if (!EnsureLiveRendererLoaded(preflight_live, error)) {
+                preflight_error = "live depth helper unavailable";
+                WriteDrawLine("postdraw-live-depth=kmt-probe-unavailable\n");
+            } else if (preflight_live.probe_depth_kmt == nullptr) {
+                preflight_error = "live depth KMT probe export unavailable";
+                WriteDrawLine("postdraw-live-depth=kmt-probe-unavailable\n");
+            } else {
                 char probe_error[256] = {};
                 const int probe_ok = preflight_live.probe_depth_kmt(
                     live_depth.handle, live_depth.width, live_depth.height,
@@ -5225,22 +5225,23 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                 if (probe_ok != 0) {
                     WriteDrawLine("postdraw-live-depth=kmt-import-ok\n");
                 } else {
+                    preflight_error = "live depth KMT import failed: " +
+                                      std::string(probe_error);
                     WriteDrawLine(("postdraw-live-depth=kmt-import-failed=" +
                                    std::string(probe_error) + "\n")
                                       .c_str());
                 }
-            } else {
-                WriteDrawLine("postdraw-live-depth=kmt-probe-unavailable\n");
+            }
+            if (preflight_error.empty()) {
+                preflight_error = "live depth renderer not wired";
             }
         } else {
+            preflight_error = "live depth preflight failed";
             WriteDrawLine("postdraw-live-depth=preflight-failed\n");
         }
         live_depth.Release();
         if (depth_texture != nullptr) depth_texture->Release();
-        if (error) {
-            *error = preflight_ok ? "live depth renderer not wired"
-                                  : "live depth preflight failed";
-        }
+        if (error) *error = preflight_error;
         return false;
     }
 

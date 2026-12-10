@@ -6670,9 +6670,25 @@ VULTRA_TEST(live_depth_bundle_layout) {
     CHECK_EQ(layout.packed_size, 2304u);
     CHECK_EQ(layout.dispatch_groups, 9u);
     CHECK(ComputeLiveDepthBundleLayout(nullptr, 12, cb_sizes, &layout) == false);
+    CHECK(ComputeLiveDepthBundleLayout(vb_sizes, 12, nullptr, &layout) == false);
+    CHECK(ComputeLiveDepthBundleLayout(vb_sizes, 12, cb_sizes, nullptr) == false);
     const uint32_t huge_vb[3] = {UINT32_MAX, UINT32_MAX, UINT32_MAX};
     CHECK(ComputeLiveDepthBundleLayout(huge_vb, UINT32_MAX, cb_sizes, &layout) ==
           false);
+    const uint32_t huge_cb[4] = {UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX};
+    const uint32_t small_vb[3] = {0, 0, 0};
+    CHECK(ComputeLiveDepthBundleLayout(small_vb, 0, huge_cb, &layout) == false);
+    // Zero total size is rejected, not treated as a valid empty dispatch.
+    const uint32_t zero_cb[4] = {0, 0, 0, 0};
+    CHECK(ComputeLiveDepthBundleLayout(small_vb, 0, zero_cb, &layout) == false);
+    // Largest single-buffer bundle that still fits the dispatch dimension.
+    const uint32_t max_vb[3] = {16760832, 0, 0};
+    CHECK(ComputeLiveDepthBundleLayout(max_vb, 0, zero_cb, &layout));
+    CHECK_EQ(layout.width, 16384u);
+    CHECK_EQ(layout.height, 1023u);
+    CHECK_EQ(layout.dispatch_groups, 65472u);
+    const uint32_t over_vb[3] = {16777216, 0, 0};
+    CHECK(ComputeLiveDepthBundleLayout(over_vb, 0, zero_cb, &layout) == false);
 }
 
 VULTRA_TEST(live_bundle_layout_bounds) {

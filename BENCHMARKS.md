@@ -1539,19 +1539,27 @@ The direct D3D11 NT-handle route for the recurring depth target failed:
 `CreateTexture2D(D32_FLOAT_S8X24, SHARED_NTHANDLE[|KEYEDMUTEX])` returned
 `E_INVALIDARG` (0x80070057) with typed/typeless formats, zero/depth-stencil/SRV
 bind flags. Legacy `D3D11_RESOURCE_MISC_SHARED` + `GetSharedHandle` (KMT)
-works. A test-only helper export, `VultraLiveRenderProbeDepthKmt`, creates a
-Vulkan instance/device on the matching adapter, queries
+worked in the tested run (RTX 5060/NVIDIA, Vulkan 1.4.357); that legacy route
+is not strictly runtime-validated, and there is no AMD/Intel/WARP coverage. A
+test-only helper export, `VultraLiveRenderProbeDepthKmt`, creates a Vulkan
+instance/device on the matching adapter, queries
 `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT`, imports the KMT depth as
-`VK_FORMAT_D32_SFLOAT_S8_UINT` with `TRANSFER_SRC`, and binds memory.
+`VK_FORMAT_D32_SFLOAT_S8_UINT` with `TRANSFER_SRC`, and binds memory. It proves
+import/bind only (no layout transition, copy, content/stencil check, render or
+helper-device import) on a fresh validation-disabled device.
 
 The depth-pair draw matched on later frames: 10 `postdraw-live-depth=prepared`
-(width 1920, height 1080, source format 19), 9 observed `kmt-import-ok`, 0
-create/import failures (the last probe line was lost when the game process was
-killed at the capture threshold). Each prepare then returned false with
-`postdraw-error=live depth renderer not wired`, so the real draw ran. This is a
-capability preflight, not a replacement. The 3-VB/IB/4-CB depth bundle layout is
-unit-tested. Remaining: the ABI 7 renderer using the KMT depth, live bundle,
-captured BC3 chain and shared color/flag/before. 144 tests, CTest 3/3. Evidence:
+(width 1920, height 1080, source format 19), 9 observed `kmt-import-ok`, 9
+`postdraw-error=live depth renderer not wired` lines and 0 observed
+create/import failures. The 10th prepare's probe outcome is unknown because the
+process was killed at the capture threshold. Each of the 9 logged errors
+returned false, so the real draw ran (code-inspected; no frame capture), and
+the frame was not replaced. This is a capability preflight, not a replacement.
+The 3-VB/IB/4-CB depth bundle layout is unit-tested, including boundaries, but
+is not used by the preflight. Remaining: the ABI 7 renderer using the KMT depth
+(with handle lifetime/reverse sync), live bundle, captured BC3 chain and shared
+color/flag/before; ABI cap/stale-DLL tests must move 6->7. 144 tests, CTest 3/3.
+Limits are listed in `KNOWN_ISSUES.md` K-052f and `COMPATIBILITY.md`. Evidence:
 `docs/benchmarks/2026-12-10-t109-depth-preflight/`.
 
 ## GPU flag and post-draw conditional overwrite (T-108 / T-107a)

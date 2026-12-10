@@ -1,0 +1,378 @@
+# Agent 10 review: T-109 fifth increment (live depth-target capability preflight)
+
+Date: 2026-12-10
+Reviewer: Agent 10 (independent Security/Compatibility/Review subagent)
+Scope: `d678c46` (implementation) and `683f788` (pinned evidence); HEAD is `683f788`.
+The reviewed source is `d678c46`; `git diff --stat d678c46..HEAD -- src tests` is
+empty, so the pinned evidence corresponds to the reviewed source. No
+implementation files were modified by this review.
+
+Verdict: **request fixes before acceptance.** The depth preflight itself is a
+reasonable test-only, fail-closed capability slice: it runs only on the captured
+depth pair, returns before the shared color/flag/before objects are created, and
+the caller executes the real draw. However, H1 is a concrete KMT handle-lifetime
+and API-contract defect, and H2 is an unsupported "re-review accepted" claim in
+project state. I would accept experimental retention after H1/H2 and the Medium
+documentation corrections; I do not accept this increment as evidence for a
+wired depth renderer.
+
+Findings: 0 Critical, 2 High, 7 Medium, 7 Low.
+
+## What I ran / did not run
+
+- Ran `build\bin\vultra_tests.exe` at HEAD: **144 tests, 0 failures**, including
+  `live_depth_bundle_layout`.
+- Read the pinned proxy/Vulkan logs and the T-109/T-107 claims.
+- Did **not** rerun the in-game capture, CTest, Vulkan validation, the D3D11
+  debug layer, or `verify-cleanup.ps1`. Nothing below should be read as a
+  validation-clean or GPU-handle-leak-clean result.
+
+## 1. Legacy shared depth creation
+
+The implementation follows the path documented in the evidence:
+
+- The evidenced source is the game DSV texture, format 19
+  (`R32G8X24_TYPELESS`) with a format-20 (`D32_FLOAT_S8X24_UINT`) view.
+  `CreateSharedDepthTarget` requires the view format to be 20 and checks
+  non-zero dimensions, single-sample, 1-mip/1-array input; it does not check a
+  specific extent (`src/translate/device_wrapper.hpp:4643-4656`).
+- The copy destination is created with `Usage=DEFAULT`, `BindFlags=0`,
+  `CPUAccessFlags=0`, and `MiscFlags=D3D11_RESOURCE_MISC_SHARED`
+  (`:4657-4663`), followed by `CopyResource` and `WaitForD3D11Queue`
+  (`:4673-4678`), then `IDXGIResource::GetSharedHandle` (`:4679-4689`).
+- This is the legacy KMT route, not `SHARED_NTHANDLE`. The direct NT route is
+  reported as `E_INVALIDARG`; the code does not use it.
+- `D3D11_RESOURCE_MISC_SHARED` and `D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX` are
+  mutually exclusive, and the code correctly uses only `SHARED`; there is no
+  keyed mutex. The D3D11 queue wait is one-way: it orders the copy before the
+  Vulkan import (`README.md:24`).
+
+Within that route, the format/dimension checks, `CopyResource`, queue wait and
+KMT handle lookup are correct for the tested capture. The lifetime handling is
+not: **H1**. The route is also runtime-unvalidated and single-vendor: **M1**.
+The comment and unused fields describe a different (keyed-mutex/NT-handle)
+design: **M2**. There is no reverse synchronization or handle-lifetime plan for
+the future renderer: **M5**.
+
+## 2. Vulkan KMT probe
+
+`ProbeLiveDepthKmtImport` (`src/translate/shader_probe.cpp:11574-11716`) selects
+the matching LUID, creates a fresh Vulkan 1.2 instance/device with external
+memory enabled, queries `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT`
+for `VK_FORMAT_D32_SFLOAT_S8_UINT` with `TRANSFER_SRC`, creates an external
+image, queries KMT memory-handle properties, selects a compatible memory type,
+imports with a dedicated allocation, binds, frees and destroys (`:11605-11716`).
+The handle type matches the KMT handle and the Vulkan format matches the
+format-20 depth view; the probe keeps the D3D11 texture alive while the handle
+is used.
+
+What it actually proves is narrower than "the depth import works": it proves
+that **this fresh device** can query importability and bind the KMT handle. It
+does not transition the image from the D3D11-implied `GENERAL` layout (it uses
+`initialLayout=UNDEFINED` and never submits a transition, `:11636-11650`), copy
+the depth aspect, render, read back, sample, use the image as a depth attachment,
+or validate the stencil aspect of the combined D32S8 image. It also runs with
+validation disabled (`:11584-11587`). Those are **M4**; the fresh-device and
+one-way-wait costs/lifetime are **M5**.
+
+## 3. Preflight behavior
+
+The branch is correctly scoped:
+
+- It is entered only when the caller has already matched the captured draw
+  (`ReplacementMatchesDraw` checks args, viewport, topology, scissor and the
+  captured VS/PS pair) and only when
+  `VULTRA_LIVE_RENDER_LIVE_DEPTH_PREFLIGHT=1` and the state hashes are the depth
+  pair (`src/translate/device_wrapper.hpp:5189-5192`).
+- It reads the current DSV and depth texture, calls
+  `CreateSharedDepthTarget`, optionally calls the helper probe, then returns
+  `false` (`:5192-5245`). This is **before** the shared color texture, flag
+  texture, shared handles, live-before object and live-resource bundle are
+  created (`:5247-5370`).
+- The caller releases the partially initialized `PostDrawReplacement` and
+  executes the original draw (`:2910-2934`); `postdraw_prepared` remains false,
+  so `ApplyPostDrawReplacement` is not called.
+
+This supports the "no replacement / real draw intact" claim by code inspection.
+The pinned log shows the matching depth pair recurring and 10 `prepared` lines
+with 9 observed imports; the 10th probe has no result because the process was
+killed. The log has no frame-reset/candidate markers, so the "frame ordinal 1"
+claim is not directly visible in this artifact; it relies on the prior per-frame
+increment. The 10th `prepared` also has no `postdraw-error` line, so "each
+prepare returned false" is not literally in the log. See **M6**.
+
+The failure reporting is misleading: if `EnsureLiveRendererLoaded` fails or the
+KMT probe returns 0, `preflight_ok` is still true and the caller is given
+`"live depth renderer not wired"` (`:5218-5244`), masking the actual helper/
+probe failure. See **M3**.
+
+## 4. Depth bundle layout
+
+`ComputeLiveDepthBundleLayout` matches the captured depth draw's VGIR resources:
+VB sizes 48/32/20, IB 12, CB sizes 48/176/368/32
+(`docs/benchmarks/2026-12-08-depth-background-vgir.json`). The computed offsets
+are 0/256/512 for the VBs, 768 for the IB, 1024/1280/1536/2048 for the CBs, with
+a 2304-byte bundle, 2304x1 packing, and 9 dispatch groups. The unit test uses
+those exact values and checks the null/huge rejection paths
+(`tests/vultra_tests.cpp:6654-6676`); the test passes.
+
+The layout is correct for this capture, but it is **not wired into the
+preflight**; only the test exercises it. That is acceptable if documented as a
+layout helper, but it must not be read as evidence that the live three-VB/
+four-CB bundle path has been exercised. The test also lacks 4-CB overflow,
+zero-size IB, and null-`out` boundary cases. See **L4/L5**.
+
+## 5. Docs and claims
+
+The central claim is accurate: README (`:3-5`, `:29-33`), COMPATIBILITY
+(`COMPATIBILITY.md:51`), K-052f (`KNOWN_ISSUES.md:671-685`), BENCHMARKS
+(`BENCHMARKS.md:1536-1555`), CHANGELOG (`CHANGELOG.md:1425-1438`) and
+`docs/T107_ZERO_READBACK.md:80-83` all say the specialized depth renderer is
+not wired, the preflight returns false, and the real draw runs. They do not
+claim a replacement or cross-frame depth cache hit.
+
+The overstatement is elsewhere: TASKS (`TASKS.md:183`) and PROJECT_STATE
+(`PROJECT_STATE.md:176`) append "the review noted ... re-review accepted
+experimental retention (residual Lows in K-052e)" to the fifth increment.
+K-052e is the fourth increment (`KNOWN_ISSUES.md:642`), and K-052f explicitly
+says "review requested" (`:671-685`). This note is the independent review
+requested there; no prior fifth-increment review note exists. See **H2**.
+
+Secondary evidence wording is loose: `0 failures` counts observed failures, not
+the unknown 10th probe; "each prepare returned false" is 9/10 in the log; and
+the "frame ordinal 1" claim lacks frame markers. See **M6**. The renderer and
+compatibility limits are also incomplete in the summary docs. See **M7**.
+
+## Findings
+
+### High H1 - KMT shared handle is closed with `CloseHandle`
+
+`LiveDepthTarget::Release` calls `CloseHandle(handle)`
+(`src/translate/device_wrapper.hpp:4609-4613`). The handle is returned by
+`IDXGIResource::GetSharedHandle` (`:4679-4689`) and is a **KMT handle, not an NT
+handle**. Microsoft's `GetSharedHandle` documentation states that this handle is
+not an NT handle and must not be used with `CloseHandle`, `DuplicateHandle`, etc.
+`live_depth.Release()` is called on every successful preflight (`:5238`).
+
+Impact: API-contract violation and an unsafe lifetime operation. No failure was
+observed in the pinned run, but the operation is not valid for this handle
+type; if the value collides with a real handle, it could close an unrelated
+object. It also prevents a correct ownership model for the future renderer.
+
+Required fix: treat the KMT handle as borrowed/non-owning. Remove `CloseHandle`;
+keep the D3D11 texture alive for as long as the handle or imported
+`VkDeviceMemory` is used. If an NT-handle path is added later, use
+`IDXGIResource1::CreateSharedHandle` and give that handle its own `CloseHandle`
+owner. Do not populate `LiveDepthTarget::resource`/`mutex` unless those objects
+are actually used.
+
+### High H2 - Project state claims a fifth-increment review acceptance that did not happen
+
+`TASKS.md:183` and `PROJECT_STATE.md:176` place "re-review accepted experimental
+retention (residual Lows in K-052e)" after the fifth-increment description.
+K-052f says "review requested" and describes this increment as unreviewed;
+K-052e is the fourth increment. This is a false/misleading project-state claim
+and conflicts with the independent-review rule.
+
+Required fix: mark the fifth increment "under review" / "review requested", move
+the fourth-increment acceptance text to the K-052e paragraph, and cite this
+review only after the findings are closed. Do not claim acceptance on behalf of
+a review that has not happened.
+
+### Medium M1 - Legacy depth sharing is runtime-unvalidated and single-vendor
+
+The code relies on `D3D11_RESOURCE_MISC_SHARED` without `SHARED_NTHANDLE`
+(`device_wrapper.hpp:4657-4661`). Microsoft's `D3D11_RESOURCE_MISC_SHARED_NTHANDLE`
+documentation warns that without that flag the runtime does not strictly
+validate shared resource parameters, so behavior is undefined and may vary by
+driver. The evidence is one RTX 5060/NVIDIA (Vulkan 1.4.357) run; there is no
+AMD, Intel or WARP coverage. The docs say "legacy ... works" without that scope
+(`README.md:20`, `COMPATIBILITY.md:51`).
+
+Required fix: scope the claim to the tested adapter/driver, add a compatibility
+caveat in README/K-052f/COMPATIBILITY, and do not promote the legacy depth route
+to a general fallback until AMD/Intel/WARP (or at least the RTX 3050/AMD iGPU)
+have been tested.
+
+### Medium M2 - Comment and struct describe a keyed-mutex NT-handle path that does not exist
+
+The comment at `device_wrapper.hpp:4632-4633` says "keyed-mutex shared NT-handle
+texture", and `LiveDepthTarget` contains `IDXGIResource1* resource` and
+`IDXGIKeyedMutex* mutex` (`:4602-4603`). The implementation actually queries
+`IDXGIResource` and uses the legacy KMT handle; neither field is ever populated.
+A future renderer could reasonably try `AcquireSync` on a null mutex or assume
+the handle is an NT handle.
+
+Required fix: describe the real design (legacy `D3D11_RESOURCE_MISC_SHARED` KMT
+handle, no keyed mutex, handle tied to the texture), and remove or clearly mark
+the unused `resource`/`mutex` fields. If a keyed-mutex path is added, make it a
+separate owning type with the correct flags and cleanup.
+
+### Medium M3 - Probe/helper failure is reported as "renderer not wired"
+
+`preflight_ok` only records that the D3D11 shared texture was created, copied
+and given a handle (`device_wrapper.hpp:5210-5211`). If
+`EnsureLiveRendererLoaded` fails or `probe_depth_kmt` returns 0, the code still
+sets `*error` to `"live depth renderer not wired"` (`:5218-5244`). The caller
+then logs `postdraw-error=live depth renderer not wired`, which hides the actual
+load/probe failure from the mandatory error line.
+
+Required fix: distinguish "preflight D3D11 path failed", "helper unavailable",
+"probe failed" and "renderer not wired". Preserve the load/probe error string
+and log a distinct `postdraw-live-depth=preflight-*` result.
+
+### Medium M4 - Probe proves import/bind only; the docs understate the unproven steps
+
+`ProbeLiveDepthKmtImport` uses a fresh Vulkan device with validation disabled
+(`shader_probe.cpp:11584-11587`), `TRANSFER_SRC` only, `initialLayout=UNDEFINED`
+(`:11610-11650`), and imports/binds with a dedicated allocation (`:11691-11716`).
+It does not transition from the D3D11-implied `GENERAL` layout, copy the depth
+aspect, render, read back, sample, use the image as a depth attachment, validate
+the combined D32S8 stencil aspect, or use the helper's actual device. On the
+D3D11 side, `CopyResource` is void and the D3D11 debug layer is off, so a
+silently dropped or incorrect copy would not be detected either. The README
+says it does not render or read back (`README.md:33`), which is honest, but
+"What remains" (`:76-83`) does not list these missing proof steps, and
+`kmt-import-ok` can too easily be read as "the depth import is ready for the
+renderer".
+
+Required fix: add an explicit "proves/does not prove" block to the README and
+K-052f: import/bind succeeds on a fresh device; no layout transition, no
+`vkCmdCopyImage`, no content check, no stencil check, no render, no validation,
+not the helper device.
+
+### Medium M5 - No reverse synchronization or handle-lifetime plan for a wired renderer
+
+The legacy `SHARED` route cannot be combined with `SHARED_KEYEDMUTEX`
+(mutually exclusive), so the code has no keyed mutex. `WaitForD3D11Queue` only
+orders the D3D11 copy before the probe; it does not synchronize a future Vulkan
+read against the next D3D11 write. The KMT handle is tied to the D3D11 texture,
+and Vulkan's non-NT import does not add a reference; the preflight releases the
+texture immediately after the probe (`:5238`). A wired renderer must keep the
+texture alive or duplicate/own the resource and use a fence/double-buffer (or
+another cross-API synchronization plan).
+
+The queue wait also blocks up to 5000 ms (`:5075-5097`) and runs on every
+matched depth draw; the preflight creates a new texture, copies about 16.6 MB
+(1920x1080 D32S8) and creates a Vulkan instance/device each time. That is acceptable for a test-only
+capability probe but must be documented as such. Add reverse-sync/lifetime and
+cost to "What remains".
+
+### Medium M6 - Pinned evidence is overstated in minor but repeatable ways
+
+The proxy log has 10 `postdraw-live-depth=prepared`, 9 `kmt-import-ok` and only
+9 `postdraw-error=live depth renderer not wired` lines
+(`docs/benchmarks/2026-12-10-t109-depth-preflight/ingame-depth-preflight.txt`).
+The final `prepared` has no probe or error result, so "0 failures" is an
+observed-failure count, not a statement about all 10. `README.md:59-64` says
+"Each prepare then logged `postdraw-error` ...", which is 9/10. The same log has
+no `postdraw-frame-reset`/`postdraw-candidate` markers, so "frame ordinal 1"
+(`README.md:66-68`) is not directly visible; it relies on the prior per-frame
+increment. The claim that the real draw ran is code-inspected, not frame-capture
+evidence.
+
+Required fix: say "9/9 observed imports succeeded; the 10th prepare's probe
+outcome is unknown", "9/10 logged the error", and either add frame-log markers
+or cite the prior evidence for the ordinal claim. Do not describe the frame as
+visually intact without a capture or debug-layer check.
+
+### Medium M7 - Renderer/compatibility limits are incomplete in the summary docs
+
+README and K-052f mention the missing renderer, but the compatibility/TASKS
+summary should also record: D32S8 only; single-sample; 1 mip/1 array; 1920x1080;
+one RTX 5060/NVIDIA adapter (Vulkan 1.4.357); no AMD/Intel/WARP; probe uses a
+fresh device with validation off; no D3D11 debug layer; no GPU handle-leak
+measurement; no layout-transition/copy/render; no keyed mutex; no reverse sync; per-frame
+texture copy plus Vulkan instance/device creation. Some of these are implied by
+`README.md:74-83`, but they are not in `COMPATIBILITY.md:51` or K-052f and are
+easy to miss. Add a compact limits block and link it from TASKS.
+
+### Low L1 - Early format-unsupported return leaves `*out` untouched
+
+`CreateSharedDepthTarget` returns at `device_wrapper.hpp:4645-4656` without
+calling `out->Release()` or clearing `*out`. The current caller uses a fresh
+`LiveDepthTarget`, so there is no observed leak, but reuse of the helper would
+leak or retain a stale handle. Reset `*out` at entry or release on every failure.
+
+### Low L2 - No positive automated test for the preflight or probe
+
+The only new unit test covers the layout. There is no automated positive test
+for `CreateSharedDepthTarget`, `ProbeLiveDepthKmtImport` or the helper export;
+the 10-prepare evidence is manual in-game evidence. Add a GPU-gated harness test
+(or a test-only D3D11 handle fixture) when practical, and record the lack of one
+in the docs until then.
+
+### Low L3 - Probe does not null-check the instance format query
+
+`instance->loader().functions().vkGetPhysicalDeviceImageFormatProperties2` is
+called without a null check (`shader_probe.cpp:11627-11629`). `Instance::Create`
+already requires a 1.1-or-newer loader, so the practical risk is low, but a
+loader/driver that omits the pointer would crash rather than fail closed. The
+existing live paths have the same pattern; add a guard in this new entry point.
+
+### Low L4 - The depth layout helper is not used by the preflight
+
+`ComputeLiveDepthBundleLayout` is only exercised by
+`live_depth_bundle_layout`. That is consistent with "unit-tested" but not with
+an implemented live bundle path. State explicitly that the layout is a helper
+for the future renderer, not part of the current preflight.
+
+### Low L5 - Layout boundary coverage is incomplete
+
+The test covers null input and one huge-size case, but not a 4-CB overflow,
+zero IB, or null `out`. Add those cases if the helper becomes load-bearing.
+
+### Low L6 - Probe validation is disabled despite the validation env
+
+The evidence environment sets `VULTRA_LIVE_RENDER_VALIDATION=1`
+(`README.md:48`), but `ProbeLiveDepthKmtImport` sets
+`options.enable_validation = false` (`shader_probe.cpp:11584-11587`). No
+validation-clean claim is made, so this is not a false claim, but the docs
+should say the KMT probe is not validation-checked and the log's lack of
+validation messages is not evidence of API correctness.
+
+### Low L7 - ABI cap 6 versus the planned ABI 7
+
+`EnsureLiveRendererLoaded` rejects ABI versions above 6
+(`device_wrapper.hpp:3948-3951`), while the docs call the next step an "ABI 7
+depth renderer". The probe export is an optional ABI 6 addition, which is fine
+for this slice, but a future ABI 7 bump must also update the proxy cap and the
+stale-DLL tests. Record that in the ABI 7 task.
+
+## Residual limitations
+
+- One game/draw: 20MTD depth-background draw, 1920x1080, D32S8, single-sample,
+  1 mip/1 array, one immediate context/swapchain; no MSAA, other depth formats,
+  array slices, deferred contexts or a second game.
+- One adapter/driver: RTX 5060/NVIDIA (Vulkan 1.4.357); no RTX 3050, AMD iGPU,
+  Intel, WARP or cross-vendor run. The legacy KMT depth route is
+  runtime-unvalidated.
+- The probe is a fresh Vulkan device with validation off; it does not prove
+  layout transition, copy, content, stencil, sampling/depth-attachment usage or
+  the helper's device.
+- No keyed mutex and no reverse D3D11/Vulkan synchronization plan; the KMT
+  handle is tied to the D3D11 texture, which the preflight releases after the
+  probe.
+- No D3D11 debug layer, no Vulkan validation, no GPU-handle-leak measurement;
+  `verify-cleanup.ps1` covers proxies/processes/temp outputs only.
+- The preflight is not wired to a depth renderer, performs an approximately
+  16.6 MB copy and a Vulkan instance/device creation per matched frame, and does
+  not cache the depth target or its handle.
+- The 10th prepared draw's probe outcome is unknown; evidence is 10 prepared,
+  9 observed imports, 9 error lines.
+- Cross-frame depth cache hits, repeated KMT imports for the actual renderer,
+  and an exact depth-draw replacement remain unexercised.
+
+## Recommendation
+
+1. Fix H1 (remove `CloseHandle` for the KMT handle; define the borrowing/
+   lifetime contract) and H2 (correct the project-state acceptance claim).
+2. Apply the Medium documentation fixes: scope the legacy path to the tested
+   adapter/driver, correct the comment/fields, distinguish preflight/helper/
+   probe failures, list the probe's unproven steps, document reverse sync and
+   handle lifetime, correct the 9/10 evidence wording, and add the renderer
+   limits block.
+3. Then accept experimental retention of the test-only preflight. Do not treat
+   it as acceptance of the ABI 7 depth renderer; that requires the layout
+   transition/copy/render path, content/correctness checks, cross-vendor
+   coverage, and a synchronization/lifetime design.
