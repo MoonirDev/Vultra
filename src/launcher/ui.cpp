@@ -11,6 +11,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <filesystem>
+#include <limits>
 #include <string>
 
 namespace vultra::launcher {
@@ -486,7 +487,9 @@ void Ui::DrawHeader(const ViewModel& vm, float width) {
             }
         }
         std::string gpu_count;
-        if (unknown > 0 && usable == 0) {
+        if (vm.gpus.empty()) {
+            gpu_count = "No GPU scan yet";
+        } else if (unknown > 0 && usable == 0) {
             gpu_count = std::to_string(unknown) + " GPU(s), usability unknown";
         } else {
             gpu_count = std::to_string(selected) + " of " + std::to_string(usable) + " GPU(s) selected";
@@ -579,25 +582,38 @@ void Ui::DrawDashboard(const ViewModel& vm, float x, float y, float width) {
         y += 108.0f;
     }
 
-    const bool multi = selected_indices.size() >= 2;
+    const bool multi_selected = selected_indices.size() >= 2;
+    const bool multi = multi_selected && vm.multi_gpu_enabled;
+    std::string path_title;
+    std::string path_text;
+    if (multi) {
+        path_title = "Multi-GPU validation path ready";
+        path_text = "Weighted row tiles are rendered on independent logical devices, then read back and composed on "
+                    "the CPU to validate the combined frame. This is a benchmark/validation path, not the "
+                    "production Vultra Bridge.";
+    } else if (multi_selected) {
+        path_title = "Multi-GPU disabled in Settings";
+        path_text = "Multiple usable GPUs are selected, but multi-GPU is disabled. Vultra will request a validated "
+                    "single-GPU reference only; enable multi-GPU in Settings to exercise distributed execution.";
+    } else if (usable >= 2) {
+        path_title = "Single-GPU run selected";
+        path_text = "Only one GPU is selected, so Vultra will request a validated single-GPU reference and skip "
+                    "distributed execution. Select two or more devices above to exercise the multi-GPU path.";
+    } else if (unknown > 0) {
+        path_title = "GPU usability unknown";
+        path_text = "The loaded report predates the usability fields. Run Detect again to query the live devices; "
+                    "the launcher will not infer usability from a legacy selection flag.";
+    } else {
+        path_title = "Single-GPU execution";
+        path_text = "Two or more usable Vulkan devices are required to validate distributed execution. The launcher "
+                    "does not fabricate a second device.";
+    }
     Panel(D2D1::RectF(x, y, x + width, y + 92.0f), multi);
     FillRounded(D2D1::RectF(x + 20.0f, y + 24.0f, x + 32.0f, y + 36.0f), 6.0f,
-                multi ? kGreen : (unknown > 0 ? kAmber : kMuted));
-    Text(multi ? "Multi-GPU validation path ready"
-               : (usable >= 2 ? "Single-GPU run selected" : (unknown > 0 ? "GPU usability unknown" : "Single-GPU execution")),
-         D2D1::RectF(x + 44.0f, y + 16.0f, x + width - 20.0f, y + 40.0f), card_title_format_.Get(), kText);
-    Text(multi ? "Weighted row tiles are rendered on independent logical devices, then read back and composed on "
-                 "the CPU to validate the combined frame. This is a benchmark/validation path, not the "
-                 "production Vultra Bridge."
-               : (usable >= 2
-                      ? "Only one GPU is selected, so Vultra will request a validated single-GPU reference and "
-                        "skip distributed execution. Select two or more devices above to exercise the multi-GPU path."
-                      : (unknown > 0
-                             ? "The loaded report predates the usability fields. Run Detect again to query the live "
-                               "devices; the launcher will not infer usability from a legacy selection flag."
-                             : "Two or more usable Vulkan devices are required to validate distributed execution. "
-                               "The launcher does not fabricate a second device.")),
-         D2D1::RectF(x + 44.0f, y + 42.0f, x + width - 20.0f, y + 82.0f), small_format_.Get(), kMuted,
+                multi ? kGreen : (multi_selected ? kAmber : (unknown > 0 ? kAmber : kMuted)));
+    Text(path_title, D2D1::RectF(x + 44.0f, y + 16.0f, x + width - 20.0f, y + 40.0f),
+         card_title_format_.Get(), kText);
+    Text(path_text, D2D1::RectF(x + 44.0f, y + 42.0f, x + width - 20.0f, y + 82.0f), small_format_.Get(), kMuted,
          DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_WRAP);
     y += 108.0f;
 
@@ -680,7 +696,9 @@ float Ui::DrawGpuCard(const GpuView& gpu, float x, float y, float width, float h
     }
     Text(Elide(capability, 60), D2D1::RectF(x + 18.0f, y + 130.0f, x + width - 18.0f, y + 146.0f),
          small_format_.Get(), capability_color);
-    if (gpu.usable_known && gpu.usable) {
+    const bool index_fits =
+        gpu.index <= static_cast<uint32_t>(std::numeric_limits<int>::max());
+    if (gpu.usable_known && gpu.usable && index_fits) {
         const D2D1_RECT_F select_rect = D2D1::RectF(x + 14.0f, y + 152.0f, x + width - 14.0f, y + 180.0f);
         const bool hovered = Hovered(select_rect);
         FillRounded(select_rect, 8.0f, gpu.selected ? kGreenSoft : Color(hovered ? 0x232B3A : 0x1E2431));
@@ -695,8 +713,10 @@ float Ui::DrawGpuCard(const GpuView& gpu, float x, float y, float width, float h
              small_format_.Get(), gpu.selected ? kGreen : kMuted);
         AddHit(select_rect, UiAction{UiAction::Kind::ToggleGpuSelection, static_cast<int>(gpu.index), {}});
     } else {
-        Text(gpu.usable_known ? "Unavailable devices cannot be selected"
-                              : "Selection unavailable in a legacy report",
+        Text(gpu.usable_known
+                 ? (index_fits ? "Unavailable devices cannot be selected"
+                               : "Invalid device index; selection disabled")
+                 : "Selection unavailable in a legacy report",
              D2D1::RectF(x + 18.0f, y + 158.0f, x + width - 18.0f, y + 176.0f), small_format_.Get(), kDim);
     }
     return y + height;
@@ -1275,6 +1295,13 @@ void Ui::DrawSettingsPage(const ViewModel& vm, float x, float y, float width) {
     for (const auto& gpu : vm.gpus) {
         if (!gpu.usable_known || !gpu.usable) continue;
         any_usable = true;
+        if (gpu.index > static_cast<uint32_t>(std::numeric_limits<int>::max())) {
+            Panel(D2D1::RectF(x, y, x + width, y + 54.0f));
+            Text("A usable GPU reported an invalid index; selection is disabled for it.",
+                 D2D1::RectF(x + 20.0f, y + 16.0f, x + width - 20.0f, y + 38.0f), small_format_.Get(), kRed);
+            y += 66.0f;
+            continue;
+        }
         std::string description = gpu.vendor + " / " + FormatBytes(gpu.memory_bytes) + " / " +
                                   (gpu.discrete ? "discrete" : "integrated or virtual") +
                                   " / Vulkan " + gpu.api_version;

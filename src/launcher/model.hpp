@@ -55,23 +55,18 @@ inline std::vector<uint32_t> SelectedGpuIndices(const std::vector<GpuView>& gpus
     return result;
 }
 
-// Empty requested list means automatic: every usable GPU. A stale list that
-// matches no current usable device falls back to automatic rather than leaving
-// the launcher unable to run anything.
+// Empty requested list means automatic: every usable GPU. A list that matches
+// no current usable device selects nothing rather than silently routing work
+// to devices the user excluded; the UI then asks the user to select again.
 inline void ApplyGpuSelection(const std::vector<int>& requested, std::vector<GpuView>* gpus) {
     if (gpus == nullptr) return;
     const bool automatic = requested.empty();
-    bool selected_any = false;
     for (auto& gpu : *gpus) {
         const bool listed =
             !automatic &&
             std::find(requested.begin(), requested.end(), static_cast<int>(gpu.index)) !=
                 requested.end();
         gpu.selected = gpu.usable && (automatic || listed);
-        if (gpu.selected) selected_any = true;
-    }
-    if (!automatic && !selected_any) {
-        for (auto& gpu : *gpus) gpu.selected = gpu.usable;
     }
 }
 
@@ -113,11 +108,37 @@ inline bool ToggleGpuSelection(uint32_t index, std::vector<GpuView>* gpus) {
     return true;
 }
 
+// Writes the live selection into the persisted config. Returns false and leaves
+// the list untouched for legacy report data (usability unknown) or when no
+// usable device is selected, so a stale report cannot clear real settings.
+inline bool PersistGpuSelection(const std::vector<GpuView>& gpus, std::vector<int>* configured) {
+    if (configured == nullptr) return false;
+    const bool has_live_usability =
+        std::any_of(gpus.begin(), gpus.end(), [](const GpuView& gpu) {
+            return gpu.usable_known;
+        });
+    if (!has_live_usability) return false;
+    const auto usable = UsableGpuIndices(gpus);
+    const auto selected = SelectedGpuIndices(gpus);
+    if (usable.empty() || selected.empty()) return false;
+    // Keep "empty = every usable GPU" automatic behavior when nothing is
+    // excluded, so a newly installed GPU is not silently left out.
+    const bool all_usable =
+        selected.size() == usable.size() &&
+        std::equal(selected.begin(), selected.end(), usable.begin());
+    configured->clear();
+    if (!all_usable) {
+        for (const uint32_t index : selected) {
+            configured->push_back(static_cast<int>(index));
+        }
+    }
+    return true;
+}
+
 struct GpuRunSelection {
     bool valid = true;
     std::string error;
     std::vector<uint32_t> gpus; // empty means "let the CLI auto-select"
-    bool filtered = false;      // pass an explicit --gpus list
     bool single_only = false;   // pass --single-only
 };
 
@@ -148,7 +169,6 @@ inline GpuRunSelection BuildBenchmarkGpuSelection(const std::vector<GpuView>& gp
         // A legacy report fallback has no live selection state; use the
         // persisted list or let the CLI auto-select instead of blocking.
         result.gpus = ConfiguredGpuList(configured);
-        result.filtered = !result.gpus.empty();
         result.single_only = !multi_gpu_enabled || result.gpus.size() == 1;
         return result;
     }
@@ -158,8 +178,6 @@ inline GpuRunSelection BuildBenchmarkGpuSelection(const std::vector<GpuView>& gp
         result.error = "Select at least one usable GPU before running a benchmark.";
         return result;
     }
-    const size_t usable = UsableGpuIndices(gpus).size();
-    result.filtered = result.gpus.size() < usable;
     result.single_only = !multi_gpu_enabled || result.gpus.size() == 1;
     return result;
 }
@@ -181,7 +199,6 @@ inline GpuRunSelection BuildBridgeGpuSelection(const std::vector<GpuView>& gpus,
         return result;
     }
     if (result.gpus.size() > 2) result.gpus.resize(2);
-    result.filtered = !result.gpus.empty();
     return result;
 }
 

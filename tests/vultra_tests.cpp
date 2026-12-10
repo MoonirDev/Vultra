@@ -692,11 +692,19 @@ VULTRA_TEST(config_roundtrip) {
 
     vultra::config::AppConfig sanitized;
     CHECK(vultra::config::FromJson(
-        R"({"rendering":{"selected_gpus":[2,2,-1,1024,0,"one",3]}})", &sanitized, &error));
+        R"({"rendering":{"selected_gpus":[2,2,-1,1024,0,"one",3,1.9]}})", &sanitized, &error));
     CHECK_EQ(sanitized.rendering.selected_gpus.size(), static_cast<size_t>(3));
     CHECK_EQ(sanitized.rendering.selected_gpus[0], 2);
     CHECK_EQ(sanitized.rendering.selected_gpus[1], 0);
     CHECK_EQ(sanitized.rendering.selected_gpus[2], 3);
+
+    vultra::config::AppConfig missing_selection;
+    CHECK(vultra::config::FromJson("{}", &missing_selection, &error));
+    CHECK(missing_selection.rendering.selected_gpus.empty());
+    vultra::config::AppConfig non_array_selection;
+    CHECK(vultra::config::FromJson(R"({"rendering":{"selected_gpus":42}})",
+                                   &non_array_selection, &error));
+    CHECK(non_array_selection.rendering.selected_gpus.empty());
 }
 
 VULTRA_TEST(profile_roundtrip_and_validation) {
@@ -4149,10 +4157,12 @@ VULTRA_TEST(launcher_gpu_selection) {
     CHECK_EQ(vultra::launcher::SelectAllGpus(&gpus), static_cast<size_t>(2));
     CHECK(gpus[1].selected);
 
-    // A stale saved list that matches no live device falls back to all usable.
+    // A stale saved list selects nothing rather than routing work to excluded
+    // devices; "Use all" is the explicit recovery.
     vultra::launcher::ApplyGpuSelection({99}, &gpus);
-    CHECK(gpus[0].selected);
-    CHECK(gpus[1].selected);
+    CHECK(!gpus[0].selected);
+    CHECK(!gpus[1].selected);
+    CHECK_EQ(vultra::launcher::SelectAllGpus(&gpus), static_cast<size_t>(2));
 
     std::vector<vultra::launcher::GpuView> integrated_only(1);
     integrated_only[0].index = 0;
@@ -4165,7 +4175,6 @@ VULTRA_TEST(launcher_gpu_selection) {
     const auto all_selected =
         vultra::launcher::BuildBenchmarkGpuSelection(gpus, {}, true);
     CHECK(all_selected.valid);
-    CHECK(!all_selected.filtered);
     CHECK(!all_selected.single_only);
     CHECK_EQ(all_selected.gpus.size(), static_cast<size_t>(2));
 
@@ -4173,7 +4182,6 @@ VULTRA_TEST(launcher_gpu_selection) {
     const auto one_selected =
         vultra::launcher::BuildBenchmarkGpuSelection(gpus, {}, true);
     CHECK(one_selected.valid);
-    CHECK(one_selected.filtered);
     CHECK(one_selected.single_only);
     CHECK_EQ(one_selected.gpus.size(), static_cast<size_t>(1));
     CHECK_EQ(one_selected.gpus[0], 0u);
@@ -4190,11 +4198,29 @@ VULTRA_TEST(launcher_gpu_selection) {
     const auto exclude_one =
         vultra::launcher::BuildBenchmarkGpuSelection(three, {}, true);
     CHECK(exclude_one.valid);
-    CHECK(exclude_one.filtered);
     CHECK(!exclude_one.single_only);
     CHECK_EQ(exclude_one.gpus.size(), static_cast<size_t>(2));
     CHECK_EQ(exclude_one.gpus[0], 0u);
     CHECK_EQ(exclude_one.gpus[1], 1u);
+    const auto multi_disabled =
+        vultra::launcher::BuildBenchmarkGpuSelection(three, {}, false);
+    CHECK(multi_disabled.valid);
+    CHECK(multi_disabled.single_only);
+    CHECK_EQ(multi_disabled.gpus.size(), static_cast<size_t>(2));
+
+    // Persistence only writes live, non-empty selections and keeps the
+    // "empty means all usable" convention.
+    std::vector<int> persisted;
+    CHECK(vultra::launcher::PersistGpuSelection(three, &persisted));
+    CHECK_EQ(persisted.size(), static_cast<size_t>(2));
+    CHECK_EQ(persisted[0], 0);
+    CHECK_EQ(persisted[1], 1);
+    CHECK_EQ(vultra::launcher::SelectAllGpus(&three), static_cast<size_t>(3));
+    CHECK(vultra::launcher::PersistGpuSelection(three, &persisted));
+    CHECK(persisted.empty());
+    three[2].selected = false;
+    CHECK(vultra::launcher::PersistGpuSelection(three, &persisted));
+    CHECK_EQ(persisted.size(), static_cast<size_t>(2));
 
     gpus[0].selected = false;
     CHECK(!vultra::launcher::BuildBenchmarkGpuSelection(gpus, {}, true).valid);
@@ -4202,14 +4228,12 @@ VULTRA_TEST(launcher_gpu_selection) {
     const auto configured = vultra::launcher::BuildBenchmarkGpuSelection(
         {}, {1, 2, 2, -1}, true);
     CHECK(configured.valid);
-    CHECK(configured.filtered);
     CHECK_EQ(configured.gpus.size(), static_cast<size_t>(2));
     CHECK_EQ(configured.gpus[0], 1u);
     CHECK_EQ(configured.gpus[1], 2u);
 
     const auto automatic = vultra::launcher::BuildBenchmarkGpuSelection({}, {}, true);
     CHECK(automatic.valid);
-    CHECK(!automatic.filtered);
     CHECK(automatic.gpus.empty());
 
     // Legacy report fallback GPUs have no live usability state; they must not
@@ -4221,11 +4245,16 @@ VULTRA_TEST(launcher_gpu_selection) {
     const auto legacy_configured =
         vultra::launcher::BuildBenchmarkGpuSelection(legacy, {1, 2}, true);
     CHECK(legacy_configured.valid);
-    CHECK(legacy_configured.filtered);
     CHECK_EQ(legacy_configured.gpus.size(), static_cast<size_t>(2));
-    CHECK(!vultra::launcher::BuildBenchmarkGpuSelection(legacy, {}, true).filtered);
+    CHECK(vultra::launcher::BuildBenchmarkGpuSelection(legacy, {}, true).gpus.empty());
     CHECK_EQ(vultra::launcher::BuildBridgeGpuSelection(legacy, {0, 1}).gpus.size(),
              static_cast<size_t>(2));
+    const auto persisted_before_legacy = persisted;
+    CHECK(!vultra::launcher::PersistGpuSelection(legacy, &persisted));
+    CHECK_EQ(persisted.size(), persisted_before_legacy.size());
+    for (size_t i = 0; i < persisted.size(); ++i) {
+        CHECK_EQ(persisted[i], persisted_before_legacy[i]);
+    }
 
     gpus[0].selected = true;
     gpus[1].selected = true;

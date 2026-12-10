@@ -1526,12 +1526,16 @@ ADR-060.
 - Added **Use all** and **Discrete only** actions. The latter excludes
   integrated/virtual devices in one click and leaves the previous selection
   intact when no usable discrete GPU exists.
-- Selection is persisted as `rendering.selected_gpus` in `config.json`; an
-  empty list keeps the backward-compatible "all usable GPUs" behavior.
-- `StartBenchmark` passes an explicit `--gpus` list when the selection is a
-  strict subset, and automatically requests `--single-only` when only one GPU
-  is selected. Host/shared-memory bridge runs use the first two selected
+- Selection changes save immediately to `rendering.selected_gpus` in
+  `config.json` (Settings also saves the rest of the preferences). An empty
+  list keeps the backward-compatible "all usable GPUs" behavior.
+- `StartBenchmark` passes the selected list explicitly as `--gpus` whenever a
+  selection is known, and automatically requests `--single-only` when only one
+  GPU is selected. Host/shared-memory bridge runs use the first two selected
   devices and reject fewer than two.
+- A saved list that matches no current usable device selects nothing rather
+  than silently routing work to excluded devices; the user must select again.
+  Legacy report data cannot overwrite the persisted selection.
 - The selection applies to Vultra child processes only. Games still launch
   unmodified; the live game renderer remains unimplemented, so per-profile GPU
   routing is not claimed.

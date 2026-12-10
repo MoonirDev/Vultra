@@ -5,6 +5,7 @@
 #include "vultra/core/platform.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #ifdef _WIN32
@@ -43,8 +44,10 @@ std::vector<int> ReadIntArray(const json::Value* value) {
     if (!value) return result;
     for (const auto& item : value->AsArray()) {
         if (!item.IsNumber()) continue;
-        const int index = item.AsInt(-1);
-        if (index < 0 || index > 1023) continue;
+        const double number = item.AsDouble(-1.0);
+        if (!std::isfinite(number) || number < 0.0 || number > 1023.0) continue;
+        if (std::floor(number) != number) continue;
+        const int index = static_cast<int>(number);
         if (std::find(result.begin(), result.end(), index) != result.end()) continue;
         result.push_back(index);
         if (result.size() >= 32) break;

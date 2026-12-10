@@ -13,15 +13,17 @@ stashed for the build).
   selection.
 - **Use all** selects every usable device. **Discrete only** selects usable
   discrete GPUs and excludes integrated/virtual devices.
-- The selection is persisted as `rendering.selected_gpus` in `config.json`.
-  An empty list keeps the backward-compatible "all usable GPUs" behavior.
+- The selection saves immediately to `rendering.selected_gpus` in
+  `config.json`; an empty list keeps the backward-compatible "all usable GPUs"
+  behavior. Settings → **Save preferences** also saves the rest.
 - The selected list is passed explicitly to child processes as `--gpus`
   whenever a selection is known; one selected GPU additionally forces
   `--single-only`.
 - Host/shared-memory bridge runs use the first two selected devices and reject
   fewer than two.
 - The last selected usable GPU cannot be deselected through the UI.
-- Stale saved indices that match no live device fall back to all usable devices.
+- A saved list that matches no current usable device selects nothing; the user
+  must select again. It never silently routes work to excluded devices.
 
 ## Real hardware
 
@@ -54,7 +56,7 @@ gpu_note=3 Vulkan device(s), 3 usable for benchmarking, 2 selected.
 ```
 
 `launcher-gpu-selection.png` is a direct `PrintWindow` capture of the real
-launcher showing GPU 2 excluded, the "2 of 3 usable GPU(s) selected" header,
+launcher showing GPU 2 excluded, the "2 of 3 GPU(s) selected" header,
 and the **Use all** / **Discrete only** actions.
 
 ## Verification
@@ -69,7 +71,8 @@ New unit coverage:
 - config `selected_gpus` round-trip and sanitization (negative, >1023,
   duplicate and non-numeric entries);
 - empty selection = all usable;
-- explicit selection and stale-index fallback;
+- explicit selection and stale-list no-work behavior;
+- persistence guards for legacy reports and empty usable sets;
 - last-selected-GPU refusal;
 - **Discrete only** with and without a discrete device;
 - three usable devices with one excluded produce a filtered `--gpus` list;
