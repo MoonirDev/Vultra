@@ -1,5 +1,5 @@
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-10T21:10:23Z 959cc98ebab7-dirty)",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-10T21:44:13Z b861e37b5c61-dirty)",
   "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-frame-events",
   "chain_mismatches": 0,
   "chained_pairs": 2,
@@ -14,6 +14,7 @@
       "ordinal": 0,
       "ps": "0x0000000000000000",
       "rtv_format": 28,
+      "rtv_id": 1,
       "samples": 1,
       "vs": "0x0000000000000000",
       "width": 1920
@@ -27,6 +28,7 @@
       "ordinal": 1,
       "ps": "0x0000000000000000",
       "rtv_format": 28,
+      "rtv_id": 1,
       "samples": 1,
       "vs": "0x0000000000000000",
       "width": 1920
@@ -40,6 +42,7 @@
       "ordinal": 2,
       "ps": "0x0000000000000000",
       "rtv_format": 28,
+      "rtv_id": 1,
       "samples": 1,
       "vs": "0x0000000000000000",
       "width": 1920
@@ -52,7 +55,7 @@
   "range": "0-2",
   "schema": 1,
   "target_groups": 1,
-  "timestamp": "2026-12-10T21:11:49Z",
+  "timestamp": "2026-12-10T21:52:07Z",
   "tool": "vultra_frame_capture",
   "valid": true
 }

@@ -35,3 +35,5 @@ WARP test:
   $env:VULTRA_FRAME_SEQUENCE_TEST_DIR = "$env:TEMP\vultra-20mtd-seq"
   build\bin\vultra_tests.exe
   157 test(s), 0 failure(s); frame_events_record_clear_copy_resolve_ids passes.
+  (Capture-time snapshot. The later clear-test run executed 158 tests, 0
+  failures; see verification.txt and tests-output.txt.)

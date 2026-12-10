@@ -37,7 +37,9 @@
     "draw_count": 3,
     "target_groups": 1,
     "chained_pairs": 2,
-    "chain_mismatches": 0
+    "chain_mismatches": 0,
+    "report_build": "Vultra 0.1.0 (Release, build 2026-12-10T21:44:13Z b861e37b5c61-dirty)",
+    "report_note": "frame-report.json and validate-output.txt were regenerated from the same capture with the later rtv_id-aware binary; each draw carries rtv_id=1. The capture itself used the 959cc98-dirty build."
   },
   "warp_test": {
     "name": "frame_events_record_clear_copy_resolve_ids",
@@ -73,6 +75,9 @@
     "Event payloads record IDs/subresource indices, not copied bytes or boxes.",
     "The event log is process-wide and grows beyond the captured range (3,216 events).",
     "One title/range/adapter; captured-state instrumentation, not general translation.",
-    "The 162.9 MB binary capture and full event log are not committed."
+    "The 162.9 MB binary capture and full event log are not committed.",
+    "Pointer-keyed IDs can alias after release; every hooked call still assigns IDs and formats the event line when capture is off; the event log is unbounded and LoadClearEvents reads it uncapped.",
+    "The clear fill assumes RGBA8 UNORM; sRGB/BGRA targets are not handled. Skipped clears are silent.",
+    "Copies and resolves are recorded but not replayed."
   ]
 }

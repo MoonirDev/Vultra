@@ -64,6 +64,11 @@ freshly linked proxy loaded; the capture produced:
   rtv_resource_id=14 rtv_format=28` (1920x1080 RGBA8), so the three draws share
   one stable target identity.
 
+The committed `frame-report.json`/`validate-output.txt` were regenerated from
+this same capture with the later `rtv_id`-aware binary
+(`2026-12-10T21:44:13Z b861e37b5c61-dirty`); each draw in the report carries
+`rtv_id=1`. The capture itself was made with the earlier build listed above.
+
 The 162.9 MB binary capture is not committed; the committed `frame.txt`,
 event excerpt, manifests and test output are the evidence.
 
@@ -87,8 +92,8 @@ event excerpt, manifests and test output are the evidence.
 
 - `frame.txt` - range manifest.
 - `frame_events-excerpt.txt` - events with `at_draw` 0-2.
-- `frame-report.json` - frame validator report (range 0-2, 3 draws, 2 chained
-  pairs, 0 mismatches).
+- `frame-report.json` - frame validator report (range 0-2, 3 draws with
+  `rtv_id=1`, 2 chained pairs, 0 mismatches).
 - `validate-output.txt` - validator stdout/stderr.
 - `manifests/draw_0.txt`, `draw_1.txt`, `draw_2.txt` - draw manifests with
   stable IDs.
