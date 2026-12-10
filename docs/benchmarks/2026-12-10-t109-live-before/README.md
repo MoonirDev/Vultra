@@ -2,7 +2,7 @@
 
 Date: 2026-12-10
 Status: experimental first increment. Independent review requested.
-Build: `2026-12-10T02:11:08Z 03616533bc0f`.
+Build: `2026-12-10T02:38:34Z 855b72257695`.
 
 ## What changed
 
