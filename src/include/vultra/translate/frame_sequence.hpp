@@ -15,6 +15,7 @@ struct FrameSequenceDrawResult {
     bool success = false;
     bool pixels_match = false;
     bool validation_clean = false;
+    uint32_t validation_error_count = 0;
     uint32_t max_delta = 0;
     uint32_t mismatched_pixels = 0;
     uint64_t rendered_checksum = 0;
@@ -37,6 +38,7 @@ struct FrameSequenceReplayResult {
     uint32_t chained_pairs = 0;
     bool validation_requested = false;
     bool validation_clean = true;
+    uint32_t validation_error_count = 0;
     int gpu_index = -1;
     uint32_t draw_count = 0;
     uint32_t matched_draws = 0;

@@ -7343,7 +7343,7 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
         perturbed.final_match ? 1 : 0, perturbed.final_mismatched_pixels);
     CHECK(!perturbed.success);
     CHECK(!perturbed.final_match);
-    CHECK(perturbed.final_mismatched_pixels > 0);
+    CHECK_EQ(perturbed.final_mismatched_pixels, 2073600u);
 }
 
 VULTRA_TEST(frame_sequence_rejects_invalid_or_multi_target) {

@@ -9432,6 +9432,8 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     result.max_delta = comparison.max_delta;
     result.mismatched_pixels = comparison.mismatched_pixels;
     result.pixels_match = comparison.exact;
+    result.validation_error_count = instance->validation_error_count();
+    result.validation_clean = !validation || result.validation_error_count == 0;
     result.control_detected = control && !comparison.exact;
     result.negative_control_detected = control && !comparison.exact;
     if (control) {

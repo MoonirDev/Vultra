@@ -163,7 +163,7 @@ void PrintUsage() {
         "  --translation-frame-validate  Validate a frame-range capture (draw order and rtv before/after chain)\n"
         "  --translation-frame-sequence  Replay a validated frame-range capture draw by draw through Vulkan\n"
         "  --translation-live-shared  ABI-3+ live-shared round trip and negative-input harness (one DXGI adapter; external shaders and GPU flag optional)\n"
-        "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX\n"
+        "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX, or a VULTRA_DRAW_FULL_RANGE frame capture\n"
         "  --draw-replay-external-backend  Translate the captured draw's DXBC through the external backend (draw/live-shared)\n"
         "  --translation-live-shared-flag  ABI-4+ GPU flag test: expect 1 for the correct checksum and 0 for a wrong one\n"
         "  --draw-replay-shader-dir <dir>  Shader inventory directory (manifest.txt + shader_N_*.dxbc)\n"

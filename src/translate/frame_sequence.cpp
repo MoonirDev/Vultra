@@ -105,6 +105,13 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         result.error = "frame capture is invalid: " + frame.error;
         return result;
     }
+    result.range_start = frame.range_start;
+    result.range_end = frame.range_end;
+    result.target_groups = frame.target_groups;
+    result.chained_pairs = frame.chained_pairs;
+    result.draw_count = frame.draw_count;
+    result.validation_requested = validation;
+    result.gpu_index = gpu_index;
     if (frame.target_groups != 1 ||
         frame.chained_pairs + 1 != frame.draw_count) {
         result.outcome = "unsupported-capture";
@@ -113,12 +120,6 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             "draw chained";
         return result;
     }
-    result.range_start = frame.range_start;
-    result.range_end = frame.range_end;
-    result.target_groups = frame.target_groups;
-    result.chained_pairs = frame.chained_pairs;
-    result.validation_requested = validation;
-    result.gpu_index = gpu_index;
     const std::filesystem::path base(capture_dir);
     std::vector<std::pair<uint32_t, std::string>> entries;
     if (!ParseFrameEntries(base, &entries, &result.error)) {
@@ -197,7 +198,9 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         draw.success = replay.success;
         draw.pixels_match = replay.pixels_match;
         draw.validation_clean = replay.validation_clean;
+        draw.validation_error_count = replay.validation_error_count;
         result.validation_clean = result.validation_clean && replay.validation_clean;
+        result.validation_error_count += replay.validation_error_count;
         draw.max_delta = replay.max_delta;
         draw.mismatched_pixels = replay.mismatched_pixels;
         draw.rendered_checksum = replay.rendered_checksum;
@@ -221,7 +224,8 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         result.final_reference_checksum = last.reference_checksum;
     }
     result.success = result.draws.size() == entries.size() &&
-                     result.final_match;
+                     result.final_match &&
+                     (!validation || result.validation_clean);
     result.outcome = result.success ? "frame-sequence-replayed"
                                     : (result.outcome.empty()
                                            ? "frame-sequence-mismatch"
@@ -244,6 +248,7 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
     root.Set("chained_pairs", result.chained_pairs);
     root.Set("validation_requested", result.validation_requested);
     root.Set("validation_clean", result.validation_clean);
+    root.Set("validation_error_count", result.validation_error_count);
     root.Set("gpu_index", result.gpu_index);
     root.Set("perturbed_feed", result.perturbed_feed);
     root.Set("success", result.success);
@@ -272,6 +277,7 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
         item.Set("success", draw.success);
         item.Set("pixels_match", draw.pixels_match);
         item.Set("validation_clean", draw.validation_clean);
+        item.Set("validation_error_count", draw.validation_error_count);
         item.Set("max_delta", draw.max_delta);
         item.Set("mismatched_pixels", draw.mismatched_pixels);
         item.Set("rendered_checksum", json::HexU64(draw.rendered_checksum));
