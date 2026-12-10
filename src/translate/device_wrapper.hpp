@@ -3665,6 +3665,16 @@ inline bool LiveRenderLiveResourcesEnabled() {
     return length == 1 && text[0] == L'1';
 }
 
+// Opt-in ABI 8 live depth bundle. Off by default: the captured-reference flag
+// can reject live CB values that differ from the capture, so the accepted ABI 7
+// captured-geometry path remains the default.
+inline bool LiveRenderLiveDepthResourcesEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length = GetEnvironmentVariableW(
+        L"VULTRA_LIVE_RENDER_LIVE_DEPTH_RESOURCES", text, 8);
+    return length == 1 && text[0] == L'1';
+}
+
 // Test-only control: flips the high byte of the first packed index so the GPU
 // checksum must mismatch. It proves the packed live bytes feed the replay.
 inline bool LiveRenderLiveResourcesPoisonEnabled() {
@@ -3841,6 +3851,11 @@ struct LiveRendererState {
         int (*)(const char*, void*, void*, void*, void*, unsigned, unsigned,
                 unsigned, unsigned long long, int, const unsigned*, char*,
                 size_t);
+    using SharedFlaggedLiveDepthResourcesFn =
+        int (*)(const char*, void*, void*, void*, void*, void*, unsigned,
+                unsigned, const unsigned*, const unsigned*, unsigned, unsigned,
+                const unsigned*, const unsigned*, unsigned, unsigned, unsigned,
+                unsigned long long, int, const unsigned*, char*, size_t);
     using ProbeDepthKmtFn = int (*)(void*, unsigned, unsigned,
                                     unsigned long long, int, char*, size_t);
     using VersionFn = unsigned (*)();
@@ -3856,6 +3871,7 @@ struct LiveRendererState {
     SharedFlaggedLiveBeforeFn shared_flagged_live_before = nullptr;
     SharedFlaggedLiveResourcesFn shared_flagged_live_resources = nullptr;
     SharedFlaggedLiveDepthFn shared_flagged_live_depth = nullptr;
+    SharedFlaggedLiveDepthResourcesFn shared_flagged_live_depth_resources = nullptr;
     ProbeDepthKmtFn probe_depth_kmt = nullptr;
     VersionFn version = nullptr;
     ValidationFn validation = nullptr;
@@ -3950,7 +3966,7 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         return false;
     }
     live.abi_version = live.version();
-    if (live.abi_version == 0 || live.abi_version > 7) {
+    if (live.abi_version == 0 || live.abi_version > 8) {
         WriteDrawLine("live-render-abi-mismatch\n");
         if (error) *error = "VultraLiveRender ABI version is unsupported";
         return false;
@@ -3978,6 +3994,10 @@ inline bool EnsureLiveRendererLoaded(LiveRendererState& live, std::string* error
         reinterpret_cast<LiveRendererState::SharedFlaggedLiveDepthFn>(
             GetProcAddress(live.module,
                            "VultraLiveRenderSharedFlaggedLiveDepth"));
+    live.shared_flagged_live_depth_resources =
+        reinterpret_cast<LiveRendererState::SharedFlaggedLiveDepthResourcesFn>(
+            GetProcAddress(live.module,
+                           "VultraLiveRenderSharedFlaggedLiveDepthResources"));
     live.probe_depth_kmt = reinterpret_cast<LiveRendererState::ProbeDepthKmtFn>(
         GetProcAddress(live.module, "VultraLiveRenderProbeDepthKmt"));
     live.validation = reinterpret_cast<LiveRendererState::ValidationFn>(
@@ -4516,6 +4536,36 @@ struct LiveResourceBundle {
     }
 };
 
+// Depth draw bundle: three vertex streams, one index buffer and four VS
+// constant buffers packed into one shared texture.
+struct LiveDepthResourceBundle {
+    ID3D11Texture2D* texture = nullptr;
+    IDXGIResource1* resource = nullptr;
+    HANDLE handle = nullptr;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t vb_offset[3] = {};
+    uint32_t vb_size[3] = {};
+    uint32_t ib_offset = 0;
+    uint32_t ib_size = 0;
+    uint32_t cb_offset[4] = {};
+    uint32_t cb_size[4] = {};
+    void Release() {
+        if (handle != nullptr) {
+            CloseHandle(handle);
+            handle = nullptr;
+        }
+        if (resource != nullptr) {
+            resource->Release();
+            resource = nullptr;
+        }
+        if (texture != nullptr) {
+            texture->Release();
+            texture = nullptr;
+        }
+    }
+};
+
 // Process-persistent pack objects. The layout-dependent resources are reused
 // while the width/height/packed size stay the same; a layout change releases
 // and recreates them. The compute shader and parameter buffer are created once
@@ -4600,6 +4650,12 @@ inline LivePackCache& LivePackResources() {
     return *cache;
 }
 
+inline LivePackCache& LiveDepthPackResources() {
+    // Separate cache: the depth draw has a different 3-VB/IB/4-CB layout.
+    static LivePackCache* cache = new LivePackCache();
+    return *cache;
+}
+
 inline void InvalidateLivePackResources() {
     LivePackCache& cache = LivePackResources();
     std::lock_guard<std::mutex> lock(cache.mutex);
@@ -4630,6 +4686,45 @@ struct LiveDepthTarget {
     }
 };
 
+// Cross-frame cache for the legacy shared depth target. The D3D11 texture and
+// its borrowed KMT handle are reused while the device, extent and formats
+// match; each frame copies the live depth into the cached texture.
+struct LiveDepthTargetCache {
+    std::mutex mutex;
+    ID3D11Device* device = nullptr;
+    ID3D11Texture2D* texture = nullptr;
+    HANDLE handle = nullptr;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t source_format = 0;
+    uint32_t depth_format = 0;
+    uint64_t hits = 0;
+    uint64_t misses = 0;
+
+    void Release() {
+        // Releasing the texture invalidates the borrowed KMT handle.
+        handle = nullptr;
+        if (texture != nullptr) {
+            texture->Release();
+            texture = nullptr;
+        }
+        if (device != nullptr) {
+            device->Release();
+            device = nullptr;
+        }
+        width = 0;
+        height = 0;
+        source_format = 0;
+        depth_format = 0;
+    }
+};
+
+inline LiveDepthTargetCache& LiveDepthTargetResources() {
+    // Process-lifetime retention, like the other live caches.
+    static LiveDepthTargetCache* cache = new LiveDepthTargetCache();
+    return *cache;
+}
+
 // Copy the live depth target into a legacy D3D11_RESOURCE_MISC_SHARED texture.
 // The returned handle is a KMT handle tied to the texture; there is no keyed
 // mutex. The caller must keep the texture alive while the handle is imported.
@@ -4657,42 +4752,75 @@ inline bool CreateSharedDepthTarget(ID3D11Device* device,
         WriteDrawLine(line);
         return false;
     }
-    D3D11_TEXTURE2D_DESC shared_desc = source_desc;
-    shared_desc.Usage = D3D11_USAGE_DEFAULT;
-    shared_desc.BindFlags = 0;
-    shared_desc.CPUAccessFlags = 0;
-    shared_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
-    const HRESULT create_hr =
-        device->CreateTexture2D(&shared_desc, nullptr, &out->texture);
-    if (FAILED(create_hr) || out->texture == nullptr) {
-        char line[96] = {};
-        std::snprintf(line, sizeof(line),
-                      "postdraw-live-depth=create-failed hr=0x%08X\n",
-                      static_cast<unsigned>(create_hr));
-        WriteDrawLine(line);
-        out->Release();
-        return false;
+
+    LiveDepthTargetCache& cache = LiveDepthTargetResources();
+    std::lock_guard<std::mutex> cache_lock(cache.mutex);
+    const bool cache_hit =
+        cache.texture != nullptr && cache.device == device &&
+        cache.width == source_desc.Width && cache.height == source_desc.Height &&
+        cache.source_format == static_cast<uint32_t>(source_desc.Format) &&
+        cache.depth_format == static_cast<uint32_t>(depth_format);
+    if (!cache_hit) {
+        cache.Release();
+        cache.device = device;
+        if (cache.device != nullptr) cache.device->AddRef();
+        D3D11_TEXTURE2D_DESC shared_desc = source_desc;
+        shared_desc.Usage = D3D11_USAGE_DEFAULT;
+        shared_desc.BindFlags = 0;
+        shared_desc.CPUAccessFlags = 0;
+        shared_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
+        const HRESULT create_hr =
+            device->CreateTexture2D(&shared_desc, nullptr, &cache.texture);
+        if (FAILED(create_hr) || cache.texture == nullptr) {
+            char line[96] = {};
+            std::snprintf(line, sizeof(line),
+                          "postdraw-live-depth=create-failed hr=0x%08X\n",
+                          static_cast<unsigned>(create_hr));
+            WriteDrawLine(line);
+            cache.Release();
+            return false;
+        }
+        IDXGIResource* legacy_resource = nullptr;
+        if (FAILED(cache.texture->QueryInterface(
+                IID_PPV_ARGS(&legacy_resource))) ||
+            legacy_resource == nullptr ||
+            FAILED(legacy_resource->GetSharedHandle(&cache.handle)) ||
+            cache.handle == nullptr) {
+            WriteDrawLine("postdraw-live-depth=handle-failed\n");
+            if (legacy_resource != nullptr) legacy_resource->Release();
+            cache.Release();
+            return false;
+        }
+        legacy_resource->Release();
+        cache.width = shared_desc.Width;
+        cache.height = shared_desc.Height;
+        cache.source_format = static_cast<uint32_t>(shared_desc.Format);
+        cache.depth_format = static_cast<uint32_t>(depth_format);
+        ++cache.misses;
+        WriteDrawLine("postdraw-live-depth-cache=miss\n");
+    } else {
+        ++cache.hits;
+        WriteDrawLine("postdraw-live-depth-cache=hit\n");
     }
-    context->CopyResource(out->texture, source);
+
+    context->CopyResource(cache.texture, source);
     if (!WaitForD3D11Queue(context)) {
         WriteDrawLine("postdraw-live-depth=copy-failed\n");
-        out->Release();
+        cache.Release();
         return false;
     }
-    IDXGIResource* legacy_resource = nullptr;
-    if (FAILED(out->texture->QueryInterface(IID_PPV_ARGS(&legacy_resource))) ||
-        legacy_resource == nullptr ||
-        FAILED(legacy_resource->GetSharedHandle(&out->handle)) ||
-        out->handle == nullptr) {
-        WriteDrawLine("postdraw-live-depth=handle-failed\n");
-        if (legacy_resource != nullptr) legacy_resource->Release();
-        out->Release();
-        return false;
-    }
-    legacy_resource->Release();
-    out->width = shared_desc.Width;
-    out->height = shared_desc.Height;
-    out->format = static_cast<uint32_t>(shared_desc.Format);
+    cache.texture->AddRef();
+    out->texture = cache.texture;
+    out->handle = cache.handle;
+    out->width = cache.width;
+    out->height = cache.height;
+    out->format = cache.depth_format;
+    char cache_line[128] = {};
+    std::snprintf(cache_line, sizeof(cache_line),
+                  "postdraw-live-depth-cache-stats hits=%llu misses=%llu\n",
+                  static_cast<unsigned long long>(cache.hits),
+                  static_cast<unsigned long long>(cache.misses));
+    WriteDrawLine(cache_line);
     return true;
 }
 
@@ -5003,6 +5131,314 @@ inline bool PackLiveResourcesIntoSharedTexture(
     return true;
 }
 
+inline bool PackLiveDepthResourcesIntoSharedTexture(
+    ID3D11Device* device, ID3D11DeviceContext* context,
+    ID3D11Buffer* const vbs[3], ID3D11Buffer* ib,
+    ID3D11Buffer* const cbs[4], const uint32_t vb_sizes[3], uint32_t ib_size,
+    const uint32_t cb_sizes[4], bool poison, uint32_t poison_offset,
+    uint32_t acquire_key, uint32_t release_key,
+    LiveDepthResourceBundle* bundle) {
+    if (device == nullptr || context == nullptr || vbs == nullptr ||
+        ib == nullptr || cbs == nullptr || vb_sizes == nullptr ||
+        cb_sizes == nullptr || bundle == nullptr) {
+        return false;
+    }
+    for (int i = 0; i < 3; ++i) {
+        if (vbs[i] == nullptr) return false;
+    }
+    for (int i = 0; i < 4; ++i) {
+        if (cbs[i] == nullptr) return false;
+    }
+    LiveDepthBundleLayout layout;
+    if (!ComputeLiveDepthBundleLayout(vb_sizes, ib_size, cb_sizes, &layout)) {
+        WriteDrawLine("postdraw-live-depth-resources=too-large\n");
+        return false;
+    }
+    const uint32_t width = layout.width;
+    const uint32_t height = layout.height;
+    const uint32_t packed_size = layout.packed_size;
+    const UINT dispatch_groups = layout.dispatch_groups;
+
+    LivePackCache& cache = LiveDepthPackResources();
+    std::lock_guard<std::mutex> cache_lock(cache.mutex);
+    LivePackCacheEntry& entry = cache.entry;
+    if (entry.device != device) {
+        entry.Release();
+        entry.device = device;
+        if (entry.device != nullptr) entry.device->AddRef();
+    }
+    if (entry.shader == nullptr) {
+        ID3DBlob* shader_blob = nullptr;
+        if (!CompileLivePackShader(&shader_blob)) {
+            WriteDrawLine("postdraw-live-depth-resources=shader-compile-failed\n");
+            return false;
+        }
+        const HRESULT shader_hr = device->CreateComputeShader(
+            shader_blob->GetBufferPointer(), shader_blob->GetBufferSize(), nullptr,
+            &entry.shader);
+        shader_blob->Release();
+        if (FAILED(shader_hr) || entry.shader == nullptr) {
+            entry.shader = nullptr;
+            WriteDrawLine("postdraw-live-depth-resources=shader-create-failed\n");
+            return false;
+        }
+    }
+    if (entry.params == nullptr) {
+        D3D11_BUFFER_DESC params_desc{};
+        params_desc.ByteWidth = 16;
+        params_desc.Usage = D3D11_USAGE_DEFAULT;
+        params_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        const HRESULT params_hr =
+            device->CreateBuffer(&params_desc, nullptr, &entry.params);
+        if (FAILED(params_hr) || entry.params == nullptr) {
+            entry.params = nullptr;
+            WriteDrawLine("postdraw-live-depth-resources=params-failed\n");
+            return false;
+        }
+    }
+
+    const bool layout_hit = entry.texture != nullptr &&
+                            entry.width == width && entry.height == height &&
+                            entry.packed_size == packed_size;
+    if (!layout_hit) {
+        entry.ReleaseSizeDependent();
+        D3D11_TEXTURE2D_DESC texture_desc{};
+        texture_desc.Width = width;
+        texture_desc.Height = height;
+        texture_desc.MipLevels = 1;
+        texture_desc.ArraySize = 1;
+        texture_desc.Format = DXGI_FORMAT_R8_UINT;
+        texture_desc.SampleDesc.Count = 1;
+        texture_desc.Usage = D3D11_USAGE_DEFAULT;
+        texture_desc.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
+        texture_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE |
+                                 D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+        HRESULT hr =
+            device->CreateTexture2D(&texture_desc, nullptr, &entry.texture);
+        if (FAILED(hr) || entry.texture == nullptr) {
+            char line[96] = {};
+            std::snprintf(line, sizeof(line),
+                          "postdraw-live-depth-resources=create-failed hr=0x%08X\n",
+                          static_cast<unsigned>(hr));
+            WriteDrawLine(line);
+            entry.ReleaseSizeDependent();
+            return false;
+        }
+        D3D11_UNORDERED_ACCESS_VIEW_DESC uav_desc{};
+        uav_desc.Format = DXGI_FORMAT_R8_UINT;
+        uav_desc.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2D;
+        uav_desc.Texture2D.MipSlice = 0;
+        hr = device->CreateUnorderedAccessView(entry.texture, &uav_desc,
+                                               &entry.uav);
+        if (FAILED(hr) || entry.uav == nullptr) {
+            WriteDrawLine("postdraw-live-depth-resources=uav-failed\n");
+            entry.ReleaseSizeDependent();
+            return false;
+        }
+        D3D11_BUFFER_DESC packed_desc{};
+        packed_desc.ByteWidth = packed_size;
+        packed_desc.Usage = D3D11_USAGE_DEFAULT;
+        packed_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        packed_desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS;
+        hr = device->CreateBuffer(&packed_desc, nullptr, &entry.packed);
+        if (FAILED(hr) || entry.packed == nullptr) {
+            WriteDrawLine("postdraw-live-depth-resources=pack-buffer-failed\n");
+            entry.ReleaseSizeDependent();
+            return false;
+        }
+        D3D11_SHADER_RESOURCE_VIEW_DESC packed_srv_desc{};
+        packed_srv_desc.Format = DXGI_FORMAT_R32_TYPELESS;
+        packed_srv_desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFEREX;
+        packed_srv_desc.BufferEx.FirstElement = 0;
+        packed_srv_desc.BufferEx.NumElements = packed_size / 4;
+        packed_srv_desc.BufferEx.Flags = D3D11_BUFFEREX_SRV_FLAG_RAW;
+        hr = device->CreateShaderResourceView(entry.packed, &packed_srv_desc,
+                                              &entry.packed_srv);
+        if (FAILED(hr) || entry.packed_srv == nullptr) {
+            WriteDrawLine("postdraw-live-depth-resources=pack-srv-failed\n");
+            entry.ReleaseSizeDependent();
+            return false;
+        }
+        if (FAILED(entry.texture->QueryInterface(IID_PPV_ARGS(&entry.mutex))) ||
+            entry.mutex == nullptr) {
+            WriteDrawLine("postdraw-live-depth-resources=mutex-missing\n");
+            entry.ReleaseSizeDependent();
+            return false;
+        }
+        if (FAILED(entry.texture->QueryInterface(IID_PPV_ARGS(&entry.resource))) ||
+            entry.resource == nullptr ||
+            FAILED(entry.resource->CreateSharedHandle(
+                nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+                nullptr, &entry.handle)) ||
+            entry.handle == nullptr) {
+            WriteDrawLine("postdraw-live-depth-resources=handle-failed\n");
+            entry.ReleaseSizeDependent();
+            return false;
+        }
+        entry.width = width;
+        entry.height = height;
+        entry.packed_size = packed_size;
+        ++cache.misses;
+        WriteDrawLine("postdraw-live-depth-resources=cache-miss\n");
+    } else {
+        ++cache.hits;
+        WriteDrawLine("postdraw-live-depth-resources=cache-hit\n");
+    }
+
+    ID3D11ComputeShader* old_shader = nullptr;
+    ID3D11ClassInstance* old_instances[256] = {};
+    UINT old_instance_count = 0;
+    ID3D11ShaderResourceView* old_srv = nullptr;
+    ID3D11UnorderedAccessView* old_uav = nullptr;
+    ID3D11Buffer* old_params = nullptr;
+    ID3D11Predicate* old_predication = nullptr;
+    BOOL old_predication_value = FALSE;
+    bool old_shader_saved = false;
+    bool old_srv_saved = false;
+    bool old_uav_saved = false;
+    bool old_params_saved = false;
+    bool predication_saved = false;
+    const auto cleanup = [&]() {
+        if (predication_saved) {
+            context->SetPredication(old_predication, old_predication_value);
+            predication_saved = false;
+        }
+        if (old_predication != nullptr) old_predication->Release();
+        for (UINT i = 0; i < old_instance_count && i < 256; ++i) {
+            if (old_instances[i] != nullptr) old_instances[i]->Release();
+        }
+        old_instance_count = 0;
+        if (old_shader_saved && old_shader != nullptr) old_shader->Release();
+        if (old_srv_saved && old_srv != nullptr) old_srv->Release();
+        if (old_uav_saved && old_uav != nullptr) old_uav->Release();
+        if (old_params_saved && old_params != nullptr) old_params->Release();
+    };
+
+    if (entry.mutex == nullptr) {
+        WriteDrawLine("postdraw-live-depth-resources=acquire-failed\n");
+        entry.ReleaseSizeDependent();
+        cleanup();
+        return false;
+    }
+    const HRESULT acquire = entry.mutex->AcquireSync(acquire_key, 5000);
+    if (acquire != S_OK && acquire != WAIT_ABANDONED) {
+        WriteDrawLine("postdraw-live-depth-resources=acquire-failed\n");
+        entry.ReleaseSizeDependent();
+        cleanup();
+        return false;
+    }
+
+    old_instance_count = 256;
+    context->CSGetShader(&old_shader, old_instances, &old_instance_count);
+    old_shader_saved = true;
+    if (old_instance_count > 256) old_instance_count = 256;
+    context->CSGetShaderResources(0, 1, &old_srv);
+    old_srv_saved = true;
+    context->CSGetUnorderedAccessViews(0, 1, &old_uav);
+    old_uav_saved = true;
+    context->CSGetConstantBuffers(0, 1, &old_params);
+    old_params_saved = true;
+    context->GetPredication(&old_predication, &old_predication_value);
+    context->SetPredication(nullptr, FALSE);
+    predication_saved = true;
+
+    const uint32_t effective_poison_offset =
+        poison ? layout.ib_offset + 13u : poison_offset;
+    const uint32_t param_values[4] = {width, height, poison ? 1u : 0u,
+                                      effective_poison_offset};
+    context->UpdateSubresource(entry.params, 0, nullptr, param_values, 0, 0);
+    if (poison) WriteDrawLine("postdraw-live-depth-resources=poison\n");
+
+    const auto copy = [&](ID3D11Buffer* source, uint32_t destination_offset,
+                          uint32_t size) {
+        D3D11_BOX box{};
+        box.left = 0;
+        box.right = size;
+        box.top = 0;
+        box.bottom = 1;
+        box.front = 0;
+        box.back = 1;
+        context->CopySubresourceRegion(entry.packed, 0, destination_offset, 0, 0,
+                                       source, 0, &box);
+    };
+    for (int i = 0; i < 3; ++i) {
+        copy(vbs[i], layout.vb_offset[i], layout.vb_size[i]);
+    }
+    copy(ib, layout.ib_offset, layout.ib_size);
+    for (int i = 0; i < 4; ++i) {
+        copy(cbs[i], layout.cb_offset[i], layout.cb_size[i]);
+    }
+
+    ID3D11ShaderResourceView* bind_srv = entry.packed_srv;
+    ID3D11UnorderedAccessView* bind_uav = entry.uav;
+    ID3D11Buffer* bind_params = entry.params;
+    context->CSSetShader(entry.shader, nullptr, 0);
+    context->CSSetShaderResources(0, 1, &bind_srv);
+    context->CSSetUnorderedAccessViews(0, 1, &bind_uav, nullptr);
+    context->CSSetConstantBuffers(0, 1, &bind_params);
+    context->Dispatch(dispatch_groups, 1, 1);
+
+    ID3D11ShaderResourceView* null_srv = nullptr;
+    ID3D11UnorderedAccessView* null_uav = nullptr;
+    context->CSSetShaderResources(0, 1, &null_srv);
+    context->CSSetUnorderedAccessViews(0, 1, &null_uav, nullptr);
+    context->CSSetShader(old_shader,
+                         old_shader != nullptr ? old_instances : nullptr,
+                         old_shader != nullptr ? old_instance_count : 0);
+    context->CSSetShaderResources(0, 1, &old_srv);
+    context->CSSetUnorderedAccessViews(0, 1, &old_uav, nullptr);
+    context->CSSetConstantBuffers(0, 1, &old_params);
+    context->SetPredication(old_predication, old_predication_value);
+    predication_saved = false;
+
+    if (FAILED(entry.mutex->ReleaseSync(release_key))) {
+        WriteDrawLine("postdraw-live-depth-resources=release-failed\n");
+        entry.ReleaseSizeDependent();
+        cleanup();
+        return false;
+    }
+    if (!WaitForD3D11Queue(context)) {
+        WriteDrawLine("postdraw-live-depth-resources=copy-failed\n");
+        entry.ReleaseSizeDependent();
+        cleanup();
+        return false;
+    }
+
+    HANDLE duplicate_handle = nullptr;
+    if (!DuplicateHandle(GetCurrentProcess(), entry.handle, GetCurrentProcess(),
+                         &duplicate_handle, 0, FALSE, DUPLICATE_SAME_ACCESS) ||
+        duplicate_handle == nullptr) {
+        WriteDrawLine("postdraw-live-depth-resources=handle-duplicate-failed\n");
+        cleanup();
+        return false;
+    }
+    bundle->width = width;
+    bundle->height = height;
+    for (int i = 0; i < 3; ++i) {
+        bundle->vb_offset[i] = layout.vb_offset[i];
+        bundle->vb_size[i] = layout.vb_size[i];
+    }
+    bundle->ib_offset = layout.ib_offset;
+    bundle->ib_size = layout.ib_size;
+    for (int i = 0; i < 4; ++i) {
+        bundle->cb_offset[i] = layout.cb_offset[i];
+        bundle->cb_size[i] = layout.cb_size[i];
+    }
+    entry.texture->AddRef();
+    entry.resource->AddRef();
+    bundle->texture = entry.texture;
+    bundle->resource = entry.resource;
+    bundle->handle = duplicate_handle;
+    char cache_line[128] = {};
+    std::snprintf(cache_line, sizeof(cache_line),
+                  "postdraw-live-depth-resources-cache hits=%llu misses=%llu\n",
+                  static_cast<unsigned long long>(cache.hits),
+                  static_cast<unsigned long long>(cache.misses));
+    WriteDrawLine(cache_line);
+    cleanup();
+    return true;
+}
+
 inline bool MakePostDrawObjects(ID3D11Device* device,
                                 PostDrawReplacement* post,
                                 DXGI_FORMAT color_format,
@@ -5298,6 +5734,73 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
             }
             if (before_ok) before_ok = WaitForD3D11Queue(context);
         }
+        LiveDepthResourceBundle depth_bundle;
+        bool depth_bundle_ready = false;
+        if (shared_ok && before_ok && LiveRenderLiveDepthResourcesEnabled() &&
+            live.abi_version >= 8 &&
+            live.shared_flagged_live_depth_resources != nullptr) {
+            ID3D11Buffer* vbs[3] = {};
+            ID3D11Buffer* ib = nullptr;
+            ID3D11Buffer* cbs[4] = {};
+            UINT strides[3] = {};
+            UINT vb_offsets[3] = {};
+            DXGI_FORMAT ib_format = DXGI_FORMAT_UNKNOWN;
+            UINT ib_offset = 0;
+            context->IAGetVertexBuffers(0, 3, vbs, strides, vb_offsets);
+            context->IAGetIndexBuffer(&ib, &ib_format, &ib_offset);
+            context->VSGetConstantBuffers(0, 4, cbs);
+            D3D11_BUFFER_DESC vb_desc[3] = {};
+            D3D11_BUFFER_DESC ib_desc{};
+            D3D11_BUFFER_DESC cb_desc[4] = {};
+            uint32_t vb_sizes[3] = {};
+            uint32_t cb_sizes[4] = {};
+            bool available = ib != nullptr && ib_format == DXGI_FORMAT_R16_UINT &&
+                             ib_offset == 0;
+            for (int i = 0; i < 3; ++i) {
+                if (vbs[i] != nullptr) vbs[i]->GetDesc(&vb_desc[i]);
+                vb_sizes[i] = vb_desc[i].ByteWidth;
+                available = available && vbs[i] != nullptr &&
+                            vb_offsets[i] == 0 && vb_sizes[i] > 0;
+            }
+            if (ib != nullptr) ib->GetDesc(&ib_desc);
+            available = available && ib_desc.ByteWidth > 0;
+            for (int i = 0; i < 4; ++i) {
+                if (cbs[i] != nullptr) cbs[i]->GetDesc(&cb_desc[i]);
+                cb_sizes[i] = cb_desc[i].ByteWidth;
+                available = available && cbs[i] != nullptr && cb_sizes[i] > 0;
+            }
+            char input_line[320] = {};
+            std::snprintf(
+                input_line, sizeof(input_line),
+                "postdraw-live-depth-resources=input vb0=%u/%u/%u vb1=%u/%u/%u vb2=%u/%u/%u ib=%u/%u/%u cb=%u/%u/%u/%u available=%u\n",
+                vb_sizes[0], strides[0], vb_offsets[0], vb_sizes[1], strides[1],
+                vb_offsets[1], vb_sizes[2], strides[2], vb_offsets[2],
+                static_cast<unsigned>(ib_format), ib_desc.ByteWidth, ib_offset,
+                cb_sizes[0], cb_sizes[1], cb_sizes[2], cb_sizes[3],
+                available ? 1u : 0u);
+            WriteDrawLine(input_line);
+            const bool poison = LiveRenderLiveResourcesPoisonEnabled();
+            if (available &&
+                PackLiveDepthResourcesIntoSharedTexture(
+                    device, context, vbs, ib, cbs, vb_sizes, ib_desc.ByteWidth,
+                    cb_sizes, poison, 0, 0, 1, &depth_bundle)) {
+                depth_bundle_ready = true;
+                char resource_line[128] = {};
+                std::snprintf(resource_line, sizeof(resource_line),
+                              "postdraw-live-depth-resources=prepared width=%u height=%u\n",
+                              depth_bundle.width, depth_bundle.height);
+                WriteDrawLine(resource_line);
+            } else {
+                WriteDrawLine("postdraw-live-depth-resources=fallback\n");
+            }
+            for (int i = 0; i < 3; ++i) {
+                if (vbs[i] != nullptr) vbs[i]->Release();
+            }
+            if (ib != nullptr) ib->Release();
+            for (int i = 0; i < 4; ++i) {
+                if (cbs[i] != nullptr) cbs[i]->Release();
+            }
+        }
         int status = 0;
         char message[512] = {};
         if (shared_ok && before_ok) {
@@ -5306,15 +5809,29 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                 expected.values[0] ^= 1u;
                 WriteDrawLine("postdraw-live-depth-expected=wrong\n");
             }
-            status = live.shared_flagged_live_depth(
-                state->directory.c_str(), color_handle, flag_handle, before_handle,
-                live_depth.handle, state->width, state->height, state->format,
-                adapter_luid, 1, expected.values, message, sizeof(message));
+            if (depth_bundle_ready) {
+                status = live.shared_flagged_live_depth_resources(
+                    state->directory.c_str(), color_handle, flag_handle,
+                    before_handle, live_depth.handle, depth_bundle.handle,
+                    depth_bundle.width, depth_bundle.height, depth_bundle.vb_offset,
+                    depth_bundle.vb_size, depth_bundle.ib_offset,
+                    depth_bundle.ib_size, depth_bundle.cb_offset,
+                    depth_bundle.cb_size, state->width, state->height,
+                    state->format, adapter_luid, 1, expected.values, message,
+                    sizeof(message));
+            } else {
+                status = live.shared_flagged_live_depth(
+                    state->directory.c_str(), color_handle, flag_handle,
+                    before_handle, live_depth.handle, state->width, state->height,
+                    state->format, adapter_luid, 1, expected.values, message,
+                    sizeof(message));
+            }
         } else {
             std::snprintf(message, sizeof(message), "%s",
                           shared_ok ? "live depth before copy failed"
                                     : "live depth shared texture creation failed");
         }
+        depth_bundle.Release();
         uint32_t flag = 0;
         if (status != 0) {
             D3D11_TEXTURE2D_DESC staging_desc{};

@@ -15,7 +15,7 @@ void WriteError(char* error, size_t error_size, const std::string& message) {
 } // namespace
 
 extern "C" __declspec(dllexport) unsigned VultraLiveRenderAbiVersion() {
-    return 7;
+    return 8;
 }
 
 extern "C" __declspec(dllexport) int VultraLiveRenderLastValidationEnabled() {
@@ -261,6 +261,47 @@ extern "C" __declspec(dllexport) int VultraLiveRenderSharedFlaggedLiveDepth(
         return 0;
     } catch (...) {
         WriteError(error, error_size, "live-depth unknown exception");
+        return 0;
+    }
+}
+
+extern "C" __declspec(dllexport) int
+VultraLiveRenderSharedFlaggedLiveDepthResources(
+    const char* capture_dir, void* color_handle, void* flag_handle,
+    void* before_handle, void* depth_handle, void* bundle_texture,
+    unsigned bundle_width, unsigned bundle_height, const unsigned* vb_offset,
+    const unsigned* vb_size, unsigned ib_offset, unsigned ib_size,
+    const unsigned* cb_offset, const unsigned* cb_size, unsigned width,
+    unsigned height, unsigned dxgi_format, unsigned long long adapter_luid,
+    int has_adapter_luid, const unsigned* expected, char* error,
+    size_t error_size) {
+    if (capture_dir == nullptr || color_handle == nullptr ||
+        flag_handle == nullptr || before_handle == nullptr ||
+        depth_handle == nullptr || bundle_texture == nullptr ||
+        vb_offset == nullptr || vb_size == nullptr || cb_offset == nullptr ||
+        cb_size == nullptr || expected == nullptr) {
+        WriteError(error, error_size, "invalid live-depth-resources arguments");
+        return 0;
+    }
+    try {
+        std::string render_error;
+        vultra::translate::GpuChecksum checksum;
+        std::memcpy(checksum.values, expected, sizeof(checksum.values));
+        if (!vultra::translate::RenderCapturedDepthBackgroundToSharedLiveResources(
+                capture_dir, color_handle, flag_handle, before_handle, depth_handle,
+                bundle_texture, bundle_width, bundle_height, vb_offset, vb_size,
+                ib_offset, ib_size, cb_offset, cb_size, width, height, dxgi_format,
+                adapter_luid, has_adapter_luid != 0, checksum, &render_error)) {
+            WriteError(error, error_size, render_error);
+            return 0;
+        }
+        return 1;
+    } catch (const std::exception& exception) {
+        WriteError(error, error_size,
+                   std::string("live-depth-resources exception: ") + exception.what());
+        return 0;
+    } catch (...) {
+        WriteError(error, error_size, "live-depth-resources unknown exception");
         return 0;
     }
 }

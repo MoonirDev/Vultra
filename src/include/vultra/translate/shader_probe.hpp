@@ -436,6 +436,18 @@ bool RenderCapturedDepthBackgroundToSharedLive(
     uint32_t dxgi_format, uint64_t adapter_luid, bool has_adapter_luid,
     const GpuChecksum& expected, std::string* error);
 
+// ABI 8: same live depth render, but with the optional live 3-VB/IB/4-CB
+// bundle packed into bundle_texture. The vb/ib/cb offsets and sizes must match
+// the packed bundle extent.
+bool RenderCapturedDepthBackgroundToSharedLiveResources(
+    const std::string& capture_dir, void* color_handle, void* flag_handle,
+    void* before_handle, void* depth_handle, void* bundle_texture,
+    uint32_t bundle_width, uint32_t bundle_height, const uint32_t vb_offset[3],
+    const uint32_t vb_size[3], uint32_t ib_offset, uint32_t ib_size,
+    const uint32_t cb_offset[4], const uint32_t cb_size[4], uint32_t width,
+    uint32_t height, uint32_t dxgi_format, uint64_t adapter_luid,
+    bool has_adapter_luid, const GpuChecksum& expected, std::string* error);
+
 // Test-only capability probe for a legacy D3D11 KMT depth handle. It creates a
 // Vulkan instance/device on the matching adapter and imports/binds the handle;
 // it does not render or read back.

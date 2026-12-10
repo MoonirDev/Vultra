@@ -7384,6 +7384,8 @@ static bool ImportD3D11ExternalImage(
     return true;
 }
 
+struct LiveDepthBundle;
+
 struct LiveDepthHandles {
     HANDLE color = nullptr;
     HANDLE flag = nullptr;
@@ -7395,6 +7397,21 @@ struct LiveDepthHandles {
     uint64_t adapter_luid = 0;
     bool has_adapter_luid = false;
     const GpuChecksum* expected = nullptr;
+    const LiveDepthBundle* bundle = nullptr;
+};
+
+// Optional ABI 8 live bundle: 3 VBs, IB and 4 VS CBs packed into one shared
+// R8_UINT texture.
+struct LiveDepthBundle {
+    HANDLE texture = nullptr;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t vb_offset[3] = {};
+    uint32_t vb_size[3] = {};
+    uint32_t ib_offset = 0;
+    uint32_t ib_size = 0;
+    uint32_t cb_offset[4] = {};
+    uint32_t cb_size[4] = {};
 };
 
 CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& capture_dir,
@@ -7457,7 +7474,35 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             result.error = "the live depth path requires single-sample targets";
             return result;
         }
+        if (live->bundle != nullptr) {
+            const LiveDepthBundle& bundle = *live->bundle;
+            const uint64_t bundle_size =
+                static_cast<uint64_t>(bundle.width) * bundle.height;
+            const auto in_bundle = [&](uint32_t offset, uint64_t size) {
+                return size > 0 && static_cast<uint64_t>(offset) + size <= bundle_size;
+            };
+            bool bundle_ok = bundle.texture != nullptr && bundle.width > 0 &&
+                             bundle.height > 0;
+            for (size_t i = 0; i < 3 && bundle_ok; ++i) {
+                bundle_ok = bundle.vb_size[i] >= draw.vertex_bindings[i].data.size() &&
+                            in_bundle(bundle.vb_offset[i], bundle.vb_size[i]);
+            }
+            bundle_ok = bundle_ok &&
+                        bundle.ib_size >= draw.index_data.size() &&
+                        in_bundle(bundle.ib_offset, bundle.ib_size);
+            for (size_t i = 0; i < 4 && bundle_ok; ++i) {
+                bundle_ok =
+                    bundle.cb_size[i] >= draw.constant_buffers[i].size() &&
+                    in_bundle(bundle.cb_offset[i], bundle.cb_size[i]);
+            }
+            if (!bundle_ok) {
+                result.outcome = "unsupported-live";
+                result.error = "the live depth bundle is smaller than the capture";
+                return result;
+            }
+        }
     }
+    const bool use_live_bundle = live != nullptr && live->bundle != nullptr;
 
     const std::vector<uint8_t> vs_spirv(vultra::shaders::depth_background_vert.begin(),
                                         vultra::shaders::depth_background_vert.end());
@@ -7561,6 +7606,9 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     VkDeviceMemory live_flag_memory = VK_NULL_HANDLE;
     VkImage live_depth_image = VK_NULL_HANDLE;
     VkDeviceMemory live_depth_memory = VK_NULL_HANDLE;
+    VkImage live_bundle_image = VK_NULL_HANDLE;
+    VkDeviceMemory live_bundle_memory = VK_NULL_HANDLE;
+    vk::BufferAllocation live_bundle_buffer;
     VkShaderModule checksum_shader = VK_NULL_HANDLE;
     VkShaderModule flag_shader = VK_NULL_HANDLE;
     VkDescriptorSetLayout checksum_layout = VK_NULL_HANDLE;
@@ -7640,6 +7688,15 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             fn.vkDestroyImage(handle, live_depth_image, nullptr);
             live_depth_image = VK_NULL_HANDLE;
         }
+        if (live_bundle_memory != VK_NULL_HANDLE) {
+            fn.vkFreeMemory(handle, live_bundle_memory, nullptr);
+            live_bundle_memory = VK_NULL_HANDLE;
+        }
+        if (live_bundle_image != VK_NULL_HANDLE) {
+            fn.vkDestroyImage(handle, live_bundle_image, nullptr);
+            live_bundle_image = VK_NULL_HANDLE;
+        }
+        device->DestroyBuffer(live_bundle_buffer);
         device->DestroyBuffer(checksum_source);
         device->DestroyBuffer(checksum_result);
         device->DestroyBuffer(flag_result);
@@ -7721,6 +7778,36 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             cleanup();
             return result;
         }
+        if (use_live_bundle) {
+            const LiveDepthBundle& bundle = *live->bundle;
+            if (!ImportD3D11ExternalImage(
+                    *instance, selected->physical_device, *device,
+                    VK_FORMAT_R8_UINT, bundle.width, bundle.height,
+                    VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                    VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT,
+                    bundle.texture, &live_bundle_image, &live_bundle_memory,
+                    &error)) {
+                result.outcome = "setup-failed";
+                result.error = error.empty() ? "live depth bundle import failed"
+                                             : error;
+                cleanup();
+                return result;
+            }
+            live_bundle_buffer = device->CreateBuffer(
+                static_cast<uint64_t>(bundle.width) * bundle.height,
+                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
+                    VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
+                    VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
+                    VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &error);
+            if (live_bundle_buffer.buffer == VK_NULL_HANDLE) {
+                result.outcome = "setup-failed";
+                result.error = error.empty() ? "live depth bundle buffer failed"
+                                             : error;
+                cleanup();
+                return result;
+            }
+        }
     }
 
     color_image = device->CreateImage2D(
@@ -7765,45 +7852,50 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
     }
-    for (size_t i = 0; i < draw.vertex_bindings.size(); ++i) {
-        vertex_buffers[i] = device->CreateBuffer(
-            draw.vertex_bindings[i].data.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+    if (!use_live_bundle) {
+        for (size_t i = 0; i < draw.vertex_bindings.size(); ++i) {
+            vertex_buffers[i] = device->CreateBuffer(
+                draw.vertex_bindings[i].data.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                &error, true);
+        }
+        for (size_t i = 0; i < 4; ++i) {
+            uniform_buffers[i] = device->CreateBuffer(
+                draw.constant_buffers[i].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                &error, true);
+        }
+        index_buffer = device->CreateBuffer(
+            draw.index_data.size(), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
     }
-    for (size_t i = 0; i < 4; ++i) {
-        uniform_buffers[i] = device->CreateBuffer(
-            draw.constant_buffers[i].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-            &error, true);
-    }
-    index_buffer = device->CreateBuffer(
-        draw.index_data.size(), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        &error, true);
     if (!color_image.image || !texture_image.image || !depth_image.image ||
         (live == nullptr &&
          (!color_upload.buffer || !depth_upload.buffer || !readback.buffer)) ||
-        !texture_upload.buffer || !index_buffer.buffer) {
+        !texture_upload.buffer ||
+        (!use_live_bundle && !index_buffer.buffer)) {
         result.outcome = "setup-failed";
         result.error = error.empty() ? "depth background resource creation failed" : error;
         cleanup();
         return result;
     }
-    for (const auto& buffer : vertex_buffers) {
-        if (!buffer.buffer) {
-            result.outcome = "setup-failed";
-            result.error = "depth background vertex buffer creation failed";
-            cleanup();
-            return result;
+    if (!use_live_bundle) {
+        for (const auto& buffer : vertex_buffers) {
+            if (!buffer.buffer) {
+                result.outcome = "setup-failed";
+                result.error = "depth background vertex buffer creation failed";
+                cleanup();
+                return result;
+            }
         }
-    }
-    for (const auto& buffer : uniform_buffers) {
-        if (!buffer.buffer) {
-            result.outcome = "setup-failed";
-            result.error = "depth background constant buffer creation failed";
-            cleanup();
-            return result;
+        for (const auto& buffer : uniform_buffers) {
+            if (!buffer.buffer) {
+                result.outcome = "setup-failed";
+                result.error = "depth background constant buffer creation failed";
+                cleanup();
+                return result;
+            }
         }
     }
     if (live == nullptr) {
@@ -7812,14 +7904,16 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     }
     std::memcpy(texture_upload.mapped, draw.texture_chain.data(),
                 draw.texture_chain.size());
-    std::memcpy(index_buffer.mapped, draw.index_data.data(), draw.index_data.size());
-    for (size_t i = 0; i < draw.vertex_bindings.size(); ++i) {
-        std::memcpy(vertex_buffers[i].mapped, draw.vertex_bindings[i].data.data(),
-                    draw.vertex_bindings[i].data.size());
-    }
-    for (size_t i = 0; i < 4; ++i) {
-        std::memcpy(uniform_buffers[i].mapped, draw.constant_buffers[i].data(),
-                    draw.constant_buffers[i].size());
+    if (!use_live_bundle) {
+        std::memcpy(index_buffer.mapped, draw.index_data.data(), draw.index_data.size());
+        for (size_t i = 0; i < draw.vertex_bindings.size(); ++i) {
+            std::memcpy(vertex_buffers[i].mapped, draw.vertex_bindings[i].data.data(),
+                        draw.vertex_bindings[i].data.size());
+        }
+        for (size_t i = 0; i < 4; ++i) {
+            std::memcpy(uniform_buffers[i].mapped, draw.constant_buffers[i].data(),
+                        draw.constant_buffers[i].size());
+        }
     }
 
     VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
@@ -7916,8 +8010,14 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     VkDescriptorBufferInfo buffer_infos[4] = {};
     VkWriteDescriptorSet ubo_writes[4] = {};
     for (uint32_t i = 0; i < 4; ++i) {
-        buffer_infos[i] = {uniform_buffers[i].buffer, 0,
-                           draw.constant_buffers[i].size()};
+        const VkBuffer ubo_buffer =
+            use_live_bundle ? live_bundle_buffer.buffer : uniform_buffers[i].buffer;
+        const VkDeviceSize ubo_offset =
+            use_live_bundle ? live->bundle->cb_offset[i] : 0;
+        const VkDeviceSize ubo_size =
+            use_live_bundle ? live->bundle->cb_size[i]
+                            : draw.constant_buffers[i].size();
+        buffer_infos[i] = {ubo_buffer, ubo_offset, ubo_size};
         ubo_writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         ubo_writes[i].dstSet = ubo_set;
         ubo_writes[i].dstBinding = i;
@@ -8327,6 +8427,44 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         return result;
     }
     // Depth-background live path: color/depth imports are copied below.
+    if (use_live_bundle) {
+        VkImageMemoryBarrier bundle_barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        bundle_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        bundle_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        bundle_barrier.image = live_bundle_image;
+        bundle_barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        bundle_barrier.subresourceRange.levelCount = 1;
+        bundle_barrier.subresourceRange.layerCount = 1;
+        bundle_barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+        bundle_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        bundle_barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
+                                1, &bundle_barrier);
+        VkBufferImageCopy bundle_copy{};
+        bundle_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        bundle_copy.imageSubresource.layerCount = 1;
+        bundle_copy.imageExtent = {live->bundle->width, live->bundle->height, 1};
+        fn.vkCmdCopyImageToBuffer(command, live_bundle_image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                  live_bundle_buffer.buffer, 1, &bundle_copy);
+        VkBufferMemoryBarrier bundle_read{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        bundle_read.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        bundle_read.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT |
+                                    VK_ACCESS_INDEX_READ_BIT |
+                                    VK_ACCESS_UNIFORM_READ_BIT;
+        bundle_read.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        bundle_read.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        bundle_read.buffer = live_bundle_buffer.buffer;
+        bundle_read.offset = 0;
+        bundle_read.size = static_cast<uint64_t>(live->bundle->width) *
+                           live->bundle->height;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_VERTEX_INPUT_BIT |
+                                    VK_PIPELINE_STAGE_VERTEX_SHADER_BIT |
+                                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                                0, 0, nullptr, 1, &bundle_read, 0, nullptr);
+    }
     VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -8473,12 +8611,18 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     VkBuffer vertex_handles[3] = {VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE};
     VkDeviceSize vertex_offsets[3] = {0, 0, 0};
     for (size_t i = 0; i < draw.vertex_bindings.size(); ++i) {
-        vertex_handles[i] = vertex_buffers[i].buffer;
+        vertex_handles[i] = use_live_bundle ? live_bundle_buffer.buffer
+                                            : vertex_buffers[i].buffer;
+        if (use_live_bundle) vertex_offsets[i] = live->bundle->vb_offset[i];
     }
     fn.vkCmdBindVertexBuffers(command, 0,
                               static_cast<uint32_t>(draw.vertex_bindings.size()),
                               vertex_handles, vertex_offsets);
-    fn.vkCmdBindIndexBuffer(command, index_buffer.buffer, 0, VK_INDEX_TYPE_UINT16);
+    fn.vkCmdBindIndexBuffer(command,
+                            use_live_bundle ? live_bundle_buffer.buffer
+                                            : index_buffer.buffer,
+                            use_live_bundle ? live->bundle->ib_offset : 0,
+                            VK_INDEX_TYPE_UINT16);
     VkViewport viewport{draw.viewport_x, draw.viewport_y + draw.viewport_height,
                         draw.viewport_width, -draw.viewport_height, 0.0f, 1.0f};
     VkRect2D scissor{{0, 0}, {draw.width, draw.height}};
@@ -8657,10 +8801,10 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &command;
-    VkDeviceMemory keyed_memories[3] = {};
-    uint64_t acquire_keys[3] = {};
-    uint32_t acquire_timeouts[3] = {5000, 5000, 5000};
-    uint64_t release_keys[3] = {};
+    VkDeviceMemory keyed_memories[4] = {};
+    uint64_t acquire_keys[4] = {};
+    uint32_t acquire_timeouts[4] = {5000, 5000, 5000, 5000};
+    uint64_t release_keys[4] = {};
     uint32_t keyed_count = 0;
     VkWin32KeyedMutexAcquireReleaseInfoKHR keyed{
         VK_STRUCTURE_TYPE_WIN32_KEYED_MUTEX_ACQUIRE_RELEASE_INFO_KHR};
@@ -8677,6 +8821,12 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         acquire_keys[keyed_count] = 1;
         release_keys[keyed_count] = 0;
         ++keyed_count;
+        if (use_live_bundle) {
+            keyed_memories[keyed_count] = live_bundle_memory;
+            acquire_keys[keyed_count] = 1;
+            release_keys[keyed_count] = 0;
+            ++keyed_count;
+        }
         keyed.acquireCount = keyed_count;
         keyed.pAcquireSyncs = keyed_memories;
         keyed.pAcquireKeys = acquire_keys;
@@ -12372,11 +12522,12 @@ bool RenderCapturedDrawToSharedFlaggedLiveResources(
     return true;
 }
 
-bool RenderCapturedDepthBackgroundToSharedLive(
+static bool RenderCapturedDepthBackgroundToSharedLiveImpl(
     const std::string& capture_dir, void* color_handle, void* flag_handle,
     void* before_handle, void* depth_handle, uint32_t width, uint32_t height,
     uint32_t dxgi_format, uint64_t adapter_luid, bool has_adapter_luid,
-    const GpuChecksum& expected, std::string* error) {
+    const GpuChecksum& expected, const LiveDepthBundle* bundle,
+    std::string* error) {
     if (color_handle == nullptr || flag_handle == nullptr ||
         before_handle == nullptr || depth_handle == nullptr) {
         if (error) *error = "null live depth color, flag, before or depth texture";
@@ -12399,6 +12550,7 @@ bool RenderCapturedDepthBackgroundToSharedLive(
     live.adapter_luid = adapter_luid;
     live.has_adapter_luid = has_adapter_luid;
     live.expected = &expected;
+    live.bundle = bundle;
     const CapturedDrawReplayResult render =
         RunCapturedDepthBackgroundReplay(capture_dir, validation, false, 0, &live);
     if (!render.render_ok || !render.shared_texture_ok ||
@@ -12422,6 +12574,50 @@ bool RenderCapturedDepthBackgroundToSharedLive(
         return false;
     }
     return true;
+}
+
+bool RenderCapturedDepthBackgroundToSharedLive(
+    const std::string& capture_dir, void* color_handle, void* flag_handle,
+    void* before_handle, void* depth_handle, uint32_t width, uint32_t height,
+    uint32_t dxgi_format, uint64_t adapter_luid, bool has_adapter_luid,
+    const GpuChecksum& expected, std::string* error) {
+    return RenderCapturedDepthBackgroundToSharedLiveImpl(
+        capture_dir, color_handle, flag_handle, before_handle, depth_handle,
+        width, height, dxgi_format, adapter_luid, has_adapter_luid, expected,
+        nullptr, error);
+}
+
+bool RenderCapturedDepthBackgroundToSharedLiveResources(
+    const std::string& capture_dir, void* color_handle, void* flag_handle,
+    void* before_handle, void* depth_handle, void* bundle_texture,
+    uint32_t bundle_width, uint32_t bundle_height, const uint32_t vb_offset[3],
+    const uint32_t vb_size[3], uint32_t ib_offset, uint32_t ib_size,
+    const uint32_t cb_offset[4], const uint32_t cb_size[4], uint32_t width,
+    uint32_t height, uint32_t dxgi_format, uint64_t adapter_luid,
+    bool has_adapter_luid, const GpuChecksum& expected, std::string* error) {
+    if (bundle_texture == nullptr || vb_offset == nullptr || vb_size == nullptr ||
+        cb_offset == nullptr || cb_size == nullptr) {
+        if (error) *error = "null live depth bundle arguments";
+        return false;
+    }
+    LiveDepthBundle bundle;
+    bundle.texture = static_cast<HANDLE>(bundle_texture);
+    bundle.width = bundle_width;
+    bundle.height = bundle_height;
+    for (int i = 0; i < 3; ++i) {
+        bundle.vb_offset[i] = vb_offset[i];
+        bundle.vb_size[i] = vb_size[i];
+    }
+    bundle.ib_offset = ib_offset;
+    bundle.ib_size = ib_size;
+    for (int i = 0; i < 4; ++i) {
+        bundle.cb_offset[i] = cb_offset[i];
+        bundle.cb_size[i] = cb_size[i];
+    }
+    return RenderCapturedDepthBackgroundToSharedLiveImpl(
+        capture_dir, color_handle, flag_handle, before_handle, depth_handle,
+        width, height, dxgi_format, adapter_luid, has_adapter_luid, expected,
+        &bundle, error);
 }
 
 bool ProbeLiveDepthKmtImport(void* depth_handle, uint32_t width, uint32_t height,
