@@ -92,7 +92,7 @@ records `helper_abi=4`.
 
 The re-review of `619b911`/`26768f7` **accepted the fix set as experimental for
 the T-108 one-draw scope** with no Critical/High/Medium findings. Remaining
-Lows were addressed in the final pass:
+Lows were addressed in the final pass (commit `07af3eb`):
 
 - The injected fullscreen draw now calls the saved original `Draw`, so it no
   longer re-enters the hook, increments the draw ordinal or pollutes

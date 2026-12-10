@@ -6,7 +6,7 @@ flag and the proxy can use it in an opt-in post-draw mode. Independent review
 is requested. The pre-draw checksum gate remains the default; literal
 zero-readback is not yet the default behavior.
 
-Build: `2026-12-10T00:53:31Z 619b91136264`.
+Build: `2026-12-10T01:18:30Z 07af3eb3ad2f`.
 
 ## What changed
 
@@ -101,8 +101,10 @@ overwrite. The poison control does:
 | Wrong expected + poison | `postdraw-flag=0` | all 2,073,600 pixels remain `(1,2,3,255)` |
 
 This proves the D3D pass samples the flag and takes both the overwrite and
-discard branches. The flag value is read only because the test capture env is
-set; production post-draw mode does not read it back.
+discard branches. The injected pass calls the saved original `Draw`, so it is
+not logged as a game draw and does not shift the draw ordinal. The flag value is
+read only because the test capture env is set; production post-draw mode does not
+read it back.
 
 ## Pre-draw regression
 
