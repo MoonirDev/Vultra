@@ -6781,6 +6781,148 @@ VULTRA_TEST(aperture_sprite_blit_requires_sole_bound_target) {
     FreeLibrary(d3d11);
 }
 
+VULTRA_TEST(aperture_sprite_blit_rejects_non_slot_zero_states) {
+    HMODULE d3d11 = LoadLibraryW(L"d3d11.dll");
+    CHECK(d3d11 != nullptr);
+    if (d3d11 == nullptr) return;
+    using CreateDeviceFn = HRESULT(WINAPI*)(
+        IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT,
+        const D3D_FEATURE_LEVEL*, UINT, UINT, ID3D11Device**,
+        D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
+    const auto create_device = reinterpret_cast<CreateDeviceFn>(
+        GetProcAddress(d3d11, "D3D11CreateDevice"));
+    CHECK(create_device != nullptr);
+    if (create_device == nullptr) {
+        FreeLibrary(d3d11);
+        return;
+    }
+    ID3D11Device* device = nullptr;
+    ID3D11DeviceContext* context = nullptr;
+    D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
+    const D3D_FEATURE_LEVEL requested_levels[] = {D3D_FEATURE_LEVEL_11_0};
+    CHECK(SUCCEEDED(create_device(
+        nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, requested_levels,
+        ARRAYSIZE(requested_levels), D3D11_SDK_VERSION, &device, &level,
+        &context)));
+    CHECK(device != nullptr);
+    CHECK(context != nullptr);
+    CHECK(level == D3D_FEATURE_LEVEL_11_0);
+    if (device == nullptr || context == nullptr) {
+        if (context != nullptr) context->Release();
+        if (device != nullptr) device->Release();
+        FreeLibrary(d3d11);
+        return;
+    }
+    D3D11_TEXTURE2D_DESC target_desc{};
+    target_desc.Width = 8;
+    target_desc.Height = 8;
+    target_desc.MipLevels = 1;
+    target_desc.ArraySize = 1;
+    target_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    target_desc.SampleDesc.Count = 1;
+    target_desc.Usage = D3D11_USAGE_DEFAULT;
+    target_desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+    ID3D11Texture2D* target = nullptr;
+    ID3D11RenderTargetView* target_rtv = nullptr;
+    CHECK(SUCCEEDED(device->CreateTexture2D(&target_desc, nullptr, &target)));
+    if (target != nullptr) {
+        CHECK(SUCCEEDED(
+            device->CreateRenderTargetView(target, nullptr, &target_rtv)));
+    }
+    ID3D11Texture2D* second_target = nullptr;
+    ID3D11RenderTargetView* second_rtv = nullptr;
+    CHECK(SUCCEEDED(
+        device->CreateTexture2D(&target_desc, nullptr, &second_target)));
+    if (second_target != nullptr) {
+        CHECK(SUCCEEDED(
+            device->CreateRenderTargetView(second_target, nullptr, &second_rtv)));
+    }
+    D3D11_TEXTURE2D_DESC source_desc = target_desc;
+    source_desc.BindFlags =
+        D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    ID3D11Texture2D* source = nullptr;
+    CHECK(SUCCEEDED(device->CreateTexture2D(&source_desc, nullptr, &source)));
+    D3D11_TEXTURE2D_DESC uav_desc{};
+    uav_desc.Width = 4;
+    uav_desc.Height = 4;
+    uav_desc.MipLevels = 1;
+    uav_desc.ArraySize = 1;
+    uav_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    uav_desc.SampleDesc.Count = 1;
+    uav_desc.Usage = D3D11_USAGE_DEFAULT;
+    uav_desc.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
+    ID3D11Texture2D* uav_texture = nullptr;
+    ID3D11UnorderedAccessView* uav = nullptr;
+    CHECK(SUCCEEDED(
+        device->CreateTexture2D(&uav_desc, nullptr, &uav_texture)));
+    if (uav_texture != nullptr) {
+        CHECK(SUCCEEDED(
+            device->CreateUnorderedAccessView(uav_texture, nullptr, &uav)));
+    }
+    if (target_rtv != nullptr && second_rtv != nullptr && source != nullptr &&
+        uav != nullptr) {
+        // Two bound RTVs: the blit must fail closed and leave both bound.
+        ID3D11RenderTargetView* both[2] = {target_rtv, second_rtv};
+        context->OMSetRenderTargets(2, both, nullptr);
+        std::string error;
+        CHECK(!vultra::translate::detail::BlitColorTextureToRtv(
+            device, context, target_rtv, source, 8, 8, &error));
+        CHECK(error.find("sole bound render target") != std::string::npos);
+        ID3D11RenderTargetView* restored[2] = {};
+        ID3D11DepthStencilView* restored_dsv = nullptr;
+        context->OMGetRenderTargets(2, restored, &restored_dsv);
+        CHECK(restored[0] == target_rtv);
+        CHECK(restored[1] == second_rtv);
+        if (restored[0] != nullptr) restored[0]->Release();
+        if (restored[1] != nullptr) restored[1]->Release();
+        if (restored_dsv != nullptr) restored_dsv->Release();
+
+        // A sole non-null RTV in slot 1 must also fail closed.
+        ID3D11RenderTargetView* gap[2] = {nullptr, second_rtv};
+        context->OMSetRenderTargets(2, gap, nullptr);
+        error.clear();
+        CHECK(!vultra::translate::detail::BlitColorTextureToRtv(
+            device, context, second_rtv, source, 8, 8, &error));
+        CHECK(error.find("sole bound render target") != std::string::npos);
+        ID3D11RenderTargetView* restored_gap[2] = {};
+        ID3D11DepthStencilView* gap_dsv = nullptr;
+        context->OMGetRenderTargets(2, restored_gap, &gap_dsv);
+        CHECK(restored_gap[0] == nullptr);
+        CHECK(restored_gap[1] == second_rtv);
+        if (restored_gap[0] != nullptr) restored_gap[0]->Release();
+        if (restored_gap[1] != nullptr) restored_gap[1]->Release();
+        if (gap_dsv != nullptr) gap_dsv->Release();
+
+        // A high-slot UAV must survive a successful blit unchanged.
+        context->OMSetRenderTargetsAndUnorderedAccessViews(
+            1, &target_rtv, nullptr, 3, 1, &uav, nullptr);
+        error.clear();
+        CHECK(vultra::translate::detail::BlitColorTextureToRtv(
+            device, context, target_rtv, source, 8, 8, &error));
+        CHECK(error.empty());
+        ID3D11RenderTargetView* after_rtv = nullptr;
+        ID3D11DepthStencilView* after_dsv = nullptr;
+        ID3D11UnorderedAccessView* after_uav = nullptr;
+        context->OMGetRenderTargetsAndUnorderedAccessViews(
+            1, &after_rtv, &after_dsv, 3, 1, &after_uav);
+        CHECK(after_rtv == target_rtv);
+        CHECK(after_uav == uav);
+        if (after_rtv != nullptr) after_rtv->Release();
+        if (after_dsv != nullptr) after_dsv->Release();
+        if (after_uav != nullptr) after_uav->Release();
+    }
+    if (uav != nullptr) uav->Release();
+    if (uav_texture != nullptr) uav_texture->Release();
+    if (source != nullptr) source->Release();
+    if (second_rtv != nullptr) second_rtv->Release();
+    if (second_target != nullptr) second_target->Release();
+    if (target_rtv != nullptr) target_rtv->Release();
+    if (target != nullptr) target->Release();
+    context->Release();
+    device->Release();
+    FreeLibrary(d3d11);
+}
+
 VULTRA_TEST(depth_background_replay_requires_captured_streams) {
     namespace fs = std::filesystem;
     const auto directory =
