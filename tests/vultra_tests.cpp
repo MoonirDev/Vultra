@@ -6278,6 +6278,7 @@ VULTRA_TEST(aperture_sprite_replay_requires_mip_chain) {
 
 VULTRA_TEST(aperture_sprite_opt_in_flags_require_exact_one) {
     using vultra::translate::detail::LiveRenderApertureSpriteEnabled;
+    using vultra::translate::detail::LiveRenderApertureSpritePerFrameEnabled;
     using vultra::translate::detail::LiveRenderApertureSpritePoisonEnabled;
     ScopedEnv sprite("VULTRA_LIVE_RENDER_APERTURE_SPRITE", "1");
     CHECK(LiveRenderApertureSpriteEnabled());
@@ -6290,6 +6291,14 @@ VULTRA_TEST(aperture_sprite_opt_in_flags_require_exact_one) {
     vultra::platform::SetEnv("VULTRA_LIVE_RENDER_APERTURE_SPRITE_POISON",
                              "2");
     CHECK(!LiveRenderApertureSpritePoisonEnabled());
+    ScopedEnv per_frame("VULTRA_LIVE_RENDER_APERTURE_SPRITE_PERFRAME", "1");
+    CHECK(LiveRenderApertureSpritePerFrameEnabled());
+    vultra::platform::SetEnv("VULTRA_LIVE_RENDER_APERTURE_SPRITE_PERFRAME",
+                             "0");
+    CHECK(!LiveRenderApertureSpritePerFrameEnabled());
+    vultra::platform::SetEnv("VULTRA_LIVE_RENDER_APERTURE_SPRITE_PERFRAME",
+                             "true");
+    CHECK(!LiveRenderApertureSpritePerFrameEnabled());
 }
 
 VULTRA_TEST(aperture_sprite_blit_rejects_null_state) {

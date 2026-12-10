@@ -2964,6 +2964,7 @@ inline bool LiveRenderEnabled();
 inline bool LiveRenderPostDrawEnabled();
 inline bool LiveRenderAperturePreflightEnabled();
 inline bool LiveRenderApertureSpriteEnabled();
+inline bool LiveRenderApertureSpritePerFrameEnabled();
 inline ReplacementCapture& ReplacementState();
 inline bool ReplacementMatchesDraw(ID3D11DeviceContext* context, UINT index_count,
                                    UINT start_index, INT base_vertex);
@@ -3005,14 +3006,16 @@ inline void STDMETHODCALLTYPE HookDrawIndexed(ID3D11DeviceContext* context, UINT
     // Per-frame matching is only for the opt-in live post-draw path. The older
     // pre-draw replacement stays once-per-process, as before this increment.
     // The Aperture preflight is a test-only second-title probe and deliberately
-    // matches the global draw ordinal; normal per-frame replacement behavior is
-    // unchanged when the preflight flag is absent.
-    const uint32_t match_ordinal =
-        (LiveRenderEnabled() && LiveRenderPostDrawEnabled() &&
-         !LiveRenderAperturePreflightEnabled() &&
-         !LiveRenderApertureSpriteEnabled())
-            ? frame_ordinal
-            : ordinal;
+    // matches the global draw ordinal. The Aperture sprite path matches the
+    // global ordinal by default; VULTRA_LIVE_RENDER_APERTURE_SPRITE_PERFRAME=1
+    // switches it to the within-frame ordinal so the sprite is replaced on
+    // every frame (the shader/argument gate still applies to each match).
+    const bool per_frame_match =
+        LiveRenderEnabled() && LiveRenderPostDrawEnabled() &&
+        !LiveRenderAperturePreflightEnabled() &&
+        (!LiveRenderApertureSpriteEnabled() ||
+         LiveRenderApertureSpritePerFrameEnabled());
+    const uint32_t match_ordinal = per_frame_match ? frame_ordinal : ordinal;
     const bool replacement_match =
         !deferred && ReplacementConfigured() &&
         match_ordinal == ReplacementIndex() &&
@@ -3808,6 +3811,17 @@ inline bool LiveRenderApertureSpriteEnabled() {
     wchar_t text[8] = {};
     const DWORD length = GetEnvironmentVariableW(
         L"VULTRA_LIVE_RENDER_APERTURE_SPRITE", text, 8);
+    return length == 1 && text[0] == L'1';
+}
+
+// Opt-in: match the Aperture sprite by its within-frame draw ordinal instead of
+// the process-global ordinal, so the replacement runs once per frame. The
+// captured sprite draw is the first draw of each frame in the observed title;
+// the shader/argument checks still gate every match.
+inline bool LiveRenderApertureSpritePerFrameEnabled() {
+    wchar_t text[8] = {};
+    const DWORD length = GetEnvironmentVariableW(
+        L"VULTRA_LIVE_RENDER_APERTURE_SPRITE_PERFRAME", text, 8);
     return length == 1 && text[0] == L'1';
 }
 
