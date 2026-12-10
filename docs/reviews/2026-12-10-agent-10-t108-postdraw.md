@@ -5,7 +5,7 @@ Reviewer: Agent 10 (independent review subagent)
 Scope: commit `32fa0e1`, with `edf6a1b` noted as a partial fix
 Verdict: **reject as-is** for postdraw acceptance. The ABI 4 flag helper and
 harness were accepted as experimental; the opt-in post-draw proxy and evidence
-required changes.
+required changes. Fix set `619b911` addresses the findings; re-review requested.
 
 ## High
 

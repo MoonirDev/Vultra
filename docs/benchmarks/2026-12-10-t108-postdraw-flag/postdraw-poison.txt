@@ -1,3 +1,3 @@
-﻿correct_poison: flag=1 target_matches_reference=True
+﻿correct_poison: flag=1 target_matches_reference=True poison_pixels=0
 wrong_poison: flag=0 poison_pixels=2073600 other_pixels=0 first_pixel=1,2,3,255 target_matches_reference=False
 reference_sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020

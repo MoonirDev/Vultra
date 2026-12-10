@@ -1,9 +1,10 @@
 ﻿T-108 / T-107a evidence
-build=Vultra 0.1.0 (Release, build 2026-12-10T00:28:28Z edf6a1b4a515)
-flag_harness: success=True outcome=validated helper_abi=4 reference_match=True mismatched_bytes=0 max_delta=0 validation_clean=True external_verified=True flag_test=True flag_match=True flag_mismatch_detected=True flag_match_value=1 flag_mismatch_value=0
-postdraw: live-render-external=verified postdraw-prepared postdraw-captured postdraw-applied
+build=Vultra 0.1.0 (Release, build 2026-12-10T00:53:31Z 619b91136264)
+flag_harness: success=True outcome=validated helper_abi=4 reference_match=True mismatched_bytes=0 max_delta=0 validation_clean=True external_verified=True flag_test=True flag_match=True flag_mismatch_detected=True flag_match_value=1 flag_mismatch_value=0 negative_cases=13
+postdraw: live-render-external=verified postdraw-prepared postdraw-flag=1 postdraw-captured postdraw-applied
 postdraw_target: exact_match=True mismatched_bytes=0 max_delta=0 sha256=17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020
-postdraw_wrong: postdraw-expected=wrong; target equals reference because the snapshot is the real draw output; flag=0 is proven by the harness
+poison_correct: flag=1 target_matches_reference=True poison_pixels=0
+poison_wrong: flag=0 target_matches_reference=False poison_pixels=2073600 other_pixels=0 first_pixel=1,2,3,255
 predraw_harness: success=True outcome=validated helper_abi=4 reference_match=True mismatched_bytes=0 external_verified=True translator=external-backend
 predraw_ingame: live-render-shared-status=ok gpu-checksum=253801eb904e01153e44ac6396e10102 validation-errors=0 replace-shared-upload replace-skip
 tests: 140 unit tests, 0 failures; CTest 3/3

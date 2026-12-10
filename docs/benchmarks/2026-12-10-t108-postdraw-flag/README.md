@@ -6,7 +6,7 @@ flag and the proxy can use it in an opt-in post-draw mode. Independent review
 is requested. The pre-draw checksum gate remains the default; literal
 zero-readback is not yet the default behavior.
 
-Build: `2026-12-10T00:28:28Z edf6a1b4a515`.
+Build: `2026-12-10T00:53:31Z 619b91136264`.
 
 ## What changed
 
@@ -91,10 +91,9 @@ mismatched_bytes=0
 max_delta=0
 ```
 
-The wrong-checksum control (`ingame-postdraw-wrong.txt`) logs
-`postdraw-expected=wrong`. The original non-poison target equals `rtv_after.bin`
-because the captured snapshot is the real draw output, so that control alone
-cannot distinguish discard from overwrite. The poison control does:
+A non-poison wrong-checksum target would still equal `rtv_after.bin` because the
+captured snapshot is the real draw output, so it cannot distinguish discard from
+overwrite. The poison control does:
 
 | Run | Logged flag | Target result |
 |---|---|---|
