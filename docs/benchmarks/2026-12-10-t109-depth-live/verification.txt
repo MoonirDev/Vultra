@@ -1,18 +1,30 @@
-build=Vultra 0.1.0 (Release, build 2026-12-10T08:45:19Z 4b0a111cb8f5)
-frames_captured=11
-depth_prepared=8
-depth_applied=8
-flag_1=8
+build=Vultra 0.1.0 (Release, build 2026-12-10T09:10:42Z 4885049e91e5)
+frames_captured=12
+depth_prepared=9
+depth_applied=9
+flag_1=9
 flag_0=0
-postdraw_applied=8
+postdraw_applied=9 (pass ran; the shader gates the write)
 helper_or_depth_failed=0 observed
-vulkan_errors=0 (validation enabled)
+vulkan_errors=0 (validation enabled, active messenger required)
+
+negative_control_build=Vultra 0.1.0 (Release, build 2026-12-10T09:10:42Z 4885049e91e5)
+negative_control_frames=10
+negative_control_prepared=7
+negative_control_flag_0=7
+negative_control_postdraw_flag_0=7
+negative_control_flag_1=0
+negative_control_postdraw_flag_1=0
+negative_control_errors=0
+negative_control_meaning=wrong expected checksum -> flag=0 -> shader discards overwrite
+
 depth_source_format=19 (R32G8X24_TYPELESS)
 depth_view_format=20 (D32_FLOAT_S8X24_UINT)
 dimensions=1920x1080
-replacement=post-draw overwrite gated by the GPU flag; the real draw still runs
+replacement=post-draw pass gated by the GPU flag; the real draw still runs
 geometry=captured invariant BC3/3VB/IB/4CB, not the live bundle
-flag_meaning=GPU checksum of the live-rendered color matches captured rtv_after exactly
+flag_meaning=four 32-bit GPU checksum sums match captured rtv_after; not byte-exact pixels or the final presented RTV
 unproven=visual/frame-capture comparison, all frames, live bundle, depth content/stencil, reverse sync, AMD/Intel/WARP, GPU handle leaks
+run_json_note=exit_code=1 with frame-threshold is harness termination, not a helper failure
 tests=144 unit tests, 0 failures; CTest 3/3
 cleanup_check=ok via scripts/verify-cleanup.ps1 (staged proxies/processes/temp outputs only; not a GPU handle-leak measurement)

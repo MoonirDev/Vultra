@@ -705,12 +705,15 @@
   opt-in post-draw replacement. It imports shared color/before/flag plus the KMT
   depth, renders with the captured invariant BC3/3VB/IB/4CB data and the GPU
   checksum/flag, and the existing post-draw pass overwrites the RTV only on
-  flag=1; the real draw still runs. Clean-build in-game: 11 frames, 8 depth
-  draws reached, 8 prepared/applied, 8 `flag=1`, 8 `postdraw-applied`, 0
-  helper/depth failures, 0 Vulkan validation errors. Remaining: live 3VB/4CB
+  flag=1; the real draw still runs. Clean-build in-game: 12 frames, 9 depth
+  draws reached, 9 prepared/applied, 9 `flag=1`, 9 `postdraw-applied`, 0
+  helper/depth failures, 0 Vulkan validation errors. A wrong-checksum control
+  reached 7 draws with 7 `flag=0`/`postdraw-flag=0` and 0 `flag=1`, so the
+  shader discarded the overwrite. Remaining: live 3VB/4CB
   bundle, cross-frame depth cache, reverse sync/handle lifetime, positive
   automated ABI 7 harness test, visual/frame-capture comparison, AMD/Intel/WARP,
-  GPU handle-leak measurement. 144 tests; review requested.
+  GPU handle-leak measurement. 144 tests; review fixes applied, re-review
+  requested.
 
 - **K-053** The T-118 stencil replay validates the captured EQUAL/ZERO state with
   seeded 16/17/1 bands, not a game-authored stencil change. All scanned game

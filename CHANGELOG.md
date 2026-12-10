@@ -1457,16 +1457,20 @@ ADR-060.
   20MTD depth draw with the captured invariant BC3/3VB/IB/4CB data, and writes
   the GPU checksum/flag. On flag=1 the existing post-draw fullscreen pass
   overwrites the RTV; the real D3D11 draw still runs.
-- Clean-build in-game: 11 frames, 8 depth draws reached, 8
-  `postdraw-live-depth=applied flag=1`, 8 `postdraw-applied`, 0 helper/depth
-  failures, 0 Vulkan validation errors. `flag=1` proves the live-rendered color
-  checksum matches the captured `rtv_after`; it does not prove a visual/frame
-  capture, all frames, the live 3VB/4CB bundle, depth content/stencil, reverse
-  sync or cross-vendor behavior.
-- The probe now requires an active validation messenger when validation is
-  requested and checks submit/wait before releasing imported memory. ABI 7 bumps
-  the proxy cap and stale/bad-ABI fixtures; the ABI test checks the new export
-  and null-argument rejection. 144 tests, CTest 3/3.
+- Clean-build in-game: 12 frames, 9 depth draws reached, 9
+  `postdraw-live-depth=applied flag=1`, 9 `postdraw-applied`, 0 helper/depth
+  failures, 0 Vulkan validation errors. A wrong-checksum control reached 7
+  draws with 7 `flag=0`/`postdraw-flag=0` and 0 `flag=1`, so the shader
+  discarded the overwrite. `flag=1` proves the four 32-bit GPU checksum sums of
+  the rendered helper color match the captured `rtv_after`; it does not prove
+  byte-exact pixels, the final presented RTV, a visual/frame capture, all
+  frames, the live 3VB/4CB bundle, depth content/stencil, reverse sync or
+  cross-vendor behavior.
+- The probe requires an active validation messenger when validation is
+  requested and checks submit/wait before releasing imported memory; the live
+  path requires `VK_KHR_win32_keyed_mutex` and waits for device idle before
+  reclaiming a failed submit. ABI 7 bumps the proxy cap and stale/bad-ABI
+  fixtures; the live-shared harness accepts ABI 7. 144 tests, CTest 3/3.
 - The live 3VB/4CB bundle, cross-frame depth cache, reverse synchronization,
   positive automated ABI 7 harness test and visual/reference comparison remain.
 

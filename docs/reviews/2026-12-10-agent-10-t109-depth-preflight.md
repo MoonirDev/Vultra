@@ -873,3 +873,26 @@ and the ABI 3 harness still rejects ABI 7 (M4). After those fixes and the Low
 documentation corrections, experimental retention is reasonable; this review
 does not accept the final-frame/visual claim, flag=0 behavior, cross-vendor
 behavior, or the live 3-VB/4-CB/cache path.
+
+## Fix response (2026-12-10)
+
+Applied in `b62490e` (source/tests) and re-pinned in the evidence directory:
+
+- M1: `CapturedDrawReplayResult::validation_messenger_active` is set from
+  `debug_messenger_active()`; `RenderCapturedDepthBackgroundToSharedLive` fails
+  when validation is requested without an active messenger.
+- M2: the failed submit/fence-wait path calls `vkDeviceWaitIdle` before
+  destroying the fence, freeing the command buffer or releasing imported images.
+- M3: the live depth path fails closed unless the selected GPU supports
+  `VK_KHR_win32_keyed_mutex`.
+- M4: `src/benchmark/live_shared_harness.cpp` accepts ABI 3-7.
+- Low: added a test-only wrong-checksum control; imported before/depth images
+  return to `GENERAL`; evidence notes that `run.json exit_code=1` is the
+  capture-threshold termination and that `flag=1` is a four-word checksum, not
+  byte-exact pixels or the final presented RTV; stale "not wired"/ABI-cap docs
+  corrected.
+
+Clean build `2026-12-10T09:10:42Z 4885049e91e5`: normal run 12 frames, 9/9
+reached depth draws applied with `flag=1`, 9 `postdraw-applied`, 0 validation
+errors. Wrong-checksum control: 10 frames, 7/7 reached draws `flag=0`,
+7 `postdraw-flag=0`, 0 `flag=1`. 144 tests, CTest 3/3. Re-review requested.

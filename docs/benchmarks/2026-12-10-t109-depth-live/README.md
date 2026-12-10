@@ -26,7 +26,7 @@ D3D11 draw still runs and the overwrite is the replacement step.
 
 ## Evidence
 
-Build: `2026-12-10T08:45:19Z 4b0a111cb8f5` (clean Release build).
+Build: `2026-12-10T09:10:42Z 4885049e91e5` (clean Release build).
 
 Environment (same opt-in shape as the previous depth preflight):
 
@@ -48,8 +48,8 @@ VULTRA_DRAW_CAPTURE=<proxy draw log>
 VULTRA_LIVE_RENDER_LOG=<helper log>
 ```
 
-Result: 11 frames captured; the per-frame matcher reached the recurring depth
-draw on 8 of them. All 8 logged:
+Result: 12 frames captured; the per-frame matcher reached the recurring depth
+draw on 9 of them. All 9 logged:
 
 ```text
 postdraw-live-depth=prepared width=1920 height=1080 format=19
@@ -58,16 +58,34 @@ postdraw-frame=1 global=<n>
 postdraw-applied
 ```
 
-Counts: 8 prepared, 8 applied, 8 `flag=1`, 8 `postdraw-applied`, 0 observed
+Counts: 9 prepared, 9 applied, 9 `flag=1`, 9 `postdraw-applied`, 0 observed
 helper/depth failures. The helper Vulkan log has 0 validation errors with
-validation enabled. This exercises repeated NT-handle imports of the shared
-color/before/flag textures and the KMT depth across frames.
+validation enabled, an active messenger is required, and `VK_KHR_win32_keyed_mutex`
+is checked before the keyed submit. This exercises repeated NT-handle imports of
+the shared color/before/flag textures and the KMT depth across frames.
+`run.json` has `exit_code=1` with `capture_end_reason=frame-threshold`; that is
+the harness terminating the game after the capture threshold, not a helper
+failure.
+
+`postdraw-applied` means the post-draw pass ran; the fullscreen shader itself
+performs the flag check (`Flag.Load(...).r == 0u -> discard`).
+
+## Negative control
+
+A second clean-build run used `VULTRA_LIVE_RENDER_POSTDRAW_WRONG=1` (flips one
+expected checksum word) and `VULTRA_LIVE_RENDER_POSTDRAW_CAPTURE=1`. It reached
+7 depth draws: 7 `applied flag=0`, 7 `postdraw-flag=0`, 0 `flag=1`, 0
+`postdraw-flag=1`, 0 validation errors. The shader therefore discarded the
+overwrite; the gate is not a no-op. Logs: `ingame-depth-wrong.txt`,
+`ingame-wrong-vulkan-log.txt`, `run-wrong.json`.
 
 ## What the flag does and does not prove
 
-`flag=1` means the GPU checksum of the live-rendered color matches the captured
-`rtv_after` checksum exactly; the proxy then overwrites the game RTV with that
-color through the already-validated post-draw pass. It does not:
+`flag=1` means the GPU checksum of the live-rendered helper color (four 32-bit
+reduction sums) matches the captured `rtv_after` checksum; the proxy then
+overwrites the game RTV with that color through the already-validated post-draw
+pass. It is not a byte-exact-pixel or final-presented-RTV comparison. It does
+not:
 
 - provide a visual or frame-capture comparison of the final presented frame;
 - prove every frame reaches the depth draw (8/11 did in this run);
