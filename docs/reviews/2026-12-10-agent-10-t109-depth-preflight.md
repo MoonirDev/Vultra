@@ -1031,3 +1031,209 @@ independent re-review accepted experimental retention for the tested adapter;
 the remaining items are Low and non-blocking (positive ABI 7 harness test, final
 frame comparison, ignored begin/end results were then checked, and the
 `PROJECT_STATE` header was corrected).
+
+---
+
+## ABI 8 review (2026-12-10)
+
+Scope: HEAD `0c2f652` (evidence/docs) over implementation `56602a1`.
+`git diff --stat 56602a1..HEAD -- src tests` is empty, so the source under
+review is exactly the ABI 8 implementation. Evidence build is
+`2026-12-10T09:44:38Z 56602a1565b4` (clean Release).
+
+Tests: ran `build\bin\vultra_tests.exe` at HEAD: **144 tests, 0 failures**. I
+did not rerun the in-game capture, CTest, Vulkan validation, the D3D11 debug
+layer or `verify-cleanup.ps1`; the pinned logs were read only. No implementation
+files were modified.
+
+Verdict: **request fixes for M1-M3 before accepting the opt-in ABI 8 live
+bundle as experimental retention; accept the cross-frame depth cache for the
+tested adapter.** There is no Critical or High finding; 3 Medium and 7 Low.
+The cache is the part
+used by the default ABI 7 path and it passes 8/8 `flag=1` with 7 hits/1 miss.
+The opt-in bundle is correctly fail-closed (9/9 prepared, 9/9 `flag=0`) and is
+not a live replacement, but its IA-layout validation, helper-failure cache
+invalidation and validation-enabled evidence are not acceptance-quality. No
+live-bundle replacement claim is accepted; the ABI 7 captured replay remains the
+only accepted path.
+
+### What is correct
+
+- **Packer layout and copies.** `ComputeLiveDepthBundleLayout` produces
+  vb offsets 0/256/512, ib 768, cb 1024/1280/1536/2048, a 2304x1 bundle,
+  `packed_size=2304`, nine dispatch groups for the evidence inputs, and rejects
+  zero/overflow/limit cases; `live_depth_bundle_layout` covers the exact values
+  and boundaries. The packer copies all three VBs, the IB and four CBs with the
+  live `ByteWidth`s, then dispatches the compute pack. The copy/dispatch order is
+  correct; the only defect in that area is the test-only poison offset (L1).
+- **Cache key/ownership.** The depth pack cache is separate from the ABI 6
+  generic cache (`device_wrapper.hpp:4653-4657`). Its key is width, height and
+  `packed_size`, keyed to the device pointer; that is sufficient for resource
+  reuse because the per-call layout offsets/sizes are passed to the helper and
+  the packed buffer/texture are repacked every call. The cache owns the shared
+  texture, UAV/SRV, packed buffer, keyed mutex, resource and NT handle;
+  `ReleaseSizeDependent` closes the handle and releases the objects. The bundle
+  returned to the caller owns AddRef'd texture/resource and a duplicated handle,
+  and `LiveDepthResourceBundle::Release` closes only the duplicate. Acquire 0 /
+  release 1 is consistent with the helper's 1 / 0.
+- **Helper bundle binding.** The helper imports the bundle as `R8_UINT` external
+  memory (`TRANSFER_SRC`), transitions `GENERAL -> TRANSFER_SRC_OPTIMAL`, copies
+  the whole image to one device-local buffer, and barriers it for vertex, index
+  and uniform reads. UBO descriptors use the bundle offsets/ranges; the three
+  vertex streams use the bundle offsets; the index buffer is UINT16 at the
+  bundle offset. The helper submits the bundle with keyed mutex 1 -> 0 and
+  releases it after the fence wait. `use_live_bundle` selects the bundle for
+  UBO/vertex/index and suppresses creation/memcpy of the captured buffers, so
+  there is no accidental captured VB/IB/CB binding when the bundle is present.
+  The captured pipeline input layout and draw arguments are still used (see M1
+  and the residual limits).
+- **Depth target cache.** `LiveDepthTargetCache` keys on device pointer, width,
+  height, source format and DSV format, holds an AddRef'd device and texture,
+  and borrows the legacy KMT handle from the texture (no `CloseHandle`). A hit
+  copies the live depth into the cached texture and waits for the D3D11 queue
+  before the helper imports it. The caller receives an AddRef'd texture and the
+  borrowed handle; `live_depth.Release()` drops the caller's reference while the
+  cache retains the texture. The default run logs 7 hits/1 miss and the live
+  bundle run 8 hits/1 miss with no copy failures.
+- **Proxy flow.** `VULTRA_LIVE_RENDER_LIVE_DEPTH_RESOURCES` is off by default;
+  when off, the established ABI 7 call is used (8/8 `flag=1` in the default
+  evidence). Pack failure or an unavailable ABI 8 export falls back to ABI 7.
+  The IA VB0-2/IB/VS CB0-3 COM references are released, partial shared-resource
+  failures are cleaned by the existing release path, and the `flag=0` result is
+  left for the fullscreen shader, which discards (`device_wrapper.hpp:4452`).
+  The real draw still runs and no RTV pixel capture is claimed.
+- **ABI/versioning/tests.** `VultraLiveRenderAbiVersion` returns 8; the ABI 8
+  export, null/argument rejection, proxy cap 8, live-shared harness cap 3-8,
+  ABI 7 preservation and bad-ABI 9 fixture are present. The unit test expects 8
+  and checks both depth exports; 144/0 passes.
+- **Evidence counts.** The default log has 11 frames, 8 prepared, 8
+  `applied flag=1`, 8 `postdraw-applied`, 7 depth-cache hits/1 miss and no
+  failure lines. The live-bundle log has 12 frames, 9 prepared, 9
+  `applied flag=0`, 8 resource-cache hits/1 miss, 8 depth-cache hits/1 miss, 9
+  `postdraw-applied` and no failure lines. The logs show 8/9 device sequences
+  and no validation messages (subject to M3). `run-cache.json` and
+  `run-live-bundle.json` report the expected build and frame counts.
+- **Stale-reference conclusion.** The `flag=0` result is observed and is the
+  correct safety behavior: the helper must not overwrite the live RTV when the
+  captured checksum is stale. The specific explanation that VB0-2/IB/CB1/CB3
+  are identical and CB0/CB2 differ is recorded in `verification.txt`, but the
+  raw one-shot dump is not pinned (L2). The conclusion that the next step is a
+  live reference gate is sound.
+
+### Findings
+
+- **Medium M1 - Live IA strides are read but not validated against the captured
+  pipeline.** The proxy reads `strides[3]` (`device_wrapper.hpp:5745-5749`) and
+  `available` checks offsets are zero, sizes are nonzero and the IB format is
+  `R16_UINT` (`:5757-5770`), but it never compares the live strides to the
+  captured depth draw. The helper builds its pipeline with the captured
+  `draw.vertex_bindings[i].stride` (`shader_probe.cpp:8120-8125`) and binds the
+  live bundle at the offsets (`:8611-8620`); only sizes are checked
+  (`:7487-7496`). A live stride/layout change would therefore be rendered with
+  the captured stride and only the checksum flag would reject it. The ABI 6
+  generic path already has the `ia_matches` model
+  (`device_wrapper.hpp:6058-6063`, comparing stride, offsets and IB format).
+  Add the equivalent depth
+  validation (or pass the live strides to the helper) and fail closed/fall back
+  on mismatch before the bundle is promoted.
+- **Medium M2 - ABI 8 helper failure does not invalidate the depth pack
+  cache.** After the ABI 8 call, `depth_bundle.Release()` runs at
+  `device_wrapper.hpp:5834`, but there is no depth-cache invalidation analogous
+  to the generic `InvalidateLivePackResources` call at `:6161`. If the helper
+  fails before its keyed submit (validation/import/buffer/pipeline failure), the
+  packer has already released key 1; the next frame calls
+  `PackLiveDepthResources` and `AcquireSync(0,5000)` at `:5323`, which can block
+  for five seconds before the timeout releases the entry and the proxy falls
+  back to ABI 7. Add an `InvalidateLiveDepthPackResources` (or release the depth
+  entry/key) on ABI 8 helper failure and cover the failure path.
+- **Medium M3 - The validation-enabled claim is not pinned for the ABI 8
+  runs.** The helper reads `VULTRA_LIVE_RENDER_VALIDATION` and only then requires
+  an active messenger and a zero error count (`shader_probe.cpp:12537-12541`,
+  `:12564-12575`). The new README evidence section does not record that variable,
+  and neither `ingame-cache-vulkan.log` nor `ingame-live-bundle-vulkan.log` has a
+  validation/messenger line. The "0 validation errors" claims in README,
+  BENCHMARKS, COMPATIBILITY, KNOWN_ISSUES, TASKS, CHANGELOG and T107 are
+  therefore vacuous unless the run recipe had validation enabled; unlike the
+  ABI 7 evidence README, the ABI 8 README does not show it. Add the env/recipe
+  and a pinned validation-enabled line, or mark these runs validation-disabled.
+- **Low L1 - The depth poison offset targets padding.** With `ib_offset=768`
+  and `ib_size=12`, `effective_poison_offset = layout.ib_offset + 13u`
+  (`device_wrapper.hpp:5345-5346`) lands beyond the 12-byte index region, in the
+  alignment gap before CB0; the compute shader flips that byte
+  (`:4478-4489`), but the helper only reads the 12-byte index range. A depth
+  poison run would therefore not prove live-byte consumption. Poison a used
+  index byte (for example `ib_offset + 1`) and add a depth poison control.
+- **Low L2 - The CB0/CB2 stale-reference explanation is a summary, not pinned
+  raw evidence.** README:63-78, BENCHMARKS:1605-1608, KNOWN_ISSUES:724-728,
+  COMPATIBILITY:51 and `verification.txt:24-25` state the identity/difference
+  table, but no raw dump/command is pinned. The live-bundle log contains sizes,
+  cache lines and `flag=0`, not the compared bytes. Pin the one-shot dump or
+  narrow the claim to "live inputs differ; the captured checksum is stale"
+  without the exact identity table.
+- **Low L3 - "Matches the captured reference exactly" overstates the default
+  path.** README:44 says the default ABI 7 path "still matches the captured
+  reference exactly"; `flag=1` is the four 32-bit GPU checksum
+  (`docs/benchmarks/2026-12-10-t109-depth-live/verification.txt:26`; the ABI 8
+  README omits that caveat), not byte-exact
+  pixels or the final presented RTV. Use "matches the captured checksum" and
+  carry the ABI 7 flag-meaning note forward.
+- **Low L4 - Stale/contradictory docs remain.** `docs/T107_ZERO_READBACK.md:98`
+  says cross-frame cache hits and the live 3VB/4CB bundle "remain unexercised";
+  both are now exercised. `COMPATIBILITY.md:52` says the ABI 7 row has no
+  cross-frame cache even though the ABI 7 path now uses the depth cache.
+  `PROJECT_STATE.md:176` and `TASKS.md:183` retain the sixth-increment sentence
+  that the bundle/cache are "not used yet" immediately before the seventh
+  increment says they are. The new README also omits the prior
+  `exit_code=1`/frame-threshold note and the second `...LIVE_DEPTH_PREFLIGHT=1`
+  gate (the code requires both that and `...RESOURCES=1`). Correct these
+  historical/current rows and the recipe.
+- **Low L5 - The depth cache mutex does not cover helper lifetime.** The cache
+  lock covers the copy and queue wait in `CreateSharedDepthTarget`
+  (`device_wrapper.hpp:4756-4824`), but the helper uses the returned
+  texture/handle after the lock is released. On a second immediate context or
+  thread, a cache-hit copy could overwrite the cached depth while another
+  helper is reading it. The live path is currently `!deferred`/one immediate
+  context (`:2907`); document that single-context limitation or add an in-use
+  guard. The pack cache is safer because its keyed mutex protects the bundle.
+- **Low L6 - No runtime ABI 7 fallback on ABI 8 helper failure.** Only a pack
+  failure or missing export falls back (`:5786-5794`); if the ABI 8 helper
+  returns 0 (`:5812-5828`), the postdraw is skipped for that frame. This is
+  fail-closed and the real draw still runs, but the README should say "fallback
+  on pack/export failure" rather than imply every failure falls back.
+- **Low L7 - Remaining evidence/robustness gaps.** `CreateSharedDepthTarget`
+  validates the DSV format and dimensions but not the source texture format
+  before creating/caching (`:4743-4754`); the helper then fails closed on an
+  incompatible import. Failure paths that release the cached texture or pack
+  entry after a failed queue wait do so without a confirmed idle (`:4806-4811`,
+  `:5400-5405`); the prior review accepted the same pattern, but it remains a
+  Low. The bundle image is not returned to `GENERAL` (`:8430-8450`); the current
+  caller reimports a new image and D3D11 rewrites it, so this is a future
+  persistent-renderer concern, not a current bug.
+
+### Residual limits
+
+The documented limits are accurate: one RTX 5060/NVIDIA adapter, one 20MTD
+depth draw, one immediate context, captured BC3/depth/before plus live
+VB0-2/IB/CB0-3 only, no live draw arguments/strides validation, no positive ABI
+8 `flag=1` or live reference gate, no second game, no AMD/Intel/WARP, no D3D11
+debug layer, no GPU handle-leak measurement, no final visual/frame capture and
+no depth-content/stencil check. The helper still creates a Vulkan
+instance/device/pipeline per call; the depth/pack caches are D3D11-side and
+process-lifetime. The default ABI 7 path remains the accepted captured replay;
+the ABI 8 bundle is opt-in and currently only demonstrates fail-closed
+rejection (9/9 `flag=0`), not live replacement.
+
+### ABI 8 verdict
+
+**Request fixes for M1-M3 before accepting the opt-in ABI 8 live bundle as
+experimental retention. Accept the cross-frame depth cache for the tested
+adapter.** The cache's key, borrowed KMT handle, AddRef/lifetime, copy/wait and
+7/1 hit evidence are sound for the tested single immediate context, and the
+default ABI 7 path still passes 8/8 `flag=1`. The bundle's 9/9 `flag=0` is the
+correct safety result, but the missing IA stride validation (M1), the missing
+depth-pack-cache invalidation on helper failure (M2) and the unpinned
+validation-enabled evidence (M3) leave correctness/failure/claim gaps. Do not
+accept a live-bundle replacement claim or a positive ABI 8 `flag=1` claim; the
+live reference gate remains the right next step. After M1-M3 and the Lows,
+experimental retention of the bundle is reasonable, subject to the same
+single-adapter, no-cross-vendor limits.
