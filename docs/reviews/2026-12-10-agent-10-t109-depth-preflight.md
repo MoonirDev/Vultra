@@ -516,3 +516,198 @@ with residual Lows" and cite this note. Do not treat this acceptance as
 validation of a wired ABI 7 depth renderer; that still requires the layout
 transition/copy/render path, content/stencil checks, cross-vendor evidence,
 handle lifetime/reverse sync, and the ABI 6->7 cap/stale-DLL updates.
+
+---
+
+## Copy-probe review (2026-12-10)
+
+Scope: `e0c1d24` (implementation) and `fd22187` (pinned evidence); HEAD is
+`fd22187`. `git diff --stat e0c1d24..HEAD -- src tests` is empty, so the reviewed
+source is `e0c1d24`; the evidence build is
+`2026-12-10T08:19:23Z e0c1d241a238`.
+
+Worktree note: at review time the worktree had uncommitted source/test changes
+beyond HEAD, including `shader_probe.cpp`/`.hpp`, `device_wrapper.hpp`,
+`live_render.cpp` and tests (an external-image import helper and a live
+depth-replay refactor). This review covers HEAD only; those changes were not
+reviewed or modified.
+
+Tests: ran `build\bin\vultra_tests.exe` at HEAD: **144 tests, 0 failures**. I did
+not rerun the in-game capture, CTest, Vulkan validation, the D3D11 debug layer or
+`verify-cleanup.ps1`; the pinned logs were read only.
+
+Verdict: **accept experimental retention of the transition/copy capability.**
+The 2/2 prepared/copy evidence is accepted for the tested adapter, with the
+validation caveat in M1. Request M1 and M2 fixes before any ABI 7 renderer
+wiring; do not treat the "0 validation errors" result as full validation proof
+until M1 is fixed. No Critical or High finding; 2 Medium, 5 Low.
+
+### 1. Transition and copy correctness
+
+The barrier chain matches the intended resource states:
+
+- imported image: `GENERAL` -> `TRANSFER_SRC_OPTIMAL`, aspect
+  `DEPTH|STENCIL`, queue families ignored (`shader_probe.cpp:11805-11816`);
+- internal image: `UNDEFINED` -> `TRANSFER_DST_OPTIMAL` (`:11817-11828`), then
+  `TRANSFER_DST_OPTIMAL` -> `DEPTH_STENCIL_ATTACHMENT_OPTIMAL` (`:11839-11853`);
+- copy: `DEPTH|STENCIL`, mip 0, layer 0/1, extent `{width,height,1}`
+  (`:11829-11838`).
+
+The copy is submitted and waited on the graphics queue; on success the command
+buffer, fence and images are released after `vkWaitForFences`
+(`:11858-11865`). The imported memory and image remain alive through the copy;
+`release_images` is not called until after the fence. The same holds for the
+internal image. The KMT texture is kept alive by the caller through the probe.
+The memory-before-image destruction order used by `release_images` is legal for
+Vulkan; no current lifetime defect was found on the success path.
+
+The source barrier uses `srcAccessMask = 0` and `TOP_OF_PIPE`, relying on the
+proxy's D3D11 queue wait to complete the shared-texture copy. That is consistent
+with the earlier live-before path, but it is not a Vulkan memory dependency on
+D3D11 writes; the external-image layout/visibility remains a driver-validated
+assumption rather than a portable guarantee. The external image is left in
+`TRANSFER_SRC_OPTIMAL` and then destroyed; the current preflight releases the
+D3D11 texture afterwards, so this is not a current bug, but a wired renderer
+must transition back to `GENERAL` (or otherwise synchronize) before the next
+D3D11 use.
+
+### 2. Is `vkCmdCopyImage` with `DEPTH|STENCIL` valid here?
+
+For `VK_FORMAT_D32_SFLOAT_S8_UINT`, both aspects are present; both images are
+single-sample, same format and extent, and are created with the required
+transfer usages (`TRANSFER_SRC` source, `DEPTH_STENCIL_ATTACHMENT|TRANSFER_DST`
+destination). The copy uses valid source/destination layouts and one layer. The
+API-level operation is valid; the evidence's validation run reports no errors
+on the tested adapter. It does not prove that the KMT allocation exposes valid
+stencil content, nor that the copied depth/stencil values match the D3D11
+source; the README/K-052f correctly list those as unproven.
+
+### 3. Validation
+
+The probe reads `VULTRA_LIVE_RENDER_VALIDATION`, enables validation and debug
+messages on its own instance/device (`shader_probe.cpp:11584-11591`,
+`:11610-11611`), and checks after the submit/wait and after image release:
+
+```
+validation && (!instance->validation_enabled() ||
+               instance->validation_error_count() != 0)
+```
+
+(`:11870-11878`). The check is placed after the copy commands and wait, so
+errors emitted during recording/submission/copy are counted if the validation
+messenger exists. It fails when the layer is not enabled or a counted error is
+nonzero.
+
+It does **not** prove that the validation messenger exists. `Instance::Create`
+sets `validation_enabled_` when the layer is available
+(`src/vulkan/instance.cpp:97-101`, `:125`) but creates the debug messenger only
+when `VK_EXT_debug_utils` and `vkCreateDebugUtilsMessengerEXT` are available
+(`:144-160`); on messenger failure it logs a warning and continues. If the
+extension is unavailable or messenger creation fails, `validation_error_count`
+stays zero and the probe can report `kmt-copy-ok` with a vacuous "0 validation
+errors". The 16-line `ingame-depth-copy-vulkan.log` contains no validation
+layer/messenger line and no error/warning lines; `copy-ok` proves the layer was
+enabled, not that errors were observable. See **M1**.
+
+The check also runs before `device`/`instance` destruction, so cleanup errors
+after the check and asynchronous validation messages are not covered. The
+README's "submit/wait completes with zero validation errors" wording is scoped
+to the check, but the evidence should state that it is "0 counted errors through
+image release", not a complete validation-clean lifetime. See **L1**.
+
+### 4. Evidence
+
+The pinned proxy log has 2 `prepared`, 2 `kmt-copy-ok`, 2
+`postdraw-error=live depth renderer not wired` and 0 `kmt-copy-failed` /
+create/copy failure lines (`ingame-depth-copy.txt:12,15,16,20,21,22`). The
+Vulkan log has 2 loader/instance/device sequences and no validation messages.
+This supports **2 prepared / 2 observed copies / 0 observed failures**, and
+supports "0 validation errors" only as 0 counted errors (M1).
+
+The `ingame-depth-copy.txt` has 26 draw lines and no frame-reset/candidate
+markers; the `copy_frames_captured=10` claim in `verification.txt:8` and
+README:113 is not independently visible in this log. The "2 reached the draw"
+part is supported by the two prepared/copy lines. No content/checksum, no
+depth-attachment draw, no helper-render-device import, and no reverse
+synchronization are exercised; the docs say so. The copy sample is only 2
+draws on one adapter.
+
+### 5. Lifetime/safety after the fence
+
+On the success path the imported image/memory and internal image/memory are
+released only after `vkWaitForFences`; the command buffer and fence are also
+processed after the wait. The KMT handle remains borrowed from the D3D11 texture,
+which the proxy releases after the probe. I found no success-path lifetime
+defect.
+
+On the failure path, the code computes `wait_result`, then frees the command
+buffer, destroys the fence and releases both images **before** checking the
+result (`shader_probe.cpp:11858-11868`). If `vkWaitForFences` fails for a reason
+other than success (the infinite timeout means this is normally device lost),
+freeing the imported KMT memory/images without a confirmed completion is not a
+sound lifetime sequence. See **M2**.
+
+### Findings
+
+- **Medium M1 - "0 validation errors" can be vacuous without an active debug
+  messenger.** `Instance::Create` can leave `validation_enabled_` true while
+  creating no `VkDebugUtilsMessengerEXT` (`src/vulkan/instance.cpp:144-160`);
+  `validation_error_count_` then stays zero, and the probe's check
+  (`shader_probe.cpp:11870-11878`) passes. The evidence log has no messenger or
+  validation-enabled line, so the result proves only that no counted errors
+  were observed. Fix: expose/require the messenger as active and fail closed
+  when validation is requested but messages cannot be captured; log the state.
+- **Medium M2 - Cleanup runs before the fence-wait result is checked.** On
+  `vkWaitForFences` failure, `FreeCommandBuffer`, `vkDestroyFence` and
+  `release_images` already ran (`shader_probe.cpp:11858-11868`). A failed wait
+  does not guarantee the copy has completed; freeing the imported KMT
+  image/memory is unsafe outside the success path. Fix: check `submit_result`
+  and `wait_result` before cleanup; on failure call `vkDeviceWaitIdle` or leave
+  the resources for process teardown.
+- **Low L1 - Validation scope is limited to the check point.** The check is
+  after image release but before device/instance destruction; cleanup errors and
+  asynchronous messages after the check are not counted. The docs should say
+  "0 counted validation errors through image release", not imply a full
+  validation-clean lifetime.
+- **Low L2 - The "10 frames captured" claim is not visible in the pinned log.**
+  `ingame-depth-copy.txt` has 26 draw lines and no frame markers; 2 prepared/copy
+  lines support only "2 reached the draw". Add frame markers/capture metadata or
+  remove the 10-frame count from README:113 and `verification.txt:8`.
+- **Low L3 - The README top evidence build is stale for the copy run.**
+  `README.md:64` still says build `6a5dc06` (the import-only run); the copy
+  section uses `e0c1d24` (`:112-114`). `verification.txt` separates
+  `import_only_build` and `copy_build`, but the README should label the top
+  section import-only to avoid confusion.
+- **Low L4 - Command-buffer begin/end failures are not checked.**
+  `vkBeginCommandBuffer` and `vkEndCommandBuffer` return values are ignored
+  (`shader_probe.cpp:11802`, `:11854`); a recording failure would be deferred to
+  submit/validation. Check them before submitting.
+- **Low L5 - The external image is not returned to `GENERAL` before
+  destruction.** The current preflight releases the D3D11 texture, so there is no
+  current use-after-layout bug, but a wired renderer must restore/coordinate the
+  external layout before the next D3D11 write. The docs mention reverse
+  synchronization but not this layout hand-back. This is a future-renderer
+  requirement, not a defect in this test-only probe.
+
+### Residual limitations
+
+The 2/2 sample is one RTX 5060/NVIDIA adapter (Vulkan 1.4.357), one depth draw,
+1920x1080 D32S8; no AMD/Intel/WARP, no other depth formats/samples/layers. No
+content/checksum or stencil-value comparison; no depth-attachment draw; no
+helper-render-device import; no reverse synchronization or layout hand-back; no
+keyed mutex; no depth cache; ~16.6 MB copy plus internal image and Vulkan
+instance/device per matched draw; no D3D11 debug layer, no GPU handle-leak
+measurement; no positive automated copy test; the 10th import-only probe outcome
+remains unknown. These are documented in README/K-052f/COMPATIBILITY and are not
+new acceptance blockers for the experimental slice.
+
+### Copy-probe verdict
+
+**Accept experimental retention of the transition/copy capability.** The 2/2
+copies and 0 observed failures are accepted for the tested adapter. **Request M1
+and M2 fixes before the ABI 7 renderer**: M1 because the validation-clean claim
+is not reliable without a guaranteed debug messenger, and M2 because cleanup
+must not precede a confirmed fence wait. After those fixes, the remaining Lows
+are documentation/robustness items, not blockers for this test-only slice. This
+acceptance does not cover copied content, depth-attachment rendering, helper-
+device import, reverse synchronization, or cross-vendor behavior.
