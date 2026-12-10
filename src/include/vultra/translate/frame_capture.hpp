@@ -17,6 +17,7 @@ struct FrameDrawSummary {
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t samples = 0;
+    uint32_t rtv_id = 0;
     std::string vs_hash;
     std::string ps_hash;
     bool has_before = false;

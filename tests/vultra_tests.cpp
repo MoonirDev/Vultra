@@ -7479,10 +7479,21 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
 
     // A between-draw clear must be applied to the intermediate feed. The
     // captured draw-2 after image does not contain this clear, so the final
-    // comparison must fail.
+    // comparison must fail. The older fixture manifests omit rtv_id; add the
+    // same stable ID the event uses.
+    const auto ensure_rtv_id = [](const fs::path& path) {
+        const auto text = vultra::platform::ReadTextFile(path);
+        if (!text || text->find("rtv_id=") != std::string::npos) return;
+        std::string patched = *text;
+        if (!patched.empty() && patched.back() != '\n') patched += ' ';
+        patched += "rtv_id=1\n";
+        vultra::platform::WriteTextFile(path, patched);
+    };
+    ensure_rtv_id(fs::path(*directory) / "draw_1" / "manifest.txt");
+    ensure_rtv_id(fs::path(*directory) / "draw_2" / "manifest.txt");
     CHECK(vultra::platform::WriteTextFile(
         fs::path(*directory) / "frame_events.txt",
-        "at_draw=1 event=clear rtv_id=1 "
+        "at_draw=2 event=clear rtv_id=1 "
         "color=1.000000,0.000000,1.000000,1.000000\n"));
     const auto cleared = vultra::translate::RunCapturedFrameSequence(
         *directory, false, -1, false);

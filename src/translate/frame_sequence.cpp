@@ -95,6 +95,7 @@ bool ParseFrameEntries(const std::filesystem::path& base,
 
 struct ClearEvent {
     uint32_t at_draw = 0;
+    uint32_t rtv_id = 0;
     float color[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
@@ -120,6 +121,9 @@ std::vector<ClearEvent> LoadClearEvents(const std::filesystem::path& base) {
                 event.at_draw = static_cast<uint32_t>(
                     std::strtoul(value.c_str(), nullptr, 10));
                 has_draw = true;
+            } else if (key == "rtv_id") {
+                event.rtv_id = static_cast<uint32_t>(
+                    std::strtoul(value.c_str(), nullptr, 10));
             } else if (key == "color") {
                 float rgba[4] = {};
                 std::string color = value;
@@ -173,6 +177,16 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         return result;
     }
     const std::vector<ClearEvent> clears = LoadClearEvents(base);
+    if (!clears.empty()) {
+        for (const auto& draw : frame.draws) {
+            if (draw.rtv_id == 0) {
+                result.outcome = "unsupported-capture";
+                result.error =
+                    "clear events require rtv_id in every draw manifest";
+                return result;
+            }
+        }
+    }
     result.draw_count = static_cast<uint32_t>(entries.size());
     const std::filesystem::path temp_root = MakeTempDirectory();
     if (temp_root.empty()) {
@@ -221,6 +235,10 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         if (!previous_pixels.empty()) {
             for (const auto& clear : clears) {
                 if (clear.at_draw != entry.first) continue;
+                if (i >= frame.draws.size() ||
+                    clear.rtv_id != frame.draws[i].rtv_id) {
+                    continue;
+                }
                 const auto to_byte = [](float value) {
                     value = std::clamp(value, 0.0f, 1.0f);
                     return static_cast<uint8_t>(value * 255.0f + 0.5f);
@@ -329,8 +347,8 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
     root.Set("sequence_caveat",
              "uses the existing per-draw Vulkan replay paths; each later draw "
              "receives the previous rendered pixels as its before image; "
-             "clears/copies/resolves and a stable target identity are not "
-             "captured");
+             "between-draw clears are applied from frame_events.txt when rtv_id "
+             "matches; copies/resolves are recorded by T-138 but not replayed");
     json::Value draws = json::Value::Array{};
     for (const auto& draw : result.draws) {
         json::Value item = json::Value::Object{};

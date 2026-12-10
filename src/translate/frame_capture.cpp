@@ -193,6 +193,7 @@ FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
         ParseU32(fields, "rtv_width", &summary.width);
         ParseU32(fields, "rtv_height", &summary.height);
         ParseU32(fields, "rtv_samples", &summary.samples);
+        ParseU32(fields, "rtv_id", &summary.rtv_id);
         summary.vs_hash = FieldOrEmpty(fields, "vs");
         summary.ps_hash = FieldOrEmpty(fields, "ps");
         if (rtv_ok == 0) {
