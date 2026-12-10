@@ -2,46 +2,67 @@ Frame-range draw capture - verification excerpts
 Date: 2026-12-10
 
 Build string:
-  Vultra 0.1.0 (Release, build 2026-12-10T19:42:24Z 2268ae423d24-dirty)
+  Vultra 0.1.0 (Release, build 2026-12-10T20:10:46Z 75e7b15040df-dirty)
 
 frame.txt:
+  range=0-2
   draw=0 dir=draw_0
   draw=1 dir=draw_1
   draw=2 dir=draw_2
 
 Validator report:
   valid=true
+  range=0-2
   draw_count=3
   target_groups=1
   chained_pairs=2
   chain_mismatches=0
-  first_before_checksum=1114450105632277376
-  last_after_checksum=13212781779363665920
+  first_before_checksum=0x97d30483e5dd6325
+  last_after_checksum=0x87a6eee41880fbd8
+
+Per-draw checksums (FNV-1a 64, project checksum::Fnv1a64):
+  draw 0: before=0x97d30483e5dd6325 after=0x97d30483e5dd6325 (vacuous pair)
+  draw 1: before=0x97d30483e5dd6325 after=0xd3bee66eb0f86325
+  draw 2: before=0xd3bee66eb0f86325 after=0x87a6eee41880fbd8
+  The 0-1 pair is vacuous because draw 0 did not change the target; the
+  meaningful pair is 1-2 (draw 1 after == draw 2 before).
 
 Per-draw target fields (manifests):
   draw 0: rtv_format=28 rtv_width=1920 rtv_height=1080 rtv_samples=1 rtv_ok=1
   draw 1: rtv_format=28 rtv_width=1920 rtv_height=1080 rtv_samples=1 rtv_ok=1
   draw 2: rtv_format=28 rtv_width=1920 rtv_height=1080 rtv_samples=1 rtv_ok=1
 
+Binary chain SHA-256 (the committed validator uses these bytes):
+  788AE0147BDF979A6575938CA2D7D4403788588F7BE2010F03776C968FD1AB49  draw_0/rtv_before.bin
+  788AE0147BDF979A6575938CA2D7D4403788588F7BE2010F03776C968FD1AB49  draw_0/rtv_after.bin
+  788AE0147BDF979A6575938CA2D7D4403788588F7BE2010F03776C968FD1AB49  draw_1/rtv_before.bin
+  17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020  draw_1/rtv_after.bin
+  17705F08385870D0BF6B251476E2948A08BE0223559858B43ECECE2BC93ED020  draw_2/rtv_before.bin
+  1FDD199EEB1A630BF1A493D14B0F85F5F649C23D1F6B547BA24FA678D36F761C  draw_2/rtv_after.bin
+  The 0-1 pair is byte-identical and vacuous; the 1-2 pair is the meaningful
+  chain.
+
 Wider range 0-4 control:
   draw_count=5, target_groups=1, chained_pairs=0, chain_mismatches=1,
-  error="draw chain mismatch". The real frame has an intervening operation or
-  target change between draws 2 and 3; the draw-only capture does not record it.
+  error="draw chain mismatch". The exact cause is not proven; it may be an
+  intervening clear/copy or a same-format resource switch that the draw-only
+  capture cannot distinguish. The 0-4 capture is not committed.
 
 Test result:
-  154 test(s), 0 failure(s) on the pre-truncation build.
+  154 test(s), 0 failure(s) on the final full rerun.
   frame_capture_validation_checks_rtv_chain: PASS.
-  The frame.txt truncation follow-up rebuild ran 154 tests with 4 failures:
-  staged_proxy_stages_and_cleans_up, d3d11_proxy_exports,
-  live_renderer_abi_errors and live_renderer_rejects_malformed_capture, all
-  Smart App Control blocks on freshly linked proxy/live-renderer binaries
-  (CodeIntegrity event 3077). The frame test still passes.
+  The test checks the range header, duplicate/non-contiguous rejection,
+  rtv_ok=0 fail-closed, per-draw before/after checksums, and a mutated-before
+  negative.
+  The latest post-build rerun was 150/154 because Smart App Control blocked
+  four freshly linked proxy/CLI binaries (CodeIntegrity event 3077); the frame
+  test still passed.
 
 File SHA-256:
-  224D117B6E41991CA146F9D9281083B07166F0A5756FE091704FA6177C47F1D3  draw-log-excerpt.txt
-  206DFDC6E047F0D053C5735F6AD4E21C2FA6DC8F29BBCAF0055ABA1FF4A12E5F  frame-report.json
-  E58D9303BCA235936164CBE7D2C79981657AA578E2B7B30DB34922FACD301ECD  frame.txt
-  4E38FC9A7435E87C72B01D4EE865C9B3444FDC3849AF99F15EB85A8236265AEE  validate-output.txt
+  40C35E138743AF36A124E9DE035F5423D1348370E8A06FED279334EFEA303031  draw-log-excerpt.txt
+  FE2F2333D9C33F2A8949A11B1453E376276BA1164EECEC1DAD70473D9BC3D8A2  frame-report.json
+  A6C49B4DC8BC42596A2F75885F9A46B99A06FF8B6FB1868F002ECFBAD2AE5BDF  frame.txt
+  118CD5BF5213FEC553079CF943270FE40AAB56C0DC2EA9B6D9C3830003D09096  validate-output.txt
   2807C9701472DFC70201223B0B1AA7FF4320B90F1DE0A4501587185D6D05FC83  manifests/draw_0.txt
   727C73D920B502F0D0639609C7ED20434B1AE5BECC4AF2A12CD3EEC9772F150F  manifests/draw_1.txt
   B9F51EA422BBA459A221B605FBB68833326326BE61F1E1E412C019AE00AD74F0  manifests/draw_2.txt

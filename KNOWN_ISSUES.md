@@ -968,7 +968,7 @@
   Reports record `validation_enabled` but not a validation-error count, so a
   zero-error claim also relies on logs.
 
-- **K-062** T-136 frame-range capture is capture coverage and chain validation,
+- **K-063** T-136 frame-range capture is capture coverage and chain validation,
   not a frame replay. `VULTRA_DRAW_FULL_RANGE` records draw calls only; clears,
   copies, resolves, resource transitions and target changes between draws are
   not captured, so a real frame that performs them fails the chain check. The

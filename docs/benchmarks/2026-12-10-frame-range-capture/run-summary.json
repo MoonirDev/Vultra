@@ -17,19 +17,39 @@
     "general_translation": false
   },
   "source": {
-    "head_at_link": "2268ae4",
-    "build": "Vultra 0.1.0 (Release, build 2026-12-10T19:42:24Z 2268ae423d24-dirty)",
-    "source_commit": "e95a151",
-    "source_identity": "Timing-based: the frame-range source changes were committed after the build; HEAD was still 2268ae4, so the embedded id is dirty. No cryptographic source hash is claimed."
+    "head_at_link": "75e7b15",
+    "build": "Vultra 0.1.0 (Release, build 2026-12-10T20:10:46Z 75e7b15040df-dirty)",
+    "source_commit": "6f6f1b4",
+    "source_identity": "Timing-based: the validator/checksum fixes were committed after the build; HEAD was still 75e7b15, so the embedded id is dirty. No cryptographic source hash is claimed."
   },
   "validation": {
     "valid": true,
+    "range": "0-2",
     "draw_count": 3,
     "target_groups": 1,
     "chained_pairs": 2,
     "chain_mismatches": 0,
-    "first_before_checksum": 1114450105632277376,
-    "last_after_checksum": 13212781779363665920
+    "first_before_checksum": "0x97d30483e5dd6325",
+    "last_after_checksum": "0x87a6eee41880fbd8",
+    "draw_checksums": [
+      {
+        "ordinal": 0,
+        "before": "0x97d30483e5dd6325",
+        "after": "0x97d30483e5dd6325",
+        "note": "before == after; the 0-1 pair is vacuous"
+      },
+      {
+        "ordinal": 1,
+        "before": "0x97d30483e5dd6325",
+        "after": "0xd3bee66eb0f86325"
+      },
+      {
+        "ordinal": 2,
+        "before": "0xd3bee66eb0f86325",
+        "after": "0x87a6eee41880fbd8"
+      }
+    ],
+    "grouping_caveat": "targets are grouped by format/extent/samples; different resources with the same shape are conflated, so the chain check is necessary but not sufficient proof of a single target"
   },
   "wider_range_control": {
     "range": "0-4",
@@ -38,18 +58,20 @@
     "chained_pairs": 0,
     "chain_mismatches": 1,
     "error": "draw chain mismatch",
-    "interpretation": "The real frame has an intervening operation or target change between draws 2 and 3; the draw-only capture does not record clears/copies/resolves."
+    "interpretation": "The exact cause is not proven; it may be an intervening clear/copy or a same-format resource switch that the draw-only capture cannot distinguish."
   },
   "tests": {
     "total": 154,
-    "pre_truncation_rerun": "154/0",
-    "truncation_rebuild": "150/154; the frame test passes, four proxy/live-renderer tests are blocked by Smart App Control (CodeIntegrity event 3077)",
+    "final_full_rerun": "154/0",
+    "latest_rebuild": "150/154; the frame test passes, four freshly linked proxy/CLI binaries are blocked by Smart App Control (CodeIntegrity event 3077)",
     "new_test": "frame_capture_validation_checks_rtv_chain"
   },
   "limitations": [
     "Capture coverage and chain validation only; no Vulkan replay, composition or presentation of the frame.",
-    "Intervening clears, copies, resolves and target changes are not captured; the 0-4 range fails the chain check for that reason.",
+    "Intervening clears, copies, resolves and target changes are not captured; the 0-4 range fails the chain check.",
+    "The range is process-global draw ordinals; another immediate/deferred context or swapchain can interleave draws.",
     "The 162 MB binary capture is not committed; it is reproducible with the recorded environment.",
+    "The manifest records target format/extent/samples but not a stable resource identity; same-format targets are grouped together.",
     "The game's shader hashes are zero because DXBC capture was not enabled; the validator does not require them.",
     "One title, one range, one adapter; captured-state capture, not general translation."
   ]

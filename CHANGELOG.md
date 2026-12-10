@@ -1736,16 +1736,14 @@ appeared, at within-frame ordinal 0 (80 resets total).
 - Unit test `frame_capture_validation_checks_rtv_chain` covers a valid
   two-draw chain and a mutated-before negative.
 - Live 20 Minutes Till Dawn run (build
-  `2026-12-10T19:42:24Z 2268ae423d24-dirty`, source `e95a151`): range 0-2,
+  `2026-12-10T20:10:46Z 75e7b15040df-dirty`, source `6f6f1b4`): range 0-2,
   3 draws, 1920x1080 RGBA8, one target group, 2 chained pairs, 0 mismatches,
-  `valid=true`. A wider 0-4 range captured 5 draws but failed at the 2-3 pair
-  because the real frame performs an intervening operation or target change
-  that the draw-only capture does not record.
+  `valid=true`. A wider 0-4 range captured 5 draws but failed at the 2-3 pair;
+  the cause may be an intervening clear/copy or a same-format resource switch
+  that the draw-only capture cannot distinguish.
 - This is capture coverage and chain validation, not a Vulkan replay or
   composition of the frame. The 162 MB binary capture is not committed; it is
-  reproducible with the recorded environment. 154 tests; the pre-truncation run
-  passed 154/0, the truncation rebuild's four proxy/live-renderer tests are
-  Smart App Control blocks, and the frame test passes.
+  reproducible with the recorded environment. 154 tests; the final full rerun passed 154/0, the latest rebuild blocked four freshly linked proxy/CLI binaries under Smart App Control, and the frame test passes.
 - Evidence: `docs/benchmarks/2026-12-10-frame-range-capture/`.
 
 ### Known limitations

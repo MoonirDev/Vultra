@@ -3376,14 +3376,12 @@ The frame-range capture increment adds
 each manifest, groups draws by render-target format/extent/samples and verifies
 `rtv_after[N] == rtv_before[N+1]` for consecutive draws on the same target. A
 live 20 Minutes Till Dawn run (build
-`2026-12-10T19:42:24Z 2268ae423d24-dirty`, source `e95a151`) captured range
+`2026-12-10T20:10:46Z 75e7b15040df-dirty`, source `6f6f1b4`) captured range
 0-2: 3 draws, 1920x1080 RGBA8, one target group, 2 chained pairs, 0
 mismatches, `valid=true`. A wider 0-4 range captured 5 draws but failed at the
-2-3 pair with `draw chain mismatch` because the real frame performs an
-intervening operation or target change that the draw-only capture does not
-record. This is capture coverage
+2-3 pair with `draw chain mismatch`; the cause may be an intervening
+clear/copy or a same-format resource switch, which the draw-only capture
+cannot distinguish. This is capture coverage
 and chain validation, not a Vulkan replay/composition of the frame; the 162 MB
-binary capture is not committed. 154 tests; the pre-truncation run passed
-154/0, the truncation rebuild's four proxy/live-renderer tests are Smart App
-Control blocks, and the frame test passes. Evidence:
+binary capture is not committed. 154 tests; the final full rerun passed 154/0, the latest rebuild blocked four freshly linked proxy/CLI binaries under Smart App Control, and the frame test passes. Evidence:
 `docs/benchmarks/2026-12-10-frame-range-capture/`.

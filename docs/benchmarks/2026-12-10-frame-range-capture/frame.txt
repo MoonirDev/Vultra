@@ -1,3 +1,4 @@
+range=0-2
 draw=0 dir=draw_0
 draw=1 dir=draw_1
 draw=2 dir=draw_2

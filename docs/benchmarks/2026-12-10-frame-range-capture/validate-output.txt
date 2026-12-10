@@ -1,16 +1,17 @@
-Vultra 0.1.0 (Release, build 2026-12-10T19:42:24Z 2268ae423d24-dirty)
-Log: C:\Users\LocalAcnt\AppData\Local\Vultra\logs\benchmark-20261210-134318.log
+Vultra 0.1.0 (Release, build 2026-12-10T20:10:46Z 75e7b15040df-dirty)
+Log: C:\Users\LocalAcnt\AppData\Local\Vultra\logs\benchmark-20261210-141136.log
 
 Vultra captured-frame validation
 {
-  "build": "Vultra 0.1.0 (Release, build 2026-12-10T19:42:24Z 2268ae423d24-dirty)",
-  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-frame-chain",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-10T20:10:46Z 75e7b15040df-dirty)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-frame-chain2",
   "chain_mismatches": 0,
   "chained_pairs": 2,
   "draw_count": 3,
   "draws": [
     {
-      "after_checksum": 1114450105632277376,
+      "after_checksum": "0x97d30483e5dd6325",
+      "before_checksum": "0x97d30483e5dd6325",
       "has_after": true,
       "has_before": true,
       "height": 1080,
@@ -22,7 +23,8 @@ Vultra captured-frame validation
       "width": 1920
     },
     {
-      "after_checksum": 8259445772911166464,
+      "after_checksum": "0xd3bee66eb0f86325",
+      "before_checksum": "0x97d30483e5dd6325",
       "has_after": true,
       "has_before": true,
       "height": 1080,
@@ -34,7 +36,8 @@ Vultra captured-frame validation
       "width": 1920
     },
     {
-      "after_checksum": 13212781779363665920,
+      "after_checksum": "0x87a6eee41880fbd8",
+      "before_checksum": "0xd3bee66eb0f86325",
       "has_after": true,
       "has_before": true,
       "height": 1080,
@@ -47,13 +50,15 @@ Vultra captured-frame validation
     }
   ],
   "error": "",
-  "first_before_checksum": 1114450105632277376,
-  "last_after_checksum": 13212781779363665920,
+  "first_before_checksum": "0x97d30483e5dd6325",
+  "grouping_caveat": "targets are grouped by format/extent/samples; different resources with the same shape are conflated, so the chain check is necessary but not sufficient proof of a single target",
+  "last_after_checksum": "0x87a6eee41880fbd8",
+  "range": "0-2",
   "schema": 1,
   "target_groups": 1,
-  "timestamp": "2026-12-10T19:43:18Z",
+  "timestamp": "2026-12-10T20:11:36Z",
   "tool": "vultra_frame_capture",
   "valid": true
 }
 
-Frame capture report: C:\Users\LOCALA~1\AppData\Local\Temp\vultra-20mtd-frame-chain\frame-report.json
+Frame capture report: C:\Users\LOCALA~1\AppData\Local\Temp\vultra-20mtd-frame-chain2\frame-report.json

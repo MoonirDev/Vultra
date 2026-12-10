@@ -25,10 +25,9 @@ frame.
 
 ## Live run
 
-Build: `Vultra 0.1.0 (Release, build 2026-12-10T19:42:24Z 2268ae423d24-dirty)`.
-HEAD at link time was `2268ae4`; the frame-capture source changes were
-committed after the build as `e95a151`, so the dirty id is expected. Source
-identity is timing-based.
+Build: `Vultra 0.1.0 (Release, build 2026-12-10T20:10:46Z 75e7b15040df-dirty)`.
+HEAD at link time was `75e7b15`; the validator/checksum fixes were committed
+after the build, so the dirty id is expected. Source identity is timing-based.
 
 Game: `G:\SteamLibrary\steamapps\common\20MinuteTillDawn\MinutesTillDawn.exe`
 (20 Minutes Till Dawn), launched unmodified with no arguments.
@@ -58,6 +57,7 @@ vultra_bench.exe --translation-frame-validate `
 `frame.txt`:
 
 ```text
+range=0-2
 draw=0 dir=draw_0
 draw=1 dir=draw_1
 draw=2 dir=draw_2
@@ -67,22 +67,27 @@ Validator report:
 
 ```json
 "valid": true,
+"range": "0-2",
 "draw_count": 3,
 "target_groups": 1,
 "chained_pairs": 2,
 "chain_mismatches": 0,
-"first_before_checksum": 1114450105632277376,
-"last_after_checksum": 13212781779363665920
+"first_before_checksum": "0x97d30483e5dd6325",
+"last_after_checksum": "0x87a6eee41880fbd8"
 ```
 
 All three draws are 1920x1080, `DXGI_FORMAT_R8G8B8A8_UNORM` (28), one sample,
-one target group. Draw 0's after image equals draw 1's before, and draw 1's
-after equals draw 2's before, so two chained pairs pass.
+one target group. Draw 0's before and after are identical
+(`0x97d30483e5dd6325`), so the 0-1 pair is vacuous; the meaningful pair is 1-2:
+draw 1's after (`0xd3bee66eb0f86325`) equals draw 2's before, and draw 2's
+after is `0x87a6eee41880fbd8`. The validator also persists the expected range
+and rejects duplicate, non-contiguous or missing ordinals and any draw with
+`rtv_ok=0`.
 
 A wider range `0-4` was also captured. It fails validation at the 2-3 pair
-(`draw chain mismatch`): the real frame performs an intervening operation or
-target change that the draw-only capture does not record. That is the next
-capture gap (clears/copies/state changes between draws), not a validator bug.
+(`draw chain mismatch`): the cause may be an intervening clear/copy or a
+same-format resource switch; the draw-only capture cannot distinguish them.
+Recording clears/copies/state changes between draws is the next capture gap.
 The `0-4` capture is not committed; the `0-2` chain is the recorded evidence.
 
 ## Limits
@@ -93,7 +98,11 @@ The `0-4` capture is not committed; the `0-2` chain is the recorded evidence.
   presentation of the frame; no frame-graph ordering beyond the draw order.
 - Intervening clears, copies, resolves and target changes are not captured, so
   a full frame with those operations will fail the chain check. The `0-4` run
-  demonstrates this.
+  shows a mismatch; its exact cause is not proven.
+- The range is process-global draw ordinals; another immediate/deferred
+  context or swapchain can interleave draws into the same range. When the range
+  is present it takes precedence over `VULTRA_DRAW_FULL_INDEX`; the index path
+  remains single-draw only. A range wider than 512 draws is rejected.
 - The 162 MB binary capture (`draw_0..2` rtv/VB/IB/texture/depth files) is not
   committed. It is reproducible with the environment above; the committed
   `frame.txt`, manifests, validator report and hashes are the evidence.
@@ -103,6 +112,9 @@ The `0-4` capture is not committed; the `0-2` chain is the recorded evidence.
   necessary but not sufficient proof of a single target.
 - The game's shader hashes are zero in this run because DXBC capture was not
   enabled; the validator does not require non-zero hashes.
+- Tests: 154 tests; the final full rerun passed 154/0, the latest rebuild
+  blocked four freshly linked proxy/CLI binaries under Smart App Control, and
+  `frame_capture_validation_checks_rtv_chain` passes.
 - Captured-state capture, not general translation.
 
 ## Files

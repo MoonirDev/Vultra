@@ -1,8 +1,8 @@
 Vultra frame-range draw capture run environment
 Date: 2026-12-10
-Build: Vultra 0.1.0 (Release, build 2026-12-10T19:42:24Z 2268ae423d24-dirty)
-Source under test: frame-range capture and validator (committed after the build as e95a151)
-HEAD at link time: 2268ae4
+Build: Vultra 0.1.0 (Release, build 2026-12-10T20:10:46Z 75e7b15040df-dirty)
+Source under test: frame-range validator/checksum fixes (committed after the build)
+HEAD at link time: 75e7b15
 
 Game:
   G:\SteamLibrary\steamapps\common\20MinuteTillDawn\MinutesTillDawn.exe
@@ -14,20 +14,33 @@ Proxies:
   removed after the run.
 
 Environment:
-  VULTRA_DRAW_FULL_DIR=%TEMP%\vultra-20mtd-frame-chain
+  VULTRA_DRAW_FULL_DIR=%TEMP%\vultra-20mtd-frame-chain2
   VULTRA_DRAW_FULL_RANGE=0-2
-  VULTRA_DRAW_CAPTURE=%TEMP%\vultra-20mtd-frame-chain\draw-log.txt
+  VULTRA_DRAW_CAPTURE=%TEMP%\vultra-20mtd-frame-chain2\draw-log.txt
   VULTRA_DRAW_CAPTURE_LIMIT=100000
 
 Run:
   Start MinutesTillDawn.exe, wait 15 seconds, terminate the process tree.
 
+frame.txt:
+  range=0-2
+  draw=0 dir=draw_0
+  draw=1 dir=draw_1
+  draw=2 dir=draw_2
+
 Validation:
   vultra_bench.exe --translation-frame-validate \
-    --draw-capture-dir %TEMP%\vultra-20mtd-frame-chain \
-    --json %TEMP%\vultra-20mtd-frame-chain\frame-report.json
+    --draw-capture-dir %TEMP%\vultra-20mtd-frame-chain2 \
+    --json %TEMP%\vultra-20mtd-frame-chain2\frame-report.json
+
+Notes:
+  The range is process-global draw ordinals; another immediate/deferred context
+  or swapchain can interleave draws into the same range. The base directory was
+  fresh for this run. The range takes precedence over VULTRA_DRAW_FULL_INDEX;
+  a range wider than 512 draws is rejected.
 
 Wider-range control:
   VULTRA_DRAW_FULL_RANGE=0-4 captured 5 draws; validation failed at the 2-3
-  pair with "draw chain mismatch". This is the intervening-operation gap, not
-  a validator defect. The 0-4 capture is not committed.
+  pair with "draw chain mismatch". The exact cause is not proven; it may be an
+  intervening clear/copy or a same-format resource switch. The 0-4 capture is
+  not committed.
