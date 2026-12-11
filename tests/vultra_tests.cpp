@@ -1936,6 +1936,110 @@ VULTRA_TEST(dxbc_spirv_rejects_bad_spirv_headers) {
     run("bad-schema", "nonzero SPIR-V schema");
 }
 
+VULTRA_TEST(dxbc_spirv_canonicalizes_pixel_bindings) {
+    constexpr uint32_t kOpDecorate = 71;
+    constexpr uint32_t kDecorationBinding = 33;
+    constexpr uint32_t kDecorationDescriptorSet = 34;
+    std::vector<uint32_t> words = {
+        0x07230203u, 0x00010000u, 0u, 32u, 0u,
+        (2u << 16) | 17u, 1u,                                  // OpCapability Shader
+        (3u << 16) | 14u, 0u, 1u,                              // OpMemoryModel
+        (5u << 16) | 15u, 4u, 30u, 0x6e69616du, 0u,          // OpEntryPoint Fragment %30 "main"
+        (3u << 16) | 16u, 30u, 7u,                             // OpExecutionMode OriginUpperLeft
+        (3u << 16) | kOpDecorate, 10u, 2u,                     // Block
+        (4u << 16) | kOpDecorate, 20u, kDecorationDescriptorSet, 0u,
+        (4u << 16) | kOpDecorate, 20u, kDecorationBinding, 0u,
+        (4u << 16) | kOpDecorate, 21u, kDecorationDescriptorSet, 0u,
+        (4u << 16) | kOpDecorate, 21u, kDecorationBinding, 1u,
+        (4u << 16) | kOpDecorate, 22u, kDecorationDescriptorSet, 0u,
+        (4u << 16) | kOpDecorate, 22u, kDecorationBinding, 2u,
+        (4u << 16) | kOpDecorate, 23u, kDecorationDescriptorSet, 0u,
+        (4u << 16) | kOpDecorate, 23u, kDecorationBinding, 3u,
+        (4u << 16) | kOpDecorate, 24u, kDecorationDescriptorSet, 0u,
+        (4u << 16) | kOpDecorate, 24u, kDecorationBinding, 4u,
+        (2u << 16) | 19u, 2u,                                  // OpTypeVoid
+        (3u << 16) | 33u, 3u, 2u,                              // OpTypeFunction
+        (3u << 16) | 22u, 4u, 32u,                             // OpTypeFloat
+        (4u << 16) | 23u, 5u, 4u, 4u,                          // OpTypeVector v4float
+        (9u << 16) | 25u, 6u, 4u, 1u, 0u, 0u, 0u, 1u, 0u,      // OpTypeImage
+        (2u << 16) | 26u, 7u,                                  // OpTypeSampler
+        (4u << 16) | 32u, 8u, 0u, 6u,                          // ptr UniformConstant image
+        (4u << 16) | 32u, 9u, 0u, 7u,                          // ptr UniformConstant sampler
+        (3u << 16) | 30u, 10u, 5u,                             // OpTypeStruct
+        (4u << 16) | 32u, 11u, 2u, 10u,                        // ptr Uniform struct
+        (4u << 16) | 59u, 11u, 20u, 2u,                        // OpVariable cb
+        (4u << 16) | 59u, 9u, 21u, 0u,                         // OpVariable s0
+        (4u << 16) | 59u, 8u, 22u, 0u,                         // OpVariable t0
+        (4u << 16) | 59u, 9u, 23u, 0u,                         // OpVariable s1
+        (4u << 16) | 59u, 8u, 24u, 0u,                         // OpVariable t1
+        (5u << 16) | 54u, 2u, 30u, 0u, 3u,                     // OpFunction
+        (2u << 16) | 248u, 31u,                                // OpLabel
+        (1u << 16) | 253u,                                     // OpReturn
+        (1u << 16) | 56u,                                      // OpFunctionEnd
+    };
+    const auto decoration_value = [](const std::vector<uint32_t>& module,
+                                     uint32_t id, uint32_t decoration) {
+        for (size_t i = 5; i < module.size();) {
+            const uint32_t instruction = module[i];
+            const uint32_t count = instruction >> 16;
+            if (count == 0 || i + count > module.size()) return 0xffffffffu;
+            if ((instruction & 0xffffu) == kOpDecorate && count >= 4 &&
+                module[i + 1] == id && module[i + 2] == decoration) {
+                return module[i + 3];
+            }
+            i += count;
+        }
+        return 0xffffffffu;
+    };
+    std::vector<uint8_t> bytes(words.size() * sizeof(uint32_t));
+    std::memcpy(bytes.data(), words.data(), bytes.size());
+    vultra::translate::ExternalPixelBindingCounts counts;
+    bool changed = false;
+    CHECK(vultra::translate::CanonicalizeExternalPixelBindings(
+        &bytes, &counts, &changed));
+    CHECK(changed);
+    CHECK_EQ(counts.uniform_buffers, 1u);
+    CHECK_EQ(counts.samplers, 2u);
+    CHECK_EQ(counts.images, 2u);
+    std::vector<uint32_t> remapped(bytes.size() / sizeof(uint32_t));
+    std::memcpy(remapped.data(), bytes.data(), bytes.size());
+    CHECK_EQ(decoration_value(remapped, 20, kDecorationDescriptorSet), 1u);
+    CHECK_EQ(decoration_value(remapped, 20, kDecorationBinding), 0u);
+    CHECK_EQ(decoration_value(remapped, 21, kDecorationDescriptorSet), 1u);
+    CHECK_EQ(decoration_value(remapped, 21, kDecorationBinding), 4u);
+    CHECK_EQ(decoration_value(remapped, 23, kDecorationBinding), 5u);
+    CHECK_EQ(decoration_value(remapped, 22, kDecorationBinding), 8u);
+    CHECK_EQ(decoration_value(remapped, 24, kDecorationBinding), 9u);
+
+    // A second pass must be idempotent.
+    changed = true;
+    CHECK(vultra::translate::CanonicalizeExternalPixelBindings(
+        &bytes, &counts, &changed));
+    CHECK(!changed);
+
+    // A PS constant buffer other than slot 0 cannot be supplied by the
+    // capture and must be rejected.
+    std::vector<uint32_t> bad = words;
+    for (size_t i = 5; i < bad.size();) {
+        const uint32_t instruction = bad[i];
+        const uint32_t count = instruction >> 16;
+        if ((instruction & 0xffffu) == kOpDecorate && count >= 4 &&
+            bad[i + 1] == 20u && bad[i + 2] == kDecorationBinding) {
+            bad[i + 3] = 1u;
+            break;
+        }
+        i += count;
+    }
+    std::vector<uint8_t> bad_bytes(bad.size() * sizeof(uint32_t));
+    std::memcpy(bad_bytes.data(), bad.data(), bad_bytes.size());
+    CHECK(!vultra::translate::CanonicalizeExternalPixelBindings(
+        &bad_bytes, nullptr, nullptr));
+
+    std::vector<uint8_t> short_module(16, 0);
+    CHECK(!vultra::translate::CanonicalizeExternalPixelBindings(
+        &short_module, nullptr, nullptr));
+}
+
 VULTRA_TEST(dxbc_spirv_cli_translates_with_mock_backend) {
     const auto mock = vultra::paths::ExecutableDir() /
                       "vultra_mock_dxbc_backend.exe";
@@ -5345,6 +5449,38 @@ VULTRA_TEST(captured_draw_external_requires_inventory) {
     CHECK(result.validation_requested);
     CHECK(!result.validation_clean);
     CHECK(result.error.find("shader-dir") != std::string::npos);
+}
+
+VULTRA_TEST(captured_draw_depth_attachment_gate) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-depth-gate-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    const std::string prefix =
+        "draw_index=1 type=DrawIndexed index_count=3 start_index=0 stride=16 "
+        "rtv_format=28 rtv_width=4 rtv_height=4 texture_ok=1 texture_format=28 "
+        "texture_width=4 texture_height=4 sampler_ok=1 sampler_filter=20 "
+        "address_u=1 address_v=1 address_w=1 write_mask=15 topology=4 "
+        "ib_format=57 fill=3 vs=0x0000000000000001 ps=0x0000000000000002 ";
+    const auto run = [&](const std::string& manifest) {
+        CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+        return vultra::translate::RunCapturedDrawReplay(
+            directory.string(), false, false, false, false, -1, "", false);
+    };
+    // A real depth test without a captured attachment must fail closed.
+    auto result = run(prefix + "depth=1 depth_write=0 depth_func=7");
+    CHECK_EQ(result.outcome, std::string("unsupported-capture"));
+    CHECK(result.error.find("no captured depth attachment") != std::string::npos);
+    // An older ALWAYS/no-write depth test is a no-op and may proceed; the
+    // missing viewport proves the depth gate accepted it.
+    result = run(prefix + "depth=1 depth_write=0 depth_func=8");
+    CHECK_EQ(result.outcome, std::string("unsupported-capture"));
+    CHECK(result.error.find("viewport") != std::string::npos);
+    fs::remove_all(directory, ec);
 }
 
 VULTRA_TEST(captured_frame_temporal_metrics) {

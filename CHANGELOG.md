@@ -1,5 +1,19 @@
 # Vultra — Changelog
 
+## [Unreleased]
+
+### Added
+- Generic external D3D11 draw replay: VS CB0-CB3 at captured sizes, PS CB0,
+  single-sample D32_FLOAT_S8X24 depth with the captured compare/write state,
+  up to four captured texture slots, TEXCOORD1, A8_UNORM expansion to RGBA8,
+  and a canonical external pixel-stage descriptor layout (set 1: uniform 0,
+  samplers 4-7, images 8-11). The live 2593-2602 chain replays 10/10 draws
+  byte-for-byte with zero validation errors; inverted-comparison controls on
+  draws 2598/2602 reject 41,140/1,748 pixels, proving the depth test is active,
+  while depth-disabled controls still match because all visible fragments pass
+  the captured comparison. Draw 2593 leaves the target unchanged. See
+  `docs/benchmarks/2026-12-10-live-2593-generic-replay/`.
+
 ## [0.1.0] — First functional milestone — 2026-12-06
 
 ### Added

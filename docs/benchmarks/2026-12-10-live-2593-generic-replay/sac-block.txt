@@ -1,0 +1,30 @@
+﻿Smart App Control block evidence (2026-12-10 local, 2026-12-11T01:05Z runs)
+
+vultra_tests.exe reports (167 tests, 2 failures):
+  [ FAIL ] dxbc_spirv_cli_translates_with_mock_backend
+           CHECK failed: process.launched
+  [ FAIL ] dxbc_spirv_cli_rejects_colliding_paths
+           CHECK failed: process.launched
+
+Both failures launch build\bin\vultra_dxbc_spirv.exe. The vultra_bench launch
+test (`cli_rejects_out_of_range_scheduler_gpu`) passes in this build.
+
+Direct launch:
+  Start-Process vultra_dxbc_spirv.exe --help
+  Start-Process : This command cannot be run due to the error:
+  An Application Control policy has blocked this file.
+
+CodeIntegrity/Operational:
+  Event 3077: Code Integrity determined that a process
+  (...\build\bin\vultra_tests.exe) attempted to load
+  (...\build\bin\vultra_dxbc_spirv.exe) that did not meet the Enterprise
+  signing level requirements or violated code integrity policy.
+  Event 3033: ... attempted to load ... that did not meet the Enterprise
+  signing level requirements.
+  Event 3118: Smart App Control Block Details.
+
+The helper is freshly linked and unsigned. The machine owner declined signing
+or system changes. This is an environment launch block, not a source
+regression; the new depth-gate and SPIR-V binding tests pass, and the live
+2593-2602 chain, single-draw controls, depth controls and Unity controls all
+ran with the final source.

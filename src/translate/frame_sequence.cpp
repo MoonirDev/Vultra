@@ -638,7 +638,9 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
              "copy/resolve events that write the replayed resource fail closed, "
              "read-only copies/resolves are left to the per-draw capture; the "
              "optional external backend translates captured DXBC from "
-             "shader_dir but currently supports the textured Unity draw only");
+             "shader_dir and replays generic draws with captured depth, "
+             "VS/PS constant buffers and texture slots; specialized captures "
+             "still use their hand-written paths");
     json::Value draws = json::Value::Array{};
     for (const auto& draw : result.draws) {
         json::Value item = json::Value::Object{};

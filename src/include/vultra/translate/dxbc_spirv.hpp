@@ -61,4 +61,22 @@ bool StripDenormFlushToZero32(std::vector<uint8_t>* spirv, bool* changed);
 bool RemapDescriptorSet(std::vector<uint8_t>* spirv, uint32_t from, uint32_t to,
                         bool* changed);
 
+// Descriptor resources found by CanonicalizeExternalPixelBindings.
+struct ExternalPixelBindingCounts {
+    uint32_t uniform_buffers = 0;
+    uint32_t samplers = 0;
+    uint32_t images = 0;
+};
+
+// Rewrites external pixel-stage resource decorations to the convention used
+// by the generic draw replay: descriptor set 1, uniform buffer 0, samplers
+// 4..7 and sampled images 8..11, ordered by their original binding. Returns
+// false for malformed modules or layouts the replay cannot supply (more than
+// four of a resource kind, a constant buffer other than slot 0, or an
+// unsupported descriptor type). `changed` reports whether any decoration was
+// rewritten.
+bool CanonicalizeExternalPixelBindings(std::vector<uint8_t>* spirv,
+                                       ExternalPixelBindingCounts* counts,
+                                       bool* changed);
+
 } // namespace vultra::translate

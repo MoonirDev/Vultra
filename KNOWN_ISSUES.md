@@ -1001,31 +1001,31 @@
 - **K-072** T-146 live 2593-2602 chain is one capture instance. Ten draws use
   resource 25 (`rtv_id=2`, 1600x900 RGBA8); the validator reports one target
   group and 9 chained pairs. The only clear is at `at_draw=2593`, the first
-  draw, so it is skipped; the sequence fails at draw 2593 with
-  `depth-testing captures are not supported`. With a configured external
-  backend the same depth gate is reached; a temporary relaxation exposed the
-  generic path's fixed Unity CB layout (`vs_cb2.bin` 176 bytes vs 336
-  required), so arbitrary external draws need a generic CB/depth path. A
-  2592-2602 attempt shifted the pattern to three target groups and no 2593
-  clear. The ~347.5 MB draw binaries and full event log are not committed; no
-  replay was produced. Limits: depth-testing support, a generic CB/descriptor
-  layout, the 0x09bb/0x9ca6 shader pair and a configured external backend are
-  all missing; one title/range/adapter.
+  draw, so it is skipped. T-147 removed the depth/CB/descriptor gates: the same
+  range now replays 10/10 draws byte-exactly with validation enabled. Draw 2593
+  leaves the target unchanged, but a depth-disabled control also matches, so it
+  is not evidence of depth rejection. Inverted-comparison controls prove the
+  depth test is active: 2602 with `LESS` mismatches 1,748 pixels (max delta 107)
+  and 2598 with `LESS` mismatches 41,140 pixels (max delta 53); disabling depth
+  still matches because all visible fragments pass the captured `GREATER_EQUAL`
+  test. Remaining limits: one title/range/adapter; single-sample D32S8 depth
+  only (depth writes are applied but not read back or compared); no live
+  fragment is rejected by the captured comparison; stencil only as an
+  `ALWAYS`/`KEEP` no-op; every sampler binding reuses captured sampler slot 0;
+  up to four single-mip 2D textures; A8_UNORM is expanded to RGBA8 on the CPU;
+  no live between-draw clear was applied. The ~347.5 MB draw binaries and full
+  event log are not committed.
 
-- **K-071** T-145 external-backend frame-sequence replay plumbing executed; no
-  successful external replay. `RunCapturedFrameSequence` accepts
-  `shader_dir`/`external_backend` and passes them to each per-draw
+- **K-071** T-145 external-backend frame-sequence replay plumbing executed; the
+  first attempt had no successful external replay. `RunCapturedFrameSequence`
+  accepts `shader_dir`/`external_backend` and passes them to each per-draw
   `RunCapturedDrawReplay`; the sequence CLI reuses
   `--draw-replay-external-backend --draw-replay-shader-dir`, and JSON carries
-  `external_backend`, `shader_dir` and per-draw `translator`. 165 tests, 0
-  failures; the missing-shader-dir case exits 2, and the 806-810 inventory
-  attempt exits 3 with `external vertex shader translation failed
-  (unsupported-backend)` at draw 1 without a configured backend. With
-  `VULTRA_DXBC_SPIRV_BACKEND` pointing at a built `dxbc_compiler.exe`, draw 1
-  translates and draw 2 is rejected by the textured-Unity-only limit. Limits:
-  no full-chain external replay; external mode currently supports the textured
-  Unity draw only; the 2593-2602 capture succeeded (T-146) but replay fails at
-  depth-testing and needs a generic CB/depth path; one title/adapter.
+  `external_backend`, `shader_dir` and per-draw `translator`. T-147 generalized
+  external mode beyond the textured Unity draw; the textured-Unity-only and
+  depth gates no longer apply to generic captures, and the live 2593-2602 chain
+  replays 10/10 exactly. Specialized hand-written fixtures remain rejected in
+  external mode. See K-072 for the remaining generic-path limits.
 
 - **K-070** T-144 draw-log stable IDs executed in the WARP test. `LogDraw`
   records the first non-null bound RTV's `rtv_id` and `rtv_resource_id`; the

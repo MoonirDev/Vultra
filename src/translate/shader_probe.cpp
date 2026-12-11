@@ -721,6 +721,13 @@ struct CapturedVertexAttribute {
     uint32_t format = 0;
 };
 
+struct CapturedDrawTexture {
+    uint32_t format = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    std::vector<uint8_t> data;
+};
+
 struct CapturedDrawData {
     std::string directory;
     std::string draw_type;
@@ -762,9 +769,19 @@ struct CapturedDrawData {
     std::vector<uint8_t> vertex_data;
     std::vector<uint8_t> index_data;
     std::vector<uint8_t> texture_data;
+    std::vector<CapturedDrawTexture> textures;
     std::vector<uint8_t> before;
     std::vector<uint8_t> after;
-    std::array<std::vector<uint8_t>, 3> constant_buffers;
+    std::array<std::vector<uint8_t>, 4> constant_buffers;
+    std::vector<uint8_t> ps_constant_buffer;
+    bool has_depth = false;
+    uint32_t depth_format = 0;
+    uint32_t depth_width = 0;
+    uint32_t depth_height = 0;
+    uint32_t depth_samples = 1;
+    uint32_t depth_func = 8;
+    uint32_t depth_write = 0;
+    std::vector<uint8_t> depth_before;
 };
 
 struct CapturedColorDraw {
@@ -1113,6 +1130,9 @@ VkFormat ToVkFormat(uint32_t dxgi_format, bool* srgb) {
     case 29:
         *srgb = true;
         return VK_FORMAT_R8G8B8A8_SRGB;
+    case 65:
+        *srgb = false;
+        return VK_FORMAT_A8_UNORM;
     case 87:
         *srgb = false;
         return VK_FORMAT_B8G8R8A8_UNORM;
@@ -1121,6 +1141,20 @@ VkFormat ToVkFormat(uint32_t dxgi_format, bool* srgb) {
         return VK_FORMAT_B8G8R8A8_SRGB;
     default:
         return VK_FORMAT_UNDEFINED;
+    }
+}
+
+uint32_t TextureBytesPerPixel(uint32_t dxgi_format) {
+    switch (dxgi_format) {
+    case 28:
+    case 29:
+    case 87:
+    case 91:
+        return 4;
+    case 65:
+        return 1;
+    default:
+        return 0;
     }
 }
 
@@ -1255,8 +1289,58 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         *error = "only solid-fill captures are supported";
         return false;
     }
-    if (depth != 0 && (depth_write != 0 || depth_func != 8)) {
-        *error = "depth-testing captures are not supported";
+    if (depth_func < 1 || depth_func > 8) {
+        *error = "captured depth comparison is not supported";
+        return false;
+    }
+    draw->depth_func = depth_func;
+    draw->depth_write = depth_write;
+    draw->has_depth = depth != 0;
+    if (draw->has_depth) {
+        uint32_t dsv_ok = 0;
+        const bool has_depth_fields =
+            ParseU32(values, "depth_format", &draw->depth_format) &&
+            ParseU32(values, "depth_width", &draw->depth_width) &&
+            ParseU32(values, "depth_height", &draw->depth_height) &&
+            ParseU32(values, "depth_samples", &draw->depth_samples);
+        ParseU32(values, "dsv_ok", &dsv_ok);
+        if (!has_depth_fields || dsv_ok == 0) {
+            // Older captures recorded a depth test without capturing the
+            // attachment. Only an ALWAYS/no-write test is a no-op.
+            if (depth_write != 0 || depth_func != 8) {
+                *error = "depth-tested capture has no captured depth attachment";
+                return false;
+            }
+            draw->has_depth = false;
+        } else if (draw->depth_format != 20 || draw->depth_samples != 1 ||
+                   draw->depth_width == 0 || draw->depth_height == 0) {
+            *error = "only single-sample D32_FLOAT_S8X24 depth captures are supported";
+            return false;
+        }
+    }
+    uint32_t stencil = 0;
+    uint32_t front_func = 8;
+    uint32_t back_func = 8;
+    uint32_t front_pass = 1;
+    uint32_t front_fail = 1;
+    uint32_t front_zfail = 1;
+    uint32_t back_pass = 1;
+    uint32_t back_fail = 1;
+    uint32_t back_zfail = 1;
+    ParseU32(values, "stencil", &stencil);
+    ParseU32(values, "front_func", &front_func);
+    ParseU32(values, "back_func", &back_func);
+    ParseU32(values, "front_pass", &front_pass);
+    ParseU32(values, "front_fail", &front_fail);
+    ParseU32(values, "front_zfail", &front_zfail);
+    ParseU32(values, "back_pass", &back_pass);
+    ParseU32(values, "back_fail", &back_fail);
+    ParseU32(values, "back_zfail", &back_zfail);
+    if (stencil != 0 &&
+        (front_func != 8 || back_func != 8 || front_pass != 1 ||
+         front_fail != 1 || front_zfail != 1 || back_pass != 1 ||
+         back_fail != 1 || back_zfail != 1)) {
+        *error = "stencil state with observable effects is not supported";
         return false;
     }
     const auto viewport = values.find("viewport");
@@ -1348,6 +1432,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         if (SemanticIs(semantic->second, "POSITION") && index == 0) location = 0;
         if (SemanticIs(semantic->second, "COLOR") && index == 0) location = 1;
         if (SemanticIs(semantic->second, "TEXCOORD") && index == 0) location = 2;
+        if (SemanticIs(semantic->second, "TEXCOORD") && index == 1) location = 3;
         if (location != 0xffffffffu) {
             if (slot != 0 || classification != 0) {
                 *error = "only input slot 0 with per-vertex data is supported";
@@ -1356,7 +1441,15 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             draw->attributes.push_back({location, offset, format});
         }
     }
-    if (draw->attributes.size() != 3) {
+    if (draw->attributes.size() < 3 || draw->attributes.size() > 4) {
+        *error = "input layout is missing POSITION/COLOR/TEXCOORD0";
+        return false;
+    }
+    bool attribute_present[4] = {};
+    for (const auto& attribute : draw->attributes) {
+        if (attribute.location < 4) attribute_present[attribute.location] = true;
+    }
+    if (!attribute_present[0] || !attribute_present[1] || !attribute_present[2]) {
         *error = "input layout is missing POSITION/COLOR/TEXCOORD0";
         return false;
     }
@@ -1409,22 +1502,136 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         return false;
     }
     if (draw->texture_width == 0 || draw->texture_height == 0 ||
-        draw->texture_data.size() <
-            static_cast<size_t>(draw->texture_width) * draw->texture_height * 4) {
+        TextureBytesPerPixel(draw->texture_format) == 0 ||
+        draw->texture_data.size() !=
+            static_cast<size_t>(draw->texture_width) * draw->texture_height *
+                TextureBytesPerPixel(draw->texture_format)) {
         *error = "captured texture is incomplete";
         return false;
     }
 
-    const std::array<const char*, 3> cb_files = {"vs_cb0.bin", "vs_cb1.bin", "vs_cb2.bin"};
-    const std::array<size_t, 3> cb_sizes = {48, 64, 336};
+    const std::array<const char*, 4> cb_files = {"vs_cb0.bin", "vs_cb1.bin",
+                                                 "vs_cb2.bin", "vs_cb3.bin"};
     for (size_t i = 0; i < cb_files.size(); ++i) {
         std::vector<uint8_t> bytes;
-        if (!ReadFile(root / cb_files[i], &bytes) || bytes.size() < cb_sizes[i]) {
-            *error = std::string(cb_files[i]) + " is missing or too small";
+        if (!ReadFile(root / cb_files[i], &bytes)) {
+            if (i == 3) continue; // older captures have only VS CB0-2
+            *error = std::string(cb_files[i]) + " is missing";
             return false;
         }
-        bytes.resize(cb_sizes[i]);
+        if (bytes.size() < 16) {
+            *error = std::string(cb_files[i]) + " is too small";
+            return false;
+        }
         draw->constant_buffers[i] = std::move(bytes);
+    }
+    std::vector<uint8_t> ps_cb;
+    if (ReadFile(root / "ps_cb0.bin", &ps_cb)) {
+        if (ps_cb.size() < 16) {
+            *error = "ps_cb0.bin is too small";
+            return false;
+        }
+        draw->ps_constant_buffer = std::move(ps_cb);
+    }
+    if (draw->has_depth) {
+        if (!ReadFile(root / "depth_before.bin", &draw->depth_before) ||
+            draw->depth_before.size() !=
+                static_cast<size_t>(draw->depth_width) * draw->depth_height * 8) {
+            *error = "depth_before.bin is missing or has the wrong size";
+            return false;
+        }
+    }
+    draw->textures.clear();
+    std::string texture_slots;
+    if (ReadText(root / "texture_slots.txt", &texture_slots)) {
+        std::istringstream texture_stream(texture_slots);
+        std::string texture_line;
+        while (std::getline(texture_stream, texture_line)) {
+            const auto tokens = ParseTokens(texture_line);
+            const auto slot = tokens.find("slot");
+            if (slot == tokens.end()) continue;
+            uint32_t slot_index = 0;
+            uint32_t ok = 0;
+            uint32_t format = 0;
+            uint32_t width = 0;
+            uint32_t height = 0;
+            uint32_t mips = 1;
+            uint32_t srv_most = 0;
+            uint32_t srv_mips = 1;
+            uint32_t dim = 0;
+            uint32_t array = 0;
+            uint32_t samples = 0;
+            if (!ParseU32(tokens, "slot", &slot_index) || slot_index > 3 ||
+                !ParseU32(tokens, "ok", &ok)) {
+                *error = "texture_slots.txt has a malformed slot line";
+                return false;
+            }
+            if (ok == 0) continue;
+            if (!ParseU32(tokens, "format", &format) ||
+                !ParseU32(tokens, "width", &width) ||
+                !ParseU32(tokens, "height", &height) ||
+                !ParseU32(tokens, "mips", &mips) ||
+                !ParseU32(tokens, "srv_most", &srv_most) ||
+                !ParseU32(tokens, "srv_mips", &srv_mips) ||
+                !ParseU32(tokens, "dim", &dim) ||
+                !ParseU32(tokens, "array", &array) ||
+                !ParseU32(tokens, "samples", &samples)) {
+                *error = "texture_slots.txt is missing texture fields";
+                return false;
+            }
+            if (slot_index != draw->textures.size()) {
+                *error = "texture slots are not contiguous from slot 0";
+                return false;
+            }
+            const auto file = tokens.find("file");
+            if (file == tokens.end() || file->second.empty()) {
+                *error = "texture_slots.txt has a slot without a file";
+                return false;
+            }
+            if (dim != 4 || array != 1 || samples != 1 || mips != 1 ||
+                srv_most != 0 || srv_mips != 1) {
+                *error = "only single-mip 2D non-array textures are supported";
+                return false;
+            }
+            const uint32_t bpp = TextureBytesPerPixel(format);
+            if (bpp == 0) {
+                *error = "captured texture format is not supported";
+                return false;
+            }
+            if (file->second == "." || file->second == ".." ||
+                file->second.find('\\') != std::string::npos ||
+                file->second.find('/') != std::string::npos ||
+                file->second.find(':') != std::string::npos) {
+                *error = "texture slot file is not a safe filename";
+                return false;
+            }
+            CapturedDrawTexture texture;
+            texture.format = format;
+            texture.width = width;
+            texture.height = height;
+            if (!ReadFile(root / platform::WideFromUtf8(file->second),
+                          &texture.data) ||
+                texture.data.size() !=
+                    static_cast<size_t>(width) * height * bpp) {
+                *error = "texture slot file is missing or has the wrong size";
+                return false;
+            }
+            draw->textures.push_back(std::move(texture));
+        }
+    }
+    if (draw->textures.empty()) {
+        CapturedDrawTexture texture;
+        texture.format = draw->texture_format;
+        texture.width = draw->texture_width;
+        texture.height = draw->texture_height;
+        texture.data = draw->texture_data;
+        draw->textures.push_back(std::move(texture));
+    }
+    if (draw->textures[0].format != draw->texture_format ||
+        draw->textures[0].width != draw->texture_width ||
+        draw->textures[0].height != draw->texture_height) {
+        *error = "texture_slots.txt disagrees with the manifest texture metadata";
+        return false;
     }
     draw->directory = directory;
     return true;
@@ -3269,15 +3476,19 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     VkShaderModule vs = VK_NULL_HANDLE;
     VkShaderModule ps = VK_NULL_HANDLE;
     vk::ImageAllocation color_image;
-    vk::ImageAllocation texture_image;
+    std::array<vk::ImageAllocation, 4> texture_images;
+    vk::ImageAllocation depth_image;
     vk::BufferAllocation color_upload;
-    vk::BufferAllocation texture_upload;
+    std::array<vk::BufferAllocation, 4> texture_uploads;
+    vk::BufferAllocation depth_upload;
     vk::BufferAllocation readback;
     vk::BufferAllocation vertex_buffer;
     vk::BufferAllocation index_buffer;
     vk::BufferAllocation uniform0;
     vk::BufferAllocation uniform1;
     vk::BufferAllocation uniform2;
+    vk::BufferAllocation uniform3;
+    vk::BufferAllocation uniform_ps;
     VkSampler sampler = VK_NULL_HANDLE;
     VkDescriptorSetLayout ubo_layout = VK_NULL_HANDLE;
     VkDescriptorSetLayout texture_layout = VK_NULL_HANDLE;
@@ -3422,26 +3633,35 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             fn.vkFreeMemory(handle, shared_memory, nullptr);
         }
         device->DestroyImage(color_image);
-        device->DestroyImage(texture_image);
+        for (auto& image : texture_images) device->DestroyImage(image);
+        device->DestroyImage(depth_image);
         device->DestroyBuffer(color_upload);
-        device->DestroyBuffer(texture_upload);
+        for (auto& buffer : texture_uploads) device->DestroyBuffer(buffer);
+        device->DestroyBuffer(depth_upload);
         device->DestroyBuffer(readback);
         device->DestroyBuffer(vertex_buffer);
         device->DestroyBuffer(index_buffer);
         device->DestroyBuffer(uniform0);
         device->DestroyBuffer(uniform1);
         device->DestroyBuffer(uniform2);
+        device->DestroyBuffer(uniform3);
+        device->DestroyBuffer(uniform_ps);
         if (vs != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, vs, nullptr);
         if (ps != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, ps, nullptr);
     };
 
     bool rt_srgb = false;
-    bool texture_srgb = false;
     const VkFormat rt_format = ToVkFormat(draw.rtv_format, &rt_srgb);
-    const VkFormat texture_format = ToVkFormat(draw.texture_format, &texture_srgb);
-    if (rt_format == VK_FORMAT_UNDEFINED || texture_format == VK_FORMAT_UNDEFINED) {
+    if (rt_format == VK_FORMAT_UNDEFINED || draw.textures.empty()) {
         result.error = "captured RTV or texture format is not supported";
         return result;
+    }
+    for (const auto& texture : draw.textures) {
+        bool texture_srgb = false;
+        if (ToVkFormat(texture.format, &texture_srgb) == VK_FORMAT_UNDEFINED) {
+            result.error = "captured RTV or texture format is not supported";
+            return result;
+        }
     }
     if (ToVkBlend(draw.src_blend) == VK_BLEND_FACTOR_MAX_ENUM ||
         ToVkBlend(draw.dest_blend) == VK_BLEND_FACTOR_MAX_ENUM ||
@@ -3453,12 +3673,20 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         return result;
     }
 
+    ExternalPixelBindingCounts ps_resource_counts;
     std::vector<uint8_t> vs_module = vs_spirv;
     std::vector<uint8_t> ps_module = ps_spirv;
     if (external_backend_shaders) {
         bool ps_remapped = false;
-        if (!RemapDescriptorSet(&ps_module, 0, 1, &ps_remapped) || !ps_remapped) {
-            result.error = "could not remap the external PS descriptor set";
+        if (!CanonicalizeExternalPixelBindings(&ps_module, &ps_resource_counts,
+                                               &ps_remapped)) {
+            result.error = "the external PS descriptor layout cannot be replayed";
+            cleanup();
+            return result;
+        }
+        if (ps_resource_counts.uniform_buffers > 0 &&
+            draw.ps_constant_buffer.empty()) {
+            result.error = "the captured PS constant buffer is missing";
             cleanup();
             return result;
         }
@@ -3493,10 +3721,50 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
             VK_IMAGE_USAGE_TRANSFER_DST_BIT,
         VK_IMAGE_ASPECT_COLOR_BIT, &error);
-    texture_image = device->CreateImage2D(
-        draw.texture_width, draw.texture_height, texture_format,
-        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-        VK_IMAGE_ASPECT_COLOR_BIT, &error);
+    // A8_UNORM requires VK_KHR_maintenance5 in Vulkan; expand the captured
+    // alpha-only texels to RGBA8 with (0,0,0,A) so sampling matches D3D11.
+    std::array<VkFormat, 4> texture_vk_formats{};
+    std::array<std::vector<uint8_t>, 4> texture_upload_data;
+    for (size_t i = 0; i < draw.textures.size(); ++i) {
+        if (draw.textures[i].format == 65) {
+            texture_vk_formats[i] = VK_FORMAT_R8G8B8A8_UNORM;
+            const size_t pixels =
+                static_cast<size_t>(draw.textures[i].width) *
+                draw.textures[i].height;
+            texture_upload_data[i].resize(pixels * 4);
+            for (size_t p = 0; p < pixels; ++p) {
+                texture_upload_data[i][p * 4 + 0] = 0;
+                texture_upload_data[i][p * 4 + 1] = 0;
+                texture_upload_data[i][p * 4 + 2] = 0;
+                texture_upload_data[i][p * 4 + 3] = draw.textures[i].data[p];
+            }
+        } else {
+            bool texture_srgb = false;
+            texture_vk_formats[i] =
+                ToVkFormat(draw.textures[i].format, &texture_srgb);
+            texture_upload_data[i] = draw.textures[i].data;
+        }
+        texture_images[i] = device->CreateImage2D(
+            draw.textures[i].width, draw.textures[i].height,
+            texture_vk_formats[i],
+            VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+            VK_IMAGE_ASPECT_COLOR_BIT, &error);
+    }
+    std::vector<uint8_t> depth_data;
+    if (draw.has_depth) {
+        depth_image = device->CreateImage2D(
+            draw.depth_width, draw.depth_height, VK_FORMAT_D32_SFLOAT_S8_UINT,
+            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
+                VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+            VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, &error);
+        depth_data = PackDepthAspect(draw.depth_format, draw.depth_width,
+                                     draw.depth_height, draw.depth_before);
+        if (depth_data.empty()) {
+            result.error = "captured depth aspect could not be packed";
+            cleanup();
+            return result;
+        }
+    }
     if (!use_live_before) {
         color_upload = device->CreateBuffer(
             draw.before.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
@@ -3504,9 +3772,20 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
     }
-    texture_upload = device->CreateBuffer(
-        draw.texture_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    for (size_t i = 0; i < draw.textures.size(); ++i) {
+        texture_uploads[i] = device->CreateBuffer(
+            texture_upload_data[i].size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+    }
+    if (draw.has_depth) {
+        depth_upload = device->CreateBuffer(
+            depth_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+    }
     if (!use_gpu_checksum) {
         readback = device->CreateBuffer(
             draw.before.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -3529,11 +3808,34 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     uniform2 = device->CreateBuffer(
         draw.constant_buffers[2].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    if (!color_image.image || !texture_image.image ||
+    if (!draw.constant_buffers[3].empty()) {
+        uniform3 = device->CreateBuffer(
+            draw.constant_buffers[3].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+    }
+    if (!draw.ps_constant_buffer.empty()) {
+        uniform_ps = device->CreateBuffer(
+            draw.ps_constant_buffer.size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+    }
+    bool textures_ready = !draw.textures.empty();
+    for (size_t i = 0; i < draw.textures.size(); ++i) {
+        if (!texture_images[i].image || !texture_uploads[i].buffer) {
+            textures_ready = false;
+        }
+    }
+    if (!color_image.image || !textures_ready ||
+        (draw.has_depth && (!depth_image.image || !depth_upload.buffer)) ||
         (!use_live_before && !color_upload.buffer) ||
-        !texture_upload.buffer || (!use_gpu_checksum && !readback.buffer) ||
+        (!use_gpu_checksum && !readback.buffer) ||
         !vertex_buffer.buffer || !index_buffer.buffer || !uniform0.buffer ||
-        !uniform1.buffer || !uniform2.buffer) {
+        !uniform1.buffer || !uniform2.buffer ||
+        (!draw.constant_buffers[3].empty() && !uniform3.buffer) ||
+        (!draw.ps_constant_buffer.empty() && !uniform_ps.buffer)) {
         result.error = error.empty() ? "Vulkan buffer/image creation failed" : error;
         cleanup();
         return result;
@@ -3541,7 +3843,17 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     if (!use_live_before) {
         std::memcpy(color_upload.mapped, draw.before.data(), draw.before.size());
     }
-    std::memcpy(texture_upload.mapped, draw.texture_data.data(), draw.texture_data.size());
+    for (size_t i = 0; i < draw.textures.size(); ++i) {
+        std::memcpy(texture_uploads[i].mapped, texture_upload_data[i].data(),
+                    texture_upload_data[i].size());
+    }
+    if (draw.has_depth) {
+        std::memcpy(depth_upload.mapped, depth_data.data(), depth_data.size());
+    }
+    if (!draw.ps_constant_buffer.empty()) {
+        std::memcpy(uniform_ps.mapped, draw.ps_constant_buffer.data(),
+                    draw.ps_constant_buffer.size());
+    }
     if (!use_live_resources) {
         std::memcpy(vertex_buffer.mapped, draw.vertex_data.data(),
                     draw.vertex_data.size());
@@ -3553,6 +3865,10 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                     draw.constant_buffers[1].size());
         std::memcpy(uniform2.mapped, draw.constant_buffers[2].data(),
                     draw.constant_buffers[2].size());
+        if (!draw.constant_buffers[3].empty()) {
+            std::memcpy(uniform3.mapped, draw.constant_buffers[3].data(),
+                        draw.constant_buffers[3].size());
+        }
     }
 
     VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
@@ -4275,8 +4591,9 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         }
     }
 
-    VkDescriptorSetLayoutBinding ubo_bindings[3] = {};
-    for (uint32_t i = 0; i < 3; ++i) {
+    const uint32_t vs_ubo_count = external_backend_shaders ? 4 : 3;
+    VkDescriptorSetLayoutBinding ubo_bindings[4] = {};
+    for (uint32_t i = 0; i < vs_ubo_count; ++i) {
         ubo_bindings[i].binding = i;
         ubo_bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         ubo_bindings[i].descriptorCount = 1;
@@ -4284,7 +4601,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     }
     VkDescriptorSetLayoutCreateInfo ubo_layout_info{
         VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    ubo_layout_info.bindingCount = 3;
+    ubo_layout_info.bindingCount = vs_ubo_count;
     ubo_layout_info.pBindings = ubo_bindings;
     if (fn.vkCreateDescriptorSetLayout(handle, &ubo_layout_info, nullptr, &ubo_layout) !=
         VK_SUCCESS) {
@@ -4292,28 +4609,41 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         cleanup();
         return result;
     }
-    VkDescriptorSetLayoutBinding texture_bindings[2]{};
-    uint32_t texture_binding_count = 1;
+    VkDescriptorSetLayoutBinding ps_bindings[12]{};
+    uint32_t ps_binding_count = 1;
     if (external_backend_shaders) {
-        texture_bindings[0].binding = 0;
-        texture_bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-        texture_bindings[0].descriptorCount = 1;
-        texture_bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-        texture_bindings[1].binding = 1;
-        texture_bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        texture_bindings[1].descriptorCount = 1;
-        texture_bindings[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-        texture_binding_count = 2;
+        // Set 1 is the external pixel-stage set: uniform buffer 0 (the only
+        // captured PS CB), samplers 4..7 and sampled images 8..11. The SPIR-V
+        // is rewritten to these bindings before module creation.
+        for (uint32_t i = 0; i < 4; ++i) {
+            ps_bindings[i].binding = i;
+            ps_bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            ps_bindings[i].descriptorCount = 1;
+            ps_bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        }
+        for (uint32_t i = 0; i < 4; ++i) {
+            ps_bindings[4 + i].binding = 4 + i;
+            ps_bindings[4 + i].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+            ps_bindings[4 + i].descriptorCount = 1;
+            ps_bindings[4 + i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        }
+        for (uint32_t i = 0; i < 4; ++i) {
+            ps_bindings[8 + i].binding = 8 + i;
+            ps_bindings[8 + i].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+            ps_bindings[8 + i].descriptorCount = 1;
+            ps_bindings[8 + i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        }
+        ps_binding_count = 12;
     } else {
-        texture_bindings[0].binding = 0;
-        texture_bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        texture_bindings[0].descriptorCount = 1;
-        texture_bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        ps_bindings[0].binding = 0;
+        ps_bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        ps_bindings[0].descriptorCount = 1;
+        ps_bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     }
     VkDescriptorSetLayoutCreateInfo texture_layout_info{
         VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    texture_layout_info.bindingCount = texture_binding_count;
-    texture_layout_info.pBindings = texture_bindings;
+    texture_layout_info.bindingCount = ps_binding_count;
+    texture_layout_info.pBindings = ps_bindings;
     if (fn.vkCreateDescriptorSetLayout(handle, &texture_layout_info, nullptr, &texture_layout) !=
         VK_SUCCESS) {
         result.error = "vkCreateDescriptorSetLayout (texture) failed";
@@ -4334,13 +4664,13 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
 
     VkDescriptorPoolSize pool_sizes[3] = {};
     pool_sizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    pool_sizes[0].descriptorCount = 3;
+    pool_sizes[0].descriptorCount = external_backend_shaders ? 8 : 3;
     uint32_t pool_size_count = 2;
     if (external_backend_shaders) {
         pool_sizes[1].type = VK_DESCRIPTOR_TYPE_SAMPLER;
-        pool_sizes[1].descriptorCount = 1;
+        pool_sizes[1].descriptorCount = 4;
         pool_sizes[2].type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        pool_sizes[2].descriptorCount = 1;
+        pool_sizes[2].descriptorCount = 4;
         pool_size_count = 3;
     } else {
         pool_sizes[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -4365,100 +4695,148 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         cleanup();
         return result;
     }
-    const VkBuffer ubo_buffers[3] = {
+    const VkBuffer ubo_buffers[4] = {
         use_live_resources ? live_bundle.buffer : uniform0.buffer,
         use_live_resources ? live_bundle.buffer : uniform1.buffer,
         use_live_resources ? live_bundle.buffer : uniform2.buffer,
+        uniform3.buffer,
     };
-    const VkDeviceSize ubo_offsets[3] = {
+    const VkDeviceSize ubo_offsets[4] = {
         use_live_resources ? live_offsets->cb0_offset : 0,
         use_live_resources ? live_offsets->cb1_offset : 0,
         use_live_resources ? live_offsets->cb2_offset : 0,
+        0,
     };
     const uint32_t live_cb_sizes[3] = {
         live_offsets != nullptr ? live_offsets->cb0_size : 0,
         live_offsets != nullptr ? live_offsets->cb1_size : 0,
         live_offsets != nullptr ? live_offsets->cb2_size : 0,
     };
-    VkDescriptorBufferInfo buffer_infos[3] = {
-        {ubo_buffers[0], ubo_offsets[0],
-         use_live_resources
-             ? (std::min)(live_cb_sizes[0], static_cast<uint32_t>(draw.constant_buffers[0].size()))
-             : static_cast<uint32_t>(draw.constant_buffers[0].size())},
-        {ubo_buffers[1], ubo_offsets[1],
-         use_live_resources
-             ? (std::min)(live_cb_sizes[1], static_cast<uint32_t>(draw.constant_buffers[1].size()))
-             : static_cast<uint32_t>(draw.constant_buffers[1].size())},
-        {ubo_buffers[2], ubo_offsets[2],
-         use_live_resources
-             ? (std::min)(live_cb_sizes[2], static_cast<uint32_t>(draw.constant_buffers[2].size()))
-             : static_cast<uint32_t>(draw.constant_buffers[2].size())},
-    };
-    VkWriteDescriptorSet writes[5] = {};
-    for (uint32_t i = 0; i < 3; ++i) {
-        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[i].dstSet = sets[0];
-        writes[i].dstBinding = i;
-        writes[i].descriptorCount = 1;
-        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        writes[i].pBufferInfo = &buffer_infos[i];
+    VkDescriptorBufferInfo buffer_infos[4] = {};
+    VkWriteDescriptorSet writes[13] = {};
+    uint32_t write_count = 0;
+    for (uint32_t i = 0; i < vs_ubo_count; ++i) {
+        if (i == 3 && draw.constant_buffers[3].empty()) continue;
+        const uint32_t buffer_size =
+            i == 3
+                ? static_cast<uint32_t>(draw.constant_buffers[3].size())
+                : (use_live_resources
+                       ? (std::min)(live_cb_sizes[i],
+                                    static_cast<uint32_t>(draw.constant_buffers[i].size()))
+                       : static_cast<uint32_t>(draw.constant_buffers[i].size()));
+        buffer_infos[write_count] = {ubo_buffers[i], ubo_offsets[i], buffer_size};
+        writes[write_count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[write_count].dstSet = sets[0];
+        writes[write_count].dstBinding = i;
+        writes[write_count].descriptorCount = 1;
+        writes[write_count].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        writes[write_count].pBufferInfo = &buffer_infos[write_count];
+        ++write_count;
     }
-    VkDescriptorImageInfo descriptor_sampler_info{};
-    VkDescriptorImageInfo image_info{};
-    uint32_t write_count = 4;
+    VkDescriptorBufferInfo ps_cb_info{};
+    std::array<VkDescriptorImageInfo, 4> sampler_infos{};
+    std::array<VkDescriptorImageInfo, 4> image_infos{};
     if (external_backend_shaders) {
-        descriptor_sampler_info.sampler = sampler;
-        image_info.imageView = texture_image.view;
-        image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        writes[3].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[3].dstSet = sets[1];
-        writes[3].dstBinding = 0;
-        writes[3].descriptorCount = 1;
-        writes[3].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-        writes[3].pImageInfo = &descriptor_sampler_info;
-        writes[4].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[4].dstSet = sets[1];
-        writes[4].dstBinding = 1;
-        writes[4].descriptorCount = 1;
-        writes[4].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        writes[4].pImageInfo = &image_info;
-        write_count = 5;
+        if (ps_resource_counts.uniform_buffers > 0) {
+            ps_cb_info = {uniform_ps.buffer, 0,
+                          static_cast<VkDeviceSize>(draw.ps_constant_buffer.size())};
+            writes[write_count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[write_count].dstSet = sets[1];
+            writes[write_count].dstBinding = 0;
+            writes[write_count].descriptorCount = 1;
+            writes[write_count].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            writes[write_count].pBufferInfo = &ps_cb_info;
+            ++write_count;
+        }
+        for (uint32_t i = 0; i < ps_resource_counts.samplers; ++i) {
+            sampler_infos[i].sampler = sampler;
+            writes[write_count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[write_count].dstSet = sets[1];
+            writes[write_count].dstBinding = 4 + i;
+            writes[write_count].descriptorCount = 1;
+            writes[write_count].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+            writes[write_count].pImageInfo = &sampler_infos[i];
+            ++write_count;
+        }
+        for (uint32_t i = 0; i < ps_resource_counts.images; ++i) {
+            if (i >= draw.textures.size()) {
+                result.error =
+                    "the external PS samples more textures than the capture provides";
+                cleanup();
+                return result;
+            }
+            image_infos[i].imageView = texture_images[i].view;
+            image_infos[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            writes[write_count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[write_count].dstSet = sets[1];
+            writes[write_count].dstBinding = 8 + i;
+            writes[write_count].descriptorCount = 1;
+            writes[write_count].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+            writes[write_count].pImageInfo = &image_infos[i];
+            ++write_count;
+        }
     } else {
-        image_info.sampler = sampler;
-        image_info.imageView = texture_image.view;
-        image_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        writes[3].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[3].dstSet = sets[1];
-        writes[3].dstBinding = 0;
-        writes[3].descriptorCount = 1;
-        writes[3].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        writes[3].pImageInfo = &image_info;
+        image_infos[0].sampler = sampler;
+        image_infos[0].imageView = texture_images[0].view;
+        image_infos[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        writes[write_count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[write_count].dstSet = sets[1];
+        writes[write_count].dstBinding = 0;
+        writes[write_count].descriptorCount = 1;
+        writes[write_count].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[write_count].pImageInfo = &image_infos[0];
+        ++write_count;
     }
     fn.vkUpdateDescriptorSets(handle, write_count, writes, 0, nullptr);
 
-    VkAttachmentDescription attachment{};
-    attachment.format = rt_format;
-    attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-    attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-    attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    attachment.initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    attachment.finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    VkAttachmentDescription attachments[2] = {};
+    attachments[0].format = rt_format;
+    attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
+    attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachments[0].initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    attachments[0].finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    uint32_t attachment_count = 1;
     VkAttachmentReference color_reference{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    VkAttachmentReference depth_reference{
+        1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
     VkSubpassDescription subpass{};
     subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
     subpass.colorAttachmentCount = 1;
     subpass.pColorAttachments = &color_reference;
+    if (draw.has_depth) {
+        attachments[1].format = VK_FORMAT_D32_SFLOAT_S8_UINT;
+        attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
+        attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments[1].initialLayout =
+            VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        attachments[1].finalLayout =
+            VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        attachment_count = 2;
+        subpass.pDepthStencilAttachment = &depth_reference;
+    }
     VkSubpassDependency dependency{};
     dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
     dependency.dstSubpass = 0;
     dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    if (draw.has_depth) {
+        dependency.srcStageMask |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+        dependency.dstStageMask |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+        dependency.dstAccessMask |=
+            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    }
     VkRenderPassCreateInfo render_pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
-    render_pass_info.attachmentCount = 1;
-    render_pass_info.pAttachments = &attachment;
+    render_pass_info.attachmentCount = attachment_count;
+    render_pass_info.pAttachments = attachments;
     render_pass_info.subpassCount = 1;
     render_pass_info.pSubpasses = &subpass;
     render_pass_info.dependencyCount = 1;
@@ -4468,10 +4846,11 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         cleanup();
         return result;
     }
+    const VkImageView framebuffer_views[2] = {color_image.view, depth_image.view};
     VkFramebufferCreateInfo framebuffer_info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
     framebuffer_info.renderPass = render_pass;
-    framebuffer_info.attachmentCount = 1;
-    framebuffer_info.pAttachments = &color_image.view;
+    framebuffer_info.attachmentCount = attachment_count;
+    framebuffer_info.pAttachments = framebuffer_views;
     framebuffer_info.width = draw.width;
     framebuffer_info.height = draw.height;
     framebuffer_info.layers = 1;
@@ -4492,7 +4871,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     stages[1].pName = "main";
     VkVertexInputBindingDescription vertex_binding{0, draw.stride,
                                                    VK_VERTEX_INPUT_RATE_VERTEX};
-    std::array<VkVertexInputAttributeDescription, 3> vertex_attributes{};
+    std::array<VkVertexInputAttributeDescription, 4> vertex_attributes{};
     for (size_t i = 0; i < draw.attributes.size() && i < vertex_attributes.size(); ++i) {
         VkFormat format = VK_FORMAT_UNDEFINED;
         if (!ToVkVertexFormat(draw.attributes[i].format, draw.attributes[i].location, &format)) {
@@ -4507,7 +4886,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
     vertex_input.vertexBindingDescriptionCount = 1;
     vertex_input.pVertexBindingDescriptions = &vertex_binding;
-    vertex_input.vertexAttributeDescriptionCount = 3;
+    vertex_input.vertexAttributeDescriptionCount =
+        static_cast<uint32_t>(draw.attributes.size());
     vertex_input.pVertexAttributeDescriptions = vertex_attributes.data();
     VkPipelineInputAssemblyStateCreateInfo input_assembly{
         VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
@@ -4527,6 +4907,15 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     VkPipelineMultisampleStateCreateInfo multisample{
         VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
     multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineDepthStencilStateCreateInfo depth_stencil{
+        VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    depth_stencil.depthTestEnable = draw.has_depth ? VK_TRUE : VK_FALSE;
+    depth_stencil.depthWriteEnable =
+        (draw.has_depth && draw.depth_write != 0) ? VK_TRUE : VK_FALSE;
+    depth_stencil.depthCompareOp =
+        draw.has_depth ? ToVkCompareOp(draw.depth_func) : VK_COMPARE_OP_ALWAYS;
+    depth_stencil.depthBoundsTestEnable = VK_FALSE;
+    depth_stencil.stencilTestEnable = VK_FALSE;
     VkPipelineColorBlendAttachmentState blend_attachment{};
     blend_attachment.blendEnable = draw.blend_enable ? VK_TRUE : VK_FALSE;
     blend_attachment.srcColorBlendFactor = ToVkBlend(draw.src_blend);
@@ -4560,6 +4949,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     pipeline_info.pViewportState = &viewport_state;
     pipeline_info.pRasterizationState = &rasterizer;
     pipeline_info.pMultisampleState = &multisample;
+    pipeline_info.pDepthStencilState = &depth_stencil;
     pipeline_info.pColorBlendState = &color_blend;
     pipeline_info.pDynamicState = &dynamic;
     pipeline_info.layout = pipeline_layout;
@@ -4675,24 +5065,61 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0,
                             nullptr, 1, &barrier);
 
-    barrier.image = texture_image.image;
-    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    barrier.srcAccessMask = 0;
-    barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                            &barrier);
-    copy.imageExtent = {draw.texture_width, draw.texture_height, 1};
-    fn.vkCmdCopyBufferToImage(command_buffer, texture_upload.buffer, texture_image.image,
-                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
-    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                            &barrier);
+    for (size_t t = 0; t < draw.textures.size(); ++t) {
+        barrier.image = texture_images[t].image;
+        barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.srcAccessMask = 0;
+        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &barrier);
+        VkBufferImageCopy texture_copy{};
+        texture_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        texture_copy.imageSubresource.layerCount = 1;
+        texture_copy.imageExtent = {draw.textures[t].width,
+                                    draw.textures[t].height, 1};
+        fn.vkCmdCopyBufferToImage(command_buffer, texture_uploads[t].buffer,
+                                  texture_images[t].image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                                  &texture_copy);
+        barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0,
+                                nullptr, 0, nullptr, 1, &barrier);
+    }
+
+    if (draw.has_depth) {
+        barrier.image = depth_image.image;
+        barrier.subresourceRange.aspectMask =
+            VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+        barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.srcAccessMask = 0;
+        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &barrier);
+        VkBufferImageCopy depth_copy{};
+        depth_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+        depth_copy.imageSubresource.layerCount = 1;
+        depth_copy.imageExtent = {draw.depth_width, draw.depth_height, 1};
+        fn.vkCmdCopyBufferToImage(command_buffer, depth_upload.buffer,
+                                  depth_image.image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                                  &depth_copy);
+        barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT, 0, 0,
+                                nullptr, 0, nullptr, 1, &barrier);
+    }
 
     VkRenderPassBeginInfo render_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     render_begin.renderPass = render_pass;
@@ -5983,7 +6410,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
             IsColorDrawCapture(capture_dir)) {
             result.outcome = "unsupported-capture";
             result.error =
-                "external draw replay currently supports the textured Unity draw only";
+                "external draw replay does not support the specialized hand-written capture fixtures";
             return result;
         }
     }
@@ -6061,7 +6488,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
 
     constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
     constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
-    if (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash) {
+    if (!external_backend &&
+        (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash)) {
         result.error = "no translated shader pair for the captured VS/PS hashes";
         result.outcome = "unsupported-shaders";
         return result;
@@ -6211,13 +6639,18 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
         result.note =
             "Prototype real-game D3D11 draw replay using the external DXBC-to-SPIR-V backend. "
             "The staged proxy captured the draw's vertex/index buffers, input layout, constant "
-            "buffers, SRV texture, sampler, blend/raster state and the render target before and "
-            "after the draw. The captured VS/PS DXBC are translated externally; cb0/cb1/cb2 are "
-            "bound as vertex UBOs, and the pixel stage uses separate sampler/image descriptors in "
-            "set 1. Vulkan starts from the captured RTV-before, replays the indexed draw, and "
-            "compares the result byte-for-byte with the captured RTV-after. A reported 32-bit "
-            "denorm fix-up may be applied. The captured DXBC is external and is not embedded or "
-            "redistributed. One draw from one game, not general game compatibility.";
+            "buffers (VS CB0-CB3 and PS CB0), SRV texture slots, sampler, blend/raster/depth "
+            "state and the render target before and after the draw. The captured VS/PS DXBC "
+            "are translated externally; VS CB0-CB3 are vertex UBOs, PS CB0 is fragment UBO 0, "
+            "and pixel-stage samplers/images use descriptor set 1. Captured single-sample "
+            "D32_FLOAT_S8X24 depth is uploaded and tested with the captured comparison; "
+            "stencil is only accepted when it is an ALWAYS/KEEP no-op. A8_UNORM textures are "
+            "expanded to RGBA8 (0,0,0,A). Every sampler binding reuses captured sampler slot 0 "
+            "because only that slot is captured. Vulkan starts from the captured RTV-before, "
+            "replays the indexed draw, and compares the result byte-for-byte with the captured "
+            "RTV-after. A reported 32-bit denorm fix-up may be applied. The captured DXBC is "
+            "external and is not embedded or redistributed. One title's draw range, not "
+            "general game compatibility.";
     } else {
         result.note =
             "Prototype real-game D3D11 draw replay. The staged proxy captured the draw's vertex and "

@@ -1,8 +1,12 @@
 # Live 2593-2602 single-resource chain (T-146)
 
 Status: experimental live capture. The validator accepts a 10-draw single-target
-chain, but the sequence replay stops at the per-draw depth-testing capability
-gate.
+chain. The original sequence replay stopped at the per-draw depth-testing gate.
+
+Update (T-147): the generic external draw path implemented the depth, constant
+buffer and descriptor support; this range now replays 10/10 draws byte-exactly
+with validation enabled. See
+`docs/benchmarks/2026-12-10-live-2593-generic-replay/`.
 
 ## Capture
 

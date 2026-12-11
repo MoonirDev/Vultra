@@ -1,0 +1,10 @@
+﻿signature=BM size=5760054 reserved=0,0 data_offset=54 dib_size=40 width=1600 height=900 planes=1 bpp=32 compression=0
+file_size=5760054
+sha256=B6F5132AE3833286273A04B50B90D33C0D1A5B81D27EF180F1BF7A10A403E1A1
+
+Independent decode:
+  signature=BM size=5760054 data_offset=54 width=1600 height=900 bpp=32
+  compression=0 (BI_RGB)
+  decoded top-down RGBA pixels=5760000
+  FNV-1a 64 = 0x062c7872e145356d (matches image_checksum)
+  SHA-256 = B6F5132AE3833286273A04B50B90D33C0D1A5B81D27EF180F1BF7A10A403E1A1
