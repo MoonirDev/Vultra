@@ -169,6 +169,7 @@ void PrintUsage() {
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX, or a VULTRA_DRAW_FULL_RANGE frame capture\n"
         "  --draw-replay-external-backend  Translate the captured draw's DXBC through the external backend (draw/sequence/live-shared)\n"
         "  --translation-live-shared-flag  ABI-4+ GPU flag test: expect 1 for the correct checksum and 0 for a wrong one\n"
+        "  --translation-live-shared-depth  Run only the ABI-7 live depth case (color/flag/before/KMT depth textures)\n"
         "  --draw-replay-shader-dir <dir>  Shader inventory directory (manifest.txt + shader_N_*.dxbc)\n"
         "  --draw-replay-tiles <n>     Split the draw into n row bands across --gpus indices and compose\n"
         "  --draw-replay-tiles-sequential  Render split-frame bands one after another (default is parallel)\n"
@@ -811,6 +812,7 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_frame_sequence = false;
     bool translation_live_shared = false;
     bool translation_live_shared_flag = false;
+    bool translation_live_shared_depth = false;
     bool draw_replay_control = false;
     bool atlas_perturb_srv1 = false;
     bool draw_replay_perturb_texture = false;
@@ -1133,6 +1135,9 @@ int wmain(int argc, wchar_t** argv) {
             translation_live_shared = true;
         } else if (arg == "--translation-live-shared-flag") {
             translation_live_shared_flag = true;
+        } else if (arg == "--translation-live-shared-depth") {
+            translation_live_shared = true;
+            translation_live_shared_depth = true;
         } else if (arg == "--draw-replay-control") {
             draw_replay_control = true;
         } else if (arg == "--atlas-perturb-srv1") {
@@ -2100,7 +2105,8 @@ int wmain(int argc, wchar_t** argv) {
             vultra::bench::RunLiveSharedHarness(draw_capture_dir, gpu_index, validation,
                                                 draw_replay_shader_dir,
                                                 draw_replay_external,
-                                                translation_live_shared_flag);
+                                                translation_live_shared_flag,
+                                                translation_live_shared_depth);
         const std::string serialized = vultra::json::Serialize(
             vultra::bench::LiveSharedHarnessToJson(result, vultra::BuildInfoSummary(),
                                                   vultra::bench::UtcTimestamp()),

@@ -1043,6 +1043,13 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-094** T-175 live depth handoff is validated through the ABI-7 harness with
+  harness-created shared textures; the before/depth contents come from the
+  capture, not from a running game's live resources, and the handoff renders
+  from captured data. Host-memory transfer, sequential render then upload, one
+  adapter pair. The AMD render/import cases still show the known 1-ULP
+  vendor-specific difference for draw 502.
+
 - **K-093** T-174 cross-GPU handoff is validated in the bridge harness
   (`--bridge-d3d11-handoff`), not in the in-game live ABI path: the live
   D3D11 depth/before resources are still imported and rendered on the

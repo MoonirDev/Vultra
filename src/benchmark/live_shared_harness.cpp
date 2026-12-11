@@ -187,6 +187,10 @@ struct LiveHelper {
     VersionFn version = nullptr;
     SharedGpuFn shared_gpu = nullptr;
     SharedFlaggedFn shared_flagged = nullptr;
+    using LiveDepthFn = int (*)(const char*, void*, void*, void*, void*, unsigned,
+                                unsigned, unsigned, unsigned long long, int,
+                                const unsigned*, char*, size_t);
+    LiveDepthFn live_depth = nullptr;
     ValidationFn validation = nullptr;
     ValidationErrorsFn validation_errors = nullptr;
     TranslatorFn translator = nullptr;
@@ -248,6 +252,8 @@ struct LiveHelper {
             GetProcAddress(module, "VultraLiveRenderSharedGpu"));
         shared_flagged = reinterpret_cast<SharedFlaggedFn>(
             GetProcAddress(module, "VultraLiveRenderSharedFlagged"));
+        live_depth = reinterpret_cast<LiveDepthFn>(
+            GetProcAddress(module, "VultraLiveRenderSharedFlaggedLiveDepth"));
         validation = reinterpret_cast<ValidationFn>(
             GetProcAddress(module, "VultraLiveRenderLastValidationEnabled"));
         validation_errors = reinterpret_cast<ValidationErrorsFn>(
@@ -374,7 +380,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              uint32_t gpu_index, bool validation,
                                              const std::string& shader_dir,
                                              bool external_backend,
-                                             bool flag_test) {
+                                             bool flag_test,
+                                             bool depth_live) {
     LiveSharedHarnessResult result;
     result.capture_dir = capture_dir;
     result.gpu_index = gpu_index;
@@ -527,7 +534,7 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
     D3D11_TEXTURE2D_DESC flag_desc{};
     ComPtr<ID3D11Texture2D> flag_texture;
     HandleGuard flag_guard{};
-    if (flag_test) {
+    if (flag_test || depth_live) {
         flag_desc.Width = 1;
         flag_desc.Height = 1;
         flag_desc.MipLevels = 1;
@@ -599,6 +606,223 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
     if (poison_wait != S_OK) {
         result.outcome = "setup-failed";
         result.error = "poison clear did not complete";
+        return result;
+    }
+
+    if (depth_live) {
+        if (helper.live_depth == nullptr || result.helper_abi < 7) {
+            result.outcome = "unsupported";
+            result.error =
+                "depth live case requires ABI 7 VultraLiveRenderSharedFlaggedLiveDepth";
+            return result;
+        }
+        std::vector<uint8_t> before_pixels;
+        std::vector<uint8_t> depth_pixels;
+        if (!ReadBinary(capture / "rtv_before.bin", &before_pixels, &error) ||
+            before_pixels.size() != expected_size) {
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "rtv_before.bin size mismatch" : error;
+            return result;
+        }
+        if (!ReadBinary(capture / "depth_before.bin", &depth_pixels, &error) ||
+            depth_pixels.size() != expected_size * 2) {
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "depth_before.bin size mismatch" : error;
+            return result;
+        }
+
+        D3D11_TEXTURE2D_DESC before_desc = desc;
+        ComPtr<ID3D11Texture2D> before_texture;
+        hr = device->CreateTexture2D(&before_desc, nullptr,
+                                     before_texture.GetAddressOf());
+        if (!Check(hr, "CreateTexture2D (live before)", &error)) {
+            result.outcome = "setup-failed";
+            result.error = error;
+            return result;
+        }
+        ComPtr<IDXGIResource1> before_resource;
+        hr = before_texture.As(&before_resource);
+        if (!Check(hr, "IDXGIResource1 query (live before)", &error)) {
+            result.outcome = "setup-failed";
+            result.error = error;
+            return result;
+        }
+        HANDLE before_handle = nullptr;
+        hr = before_resource->CreateSharedHandle(
+            nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+            nullptr, &before_handle);
+        if (!Check(hr, "CreateSharedHandle (live before)", &error) ||
+            before_handle == nullptr) {
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "CreateSharedHandle (live before) failed"
+                                         : error;
+            return result;
+        }
+        HandleGuard before_guard{before_handle};
+        ComPtr<IDXGIKeyedMutex> before_mutex;
+        hr = before_texture.As(&before_mutex);
+        if (!Check(hr, "IDXGIKeyedMutex query (live before)", &error)) {
+            result.outcome = "setup-failed";
+            result.error = error;
+            return result;
+        }
+        if (before_mutex->AcquireSync(0, 5000) != S_OK) {
+            result.outcome = "failed";
+            result.error = "before AcquireSync failed";
+            return result;
+        }
+        context->UpdateSubresource(before_texture.Get(), 0, nullptr,
+                                   before_pixels.data(), result.width * 4, 0);
+        if (FAILED(before_mutex->ReleaseSync(1))) {
+            result.outcome = "failed";
+            result.error = "before ReleaseSync failed";
+            return result;
+        }
+
+        // Legacy shared (KMT) depth-stencil texture seeded with the capture.
+        D3D11_TEXTURE2D_DESC depth_desc{};
+        depth_desc.Width = result.width;
+        depth_desc.Height = result.height;
+        depth_desc.MipLevels = 1;
+        depth_desc.ArraySize = 1;
+        depth_desc.Format = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+        depth_desc.SampleDesc.Count = 1;
+        depth_desc.Usage = D3D11_USAGE_DEFAULT;
+        depth_desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+        depth_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
+        D3D11_SUBRESOURCE_DATA depth_data{};
+        depth_data.pSysMem = depth_pixels.data();
+        depth_data.SysMemPitch = result.width * 8;
+        ComPtr<ID3D11Texture2D> depth_texture;
+        hr = device->CreateTexture2D(&depth_desc, &depth_data,
+                                     depth_texture.GetAddressOf());
+        if (!Check(hr, "CreateTexture2D (shared depth)", &error)) {
+            result.outcome = "setup-failed";
+            result.error = error;
+            return result;
+        }
+        ComPtr<IDXGIResource> depth_resource;
+        hr = depth_texture.As(&depth_resource);
+        if (!Check(hr, "IDXGIResource query (shared depth)", &error)) {
+            result.outcome = "setup-failed";
+            result.error = error;
+            return result;
+        }
+        HANDLE depth_handle = nullptr;
+        hr = depth_resource->GetSharedHandle(&depth_handle);
+        if (!Check(hr, "GetSharedHandle (shared depth)", &error) ||
+            depth_handle == nullptr) {
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "GetSharedHandle (shared depth) failed"
+                                         : error;
+            return result;
+        }
+
+        const vultra::translate::GpuChecksum expected =
+            vultra::translate::ComputeGpuChecksum(reference.data(),
+                                                  reference.size());
+        char depth_message[512] = {};
+        const int status = helper.live_depth(
+            capture_dir.c_str(), handle, flag_guard.handle, before_guard.handle,
+            depth_handle, result.width, result.height, result.dxgi_format, luid,
+            1, expected.values, depth_message, sizeof(depth_message));
+        if (status == 0) {
+            result.outcome = "failed";
+            result.error = depth_message[0] != '\0' ? depth_message
+                                                    : "live depth replay failed";
+            return result;
+        }
+
+        ComPtr<IDXGIKeyedMutex> color_mutex;
+        hr = shared_texture.As(&color_mutex);
+        if (!Check(hr, "IDXGIKeyedMutex query (depth color)", &error)) {
+            result.outcome = "failed";
+            result.error = error;
+            return result;
+        }
+        hr = color_mutex->AcquireSync(1, 5000);
+        if (hr != S_OK && hr != WAIT_ABANDONED) {
+            result.outcome = "failed";
+            result.error = "depth color AcquireSync failed (" + HrString(hr) + ")";
+            return result;
+        }
+        D3D11_TEXTURE2D_DESC staging_desc = desc;
+        staging_desc.Usage = D3D11_USAGE_STAGING;
+        staging_desc.BindFlags = 0;
+        staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        staging_desc.MiscFlags = 0;
+        ComPtr<ID3D11Texture2D> staging;
+        hr = device->CreateTexture2D(&staging_desc, nullptr,
+                                     staging.GetAddressOf());
+        bool read_ok = Check(hr, "CreateTexture2D (depth staging)", &error);
+        if (read_ok) {
+            context->CopyResource(staging.Get(), shared_texture.Get());
+            context->Flush();
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            hr = context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped);
+            read_ok = Check(hr, "Map staging texture (depth)", &error);
+            if (read_ok) {
+                result.reference_match = CompareReference(
+                    mapped, reference, result.width, result.height,
+                    &result.mismatched_bytes, &result.max_delta);
+                context->Unmap(staging.Get(), 0);
+            }
+        }
+        const bool color_release_ok = SUCCEEDED(color_mutex->ReleaseSync(0));
+        if (!read_ok || !color_release_ok) {
+            result.outcome = "failed";
+            if (result.error.empty()) result.error = "depth color readback failed";
+            return result;
+        }
+
+        ComPtr<IDXGIKeyedMutex> flag_mutex;
+        hr = flag_texture.As(&flag_mutex);
+        if (!Check(hr, "IDXGIKeyedMutex query (depth flag)", &error)) {
+            result.outcome = "failed";
+            result.error = error;
+            return result;
+        }
+        hr = flag_mutex->AcquireSync(1, 5000);
+        if (hr != S_OK && hr != WAIT_ABANDONED) {
+            result.outcome = "failed";
+            result.error = "depth flag AcquireSync failed (" + HrString(hr) + ")";
+            return result;
+        }
+        uint32_t flag_value = 0;
+        D3D11_TEXTURE2D_DESC flag_staging_desc = flag_desc;
+        flag_staging_desc.Usage = D3D11_USAGE_STAGING;
+        flag_staging_desc.BindFlags = 0;
+        flag_staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        flag_staging_desc.MiscFlags = 0;
+        ComPtr<ID3D11Texture2D> flag_staging;
+        hr = device->CreateTexture2D(&flag_staging_desc, nullptr,
+                                     flag_staging.GetAddressOf());
+        bool flag_ok = Check(hr, "CreateTexture2D (depth flag staging)", &error);
+        if (flag_ok) {
+            context->CopyResource(flag_staging.Get(), flag_texture.Get());
+            context->Flush();
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            hr = context->Map(flag_staging.Get(), 0, D3D11_MAP_READ, 0, &mapped);
+            flag_ok = Check(hr, "Map flag staging (depth)", &error);
+            if (flag_ok) {
+                flag_value = *static_cast<const uint8_t*>(mapped.pData);
+                context->Unmap(flag_staging.Get(), 0);
+            }
+        }
+        const bool flag_release_ok = SUCCEEDED(flag_mutex->ReleaseSync(0));
+        if (!flag_ok || !flag_release_ok) {
+            result.outcome = "failed";
+            if (result.error.empty()) result.error = "depth flag readback failed";
+            return result;
+        }
+        result.flag_match = flag_value == 1;
+        result.success = result.reference_match && result.flag_match;
+        result.outcome = result.success ? "validated" : "failed";
+        if (!result.success && result.error.empty()) {
+            result.error = result.reference_match
+                               ? "depth live flag was not set"
+                               : "depth live color did not match the capture";
+        }
         return result;
     }
 

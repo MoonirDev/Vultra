@@ -9387,6 +9387,194 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         return result;
     }
 
+    // Optional cross-GPU handoff: render the captured draw on another GPU,
+    // then upload the pixels into the shared color/flag textures on this
+    // (presenting adapter) device through host memory.
+    int alt_gpu = -1;
+    if (live != nullptr) {
+        wchar_t alt_text[16] = {};
+        const DWORD alt_length = GetEnvironmentVariableW(
+            L"VULTRA_LIVE_RENDER_ALT_GPU", alt_text, 16);
+        if (alt_length > 0 && alt_length < 16) alt_gpu = _wtoi(alt_text);
+    }
+    if (live != nullptr && alt_gpu >= 0) {
+        const CapturedDrawReplayResult offload = RunCapturedDepthBackgroundReplay(
+            capture_dir, validation, false, alt_gpu, nullptr);
+        if (!offload.success || offload.rendered_pixels.empty()) {
+            result.outcome = "failed";
+            result.error = offload.error.empty()
+                               ? "cross-GPU render produced no image"
+                               : "cross-GPU render failed: " + offload.error;
+            return result;
+        }
+        if (offload.rendered_pixels.size() !=
+            static_cast<size_t>(live->width) * live->height * 4) {
+            result.outcome = "failed";
+            result.error = "cross-GPU render extent does not match the live target";
+            return result;
+        }
+        const GpuChecksum actual = ComputeGpuChecksum(
+            offload.rendered_pixels.data(), offload.rendered_pixels.size());
+        const uint32_t flag_value =
+            (live->expected != nullptr && actual == *live->expected) ? 1u : 0u;
+
+        VkImage handoff_color = VK_NULL_HANDLE;
+        VkDeviceMemory handoff_color_memory = VK_NULL_HANDLE;
+        VkImage handoff_flag = VK_NULL_HANDLE;
+        VkDeviceMemory handoff_flag_memory = VK_NULL_HANDLE;
+        vk::BufferAllocation color_staging;
+        vk::BufferAllocation flag_staging;
+        const auto release_handoff = [&]() {
+            if (handoff_color != VK_NULL_HANDLE) {
+                fn.vkDestroyImage(handle, handoff_color, nullptr);
+            }
+            if (handoff_color_memory != VK_NULL_HANDLE) {
+                fn.vkFreeMemory(handle, handoff_color_memory, nullptr);
+            }
+            if (handoff_flag != VK_NULL_HANDLE) {
+                fn.vkDestroyImage(handle, handoff_flag, nullptr);
+            }
+            if (handoff_flag_memory != VK_NULL_HANDLE) {
+                fn.vkFreeMemory(handle, handoff_flag_memory, nullptr);
+            }
+            device->DestroyBuffer(color_staging);
+            device->DestroyBuffer(flag_staging);
+        };
+        if (!ImportD3D11ExternalImage(
+                *instance, selected->physical_device, *device,
+                VK_FORMAT_R8G8B8A8_UNORM, live->width, live->height,
+                VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT, live->color,
+                &handoff_color, &handoff_color_memory, &error) ||
+            !ImportD3D11ExternalImage(
+                *instance, selected->physical_device, *device,
+                VK_FORMAT_R8_UINT, 1, 1, VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT, live->flag,
+                &handoff_flag, &handoff_flag_memory, &error)) {
+            release_handoff();
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "shared handoff import failed" : error;
+            return result;
+        }
+        color_staging = device->CreateBuffer(
+            offload.rendered_pixels.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+        flag_staging = device->CreateBuffer(
+            sizeof(uint32_t), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+        if (color_staging.buffer == VK_NULL_HANDLE ||
+            color_staging.mapped == nullptr || flag_staging.buffer == VK_NULL_HANDLE ||
+            flag_staging.mapped == nullptr) {
+            release_handoff();
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "handoff staging buffer failed" : error;
+            return result;
+        }
+        std::memcpy(color_staging.mapped, offload.rendered_pixels.data(),
+                    offload.rendered_pixels.size());
+        std::memcpy(flag_staging.mapped, &flag_value, sizeof(flag_value));
+
+        VkCommandBuffer command = device->AllocateCommandBuffer(&error);
+        VkFence fence = command ? device->CreateFence(false, &error) : VK_NULL_HANDLE;
+        if (command == VK_NULL_HANDLE || fence == VK_NULL_HANDLE) {
+            if (command != VK_NULL_HANDLE) device->FreeCommandBuffer(command);
+            if (fence != VK_NULL_HANDLE) fn.vkDestroyFence(handle, fence, nullptr);
+            release_handoff();
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "handoff command buffer failed" : error;
+            return result;
+        }
+        VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        fn.vkBeginCommandBuffer(command, &begin);
+        VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        barrier.subresourceRange.levelCount = 1;
+        barrier.subresourceRange.layerCount = 1;
+        barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.image = handoff_color;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &barrier);
+        barrier.image = handoff_flag;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &barrier);
+        VkBufferImageCopy color_copy{};
+        color_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        color_copy.imageSubresource.layerCount = 1;
+        color_copy.imageExtent = {live->width, live->height, 1};
+        fn.vkCmdCopyBufferToImage(command, color_staging.buffer, handoff_color,
+                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                                  &color_copy);
+        VkBufferImageCopy flag_copy{};
+        flag_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        flag_copy.imageSubresource.layerCount = 1;
+        flag_copy.imageExtent = {1, 1, 1};
+        fn.vkCmdCopyBufferToImage(command, flag_staging.buffer, handoff_flag,
+                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                                  &flag_copy);
+        barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+        barrier.image = handoff_color;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &barrier);
+        barrier.image = handoff_flag;
+        fn.vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &barrier);
+        fn.vkEndCommandBuffer(command);
+        VkDeviceMemory keyed_memories[2] = {handoff_color_memory,
+                                           handoff_flag_memory};
+        uint64_t acquire_keys[2] = {0, 0};
+        uint32_t acquire_timeouts[2] = {5000, 5000};
+        uint64_t release_keys[2] = {1, 1};
+        VkWin32KeyedMutexAcquireReleaseInfoKHR keyed{
+            VK_STRUCTURE_TYPE_WIN32_KEYED_MUTEX_ACQUIRE_RELEASE_INFO_KHR};
+        keyed.acquireCount = 2;
+        keyed.pAcquireSyncs = keyed_memories;
+        keyed.pAcquireKeys = acquire_keys;
+        keyed.pAcquireTimeouts = acquire_timeouts;
+        keyed.releaseCount = 2;
+        keyed.pReleaseSyncs = keyed_memories;
+        keyed.pReleaseKeys = release_keys;
+        VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        submit.commandBufferCount = 1;
+        submit.pCommandBuffers = &command;
+        submit.pNext = &keyed;
+        const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
+        const bool submitted =
+            submit_result == VK_SUCCESS &&
+            fn.vkWaitForFences(handle, 1, &fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
+        if (!submitted) fn.vkDeviceWaitIdle(handle);
+        fn.vkDestroyFence(handle, fence, nullptr);
+        device->FreeCommandBuffer(command);
+        release_handoff();
+        if (!submitted) {
+            result.outcome = "failed";
+            result.error = "shared handoff submit/wait failed";
+            return result;
+        }
+        result.shared_texture_ok = true;
+        result.flag_texture_ok = true;
+        result.render_ok = true;
+        result.vulkan_gpu = selected->name + " <- handoff from GPU " +
+                           std::to_string(alt_gpu);
+        return result;
+    }
+
+
     VkShaderModule vs = VK_NULL_HANDLE;
     VkShaderModule ps = VK_NULL_HANDLE;
     vk::ImageAllocation color_image;

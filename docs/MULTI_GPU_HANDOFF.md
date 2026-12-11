@@ -1,7 +1,10 @@
 # Cross-GPU handoff: validated bridge path and live-path plan
 
-Status: experimental. The bridge-level handoff is implemented and validated
-(T-174); wiring it into the in-game live ABI is planned but **not implemented**.
+Status: experimental. The bridge-level handoff is validated (T-174), and the
+ABI-7 live depth handoff is now implemented and validated in the live-shared
+harness (T-175, `--translation-live-shared-depth` and
+`VULTRA_LIVE_RENDER_ALT_GPU`). Using a running game's live before/depth
+contents as the render input is still **not implemented**.
 
 ## What is validated today
 

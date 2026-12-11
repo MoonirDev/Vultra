@@ -74,12 +74,15 @@ inline bool LiveSharedHelperAbiSupported(unsigned version) {
 // and compare the helper's GPU checksum with the CPU reduction. Also exercises
 // invalid format/extent/LUID/handle inputs. The harness does not replace the
 // in-game evidence; it is a reproducible correctness/fault-injection base.
+// depth_live runs only the ABI-7 VultraLiveRenderSharedFlaggedLiveDepth case
+// (color, flag, before and KMT shared depth textures) and returns after it.
 LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              uint32_t gpu_index,
                                              bool validation = false,
                                              const std::string& shader_dir = {},
                                              bool external_backend = false,
-                                             bool flag_test = false);
+                                             bool flag_test = false,
+                                             bool depth_live = false);
 
 json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
                                     const std::string& build,
