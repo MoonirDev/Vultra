@@ -5467,7 +5467,11 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         depth_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         depth_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         depth_barrier.image = depth_image.image;
-        depth_barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+        // Without separateDepthStencilLayouts the layout transition must
+        // cover both aspects of a combined depth/stencil image; the copy
+        // below still reads only the depth aspect.
+        depth_barrier.subresourceRange.aspectMask =
+            VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
         depth_barrier.subresourceRange.levelCount = 1;
         depth_barrier.subresourceRange.layerCount = 1;
         depth_barrier.oldLayout =

@@ -1032,25 +1032,27 @@
   layouts are vectors). The ~347.5 MB draw binaries and full event log are not
   committed.
 
-- **K-073** T-148 synthetic between-draw clear validation executed when Smart
-  App Control briefly allowed `vultra_bench.exe`: all 11 checks pass. The
-  positive fixture (visible 2598 draw, red clear at draw 1, no-op 2594 draw,
-  red expected after) reports `applied_clears=1`, `matched_draws=2`,
-  `final_match=true`, final checksum `0x8f9a2f6be8f79525` and 0 validation
-  errors; the no-clear negative control reports `final_match=false` and
-  `0x31112d700f9cd55d`. The fixture is synthetic from existing live captures,
-  and the between-draw clear is applied in host memory to the chained before
-  image, not by replaying a GPU clear command. Later runs are again blocked by
-  Smart App Control (`WinError 4551`) on freshly linked binaries.
+- **K-073** T-148 synthetic between-draw clear validation executed: all 11
+  checks pass. The positive fixture (visible 2598 draw, red clear at draw 1,
+  no-op 2594 draw, red expected after) reports `applied_clears=1`,
+  `matched_draws=2`, `final_match=true`, final checksum `0x8f9a2f6be8f79525`
+  and 0 validation errors; the no-clear negative control reports
+  `final_match=false` and `0x31112d700f9cd55d`. The fixture is synthetic from
+  existing live captures, and the between-draw clear is applied in host memory
+  to the chained before image, not by replaying a GPU clear command. The
+  machine owner later disabled Smart App Control, which had been blocking
+  freshly linked binaries.
 
-- **K-074** T-149 depth readback is implemented but not executed. The generic
-  replay now copies the depth aspect after the draw and compares it with the
-  captured `depth_after.bin`; a mismatch fails the replay. Smart App Control
-  blocked the freshly linked `vultra_bench.exe`/`vultra_tests.exe` after the
-  change, so the readback and the write-enabled nonzero-depth control were not
-  run. The live draws use `depth_write=0` and zero depth planes and their
-  captured `depth_after` equals `depth_before`, which the readback is expected
-  (not yet observed) to match.
+- **K-074** T-149 depth readback executed with Smart App Control disabled.
+  Draws 2593/2598/2602 replay exactly with `depth_match=true`, zero validation
+  errors and identical depth checksums `0xc438adc49dd5f325` (live depth planes
+  are zero with `depth_write=0`). A `depth_write=1` control writes 5,388 depth
+  samples (max delta 0.9003) while color stays exact, and the replay fails with
+  "replayed depth does not match the captured depth". Depth-plane 1.0 controls
+  mismatch all 1,440,000 samples. Limits: one title/adapter, D32S8 single
+  sample only, the write-enabled control is a synthetic manifest edit (no live
+  draw writes depth), the sequence does not carry depth between draws, and
+  stencil is not compared.
 
 - **K-071** T-145 external-backend frame-sequence replay plumbing executed; the
   first attempt had no successful external replay. `RunCapturedFrameSequence`
