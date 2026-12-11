@@ -93,7 +93,9 @@ The cheap Low/Medium items were addressed in a follow-up commit:
 - `sampler_ok=1` is required explicitly.
 - Added `captured_draw_rejects_unsupported_render_state` covering multi-RTV,
   independent blend, sample mask, scissor, depth bias, depth read-only and
-  multisample rejection.
+  multisample rejection. The test is committed; the freshly linked test binary
+  was SAC-blocked on every retry after the addition, so it has not been
+  executed yet.
 - Added a cb2-only vertex canonicalization case checking the nonzero register
   mask and required block size.
 - Documented the loader scope (one SRV, VS CB0-CB2, contiguous slots), the

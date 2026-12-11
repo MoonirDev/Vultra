@@ -108,16 +108,18 @@ Single-draw controls:
 - Unity textured draw, hand-written path: exact, 0 validation errors (the
   texture-array refactor did not regress the existing fixture).
 
-Tests: 168 tests, 2 failures. Both are `process.launched` checks for
-`vultra_dxbc_spirv.exe` (the two DXBC CLI tests); Windows Smart App Control
-blocked that freshly linked helper (`Start-Process`: "An Application Control
-policy has blocked this file"; CodeIntegrity events 3077/3033 for
-`vultra_tests.exe` loading it). The `vultra_bench` launch and live-render tests
-now pass. The new `captured_draw_depth_attachment_gate`,
-`dxbc_spirv_canonicalizes_pixel_bindings` and
-`dxbc_spirv_enumerates_vertex_inputs` tests pass, including missing/mismatched
-resource names, storage buffers/images, partial decorations, sets above 1 and a
-uniform-only vertex module.
+Tests: the last executed run was 168 tests, 2 failures, both `process.launched`
+checks for `vultra_dxbc_spirv.exe` (the two DXBC CLI tests); Windows Smart App
+Control blocked that freshly linked helper. The `vultra_bench` launch and
+live-render tests passed in that run, as did
+`dxbc_spirv_canonicalizes_pixel_bindings`,
+`dxbc_spirv_enumerates_vertex_inputs` and
+`captured_draw_depth_attachment_gate`. The current tree adds a 169th test,
+`captured_draw_rejects_unsupported_render_state`; the freshly linked test
+binary was SAC-blocked on every attempt after that addition, so the 169th test
+is committed but not executed. The render-state gates it covers were reviewed
+statically and the loader paths are unchanged by the later valid-capture
+replays.
 
 ## Limits
 

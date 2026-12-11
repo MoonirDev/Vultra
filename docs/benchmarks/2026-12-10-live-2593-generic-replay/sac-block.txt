@@ -1,17 +1,23 @@
-Smart App Control block evidence (2026-12-10 local, 2026-12-11T01:35Z runs)
+Smart App Control block evidence (2026-12-10 local, 2026-12-11T02:00Z runs)
 
-vultra_tests.exe reports (168 tests, 2 failures):
+Last executed suite (168 tests, 2 failures):
   [ FAIL ] dxbc_spirv_cli_translates_with_mock_backend
            CHECK failed: process.launched
   [ FAIL ] dxbc_spirv_cli_rejects_colliding_paths
            CHECK failed: process.launched
 
 Both failures launch build\bin\vultra_dxbc_spirv.exe. The vultra_bench launch
-test and the live-render DLL tests pass in this build.
+test and the live-render DLL tests passed in that run.
+
+After adding the 169th test (`captured_draw_rejects_unsupported_render_state`),
+Smart App Control blocked the freshly linked `vultra_tests.exe` itself on every
+retry (including after touch/rebuild attempts). The same policy also blocked
+the freshly linked `vultra_bench.exe` and `vultra_dxbc_spirv.exe`.
 
 Direct launch:
-  Start-Process vultra_dxbc_spirv.exe --help
-  Start-Process : This command cannot be run due to the error:
+  Program 'vultra_tests.exe' failed to run:
+  An Application Control policy has blocked this file.
+  Program 'vultra_dxbc_spirv.exe' failed to run:
   An Application Control policy has blocked this file.
 
 CodeIntegrity/Operational:
@@ -23,8 +29,8 @@ CodeIntegrity/Operational:
   signing level requirements.
   Event 3118: Smart App Control Block Details.
 
-The helper is freshly linked and unsigned. The machine owner declined signing
-or system changes. This is an environment launch block, not a source
-regression; the new depth-gate, binding and vertex-input tests pass, and the
-live 2593-2602 chain, single-draw controls, depth controls and Unity controls
-all ran with the final source.
+The binaries are freshly linked and unsigned. The machine owner declined
+signing or system changes. This is an environment launch block, not a source
+regression; the last executed run passed all other tests, and the live chain,
+single-draw controls, depth controls and Unity controls were executed with the
+code before the final case-insensitive/image/sampler/M3-test follow-up.
