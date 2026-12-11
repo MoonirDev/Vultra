@@ -202,6 +202,147 @@ void ProbeD3d9(D3d9FeatureInfo* result) {
     result->max_texture_width = caps.MaxTextureWidth;
     result->max_texture_height = caps.MaxTextureHeight;
     result->device_name = identifier.Description;
+
+    // Create a real device and render one indexed-free triangle with a simple
+    // shader pair, then read the 64x64 backbuffer back. This is the foundation
+    // for a later D3D9 capture proxy.
+    HWND window = GetDesktopWindow();
+    D3DPRESENT_PARAMETERS present{};
+    present.Windowed = TRUE;
+    present.hDeviceWindow = window;
+    present.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    present.BackBufferWidth = 64;
+    present.BackBufferHeight = 64;
+    present.BackBufferFormat = D3DFMT_A8R8G8B8;
+    present.BackBufferCount = 1;
+    IDirect3DDevice9* device = nullptr;
+    HRESULT hr = d3d9->CreateDevice(
+        D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
+        D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE, &present,
+        &device);
+    if (FAILED(hr)) {
+        hr = d3d9->CreateDevice(
+            D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
+            D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE,
+            &present, &device);
+    }
+    if (FAILED(hr) || device == nullptr) {
+        result->error = "D3D9 device creation failed";
+        d3d9->Release();
+        return;
+    }
+    result->device_created = true;
+
+    HMODULE compiler = LoadSystemDll(L"d3dcompiler_47.dll", &load_error);
+    using CompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*,
+                                      ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT,
+                                      ID3DBlob**, ID3DBlob**);
+    const auto compile = compiler != nullptr
+                             ? reinterpret_cast<CompileFn>(
+                                   GetProcAddress(compiler, "D3DCompile"))
+                             : nullptr;
+    if (compile == nullptr) {
+        result->error = "D3DCompile is not available";
+        device->Release();
+        d3d9->Release();
+        return;
+    }
+    const char* vs_source =
+        "struct VSOut { float4 pos : POSITION; float4 color : COLOR0; };\n"
+        "VSOut main(float3 position : POSITION) {\n"
+        "  VSOut output;\n"
+        "  output.pos = float4(position, 1.0);\n"
+        "  output.color = float4(0.1, 0.9, 0.2, 1.0);\n"
+        "  return output;\n"
+        "}\n";
+    const char* ps_source =
+        "float4 main(float4 color : COLOR0) : COLOR { return color; }\n";
+    ID3DBlob* vs_blob = nullptr;
+    ID3DBlob* ps_blob = nullptr;
+    const bool compiled =
+        SUCCEEDED(compile(vs_source, std::strlen(vs_source), "d3d9.hlsl", nullptr,
+                          nullptr, "main", "vs_2_0", 0, 0, &vs_blob, nullptr)) &&
+        SUCCEEDED(compile(ps_source, std::strlen(ps_source), "d3d9.hlsl", nullptr,
+                          nullptr, "main", "ps_2_0", 0, 0, &ps_blob, nullptr));
+    IDirect3DVertexShader9* vs = nullptr;
+    IDirect3DPixelShader9* ps = nullptr;
+    if (compiled &&
+        SUCCEEDED(device->CreateVertexShader(
+            static_cast<const DWORD*>(vs_blob->GetBufferPointer()), &vs)) &&
+        SUCCEEDED(device->CreatePixelShader(
+            static_cast<const DWORD*>(ps_blob->GetBufferPointer()), &ps))) {
+        result->shaders_created = true;
+    }
+    if (vs_blob != nullptr) vs_blob->Release();
+    if (ps_blob != nullptr) ps_blob->Release();
+
+    D3DVERTEXELEMENT9 elements[] = {
+        {0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},
+        D3DDECL_END()};
+    IDirect3DVertexDeclaration9* declaration = nullptr;
+    IDirect3DVertexBuffer9* vertex_buffer = nullptr;
+    const float vertices[3][3] = {{-0.5f, -0.5f, 0.0f},
+                                 {0.0f, 0.5f, 0.0f},
+                                 {0.5f, -0.5f, 0.0f}};
+    bool resources =
+        SUCCEEDED(device->CreateVertexDeclaration(elements, &declaration)) &&
+        SUCCEEDED(device->CreateVertexBuffer(
+            sizeof(vertices), D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED,
+            &vertex_buffer, nullptr));
+    if (resources) {
+        void* locked = nullptr;
+        resources = SUCCEEDED(vertex_buffer->Lock(0, sizeof(vertices), &locked, 0));
+        if (resources) {
+            std::memcpy(locked, vertices, sizeof(vertices));
+            vertex_buffer->Unlock();
+        }
+    }
+    if (resources && result->shaders_created) {
+        device->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_ARGB(255, 0, 0, 0), 1.0f, 0);
+        device->BeginScene();
+        device->SetVertexDeclaration(declaration);
+        device->SetStreamSource(0, vertex_buffer, 0, sizeof(float) * 3);
+        device->SetVertexShader(vs);
+        device->SetPixelShader(ps);
+        result->draw_ok = SUCCEEDED(device->DrawPrimitive(D3DPT_TRIANGLELIST, 0, 1));
+        device->EndScene();
+    }
+
+    IDirect3DSurface9* backbuffer = nullptr;
+    IDirect3DSurface9* system_surface = nullptr;
+    if (result->draw_ok && SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backbuffer)) &&
+        backbuffer != nullptr &&
+        SUCCEEDED(device->CreateOffscreenPlainSurface(64, 64, D3DFMT_A8R8G8B8,
+                                                      D3DPOOL_SYSTEMMEM,
+                                                      &system_surface, nullptr)) &&
+        system_surface != nullptr &&
+        SUCCEEDED(device->GetRenderTargetData(backbuffer, system_surface))) {
+        D3DLOCKED_RECT locked{};
+        if (SUCCEEDED(system_surface->LockRect(&locked, nullptr, D3DLOCK_READONLY))) {
+            uint64_t hash = 0xcbf29ce484222325ull;
+            const auto* rows = static_cast<const uint8_t*>(locked.pBits);
+            for (uint32_t y = 0; y < 64; ++y) {
+                const uint8_t* row = rows + static_cast<size_t>(y) * locked.Pitch;
+                for (uint32_t x = 0; x < 64 * 4; ++x) {
+                    hash ^= row[x];
+                    hash *= 0x100000001b3ull;
+                }
+            }
+            const uint32_t* center =
+                reinterpret_cast<const uint32_t*>(rows + 32 * locked.Pitch) + 32;
+            result->center_pixel = *center;
+            result->rendered_checksum = hash;
+            result->readback_ok = true;
+            system_surface->UnlockRect();
+        }
+    }
+    if (system_surface != nullptr) system_surface->Release();
+    if (backbuffer != nullptr) backbuffer->Release();
+    if (declaration != nullptr) declaration->Release();
+    if (vertex_buffer != nullptr) vertex_buffer->Release();
+    if (vs != nullptr) vs->Release();
+    if (ps != nullptr) ps->Release();
+    device->Release();
     d3d9->Release();
 }
 
@@ -372,6 +513,12 @@ json::Value D3d9ToJson(const D3d9FeatureInfo& info) {
     value.Set("pixel_shader_model", ShaderModelString(info.pixel_shader_version));
     value.Set("max_texture_width", info.max_texture_width);
     value.Set("max_texture_height", info.max_texture_height);
+    value.Set("device_created", info.device_created);
+    value.Set("shaders_created", info.shaders_created);
+    value.Set("draw_ok", info.draw_ok);
+    value.Set("readback_ok", info.readback_ok);
+    value.Set("rendered_checksum", json::HexU64(info.rendered_checksum));
+    value.Set("center_pixel", info.center_pixel);
     value.Set("error", info.error);
     return value;
 }

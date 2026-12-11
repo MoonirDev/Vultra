@@ -40,6 +40,12 @@ struct D3d9FeatureInfo {
     uint32_t max_texture_width = 0;
     uint32_t max_texture_height = 0;
     std::string device_name;
+    bool device_created = false;
+    bool shaders_created = false;
+    bool draw_ok = false;
+    bool readback_ok = false;
+    uint64_t rendered_checksum = 0;
+    uint32_t center_pixel = 0;
     std::string error;
 };
 

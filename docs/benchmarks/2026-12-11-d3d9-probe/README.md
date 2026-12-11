@@ -26,8 +26,14 @@ d3d9:
   device_id=29759 (0x743F)
   vertex_shader_model=3.0 pixel_shader_model=3.0
   max_texture_width=16384 max_texture_height=16384
+  device_created=True shaders_created=True draw_ok=True readback_ok=True
+  rendered_checksum=0x844ab9c1f8e114e5 center_pixel=0xFF19E633
   error=
 ```
+
+The device renders one triangle with a vs_2_0/ps_2_0 shader pair into a 64x64
+backbuffer and reads it back; the center pixel is the shader's green
+(0.1,0.9,0.2 -> 25,230,51).
 
 Unit suite: 173 tests, 0 failures.
 
