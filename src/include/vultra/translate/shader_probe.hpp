@@ -270,7 +270,9 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                                                bool perturb_ubo = false,
                                                int gpu_index = -1,
                                                const std::string& shader_dir = {},
-                                               bool external_backend = false);
+                                               bool external_backend = false,
+                                               uint32_t tile_count = 1,
+                                               const std::vector<int>& tile_gpus = {});
 
 // Replays a simple POSITION/COLOR DrawIndexed capture (for example the
 // Aperture Desk Job 4x MSAA target captured as a resolved RTV). The RTV is

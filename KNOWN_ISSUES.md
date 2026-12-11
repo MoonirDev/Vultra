@@ -1043,6 +1043,15 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-079** T-154 split-frame multi-GPU draw replay is correctness-first. Tiles
+  are submitted sequentially and each tile creates its own Vulkan instance and
+  device and re-uploads the full before image and textures, so there is no
+  speedup. Depth comparison is per tile; depth checksum fields come from the
+  first tile. Validated on 4 GPUs (AMD RX 6500 XT, RTX 5060, AMD iGPU, RTX
+  3050) for draw 2602 split 2/3/4 ways and draw 449 split 3 ways, all exact with
+  depth matching and zero validation errors; a depth-write control fails
+  closed with the same 5,388 mismatched samples as single-GPU. One title range.
+
 - **K-078** T-153 live between-draw clear is not reproducible with 20 Minutes
   Till Dawn: in five runs the clears always precede a new run of their target,
   so a single-target contiguous range only contains a clear at its first draw

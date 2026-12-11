@@ -3647,7 +3647,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     HANDLE before_texture = nullptr,
     HANDLE bundle_texture = nullptr, uint32_t bundle_width = 0,
     uint32_t bundle_height = 0,
-    const LiveBufferOffsets* live_offsets = nullptr, int gpu_index = -1) {
+    const LiveBufferOffsets* live_offsets = nullptr, int gpu_index = -1,
+    uint32_t tile_index = 0, uint32_t tile_count = 1) {
     CapturedDrawRenderResult result;
     g_last_validation_error_count.store(0);
     g_last_validation_enabled.store(-1);
@@ -5585,7 +5586,23 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                                                  : VK_INDEX_TYPE_UINT16);
     VkViewport viewport{draw.viewport_x, draw.viewport_y + draw.viewport_height,
                         draw.viewport_width, -draw.viewport_height, 0.0f, 1.0f};
-    VkRect2D scissor{{0, 0}, {draw.width, draw.height}};
+    // Split-frame replay: each tile renders only its row band while the
+    // full-size images and the full viewport keep coordinate mapping intact.
+    uint32_t tile_y0 = 0;
+    uint32_t tile_y1 = draw.height;
+    if (tile_count > 1) {
+        if (tile_index >= tile_count) {
+            result.error = "tile index is out of range";
+            cleanup();
+            return result;
+        }
+        tile_y0 = static_cast<uint32_t>(static_cast<uint64_t>(draw.height) *
+                                       tile_index / tile_count);
+        tile_y1 = static_cast<uint32_t>(static_cast<uint64_t>(draw.height) *
+                                       (tile_index + 1) / tile_count);
+    }
+    VkRect2D scissor{{0, static_cast<int32_t>(tile_y0)},
+                     {draw.width, tile_y1 - tile_y0}};
     fn.vkCmdSetViewport(command_buffer, 0, 1, &viewport);
     fn.vkCmdSetScissor(command_buffer, 0, 1, &scissor);
     fn.vkCmdSetBlendConstants(command_buffer, draw.blend_factor);
@@ -5900,6 +5917,11 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                 result.depth_reference_checksum =
                     vultra::checksum::Fnv1a64(reference.data(), reference.size());
                 for (size_t i = 0; i < samples; ++i) {
+                    if (tile_count > 1) {
+                        const uint32_t row = static_cast<uint32_t>(
+                            i / draw.depth_width);
+                        if (row < tile_y0 || row >= tile_y1) continue;
+                    }
                     float expected = 0.0f;
                     float actual = 0.0f;
                     std::memcpy(&expected, reference.data() + i * 4, 4);
@@ -6883,7 +6905,9 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                                                bool control, bool perturb_texture,
                                                bool perturb_ubo, int gpu_index,
                                                const std::string& shader_dir,
-                                               bool external_backend) {
+                                               bool external_backend,
+                                               uint32_t tile_count,
+                                               const std::vector<int>& tile_gpus) {
     CapturedDrawReplayResult result;
     result.outcome = "game-draw-replay";
     result.capture_dir = capture_dir;
@@ -7091,15 +7115,81 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.vs_spirv_hash = HexHash(HashBytes(vs_spirv));
     result.ps_spirv_hash = HexHash(HashBytes(ps_spirv));
 
-    const CapturedDrawRenderResult render =
+    CapturedDrawRenderResult render =
         RenderCapturedDrawVulkan(draw, vs_spirv, ps_spirv, validation,
                                  nullptr, 0, 0, false, 0, false, nullptr,
                                  external_backend, nullptr, nullptr, nullptr,
                                  nullptr, 0, 0, nullptr, gpu_index);
+    if (tile_count > 1) {
+        // Split-frame replay: each row band is rendered by a different GPU
+        // and the bands are composed into the final image.
+        CapturedDrawRenderResult composite;
+        composite.pipeline_created = true;
+        composite.render_ok = true;
+        composite.validation_enabled = render.validation_enabled;
+        composite.validation_note = render.validation_note;
+        composite.depth_compare_ran = true;
+        composite.depth_match = true;
+        std::vector<uint8_t> composed(draw.after.size(), 0);
+        std::string gpu_names;
+        for (uint32_t tile = 0; tile < tile_count; ++tile) {
+            const int gpu = tile_gpus.empty()
+                                ? gpu_index
+                                : tile_gpus[tile % tile_gpus.size()];
+            const CapturedDrawRenderResult tile_render =
+                RenderCapturedDrawVulkan(
+                    draw, vs_spirv, ps_spirv, validation, nullptr, 0, 0, false,
+                    0, false, nullptr, external_backend, nullptr, nullptr,
+                    nullptr, nullptr, 0, 0, nullptr, gpu, tile, tile_count);
+            composite.validation_error_count +=
+                tile_render.validation_error_count;
+            composite.denorm_fallback =
+                composite.denorm_fallback || tile_render.denorm_fallback;
+            composite.depth_match =
+                composite.depth_match && tile_render.depth_match;
+            composite.depth_mismatched_samples +=
+                tile_render.depth_mismatched_samples;
+            composite.depth_max_delta =
+                (std::max)(composite.depth_max_delta, tile_render.depth_max_delta);
+            if (tile == 0) {
+                composite.depth_reference_checksum =
+                    tile_render.depth_reference_checksum;
+                composite.depth_rendered_checksum =
+                    tile_render.depth_rendered_checksum;
+            }
+            if (!gpu_names.empty()) gpu_names += " + ";
+            gpu_names += tile_render.gpu_name;
+            if (!tile_render.render_ok ||
+                tile_render.pixels.size() != draw.after.size()) {
+                composite.render_ok = false;
+                composite.error =
+                    "tile " + std::to_string(tile) + ": " +
+                    (tile_render.error.empty() ? "replay failed"
+                                               : tile_render.error);
+                break;
+            }
+            composite.pipeline_created =
+                composite.pipeline_created && tile_render.pipeline_created;
+            const uint32_t y0 = static_cast<uint32_t>(
+                static_cast<uint64_t>(draw.height) * tile / tile_count);
+            const uint32_t y1 = static_cast<uint32_t>(
+                static_cast<uint64_t>(draw.height) * (tile + 1) / tile_count);
+            const size_t row_bytes = static_cast<size_t>(draw.width) * 4;
+            std::memcpy(composed.data() + static_cast<size_t>(y0) * row_bytes,
+                        tile_render.pixels.data() +
+                            static_cast<size_t>(y0) * row_bytes,
+                        static_cast<size_t>(y1 - y0) * row_bytes);
+        }
+        composite.gpu_name = gpu_names;
+        composite.pixels = std::move(composed);
+        render = std::move(composite);
+    }
     result.vulkan_gpu = render.gpu_name;
     result.validation_enabled = render.validation_enabled;
     result.validation_note = render.validation_note;
-    result.validation_error_count = LiveRenderLastValidationErrorCount();
+    result.validation_error_count =
+        tile_count > 1 ? render.validation_error_count
+                       : LiveRenderLastValidationErrorCount();
     result.denorm_fallback = render.denorm_fallback;
     result.pipeline_created = render.pipeline_created;
     result.render_ok = render.render_ok;
@@ -7194,6 +7284,12 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
         result.note +=
             " The captured RTV is unchanged by this draw, so the exact match validates the "
             "replay path but does not demonstrate a visible scene draw.";
+    }
+    if (tile_count > 1) {
+        result.note +=
+            " Split-frame replay: " + std::to_string(tile_count) +
+            " row bands were rendered across " + render.gpu_name +
+            " and composed; only each tile's depth rows are compared.";
     }
     if (control) {
         result.note += " Negative control: the pixel shader deliberately writes magenta; a "
