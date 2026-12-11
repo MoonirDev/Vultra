@@ -17,6 +17,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -461,6 +462,231 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
     };
     std::unordered_map<uint32_t, GroupFeed> group_feeds;
     std::vector<uint8_t> final_pixels;
+    struct ChainResult {
+        std::vector<FrameSequenceDrawResult> draws;
+        std::string outcome;
+        std::string error;
+        uint32_t applied_clears = 0;
+        uint32_t matched_draws = 0;
+        uint32_t validation_error_count = 0;
+        bool validation_clean = true;
+        std::vector<uint8_t> final_pixels;
+    };
+    const auto run_chain = [&](const std::vector<size_t>& indices,
+                               int gpu) -> ChainResult {
+        ChainResult chain;
+        GroupFeed group_feed;
+        for (const size_t i : indices) {
+            const auto& entry = entries[i];
+            const std::filesystem::path source = base / entry.second;
+            const std::filesystem::path target =
+                temp_root / ("draw_" + std::to_string(entry.first));
+            std::error_code ec;
+            uintmax_t source_bytes = 0;
+            for (std::filesystem::recursive_directory_iterator it(source, ec), end;
+                 !ec && it != end; it.increment(ec)) {
+                if (it->is_regular_file(ec)) {
+                    source_bytes += it->file_size(ec);
+                    if (source_bytes > kMaxSequenceBytes) break;
+                }
+            }
+            if (ec || source_bytes > kMaxSequenceBytes) {
+                chain.outcome = "unsupported-capture";
+                chain.error = "frame capture exceeds the 1 GiB sequence cap";
+                break;
+            }
+            std::filesystem::create_directories(target, ec);
+            std::filesystem::copy(source, target,
+                                  std::filesystem::copy_options::recursive |
+                                      std::filesystem::copy_options::overwrite_existing,
+                                  ec);
+            if (ec) {
+                chain.outcome = "setup-failed";
+                chain.error = "could not copy draw " + std::to_string(entry.first);
+                break;
+            }
+            if (!group_feed.pixels.empty()) {
+                bool clear_applied = true;
+                for (const auto& clear : applied_clears) {
+                    if (clear.ordinal != entry.first) continue;
+                    if (i >= frame.draws.size()) continue;
+                    const FrameDrawSummary& draw = frame.draws[i];
+                    const size_t expected =
+                        static_cast<size_t>(draw.width) * draw.height * 4;
+                    if (expected == 0 || group_feed.pixels.size() != expected) {
+                        chain.outcome = "unsupported-capture";
+                        chain.error =
+                            "intermediate image size does not match the clear "
+                            "target";
+                        clear_applied = false;
+                        break;
+                    }
+                    const auto to_byte = [](float value) {
+                        value = std::clamp(value, 0.0f, 1.0f);
+                        return static_cast<uint8_t>(value * 255.0f + 0.5f);
+                    };
+                    const uint8_t rgba[4] = {to_byte(clear.color[0]),
+                                             to_byte(clear.color[1]),
+                                             to_byte(clear.color[2]),
+                                             to_byte(clear.color[3])};
+                    for (size_t p = 0; p + 3 < group_feed.pixels.size(); p += 4) {
+                        std::memcpy(group_feed.pixels.data() + p, rgba, sizeof(rgba));
+                    }
+                    ++chain.applied_clears;
+                }
+                if (!clear_applied) break;
+                std::vector<uint8_t> feed = group_feed.pixels;
+                if (perturb_intermediate && i == 1) {
+                    // Test-only control: invert the RGB channels of the first
+                    // replay's output before feeding the next draw. If the next
+                    // draw consumes the feed, its final comparison must fail.
+                    for (size_t p = 0; p + 3 < feed.size(); p += 4) {
+                        feed[p] ^= 0xFF;
+                        feed[p + 1] ^= 0xFF;
+                        feed[p + 2] ^= 0xFF;
+                    }
+                }
+                if (!WriteBytes(target / "rtv_before.bin", feed)) {
+                    chain.outcome = "setup-failed";
+                    chain.error = "could not write the intermediate before image";
+                    break;
+                }
+            }
+            bool depth_carried = false;
+            uint64_t carried_depth_checksum = 0;
+            const std::filesystem::path depth_target = target / "depth_before.bin";
+            const bool target_uses_depth =
+                i < frame.draws.size() ? frame.draws[i].depth != 0 : true;
+            if (!group_feed.depth.empty() && target_uses_depth &&
+                std::filesystem::exists(depth_target, ec)) {
+                std::vector<uint8_t> captured_depth;
+                if (!ReadBytes(depth_target, &captured_depth) ||
+                    captured_depth.size() !=
+                        static_cast<size_t>(group_feed.depth.size() / 4) * 8) {
+                    chain.outcome = "unsupported-capture";
+                    chain.error = "carried depth does not match the next draw's "
+                                   "depth attachment";
+                    break;
+                }
+                // Keep the captured stencil bytes and replace the depth word with
+                // the previous draw's rendered depth.
+                std::vector<uint8_t> expanded(captured_depth.size());
+                for (size_t sample = 0; sample < group_feed.depth.size() / 4;
+                     ++sample) {
+                    std::memcpy(expanded.data() + sample * 8,
+                                group_feed.depth.data() + sample * 4, 4);
+                    std::memcpy(expanded.data() + sample * 8 + 4,
+                                captured_depth.data() + sample * 8 + 4, 4);
+                }
+                if (!WriteBytes(depth_target, expanded)) {
+                    chain.outcome = "setup-failed";
+                    chain.error = "could not write the carried depth image";
+                    break;
+                }
+                depth_carried = true;
+                carried_depth_checksum = checksum::Fnv1a64(
+                    group_feed.depth.data(), group_feed.depth.size());
+            }
+            const int draw_gpu = gpu;
+            const auto replay_start = std::chrono::steady_clock::now();
+            const CapturedDrawReplayResult replay = RunCapturedDrawReplay(
+                target.string(), validation, false, false, false, draw_gpu,
+                shader_dir, external_backend);
+            const double replay_ms =
+                std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - replay_start)
+                    .count();
+            FrameSequenceDrawResult draw;
+            draw.ordinal = entry.first;
+            draw.replay_ms = replay_ms;
+            draw.gpu_index = draw_gpu;
+            draw.vulkan_gpu = replay.vulkan_gpu;
+            draw.depth_carried = depth_carried;
+            draw.carried_depth_checksum = carried_depth_checksum;
+            draw.rendered_depth_checksum =
+                replay.rendered_depth.empty()
+                    ? 0
+                    : checksum::Fnv1a64(replay.rendered_depth.data(),
+                                        replay.rendered_depth.size());
+            draw.outcome = replay.outcome;
+            draw.error = replay.error;
+            draw.translator = replay.translator;
+            draw.success = replay.success;
+            draw.pixels_match = replay.pixels_match;
+            draw.validation_clean = replay.validation_clean;
+            draw.validation_error_count = replay.validation_error_count;
+            chain.validation_clean = chain.validation_clean && replay.validation_clean;
+            chain.validation_error_count += replay.validation_error_count;
+            draw.max_delta = replay.max_delta;
+            draw.mismatched_pixels = replay.mismatched_pixels;
+            draw.rendered_checksum = replay.rendered_checksum;
+            draw.reference_checksum = replay.reference_checksum;
+            chain.draws.push_back(draw);
+            // Track the last attempted draw's image separately from the chaining
+            // feed. If this draw fails, an earlier draw's image must never be
+            // exported as the final frame.
+            chain.final_pixels = replay.rendered_pixels;
+            if (!replay.success || replay.rendered_pixels.empty()) {
+                chain.outcome = "replay-failed";
+                chain.error = "draw " + std::to_string(entry.first) +
+                               " did not produce a replay image: " + replay.error;
+                break;
+            }
+            if (replay.pixels_match) ++chain.matched_draws;
+            group_feed.pixels = replay.rendered_pixels;
+            if (!replay.rendered_depth.empty()) {
+                group_feed.depth = replay.rendered_depth;
+            }
+        }
+        return chain;
+    };
+    const bool parallel_chains =
+        multi_group && !gpu_assignment.empty() && entries.size() > 1;
+    if (parallel_chains) {
+        std::unordered_map<uint32_t, std::vector<size_t>> groups;
+        for (size_t i = 0; i < entries.size(); ++i) {
+            groups[frame.draws[i].rtv_resource_id].push_back(i);
+        }
+        struct PendingChain {
+            uint32_t last_ordinal = 0;
+            std::future<ChainResult> future;
+        };
+        std::vector<PendingChain> pending;
+        uint32_t next_gpu = 0;
+        for (auto& [key, indices] : groups) {
+            (void)key;
+            const int gpu = gpu_assignment[next_gpu++ % gpu_assignment.size()];
+            PendingChain item;
+            item.last_ordinal = entries[indices.back()].first;
+            item.future = std::async(std::launch::async, [&, indices, gpu] {
+                return run_chain(indices, gpu);
+            });
+            pending.push_back(std::move(item));
+        }
+        uint32_t last_chain_ordinal = 0;
+        for (auto& item : pending) {
+            ChainResult chain = item.future.get();
+            result.applied_clears += chain.applied_clears;
+            result.matched_draws += chain.matched_draws;
+            result.validation_clean =
+                result.validation_clean && chain.validation_clean;
+            result.validation_error_count += chain.validation_error_count;
+            for (auto& draw : chain.draws) result.draws.push_back(std::move(draw));
+            if (!chain.outcome.empty() && result.outcome == "frame-sequence-replay") {
+                result.outcome = chain.outcome;
+                result.error = chain.error;
+            }
+            if (item.last_ordinal >= last_chain_ordinal) {
+                last_chain_ordinal = item.last_ordinal;
+                final_pixels = chain.final_pixels;
+            }
+        }
+        std::sort(result.draws.begin(), result.draws.end(),
+                  [](const FrameSequenceDrawResult& a,
+                     const FrameSequenceDrawResult& b) {
+                      return a.ordinal < b.ordinal;
+                  });
+    } else {
     for (size_t i = 0; i < entries.size(); ++i) {
         const auto& entry = entries[i];
         const uint32_t group_key =
@@ -628,6 +854,7 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         if (!replay.rendered_depth.empty()) {
             group_feed.depth = replay.rendered_depth;
         }
+    }
     }
     if (!result.draws.empty()) {
         const FrameSequenceDrawResult& last = result.draws.back();

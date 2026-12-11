@@ -1043,6 +1043,12 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-092** T-169 concurrent chains give a measured 1.31x (3.121 s sequential
+  one-GPU vs 2.383 s parallel on two GPUs) because every draw still creates its
+  own Vulkan device and uploads all resources; only two chains were available,
+  and the sequential reference ran on one GPU rather than a forced sequential
+  two-GPU path.
+
 - **K-091** T-167 draw 502 (12-mip BC3 depth-background capture) differs from the
   captured RTV on 9,708 of 2,073,600 pixels with max delta 1 only on the AMD RX
   6500 XT; both the hand-written GLSL path and the external DXBC-to-SPIR-V path
