@@ -48,8 +48,22 @@ draw 505 gpu=1: game-draw-replayed match=True mismatched=0 max_delta=0 val=0
 Draw 502 is now replayed through the generic external path with zero
 validation errors, but differs from the captured RTV on 9,708 of 2,073,600
 pixels with max delta 1. Forcing point sampling produces the identical
-mismatch, so it is not filtering precision: it is a 1-ULP value difference in
-the multi-mip BC3 path, which remains open.
+mismatch, so it is not filtering precision. Cross-vendor replay localizes it:
+
+```text
+AMD RX 6500 XT  generic external : mismatched=9708 max_delta=1 val=0
+AMD RX 6500 XT  hand-written     : mismatched=9708 max_delta=1 val=0
+RTX 5060        generic external : mismatched=0    max_delta=0 val=0
+RTX 5060        hand-written     : mismatched=0    max_delta=0 val=0
+RTX 3050        generic external : mismatched=0    max_delta=0 val=0
+RTX 3050        hand-written     : mismatched=0    max_delta=0 val=0
+```
+
+Both independent shader implementations (hand-written GLSL and the external
+DXBC-to-SPIR-V translation) show the same 1-ULP difference only on the AMD RX
+6500 XT, so it is a vendor-specific precision difference for this content, not
+a mip-upload or translation defect. The 2593-2602 chain still matches exactly
+on the AMD card, so it is content-specific rather than a blanket AMD gap.
 
 Regressions: live 2593-2602 chain 10/10 with 0 validation errors; the
 multi-stream/R32 fixture still exact (`0x062c7872e145356d`); BC3 fixture exact;
@@ -65,4 +79,6 @@ multi-stream/R32 fixture still exact (`0x062c7872e145356d`); BC3 fixture exact;
 
 - `draw-500..505-report.json` - individual replays.
 - `draw-502-point-sampler.json` - point-sampling control.
+- `draw-502-{handwritten,generic}-{amd,5060,3050}.json` - cross-vendor
+  localization (9,708 px / max delta 1 only on the AMD RX 6500 XT).
 - `chain-regression.json`, `bc3-regression.json` - regression controls.

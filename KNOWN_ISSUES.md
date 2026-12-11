@@ -1043,11 +1043,13 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
-- **K-091** T-167 draw 502 (12-mip BC3 depth-background capture replayed through
-  the generic external path) is validation-clean but differs from the captured
-  RTV on 9,708 of 2,073,600 pixels with max delta 1. A point-sampling control
-  gives the identical mismatch, so it is not filter precision; the cause is an
-  unresolved 1-ULP value difference in the multi-mip BC3 path. The capture range
+- **K-091** T-167 draw 502 (12-mip BC3 depth-background capture) differs from the
+  captured RTV on 9,708 of 2,073,600 pixels with max delta 1 only on the AMD RX
+  6500 XT; both the hand-written GLSL path and the external DXBC-to-SPIR-V path
+  reproduce it, while the RTX 5060 and RTX 3050 are exact with either path. A
+  point-sampling control gives the identical mismatch, so it is not filter
+  precision; it is a vendor-specific 1-ULP precision difference for this
+  content (the 2593-2602 chain is exact on the AMD card). The capture range
   500-505 is invalid as a whole sequence (interleaved targets, 3 chain
   mismatches); only individual draws were replayed.
 
