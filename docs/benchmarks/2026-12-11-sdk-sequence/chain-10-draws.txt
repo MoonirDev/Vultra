@@ -1,0 +1,2 @@
+﻿success=1 final_match=1 validation_clean=1 draws=10/10 groups=1 applied_clears=0 skipped_clears=1 unhandled=0 validation_errors=0
+final_rendered=062c7872e145356d final_reference=062c7872e145356d

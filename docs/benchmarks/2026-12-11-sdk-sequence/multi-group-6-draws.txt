@@ -1,0 +1,2 @@
+﻿success=1 final_match=1 validation_clean=1 draws=6/6 groups=2 applied_clears=0 skipped_clears=0 unhandled=0 validation_errors=0
+final_rendered=d3bee66eb0f86325 final_reference=d3bee66eb0f86325

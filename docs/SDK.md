@@ -27,6 +27,15 @@ capture or replay calls; those remain internal CLI paths.
   tile GPU list, and the external-backend flag (which requires `shader_dir`).
   Returns 0 when the replay ran (inspect `result->success`) and -1 for invalid
   arguments or an internal failure.
+- `int vultra_sdk_replay_frame_sequence(const char* capture_dir, const char*
+  shader_dir, const char* image_path, const VultraSdkSequenceOptions* options,
+  VultraSdkSequenceResult* result)`: replays a captured frame range draw by
+  draw with per-target color/depth feeds and between-draw clears.
+  `VultraSdkSequenceOptions` selects GPU indices (round-robin), validation,
+  multi-group mode and the external backend; `VultraSdkSequenceResult` reports
+  success/final match/validation cleanliness, draw counts, target groups,
+  applied/skipped clears, unhandled events, validation errors, final checksums
+  and fixed error text. `image_path` may be NULL.
 
 All structs are C-compatible and carry `struct_size`/reserved fields for future
 versions. The export macro is empty for the static library and switches to
@@ -69,10 +78,24 @@ max_delta=0 validation_errors=0
 rendered=062c7872e145356d reference=062c7872e145356d
 ```
 
+`examples/sdk/sdk_sequence.cpp` builds as `vultra_sdk_sequence`
+(`VULTRA_SDK_MULTI_GROUP=1` enables multi-group mode):
+
+```text
+vultra_sdk_sequence <capture-dir> [shader-dir] [gpu-index ...]
+10-draw chain, 3 GPUs:
+  success=1 final_match=1 validation_clean=1 draws=10/10 groups=1 skipped_clears=1
+  final_rendered=062c7872e145356d final_reference=062c7872e145356d
+600-605, multi-group, 2 GPUs:
+  success=1 final_match=1 draws=6/6 groups=2
+  final_rendered=d3bee66eb0f86325 final_reference=d3bee66eb0f86325
+```
+
 ## Tests
 
-`tests/vultra_tests.cpp` (`sdk_capability_report`, `sdk_replay_entry_point`)
-checks the version fields, capability flags, limits, not-implemented fields,
-`struct_size` and null-pointer failures, JSON content and truncated buffers,
-and the replay entry point's argument validation plus its error propagation for
-a nonexistent capture. Suite: 171 tests, 0 failures.
+`tests/vultra_tests.cpp` (`sdk_capability_report`, `sdk_replay_entry_point`,
+`sdk_sequence_entry_point`) checks the version fields, capability flags,
+limits, not-implemented fields, `struct_size` and null-pointer failures, JSON
+content and truncated buffers, and the two replay entry points' argument
+validation plus error propagation for a nonexistent capture. Suite: 172 tests,
+0 failures.

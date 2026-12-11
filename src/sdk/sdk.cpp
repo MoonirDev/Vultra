@@ -1,5 +1,6 @@
 #include "vultra/sdk/vultra_sdk.h"
 
+#include "vultra/translate/frame_sequence.hpp"
 #include "vultra/translate/shader_probe.hpp"
 
 #include <cstdio>
@@ -199,6 +200,80 @@ int vultra_sdk_replay_captured_draw(const char* capture_dir,
         return -1;
     } catch (...) {
         SetLastError("unknown failure during captured draw replay");
+        return -1;
+    }
+    SetLastError("");
+    return 0;
+}
+
+int vultra_sdk_replay_frame_sequence(const char* capture_dir,
+                                    const char* shader_dir,
+                                    const char* image_path,
+                                    const VultraSdkSequenceOptions* options,
+                                    VultraSdkSequenceResult* result) {
+    if (result == nullptr) {
+        SetLastError("result pointer is null");
+        return -1;
+    }
+    if (result->struct_size != sizeof(VultraSdkSequenceResult)) {
+        SetLastError("result struct_size does not match this SDK version");
+        return -1;
+    }
+    *result = VultraSdkSequenceResult{};
+    result->struct_size = sizeof(VultraSdkSequenceResult);
+    if (capture_dir == nullptr || capture_dir[0] == '\0') {
+        SetLastError("capture_dir is required");
+        return -1;
+    }
+    VultraSdkSequenceOptions defaults{};
+    defaults.struct_size = sizeof(VultraSdkSequenceOptions);
+    defaults.gpu_index = -1;
+    if (options == nullptr) {
+        options = &defaults;
+    } else if (options->struct_size != sizeof(VultraSdkSequenceOptions)) {
+        SetLastError("options struct_size does not match this SDK version");
+        return -1;
+    }
+    const bool external =
+        (options->flags & VULTRA_SDK_REPLAY_EXTERNAL_BACKEND) != 0;
+    if (external && (shader_dir == nullptr || shader_dir[0] == '\0')) {
+        SetLastError("shader_dir is required for the external backend");
+        return -1;
+    }
+    if (options->gpu_count > 8) {
+        SetLastError("gpu_count exceeds 8");
+        return -1;
+    }
+    std::vector<int> gpu_assignment;
+    for (uint32_t i = 0; i < options->gpu_count; ++i) {
+        gpu_assignment.push_back(options->gpu_indices[i]);
+    }
+    try {
+        const vultra::translate::FrameSequenceReplayResult replay =
+            vultra::translate::RunCapturedFrameSequence(
+                capture_dir, options->validation != 0, options->gpu_index,
+                false, image_path != nullptr ? image_path : std::string(),
+                shader_dir != nullptr ? shader_dir : std::string(), external,
+                gpu_assignment, options->multi_group != 0);
+        result->success = replay.success ? 1 : 0;
+        result->final_match = replay.final_match ? 1 : 0;
+        result->validation_clean = replay.validation_clean ? 1 : 0;
+        result->draw_count = replay.draw_count;
+        result->matched_draws = replay.matched_draws;
+        result->target_groups = replay.target_groups;
+        result->applied_clears = replay.applied_clears;
+        result->skipped_clears = replay.skipped_clears;
+        result->unhandled_events = replay.unhandled_events;
+        result->validation_error_count = replay.validation_error_count;
+        result->final_rendered_checksum = replay.final_rendered_checksum;
+        result->final_reference_checksum = replay.final_reference_checksum;
+        std::snprintf(result->error, sizeof(result->error), "%s",
+                      replay.error.c_str());
+    } catch (const std::exception& failure) {
+        SetLastError(failure.what());
+        return -1;
+    } catch (...) {
+        SetLastError("unknown failure during frame sequence replay");
         return -1;
     }
     SetLastError("");

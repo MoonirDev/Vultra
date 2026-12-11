@@ -154,6 +154,54 @@ VULTRA_SDK_API int vultra_sdk_replay_captured_draw(
     const char* capture_dir, const char* shader_dir,
     const VultraSdkReplayOptions* options, VultraSdkReplayResult* result);
 
+typedef struct VultraSdkSequenceOptions {
+    // Must be set by the caller to sizeof(VultraSdkSequenceOptions).
+    uint32_t struct_size;
+    int32_t gpu_index;
+    uint32_t validation;
+    // GPU indices assigned round-robin to the draws (or chains). Empty means
+    // gpu_index for every draw.
+    uint32_t gpu_count;
+    int32_t gpu_indices[8];
+    // 0 or 1: replay interleaved render targets with one color/depth feed per
+    // resource instead of requiring a single target group.
+    uint32_t multi_group;
+    uint32_t flags;
+    uint32_t reserved[4];
+} VultraSdkSequenceOptions;
+
+typedef struct VultraSdkSequenceResult {
+    // Must be set by the caller to sizeof(VultraSdkSequenceResult).
+    uint32_t struct_size;
+    int32_t success;
+    int32_t final_match;
+    int32_t validation_clean;
+    uint32_t draw_count;
+    uint32_t matched_draws;
+    uint32_t target_groups;
+    uint32_t applied_clears;
+    uint32_t skipped_clears;
+    uint32_t unhandled_events;
+    uint32_t validation_error_count;
+    uint64_t final_rendered_checksum;
+    uint64_t final_reference_checksum;
+    uint32_t reserved[4];
+    char error[256];
+} VultraSdkSequenceResult;
+
+// Replays a captured frame range draw by draw (chaining each target's rendered
+// image and depth into the next draw, applying between-draw clears).
+//
+// `capture_dir` is required, `shader_dir` is required with the external
+// backend flag, and `image_path` may be NULL (no image export). `options` may
+// be NULL for defaults (first GPU, no validation, one target group, no
+// external backend). `result->struct_size` must be set by the caller. Returns
+// 0 when the sequence ran (inspect result->success) and -1 for invalid
+// arguments or an internal failure. Experimental.
+VULTRA_SDK_API int vultra_sdk_replay_frame_sequence(
+    const char* capture_dir, const char* shader_dir, const char* image_path,
+    const VultraSdkSequenceOptions* options, VultraSdkSequenceResult* result);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

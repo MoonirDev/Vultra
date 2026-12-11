@@ -5625,6 +5625,48 @@ VULTRA_TEST(sdk_replay_entry_point) {
     CHECK(result.error[0] != '\0');
 }
 
+VULTRA_TEST(sdk_sequence_entry_point) {
+    VultraSdkSequenceResult result{};
+    result.struct_size = sizeof(VultraSdkSequenceResult);
+    // A null capture directory is rejected.
+    CHECK_EQ(vultra_sdk_replay_frame_sequence(nullptr, nullptr, nullptr,
+                                              nullptr, &result),
+             -1);
+    CHECK(std::string(vultra_sdk_last_error()).find("capture_dir") !=
+          std::string::npos);
+    // A null result is rejected.
+    CHECK_EQ(vultra_sdk_replay_frame_sequence("C:/capture", nullptr, nullptr,
+                                              nullptr, nullptr),
+             -1);
+    // A mismatched options struct_size is rejected.
+    VultraSdkSequenceOptions options{};
+    options.gpu_index = -1;
+    CHECK_EQ(vultra_sdk_replay_frame_sequence("C:/capture", nullptr, nullptr,
+                                              &options, &result),
+             -1);
+    CHECK(std::string(vultra_sdk_last_error()).find("struct_size") !=
+          std::string::npos);
+    // The external backend requires a shader directory.
+    options.struct_size = sizeof(VultraSdkSequenceOptions);
+    options.flags = VULTRA_SDK_REPLAY_EXTERNAL_BACKEND;
+    CHECK_EQ(vultra_sdk_replay_frame_sequence("C:/capture", nullptr, nullptr,
+                                              &options, &result),
+             -1);
+    CHECK(std::string(vultra_sdk_last_error()).find("shader_dir") !=
+          std::string::npos);
+    // A nonexistent capture returns a replay result with an error and needs
+    // no GPU work.
+    options.flags = 0;
+    result = VultraSdkSequenceResult{};
+    result.struct_size = sizeof(VultraSdkSequenceResult);
+    CHECK_EQ(vultra_sdk_replay_frame_sequence(
+                 "C:/vultra-nonexistent-capture", nullptr, nullptr, &options,
+                 &result),
+             0);
+    CHECK_EQ(result.success, 0);
+    CHECK(result.error[0] != '\0');
+}
+
 VULTRA_TEST(captured_draw_pixel_comparison) {
     const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
     const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);
