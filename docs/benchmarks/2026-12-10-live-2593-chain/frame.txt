@@ -1,0 +1,11 @@
+range=2593-2602
+draw=2593 dir=draw_2593
+draw=2594 dir=draw_2594
+draw=2595 dir=draw_2595
+draw=2596 dir=draw_2596
+draw=2597 dir=draw_2597
+draw=2598 dir=draw_2598
+draw=2599 dir=draw_2599
+draw=2600 dir=draw_2600
+draw=2601 dir=draw_2601
+draw=2602 dir=draw_2602

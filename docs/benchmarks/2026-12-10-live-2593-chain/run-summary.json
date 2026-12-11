@@ -1,0 +1,55 @@
+﻿{
+    "schema":  1,
+    "date":  "2026-12-10",
+    "title":  "Live 2593-2602 single-resource chain",
+    "status":  "experimental",
+    "scope":  {
+                  "game":  "20 Minutes Till Dawn",
+                  "range":  "2593-2602",
+                  "draw_count":  10,
+                  "resolution":  "1600x900",
+                  "rtv_format":  28,
+                  "target_resource_id":  25,
+                  "rtv_id":  2,
+                  "one_title":  true,
+                  "one_range":  true,
+                  "one_adapter":  true
+              },
+    "source":  {
+                   "head_at_link":  "6e34c20",
+                   "build":  "Vultra 0.1.0 (Release, build 2026-12-11T00:14:23Z 6e34c202122c-dirty)",
+                   "source_identity":  "The capture ran with the T-145 build (6e34c20-dirty); the evidence was recorded after the r3 acceptance."
+               },
+    "validation":  {
+                       "valid":  true,
+                       "target_groups":  1,
+                       "chained_pairs":  9,
+                       "chain_mismatches":  0
+                   },
+    "sequence":  {
+                     "success":  false,
+                     "outcome":  "replay-failed",
+                     "error":  "draw 2593 did not produce a replay image: depth-testing captures are not supported",
+                     "applied_clears":  0,
+                     "skipped_clears":  1
+                 },
+    "events":  {
+                   "in_range_lines":  127,
+                   "clear":  "at_draw=2593 rtv_id=2 color=0.152941,0.125490,0.188235,1.000000",
+                   "clear_position":  "first captured draw (skipped)"
+               },
+    "shaders":  {
+                    "nine_draw_pair":  "0x09bbfd619056e9af / 0x9ca60359f206f3ed",
+                    "last_draw_pair":  "0x330ecd09407e1d6d / 0xc0e1e2447ccea77e"
+                },
+    "follow_up":  {
+                      "range":  "2592-2602",
+                      "result":  "pattern shifted; three target groups and no clear at 2593; not used"
+                  },
+    "limitations":  [
+                        "No replay: depth-testing support, the shader pair and the external backend are missing.",
+                        "The clear is at the first draw and is skipped; no live between-draw clear was applied.",
+                        "One title/range/adapter and one successful capture instance.",
+                        "~347.5 MB draw binaries and the full event log are not committed."
+                    ]
+}

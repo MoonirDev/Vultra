@@ -998,6 +998,16 @@
   control that inverts the first replay's RGB and makes draw 2 fail on all
   2,073,600 pixels. One title/adapter.
 
+- **K-072** T-146 live 2593-2602 chain is one capture instance. Ten draws use
+  resource 25 (`rtv_id=2`, 1600x900 RGBA8); the validator reports one target
+  group and 9 chained pairs. The only clear is at `at_draw=2593`, the first
+  draw, so it is skipped; the sequence fails at draw 2593 with
+  `depth-testing captures are not supported`. A 2592-2602 attempt shifted the
+  pattern to three target groups and no 2593 clear. The ~347.5 MB draw binaries
+  and full event log are not committed; no replay was produced. Limits:
+  depth-testing support, the 0x09bb/0x9ca6 shader pair and the external backend
+  are all missing; one title/range/adapter.
+
 - **K-071** T-145 external-backend frame-sequence replay plumbing executed; no
   successful external replay. `RunCapturedFrameSequence` accepts
   `shader_dir`/`external_backend` and passes them to each per-draw

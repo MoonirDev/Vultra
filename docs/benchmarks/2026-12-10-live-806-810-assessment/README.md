@@ -81,18 +81,16 @@ binaries are not committed.
 - The ~260 MB draw binaries and the full 3,207-line event log are not
   committed.
 
-## Next live target
+## Captured follow-up
 
-The 806-810 draw log contains a 9-draw run starting at `index=2594` using
-`vs=0x09bbfd619056e9af ps=0x9ca60359f206f3ed`, and the event log has a clear at
-`at_draw=2594` on `rtv_id=3` (the run's first draw). Capturing `2593-2602`
-would place that clear at the second captured draw, where the sequence applies
-it to the intermediate feed. The 806-810 shader inventory contains the matching
-`shader_12_vs.dxbc`/`shader_13_ps.dxbc`. However, the external backend
-currently supports the textured Unity draw only; this `0x09bb.../0x9ca6...`
-pair is rejected before translation, so the target needs per-draw external
-generalization in addition to the SAC block lifting. A proxy attempt for this
-range produced no capture.
+The 2593-2602 range was captured (T-146): 10 draws on resource 25
+(`rtv_id=2`, 1600x900 RGBA8), validator `target_groups=1`/`chained_pairs=9`.
+The only clear is at `at_draw=2593` (first draw) and is skipped; the sequence
+fails at draw 2593 with `depth-testing captures are not supported`. A 2592-2602
+attempt shifted the draw pattern to three target groups and no 2593 clear, so
+it is not sequence evidence. The external backend remains `unsupported-backend`
+in this environment, and external mode currently supports the textured Unity
+draw only. No replay was produced.
 
 ## Files
 

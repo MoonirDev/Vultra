@@ -146,8 +146,10 @@ status index, not a claim of completeness.
   1,1,2,2) while a live scan remains blocked. T-145 threads the external DXBC
   backend through the sequence replay and CLI; the plumbing executed
   (missing-shader-dir exits 2; the inventory attempt reports
-  `unsupported-backend` at draw 1), but there is no successful external replay
-  and the 2593-2602 live capture remains blocked. The new `--translation-vgir` mode
+  `unsupported-backend` at draw 1), but there is no successful external replay.
+  T-146 captured a live 2593-2602 single-resource chain (10 draws, 9 chained
+  pairs); its only clear is at the first draw, and replay fails at the
+  depth-testing gate. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,

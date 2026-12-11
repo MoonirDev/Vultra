@@ -1881,8 +1881,18 @@ appeared, at within-frame ordinal 0 (80 resets total).
   unavailable-backend failure or the textured-Unity-only rejection. Executed:
   165 tests, 0 failures; CLI missing-shader-dir exits 2, and the 806-810
   inventory attempt exits 3 with `unsupported-backend` at draw 1. No successful
-  external replay yet; the 2593-2602 capture produced no files under the Device
-  Guard block and needs per-draw external generalization.
+  external replay yet; the 2593-2602 capture succeeded (T-146) but replay fails
+  at depth-testing and needs per-draw external generalization.
+
+## Live 2593-2602 single-resource chain (T-146, 2026-12-10)
+
+- Captured 10 draws on resource 25 (`rtv_id=2`, 1600x900 RGBA8). The validator
+  reports `target_groups=1`, `chained_pairs=9`, 0 mismatches.
+- The only clear is at `at_draw=2593`, the first draw, and is skipped. The
+  sequence fails at draw 2593 with `depth-testing captures are not supported`.
+- A 2592-2602 attempt shifted the draw pattern to three target groups and no
+  2593 clear; it is not sequence evidence. The ~347.5 MB binaries are not
+  committed. Evidence: `docs/benchmarks/2026-12-10-live-2593-chain/`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
