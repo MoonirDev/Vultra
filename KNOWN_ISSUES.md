@@ -1043,6 +1043,12 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-087** T-162 overlay text uses a full printable-ASCII font but a fixed
+  layout (2x FPS line, 1x adapter and GPU-count lines) with no wrapping or
+  widgets. `GPUS <n>` counts DXGI adapters, which can differ from the Vulkan
+  device count. Dump validation needs an 8-bit backbuffer, the overlay runs on
+  the presenting adapter, and it was checked in short runs of one title.
+
 - **K-086** T-161 overlay text covers only digits and `FPSGU` glyphs, one fixed
   2x line at (8,8); GPU adapter text is not shown. Backbuffer dump validation
   needs an 8-bit format. The overlay runs on the presenting adapter (no
