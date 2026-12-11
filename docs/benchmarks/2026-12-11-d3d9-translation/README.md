@@ -29,11 +29,23 @@ rendered=0x81ead10e39a72b25 reference=0xbd64bcf796614f25
 ```
 
 The capture is fully loaded and rendered by the translated shaders with no
-validation errors; 16 of 4,096 pixels differ. The probe triangle's vertices
-land on integral pixel coordinates in a 64x64 target, so the residual is on
-triangle edges where the D3D9 and Vulkan rasterizers apply their fill rules
-with different subpixel precision. It is a measured rasterization difference,
-not a shader or state mismatch.
+validation errors; 16 of 4,096 pixels differ. To localize them, the replay now
+also has `--draw-replay-image <bmp>` (added this turn) and the exported image
+was compared pixel-by-pixel with `rtv_after.bin`:
+
+```text
+(31,17) (30,19) (29,21) ... (16,47)
+rendered=(25,229,51,255) reference=(0,0,0,255) before=(0,0,0,255)
+```
+
+All 16 pixels lie exactly on the triangle's left edge (x decreases by one as y
+increases by two, from (31,17) to (16,47)); the triangle's vertices are at
+integral pixel coordinates (16,48), (32,16), (48,48). The Vulkan rasterizer
+covers those pixels while the D3D9 one does not - a top-left fill-rule
+tie-break on pixel centers that fall exactly on the edge. The screen-space
+geometry and winding are identical in both replays (the viewport mapping is
+the validated D3D convention), so this is a rasterizer implementation
+difference on exact ties, not a shader, state or coordinate mismatch.
 
 Unit suite: 173 tests, 0 failures.
 
@@ -50,3 +62,6 @@ Unit suite: 173 tests, 0 failures.
 
 - `replay-report.json` - the D3D9 replay result.
 - `tests-output.txt` - 173/0 suite.
+
+`--draw-replay-image <bmp>` is a new general option that exports the replayed
+draw image (32-bit BMP) for exactly this kind of analysis.

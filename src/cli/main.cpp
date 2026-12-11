@@ -25,6 +25,7 @@
 #include "vultra/translate/vgir.hpp"
 #include "vultra/translate/frame_capture.hpp"
 #include "vultra/translate/frame_sequence.hpp"
+#include "vultra/translate/image_export.hpp"
 #include "vultra/core/logging.hpp"
 #include "vultra/core/paths.hpp"
 #include "vultra/core/report_names.hpp"
@@ -165,6 +166,7 @@ void PrintUsage() {
         "  --translation-frame-validate  Validate a frame-range capture (draw order and rtv before/after chain)\n"
         "  --translation-frame-sequence  Replay a validated frame-range capture draw by draw through Vulkan\n"
         "  --frame-sequence-image <bmp>  Export the final replay image as a 32-bit BMP\n"
+        "  --draw-replay-image <bmp>   Export the replayed draw image as a 32-bit BMP\n"
         "  --frame-sequence-multi-group  Replay interleaved targets with per-resource color/depth feeds\n"
         "  --translation-live-shared  ABI-3+ live-shared round trip and negative-input harness (one DXGI adapter; external shaders and GPU flag optional)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX, or a VULTRA_DRAW_FULL_RANGE frame capture\n"
@@ -879,6 +881,7 @@ int wmain(int argc, wchar_t** argv) {
     std::string benchmark = "all";
     std::string json_path;
     std::string frame_sequence_image;
+    std::string draw_replay_image;
     bool frame_sequence_multi_group = false;
     BenchmarkOptions options;
 
@@ -1130,6 +1133,10 @@ int wmain(int argc, wchar_t** argv) {
             translation_frame_validate = true;
         } else if (arg == "--translation-frame-sequence") {
             translation_frame_sequence = true;
+        } else if (arg == "--draw-replay-image") {
+            const auto v = value("draw-replay-image");
+            if (!v) { std::cerr << "--draw-replay-image requires a path\n"; return 2; }
+            draw_replay_image = *v;
         } else if (arg == "--frame-sequence-image") {
             const auto v = value("frame-sequence-image");
             if (!v) {
@@ -2680,6 +2687,20 @@ int wmain(int argc, wchar_t** argv) {
             true);
         std::cout << "\nVultra real-game draw replay\n";
         std::cout << serialized << "\n";
+        if (!draw_replay_image.empty()) {
+            std::string image_error;
+            if (result.rendered_pixels.empty() ||
+                !vultra::translate::WriteBmp32(
+                    std::filesystem::path(vultra::platform::WideFromUtf8(draw_replay_image)),
+                    result.width, result.height, result.rendered_pixels,
+                    &image_error)) {
+                std::cerr << "Draw replay image export failed: "
+                          << (image_error.empty() ? "no rendered image" : image_error)
+                          << "\n";
+            } else {
+                std::cout << "Draw replay image: " << draw_replay_image << "\n";
+            }
+        }
 
         const auto path = json_path.empty()
                               ? UniqueReportPath(std::string(vultra::reports::Prefix(
