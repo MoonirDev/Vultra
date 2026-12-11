@@ -12,6 +12,7 @@ struct FrameSequenceDrawResult {
     uint32_t ordinal = 0;
     std::string outcome;
     std::string error;
+    std::string translator;
     bool success = false;
     bool pixels_match = false;
     bool validation_clean = false;
@@ -40,6 +41,8 @@ struct FrameSequenceReplayResult {
     bool validation_clean = true;
     uint32_t validation_error_count = 0;
     int gpu_index = -1;
+    bool external_backend = false;
+    std::string shader_dir;
     uint32_t draw_count = 0;
     uint32_t matched_draws = 0;
     uint32_t applied_clears = 0;
@@ -61,7 +64,8 @@ struct FrameSequenceReplayResult {
 
 FrameSequenceReplayResult RunCapturedFrameSequence(
     const std::string& capture_dir, bool validation, int gpu_index,
-    bool perturb_intermediate = false, const std::string& image_path = {});
+    bool perturb_intermediate = false, const std::string& image_path = {},
+    const std::string& shader_dir = {}, bool external_backend = false);
 
 json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
                                 const std::string& build,

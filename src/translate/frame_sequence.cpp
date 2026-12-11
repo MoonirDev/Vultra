@@ -256,11 +256,14 @@ struct AppliedClear {
 
 FrameSequenceReplayResult RunCapturedFrameSequence(
     const std::string& capture_dir, bool validation, int gpu_index,
-    bool perturb_intermediate, const std::string& image_path) {
+    bool perturb_intermediate, const std::string& image_path,
+    const std::string& shader_dir, bool external_backend) {
     FrameSequenceReplayResult result;
     result.capture_dir = capture_dir;
     result.outcome = "frame-sequence-replay";
     result.perturbed_feed = perturb_intermediate;
+    result.external_backend = external_backend;
+    result.shader_dir = shader_dir;
     const FrameCaptureValidation frame = ValidateCapturedFrame(capture_dir);
     if (!frame.valid) {
         result.outcome = "unsupported-capture";
@@ -503,11 +506,13 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             }
         }
         const CapturedDrawReplayResult replay = RunCapturedDrawReplay(
-            target.string(), validation, false, false, false, gpu_index);
+            target.string(), validation, false, false, false, gpu_index,
+            shader_dir, external_backend);
         FrameSequenceDrawResult draw;
         draw.ordinal = entry.first;
         draw.outcome = replay.outcome;
         draw.error = replay.error;
+        draw.translator = replay.translator;
         draw.success = replay.success;
         draw.pixels_match = replay.pixels_match;
         draw.validation_clean = replay.validation_clean;
@@ -601,6 +606,8 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
     root.Set("validation_clean", result.validation_clean);
     root.Set("validation_error_count", result.validation_error_count);
     root.Set("gpu_index", result.gpu_index);
+    root.Set("external_backend", result.external_backend);
+    root.Set("shader_dir", result.shader_dir);
     root.Set("perturbed_feed", result.perturbed_feed);
     root.Set("success", result.success);
     root.Set("outcome", result.outcome);
@@ -629,13 +636,16 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
              "between-draw clears are applied from frame_events.txt when rtv_id "
              "matches and the target is single-sample R8G8B8A8_UNORM; "
              "copy/resolve events that write the replayed resource fail closed, "
-             "read-only copies/resolves are left to the per-draw capture");
+             "read-only copies/resolves are left to the per-draw capture; the "
+             "optional external backend translates captured DXBC from "
+             "shader_dir");
     json::Value draws = json::Value::Array{};
     for (const auto& draw : result.draws) {
         json::Value item = json::Value::Object{};
         item.Set("ordinal", draw.ordinal);
         item.Set("outcome", draw.outcome);
         item.Set("error", draw.error);
+        item.Set("translator", draw.translator);
         item.Set("success", draw.success);
         item.Set("pixels_match", draw.pixels_match);
         item.Set("validation_clean", draw.validation_clean);

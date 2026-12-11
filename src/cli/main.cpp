@@ -95,7 +95,7 @@ void PrintUsage() {
         "  vultra_bench --stencil-readback-probe [--stencil-readback-value 0x5A] [--stencil-readback-warp] [--width n] [--height n] [--json <path>]\n"
         "  vultra_bench --translation-vgir --draw-capture-dir <dir> [--json <path>]\n"
         "  vultra_bench --translation-frame-validate --draw-capture-dir <dir> [--json <path>]\n"
-        "  vultra_bench --translation-frame-sequence --draw-capture-dir <dir> [--frame-sequence-image <bmp>] [--json <path>]\n"
+        "  vultra_bench --translation-frame-sequence --draw-capture-dir <dir> [--draw-replay-external-backend --draw-replay-shader-dir <dir>] [--frame-sequence-image <bmp>] [--json <path>]\n"
         "  vultra_bench --translation-live-shared --draw-capture-dir <dir> [--draw-replay-external-backend --draw-replay-shader-dir <dir>] [--translation-live-shared-flag] [--gpus n] [--json <path>]\n"
         "  vultra_bench --translation-render-present [--json <path>]\n"
         "  vultra_bench --present-distributed [--width n] [--height n] [--json <path>]\n"
@@ -165,7 +165,7 @@ void PrintUsage() {
         "  --frame-sequence-image <bmp>  Export the final replay image as a 32-bit BMP\n"
         "  --translation-live-shared  ABI-3+ live-shared round trip and negative-input harness (one DXGI adapter; external shaders and GPU flag optional)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX, or a VULTRA_DRAW_FULL_RANGE frame capture\n"
-        "  --draw-replay-external-backend  Translate the captured draw's DXBC through the external backend (draw/live-shared)\n"
+        "  --draw-replay-external-backend  Translate the captured draw's DXBC through the external backend (draw/sequence/live-shared)\n"
         "  --translation-live-shared-flag  ABI-4+ GPU flag test: expect 1 for the correct checksum and 0 for a wrong one\n"
         "  --draw-replay-shader-dir <dir>  Shader inventory directory (manifest.txt + shader_N_*.dxbc)\n"
         "  --draw-replay-control       Use the deliberately wrong control pixel shader (expected mismatch)\n"
@@ -1449,11 +1449,13 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "--translation-draw-replay requires --draw-capture-dir <dir>\n";
         return 2;
     }
-    if (!translation_draw_replay && !translation_live_shared && draw_replay_external) {
-        std::cerr << "--draw-replay-external-backend requires --translation-draw-replay or --translation-live-shared\n";
+    if (!translation_draw_replay && !translation_live_shared &&
+        !translation_frame_sequence && draw_replay_external) {
+        std::cerr << "--draw-replay-external-backend requires --translation-draw-replay, --translation-live-shared or --translation-frame-sequence\n";
         return 2;
     }
-    if ((translation_draw_replay || translation_live_shared) &&
+    if ((translation_draw_replay || translation_live_shared ||
+         translation_frame_sequence) &&
         draw_replay_external && draw_replay_shader_dir.empty()) {
         std::cerr << "--draw-replay-external-backend requires --draw-replay-shader-dir <dir>\n";
         return 2;
@@ -2063,7 +2065,8 @@ int wmain(int argc, wchar_t** argv) {
                 : static_cast<int>(options.gpu_indices.front());
         const auto result = vultra::translate::RunCapturedFrameSequence(
             draw_capture_dir, validation, replay_gpu, false,
-            frame_sequence_image);
+            frame_sequence_image, draw_replay_shader_dir,
+            draw_replay_external);
         const std::string serialized = vultra::json::Serialize(
             vultra::translate::FrameSequenceToJson(
                 result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp()),

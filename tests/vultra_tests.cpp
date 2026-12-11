@@ -7702,6 +7702,35 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
     CHECK(result.final_mismatched_pixels == 0);
     CHECK(result.final_rendered_checksum == result.final_reference_checksum);
 
+    const auto external_missing = vultra::translate::RunCapturedFrameSequence(
+        *directory, false, -1, false, {}, {}, true);
+    std::printf(
+        "frame-sequence-external-missing outcome=%s error=%s\n",
+        external_missing.outcome.c_str(), external_missing.error.c_str());
+    CHECK(!external_missing.success);
+    CHECK_EQ(external_missing.outcome, std::string("replay-failed"));
+    CHECK(external_missing.error.find("draw-replay-shader-dir") !=
+          std::string::npos);
+
+    const auto shader_dir =
+        vultra::platform::GetEnv("VULTRA_FRAME_SEQUENCE_SHADER_DIR");
+    if (shader_dir && !shader_dir->empty()) {
+        const auto external = vultra::translate::RunCapturedFrameSequence(
+            *directory, false, -1, false, {}, *shader_dir, true);
+        std::printf(
+            "frame-sequence-external outcome=%s error=%s translator=%s "
+            "final_match=%d checksum=%016llx\n",
+            external.outcome.c_str(), external.error.c_str(),
+            external.draws.empty() ? "" : external.draws.front().translator.c_str(),
+            external.final_match ? 1 : 0,
+            static_cast<unsigned long long>(
+                external.final_rendered_checksum));
+        CHECK(external.success);
+        CHECK(external.external_backend);
+        CHECK_EQ(external.final_rendered_checksum,
+                 result.final_rendered_checksum);
+    }
+
     const auto image_path =
         fs::temp_directory_path() /
         ("vultra-seq-" + std::to_string(GetCurrentProcessId()) + ".bmp");
