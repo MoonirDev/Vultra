@@ -67,6 +67,8 @@ set(APERTURE_SPRITE_VERT_SPV "${SHADER_GEN_DIR}/aperture_sprite.vert.spv")
 set(APERTURE_SPRITE_FRAG_SPV "${SHADER_GEN_DIR}/aperture_sprite.frag.spv")
 set(DEPTH_BACKGROUND_VERT_SPV "${SHADER_GEN_DIR}/depth_background.vert.spv")
 set(DEPTH_BACKGROUND_FRAG_SPV "${SHADER_GEN_DIR}/depth_background.frag.spv")
+set(D3D9_PROBE_VERT_SPV "${SHADER_GEN_DIR}/d3d9_probe.vert.spv")
+set(D3D9_PROBE_FRAG_SPV "${SHADER_GEN_DIR}/d3d9_probe.frag.spv")
 set(UNITY_SPRITE_VERT_SPV "${SHADER_GEN_DIR}/unity_sprite.vert.spv")
 set(UNITY_SPRITE_FRAG_SPV "${SHADER_GEN_DIR}/unity_sprite.frag.spv")
 set(UNITY_SPRITE_CONTROL_FRAG_SPV "${SHADER_GEN_DIR}/unity_sprite_control.frag.spv")
@@ -184,6 +186,22 @@ add_custom_command(
           -o "${DEPTH_BACKGROUND_FRAG_SPV}"
   DEPENDS "${CMAKE_SOURCE_DIR}/shaders/depth_background.frag"
   COMMENT "Compiling depth-tested background pixel stage")
+
+add_custom_command(
+  OUTPUT "${D3D9_PROBE_VERT_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=vertex "${CMAKE_SOURCE_DIR}/shaders/d3d9_probe.vert"
+          -o "${D3D9_PROBE_VERT_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/d3d9_probe.vert"
+  COMMENT "Compiling hand-written D3D9 probe vertex stage")
+
+add_custom_command(
+  OUTPUT "${D3D9_PROBE_FRAG_SPV}"
+  COMMAND "${GLSLC_EXECUTABLE}" --target-env=vulkan1.1 -O
+          -fshader-stage=fragment "${CMAKE_SOURCE_DIR}/shaders/d3d9_probe.frag"
+          -o "${D3D9_PROBE_FRAG_SPV}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/shaders/d3d9_probe.frag"
+  COMMENT "Compiling hand-written D3D9 probe pixel stage")
 
 add_custom_command(
   OUTPUT "${UNITY_SPRITE_VERT_SPV}"
@@ -362,6 +380,8 @@ add_custom_command(
           --shader aperture_sprite_frag="${APERTURE_SPRITE_FRAG_SPV}"
           --shader depth_background_vert="${DEPTH_BACKGROUND_VERT_SPV}"
           --shader depth_background_frag="${DEPTH_BACKGROUND_FRAG_SPV}"
+          --shader d3d9_probe_vert="${D3D9_PROBE_VERT_SPV}"
+          --shader d3d9_probe_frag="${D3D9_PROBE_FRAG_SPV}"
           --shader unity_sprite_vert="${UNITY_SPRITE_VERT_SPV}"
           --shader unity_sprite_frag="${UNITY_SPRITE_FRAG_SPV}"
           --shader unity_sprite_control_frag="${UNITY_SPRITE_CONTROL_FRAG_SPV}"
@@ -383,6 +403,7 @@ add_custom_command(
           --shader image_flag="${IMAGE_FLAG_SPV}"
           --shader image_flag_compare="${IMAGE_FLAG_COMPARE_SPV}"
   DEPENDS "${COMPUTE_SPV}" "${RENDER_VERT_SPV}" "${RENDER_FRAG_SPV}"
+          "${D3D9_PROBE_VERT_SPV}" "${D3D9_PROBE_FRAG_SPV}"
           "${GAME_PASSTHROUGH_VERT_SPV}" "${GAME_MATRIX_VERT_SPV}"
           "${GAME_PASSTHROUGH_FRAG_SPV}" "${UNITY_SPRITE_VERT_SPV}"
           "${GAME_COLOR_VERT_SPV}" "${GAME_COLOR_FRAG_SPV}"

@@ -1043,6 +1043,8 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-095** T-182 D3D9 translation is a hand-written mapping for one shader pair, not a D3D9 shader compiler. The replayed probe draw differs on 16 of 4,096 edge pixels (max delta 229) with 0 validation errors - a rasterizer fill-rule/subpixel difference at integral vertex positions - and the capture is still probe-driven (no IDirect3DDevice9 proxy).
+
 - **K-094** T-175 live depth handoff is validated through the ABI-7 harness with
   harness-created shared textures; the before/depth contents come from the
   capture, not from a running game's live resources, and the handoff renders

@@ -784,6 +784,7 @@ struct CapturedDrawSampler {
 
 struct CapturedDrawData {
     std::string directory;
+    std::string api;
     std::string draw_type;
     uint32_t draw_index = 0;
     uint32_t index_count = 0;
@@ -1485,6 +1486,8 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
     }
     const auto type = values.find("type");
     if (type != values.end()) draw->draw_type = type->second;
+    const auto api = values.find("api");
+    if (api != values.end()) draw->api = api->second;
     ParseU32(values, "rtv_samples", &draw->rtv_samples);
     if (draw->draw_type != "DrawIndexed") {
         *error = "only DrawIndexed captures are supported";
@@ -7594,7 +7597,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
 
     constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
     constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
-    if (!external_backend) {
+    const bool d3d9_capture = draw.api == "d3d9";
+    if (!external_backend && !d3d9_capture) {
         bool attribute_present[4] = {};
         for (const auto& attribute : draw.attributes) {
             if (attribute.location < 4) attribute_present[attribute.location] = true;
@@ -7607,7 +7611,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
             return result;
         }
     }
-    if (!external_backend &&
+    if (!external_backend && !d3d9_capture &&
         (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash)) {
         result.error = "no translated shader pair for the captured VS/PS hashes";
         result.outcome = "unsupported-shaders";
@@ -7643,7 +7647,23 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     }
     std::vector<uint8_t> vs_spirv;
     std::vector<uint8_t> ps_spirv;
-    if (external_backend) {
+    if (d3d9_capture) {
+        // First D3D9 translation increment: D3D9 bytecode is not DXBC, so the
+        // probe's captured shader pair is mapped to hand-written Vulkan
+        // equivalents. Unknown D3D9 shaders fail closed.
+        constexpr const char* kD3d9VsHash = "0x891098b6c9851271";
+        constexpr const char* kD3d9PsHash = "0xd9cec8fe8ad42dfe";
+        if (draw.vs_hash != kD3d9VsHash || draw.ps_hash != kD3d9PsHash) {
+            result.error = "no D3D9 translation for the captured shader pair";
+            result.outcome = "unsupported-shaders";
+            return result;
+        }
+        vs_spirv.assign(vultra::shaders::d3d9_probe_vert.begin(),
+                        vultra::shaders::d3d9_probe_vert.end());
+        ps_spirv.assign(vultra::shaders::d3d9_probe_frag.begin(),
+                        vultra::shaders::d3d9_probe_frag.end());
+        result.translator = "d3d9-hand-written";
+    } else if (external_backend) {
         std::vector<uint8_t> vs_dxbc;
         std::vector<uint8_t> ps_dxbc;
         std::string shader_error;
@@ -7699,8 +7719,9 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     CapturedDrawRenderResult render =
         RenderCapturedDrawVulkan(draw, vs_spirv, ps_spirv, validation,
                                  nullptr, 0, 0, false, 0, false, nullptr,
-                                 external_backend, nullptr, nullptr, nullptr,
-                                 nullptr, 0, 0, nullptr, gpu_index);
+                                 external_backend && !d3d9_capture, nullptr,
+                                 nullptr, nullptr, nullptr, 0, 0, nullptr,
+                                 gpu_index);
     if (tile_count > 1) {
         // Split-frame replay: each row band is rendered by a different GPU
         // (in parallel unless disabled) and the bands are composed into the
