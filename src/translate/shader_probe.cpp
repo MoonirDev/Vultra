@@ -1066,6 +1066,7 @@ struct CapturedDrawRenderResult {
     float depth_max_delta = 0.0f;
     uint64_t depth_reference_checksum = 0;
     uint64_t depth_rendered_checksum = 0;
+    std::vector<uint8_t> depth_pixels;
     std::string error;
 };
 
@@ -5878,6 +5879,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             static_cast<size_t>(draw.depth_width) * draw.depth_height;
         result.depth_rendered_checksum =
             vultra::checksum::Fnv1a64(rendered, samples * 4);
+        result.depth_pixels.assign(rendered, rendered + samples * 4);
         if (draw.has_depth_after) {
             const std::vector<uint8_t> reference = PackDepthAspect(
                 draw.depth_format, draw.depth_width, draw.depth_height,
@@ -7099,6 +7101,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.depth_max_delta = render.depth_max_delta;
     result.depth_reference_checksum = render.depth_reference_checksum;
     result.depth_rendered_checksum = render.depth_rendered_checksum;
+    result.rendered_depth = render.depth_pixels;
     if (!render.render_ok || render.pixels.size() != draw.after.size()) {
         result.outcome = "failed";
         result.error = render.error.empty() ? "Vulkan replay failed" : render.error;

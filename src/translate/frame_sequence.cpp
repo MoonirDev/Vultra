@@ -41,6 +41,18 @@ bool WriteBytes(const std::filesystem::path& path,
     return file.good();
 }
 
+bool ReadBytes(const std::filesystem::path& path, std::vector<uint8_t>* bytes) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return false;
+    file.seekg(0, std::ios::end);
+    const std::streamoff size = file.tellg();
+    if (size <= 0 || size > 64ll * 1024 * 1024) return false;
+    file.seekg(0, std::ios::beg);
+    bytes->resize(static_cast<size_t>(size));
+    file.read(reinterpret_cast<char*>(bytes->data()), size);
+    return file.good() || file.eof();
+}
+
 std::filesystem::path MakeTempDirectory() {
     const auto stamp = std::chrono::duration_cast<std::chrono::microseconds>(
                            std::chrono::steady_clock::now().time_since_epoch())
@@ -428,6 +440,7 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
     } temp_guard{temp_root};
     constexpr uintmax_t kMaxSequenceBytes = 1024ull * 1024ull * 1024ull;
     std::vector<uint8_t> previous_pixels;
+    std::vector<uint8_t> previous_depth;
     std::vector<uint8_t> final_pixels;
     for (size_t i = 0; i < entries.size(); ++i) {
         const auto& entry = entries[i];
@@ -505,11 +518,51 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
                 break;
             }
         }
+        bool depth_carried = false;
+        uint64_t carried_depth_checksum = 0;
+        const std::filesystem::path depth_target = target / "depth_before.bin";
+        if (!previous_depth.empty() &&
+            std::filesystem::exists(depth_target, ec)) {
+            std::vector<uint8_t> captured_depth;
+            if (!ReadBytes(depth_target, &captured_depth) ||
+                captured_depth.size() !=
+                    static_cast<size_t>(previous_depth.size() / 4) * 8) {
+                result.outcome = "unsupported-capture";
+                result.error = "carried depth does not match the next draw's "
+                               "depth attachment";
+                break;
+            }
+            // Keep the captured stencil bytes and replace the depth word with
+            // the previous draw's rendered depth.
+            std::vector<uint8_t> expanded(captured_depth.size());
+            for (size_t sample = 0; sample < previous_depth.size() / 4;
+                 ++sample) {
+                std::memcpy(expanded.data() + sample * 8,
+                            previous_depth.data() + sample * 4, 4);
+                std::memcpy(expanded.data() + sample * 8 + 4,
+                            captured_depth.data() + sample * 8 + 4, 4);
+            }
+            if (!WriteBytes(depth_target, expanded)) {
+                result.outcome = "setup-failed";
+                result.error = "could not write the carried depth image";
+                break;
+            }
+            depth_carried = true;
+            carried_depth_checksum = checksum::Fnv1a64(
+                previous_depth.data(), previous_depth.size());
+        }
         const CapturedDrawReplayResult replay = RunCapturedDrawReplay(
             target.string(), validation, false, false, false, gpu_index,
             shader_dir, external_backend);
         FrameSequenceDrawResult draw;
         draw.ordinal = entry.first;
+        draw.depth_carried = depth_carried;
+        draw.carried_depth_checksum = carried_depth_checksum;
+        draw.rendered_depth_checksum =
+            replay.rendered_depth.empty()
+                ? 0
+                : checksum::Fnv1a64(replay.rendered_depth.data(),
+                                    replay.rendered_depth.size());
         draw.outcome = replay.outcome;
         draw.error = replay.error;
         draw.translator = replay.translator;
@@ -536,6 +589,9 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         }
         if (replay.pixels_match) ++result.matched_draws;
         previous_pixels = replay.rendered_pixels;
+        if (!replay.rendered_depth.empty()) {
+            previous_depth = replay.rendered_depth;
+        }
     }
     if (!result.draws.empty()) {
         const FrameSequenceDrawResult& last = result.draws.back();
@@ -656,6 +712,11 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
         item.Set("mismatched_pixels", draw.mismatched_pixels);
         item.Set("rendered_checksum", json::HexU64(draw.rendered_checksum));
         item.Set("reference_checksum", json::HexU64(draw.reference_checksum));
+        item.Set("depth_carried", draw.depth_carried);
+        item.Set("carried_depth_checksum",
+                 json::HexU64(draw.carried_depth_checksum));
+        item.Set("rendered_depth_checksum",
+                 json::HexU64(draw.rendered_depth_checksum));
         draws.Push(std::move(item));
     }
     root.Set("draws", std::move(draws));

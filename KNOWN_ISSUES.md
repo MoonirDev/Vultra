@@ -1043,6 +1043,12 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-076** T-151 depth carry assumes consecutive sequence draws share one
+  depth attachment and checks only the packed plane size; a draw without a
+  depth attachment keeps the last known plane for the next draw. Stencil is
+  not carried (captured stencil bytes are preserved). Validated on one live
+  chain (no writes) and one synthetic write-enabled two-draw fixture.
+
 - **K-075** T-150 general vertex input is validated with a synthetic fixture,
   not a fresh live capture. A two-stream + R32-index variant of the live 2602
   draw replays exactly (`0x062c7872e145356d`, 0 validation errors); the

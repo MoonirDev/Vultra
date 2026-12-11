@@ -1,4 +1,4 @@
-# General vertex input: multiple streams, R32 indices, per-instance rate
+# General vertex input and depth carry
 
 Status: experimental, executed on the live 2593-2602 capture. GPU: NVIDIA
 GeForce RTX 5060. Backend: `%TEMP%\dxbc-spirv-src\build\tools\dxbc_compiler.exe`.
@@ -25,6 +25,10 @@ Build `2026-12-11T00:33:07Z eb006199b778` plus the working-tree changes.
   57; other formats fail closed.
 - The legacy hand-written path keeps its slot-0 attribute requirement, now
   enforced in `RunCapturedDrawReplay`; the loader only skips other slots.
+- Frame-sequence depth carry: after a draw, its rendered depth plane is kept
+  and written into the next draw's `depth_before.bin` (the depth word is
+  replaced; captured stencil bytes are preserved). Per-draw JSON reports
+  `depth_carried`, `carried_depth_checksum` and `rendered_depth_checksum`.
 
 ## Executed evidence
 
@@ -45,7 +49,21 @@ Build `2026-12-11T00:33:07Z eb006199b778` plus the working-tree changes.
   expected to differ. Ignoring the rate would have reproduced
   `0x062c7872e145356d`.
 - Live 2593-2602 chain: `frame-sequence-replayed`, 10/10 matched, 0 validation
-  errors, identical per-draw checksums.
+  errors, identical per-draw checksums. Depth carry is active: draw 2593 renders
+  the zero plane (`0xc438adc49dd5f325`) and every later draw reports
+  `depth_carried=true` with the same carried checksum, still matching its
+  captured depth reference.
+- Write-enabled carry fixture (draw 0 = 2602 with `depth_write=1` and no depth
+  reference, draw 1 = no-op 2594 with no depth reference):
+
+  ```text
+  outcome=frame-sequence-replayed success=True matched=2 validation_errors=0
+  draw 0: carried=False carried_ck=0x0 rendered_ck=0xb1ed37939c49facd
+  draw 1: carried=True  carried_ck=0xb1ed37939c49facd rendered_ck=0xb1ed37939c49facd
+  ```
+
+  Draw 1 received exactly the depth draw 0 rendered (a nonzero plane), proving
+  the carry transfers written depth, not just the initial capture.
 - Unity textured draw: external and hand-written both exact, 0 validation
   errors.
 - Unit suite: 169 tests, 0 failures.
@@ -59,10 +77,14 @@ Build `2026-12-11T00:33:07Z eb006199b778` plus the working-tree changes.
 - Per-instance data is validated only for one instance; instanced draws with
   multiple instances are not covered.
 - The live resource bundle path supports a single slot-0 binding.
+- Depth carry assumes consecutive draws share the same depth attachment (it
+  checks only the packed plane size). A draw without a depth attachment keeps
+  the last known depth plane for the next draw.
 
 ## Files
 
 - `multistream-replay.json` - multi-stream/R32 report.
 - `multistream-instance-replay.json` - per-instance-rate report.
-- `chain-report.json` - live chain regression.
+- `chain-report.json` - live chain regression with depth carry.
+- `depth-carry-write-report.json` - write-enabled two-draw depth carry.
 - `tests-output.txt` - 169/0 suite.
