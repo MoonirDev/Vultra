@@ -13,6 +13,8 @@ struct FrameSequenceDrawResult {
     std::string outcome;
     std::string error;
     std::string translator;
+    int gpu_index = -1;
+    std::string vulkan_gpu;
     bool success = false;
     bool pixels_match = false;
     bool validation_clean = false;
@@ -68,7 +70,8 @@ struct FrameSequenceReplayResult {
 FrameSequenceReplayResult RunCapturedFrameSequence(
     const std::string& capture_dir, bool validation, int gpu_index,
     bool perturb_intermediate = false, const std::string& image_path = {},
-    const std::string& shader_dir = {}, bool external_backend = false);
+    const std::string& shader_dir = {}, bool external_backend = false,
+    const std::vector<int>& gpu_assignment = {});
 
 json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
                                 const std::string& build,

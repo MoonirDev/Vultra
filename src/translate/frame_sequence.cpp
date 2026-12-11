@@ -269,7 +269,8 @@ struct AppliedClear {
 FrameSequenceReplayResult RunCapturedFrameSequence(
     const std::string& capture_dir, bool validation, int gpu_index,
     bool perturb_intermediate, const std::string& image_path,
-    const std::string& shader_dir, bool external_backend) {
+    const std::string& shader_dir, bool external_backend,
+    const std::vector<int>& gpu_assignment) {
     FrameSequenceReplayResult result;
     result.capture_dir = capture_dir;
     result.outcome = "frame-sequence-replay";
@@ -551,11 +552,17 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             carried_depth_checksum = checksum::Fnv1a64(
                 previous_depth.data(), previous_depth.size());
         }
+        const int draw_gpu =
+            gpu_assignment.empty()
+                ? gpu_index
+                : gpu_assignment[i % gpu_assignment.size()];
         const CapturedDrawReplayResult replay = RunCapturedDrawReplay(
-            target.string(), validation, false, false, false, gpu_index,
+            target.string(), validation, false, false, false, draw_gpu,
             shader_dir, external_backend);
         FrameSequenceDrawResult draw;
         draw.ordinal = entry.first;
+        draw.gpu_index = draw_gpu;
+        draw.vulkan_gpu = replay.vulkan_gpu;
         draw.depth_carried = depth_carried;
         draw.carried_depth_checksum = carried_depth_checksum;
         draw.rendered_depth_checksum =
@@ -704,6 +711,8 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
         item.Set("outcome", draw.outcome);
         item.Set("error", draw.error);
         item.Set("translator", draw.translator);
+        item.Set("gpu_index", draw.gpu_index);
+        item.Set("vulkan_gpu", draw.vulkan_gpu);
         item.Set("success", draw.success);
         item.Set("pixels_match", draw.pixels_match);
         item.Set("validation_clean", draw.validation_clean);

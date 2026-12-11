@@ -34,6 +34,11 @@
 #include <vector>
 
 namespace vultra::translate {
+
+// Defined after the render helpers; declared here so they can select a GPU.
+const gpu::GpuInfo* SelectReplayGpu(const std::vector<gpu::GpuInfo>& gpus,
+                                   int gpu_index, std::string* error);
+
 namespace {
 
 std::atomic<int> g_last_validation_enabled{-1};
@@ -3642,7 +3647,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     HANDLE before_texture = nullptr,
     HANDLE bundle_texture = nullptr, uint32_t bundle_width = 0,
     uint32_t bundle_height = 0,
-    const LiveBufferOffsets* live_offsets = nullptr) {
+    const LiveBufferOffsets* live_offsets = nullptr, int gpu_index = -1) {
     CapturedDrawRenderResult result;
     g_last_validation_error_count.store(0);
     g_last_validation_enabled.store(-1);
@@ -3672,21 +3677,27 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     g_last_validation_enabled.store(result.validation_enabled ? 1 : 0);
     const auto gpus = instance->EnumerateGpus(&error);
     const gpu::GpuInfo* selected = nullptr;
-    for (const auto& gpu : gpus) {
-        if (has_required_luid && (!gpu.has_device_luid || gpu.device_luid != required_luid)) {
-            continue;
+    if (has_required_luid) {
+        for (const auto& gpu : gpus) {
+            if (!gpu.has_device_luid || gpu.device_luid != required_luid) {
+                continue;
+            }
+            if (gpu.usable_for_benchmark()) {
+                selected = &gpu;
+                break;
+            }
         }
-        if (gpu.usable_for_benchmark()) {
-            selected = &gpu;
-            result.gpu_name = gpu.name;
-            break;
-        }
+    } else {
+        // The GPU index follows the same usable-device order as
+        // `vultra_bench --list-gpus`.
+        selected = SelectReplayGpu(gpus, gpu_index, &error);
     }
     if (selected == nullptr) {
         result.error = has_required_luid ? "no usable Vulkan GPU matches the D3D11 adapter LUID"
-                                         : "no usable Vulkan GPU found";
+                                         : error;
         return result;
     }
+    result.gpu_name = selected->name;
     g_last_gpu_name = result.gpu_name;
     auto device = vk::Device::Create(loader, *selected, validation, &error,
                                      shared_texture != nullptr, false, false,
@@ -7083,7 +7094,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     const CapturedDrawRenderResult render =
         RenderCapturedDrawVulkan(draw, vs_spirv, ps_spirv, validation,
                                  nullptr, 0, 0, false, 0, false, nullptr,
-                                 external_backend);
+                                 external_backend, nullptr, nullptr, nullptr,
+                                 nullptr, 0, 0, nullptr, gpu_index);
     result.vulkan_gpu = render.gpu_name;
     result.validation_enabled = render.validation_enabled;
     result.validation_note = render.validation_note;

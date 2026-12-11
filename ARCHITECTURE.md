@@ -437,8 +437,11 @@ no injection or system modification is used.
 - `vultra_bench --translation-frame-sequence` requires one target group and
   every consecutive draw chained. It replays each draw through the existing
   per-draw Vulkan path, writes the rendered pixels as the next draw's
-  `rtv_before`, applies matching between-draw clears, and compares the final
-  image with the last `rtv_after`. The optional
+  `rtv_before`, carries the rendered depth plane into the next draw's
+  `depth_before`, applies matching between-draw clears, and compares the final
+  image with the last `rtv_after`. With several `--gpus` indices, draws are
+  assigned round-robin across the selected devices (each draw replays on its
+  GPU; color/depth hand off through host memory). The optional
   `--draw-replay-external-backend --draw-replay-shader-dir` path translates
   captured DXBC from an inventory and replays generic draws with VS CB0-CB3,
   PS CB0, up to four captured texture slots, and a single-sample

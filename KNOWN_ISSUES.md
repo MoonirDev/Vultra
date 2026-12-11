@@ -1043,6 +1043,13 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-077** T-152 multi-GPU captured-draw sequence distributes a dependent
+  chain, so it runs sequentially with no parallel speedup; color/depth hand off
+  through host memory, not peer VRAM. Validated on two NVIDIA GPUs (RTX 3050 +
+  RTX 5060); the AMD iGPU was not enumerated in those runs, so cross-vendor
+  exactness is not established. One title range. The generic renderer now
+  honors the replay GPU index; previously `--gpus` had no effect on it.
+
 - **K-076** T-151 depth carry assumes consecutive sequence draws share one
   depth attachment and checks only the packed plane size; a draw without a
   depth attachment keeps the last known plane for the next draw. Stencil is

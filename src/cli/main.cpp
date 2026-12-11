@@ -2055,18 +2055,18 @@ int wmain(int argc, wchar_t** argv) {
         return 0;
     }
     if (translation_frame_sequence) {
-        if (options.gpu_indices.size() > 1) {
-            std::cerr << "--translation-frame-sequence accepts at most one --gpus index\n";
-            return 2;
-        }
         const int replay_gpu =
             options.gpu_indices.empty()
                 ? -1
                 : static_cast<int>(options.gpu_indices.front());
+        std::vector<int> gpu_assignment;
+        for (const uint32_t index : options.gpu_indices) {
+            gpu_assignment.push_back(static_cast<int>(index));
+        }
         const auto result = vultra::translate::RunCapturedFrameSequence(
             draw_capture_dir, validation, replay_gpu, false,
             frame_sequence_image, draw_replay_shader_dir,
-            draw_replay_external);
+            draw_replay_external, gpu_assignment);
         const std::string serialized = vultra::json::Serialize(
             vultra::translate::FrameSequenceToJson(
                 result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp()),
