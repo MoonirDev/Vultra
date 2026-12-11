@@ -37,8 +37,12 @@ INIT_ONCE g_init_once = INIT_ONCE_STATIC_INIT;
 
 // Vtable indices from the Windows SDK d3d9.h declaration order.
 constexpr size_t kD3d9CreateDevice = 16;
+constexpr size_t kDevicePresent = 17;
 constexpr size_t kDeviceSetRenderTarget = 37;
 constexpr size_t kDeviceGetRenderTarget = 38;
+constexpr size_t kDeviceBeginScene = 41;
+constexpr size_t kDeviceClear = 43;
+constexpr size_t kDeviceEndScene = 42;
 constexpr size_t kDeviceDrawPrimitive = 81;
 constexpr size_t kDeviceDrawIndexedPrimitive = 82;
 constexpr size_t kDeviceSetVertexDeclaration = 87;
@@ -211,6 +215,9 @@ void* OriginalEntry(DeviceState* state, size_t index) {
 
 // --- Intercepted IDirect3DDevice9 methods --------------------------------
 
+void Repatch(IDirect3DDevice9* device, DeviceState* state);
+
+
 HRESULT STDMETHODCALLTYPE HookCreateVertexShader(IDirect3DDevice9* device,
                                                 const DWORD* function,
                                                 IDirect3DVertexShader9** shader) {
@@ -324,7 +331,14 @@ HRESULT STDMETHODCALLTYPE HookSetFvf(IDirect3DDevice9* device, DWORD fvf) {
     using Fn = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD);
     state->fvf = fvf;
     state->declaration = nullptr;
-    return reinterpret_cast<Fn>(OriginalEntry(state, kDeviceSetFvf))(device, fvf);
+    char fvf_line[64] = {};
+    std::snprintf(fvf_line, sizeof(fvf_line), "set-fvf 0x%08lx",
+                  static_cast<unsigned long>(fvf));
+    AppendLine(fvf_line);
+    const HRESULT hr =
+        reinterpret_cast<Fn>(OriginalEntry(state, kDeviceSetFvf))(device, fvf);
+    Repatch(device, state);
+    return hr;
 }
 
 uint64_t ChecksumSurface(IDirect3DDevice9* device, IDirect3DSurface9* surface,
@@ -449,6 +463,60 @@ HRESULT STDMETHODCALLTYPE HookDrawPrimitive(IDirect3DDevice9* device,
         device, type, start_vertex, primitive_count);
 }
 
+// The D3D9 runtime swaps the device object's vtable when a scene begins, so
+// the patch is re-applied after Begin/EndScene and Present.
+void Repatch(IDirect3DDevice9* device, DeviceState* state) {
+    *reinterpret_cast<void***>(device) = state->patched_vtable;
+}
+
+HRESULT STDMETHODCALLTYPE HookClear(IDirect3DDevice9* device, DWORD rect_count,
+                                   const D3DRECT* rects, DWORD flags,
+                                   D3DCOLOR color, float z, DWORD stencil) {
+    DeviceState* state = FindDevice(device);
+    if (state == nullptr) return E_FAIL;
+    using Fn = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD,
+                                          const D3DRECT*, DWORD, D3DCOLOR,
+                                          float, DWORD);
+    const HRESULT hr = reinterpret_cast<Fn>(OriginalEntry(state, kDeviceClear))(
+        device, rect_count, rects, flags, color, z, stencil);
+    Repatch(device, state);
+    return hr;
+}
+
+HRESULT STDMETHODCALLTYPE HookBeginScene(IDirect3DDevice9* device) {
+    DeviceState* state = FindDevice(device);
+    if (state == nullptr) return E_FAIL;
+    using Fn = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*);
+    const HRESULT hr = reinterpret_cast<Fn>(
+        OriginalEntry(state, kDeviceBeginScene))(device);
+    Repatch(device, state);
+    return hr;
+}
+
+HRESULT STDMETHODCALLTYPE HookEndScene(IDirect3DDevice9* device) {
+    DeviceState* state = FindDevice(device);
+    if (state == nullptr) return E_FAIL;
+    using Fn = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*);
+    const HRESULT hr = reinterpret_cast<Fn>(
+        OriginalEntry(state, kDeviceEndScene))(device);
+    Repatch(device, state);
+    return hr;
+}
+
+HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* device, const RECT* source,
+                                     const RECT* destination, HWND window,
+                                     const RGNDATA* dirty_region) {
+    DeviceState* state = FindDevice(device);
+    if (state == nullptr) return E_FAIL;
+    using Fn = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, const RECT*,
+                                          const RECT*, HWND, const RGNDATA*);
+    const HRESULT hr = reinterpret_cast<Fn>(
+        OriginalEntry(state, kDevicePresent))(device, source, destination,
+                                              window, dirty_region);
+    Repatch(device, state);
+    return hr;
+}
+
 // --- Vtable patching -----------------------------------------------------
 
 void** CopyVTable(void** vtable, size_t count) {
@@ -484,6 +552,14 @@ void InstallDeviceHooks(IDirect3DDevice9* device) {
         reinterpret_cast<void*>(&HookDrawIndexedPrimitive);
     state->patched_vtable[kDeviceDrawPrimitive] =
         reinterpret_cast<void*>(&HookDrawPrimitive);
+    state->patched_vtable[kDeviceClear] =
+        reinterpret_cast<void*>(&HookClear);
+    state->patched_vtable[kDeviceBeginScene] =
+        reinterpret_cast<void*>(&HookBeginScene);
+    state->patched_vtable[kDeviceEndScene] =
+        reinterpret_cast<void*>(&HookEndScene);
+    state->patched_vtable[kDevicePresent] =
+        reinterpret_cast<void*>(&HookPresent);
     *reinterpret_cast<void***>(device) = state->patched_vtable;
     {
         std::lock_guard<std::mutex> lock(g_devices_mutex);
