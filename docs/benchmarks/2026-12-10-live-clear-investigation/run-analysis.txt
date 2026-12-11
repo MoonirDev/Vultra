@@ -1,0 +1,7 @@
+longest runs inside the capture:
+(449, 459, 35, 3) mid clears [] clear at start [449]
+(448, 448, 17, 2) mid clears [] clear at start []
+(447, 447, 6, 1) mid clears [] clear at start []
+(446, 446, 17, 2) mid clears [] clear at start []
+(445, 445, 6, 1) mid clears [] clear at start []
+(444, 444, 17, 2) mid clears [] clear at start []

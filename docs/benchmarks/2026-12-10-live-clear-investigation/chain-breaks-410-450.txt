@@ -1,0 +1,15 @@
+draw  res rtv  chain  events at draw
+412 6 1 BREAK clears: [('1', '0.137255,0.121569,0.125490,1.000000')] copies: 11
+414 19 2 BREAK clears: [] copies: 15
+415 6 1 BREAK clears: [('1', '0.137255,0.121569,0.125490,1.000000')] copies: 11
+417 19 2 BREAK clears: [] copies: 1
+418 6 1 BREAK clears: [('1', '0.137255,0.121569,0.125490,1.000000')] copies: 11
+420 19 2 BREAK clears: [] copies: 15
+421 6 1 BREAK clears: [('1', '0.137255,0.121569,0.125490,1.000000')] copies: 11
+423 19 2 BREAK clears: [] copies: 15
+424 6 1 BREAK clears: [('1', '0.137255,0.121569,0.125490,1.000000')] copies: 11
+426 19 2 BREAK clears: [] copies: 15
+427 6 1 BREAK clears: [('1', '0.137255,0.121569,0.125490,1.000000')] copies: 11
+428 19 2 BREAK clears: [] copies: 13
+430 19 2 BREAK clears: [] copies: 13
+447 50 3 - clears: [('3', '0.152941,0.125490,0.188235,1.000000')] copies: 14

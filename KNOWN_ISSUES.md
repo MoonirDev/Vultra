@@ -1043,6 +1043,14 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-078** T-153 live between-draw clear is not reproducible with 20 Minutes
+  Till Dawn: in five runs the clears always precede a new run of their target,
+  so a single-target contiguous range only contains a clear at its first draw
+  (correctly skipped, already in the captured before image). The between-draw
+  clear application is validated only by the synthetic T-148 fixture. Fresh
+  live range 449-455 nonetheless replays 7/7 exactly on RTX 3050 + RTX 5060
+  with depth matching and zero validation errors. One title, two NVIDIA GPUs.
+
 - **K-077** T-152 multi-GPU captured-draw sequence distributes a dependent
   chain, so it runs sequentially with no parallel speedup; color/depth hand off
   through host memory, not peer VRAM. Validated on two NVIDIA GPUs (RTX 3050 +
