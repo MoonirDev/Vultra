@@ -1158,6 +1158,31 @@ uint32_t TextureBytesPerPixel(uint32_t dxgi_format) {
     }
 }
 
+bool IsUnsafeCaptureFilename(const std::string& name) {
+    if (name.empty() || name == "." || name == "..") return true;
+    if (name.find('\\') != std::string::npos ||
+        name.find('/') != std::string::npos ||
+        name.find(':') != std::string::npos ||
+        name.find_first_of("*?<>|") != std::string::npos) {
+        return true;
+    }
+    if (name.back() == '.' || name.back() == ' ') return true;
+    const size_t dot = name.find('.');
+    std::string stem = dot == std::string::npos ? name : name.substr(0, dot);
+    for (char& ch : stem) {
+        if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
+    }
+    if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL") {
+        return true;
+    }
+    if (stem.size() == 4 &&
+        (stem.compare(0, 3, "COM") == 0 || stem.compare(0, 3, "LPT") == 0) &&
+        stem[3] >= '1' && stem[3] <= '9') {
+        return true;
+    }
+    return false;
+}
+
 bool ToVkVertexFormat(uint32_t dxgi_format, uint32_t location, VkFormat* format) {
     (void)location;
     switch (dxgi_format) {
@@ -1648,10 +1673,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                 *error = "captured texture format is not supported";
                 return false;
             }
-            if (file->second == "." || file->second == ".." ||
-                file->second.find('\\') != std::string::npos ||
-                file->second.find('/') != std::string::npos ||
-                file->second.find(':') != std::string::npos) {
+            if (IsUnsafeCaptureFilename(file->second)) {
                 *error = "texture slot file is not a safe filename";
                 return false;
             }
@@ -3852,6 +3874,12 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     }
     std::vector<uint8_t> depth_data;
     if (draw.has_depth) {
+        if (draw.depth_format != 20) {
+            result.error =
+                "captured depth format is not supported by the generic replay";
+            cleanup();
+            return result;
+        }
         depth_image = device->CreateImage2D(
             draw.depth_width, draw.depth_height, VK_FORMAT_D32_SFLOAT_S8_UINT,
             VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
