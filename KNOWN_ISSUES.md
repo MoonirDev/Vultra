@@ -1043,6 +1043,14 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-088** T-164 persistent replay device pool did not improve wall time and
+  was reverted: equal-work 4-draw chain 1.502 s baseline vs 1.891 s pooled
+  (validation) / 1.917 s (no validation); 4 tiles on 2 GPUs 0.713 s vs
+  1.144 s. Replay is dominated by per-draw uploads, pipeline creation and the
+  draw (~1.0 s of logged activity in a 1.85 s process); keeping devices alive
+  defers teardown to exit. The legacy sampler fallback kept from the same work
+  makes pre-T-159 captures reuse sampler slot 0 instead of failing.
+
 - **K-087** T-162 overlay text uses a full printable-ASCII font but a fixed
   layout (2x FPS line, 1x adapter and GPU-count lines) with no wrapping or
   widgets. `GPUS <n>` counts DXGI adapters, which can differ from the Vulkan

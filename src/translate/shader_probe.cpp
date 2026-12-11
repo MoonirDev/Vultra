@@ -828,6 +828,7 @@ struct CapturedDrawData {
     std::vector<uint8_t> texture_data;
     std::vector<CapturedDrawTexture> textures;
     std::vector<CapturedDrawSampler> samplers;
+    bool legacy_sampler_slot0 = false;
     std::vector<uint8_t> before;
     std::vector<uint8_t> after;
     std::array<std::vector<uint8_t>, 4> constant_buffers;
@@ -1711,6 +1712,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         return false;
     }
     draw->samplers.clear();
+    draw->legacy_sampler_slot0 = false;
     std::string sampler_slots_text;
     if (ReadText(root / "sampler_slots.txt", &sampler_slots_text)) {
         std::istringstream sampler_stream(sampler_slots_text);
@@ -1764,6 +1766,9 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                   });
     }
     if (draw->samplers.empty()) {
+        // Older captures record only PS sampler slot 0; every sampler register
+        // then reuses it (the pre-slot-capture behavior) and the report says so.
+        draw->legacy_sampler_slot0 = true;
         draw->samplers.push_back({0, draw->sampler_filter, draw->address_u,
                                   draw->address_v, draw->address_w, 0,
                                   draw->sampler_min_lod, draw->sampler_max_lod});
@@ -5541,14 +5546,16 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         }
         for (uint32_t reg = 0; reg < 4; ++reg) {
             if ((ps_resource_counts.sampler_mask & (1u << reg)) == 0) continue;
-            if (sampler_slot_index[reg] < 0) {
+            int index = sampler_slot_index[reg];
+            if (index < 0 && draw.legacy_sampler_slot0) index = 0;
+            if (index < 0) {
                 result.error =
                     "the external PS uses sampler s" + std::to_string(reg) +
                     " which the capture does not provide";
                 cleanup();
                 return result;
             }
-            sampler_infos[reg].sampler = samplers[sampler_slot_index[reg]];
+            sampler_infos[reg].sampler = samplers[index];
             writes[write_count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             writes[write_count].dstSet = sets[1];
             writes[write_count].dstBinding = 4 + reg;
@@ -7921,6 +7928,11 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
             " Split-frame replay: " + std::to_string(tile_count) +
             " row bands were rendered across " + render.gpu_name +
             " and composed; only each tile's depth rows are compared.";
+    }
+    if (external_backend && draw.legacy_sampler_slot0) {
+        result.note +=
+            " The capture records only PS sampler slot 0, so every sampler "
+            "register reuses it.";
     }
     if (control) {
         result.note += " Negative control: the pixel shader deliberately writes magenta; a "
