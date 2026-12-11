@@ -1,9 +1,9 @@
 Vultra 0.1.0 (Release, build 2026-12-11T00:33:07Z eb006199b778)
-Log: C:\Users\LocalAcnt\AppData\Local\Vultra\logs\benchmark-20261210-190540.log
+Log: C:\Users\LocalAcnt\AppData\Local\Vultra\logs\benchmark-20261210-193114.log
 
 Vultra real-game draw replay
 {
-  "backend_arguments": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\Vultra\\dxbc-spirv\\run-6975361109940894508\\shader.dxbc --spv C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\Vultra\\dxbc-spirv\\run-6975361109940894508\\shader.spv",
+  "backend_arguments": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\Vultra\\dxbc-spirv\\run-5988699048213213914\\shader.dxbc --spv C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\Vultra\\dxbc-spirv\\run-5988699048213213914\\shader.spv",
   "backend_name": "dxbc_compiler.exe",
   "backend_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\dxbc-spirv-src\\build\\tools\\dxbc_compiler.exe",
   "base_vertex": 144,
@@ -83,7 +83,7 @@ Vultra real-game draw replay
   "stencil_topology": 0,
   "stencil_write_mask": 0,
   "success": false,
-  "timestamp": "2026-12-11T01:05:40Z",
+  "timestamp": "2026-12-11T01:31:14Z",
   "tool": "vultra_translation_game_draw_replay",
   "translator": "external-backend",
   "ubo_perturbation_detected": false,
@@ -103,4 +103,4 @@ Vultra real-game draw replay
   "width": 1600
 }
 
-Draw replay report: C:\Users\LOCALA~1\AppData\Local\Temp\vultra-2602-depth-less.json
+Draw replay report: C:\Users\LOCALA~1\AppData\Local\Temp\vultra-2602-depth-less-final.json

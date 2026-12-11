@@ -1,5 +1,5 @@
 {
-  "backend_arguments": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\Vultra\\dxbc-spirv\\run-13495174790937904553\\shader.dxbc --spv C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\Vultra\\dxbc-spirv\\run-13495174790937904553\\shader.spv",
+  "backend_arguments": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\Vultra\\dxbc-spirv\\run-16800565825572101120\\shader.dxbc --spv C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\Vultra\\dxbc-spirv\\run-16800565825572101120\\shader.spv",
   "backend_name": "dxbc_compiler.exe",
   "backend_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\dxbc-spirv-src\\build\\tools\\dxbc_compiler.exe",
   "base_vertex": 144,
@@ -79,7 +79,7 @@
   "stencil_topology": 0,
   "stencil_write_mask": 0,
   "success": true,
-  "timestamp": "2026-12-11T01:05:01Z",
+  "timestamp": "2026-12-11T01:31:03Z",
   "tool": "vultra_translation_game_draw_replay",
   "translator": "external-backend",
   "ubo_perturbation_detected": false,

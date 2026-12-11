@@ -20,11 +20,19 @@ replays all ten draws exactly through Vulkan with validation enabled.
   - binds external pixel-stage samplers/images through descriptor set 1,
   - expands `A8_UNORM` textures to RGBA8 `(0,0,0,A)` so D3D11 sampling matches
     without requiring `VK_KHR_maintenance5`.
-- `CanonicalizeExternalPixelBindings` rewrites the translated PS SPIR-V to
-  set 1, uniform buffer 0, samplers 4-7 and images 8-11, ordered by original
-  binding. It fails closed for unsupported layouts (more than four resources
-  of a kind, a PS CB other than slot 0, combined image samplers or unknown
-  descriptor types).
+- `CanonicalizeExternalVertexBindings`/`CanonicalizeExternalPixelBindings` key
+  the external resource bindings by the D3D `cbN`/`sN`/`tN` register in the
+  backend's `OpName`, not by declaration order: VS `cbN` -> binding N, PS
+  `cbN` -> N (only slot 0 is captured), `sN` -> 4+N and `tN` -> 8+N. Missing or
+  mismatched names, storage buffers/images, partial set/binding pairs, sets
+  above 1 and duplicate registers fail closed. Uniform block sizes are derived
+  from member offsets and types; a captured CB must cover the used block.
+- The external VS input variables are enumerated from SPIR-V (`Location` +
+  `OpName`) and must match the supported POSITION/COLOR/TEXCOORD/TEXCOORD1
+  locations; any other signature order fails closed.
+- Multi-RTV/independent blend, sample masks, scissor, depth bias, depth
+  read-only/mip-slice and multisample captures are rejected instead of being
+  silently ignored.
 - Stencil is accepted only when it is an `ALWAYS`/`KEEP` no-op. Older captures
   without depth-attachment fields are accepted only when the depth test is
   `ALWAYS` with writes disabled.
@@ -87,10 +95,11 @@ Single-draw controls:
   `LESS` rejects its visible fragments and mismatches 1,748 pixels (max delta
   107; rendered `0x4d3d30ff1197f2dd` vs reference `0x062c7872e145356d`). The
   same inversion on draw 2598 mismatches 41,140 pixels (max delta 53; rendered
-  `0x09c2effd458a1525` vs reference `0x31112d700f9cd55d`). This proves the depth
-  comparison is active and the captured depth values/direction matter. The
-  controls copy the draw directory and edit only `depth_func` in
-  `manifest.txt`; the captured `rtv_after.bin` is unchanged.
+  `0x09c2effd458a1525` vs reference `0x31112d700f9cd55d`). Replacing the
+  captured depth plane with 1.0 produces the same 1,748/41,140 mismatches,
+  proving the captured depth values are imported and compared. The controls
+  copy the draw directory and edit only `depth_func` or the depth plane; the
+  captured `rtv_after.bin` is unchanged.
 - Disabling depth entirely for draws 2593, 2598 and 2602 still matches exactly,
   because all visible fragments pass the captured `GREATER_EQUAL` test. The
   exact chain match alone therefore does not prove that any fragment is
@@ -99,14 +108,16 @@ Single-draw controls:
 - Unity textured draw, hand-written path: exact, 0 validation errors (the
   texture-array refactor did not regress the existing fixture).
 
-Tests: 167 tests, 2 failures. Both are `process.launched` checks for
+Tests: 168 tests, 2 failures. Both are `process.launched` checks for
 `vultra_dxbc_spirv.exe` (the two DXBC CLI tests); Windows Smart App Control
 blocked that freshly linked helper (`Start-Process`: "An Application Control
 policy has blocked this file"; CodeIntegrity events 3077/3033 for
-`vultra_tests.exe` loading it). The `vultra_bench` launch test now passes. The
-new `captured_draw_depth_attachment_gate` and
-`dxbc_spirv_canonicalizes_pixel_bindings` tests pass, including a two-sampler /
-two-image module and the PS-CB1 rejection case.
+`vultra_tests.exe` loading it). The `vultra_bench` launch and live-render tests
+now pass. The new `captured_draw_depth_attachment_gate`,
+`dxbc_spirv_canonicalizes_pixel_bindings` and
+`dxbc_spirv_enumerates_vertex_inputs` tests pass, including missing/mismatched
+resource names, storage buffers/images, partial decorations, sets above 1 and a
+uniform-only vertex module.
 
 ## Limits
 
@@ -142,9 +153,12 @@ two-image module and the PS-CB1 rejection case.
   `draw-2602-depth-disabled-*` - depth-disabled controls (still exact).
 - `draw-2598-depth-less-*`, `draw-2602-depth-less-*` - inverted-comparison
   negative controls (41,140 and 1,748 mismatched pixels).
+- `draw-2598-depth-one-*`, `draw-2602-depth-one-*` - captured depth plane
+  replaced with 1.0; same 41,140/1,748 mismatches, proving the depth values are
+  imported.
 - `unity-external-report.json`, `unity-handwritten-report.json` - regression
   controls for the existing fixture.
-- `tests-output.txt` - 167-test run including the two SAC-blocked DXBC helper
+- `tests-output.txt` - 168-test run including the two SAC-blocked DXBC helper
   tests.
 - `sac-block.txt` - Smart App Control evidence for the two failures.
 - `bmp-verification.txt` - BMP header, SHA-256 and independent FNV decode.

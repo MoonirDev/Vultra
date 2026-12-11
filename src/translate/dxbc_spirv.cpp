@@ -25,20 +25,34 @@ namespace fs = std::filesystem;
 constexpr const char* kBackendEnv = "VULTRA_DXBC_SPIRV_BACKEND";
 constexpr const char* kArgsEnv = "VULTRA_DXBC_SPIRV_ARGS";
 constexpr uint32_t kSpirvMagic = 0x07230203u;
+constexpr uint32_t kOpName = 5u;
 constexpr uint32_t kOpExecutionMode = 16u;
 constexpr uint32_t kOpCapability = 17u;
+constexpr uint32_t kOpTypeInt = 21u;
+constexpr uint32_t kOpTypeFloat = 22u;
+constexpr uint32_t kOpTypeVector = 23u;
+constexpr uint32_t kOpTypeMatrix = 24u;
 constexpr uint32_t kOpTypeImage = 25u;
 constexpr uint32_t kOpTypeSampler = 26u;
 constexpr uint32_t kOpTypeSampledImage = 27u;
+constexpr uint32_t kOpTypeArray = 28u;
 constexpr uint32_t kOpTypeStruct = 30u;
 constexpr uint32_t kOpTypePointer = 32u;
+constexpr uint32_t kOpConstant = 43u;
 constexpr uint32_t kOpVariable = 59u;
 constexpr uint32_t kOpDecorate = 71u;
+constexpr uint32_t kOpMemberDecorate = 72u;
 constexpr uint32_t kDecorationBlock = 2u;
+constexpr uint32_t kDecorationBuiltIn = 11u;
+constexpr uint32_t kDecorationLocation = 30u;
 constexpr uint32_t kDecorationBinding = 33u;
 constexpr uint32_t kDecorationDescriptorSet = 34u;
+constexpr uint32_t kDecorationOffset = 35u;
 constexpr uint32_t kExecutionModeDenormFlushToZero = 4460u;
 constexpr uint32_t kCapabilityDenormFlushToZero = 4465u;
+constexpr uint32_t kStorageClassUniformConstant = 0u;
+constexpr uint32_t kStorageClassInput = 1u;
+constexpr uint32_t kStorageClassUniform = 2u;
 constexpr uint32_t kExternalPixelSet = 1u;
 constexpr uint32_t kExternalPixelUniformBinding = 0u;
 constexpr uint32_t kExternalPixelSamplerBinding = 4u;
@@ -246,25 +260,63 @@ bool RemapDescriptorSet(std::vector<uint8_t>* spirv, uint32_t from, uint32_t to,
     return true;
 }
 
-bool CanonicalizeExternalPixelBindings(std::vector<uint8_t>* spirv,
-                                       ExternalPixelBindingCounts* counts,
-                                       bool* changed) {
-    if (counts) *counts = {};
-    if (changed) *changed = false;
-    if (spirv == nullptr) return false;
-    if (spirv->size() < 5 * sizeof(uint32_t) ||
-        spirv->size() % sizeof(uint32_t) != 0) {
+namespace {
+
+std::string ReadSpirvString(const std::vector<uint32_t>& words, size_t start,
+                            size_t end) {
+    std::string text;
+    for (size_t i = start; i < end; ++i) {
+        const uint32_t word = words[i];
+        for (int byte = 0; byte < 4; ++byte) {
+            const char ch = static_cast<char>((word >> (byte * 8)) & 0xFFu);
+            if (ch == '\0') return text;
+            text.push_back(ch);
+        }
+    }
+    return text;
+}
+
+bool ParseRegisterName(const std::string& name, const char* prefix,
+                       uint32_t* index) {
+    const size_t prefix_length = std::strlen(prefix);
+    if (name.size() <= prefix_length ||
+        name.compare(0, prefix_length, prefix) != 0) {
         return false;
     }
-    const size_t word_count = spirv->size() / sizeof(uint32_t);
-    std::vector<uint32_t> words(word_count);
-    std::memcpy(words.data(), spirv->data(), spirv->size());
-    if (words[0] != kSpirvMagic) return false;
+    uint32_t value = 0;
+    for (size_t i = prefix_length; i < name.size(); ++i) {
+        if (name[i] < '0' || name[i] > '9') return false;
+        value = value * 10 + static_cast<uint32_t>(name[i] - '0');
+        if (value > 99) return false;
+    }
+    *index = value;
+    return true;
+}
 
+struct ExternalResource {
+    size_t set_position = 0;
+    size_t binding_position = 0;
+    uint32_t kind = 0;  // 0 uniform, 1 sampler, 2 image
+    uint32_t reg = 0;
+    uint32_t canonical_binding = 0;
+};
+
+bool ParseExternalStageBindings(
+    const std::vector<uint32_t>& words, bool pixel_stage,
+    std::vector<ExternalResource>* resources,
+    ExternalStageBindingCounts* counts, std::string* error) {
+    std::unordered_map<uint32_t, std::string> names;
     std::unordered_map<uint32_t, uint32_t> variable_types;
+    std::unordered_map<uint32_t, uint32_t> variable_storage;
     std::unordered_map<uint32_t, uint32_t> pointer_pointee;
     std::unordered_map<uint32_t, uint32_t> type_opcodes;
+    std::unordered_map<uint32_t, uint32_t> type_sizes;
+    std::unordered_map<uint32_t, uint32_t> constant_values;
+    std::unordered_map<uint32_t, std::vector<uint32_t>> struct_members;
+    std::unordered_map<uint32_t, uint32_t> image_sampled;
     std::unordered_map<uint32_t, bool> block_types;
+    std::unordered_map<uint32_t, std::unordered_map<uint32_t, uint32_t>>
+        member_offsets;
     std::unordered_map<uint32_t, uint32_t> set_values;
     std::unordered_map<uint32_t, uint32_t> binding_values;
     std::unordered_map<uint32_t, size_t> set_positions;
@@ -274,51 +326,112 @@ bool CanonicalizeExternalPixelBindings(std::vector<uint8_t>* spirv,
         const uint32_t instruction = words[i];
         const uint32_t count = instruction >> 16;
         const uint32_t opcode = instruction & 0xFFFFu;
-        if (count == 0 || i + count > words.size()) return false;
-        if (opcode == kOpTypePointer && count >= 4) {
+        if (count == 0 || i + count > words.size()) {
+            if (error) *error = "malformed SPIR-V instruction stream";
+            return false;
+        }
+        if (opcode == kOpName && count >= 3) {
+            names[words[i + 1]] = ReadSpirvString(words, i + 2, i + count);
+        } else if (opcode == kOpTypePointer && count >= 4) {
             pointer_pointee[words[i + 1]] = words[i + 3];
             type_opcodes[words[i + 1]] = opcode;
-        } else if (opcode == kOpTypeImage || opcode == kOpTypeSampler ||
-                   opcode == kOpTypeSampledImage || opcode == kOpTypeStruct) {
-            if (count < 2) return false;
+        } else if (opcode == kOpTypeImage) {
+            if (count < 9) {
+                if (error) *error = "malformed OpTypeImage";
+                return false;
+            }
+            type_opcodes[words[i + 1]] = opcode;
+            image_sampled[words[i + 1]] = words[i + 7];
+        } else if (opcode == kOpTypeInt && count >= 4) {
+            type_sizes[words[i + 1]] = words[i + 2] / 8;
+        } else if (opcode == kOpTypeFloat && count >= 3) {
+            type_sizes[words[i + 1]] = words[i + 2] / 8;
+        } else if (opcode == kOpTypeVector && count >= 4) {
+            const auto component = type_sizes.find(words[i + 2]);
+            if (component == type_sizes.end()) {
+                if (error) *error = "vector component type is unknown";
+                return false;
+            }
+            type_sizes[words[i + 1]] = component->second * words[i + 3];
+        } else if (opcode == kOpTypeMatrix && count >= 4) {
+            const auto column = type_sizes.find(words[i + 2]);
+            if (column == type_sizes.end()) {
+                if (error) *error = "matrix column type is unknown";
+                return false;
+            }
+            type_sizes[words[i + 1]] = column->second * words[i + 3];
+        } else if (opcode == kOpTypeArray && count >= 4) {
+            const auto element = type_sizes.find(words[i + 2]);
+            const auto length = constant_values.find(words[i + 3]);
+            if (element == type_sizes.end() || length == constant_values.end()) {
+                if (error) *error = "array element type or length is unknown";
+                return false;
+            }
+            type_sizes[words[i + 1]] = element->second * length->second;
+        } else if (opcode == kOpConstant && count >= 4) {
+            constant_values[words[i + 2]] = words[i + 3];
+        } else if (opcode == kOpTypeStruct) {
+            if (count < 2) {
+                if (error) *error = "malformed OpTypeStruct";
+                return false;
+            }
+            type_opcodes[words[i + 1]] = opcode;
+            struct_members[words[i + 1]].assign(words.begin() + i + 2,
+                                                words.begin() + i + count);
+        } else if (opcode == kOpTypeSampler || opcode == kOpTypeSampledImage) {
+            if (count < 2) {
+                if (error) *error = "malformed resource type";
+                return false;
+            }
             type_opcodes[words[i + 1]] = opcode;
         } else if (opcode == kOpVariable && count >= 4) {
             variable_types[words[i + 2]] = words[i + 1];
+            variable_storage[words[i + 2]] = words[i + 3];
         } else if (opcode == kOpDecorate && count >= 3) {
             const uint32_t id = words[i + 1];
             const uint32_t decoration = words[i + 2];
             if (decoration == kDecorationBlock) {
                 block_types[id] = true;
             } else if (count >= 4 && decoration == kDecorationDescriptorSet) {
-                if (!set_positions.emplace(id, i + 3).second) return false;
+                if (!set_positions.emplace(id, i + 3).second) {
+                    if (error) *error = "duplicate DescriptorSet decoration";
+                    return false;
+                }
                 set_values[id] = words[i + 3];
             } else if (count >= 4 && decoration == kDecorationBinding) {
-                if (!binding_positions.emplace(id, i + 3).second) return false;
+                if (!binding_positions.emplace(id, i + 3).second) {
+                    if (error) *error = "duplicate Binding decoration";
+                    return false;
+                }
                 binding_values[id] = words[i + 3];
             }
+        } else if (opcode == kOpMemberDecorate && count >= 5 &&
+                   words[i + 3] == kDecorationOffset) {
+            member_offsets[words[i + 1]][words[i + 2]] = words[i + 4];
         }
         i += count;
     }
 
-    struct Resource {
-        size_t set_position = 0;
-        size_t binding_position = 0;
-        uint32_t original_binding = 0;
-        uint32_t canonical_binding = 0;
-        uint32_t kind = 0;  // 0 uniform, 1 sampler, 2 image
-    };
     // Descriptor decorations on anything other than a variable are not
     // replayable; fail closed instead of leaving a resource at set 0.
     for (const auto& [id, position] : set_positions) {
         (void)position;
-        if (variable_types.find(id) == variable_types.end()) return false;
+        if (variable_types.find(id) == variable_types.end()) {
+            if (error) *error = "DescriptorSet decoration on a non-variable";
+            return false;
+        }
     }
     for (const auto& [id, position] : binding_positions) {
         (void)position;
-        if (variable_types.find(id) == variable_types.end()) return false;
+        if (variable_types.find(id) == variable_types.end()) {
+            if (error) *error = "Binding decoration on a non-variable";
+            return false;
+        }
     }
-    std::vector<Resource> resources;
-    ExternalPixelBindingCounts found;
+
+    uint32_t uniform_mask = 0;
+    uint32_t sampler_mask = 0;
+    uint32_t image_mask = 0;
     for (const auto& [id, type] : variable_types) {
         const auto set_it = set_values.find(id);
         const auto binding_it = binding_values.find(id);
@@ -328,77 +441,203 @@ bool CanonicalizeExternalPixelBindings(std::vector<uint8_t>* spirv,
         // Resource variables must carry both decorations; the translator
         // emits them as a pair and a partial pair is not replayable.
         if (set_it == set_values.end() || binding_it == binding_values.end()) {
+            if (error) *error = "resource has a partial set/binding pair";
             return false;
         }
-        if (set_it->second > kExternalPixelSet) return false;
+        if (set_it->second > kExternalPixelSet) {
+            if (error) *error = "resource uses a descriptor set above 1";
+            return false;
+        }
         const auto pointer = pointer_pointee.find(type);
-        if (pointer == pointer_pointee.end()) return false;
+        if (pointer == pointer_pointee.end()) {
+            if (error) *error = "resource variable is not a pointer";
+            return false;
+        }
         const auto pointee = type_opcodes.find(pointer->second);
-        if (pointee == type_opcodes.end()) return false;
-        Resource resource;
+        if (pointee == type_opcodes.end()) {
+            if (error) *error = "resource pointee type is unknown";
+            return false;
+        }
+        const auto name = names.find(id);
+        if (name == names.end()) {
+            if (error) *error = "resource variable has no OpName";
+            return false;
+        }
+        const auto storage = variable_storage.find(id);
+        if (storage == variable_storage.end()) {
+            if (error) *error = "resource variable has no storage class";
+            return false;
+        }
+
+        ExternalResource resource;
         resource.set_position = set_positions.at(id);
         resource.binding_position = binding_positions.at(id);
-        resource.original_binding = binding_it->second;
         switch (pointee->second) {
-        case kOpTypeStruct:
-            // Only a Block-decorated uniform buffer is a captured PS CB;
-            // BufferBlock structs are UAVs and are not supported.
+        case kOpTypeStruct: {
+            if (storage->second != kStorageClassUniform) {
+                if (error) *error = "uniform resource is not in Uniform storage";
+                return false;
+            }
             if (block_types.find(pointer->second) == block_types.end()) {
+                if (error) *error = "uniform struct is not Block-decorated";
                 return false;
             }
-            // Only the captured PS CB0 is available to the replay.
-            if (resource.original_binding != kExternalPixelUniformBinding) {
+            uint32_t reg = 0;
+            if (!ParseRegisterName(name->second, "cb", &reg)) {
+                if (error) *error = "uniform variable name is not cbN";
                 return false;
             }
+            if (reg > 3) {
+                if (error) *error = "uniform register exceeds cb3";
+                return false;
+            }
+            if (pixel_stage && reg != kExternalPixelUniformBinding) {
+                if (error) *error = "only PS CB0 is captured";
+                return false;
+            }
+            const uint32_t bit = 1u << reg;
+            if ((uniform_mask & bit) != 0) {
+                if (error) *error = "duplicate uniform register";
+                return false;
+            }
+            uniform_mask |= bit;
             resource.kind = 0;
-            ++found.uniform_buffers;
+            resource.reg = reg;
+            resource.canonical_binding = reg;
+            ++counts->uniform_buffers;
+            const auto members = struct_members.find(pointer->second);
+            const auto offsets = member_offsets.find(pointer->second);
+            if (members == struct_members.end() ||
+                offsets == member_offsets.end() ||
+                members->second.size() != offsets->second.size()) {
+                if (error) *error = "uniform block layout is incomplete";
+                return false;
+            }
+            uint32_t required = 0;
+            for (size_t member = 0; member < members->second.size(); ++member) {
+                const auto size = type_sizes.find(members->second[member]);
+                const auto offset =
+                    offsets->second.find(static_cast<uint32_t>(member));
+                if (size == type_sizes.end() ||
+                    offset == offsets->second.end()) {
+                    if (error) {
+                        *error = "uniform block member layout is unsupported";
+                    }
+                    return false;
+                }
+                required = (std::max)(required, offset->second + size->second);
+            }
+            if (required == 0) required = 16;
+            if (required > counts->required_uniform_bytes[reg]) {
+                counts->required_uniform_bytes[reg] = required;
+            }
             break;
-        case kOpTypeSampler:
+        }
+        case kOpTypeSampler: {
+            if (storage->second != kStorageClassUniformConstant) {
+                if (error) *error = "sampler is not in UniformConstant storage";
+                return false;
+            }
+            if (!pixel_stage) {
+                if (error) *error = "vertex-stage samplers are not supported";
+                return false;
+            }
+            uint32_t reg = 0;
+            if (!ParseRegisterName(name->second, "s", &reg)) {
+                if (error) *error = "sampler variable name is not sN";
+                return false;
+            }
+            if (reg > 3) {
+                if (error) *error = "sampler register exceeds s3";
+                return false;
+            }
+            const uint32_t bit = 1u << reg;
+            if ((sampler_mask & bit) != 0) {
+                if (error) *error = "duplicate sampler register";
+                return false;
+            }
+            sampler_mask |= bit;
             resource.kind = 1;
-            ++found.samplers;
+            resource.reg = reg;
+            resource.canonical_binding = kExternalPixelSamplerBinding + reg;
+            ++counts->samplers;
             break;
-        case kOpTypeImage:
+        }
+        case kOpTypeImage: {
+            if (storage->second != kStorageClassUniformConstant) {
+                if (error) *error = "image is not in UniformConstant storage";
+                return false;
+            }
+            if (!pixel_stage) {
+                if (error) *error = "vertex-stage images are not supported";
+                return false;
+            }
+            const auto sampled = image_sampled.find(pointer->second);
+            if (sampled == image_sampled.end() || sampled->second != 1) {
+                if (error) *error = "only sampled images are supported";
+                return false;
+            }
+            uint32_t reg = 0;
+            if (!ParseRegisterName(name->second, "t", &reg)) {
+                if (error) *error = "image variable name is not tN";
+                return false;
+            }
+            if (reg > 3) {
+                if (error) *error = "image register exceeds t3";
+                return false;
+            }
+            const uint32_t bit = 1u << reg;
+            if ((image_mask & bit) != 0) {
+                if (error) *error = "duplicate image register";
+                return false;
+            }
+            image_mask |= bit;
             resource.kind = 2;
-            ++found.images;
+            resource.reg = reg;
+            resource.canonical_binding = kExternalPixelImageBinding + reg;
+            ++counts->images;
             break;
+        }
         default:
-            // Combined image samplers and other descriptor kinds are not
-            // produced by the configured backend and have no replay binding.
+            if (error) *error = "unsupported descriptor type";
             return false;
         }
-        resources.push_back(resource);
+        resources->push_back(resource);
     }
-    if (found.uniform_buffers > 4 || found.samplers > 4 || found.images > 4) {
+    counts->uniform_mask = uniform_mask;
+    counts->sampler_mask = sampler_mask;
+    counts->image_mask = image_mask;
+    return true;
+}
+
+bool ApplyExternalStageBindings(std::vector<uint8_t>* spirv, bool pixel_stage,
+                                ExternalStageBindingCounts* counts,
+                                bool* changed) {
+    if (counts) *counts = {};
+    if (changed) *changed = false;
+    if (spirv == nullptr) return false;
+    if (spirv->size() < 5 * sizeof(uint32_t) ||
+        spirv->size() % sizeof(uint32_t) != 0) {
+        return false;
+    }
+    std::vector<uint32_t> words(spirv->size() / sizeof(uint32_t));
+    std::memcpy(words.data(), spirv->data(), spirv->size());
+    if (words[0] != kSpirvMagic) return false;
+
+    std::vector<ExternalResource> resources;
+    ExternalStageBindingCounts found;
+    std::string error;
+    if (!ParseExternalStageBindings(words, pixel_stage, &resources, &found,
+                                    &error)) {
         return false;
     }
     if (counts) *counts = found;
 
-    // Assign canonical bindings by descriptor kind and original binding
-    // order: uniform buffers keep slot 0, samplers use 4..7 and sampled
-    // images use 8..11.
-    std::sort(resources.begin(), resources.end(),
-              [](const Resource& a, const Resource& b) {
-                  if (a.kind != b.kind) return a.kind < b.kind;
-                  return a.original_binding < b.original_binding;
-              });
-    uint32_t sampler_index = 0;
-    uint32_t image_index = 0;
-    for (auto& resource : resources) {
-        if (resource.kind == 0) {
-            resource.canonical_binding = kExternalPixelUniformBinding;
-        } else if (resource.kind == 1) {
-            resource.canonical_binding =
-                kExternalPixelSamplerBinding + sampler_index++;
-        } else {
-            resource.canonical_binding =
-                kExternalPixelImageBinding + image_index++;
-        }
-    }
-
+    const uint32_t canonical_set = pixel_stage ? kExternalPixelSet : 0u;
     bool any_change = false;
     for (const auto& resource : resources) {
-        if (words[resource.set_position] != kExternalPixelSet) {
-            words[resource.set_position] = kExternalPixelSet;
+        if (words[resource.set_position] != canonical_set) {
+            words[resource.set_position] = canonical_set;
             any_change = true;
         }
         if (words[resource.binding_position] != resource.canonical_binding) {
@@ -409,6 +648,85 @@ bool CanonicalizeExternalPixelBindings(std::vector<uint8_t>* spirv,
     if (any_change) {
         std::memcpy(spirv->data(), words.data(), words.size() * sizeof(uint32_t));
         if (changed) *changed = true;
+    }
+    return true;
+}
+
+} // namespace
+
+bool CanonicalizeExternalVertexBindings(std::vector<uint8_t>* spirv,
+                                        ExternalStageBindingCounts* counts,
+                                        bool* changed) {
+    return ApplyExternalStageBindings(spirv, false, counts, changed);
+}
+
+bool CanonicalizeExternalPixelBindings(std::vector<uint8_t>* spirv,
+                                       ExternalStageBindingCounts* counts,
+                                       bool* changed) {
+    return ApplyExternalStageBindings(spirv, true, counts, changed);
+}
+
+bool EnumerateExternalVertexInputs(const std::vector<uint8_t>& spirv,
+                                   std::vector<ExternalVertexInput>* inputs,
+                                   std::string* error) {
+    if (inputs) inputs->clear();
+    if (spirv.size() < 5 * sizeof(uint32_t) ||
+        spirv.size() % sizeof(uint32_t) != 0) {
+        if (error) *error = "SPIR-V size is invalid";
+        return false;
+    }
+    const size_t word_count = spirv.size() / sizeof(uint32_t);
+    std::vector<uint32_t> words(word_count);
+    std::memcpy(words.data(), spirv.data(), spirv.size());
+    if (words[0] != kSpirvMagic) {
+        if (error) *error = "SPIR-V magic is invalid";
+        return false;
+    }
+
+    std::unordered_map<uint32_t, std::string> names;
+    std::unordered_map<uint32_t, uint32_t> variable_storage;
+    std::unordered_map<uint32_t, uint32_t> locations;
+    std::unordered_map<uint32_t, bool> builtins;
+    for (size_t i = 5; i < words.size();) {
+        const uint32_t instruction = words[i];
+        const uint32_t count = instruction >> 16;
+        const uint32_t opcode = instruction & 0xFFFFu;
+        if (count == 0 || i + count > words.size()) {
+            if (error) *error = "malformed SPIR-V instruction stream";
+            return false;
+        }
+        if (opcode == kOpName && count >= 3) {
+            names[words[i + 1]] = ReadSpirvString(words, i + 2, i + count);
+        } else if (opcode == kOpVariable && count >= 4) {
+            variable_storage[words[i + 2]] = words[i + 3];
+        } else if (opcode == kOpDecorate && count >= 3) {
+            const uint32_t id = words[i + 1];
+            const uint32_t decoration = words[i + 2];
+            if (count >= 4 && decoration == kDecorationLocation) {
+                if (!locations.emplace(id, words[i + 3]).second) {
+                    if (error) *error = "duplicate Location decoration";
+                    return false;
+                }
+            } else if (decoration == kDecorationBuiltIn) {
+                builtins[id] = true;
+            }
+        }
+        i += count;
+    }
+
+    for (const auto& [id, location] : locations) {
+        const auto storage = variable_storage.find(id);
+        if (storage == variable_storage.end() ||
+            storage->second != kStorageClassInput) {
+            continue;
+        }
+        if (builtins.find(id) != builtins.end()) continue;
+        const auto name = names.find(id);
+        if (name == names.end() || name->second.empty()) {
+            if (error) *error = "vertex input has no OpName";
+            return false;
+        }
+        if (inputs) inputs->push_back({location, name->second});
     }
     return true;
 }

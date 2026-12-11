@@ -1013,8 +1013,13 @@
   fragment is rejected by the captured comparison; stencil only as an
   `ALWAYS`/`KEEP` no-op; every sampler binding reuses captured sampler slot 0;
   up to four single-mip 2D textures; A8_UNORM is expanded to RGBA8 on the CPU;
-  no live between-draw clear was applied. The ~347.5 MB draw binaries and full
-  event log are not committed.
+  no live between-draw clear was applied. External bindings are keyed by the
+  backend's `cbN`/`sN`/`tN` `OpName` registers; missing/mismatched names,
+  storage descriptors, partial decorations, sets above 1, duplicate registers
+  and unsupported uniform-block layouts fail closed. The VS input signature is
+  verified against the supported semantic locations, and multi-RTV/sample-mask/
+  scissor/depth-bias/depth-read-only captures are rejected. The ~347.5 MB draw
+  binaries and full event log are not committed.
 
 - **K-071** T-145 external-backend frame-sequence replay plumbing executed; the
   first attempt had no successful external replay. `RunCapturedFrameSequence`

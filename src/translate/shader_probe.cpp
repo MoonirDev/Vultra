@@ -1158,12 +1158,14 @@ uint32_t TextureBytesPerPixel(uint32_t dxgi_format) {
     }
 }
 
-bool ToVkVertexFormat(uint32_t dxgi_format, uint32_t location, VkFormat* format) {    switch (dxgi_format) {
+bool ToVkVertexFormat(uint32_t dxgi_format, uint32_t location, VkFormat* format) {
+    (void)location;
+    switch (dxgi_format) {
     case 2:
         *format = VK_FORMAT_R32G32B32A32_SFLOAT;
         return true;
     case 6:
-        *format = location == 2 ? VK_FORMAT_R32G32_SFLOAT : VK_FORMAT_R32G32B32_SFLOAT;
+        *format = VK_FORMAT_R32G32B32_SFLOAT;
         return true;
     case 16:
         *format = VK_FORMAT_R32G32_SFLOAT;
@@ -1328,20 +1330,24 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
     uint32_t back_fail = 1;
     uint32_t back_zfail = 1;
     ParseU32(values, "stencil", &stencil);
-    ParseU32(values, "front_func", &front_func);
-    ParseU32(values, "back_func", &back_func);
-    ParseU32(values, "front_pass", &front_pass);
-    ParseU32(values, "front_fail", &front_fail);
-    ParseU32(values, "front_zfail", &front_zfail);
-    ParseU32(values, "back_pass", &back_pass);
-    ParseU32(values, "back_fail", &back_fail);
-    ParseU32(values, "back_zfail", &back_zfail);
-    if (stencil != 0 &&
-        (front_func != 8 || back_func != 8 || front_pass != 1 ||
-         front_fail != 1 || front_zfail != 1 || back_pass != 1 ||
-         back_fail != 1 || back_zfail != 1)) {
-        *error = "stencil state with observable effects is not supported";
-        return false;
+    if (stencil != 0) {
+        if (!ParseU32(values, "front_func", &front_func) ||
+            !ParseU32(values, "back_func", &back_func) ||
+            !ParseU32(values, "front_pass", &front_pass) ||
+            !ParseU32(values, "front_fail", &front_fail) ||
+            !ParseU32(values, "front_zfail", &front_zfail) ||
+            !ParseU32(values, "back_pass", &back_pass) ||
+            !ParseU32(values, "back_fail", &back_fail) ||
+            !ParseU32(values, "back_zfail", &back_zfail)) {
+            *error = "manifest.txt is missing stencil state fields";
+            return false;
+        }
+        if (front_func != 8 || back_func != 8 || front_pass != 1 ||
+            front_fail != 1 || front_zfail != 1 || back_pass != 1 ||
+            back_fail != 1 || back_zfail != 1) {
+            *error = "stencil state with observable effects is not supported";
+            return false;
+        }
     }
     const auto viewport = values.find("viewport");
     if (viewport == values.end() ||
@@ -1370,6 +1376,50 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
     if (blend_factor != values.end()) {
         sscanf_s(blend_factor->second.c_str(), "%f,%f,%f,%f", &draw->blend_factor[0],
                  &draw->blend_factor[1], &draw->blend_factor[2], &draw->blend_factor[3]);
+    }
+    uint32_t rtv_count = 1;
+    uint32_t rtv1_ok = 0;
+    uint32_t independent_blend = 0;
+    uint32_t sample_mask = 0xFFFFFFFFu;
+    uint32_t scissor = 0;
+    uint32_t depth_bias = 0;
+    float slope_bias = 0.0f;
+    float bias_clamp = 0.0f;
+    uint32_t depth_read_only = 0;
+    uint32_t depth_mip_slice = 0;
+    ParseU32(values, "rtv_count", &rtv_count);
+    ParseU32(values, "rtv1_ok", &rtv1_ok);
+    ParseU32(values, "independent_blend", &independent_blend);
+    ParseU32(values, "sample_mask", &sample_mask);
+    ParseU32(values, "scissor", &scissor);
+    ParseU32(values, "depth_bias", &depth_bias);
+    ParseF32(values, "slope_bias", &slope_bias);
+    ParseF32(values, "bias_clamp", &bias_clamp);
+    ParseU32(values, "depth_read_only", &depth_read_only);
+    ParseU32(values, "depth_mip_slice", &depth_mip_slice);
+    if (draw->rtv_samples != 1) {
+        *error = "multisampled render targets are not supported";
+        return false;
+    }
+    if (rtv_count != 1 || rtv1_ok != 0 || independent_blend != 0) {
+        *error = "multiple render targets or independent blending are not supported";
+        return false;
+    }
+    if (sample_mask != 0xFFFFFFFFu) {
+        *error = "sample-mask captures are not supported";
+        return false;
+    }
+    if (scissor != 0) {
+        *error = "scissor-enabled captures are not supported";
+        return false;
+    }
+    if (depth_bias != 0 || slope_bias != 0.0f || bias_clamp != 0.0f) {
+        *error = "depth-bias captures are not supported";
+        return false;
+    }
+    if (depth_read_only != 0 || depth_mip_slice != 0) {
+        *error = "depth read-only or mip-slice captures are not supported";
+        return false;
     }
     if (draw->cull_mode != 1) {
         *error = "culling captures are not supported";
@@ -3673,10 +3723,48 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         return result;
     }
 
-    ExternalPixelBindingCounts ps_resource_counts;
+    ExternalStageBindingCounts vs_resource_counts;
+    ExternalStageBindingCounts ps_resource_counts;
     std::vector<uint8_t> vs_module = vs_spirv;
     std::vector<uint8_t> ps_module = ps_spirv;
     if (external_backend_shaders) {
+        bool vs_remapped = false;
+        if (!CanonicalizeExternalVertexBindings(&vs_module, &vs_resource_counts,
+                                                &vs_remapped)) {
+            result.error = "the external VS descriptor layout cannot be replayed";
+            cleanup();
+            return result;
+        }
+        std::vector<ExternalVertexInput> vs_inputs;
+        std::string input_error;
+        if (!EnumerateExternalVertexInputs(vs_module, &vs_inputs,
+                                           &input_error)) {
+            result.error = "the external VS input signature could not be read: " +
+                           input_error;
+            cleanup();
+            return result;
+        }
+        const std::array<const char*, 4> expected_inputs = {
+            "POSITION", "COLOR", "TEXCOORD", "TEXCOORD1"};
+        std::array<bool, 4> captured_locations{};
+        for (const auto& attribute : draw.attributes) {
+            if (attribute.location >= captured_locations.size()) {
+                result.error = "the captured input layout uses an unsupported location";
+                cleanup();
+                return result;
+            }
+            captured_locations[attribute.location] = true;
+        }
+        for (const auto& input : vs_inputs) {
+            if (input.location >= captured_locations.size() ||
+                !captured_locations[input.location] ||
+                input.name != expected_inputs[input.location]) {
+                result.error =
+                    "the external VS input signature is not supported";
+                cleanup();
+                return result;
+            }
+        }
         bool ps_remapped = false;
         if (!CanonicalizeExternalPixelBindings(&ps_module, &ps_resource_counts,
                                                &ps_remapped)) {
@@ -3684,9 +3772,21 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             cleanup();
             return result;
         }
-        if (ps_resource_counts.uniform_buffers > 0 &&
-            draw.ps_constant_buffer.empty()) {
-            result.error = "the captured PS constant buffer is missing";
+        for (uint32_t reg = 0; reg < 4; ++reg) {
+            if ((vs_resource_counts.uniform_mask & (1u << reg)) == 0) continue;
+            if (draw.constant_buffers[reg].size() <
+                vs_resource_counts.required_uniform_bytes[reg]) {
+                result.error =
+                    "a captured VS constant buffer is missing or too small";
+                cleanup();
+                return result;
+            }
+        }
+        if ((ps_resource_counts.uniform_mask & 1u) != 0 &&
+            draw.ps_constant_buffer.size() <
+                ps_resource_counts.required_uniform_bytes[0]) {
+            result.error =
+                "the captured PS constant buffer is missing or too small";
             cleanup();
             return result;
         }
@@ -4748,31 +4848,34 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             writes[write_count].pBufferInfo = &ps_cb_info;
             ++write_count;
         }
-        for (uint32_t i = 0; i < ps_resource_counts.samplers; ++i) {
-            sampler_infos[i].sampler = sampler;
+        for (uint32_t reg = 0; reg < 4; ++reg) {
+            if ((ps_resource_counts.sampler_mask & (1u << reg)) == 0) continue;
+            sampler_infos[reg].sampler = sampler;
             writes[write_count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             writes[write_count].dstSet = sets[1];
-            writes[write_count].dstBinding = 4 + i;
+            writes[write_count].dstBinding = 4 + reg;
             writes[write_count].descriptorCount = 1;
             writes[write_count].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-            writes[write_count].pImageInfo = &sampler_infos[i];
+            writes[write_count].pImageInfo = &sampler_infos[reg];
             ++write_count;
         }
-        for (uint32_t i = 0; i < ps_resource_counts.images; ++i) {
-            if (i >= draw.textures.size()) {
+        for (uint32_t reg = 0; reg < 4; ++reg) {
+            if ((ps_resource_counts.image_mask & (1u << reg)) == 0) continue;
+            if (reg >= draw.textures.size()) {
                 result.error =
-                    "the external PS samples more textures than the capture provides";
+                    "the external PS samples a texture slot the capture lacks";
                 cleanup();
                 return result;
             }
-            image_infos[i].imageView = texture_images[i].view;
-            image_infos[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            image_infos[reg].imageView = texture_images[reg].view;
+            image_infos[reg].imageLayout =
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             writes[write_count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             writes[write_count].dstSet = sets[1];
-            writes[write_count].dstBinding = 8 + i;
+            writes[write_count].dstBinding = 8 + reg;
             writes[write_count].descriptorCount = 1;
             writes[write_count].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            writes[write_count].pImageInfo = &image_infos[i];
+            writes[write_count].pImageInfo = &image_infos[reg];
             ++write_count;
         }
     } else {
@@ -4830,6 +4933,10 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     if (draw.has_depth) {
         dependency.srcStageMask |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
         dependency.dstStageMask |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+        if (draw.depth_write != 0) {
+            dependency.srcStageMask |= VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+            dependency.dstStageMask |= VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        }
         dependency.dstAccessMask |=
             VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
             VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
@@ -4886,8 +4993,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
     vertex_input.vertexBindingDescriptionCount = 1;
     vertex_input.pVertexBindingDescriptions = &vertex_binding;
-    vertex_input.vertexAttributeDescriptionCount =
-        static_cast<uint32_t>(draw.attributes.size());
+    vertex_input.vertexAttributeDescriptionCount = static_cast<uint32_t>(
+        (std::min)(draw.attributes.size(), vertex_attributes.size()));
     vertex_input.pVertexAttributeDescriptions = vertex_attributes.data();
     VkPipelineInputAssemblyStateCreateInfo input_assembly{
         VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
@@ -5116,9 +5223,14 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         barrier.dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
                                 VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        VkPipelineStageFlags depth_stage =
+            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+        if (draw.depth_write != 0) {
+            depth_stage |= VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        }
         fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                                VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT, 0, 0,
-                                nullptr, 0, nullptr, 1, &barrier);
+                                depth_stage, 0, 0, nullptr, 0, nullptr, 1,
+                                &barrier);
     }
 
     VkRenderPassBeginInfo render_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};

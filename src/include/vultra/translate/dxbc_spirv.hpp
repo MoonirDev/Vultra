@@ -61,22 +61,49 @@ bool StripDenormFlushToZero32(std::vector<uint8_t>* spirv, bool* changed);
 bool RemapDescriptorSet(std::vector<uint8_t>* spirv, uint32_t from, uint32_t to,
                         bool* changed);
 
-// Descriptor resources found by CanonicalizeExternalPixelBindings.
-struct ExternalPixelBindingCounts {
+// Descriptor resources found by the external binding canonicalizers.
+struct ExternalStageBindingCounts {
     uint32_t uniform_buffers = 0;
     uint32_t samplers = 0;
     uint32_t images = 0;
+    uint32_t uniform_mask = 0;
+    uint32_t sampler_mask = 0;
+    uint32_t image_mask = 0;
+    // Minimum captured bytes required by each used uniform register.
+    uint32_t required_uniform_bytes[4] = {};
 };
+
+// Rewrites external vertex-stage uniform-buffer decorations to their D3D
+// `cbN` register binding (0..3). The configured backend names resource
+// variables `cbN`/`sN`/`tN`; a missing or mismatched name fails closed.
+// Vertex-stage samplers/images are rejected because the replay layout only
+// exposes vertex UBOs. `changed` reports whether any decoration was rewritten.
+bool CanonicalizeExternalVertexBindings(std::vector<uint8_t>* spirv,
+                                        ExternalStageBindingCounts* counts,
+                                        bool* changed);
 
 // Rewrites external pixel-stage resource decorations to the convention used
 // by the generic draw replay: descriptor set 1, uniform buffer 0, samplers
-// 4..7 and sampled images 8..11, ordered by their original binding. Returns
-// false for malformed modules or layouts the replay cannot supply (more than
-// four of a resource kind, a constant buffer other than slot 0, or an
-// unsupported descriptor type). `changed` reports whether any decoration was
-// rewritten.
+// 4..7 and sampled images 8..11, keyed by the D3D `cbN`/`sN`/`tN` register in
+// the variable name. It fails closed for malformed modules, missing or
+// mismatched names, storage buffers/images, more than four resources of a
+// kind, a PS constant buffer other than slot 0, or unsupported descriptor
+// types. `changed` reports whether any decoration was rewritten.
 bool CanonicalizeExternalPixelBindings(std::vector<uint8_t>* spirv,
-                                       ExternalPixelBindingCounts* counts,
+                                       ExternalStageBindingCounts* counts,
                                        bool* changed);
+
+// A vertex-stage input variable with a Location decoration.
+struct ExternalVertexInput {
+    uint32_t location = 0;
+    std::string name;
+};
+
+// Enumerates Location-decorated vertex input variables and their OpName
+// strings. Built-in variables are ignored. Returns false if the module is
+// malformed, a Location is duplicated, or an input has no name.
+bool EnumerateExternalVertexInputs(const std::vector<uint8_t>& spirv,
+                                   std::vector<ExternalVertexInput>* inputs,
+                                   std::string* error);
 
 } // namespace vultra::translate

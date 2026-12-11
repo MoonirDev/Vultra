@@ -1946,7 +1946,13 @@ VULTRA_TEST(dxbc_spirv_canonicalizes_pixel_bindings) {
         (3u << 16) | 14u, 0u, 1u,                              // OpMemoryModel
         (5u << 16) | 15u, 4u, 30u, 0x6e69616du, 0u,          // OpEntryPoint Fragment %30 "main"
         (3u << 16) | 16u, 30u, 7u,                             // OpExecutionMode OriginUpperLeft
+        (3u << 16) | 5u, 20u, 0x00306263u,                     // OpName %20 "cb0"
+        (3u << 16) | 5u, 21u, 0x00003073u,                     // OpName %21 "s0"
+        (3u << 16) | 5u, 22u, 0x00003074u,                     // OpName %22 "t0"
+        (3u << 16) | 5u, 23u, 0x00003173u,                     // OpName %23 "s1"
+        (3u << 16) | 5u, 24u, 0x00003174u,                     // OpName %24 "t1"
         (3u << 16) | kOpDecorate, 10u, 2u,                     // Block
+        (5u << 16) | 72u, 10u, 0u, 35u, 0u,                    // Member 0 Offset 0
         (4u << 16) | kOpDecorate, 20u, kDecorationDescriptorSet, 0u,
         (4u << 16) | kOpDecorate, 20u, kDecorationBinding, 0u,
         (4u << 16) | kOpDecorate, 21u, kDecorationDescriptorSet, 0u,
@@ -1993,7 +1999,7 @@ VULTRA_TEST(dxbc_spirv_canonicalizes_pixel_bindings) {
     };
     std::vector<uint8_t> bytes(words.size() * sizeof(uint32_t));
     std::memcpy(bytes.data(), words.data(), bytes.size());
-    vultra::translate::ExternalPixelBindingCounts counts;
+    vultra::translate::ExternalStageBindingCounts counts;
     bool changed = false;
     CHECK(vultra::translate::CanonicalizeExternalPixelBindings(
         &bytes, &counts, &changed));
@@ -2018,14 +2024,15 @@ VULTRA_TEST(dxbc_spirv_canonicalizes_pixel_bindings) {
     CHECK(!changed);
 
     // A PS constant buffer other than slot 0 cannot be supplied by the
-    // capture and must be rejected.
+    // capture and must be rejected. The backend names resources by register,
+    // so rename cb0 to cb1 rather than editing the declaration binding.
     std::vector<uint32_t> bad = words;
     for (size_t i = 5; i < bad.size();) {
         const uint32_t instruction = bad[i];
         const uint32_t count = instruction >> 16;
-        if ((instruction & 0xffffu) == kOpDecorate && count >= 4 &&
-            bad[i + 1] == 20u && bad[i + 2] == kDecorationBinding) {
-            bad[i + 3] = 1u;
+        if ((instruction & 0xffffu) == 5u && count >= 3 &&
+            bad[i + 1] == 20u) {
+            bad[i + 2] = 0x00316263u;  // "cb1"
             break;
         }
         i += count;
@@ -2038,6 +2045,175 @@ VULTRA_TEST(dxbc_spirv_canonicalizes_pixel_bindings) {
     std::vector<uint8_t> short_module(16, 0);
     CHECK(!vultra::translate::CanonicalizeExternalPixelBindings(
         &short_module, nullptr, nullptr));
+
+    const auto canonicalize = [](std::vector<uint32_t> variant) {
+        std::vector<uint8_t> variant_bytes(variant.size() * sizeof(uint32_t));
+        std::memcpy(variant_bytes.data(), variant.data(), variant_bytes.size());
+        return vultra::translate::CanonicalizeExternalPixelBindings(
+            &variant_bytes, nullptr, nullptr);
+    };
+    // Missing OpName for s0.
+    {
+        auto variant = words;
+        for (size_t i = 5; i < variant.size();) {
+            const uint32_t instruction = variant[i];
+            const uint32_t count = instruction >> 16;
+            if ((instruction & 0xffffu) == 5u && variant[i + 1] == 21u) {
+                variant[i + 1] = 99u;
+                break;
+            }
+            i += count;
+        }
+        CHECK(!canonicalize(std::move(variant)));
+    }
+    // Uniform variable in StorageBuffer storage (SSBO/UAV).
+    {
+        auto variant = words;
+        for (size_t i = 5; i < variant.size();) {
+            const uint32_t instruction = variant[i];
+            const uint32_t count = instruction >> 16;
+            if ((instruction & 0xffffu) == 59u && count >= 4 &&
+                variant[i + 2] == 20u) {
+                variant[i + 3] = 12u;
+                break;
+            }
+            i += count;
+        }
+        CHECK(!canonicalize(std::move(variant)));
+    }
+    // Storage image (Sampled=2).
+    {
+        auto variant = words;
+        for (size_t i = 5; i < variant.size();) {
+            const uint32_t instruction = variant[i];
+            const uint32_t count = instruction >> 16;
+            if ((instruction & 0xffffu) == 25u && count >= 9 &&
+                variant[i + 1] == 6u) {
+                variant[i + 7] = 2u;
+                break;
+            }
+            i += count;
+        }
+        CHECK(!canonicalize(std::move(variant)));
+    }
+    // Partial set/binding pair: remove s0's Binding decoration.
+    {
+        auto variant = words;
+        for (size_t i = 5; i < variant.size();) {
+            const uint32_t instruction = variant[i];
+            const uint32_t count = instruction >> 16;
+            if ((instruction & 0xffffu) == 71u && count >= 4 &&
+                variant[i + 1] == 21u && variant[i + 2] == 33u) {
+                variant[i + 2] = 999u;
+                break;
+            }
+            i += count;
+        }
+        CHECK(!canonicalize(std::move(variant)));
+    }
+    // Descriptor set above 1.
+    {
+        auto variant = words;
+        for (size_t i = 5; i < variant.size();) {
+            const uint32_t instruction = variant[i];
+            const uint32_t count = instruction >> 16;
+            if ((instruction & 0xffffu) == 71u && count >= 4 &&
+                variant[i + 1] == 21u && variant[i + 2] == 34u) {
+                variant[i + 3] = 2u;
+                break;
+            }
+            i += count;
+        }
+        CHECK(!canonicalize(std::move(variant)));
+    }
+    // The vertex canonicalizer rejects a module with samplers/images.
+    {
+        std::vector<uint8_t> vertex_bytes(words.size() * sizeof(uint32_t));
+        std::memcpy(vertex_bytes.data(), words.data(), vertex_bytes.size());
+        CHECK(!vultra::translate::CanonicalizeExternalVertexBindings(
+            &vertex_bytes, nullptr, nullptr));
+    }
+    // A uniform-only vertex module is canonicalized by cb register.
+    {
+        std::vector<uint32_t> vertex_words(words.begin(), words.begin() + 5);
+        for (size_t i = 5; i < words.size();) {
+            const uint32_t instruction = words[i];
+            const uint32_t count = instruction >> 16;
+            const uint32_t opcode = instruction & 0xffffu;
+            bool keep = true;
+            if (opcode == 71u && count >= 3 && words[i + 1] >= 21u &&
+                words[i + 1] <= 24u) {
+                keep = false;
+            } else if (opcode == 5u && count >= 3 && words[i + 1] >= 21u &&
+                       words[i + 1] <= 24u) {
+                keep = false;
+            } else if (opcode == 59u && count >= 4 && words[i + 2] >= 21u &&
+                       words[i + 2] <= 24u) {
+                keep = false;
+            }
+            if (keep) {
+                vertex_words.insert(vertex_words.end(), words.begin() + i,
+                                    words.begin() + i + count);
+            }
+            i += count;
+        }
+        std::vector<uint8_t> vertex_bytes(vertex_words.size() *
+                                          sizeof(uint32_t));
+        std::memcpy(vertex_bytes.data(), vertex_words.data(),
+                    vertex_bytes.size());
+        vultra::translate::ExternalStageBindingCounts vertex_counts;
+        bool vertex_changed = false;
+        CHECK(vultra::translate::CanonicalizeExternalVertexBindings(
+            &vertex_bytes, &vertex_counts, &vertex_changed));
+        CHECK_EQ(vertex_counts.uniform_buffers, 1u);
+        CHECK_EQ(vertex_counts.uniform_mask, 1u);
+    }
+}
+
+VULTRA_TEST(dxbc_spirv_enumerates_vertex_inputs) {
+    std::vector<uint32_t> words = {
+        0x07230203u, 0x00010000u, 0u, 41u, 0u,
+        (2u << 16) | 17u, 1u,                                  // OpCapability Shader
+        (3u << 16) | 14u, 0u, 1u,                              // OpMemoryModel
+        (5u << 16) | 15u, 0u, 30u, 0x6e69616du, 0u,          // OpEntryPoint Vertex %30 "main"
+        (5u << 16) | 5u, 40u, 0x49534f50u, 0x4e4f4954u, 0u,  // OpName %40 "POSITION"
+        (4u << 16) | 71u, 40u, 30u, 0u,                        // OpDecorate %40 Location 0
+        (2u << 16) | 19u, 2u,                                  // OpTypeVoid
+        (3u << 16) | 33u, 3u, 2u,                              // OpTypeFunction
+        (3u << 16) | 22u, 4u, 32u,                             // OpTypeFloat
+        (4u << 16) | 23u, 5u, 4u, 4u,                          // OpTypeVector v4float
+        (4u << 16) | 32u, 6u, 1u, 5u,                          // ptr Input v4float
+        (4u << 16) | 59u, 6u, 40u, 1u,                         // OpVariable %40 Input
+        (5u << 16) | 54u, 2u, 30u, 0u, 3u,                     // OpFunction
+        (2u << 16) | 248u, 31u,                                // OpLabel
+        (1u << 16) | 253u,                                     // OpReturn
+        (1u << 16) | 56u,                                      // OpFunctionEnd
+    };
+    std::vector<uint8_t> bytes(words.size() * sizeof(uint32_t));
+    std::memcpy(bytes.data(), words.data(), bytes.size());
+    std::vector<vultra::translate::ExternalVertexInput> inputs;
+    std::string error;
+    CHECK(vultra::translate::EnumerateExternalVertexInputs(bytes, &inputs,
+                                                           &error));
+    CHECK_EQ(inputs.size(), static_cast<size_t>(1));
+    CHECK_EQ(inputs[0].location, 0u);
+    CHECK_EQ(inputs[0].name, std::string("POSITION"));
+
+    // An input without an OpName must fail closed.
+    std::vector<uint32_t> unnamed = words;
+    for (size_t i = 5; i < unnamed.size();) {
+        const uint32_t instruction = unnamed[i];
+        const uint32_t count = instruction >> 16;
+        if ((instruction & 0xffffu) == 5u && unnamed[i + 1] == 40u) {
+            unnamed[i + 1] = 99u;
+            break;
+        }
+        i += count;
+    }
+    std::vector<uint8_t> unnamed_bytes(unnamed.size() * sizeof(uint32_t));
+    std::memcpy(unnamed_bytes.data(), unnamed.data(), unnamed_bytes.size());
+    CHECK(!vultra::translate::EnumerateExternalVertexInputs(
+        unnamed_bytes, nullptr, nullptr));
 }
 
 VULTRA_TEST(dxbc_spirv_cli_translates_with_mock_backend) {

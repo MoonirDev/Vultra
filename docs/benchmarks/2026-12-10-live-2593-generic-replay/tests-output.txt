@@ -41,10 +41,11 @@
 [ PASS ] dxbc_spirv_timeout
 [ PASS ] dxbc_spirv_rejects_bad_spirv_headers
 [ PASS ] dxbc_spirv_canonicalizes_pixel_bindings
+[ PASS ] dxbc_spirv_enumerates_vertex_inputs
 [ FAIL ] dxbc_spirv_cli_translates_with_mock_backend
-         C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\tests\vultra_tests.cpp:2069: CHECK failed: process.launched
+         C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\tests\vultra_tests.cpp:2245: CHECK failed: process.launched
 [ FAIL ] dxbc_spirv_cli_rejects_colliding_paths
-         C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\tests\vultra_tests.cpp:2106: CHECK failed: process.launched
+         C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\tests\vultra_tests.cpp:2282: CHECK failed: process.launched
 [ PASS ] gpu_split_compute_family_is_usable
 [ PASS ] gpu_sort_prefers_stable_pci_order
 [ PASS ] bridge_support_json_shape
@@ -208,4 +209,4 @@ frame-sequence-clear-msaa outcome=unsupported-format error=clear event at_draw=2
 [ PASS ] live_bundle_layout_bounds
 [ PASS ] live_renderer_rejects_malformed_capture
 
-167 test(s), 2 failure(s)
+168 test(s), 2 failure(s)

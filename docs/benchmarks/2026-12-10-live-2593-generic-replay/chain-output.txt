@@ -1,5 +1,5 @@
 Vultra 0.1.0 (Release, build 2026-12-11T00:33:07Z eb006199b778)
-Log: C:\Users\LocalAcnt\AppData\Local\Vultra\logs\benchmark-20261210-190446.log
+Log: C:\Users\LocalAcnt\AppData\Local\Vultra\logs\benchmark-20261210-193138.log
 
 Vultra captured-frame sequence replay
 {
@@ -162,7 +162,7 @@ Vultra captured-frame sequence replay
   "image_error": "",
   "image_exported": true,
   "image_height": 900,
-  "image_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-2593-generic-chain-final.bmp",
+  "image_path": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-2593-generic-chain-final3.bmp",
   "image_width": 1600,
   "matched_draws": 10,
   "outcome": "frame-sequence-replayed",
@@ -174,7 +174,7 @@ Vultra captured-frame sequence replay
   "skipped_clears": 1,
   "success": true,
   "target_groups": 1,
-  "timestamp": "2026-12-11T01:04:49Z",
+  "timestamp": "2026-12-11T01:31:40Z",
   "tool": "vultra_frame_sequence",
   "unhandled_events": 0,
   "validation_clean": true,
@@ -182,5 +182,5 @@ Vultra captured-frame sequence replay
   "validation_requested": true
 }
 
-Frame sequence report: C:\Users\LOCALA~1\AppData\Local\Temp\vultra-2593-generic-chain-final.json
-Frame sequence image: C:\Users\LOCALA~1\AppData\Local\Temp\vultra-2593-generic-chain-final.bmp
+Frame sequence report: C:\Users\LOCALA~1\AppData\Local\Temp\vultra-2593-generic-chain-final3.json
+Frame sequence image: C:\Users\LOCALA~1\AppData\Local\Temp\vultra-2593-generic-chain-final3.bmp

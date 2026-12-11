@@ -442,12 +442,15 @@ no injection or system modification is used.
   `--draw-replay-external-backend --draw-replay-shader-dir` path translates
   captured DXBC from an inventory and replays generic draws with VS CB0-CB3,
   PS CB0, up to four captured texture slots, and a single-sample
-  `D32_FLOAT_S8X24` depth attachment. The external pixel-stage binding
-  convention is set 1: uniform buffer 0, samplers 4-7, images 8-11. `A8_UNORM`
-  textures are expanded to RGBA8 and every sampler binding reuses captured
-  sampler slot 0; stencil is accepted only as an `ALWAYS`/`KEEP` no-op.
-  Specialized hand-written fixtures (depth-background, aperture, color) are
-  still rejected in external mode.
+  `D32_FLOAT_S8X24` depth attachment. The external binding convention is set 1,
+  keyed by the D3D `cbN`/`sN`/`tN` register named in the translated SPIR-V:
+  uniform buffer N, sampler 4+N, image 8+N. Missing or mismatched resource
+  names, storage descriptors and unsupported block layouts fail closed. The VS
+  input signature is verified against the supported semantic locations.
+  `A8_UNORM` textures are expanded to RGBA8 and every sampler binding reuses
+  captured sampler slot 0; stencil is accepted only as an `ALWAYS`/`KEEP`
+  no-op. Specialized hand-written fixtures (depth-background, aperture, color)
+  are still rejected in external mode.
 - Event guards fail closed: malformed lines, unknown events, non-RGBA8/MSAA
   clears, missing IDs and copies/resolves that write the replayed resource are
   rejected. Read-only copies/resolves are left to the per-draw capture.
