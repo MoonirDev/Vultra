@@ -15,6 +15,7 @@
 
 #include <d3d9.h>
 
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -447,6 +448,7 @@ std::string CaptureFormatManifest(DeviceState* state, const D3DSURFACE_DESC& tar
                                   uint32_t index_count, uint32_t start_index,
                                   int32_t base_vertex, uint32_t vb_bytes,
                                   uint32_t ib_bytes, uint32_t ib_format,
+                                  uint32_t texture_width, uint32_t texture_height,
                                   uint64_t before_hash, uint64_t after_hash) {
     D3DVIEWPORT9 viewport{};
     state->device->GetViewport(&viewport);
@@ -489,8 +491,10 @@ std::string CaptureFormatManifest(DeviceState* state, const D3DSURFACE_DESC& tar
         "blend_op1=1 src_blend_alpha1=2 dest_blend_alpha1=1 blend_op_alpha1=1 "
         "blend_factor=1.000,1.000,1.000,1.000 depth=0 depth_write=0 depth_func=8 "
         "fill=3 cull=1 front_ccw=1 depth_bias=0 slope_bias=0.000000 bias_clamp=0.000000 "
-        "scissor=0 sample_mask=4294967295 texture_ok=0 texture_format=28 "
-        "texture_width=4 texture_height=4 texture_mips=1 texture_srv_most=0 "
+        "scissor=0 sample_mask=4294967295 texture_ok=1 texture_format=28 "
+        "texture_width=" + std::to_string(texture_width) +
+        " texture_height=" + std::to_string(texture_height) +
+        " texture_mips=1 texture_srv_most=0 "
         "texture_srv_mips=1 sampler_ok=1 sampler_filter=0 address_u=1 address_v=1 "
         "address_w=1 max_aniso=0 min_lod=0.000 max_lod=16.000 vs=" +
         state->vertex_shader_hash + " ps=" + state->pixel_shader_hash +
@@ -549,6 +553,51 @@ std::string CaptureFormatLayout(IDirect3DVertexDeclaration9* declaration) {
     return layout;
 }
 
+bool ReadPsTexture0(IDirect3DDevice9* device, std::vector<uint8_t>* rgba,
+                     uint32_t* width, uint32_t* height) {
+    IDirect3DBaseTexture9* base = nullptr;
+    if (FAILED(device->GetTexture(0, &base)) || base == nullptr) return false;
+    IDirect3DTexture9* texture = nullptr;
+    const bool is_texture =
+        SUCCEEDED(base->QueryInterface(IID_PPV_ARGS(&texture)));
+    base->Release();
+    if (!is_texture || texture == nullptr) return false;
+    D3DSURFACE_DESC desc{};
+    IDirect3DSurface9* surface = nullptr;
+    bool ok = false;
+    if (SUCCEEDED(texture->GetLevelDesc(0, &desc)) &&
+        SUCCEEDED(texture->GetSurfaceLevel(0, &surface)) && surface != nullptr) {
+        if (desc.Format != D3DFMT_A8R8G8B8 && desc.Format != D3DFMT_X8R8G8B8) {
+            surface->Release();
+            texture->Release();
+            return false;
+        }
+        D3DLOCKED_RECT locked{};
+        if (SUCCEEDED(surface->LockRect(&locked, nullptr, D3DLOCK_READONLY))) {
+            rgba->resize(static_cast<size_t>(desc.Width) * desc.Height * 4);
+            const auto* rows = static_cast<const uint8_t*>(locked.pBits);
+            for (uint32_t y = 0; y < desc.Height; ++y) {
+                const uint8_t* row = rows + static_cast<size_t>(y) * locked.Pitch;
+                for (uint32_t x = 0; x < desc.Width; ++x) {
+                    uint8_t* out = rgba->data() +
+                                   (static_cast<size_t>(y) * desc.Width + x) * 4;
+                    out[0] = row[x * 4 + 2];
+                    out[1] = row[x * 4 + 1];
+                    out[2] = row[x * 4 + 0];
+                    out[3] = row[x * 4 + 3];
+                }
+            }
+            surface->UnlockRect();
+            *width = desc.Width;
+            *height = desc.Height;
+            ok = true;
+        }
+        surface->Release();
+    }
+    texture->Release();
+    return ok;
+}
+
 void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
                         const std::vector<uint8_t>& before_pixels,
                         const std::vector<uint8_t>& after_pixels,
@@ -568,6 +617,12 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
         AppendLine("capture-format=skipped (vertex declaration unsupported)");
         return;
     }
+    std::vector<uint8_t> slot_texture(64, 255);
+    uint32_t texture_width = 4;
+    uint32_t texture_height = 4;
+    const bool has_texture = ReadPsTexture0(state->device, &slot_texture,
+                                            &texture_width, &texture_height);
+    (void)has_texture;
     // D3D9 readback is BGRA (A8R8G8B8); the capture stores RGBA.
     const auto to_rgba = [](const std::vector<uint8_t>& bgra) {
         std::vector<uint8_t> rgba(bgra.size());
@@ -588,7 +643,7 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
     const std::string manifest = CaptureFormatManifest(
         state, target, index_count, start_index, base_vertex,
         static_cast<uint32_t>(vb.size()), static_cast<uint32_t>(ib.size()),
-        ib_format, before_hash, after_hash);
+        ib_format, texture_width, texture_height, before_hash, after_hash);
     const std::vector<uint8_t> manifest_bytes(manifest.begin(), manifest.end());
     const std::vector<uint8_t> layout_bytes(layout.begin(), layout.end());
     const std::string vb_slots = "slot=0 stride=" +
@@ -596,13 +651,24 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
         std::to_string(state->stream_offset) + " bytes=" +
         std::to_string(vb.size()) + " file=vb0.bin\n";
     const std::vector<uint8_t> vb_slots_bytes(vb_slots.begin(), vb_slots.end());
-    const std::vector<uint8_t> white_texture(64, 255);
     const std::string texture_slots =
-        "slot=0 ok=1 format=28 width=4 height=4 mips=1 srv_most=0 srv_mips=1 "
+        "slot=0 ok=1 format=28 width=" + std::to_string(texture_width) +
+        " height=" + std::to_string(texture_height) +
+        " mips=1 srv_most=0 srv_mips=1 "
         "dim=4 array=1 samples=1 file=texture_slot0.bin "
         "chain=texture_slot0_chain.bin\n";
     const std::vector<uint8_t> texture_slots_bytes(texture_slots.begin(),
                                                   texture_slots.end());
+    // Constant registers: c0-c15 of the vertex shader map to vs_cb0..3 (four
+    // registers each) and c0-c3 of the pixel shader to ps_cb0.
+    std::array<float, 16 * 4> vs_constants{};
+    std::array<float, 4 * 4> ps_constants{};
+    if (state->vertex_shader != nullptr) {
+        state->device->GetVertexShaderConstantF(0, vs_constants.data(), 16);
+    }
+    if (state->pixel_shader != nullptr) {
+        state->device->GetPixelShaderConstantF(0, ps_constants.data(), 4);
+    }
     const std::vector<uint8_t> zero_cb(16, 0);
     const bool written =
         WriteFileBytes(capture.directory + L"\\manifest.txt", manifest_bytes.data(),
@@ -614,24 +680,26 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
         WriteFileBytes(capture.directory + L"\\vb_slots.txt", vb_slots_bytes.data(),
                        vb_slots_bytes.size()) &&
         WriteFileBytes(capture.directory + L"\\ib.bin", ib.data(), ib.size()) &&
-        WriteFileBytes(capture.directory + L"\\texture.bin", white_texture.data(),
-                       white_texture.size()) &&
+        WriteFileBytes(capture.directory + L"\\texture.bin", slot_texture.data(),
+                       slot_texture.size()) &&
         WriteFileBytes(capture.directory + L"\\texture_slot0.bin",
-                       white_texture.data(), white_texture.size()) &&
+                       slot_texture.data(), slot_texture.size()) &&
         WriteFileBytes(capture.directory + L"\\texture_chain.bin",
-                       white_texture.data(), white_texture.size()) &&
+                       slot_texture.data(), slot_texture.size()) &&
         WriteFileBytes(capture.directory + L"\\texture_slot0_chain.bin",
-                       white_texture.data(), white_texture.size()) &&
+                       slot_texture.data(), slot_texture.size()) &&
         WriteFileBytes(capture.directory + L"\\texture_slots.txt",
                        texture_slots_bytes.data(), texture_slots_bytes.size()) &&
-        WriteFileBytes(capture.directory + L"\\vs_cb0.bin", zero_cb.data(),
-                       zero_cb.size()) &&
-        WriteFileBytes(capture.directory + L"\\vs_cb1.bin", zero_cb.data(),
-                       zero_cb.size()) &&
-        WriteFileBytes(capture.directory + L"\\vs_cb2.bin", zero_cb.data(),
-                       zero_cb.size()) &&
-        WriteFileBytes(capture.directory + L"\\ps_cb0.bin", zero_cb.data(),
-                       zero_cb.size()) &&
+        WriteFileBytes(capture.directory + L"\\vs_cb0.bin", vs_constants.data(),
+                       sizeof(float) * 4) &&
+        WriteFileBytes(capture.directory + L"\\vs_cb1.bin",
+                       vs_constants.data() + 4, sizeof(float) * 4) &&
+        WriteFileBytes(capture.directory + L"\\vs_cb2.bin",
+                       vs_constants.data() + 8, sizeof(float) * 4) &&
+        WriteFileBytes(capture.directory + L"\\vs_cb3.bin",
+                       vs_constants.data() + 12, sizeof(float) * 4) &&
+        WriteFileBytes(capture.directory + L"\\ps_cb0.bin", ps_constants.data(),
+                       sizeof(float) * 4) &&
         WriteFileBytes(capture.directory + L"\\rtv_before.bin", before_rgba.data(),
                        before_rgba.size()) &&
         WriteFileBytes(capture.directory + L"\\rtv_after.bin", after_rgba.data(),

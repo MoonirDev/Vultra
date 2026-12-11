@@ -132,6 +132,30 @@ int main() {
         index_buffer->Unlock();
     }
 
+    // A known 4x4 texture and a vertex constant so the proxy capture contains
+    // real data instead of placeholders.
+    IDirect3DTexture9* test_texture = nullptr;
+    if (SUCCEEDED(device->CreateTexture(4, 4, 1, 0, D3DFMT_A8R8G8B8,
+                                       D3DPOOL_MANAGED, &test_texture, nullptr)) &&
+        test_texture != nullptr) {
+        D3DLOCKED_RECT locked_rect{};
+        if (SUCCEEDED(test_texture->LockRect(0, &locked_rect, nullptr, 0))) {
+            for (uint32_t y = 0; y < 4; ++y) {
+                auto* row = static_cast<uint8_t*>(locked_rect.pBits) +
+                            static_cast<size_t>(y) * locked_rect.Pitch;
+                for (uint32_t x = 0; x < 4; ++x) {
+                    row[x * 4 + 0] = static_cast<uint8_t>(x * 60);  // B
+                    row[x * 4 + 1] = static_cast<uint8_t>(y * 60);  // G
+                    row[x * 4 + 2] = 128;                           // R
+                    row[x * 4 + 3] = 255;                           // A
+                }
+            }
+            test_texture->UnlockRect(0);
+        }
+        device->SetTexture(0, test_texture);
+    }
+    const float test_constant[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+    device->SetVertexShaderConstantF(0, test_constant, 1);
     device->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_ARGB(255, 0, 0, 0),
                   1.0f, 0);
     device->BeginScene();
@@ -148,6 +172,7 @@ int main() {
                 static_cast<unsigned long>(draw),
                 static_cast<unsigned long>(present_hr));
 
+    if (test_texture != nullptr) test_texture->Release();
     if (index_buffer != nullptr) index_buffer->Release();
     if (vertex_buffer != nullptr) vertex_buffer->Release();
     if (declaration != nullptr) declaration->Release();

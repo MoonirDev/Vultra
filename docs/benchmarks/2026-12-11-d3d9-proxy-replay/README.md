@@ -47,8 +47,12 @@ Unit suite: 173 tests, 0 failures.
 - One draw from one test app; no game has been captured through this proxy yet.
 - The draw is not exact because of the rasterizer tie-break (K-095), so the
   comparison is documented rather than green.
-- Constant buffers are zero-filled placeholders; bound textures are not read
-  back (a white placeholder is stored and `texture_ok=0`).
+- Constant buffers now hold the real vertex/pixel registers (`vs_cb0..3`
+  from VS c0-c15, `ps_cb0` from PS c0-c3) and the bound PS texture 0 is read
+  back when it is a lockable A8R8G8B8/X8R8G8B8 texture (a white 4x4 placeholder
+  and `texture_ok=1` otherwise). Executed: the test app's 4x4 texture is stored
+  as RGBA (e.g. `(128,0,0,255)`, `(128,0,60,255)`) and `vs_cb0.bin` is exactly
+  `(0.25, 0.5, 0.75, 1.0)`.
 - The capture stores RGBA-converted pixels and declares `rtv_format=28` while
   the D3D9 target is A8R8G8B8 (`d3d9_rtv_format=21`).
 - One adapter.
