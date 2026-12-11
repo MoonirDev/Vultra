@@ -1,4 +1,4 @@
-﻿# Vultra â€” Compatibility
+# Vultra — Compatibility
 
 ## Graphics APIs
 

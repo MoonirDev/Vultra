@@ -210,8 +210,10 @@ is off by default and compute/runtime integration remains T-016b.
   is blocked and the 2593-2602 capture is blocked; T-139/T-140 had similar
   blocks that later lifted. The machine owner declined signing/system changes.
 - Planned live target for T-145: capture `2593-2602` and replay the 9-draw
-  `0x09bb.../0x9ca6...` run through the external backend. The 806-810 draw log
-  shows a clear at `at_draw=2594` on `rtv_id=3` at the run's first draw;
-  capturing one draw earlier would place the clear between draws. The inventory
-  has `shader_12_vs.dxbc`/`shader_13_ps.dxbc`. A proxy attempt produced no
-  capture (SAC block).
+  `0x09bb.../0x9ca6...` run. The 806-810 draw log shows a clear at
+  `at_draw=2594` on `rtv_id=3` at the run's first draw; capturing one draw
+  earlier would place the clear between draws. The inventory has
+  `shader_12_vs.dxbc`/`shader_13_ps.dxbc`. This target needs per-draw external
+  generalization first: the external backend currently supports the textured
+  Unity draw only, so this pair is rejected before translation. The proxy
+  attempt also produced no capture (SAC block).

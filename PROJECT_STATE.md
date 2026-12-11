@@ -1,6 +1,6 @@
-﻿# Vultra â€” Current Implementation Status
+# Vultra — Current Implementation Status
 
-Last updated: 2026-12-10, after the frame-event/sequence increments (T-137â€“T-143: two-draw replay, event capture, between-draw clears, resource-aware validation, BMP image export), the executed draw-log stable-ID test (T-144), and the external-backend sequence plumbing (T-145). Smart App Control intermittently blocks freshly linked unsigned test/bench/proxy binaries; T-144's live metadata scan and the 2593-2602 capture are blocked, and external DXBC translation reports unsupported-backend in this environment.
+Last updated: 2026-12-10, after the frame-event/sequence increments (T-137–T-143: two-draw replay, event capture, between-draw clears, resource-aware validation, BMP image export), the executed draw-log stable-ID test (T-144), and the external-backend sequence plumbing (T-145). Smart App Control intermittently blocks freshly linked unsigned test/bench/proxy binaries; T-144's live metadata scan and the 2593-2602 capture are blocked, and external DXBC translation reports unsupported-backend in this environment.
 Goal.md status matrix: `docs/GOAL_STATUS.md`.
 
 ## Summary
@@ -16,7 +16,7 @@ buildable Windows Vulkan runtime and launcher that:
    compute, zero-pixel-mismatch render), and
 5. reports single vs multi-GPU timing as JSON, with a native launcher UI.
 
-The first milestone in `Goal.md` Â§26 is therefore functionally met: GPU
+The first milestone in `Goal.md` §26 is therefore functionally met: GPU
 detection, a validated distributed workload, and comparison against single-GPU
 execution all run on real hardware. The benchmark/launcher milestone completed
 five review passes and is accepted as experimental. The Bridge transfer probe
@@ -383,8 +383,8 @@ recorded without adjustment in `BENCHMARKS.md`.
   `D3D11CreateDeviceAndSwapChain` through the staged proxy. The wrapper
   implements `IDXGISwapChain` and `IDXGISwapChain1`, so `Present` and `Present1`
   are counted. `QueryInterface` for newer interfaces (`IDXGISwapChain2`/3/4)
-  forwards to the real object, so all methods called through them â€”
-  `ResizeBuffers`, `GetLastPresentCount`, etc. â€” bypass the counters and have a
+  forwards to the real object, so all methods called through them —
+  `ResizeBuffers`, `GetLastPresentCount`, etc. — bypass the counters and have a
   different COM identity. Swapchains created directly through `dxgi.dll`
   factories are not intercepted, and the proxy must stay loaded while a wrapper
   exists. The probes validate the D3D11 path only.
