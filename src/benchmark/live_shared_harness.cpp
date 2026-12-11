@@ -381,7 +381,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              const std::string& shader_dir,
                                              bool external_backend,
                                              bool flag_test,
-                                             bool depth_live) {
+                                             bool depth_live,
+                                             bool poison_before) {
     LiveSharedHarnessResult result;
     result.capture_dir = capture_dir;
     result.gpu_index = gpu_index;
@@ -671,8 +672,22 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
             result.error = "before AcquireSync failed";
             return result;
         }
-        context->UpdateSubresource(before_texture.Get(), 0, nullptr,
-                                   before_pixels.data(), result.width * 4, 0);
+        if (poison_before) {
+            // Control: seed the shared before texture with content that is not
+            // the capture, so exact matching proves the live data is consumed.
+            std::vector<uint8_t> poison(before_pixels.size());
+            for (size_t p = 0; p + 3 < poison.size(); p += 4) {
+                poison[p + 0] = 255;
+                poison[p + 1] = 0;
+                poison[p + 2] = 255;
+                poison[p + 3] = 255;
+            }
+            context->UpdateSubresource(before_texture.Get(), 0, nullptr,
+                                       poison.data(), result.width * 4, 0);
+        } else {
+            context->UpdateSubresource(before_texture.Get(), 0, nullptr,
+                                       before_pixels.data(), result.width * 4, 0);
+        }
         if (FAILED(before_mutex->ReleaseSync(1))) {
             result.outcome = "failed";
             result.error = "before ReleaseSync failed";

@@ -40,9 +40,17 @@ Unit suite: 173 tests, 0 failures.
 
 ## Limits
 
-- The harness seeds the shared before/depth textures from the capture, so the
-  exact match validates the mechanism; it does not prove behavior when the live
-  content differs from the capture.
+- The harness seeds the shared before/depth textures from the capture by
+  default, so the exact match validates the mechanism rather than differing
+  content. The new poison control (`--translation-live-shared-poison-before`)
+  closes that gap: with the before texture filled with magenta instead of the
+  capture,
+  - the baseline live path fails ("depth live color did not match the capture"),
+  - the cross-GPU handoff also fails ("cross-GPU render failed: depth background
+    replay did not match the captured RTV"),
+  - the unpoisoned handoff still validates.
+  A handoff that silently used the captured before image would have passed the
+  poisoned run, so this proves the live content is consumed.
 - Host-memory transfer, sequential copy/render/upload, one adapter pair.
 - One title capture.
 
@@ -50,4 +58,7 @@ Unit suite: 173 tests, 0 failures.
 
 - `handoff-live-input-render3050.json` - cross-GPU run with live before/depth.
 - `baseline-5060.json` - single-GPU baseline.
+- `poison-baseline-5060.json`, `poison-handoff-render3050.json` - poisoned
+  before-texture controls (both fail, proving the live content is consumed).
+- `handoff-valid-render3050.json` - unpoisoned handoff still validates.
 - `tests-output.txt` - 173/0 suite.

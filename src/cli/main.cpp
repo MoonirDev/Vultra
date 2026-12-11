@@ -813,6 +813,7 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_live_shared = false;
     bool translation_live_shared_flag = false;
     bool translation_live_shared_depth = false;
+    bool translation_live_shared_poison_before = false;
     bool draw_replay_control = false;
     bool atlas_perturb_srv1 = false;
     bool draw_replay_perturb_texture = false;
@@ -1138,6 +1139,10 @@ int wmain(int argc, wchar_t** argv) {
         } else if (arg == "--translation-live-shared-depth") {
             translation_live_shared = true;
             translation_live_shared_depth = true;
+        } else if (arg == "--translation-live-shared-poison-before") {
+            translation_live_shared = true;
+            translation_live_shared_depth = true;
+            translation_live_shared_poison_before = true;
         } else if (arg == "--draw-replay-control") {
             draw_replay_control = true;
         } else if (arg == "--atlas-perturb-srv1") {
@@ -2106,7 +2111,8 @@ int wmain(int argc, wchar_t** argv) {
                                                 draw_replay_shader_dir,
                                                 draw_replay_external,
                                                 translation_live_shared_flag,
-                                                translation_live_shared_depth);
+                                                translation_live_shared_depth,
+                                                translation_live_shared_poison_before);
         const std::string serialized = vultra::json::Serialize(
             vultra::bench::LiveSharedHarnessToJson(result, vultra::BuildInfoSummary(),
                                                   vultra::bench::UtcTimestamp()),
