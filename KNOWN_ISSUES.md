@@ -1032,6 +1032,19 @@
   layouts are vectors). The ~347.5 MB draw binaries and full event log are not
   committed.
 
+- **K-073** T-148 synthetic between-draw clear validation is prepared but
+  blocked. `scripts/verify-synthetic-clear.py` builds a two-draw fixture from
+  the live 2598/2593 draws (visible first draw, red clear at draw 1, invisible
+  second draw, red expected after) and checks the positive and no-clear
+  negative reports. `--build-only` passes: one clear event, 5,760,000 red
+  bytes, red FNV `0x8f9a2f6be8f79525`, chained before/after and draw ordinals.
+  Full execution cannot start because Smart App Control blocks the freshly
+  linked `vultra_bench.exe` with `WinError 4551`; the same policy blocks
+  `vultra_tests.exe`. Depth-write readback is not implemented, and the live
+  draws all use `depth_write=0` with zero depth planes. Needs the user to
+  allow/sign the freshly linked binaries or run the script on an unrestricted
+  machine.
+
 - **K-071** T-145 external-backend frame-sequence replay plumbing executed; the
   first attempt had no successful external replay. `RunCapturedFrameSequence`
   accepts `shader_dir`/`external_backend` and passes them to each per-draw
