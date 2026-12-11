@@ -4,6 +4,7 @@
 
 #include <windows.h>
 
+#include <d3d9.h>
 #include <d3d11.h>
 #include <d3d12.h>
 
@@ -152,6 +153,56 @@ const std::wstring& WindowClass() {
                                      std::to_wstring(GetCurrentProcessId()) + L"-" +
                                      std::to_wstring(GetTickCount64());
     return name;
+}
+
+using CreateD3d9Fn = IDirect3D9*(WINAPI*)(UINT);
+
+std::string ShaderModelString(uint32_t version) {
+    if (version == 0) return "none";
+    return std::to_string((version >> 8) & 0xFF) + "." +
+           std::to_string(version & 0xFF);
+}
+
+// First D3D9 increment: confirm the D3D9 runtime and a HAL adapter exist and
+// report its device caps. It does not create a device, capture or translate.
+void ProbeD3d9(D3d9FeatureInfo* result) {
+    result->attempted = true;
+    std::string load_error;
+    HMODULE module = LoadSystemDll(L"d3d9.dll", &load_error);
+    if (module == nullptr) {
+        result->error = load_error.empty() ? "d3d9.dll could not be loaded"
+                                           : load_error;
+        return;
+    }
+    const auto create = reinterpret_cast<CreateD3d9Fn>(
+        GetProcAddress(module, "Direct3DCreate9"));
+    if (create == nullptr) {
+        result->error = "Direct3DCreate9 not found";
+        return;
+    }
+    IDirect3D9* d3d9 = create(D3D_SDK_VERSION);
+    if (d3d9 == nullptr) {
+        result->error = "Direct3DCreate9 failed";
+        return;
+    }
+    result->runtime_available = true;
+    D3DADAPTER_IDENTIFIER9 identifier{};
+    D3DCAPS9 caps{};
+    if (FAILED(d3d9->GetAdapterIdentifier(D3DADAPTER_DEFAULT, 0, &identifier)) ||
+        FAILED(d3d9->GetDeviceCaps(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, &caps))) {
+        result->error = "D3D9 adapter identifier or device caps query failed";
+        d3d9->Release();
+        return;
+    }
+    result->caps_reported = true;
+    result->vendor_id = identifier.VendorId;
+    result->device_id = identifier.DeviceId;
+    result->vertex_shader_version = caps.VertexShaderVersion;
+    result->pixel_shader_version = caps.PixelShaderVersion;
+    result->max_texture_width = caps.MaxTextureWidth;
+    result->max_texture_height = caps.MaxTextureHeight;
+    result->device_name = identifier.Description;
+    d3d9->Release();
 }
 
 void ProbeOpenGl(OpenGlFeatureInfo* result) {
@@ -307,6 +358,24 @@ json::Value OpenGlToJson(const OpenGlFeatureInfo& info) {
     return value;
 }
 
+json::Value D3d9ToJson(const D3d9FeatureInfo& info) {
+    json::Value value = json::Value::Object{};
+    value.Set("attempted", info.attempted);
+    value.Set("runtime_available", info.runtime_available);
+    value.Set("caps_reported", info.caps_reported);
+    value.Set("vendor_id", info.vendor_id);
+    value.Set("device_id", info.device_id);
+    value.Set("device_name", info.device_name);
+    value.Set("vertex_shader_version", info.vertex_shader_version);
+    value.Set("pixel_shader_version", info.pixel_shader_version);
+    value.Set("vertex_shader_model", ShaderModelString(info.vertex_shader_version));
+    value.Set("pixel_shader_model", ShaderModelString(info.pixel_shader_version));
+    value.Set("max_texture_width", info.max_texture_width);
+    value.Set("max_texture_height", info.max_texture_height);
+    value.Set("error", info.error);
+    return value;
+}
+
 } // namespace
 
 FeatureProbeResult RunFeatureProbe() {
@@ -315,6 +384,8 @@ FeatureProbeResult RunFeatureProbe() {
 
     ProbeD3d11(&result.d3d11);
     ProbeD3d12(&result.d3d12);
+    // D3D9 is informational for now: it is reported but not part of success.
+    ProbeD3d9(&result.d3d9);
     ProbeOpenGl(&result.opengl);
 
     result.all_created = result.d3d11.device_created && result.d3d12.device_created &&
@@ -370,6 +441,7 @@ json::Value FeatureProbeToJson(const FeatureProbeResult& result, const std::stri
              "No rendering, swapchain, hooking, injection or game process is involved.");
     root.Set("d3d11", D3d11ToJson(result.d3d11));
     root.Set("d3d12", D3d12ToJson(result.d3d12));
+    root.Set("d3d9", D3d9ToJson(result.d3d9));
     root.Set("opengl", OpenGlToJson(result.opengl));
     root.Set("cleanup_ok", result.cleanup_ok);
     root.Set("cleanup_error", result.cleanup_error);

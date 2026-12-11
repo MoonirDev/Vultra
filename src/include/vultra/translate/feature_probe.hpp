@@ -29,6 +29,20 @@ struct D3d12FeatureInfo {
     std::string error;
 };
 
+struct D3d9FeatureInfo {
+    bool attempted = false;
+    bool runtime_available = false;
+    bool caps_reported = false;
+    uint32_t vendor_id = 0;
+    uint32_t device_id = 0;
+    uint32_t vertex_shader_version = 0;
+    uint32_t pixel_shader_version = 0;
+    uint32_t max_texture_width = 0;
+    uint32_t max_texture_height = 0;
+    std::string device_name;
+    std::string error;
+};
+
 struct OpenGlFeatureInfo {
     bool attempted = false;
     bool context_created = false;
@@ -48,6 +62,7 @@ struct FeatureProbeResult {
     std::string error;
     D3d11FeatureInfo d3d11;
     D3d12FeatureInfo d3d12;
+    D3d9FeatureInfo d3d9;
     OpenGlFeatureInfo opengl;
     bool cleanup_ok = false;
     std::string cleanup_error;

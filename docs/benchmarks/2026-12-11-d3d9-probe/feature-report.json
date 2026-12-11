@@ -1,0 +1,62 @@
+{
+  "all_created": true,
+  "build": "Vultra 0.1.0 (Release, build 2026-12-11T20:37:59Z 597e14304c34-dirty)",
+  "cleanup_error": "",
+  "cleanup_ok": true,
+  "d3d11": {
+    "attempted": true,
+    "cleanup_ok": true,
+    "device_created": true,
+    "driver_type_requested": "hardware",
+    "error": "",
+    "feature_level": 45312,
+    "feature_level_name": "11_1",
+    "hardware_hresult": 0,
+    "hardware_hresult_hex": "0x00000000",
+    "hresult": 0,
+    "hresult_hex": "0x00000000",
+    "warp_fallback": false
+  },
+  "d3d12": {
+    "attempted": true,
+    "cleanup_ok": true,
+    "device_created": true,
+    "error": "",
+    "feature_levels_reported": true,
+    "hresult": 0,
+    "hresult_hex": "0x00000000",
+    "max_feature_level": 49664,
+    "max_feature_level_name": "12_2"
+  },
+  "d3d9": {
+    "attempted": true,
+    "caps_reported": true,
+    "device_id": 29759,
+    "device_name": "AMD Radeon RX 6500 XT",
+    "error": "",
+    "max_texture_height": 16384,
+    "max_texture_width": 16384,
+    "pixel_shader_model": "3.0",
+    "pixel_shader_version": 4294902528,
+    "runtime_available": true,
+    "vendor_id": 4098,
+    "vertex_shader_model": "3.0",
+    "vertex_shader_version": 4294836992
+  },
+  "error": "",
+  "note": "Opt-in feature-level probe. Deliberately creates a D3D11 device, a D3D12 device and an OpenGL context, reports actual feature levels/version, and releases them. No rendering, swapchain, hooking, injection or game process is involved.",
+  "opengl": {
+    "attempted": true,
+    "cleanup_ok": true,
+    "context_created": true,
+    "error": "",
+    "renderer": "NVIDIA GeForce RTX 5060/PCIe/SSE2",
+    "vendor": "NVIDIA Corporation",
+    "version": "4.6.0 NVIDIA 621.47"
+  },
+  "outcome": "feature-levels-probed",
+  "schema": 1,
+  "success": true,
+  "timestamp": "2026-12-11T21:45:03Z",
+  "tool": "vultra_translation_features"
+}
