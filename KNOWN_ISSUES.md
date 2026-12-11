@@ -1105,13 +1105,16 @@
   depth matching and zero validation errors; a depth-write control fails
   closed with the same 5,388 mismatched samples as single-GPU. One title range.
 
-- **K-078** T-153 live between-draw clear is not reproducible with 20 Minutes
-  Till Dawn: in five runs the clears always precede a new run of their target,
-  so a single-target contiguous range only contains a clear at its first draw
-  (correctly skipped, already in the captured before image). The between-draw
-  clear application is validated only by the synthetic T-148 fixture. Fresh
-  live range 449-455 nonetheless replays 7/7 exactly on RTX 3050 + RTX 5060
-  with depth matching and zero validation errors. One title, two NVIDIA GPUs.
+- **K-078** T-153/T-163 live between-draw clear. In earlier runs the clears of a
+  target always preceded a new run of it, so single-target ranges only had the
+  clear at their first draw (skipped as already captured), and the clear
+  application was validated only by the synthetic T-148 fixture. T-163's fresh
+  multi-group range (814-820) contains a clear of rtv 3 at `at_draw=817`
+  *inside* group 20's run (which started at 814), and the multi-group replay
+  applies it (`applied_clears=1`) while all 7 draws still match exactly across
+  RX 6500 XT, RTX 5060 and RTX 3050 with 0 validation errors. The clear is
+  applied in host memory to the carried feed, not by a GPU clear command; it is
+  one instance in one 7-draw range.
 
 - **K-077** T-152 multi-GPU captured-draw sequence distributes a dependent
   chain, so it runs sequentially with no parallel speedup; color/depth hand off
