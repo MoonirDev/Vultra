@@ -1050,7 +1050,7 @@ See `docs/benchmarks/2026-12-10-t108-postdraw-flag/`, T-107, T-108 and T-109.
 
 ## ADR-062 - Frame-range capture and sequence replay are validation tooling
 
-Context: T-136–T-144 built a capture/validate/replay pipeline around the staged
+Context: T-136â€“T-144 built a capture/validate/replay pipeline around the staged
 D3D11 proxies. It can replay a validated multi-draw range through the existing
 per-draw Vulkan paths, apply between-draw clears, reject unhandled events, group
 targets by stable resource IDs and export the final image. It is not a general
@@ -1080,7 +1080,7 @@ that a permissive compositor would silently mis-render. Promotion beyond
 experimental requires additional titles/adapters, arbitrary shader coverage,
 and a frame graph/presentation path.
 
-See `ARCHITECTURE.md`, T-136–T-144, and `docs/benchmarks/2026-12-10-frame-*`.
+See `ARCHITECTURE.md`, T-136â€“T-144, and `docs/benchmarks/2026-12-10-frame-*`.
 
 Addendum (T-145): the external DXBC backend is opt-in and requires a captured shader inventory; it is an alternative per-draw translation path, not a guarantee of arbitrary shader coverage.
 

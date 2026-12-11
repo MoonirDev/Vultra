@@ -296,6 +296,6 @@ The implementer accepts the verdict and applied the required fixes.
 | M1 stale planned live-target note | **Fixed.** TASKS now states that the 2593-2602 target needs per-draw external generalization first; the external backend currently supports the textured Unity draw only, so the 0x09bb/0x9ca6 pair is rejected before translation. The SAC block is noted separately. |
 | M2 encoding regression | **Fixed.** `COMPATIBILITY.md` and `PROJECT_STATE.md` are UTF-8 without BOM; the em dash, en dash and section sign are restored as single code points. No `U+00C2/U+00C3/U+00E2` mojibake remains. |
 
-Low observations: the draw-log test calls `LogDraw` directly (the production draw-hook wiring is covered by other tests); the optional external test accepts any vertex-translation failure as backend-unavailable. Both are documented as test-scope limitations.
+Low observations: the draw-log test calls `LogDraw` directly, so `DrawIndexed`→`LogDraw` forwarding is not separately asserted; the ID logic itself is tested. The optional external test accepts any vertex-translation failure as backend-unavailable. Both are documented as test-scope limitations.
 
 Executed evidence remains 165/0; no source/test changes were needed for these fixes.
