@@ -746,6 +746,23 @@ struct CapturedInputElement {
     uint32_t classification = 0;
 };
 
+struct CapturedDrawTarget {
+    uint32_t format = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t samples = 1;
+    bool blend_enable = false;
+    uint32_t write_mask = 0;
+    uint32_t src_blend = 0;
+    uint32_t dest_blend = 0;
+    uint32_t blend_op = 0;
+    uint32_t src_blend_alpha = 0;
+    uint32_t dest_blend_alpha = 0;
+    uint32_t blend_op_alpha = 0;
+    std::vector<uint8_t> before;
+    std::vector<uint8_t> after;
+};
+
 struct CapturedDrawTexture {
     uint32_t format = 0;
     uint32_t width = 0;
@@ -793,6 +810,7 @@ struct CapturedDrawData {
     std::vector<CapturedVertexAttribute> attributes;
     std::vector<CapturedInputElement> input_elements;
     std::vector<CapturedVertexBinding> vertex_bindings;
+    std::vector<CapturedDrawTarget> targets;
     uint32_t ib_format = 0;
     std::vector<uint8_t> vertex_data;
     std::vector<uint8_t> index_data;
@@ -809,6 +827,18 @@ struct CapturedDrawData {
     uint32_t depth_samples = 1;
     uint32_t depth_func = 8;
     uint32_t depth_write = 0;
+    uint32_t stencil_enable = 0;
+    uint32_t stencil_read_mask = 0;
+    uint32_t stencil_write_mask = 0;
+    uint32_t stencil_ref = 0;
+    uint32_t front_func = 8;
+    uint32_t front_pass = 1;
+    uint32_t front_fail = 1;
+    uint32_t front_zfail = 1;
+    uint32_t back_func = 8;
+    uint32_t back_pass = 1;
+    uint32_t back_fail = 1;
+    uint32_t back_zfail = 1;
     std::vector<uint8_t> depth_before;
     std::vector<uint8_t> depth_after;
     bool has_depth_after = false;
@@ -1073,6 +1103,12 @@ struct CapturedDrawRenderResult {
     uint64_t depth_reference_checksum = 0;
     uint64_t depth_rendered_checksum = 0;
     std::vector<uint8_t> depth_pixels;
+    bool stencil_compare_ran = false;
+    bool stencil_match = false;
+    uint32_t stencil_mismatched_samples = 0;
+    uint64_t stencil_reference_checksum = 0;
+    uint64_t stencil_rendered_checksum = 0;
+    std::vector<std::vector<uint8_t>> target_pixels;
     std::string error;
 };
 
@@ -1488,7 +1524,13 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
     uint32_t back_pass = 1;
     uint32_t back_fail = 1;
     uint32_t back_zfail = 1;
+    uint32_t stencil_read = 0;
+    uint32_t stencil_write = 0;
+    uint32_t stencil_ref = 0;
     ParseU32(values, "stencil", &stencil);
+    ParseU32(values, "stencil_read", &stencil_read);
+    ParseU32(values, "stencil_write", &stencil_write);
+    ParseU32(values, "stencil_ref", &stencil_ref);
     if (stencil != 0) {
         if (!ParseU32(values, "front_func", &front_func) ||
             !ParseU32(values, "back_func", &back_func) ||
@@ -1501,13 +1543,28 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             *error = "manifest.txt is missing stencil state fields";
             return false;
         }
-        if (front_func != 8 || back_func != 8 || front_pass != 1 ||
-            front_fail != 1 || front_zfail != 1 || back_pass != 1 ||
-            back_fail != 1 || back_zfail != 1) {
-            *error = "stencil state with observable effects is not supported";
+        const auto valid_compare = [](uint32_t op) { return op >= 1 && op <= 8; };
+        const auto valid_op = [](uint32_t op) { return op >= 1 && op <= 8; };
+        if (!valid_compare(front_func) || !valid_compare(back_func) ||
+            !valid_op(front_pass) || !valid_op(front_fail) ||
+            !valid_op(front_zfail) || !valid_op(back_pass) ||
+            !valid_op(back_fail) || !valid_op(back_zfail)) {
+            *error = "captured stencil state is not supported";
             return false;
         }
     }
+    draw->stencil_enable = stencil;
+    draw->stencil_read_mask = stencil_read;
+    draw->stencil_write_mask = stencil_write;
+    draw->stencil_ref = stencil_ref;
+    draw->front_func = front_func;
+    draw->front_pass = front_pass;
+    draw->front_fail = front_fail;
+    draw->front_zfail = front_zfail;
+    draw->back_func = back_func;
+    draw->back_pass = back_pass;
+    draw->back_fail = back_fail;
+    draw->back_zfail = back_zfail;
     const auto viewport = values.find("viewport");
     if (viewport == values.end() ||
         sscanf_s(viewport->second.c_str(), "%f,%f,%fx%f", &draw->viewport_x,
@@ -1537,7 +1594,6 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                  &draw->blend_factor[1], &draw->blend_factor[2], &draw->blend_factor[3]);
     }
     uint32_t rtv_count = 1;
-    uint32_t rtv1_ok = 0;
     uint32_t independent_blend = 0;
     uint32_t sample_mask = 0xFFFFFFFFu;
     uint32_t scissor = 0;
@@ -1546,8 +1602,11 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
     float bias_clamp = 0.0f;
     uint32_t depth_read_only = 0;
     uint32_t depth_mip_slice = 0;
+    std::array<uint32_t, 4> rtv_ok_slots = {1, 0, 0, 0};
     ParseU32(values, "rtv_count", &rtv_count);
-    ParseU32(values, "rtv1_ok", &rtv1_ok);
+    ParseU32(values, "rtv1_ok", &rtv_ok_slots[1]);
+    ParseU32(values, "rtv2_ok", &rtv_ok_slots[2]);
+    ParseU32(values, "rtv3_ok", &rtv_ok_slots[3]);
     ParseU32(values, "independent_blend", &independent_blend);
     ParseU32(values, "sample_mask", &sample_mask);
     ParseU32(values, "scissor", &scissor);
@@ -1560,8 +1619,19 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         *error = "multisampled render targets are not supported";
         return false;
     }
-    if (rtv_count != 1 || rtv1_ok != 0 || independent_blend != 0) {
-        *error = "multiple render targets or independent blending are not supported";
+    if (rtv_count < 1 || rtv_count > 4) {
+        *error = "only one to four render targets are supported";
+        return false;
+    }
+    for (uint32_t slot = 0; slot < 4; ++slot) {
+        const bool expected_ok = slot < rtv_count;
+        if ((rtv_ok_slots[slot] != 0) != expected_ok) {
+            *error = "rtv_count disagrees with the captured render-target slots";
+            return false;
+        }
+    }
+    if (independent_blend != 0 && rtv_count > 2) {
+        *error = "independent blend state for targets 2-3 is not captured";
         return false;
     }
     if (sample_mask != 0xFFFFFFFFu) {
@@ -1671,6 +1741,91 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         draw->after.size() != draw->before.size()) {
         *error = "RTV dimensions do not match the captured buffers";
         return false;
+    }
+    draw->targets.clear();
+    {
+        CapturedDrawTarget slot0;
+        slot0.format = draw->rtv_format;
+        slot0.width = draw->width;
+        slot0.height = draw->height;
+        slot0.samples = draw->rtv_samples;
+        slot0.blend_enable = draw->blend_enable;
+        slot0.write_mask = draw->write_mask;
+        slot0.src_blend = draw->src_blend;
+        slot0.dest_blend = draw->dest_blend;
+        slot0.blend_op = draw->blend_op;
+        slot0.src_blend_alpha = draw->src_blend_alpha;
+        slot0.dest_blend_alpha = draw->dest_blend_alpha;
+        slot0.blend_op_alpha = draw->blend_op_alpha;
+        slot0.before = draw->before;
+        slot0.after = draw->after;
+        draw->targets.push_back(std::move(slot0));
+    }
+    for (uint32_t slot = 1; slot < rtv_count; ++slot) {
+        const std::string prefix = "rtv" + std::to_string(slot) + "_";
+        CapturedDrawTarget target;
+        target.samples = draw->rtv_samples;
+        ParseU32(values, (prefix + "format").c_str(), &target.format);
+        ParseU32(values, (prefix + "width").c_str(), &target.width);
+        ParseU32(values, (prefix + "height").c_str(), &target.height);
+        if (!IsColorRenderTargetFormat(target.format) ||
+            target.format != draw->rtv_format ||
+            target.width != draw->width || target.height != draw->height) {
+            *error = "render target " + std::to_string(slot) +
+                     " has an unsupported or mismatched format/extent";
+            return false;
+        }
+        if (!ReadFile(root / ("rtv" + std::to_string(slot) + "_before.bin"),
+                      &target.before) ||
+            !ReadFile(root / ("rtv" + std::to_string(slot) + "_after.bin"),
+                      &target.after) ||
+            target.before.size() != draw->before.size() ||
+            target.after.size() != target.before.size()) {
+            *error = "render target " + std::to_string(slot) +
+                     " binaries are missing or have the wrong size";
+            return false;
+        }
+        if (independent_blend != 0 && slot == 1) {
+            uint32_t blend1 = 0;
+            uint32_t write_mask1 = 0;
+            uint32_t src_blend1 = 0;
+            uint32_t dest_blend1 = 0;
+            uint32_t blend_op1 = 0;
+            uint32_t src_alpha1 = 0;
+            uint32_t dest_alpha1 = 0;
+            uint32_t op_alpha1 = 0;
+            if (!ParseU32(values, "blend1", &blend1) ||
+                !ParseU32(values, "write_mask1", &write_mask1) ||
+                !ParseU32(values, "src_blend1", &src_blend1) ||
+                !ParseU32(values, "dest_blend1", &dest_blend1) ||
+                !ParseU32(values, "blend_op1", &blend_op1) ||
+                !ParseU32(values, "src_blend_alpha1", &src_alpha1) ||
+                !ParseU32(values, "dest_blend_alpha1", &dest_alpha1) ||
+                !ParseU32(values, "blend_op_alpha1", &op_alpha1)) {
+                *error = "manifest.txt is missing blend state for target 1";
+                return false;
+            }
+            target.blend_enable = blend1 != 0;
+            target.write_mask = write_mask1;
+            target.src_blend = src_blend1;
+            target.dest_blend = dest_blend1;
+            target.blend_op = blend_op1;
+            target.src_blend_alpha = src_alpha1;
+            target.dest_blend_alpha = dest_alpha1;
+            target.blend_op_alpha = op_alpha1;
+        } else {
+            // With independent blending disabled every target uses slot 0's
+            // state (D3D11 semantics).
+            target.blend_enable = draw->blend_enable;
+            target.write_mask = draw->write_mask;
+            target.src_blend = draw->src_blend;
+            target.dest_blend = draw->dest_blend;
+            target.blend_op = draw->blend_op;
+            target.src_blend_alpha = draw->src_blend_alpha;
+            target.dest_blend_alpha = draw->dest_blend_alpha;
+            target.blend_op_alpha = draw->blend_op_alpha;
+        }
+        draw->targets.push_back(std::move(target));
     }
     if (draw->index_count == 0 || draw->stride == 0 ||
         draw->vertex_data.size() < static_cast<size_t>(draw->stride)) {
@@ -3779,13 +3934,18 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     VkShaderModule vs = VK_NULL_HANDLE;
     VkShaderModule ps = VK_NULL_HANDLE;
     vk::ImageAllocation color_image;
+    std::array<vk::ImageAllocation, 3> extra_color_images;
     std::array<vk::ImageAllocation, 4> texture_images;
     vk::ImageAllocation depth_image;
     vk::BufferAllocation color_upload;
+    std::array<vk::BufferAllocation, 3> extra_color_uploads;
     std::array<vk::BufferAllocation, 4> texture_uploads;
     vk::BufferAllocation depth_upload;
     vk::BufferAllocation depth_readback;
+    vk::BufferAllocation stencil_upload;
+    vk::BufferAllocation stencil_readback;
     vk::BufferAllocation readback;
+    std::array<vk::BufferAllocation, 3> extra_readbacks;
     std::array<vk::BufferAllocation, 16> vertex_buffers;
     vk::BufferAllocation index_buffer;
     vk::BufferAllocation uniform0;
@@ -3937,13 +4097,18 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             fn.vkFreeMemory(handle, shared_memory, nullptr);
         }
         device->DestroyImage(color_image);
+        for (auto& image : extra_color_images) device->DestroyImage(image);
         for (auto& image : texture_images) device->DestroyImage(image);
         device->DestroyImage(depth_image);
         device->DestroyBuffer(color_upload);
+        for (auto& buffer : extra_color_uploads) device->DestroyBuffer(buffer);
         for (auto& buffer : texture_uploads) device->DestroyBuffer(buffer);
         device->DestroyBuffer(depth_upload);
         device->DestroyBuffer(depth_readback);
+        device->DestroyBuffer(stencil_upload);
+        device->DestroyBuffer(stencil_readback);
         device->DestroyBuffer(readback);
+        for (auto& buffer : extra_readbacks) device->DestroyBuffer(buffer);
         for (auto& buffer : vertex_buffers) device->DestroyBuffer(buffer);
         device->DestroyBuffer(index_buffer);
         device->DestroyBuffer(uniform0);
@@ -4153,6 +4318,14 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
             VK_IMAGE_USAGE_TRANSFER_DST_BIT,
         VK_IMAGE_ASPECT_COLOR_BIT, &error);
+    for (size_t slot = 1; slot < draw.targets.size(); ++slot) {
+        extra_color_images[slot - 1] = device->CreateImage2D(
+            draw.targets[slot].width, draw.targets[slot].height, rt_format,
+            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+            VK_IMAGE_ASPECT_COLOR_BIT, &error);
+    }
     // A8_UNORM requires VK_KHR_maintenance5 in Vulkan; expand the captured
     // alpha-only texels to RGBA8 with (0,0,0,A) so sampling matches D3D11.
     std::array<VkFormat, 4> texture_vk_formats{};
@@ -4183,6 +4356,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             VK_IMAGE_ASPECT_COLOR_BIT, &error);
     }
     std::vector<uint8_t> depth_data;
+    std::vector<uint8_t> stencil_data;
     if (draw.has_depth) {
         if (draw.depth_format != 20) {
             result.error =
@@ -4209,6 +4383,26 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
+        if (draw.stencil_enable != 0) {
+            stencil_data = PackStencilAspect(draw.depth_format, draw.depth_width,
+                                             draw.depth_height, draw.depth_before);
+            if (stencil_data.empty()) {
+                result.error = "captured stencil aspect could not be packed";
+                cleanup();
+                return result;
+            }
+            stencil_upload = device->CreateBuffer(
+                stencil_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                &error, true);
+            stencil_readback = device->CreateBuffer(
+                static_cast<uint64_t>(draw.depth_width) * draw.depth_height,
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                &error, true);
+        }
     }
     if (!use_live_before) {
         color_upload = device->CreateBuffer(
@@ -4234,6 +4428,18 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     if (!use_gpu_checksum) {
         readback = device->CreateBuffer(
             draw.before.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+    }
+    for (size_t slot = 1; slot < draw.targets.size(); ++slot) {
+        extra_color_uploads[slot - 1] = device->CreateBuffer(
+            draw.targets[slot].before.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+        extra_readbacks[slot - 1] = device->CreateBuffer(
+            draw.targets[slot].before.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
@@ -4293,9 +4499,20 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             if (!vertex_buffers[i].buffer) vertex_buffers_ready = false;
         }
     }
+    bool extra_targets_ready = true;
+    for (size_t slot = 1; slot < draw.targets.size(); ++slot) {
+        if (!extra_color_images[slot - 1].image ||
+            !extra_color_uploads[slot - 1].buffer ||
+            !extra_readbacks[slot - 1].buffer) {
+            extra_targets_ready = false;
+        }
+    }
     if (!color_image.image || !textures_ready || !vertex_buffers_ready ||
+        !extra_targets_ready ||
         (draw.has_depth &&
          (!depth_image.image || !depth_upload.buffer || !depth_readback.buffer)) ||
+        (draw.stencil_enable != 0 &&
+         (!stencil_upload.buffer || !stencil_readback.buffer)) ||
         (!use_live_before && !color_upload.buffer) ||
         (!use_gpu_checksum && !readback.buffer) ||
         !index_buffer.buffer || !uniform0.buffer ||
@@ -4309,12 +4526,21 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     if (!use_live_before) {
         std::memcpy(color_upload.mapped, draw.before.data(), draw.before.size());
     }
+    for (size_t slot = 1; slot < draw.targets.size(); ++slot) {
+        std::memcpy(extra_color_uploads[slot - 1].mapped,
+                    draw.targets[slot].before.data(),
+                    draw.targets[slot].before.size());
+    }
     for (size_t i = 0; i < draw.textures.size(); ++i) {
         std::memcpy(texture_uploads[i].mapped, texture_upload_data[i].data(),
                     texture_upload_data[i].size());
     }
     if (draw.has_depth) {
         std::memcpy(depth_upload.mapped, depth_data.data(), depth_data.size());
+    }
+    if (draw.stencil_enable != 0) {
+        std::memcpy(stencil_upload.mapped, stencil_data.data(),
+                    stencil_data.size());
     }
     if (!draw.ps_constant_buffer.empty()) {
         std::memcpy(uniform_ps.mapped, draw.ps_constant_buffer.data(),
@@ -5261,35 +5487,41 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     }
     fn.vkUpdateDescriptorSets(handle, write_count, writes, 0, nullptr);
 
-    VkAttachmentDescription attachments[2] = {};
-    attachments[0].format = rt_format;
-    attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
-    attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-    attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    attachments[0].initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    attachments[0].finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-    uint32_t attachment_count = 1;
-    VkAttachmentReference color_reference{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    const uint32_t target_count = static_cast<uint32_t>(draw.targets.size());
+    VkAttachmentDescription attachments[5] = {};
+    for (uint32_t slot = 0; slot < target_count; ++slot) {
+        attachments[slot].format = rt_format;
+        attachments[slot].samples = VK_SAMPLE_COUNT_1_BIT;
+        attachments[slot].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        attachments[slot].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        attachments[slot].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachments[slot].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments[slot].initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        attachments[slot].finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    }
+    uint32_t attachment_count = target_count;
+    std::array<VkAttachmentReference, 4> color_references{};
+    for (uint32_t slot = 0; slot < target_count; ++slot) {
+        color_references[slot] = {slot, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    }
     VkAttachmentReference depth_reference{
-        1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+        target_count, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
     VkSubpassDescription subpass{};
     subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount = 1;
-    subpass.pColorAttachments = &color_reference;
+    subpass.colorAttachmentCount = target_count;
+    subpass.pColorAttachments = color_references.data();
     if (draw.has_depth) {
-        attachments[1].format = VK_FORMAT_D32_SFLOAT_S8_UINT;
-        attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
-        attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-        attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[1].initialLayout =
+        attachments[target_count].format = VK_FORMAT_D32_SFLOAT_S8_UINT;
+        attachments[target_count].samples = VK_SAMPLE_COUNT_1_BIT;
+        attachments[target_count].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        attachments[target_count].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        attachments[target_count].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachments[target_count].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments[target_count].initialLayout =
             VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        attachments[1].finalLayout =
+        attachments[target_count].finalLayout =
             VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        attachment_count = 2;
+        attachment_count = target_count + 1;
         subpass.pDepthStencilAttachment = &depth_reference;
     }
     VkSubpassDependency dependency{};
@@ -5322,11 +5554,16 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         cleanup();
         return result;
     }
-    const VkImageView framebuffer_views[2] = {color_image.view, depth_image.view};
+    std::array<VkImageView, 5> framebuffer_views{};
+    framebuffer_views[0] = color_image.view;
+    for (uint32_t slot = 1; slot < target_count; ++slot) {
+        framebuffer_views[slot] = extra_color_images[slot - 1].view;
+    }
+    if (draw.has_depth) framebuffer_views[target_count] = depth_image.view;
     VkFramebufferCreateInfo framebuffer_info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
     framebuffer_info.renderPass = render_pass;
     framebuffer_info.attachmentCount = attachment_count;
-    framebuffer_info.pAttachments = framebuffer_views;
+    framebuffer_info.pAttachments = framebuffer_views.data();
     framebuffer_info.width = draw.width;
     framebuffer_info.height = draw.height;
     framebuffer_info.layers = 1;
@@ -5400,24 +5637,44 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     depth_stencil.depthCompareOp =
         draw.has_depth ? ToVkCompareOp(draw.depth_func) : VK_COMPARE_OP_ALWAYS;
     depth_stencil.depthBoundsTestEnable = VK_FALSE;
-    depth_stencil.stencilTestEnable = VK_FALSE;
-    VkPipelineColorBlendAttachmentState blend_attachment{};
-    blend_attachment.blendEnable = draw.blend_enable ? VK_TRUE : VK_FALSE;
-    blend_attachment.srcColorBlendFactor = ToVkBlend(draw.src_blend);
-    blend_attachment.dstColorBlendFactor = ToVkBlend(draw.dest_blend);
-    blend_attachment.colorBlendOp = ToVkBlendOp(draw.blend_op);
-    blend_attachment.srcAlphaBlendFactor = ToVkBlend(draw.src_blend_alpha);
-    blend_attachment.dstAlphaBlendFactor = ToVkBlend(draw.dest_blend_alpha);
-    blend_attachment.alphaBlendOp = ToVkBlendOp(draw.blend_op_alpha);
-    blend_attachment.colorWriteMask =
-        (draw.write_mask & 1 ? VK_COLOR_COMPONENT_R_BIT : 0) |
-        (draw.write_mask & 2 ? VK_COLOR_COMPONENT_G_BIT : 0) |
-        (draw.write_mask & 4 ? VK_COLOR_COMPONENT_B_BIT : 0) |
-        (draw.write_mask & 8 ? VK_COLOR_COMPONENT_A_BIT : 0);
+    depth_stencil.stencilTestEnable = draw.stencil_enable != 0 ? VK_TRUE : VK_FALSE;
+    if (draw.stencil_enable != 0) {
+        depth_stencil.front.failOp = ToVkStencilOp(draw.front_fail);
+        depth_stencil.front.passOp = ToVkStencilOp(draw.front_pass);
+        depth_stencil.front.depthFailOp = ToVkStencilOp(draw.front_zfail);
+        depth_stencil.front.compareOp = ToVkCompareOp(draw.front_func);
+        depth_stencil.front.compareMask = draw.stencil_read_mask;
+        depth_stencil.front.writeMask = draw.stencil_write_mask;
+        depth_stencil.front.reference = draw.stencil_ref;
+        depth_stencil.back.failOp = ToVkStencilOp(draw.back_fail);
+        depth_stencil.back.passOp = ToVkStencilOp(draw.back_pass);
+        depth_stencil.back.depthFailOp = ToVkStencilOp(draw.back_zfail);
+        depth_stencil.back.compareOp = ToVkCompareOp(draw.back_func);
+        depth_stencil.back.compareMask = draw.stencil_read_mask;
+        depth_stencil.back.writeMask = draw.stencil_write_mask;
+        depth_stencil.back.reference = draw.stencil_ref;
+    }
+    std::array<VkPipelineColorBlendAttachmentState, 4> blend_attachments{};
+    for (uint32_t slot = 0; slot < target_count; ++slot) {
+        const CapturedDrawTarget& target = draw.targets[slot];
+        VkPipelineColorBlendAttachmentState& blend = blend_attachments[slot];
+        blend.blendEnable = target.blend_enable ? VK_TRUE : VK_FALSE;
+        blend.srcColorBlendFactor = ToVkBlend(target.src_blend);
+        blend.dstColorBlendFactor = ToVkBlend(target.dest_blend);
+        blend.colorBlendOp = ToVkBlendOp(target.blend_op);
+        blend.srcAlphaBlendFactor = ToVkBlend(target.src_blend_alpha);
+        blend.dstAlphaBlendFactor = ToVkBlend(target.dest_blend_alpha);
+        blend.alphaBlendOp = ToVkBlendOp(target.blend_op_alpha);
+        blend.colorWriteMask =
+            (target.write_mask & 1 ? VK_COLOR_COMPONENT_R_BIT : 0) |
+            (target.write_mask & 2 ? VK_COLOR_COMPONENT_G_BIT : 0) |
+            (target.write_mask & 4 ? VK_COLOR_COMPONENT_B_BIT : 0) |
+            (target.write_mask & 8 ? VK_COLOR_COMPONENT_A_BIT : 0);
+    }
     VkPipelineColorBlendStateCreateInfo color_blend{
         VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
-    color_blend.attachmentCount = 1;
-    color_blend.pAttachments = &blend_attachment;
+    color_blend.attachmentCount = target_count;
+    color_blend.pAttachments = blend_attachments.data();
     for (int i = 0; i < 4; ++i) color_blend.blendConstants[i] = draw.blend_factor[i];
     const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT,
                                              VK_DYNAMIC_STATE_SCISSOR,
@@ -5550,6 +5807,42 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0,
                             nullptr, 1, &barrier);
 
+    for (size_t slot = 1; slot < draw.targets.size(); ++slot) {
+        VkImageMemoryBarrier extra_barrier{
+            VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        extra_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        extra_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        extra_barrier.image = extra_color_images[slot - 1].image;
+        extra_barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        extra_barrier.subresourceRange.levelCount = 1;
+        extra_barrier.subresourceRange.layerCount = 1;
+        extra_barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        extra_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        extra_barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        fn.vkCmdPipelineBarrier(command_buffer,
+                                VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &extra_barrier);
+        VkBufferImageCopy extra_copy{};
+        extra_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        extra_copy.imageSubresource.layerCount = 1;
+        extra_copy.imageExtent = {draw.width, draw.height, 1};
+        fn.vkCmdCopyBufferToImage(command_buffer,
+                                  extra_color_uploads[slot - 1].buffer,
+                                  extra_color_images[slot - 1].image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                                  &extra_copy);
+        extra_barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        extra_barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        extra_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        extra_barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                                      VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        fn.vkCmdPipelineBarrier(command_buffer,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                0, 0, nullptr, 0, nullptr, 1, &extra_barrier);
+    }
+
     for (size_t t = 0; t < draw.textures.size(); ++t) {
         barrier.image = texture_images[t].image;
         barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -5596,6 +5889,16 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                                   depth_image.image,
                                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
                                   &depth_copy);
+        if (draw.stencil_enable != 0) {
+            VkBufferImageCopy stencil_copy{};
+            stencil_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+            stencil_copy.imageSubresource.layerCount = 1;
+            stencil_copy.imageExtent = {draw.depth_width, draw.depth_height, 1};
+            fn.vkCmdCopyBufferToImage(command_buffer, stencil_upload.buffer,
+                                      depth_image.image,
+                                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                                      &stencil_copy);
+        }
         barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         barrier.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -5804,6 +6107,16 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer,
                                   1, &readback_copy);
     }
+    for (size_t slot = 1; slot < draw.targets.size(); ++slot) {
+        VkBufferImageCopy extra_copy{};
+        extra_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        extra_copy.imageSubresource.layerCount = 1;
+        extra_copy.imageExtent = {draw.width, draw.height, 1};
+        fn.vkCmdCopyImageToBuffer(
+            command_buffer, extra_color_images[slot - 1].image,
+            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            extra_readbacks[slot - 1].buffer, 1, &extra_copy);
+    }
     if (draw.has_depth) {
         VkImageMemoryBarrier depth_barrier{
             VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
@@ -5835,6 +6148,16 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         fn.vkCmdCopyImageToBuffer(command_buffer, depth_image.image,
                                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                   depth_readback.buffer, 1, &depth_copy);
+        if (draw.stencil_enable != 0) {
+            VkBufferImageCopy stencil_copy{};
+            stencil_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+            stencil_copy.imageSubresource.layerCount = 1;
+            stencil_copy.imageExtent = {draw.depth_width, draw.depth_height, 1};
+            fn.vkCmdCopyImageToBuffer(command_buffer, depth_image.image,
+                                      VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                      stencil_readback.buffer, 1,
+                                      &stencil_copy);
+        }
     }
     if (shared_texture != nullptr) {
         VkImageMemoryBarrier shared_barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
@@ -5961,6 +6284,18 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                              static_cast<const uint8_t*>(readback.mapped) +
                                  draw.before.size());
     }
+    result.target_pixels.clear();
+    if (readback.mapped != nullptr) {
+        const auto* base = static_cast<const uint8_t*>(readback.mapped);
+        result.target_pixels.emplace_back(base, base + draw.before.size());
+    }
+    for (size_t slot = 1; slot < draw.targets.size(); ++slot) {
+        if (extra_readbacks[slot - 1].mapped == nullptr) continue;
+        const auto* target_base =
+            static_cast<const uint8_t*>(extra_readbacks[slot - 1].mapped);
+        result.target_pixels.emplace_back(
+            target_base, target_base + draw.targets[slot].before.size());
+    }
     if (draw.has_depth && depth_readback.mapped != nullptr) {
         const auto* rendered =
             static_cast<const uint8_t*>(depth_readback.mapped);
@@ -5994,6 +6329,36 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                     }
                 }
                 result.depth_match = result.depth_mismatched_samples == 0;
+            }
+        }
+    }
+    if (draw.has_depth && draw.stencil_enable != 0 &&
+        stencil_readback.mapped != nullptr) {
+        const auto* rendered_stencil =
+            static_cast<const uint8_t*>(stencil_readback.mapped);
+        const size_t samples =
+            static_cast<size_t>(draw.depth_width) * draw.depth_height;
+        result.stencil_rendered_checksum =
+            vultra::checksum::Fnv1a64(rendered_stencil, samples);
+        if (draw.has_depth_after) {
+            const std::vector<uint8_t> reference = PackStencilAspect(
+                draw.depth_format, draw.depth_width, draw.depth_height,
+                draw.depth_after);
+            if (reference.size() == samples) {
+                result.stencil_compare_ran = true;
+                result.stencil_reference_checksum = vultra::checksum::Fnv1a64(
+                    reference.data(), reference.size());
+                for (size_t i = 0; i < samples; ++i) {
+                    if (tile_count > 1) {
+                        const uint32_t row =
+                            static_cast<uint32_t>(i / draw.depth_width);
+                        if (row < tile_y0 || row >= tile_y1) continue;
+                    }
+                    if (rendered_stencil[i] != reference[i]) {
+                        ++result.stencil_mismatched_samples;
+                    }
+                }
+                result.stencil_match = result.stencil_mismatched_samples == 0;
             }
         }
     }
@@ -7193,7 +7558,11 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
         composite.validation_note = render.validation_note;
         composite.depth_compare_ran = true;
         composite.depth_match = true;
+        composite.stencil_compare_ran = true;
+        composite.stencil_match = true;
         std::vector<uint8_t> composed(draw.after.size(), 0);
+        std::vector<std::vector<uint8_t>> composed_targets(
+            draw.targets.size(), std::vector<uint8_t>(draw.after.size(), 0));
         std::string gpu_names;
         std::vector<CapturedDrawRenderResult> tile_renders(tile_count);
         std::vector<int> tile_gpu_indices(tile_count);
@@ -7237,6 +7606,10 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                 tile_render.depth_mismatched_samples;
             composite.depth_max_delta =
                 (std::max)(composite.depth_max_delta, tile_render.depth_max_delta);
+            composite.stencil_match =
+                composite.stencil_match && tile_render.stencil_match;
+            composite.stencil_mismatched_samples +=
+                tile_render.stencil_mismatched_samples;
             if (tile == 0) {
                 composite.depth_reference_checksum =
                     tile_render.depth_reference_checksum;
@@ -7266,9 +7639,25 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                         tile_render.pixels.data() +
                             static_cast<size_t>(y0) * row_bytes,
                         static_cast<size_t>(y1 - y0) * row_bytes);
+            for (size_t slot = 0; slot < draw.targets.size(); ++slot) {
+                if (slot >= tile_render.target_pixels.size()) {
+                    composite.render_ok = false;
+                    composite.error =
+                        "tile " + std::to_string(tile) +
+                        ": missing render-target readback";
+                    break;
+                }
+                std::memcpy(
+                    composed_targets[slot].data() +
+                        static_cast<size_t>(y0) * row_bytes,
+                    tile_render.target_pixels[slot].data() +
+                        static_cast<size_t>(y0) * row_bytes,
+                    static_cast<size_t>(y1 - y0) * row_bytes);
+            }
         }
         composite.gpu_name = gpu_names;
         composite.pixels = std::move(composed);
+        composite.target_pixels = std::move(composed_targets);
         render = std::move(composite);
     }
     result.vulkan_gpu = render.gpu_name;
@@ -7291,6 +7680,11 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.depth_reference_checksum = render.depth_reference_checksum;
     result.depth_rendered_checksum = render.depth_rendered_checksum;
     result.rendered_depth = render.depth_pixels;
+    result.stencil_compare_ran = render.stencil_compare_ran;
+    result.stencil_match = render.stencil_match;
+    result.stencil_mismatched_samples = render.stencil_mismatched_samples;
+    result.stencil_reference_checksum = render.stencil_reference_checksum;
+    result.stencil_rendered_checksum = render.stencil_rendered_checksum;
     if (!render.render_ok || render.pixels.size() != draw.after.size()) {
         result.outcome = "failed";
         result.error = render.error.empty() ? "Vulkan replay failed" : render.error;
@@ -7299,8 +7693,46 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.rendered_checksum = HashBytes(render.pixels);
     result.rendered_pixels = render.pixels;
     result.comparison_ran = true;
-    const CapturedDrawPixelComparison comparison =
+    CapturedDrawPixelComparison comparison =
         CompareCapturedDrawPixels(draw.after, render.pixels);
+    if (draw.targets.size() > 1) {
+        // Every render target is compared; slot 0/1 details are reported in
+        // the mrt fields and the aggregate drives the outcome.
+        comparison.max_delta = 0;
+        comparison.mismatched_pixels = 0;
+        comparison.exact = true;
+        for (size_t slot = 0; slot < draw.targets.size(); ++slot) {
+            const std::vector<uint8_t>& expected = draw.targets[slot].after;
+            const std::vector<uint8_t> empty;
+            const std::vector<uint8_t>& rendered =
+                slot < render.target_pixels.size() ? render.target_pixels[slot]
+                                                   : empty;
+            const CapturedDrawPixelComparison slot_comparison =
+                CompareCapturedDrawPixels(expected, rendered);
+            comparison.max_delta =
+                (std::max)(comparison.max_delta, slot_comparison.max_delta);
+            comparison.mismatched_pixels += slot_comparison.mismatched_pixels;
+            comparison.exact = comparison.exact && slot_comparison.exact;
+            if (slot == 0) {
+                result.mrt_match0 = slot_comparison.exact;
+                result.mrt_mismatched0 = slot_comparison.mismatched_pixels;
+                result.mrt_max_delta0 = slot_comparison.max_delta;
+                result.mrt_reference0 = HashBytes(expected);
+                result.mrt_rendered0 = HashBytes(rendered);
+                result.mrt_rtv0_changed =
+                    draw.targets[0].before != draw.targets[0].after;
+            } else if (slot == 1) {
+                result.mrt_match1 = slot_comparison.exact;
+                result.mrt_mismatched1 = slot_comparison.mismatched_pixels;
+                result.mrt_max_delta1 = slot_comparison.max_delta;
+                result.mrt_reference1 = HashBytes(expected);
+                result.mrt_rendered1 = HashBytes(rendered);
+                result.mrt_rtv1_changed =
+                    draw.targets[1].before != draw.targets[1].after;
+            }
+        }
+        result.mrt_slot_count = static_cast<uint32_t>(draw.targets.size());
+    }
     result.max_delta = comparison.max_delta;
     result.mismatched_pixels = comparison.mismatched_pixels;
     result.pixels_match = comparison.exact;
@@ -7329,14 +7761,23 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                          detected && result.validation_clean;
     } else {
         const bool depth_clean = !result.depth_compare_ran || result.depth_match;
-        result.outcome = (result.pixels_match && result.validation_clean && depth_clean)
-                             ? "game-draw-replayed"
-                             : "failed";
+        const bool stencil_clean =
+            !result.stencil_compare_ran || result.stencil_match;
+        result.outcome =
+            (result.pixels_match && result.validation_clean && depth_clean &&
+             stencil_clean)
+                ? "game-draw-replayed"
+                : "failed";
         result.success = result.pipeline_created && result.render_ok && result.comparison_ran &&
-                         result.pixels_match && result.validation_clean && depth_clean;
+                         result.pixels_match && result.validation_clean && depth_clean &&
+                         stencil_clean;
         if (result.pixels_match && result.validation_clean && !depth_clean &&
             result.error.empty()) {
             result.error = "replayed depth does not match the captured depth";
+        }
+        if (result.pixels_match && result.validation_clean && !stencil_clean &&
+            result.error.empty()) {
+            result.error = "replayed stencil does not match the captured stencil";
         }
     }
     if (external_backend) {
@@ -15501,6 +15942,13 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
              json::HexU64(result.depth_reference_checksum));
     root.Set("depth_rendered_checksum",
              json::HexU64(result.depth_rendered_checksum));
+    root.Set("stencil_compare_ran", result.stencil_compare_ran);
+    root.Set("stencil_compare_match", result.stencil_match);
+    root.Set("stencil_mismatched_samples", result.stencil_mismatched_samples);
+    root.Set("stencil_reference_depth_checksum",
+             json::HexU64(result.stencil_reference_checksum));
+    root.Set("stencil_rendered_depth_checksum",
+             json::HexU64(result.stencil_rendered_checksum));
     root.Set("control", result.control);
     root.Set("control_detected", result.control_detected);
     root.Set("negative_control_detected", result.negative_control_detected);

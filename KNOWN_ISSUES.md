@@ -1043,6 +1043,14 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-082** T-157 MRT and stencil support is validated with synthetic fixtures
+  derived from live draw 2602. The PS declares a single output, so additional
+  targets are validated as pass-through (unchanged) rather than a real second
+  shader output; independent blend state for targets 2-3 is not captured and is
+  rejected. The stencil write control is a manifest edit (REPLACE 255), not a
+  live non-trivial stencil draw. Per-tile depth/stencil checksums come from the
+  first tile. One title range.
+
 - **K-081** T-156 BC texture support is validated only with synthetic variants
   of live draw 2602 (a solid white 4x4 slot replaced by exactly-decoding BC1/
   BC3 blocks), not a live capture containing a BC texture. Only single-mip 2D

@@ -5718,8 +5718,10 @@ VULTRA_TEST(captured_draw_rejects_unsupported_render_state) {
         CHECK_EQ(result.outcome, std::string("unsupported-capture"));
         CHECK(result.error.find(text) != std::string::npos);
     };
-    expect("rtv_count=2", "multiple render targets");
-    expect("independent_blend=1", "multiple render targets");
+    expect("rtv_count=2", "disagrees with the captured render-target slots");
+    expect("rtv_count=5", "one to four render targets");
+    expect("independent_blend=1 rtv_count=3 rtv1_ok=1 rtv2_ok=1",
+           "independent blend state for targets 2-3");
     expect("sample_mask=0", "sample-mask");
     expect("scissor=1", "scissor-enabled");
     expect("depth_bias=1", "depth-bias");

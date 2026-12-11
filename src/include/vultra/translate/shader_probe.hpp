@@ -251,6 +251,11 @@ struct CapturedDrawReplayResult {
     float depth_max_delta = 0.0f;
     uint64_t depth_reference_checksum = 0;
     uint64_t depth_rendered_checksum = 0;
+    bool stencil_compare_ran = false;
+    bool stencil_match = false;
+    uint32_t stencil_mismatched_samples = 0;
+    uint64_t stencil_reference_checksum = 0;
+    uint64_t stencil_rendered_checksum = 0;
     std::vector<uint8_t> rendered_depth;
     std::string note;
 };
