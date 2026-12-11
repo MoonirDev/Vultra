@@ -1043,6 +1043,13 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-085** T-160 in-game overlay is a solid green quad only (no text, image or
+  widget rendering), drawn once per Present into backbuffer 0. Backbuffer dump
+  validation is restricted to 8-bit BGRA/RGBA formats. It runs on whichever
+  adapter presents the swapchain, so there is no multi-GPU aspect. One title,
+  no long-run stability measurement. `VULTRA_OVERLAY=1` is required; the overlay
+  is off by default.
+
 - **K-084** T-159 distinct multi-slot sampler state is validated synthetically:
   the live captures bind only sampler slot 0, so the per-slot differential uses
   a non-constant slot-1 texture on draw 2602 (different rendered checksums for

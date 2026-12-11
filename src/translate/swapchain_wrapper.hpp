@@ -1,6 +1,7 @@
 #pragma once
 
 #include "proxy_counters.hpp"
+#include "overlay.hpp"
 
 #include <windows.h>
 
@@ -113,6 +114,8 @@ public:
         if (frame_reset_ != nullptr) frame_reset_();
         SignalFrameReset();
         CaptureBackBuffer();
+        overlay_.SetSwapChain(real_);
+        overlay_.BeforePresent(real_);
         counters_->present_calls.fetch_add(1, std::memory_order_relaxed);
         counters_->last_sync_interval.store(sync_interval, std::memory_order_relaxed);
         counters_->last_flags.store(flags, std::memory_order_relaxed);
@@ -152,6 +155,7 @@ public:
                                             DXGI_FORMAT new_format,
                                             UINT swap_chain_flags) override {
         counters_->resize_calls.fetch_add(1, std::memory_order_relaxed);
+        overlay_.OnResize();
         const HRESULT hr =
             real_->ResizeBuffers(buffer_count, width, height, new_format, swap_chain_flags);
         counters_->last_resize_hresult.store(hr, std::memory_order_relaxed);
@@ -200,6 +204,8 @@ public:
         if (frame_reset_ != nullptr) frame_reset_();
         SignalFrameReset();
         CaptureBackBuffer();
+        overlay_.SetSwapChain(real_);
+        overlay_.BeforePresent(real_);
         counters_->present1_calls.fetch_add(1, std::memory_order_relaxed);
         counters_->last_sync_interval.store(sync_interval, std::memory_order_relaxed);
         counters_->last_present1_flags.store(present_flags, std::memory_order_relaxed);
@@ -508,6 +514,7 @@ private:
     IDXGISwapChain3* real3_ = nullptr;
     ProxyInterceptCounters* counters_ = nullptr;
     FrameResetFn frame_reset_ = nullptr;
+    VultraOverlay overlay_;
     std::atomic<ULONG> refs_{1};
 };
 
