@@ -136,7 +136,11 @@ uniform-only vertex module.
   accepted. A8_UNORM is expanded to RGBA8; other compressed/typed formats are
   not added here.
 - The external backend is an external process and is not bundled or
-  redistributed. The captured DXBC is not committed.
+  redistributed. The captured DXBC is not committed. The register-keyed
+  binding/input mapping relies on the configured `dxbc-spirv` backend naming
+  resources `cbN`/`sN`/`tN` and inputs by semantic; another backend or a
+  renamed module fails closed. Uniform blocks with nested struct members are
+  also rejected by the size derivation.
 - Specialized hand-written captures (depth-background, aperture, color) are
   still rejected in external mode.
 - The `A8_UNORM` expansion is CPU-side and increases that texture's upload

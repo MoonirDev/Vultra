@@ -1018,7 +1018,10 @@
   storage descriptors, partial decorations, sets above 1, duplicate registers
   and unsupported uniform-block layouts fail closed. The VS input signature is
   verified against the supported semantic locations, and multi-RTV/sample-mask/
-  scissor/depth-bias/depth-read-only captures are rejected. The ~347.5 MB draw
+  scissor/depth-bias/depth-read-only captures are rejected. The mapping relies
+  on the configured `dxbc-spirv` backend naming resources `cbN`/`sN`/`tN` and
+  inputs by semantic; another backend or a renamed module fails closed, and
+  uniform blocks with nested struct members are rejected. The ~347.5 MB draw
   binaries and full event log are not committed.
 
 - **K-071** T-145 external-backend frame-sequence replay plumbing executed; the
