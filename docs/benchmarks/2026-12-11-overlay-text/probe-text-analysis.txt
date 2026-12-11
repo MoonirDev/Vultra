@@ -1,0 +1,4 @@
+﻿text region colors: [(25, 229, 51, 255), (64, 128, 191, 255), (255, 255, 255, 255)] count 3
+white text pixels: 252
+quad background (200,200): (25, 229, 51, 255)
+outside quad (150,150): (64, 128, 191, 255)

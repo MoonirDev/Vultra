@@ -14,6 +14,39 @@
 
 namespace vultra::translate::detail {
 
+// 5x7 bitmap glyphs (bit 4 = leftmost) used by the overlay text. The atlas is
+// one 8x8 cell per glyph in the order of this table.
+struct OverlayGlyph {
+    char ch;
+    uint8_t rows[7];
+};
+
+constexpr OverlayGlyph kOverlayGlyphs[] = {
+    {'0', {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E}},
+    {'1', {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E}},
+    {'2', {0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F}},
+    {'3', {0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E}},
+    {'4', {0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02}},
+    {'5', {0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E}},
+    {'6', {0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E}},
+    {'7', {0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08}},
+    {'8', {0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E}},
+    {'9', {0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C}},
+    {'F', {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10}},
+    {'P', {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10}},
+    {'S', {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E}},
+    {'G', {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F}},
+    {'U', {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}},
+    {' ', {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+};
+
+constexpr uint32_t kOverlayGlyphCount =
+    static_cast<uint32_t>(sizeof(kOverlayGlyphs) / sizeof(kOverlayGlyphs[0]));
+constexpr uint32_t kOverlayAtlasCell = 8;
+constexpr uint32_t kOverlayAtlasWidth = kOverlayGlyphCount * kOverlayAtlasCell;
+constexpr uint32_t kOverlayAtlasHeight = 8;
+constexpr uint32_t kOverlayMaxTextChars = 64;
+
 // Minimal experimental in-game overlay. When VULTRA_OVERLAY=1 it draws a
 // small colored quad into the top-left corner of the swapchain backbuffer
 // immediately before Present, inside the game process. It is off by default
@@ -48,12 +81,28 @@ public:
         if (ps_) ps_->Release();
         if (layout_) layout_->Release();
         if (vb_) vb_->Release();
+        if (text_vs_) text_vs_->Release();
+        if (text_ps_) text_ps_->Release();
+        if (text_layout_) text_layout_->Release();
+        if (text_vb_) text_vb_->Release();
+        if (font_texture_) font_texture_->Release();
+        if (font_srv_) font_srv_->Release();
+        if (font_sampler_) font_sampler_->Release();
+        if (text_blend_) text_blend_->Release();
         if (context_) context_->Release();
         if (device_) device_->Release();
         vs_ = nullptr;
         ps_ = nullptr;
         layout_ = nullptr;
         vb_ = nullptr;
+        text_vs_ = nullptr;
+        text_ps_ = nullptr;
+        text_layout_ = nullptr;
+        text_vb_ = nullptr;
+        font_texture_ = nullptr;
+        font_srv_ = nullptr;
+        font_sampler_ = nullptr;
+        text_blend_ = nullptr;
         context_ = nullptr;
         device_ = nullptr;
         ready_ = false;
@@ -134,7 +183,107 @@ private:
         buffer_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
         D3D11_SUBRESOURCE_DATA initial{};
         initial.pSysMem = vertices;
-        return SUCCEEDED(device_->CreateBuffer(&buffer_desc, &initial, &vb_));
+        if (FAILED(device_->CreateBuffer(&buffer_desc, &initial, &vb_))) {
+            return false;
+        }
+        return InitializeText();
+    }
+
+    bool InitializeText() {
+        const char* vs_source =
+            "struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD; };\n"
+            "VSOut main(float2 position : POSITION, float2 uv : TEXCOORD) {\n"
+            "  VSOut output;\n"
+            "  output.pos = float4(position, 0.0, 1.0);\n"
+            "  output.uv = uv;\n"
+            "  return output;\n"
+            "}\n";
+        const char* ps_source =
+            "Texture2D atlas : register(t0);\n"
+            "SamplerState atlas_sampler : register(s0);\n"
+            "float4 main(float4 position : SV_Position, float2 uv : TEXCOORD) : SV_Target {\n"
+            "  float alpha = atlas.Sample(atlas_sampler, uv).r;\n"
+            "  return float4(1.0, 1.0, 1.0, alpha);\n"
+            "}\n";
+        std::vector<uint8_t> vs_blob;
+        std::vector<uint8_t> ps_blob;
+        if (!CompileShader(vs_source, "main", "vs_4_0", &vs_blob) ||
+            !CompileShader(ps_source, "main", "ps_4_0", &ps_blob)) {
+            return false;
+        }
+        if (FAILED(device_->CreateVertexShader(vs_blob.data(), vs_blob.size(),
+                                               nullptr, &text_vs_)) ||
+            FAILED(device_->CreatePixelShader(ps_blob.data(), ps_blob.size(),
+                                              nullptr, &text_ps_))) {
+            return false;
+        }
+        D3D11_INPUT_ELEMENT_DESC elements[2] = {
+            {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0,
+             D3D11_INPUT_PER_VERTEX_DATA, 0},
+            {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 8,
+             D3D11_INPUT_PER_VERTEX_DATA, 0}};
+        if (FAILED(device_->CreateInputLayout(elements, 2, vs_blob.data(),
+                                              vs_blob.size(), &text_layout_))) {
+            return false;
+        }
+
+        std::vector<uint8_t> atlas(kOverlayAtlasWidth * kOverlayAtlasHeight, 0);
+        for (uint32_t glyph = 0; glyph < kOverlayGlyphCount; ++glyph) {
+            for (uint32_t row = 0; row < 7; ++row) {
+                for (uint32_t column = 0; column < 5; ++column) {
+                    if ((kOverlayGlyphs[glyph].rows[row] &
+                         (1u << (4 - column))) != 0) {
+                        atlas[row * kOverlayAtlasWidth + glyph * kOverlayAtlasCell +
+                               column] = 255;
+                    }
+                }
+            }
+        }
+        D3D11_TEXTURE2D_DESC atlas_desc{};
+        atlas_desc.Width = kOverlayAtlasWidth;
+        atlas_desc.Height = kOverlayAtlasHeight;
+        atlas_desc.MipLevels = 1;
+        atlas_desc.ArraySize = 1;
+        atlas_desc.Format = DXGI_FORMAT_R8_UNORM;
+        atlas_desc.SampleDesc.Count = 1;
+        atlas_desc.Usage = D3D11_USAGE_DEFAULT;
+        atlas_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA atlas_data{atlas.data(), kOverlayAtlasWidth, 0};
+        if (FAILED(device_->CreateTexture2D(&atlas_desc, &atlas_data,
+                                            &font_texture_)) ||
+            FAILED(device_->CreateShaderResourceView(font_texture_, nullptr,
+                                                      &font_srv_))) {
+            return false;
+        }
+        D3D11_SAMPLER_DESC sampler_desc{};
+        sampler_desc.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
+        sampler_desc.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sampler_desc.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sampler_desc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sampler_desc.MaxLOD = D3D11_FLOAT32_MAX;
+        if (FAILED(device_->CreateSamplerState(&sampler_desc, &font_sampler_))) {
+            return false;
+        }
+        D3D11_BUFFER_DESC text_buffer{};
+        text_buffer.ByteWidth =
+            kOverlayMaxTextChars * 6 * sizeof(float) * 4;
+        text_buffer.Usage = D3D11_USAGE_DYNAMIC;
+        text_buffer.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        text_buffer.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        if (FAILED(device_->CreateBuffer(&text_buffer, nullptr, &text_vb_))) {
+            return false;
+        }
+        D3D11_BLEND_DESC blend_desc{};
+        blend_desc.RenderTarget[0].BlendEnable = TRUE;
+        blend_desc.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+        blend_desc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+        blend_desc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+        blend_desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+        blend_desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+        blend_desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+        blend_desc.RenderTarget[0].RenderTargetWriteMask =
+            D3D11_COLOR_WRITE_ENABLE_ALL;
+        return SUCCEEDED(device_->CreateBlendState(&blend_desc, &text_blend_));
     }
 
     bool CompileShader(const char* source, const char* entry, const char* model,
@@ -265,6 +414,20 @@ private:
                       height_, static_cast<unsigned>(format_));
         Log(message);
 
+        ID3D11ShaderResourceView* saved_srv = nullptr;
+        context_->PSGetShaderResources(0, 1, &saved_srv);
+        ID3D11SamplerState* saved_sampler = nullptr;
+        context_->PSGetSamplers(0, 1, &saved_sampler);
+        UpdateFps();
+        char text[32] = {};
+        std::snprintf(text, sizeof(text), "FPS %u",
+                      static_cast<unsigned>(smoothed_fps_ + 0.5));
+        DrawText(text, 8.0f, 8.0f, 2.0f);
+        context_->PSSetShaderResources(0, 1, &saved_srv);
+        context_->PSSetSamplers(0, 1, &saved_sampler);
+        if (saved_srv != nullptr) saved_srv->Release();
+        if (saved_sampler != nullptr) saved_sampler->Release();
+
         context_->OMSetRenderTargets(1, &saved_rtv, saved_dsv);
         context_->OMSetBlendState(saved_blend, blend_factor, sample_mask);
         context_->OMSetDepthStencilState(saved_depth, stencil_ref);
@@ -286,6 +449,93 @@ private:
         if (saved_vb != nullptr) saved_vb->Release();
         if (saved_vs != nullptr) saved_vs->Release();
         if (saved_ps != nullptr) saved_ps->Release();
+    }
+
+    void UpdateFps() {
+        LARGE_INTEGER now{};
+        QueryPerformanceCounter(&now);
+        if (frequency_.QuadPart == 0) QueryPerformanceFrequency(&frequency_);
+        if (last_present_.QuadPart != 0 && frequency_.QuadPart != 0) {
+            const double dt =
+                static_cast<double>(now.QuadPart - last_present_.QuadPart) /
+                static_cast<double>(frequency_.QuadPart);
+            if (dt > 0.0) {
+                const double instant = 1.0 / dt;
+                smoothed_fps_ = smoothed_fps_ == 0.0
+                                    ? instant
+                                    : smoothed_fps_ * 0.9 + instant * 0.1;
+            }
+        }
+        last_present_ = now;
+    }
+
+    void DrawText(const char* text, float x, float y, float scale) {
+        if (text_vb_ == nullptr || font_srv_ == nullptr || text_layout_ == nullptr) {
+            return;
+        }
+        struct TextVertex {
+            float x, y, u, v;
+        };
+        std::vector<TextVertex> vertices;
+        vertices.reserve(kOverlayMaxTextChars * 6);
+        const float glyph_width = 5.0f * scale;
+        const float glyph_height = 7.0f * scale;
+        const float advance = 6.0f * scale;
+        const float u_step = 1.0f / static_cast<float>(kOverlayAtlasWidth);
+        const auto to_ndc_x = [this](float px) {
+            return px / static_cast<float>(width_) * 2.0f - 1.0f;
+        };
+        const auto to_ndc_y = [this](float py) {
+            return 1.0f - py / static_cast<float>(height_) * 2.0f;
+        };
+        uint32_t count = 0;
+        for (const char* c = text; *c != '\0' && count < kOverlayMaxTextChars;
+             ++c, ++count) {
+            int glyph = -1;
+            for (uint32_t g = 0; g < kOverlayGlyphCount; ++g) {
+                if (kOverlayGlyphs[g].ch == *c) {
+                    glyph = static_cast<int>(g);
+                    break;
+                }
+            }
+            if (glyph < 0) continue;
+            const float x0 = x + static_cast<float>(count) * advance;
+            const float y0 = y;
+            const float x1 = x0 + glyph_width;
+            const float y1 = y0 + glyph_height;
+            const float u0 =
+                static_cast<float>(glyph * kOverlayAtlasCell) * u_step;
+            const float u1 = u0 + 5.0f * u_step;
+            const float v0 = 0.0f;
+            const float v1 = 7.0f / static_cast<float>(kOverlayAtlasHeight);
+            const float nx0 = to_ndc_x(x0);
+            const float nx1 = to_ndc_x(x1);
+            const float ny0 = to_ndc_y(y0);
+            const float ny1 = to_ndc_y(y1);
+            const TextVertex quad[6] = {{nx0, ny0, u0, v0}, {nx1, ny0, u1, v0},
+                                       {nx0, ny1, u0, v1}, {nx1, ny0, u1, v0},
+                                       {nx1, ny1, u1, v1}, {nx0, ny1, u0, v1}};
+            vertices.insert(vertices.end(), quad, quad + 6);
+        }
+        if (vertices.empty()) return;
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (FAILED(context_->Map(text_vb_, 0, D3D11_MAP_WRITE_DISCARD, 0,
+                                 &mapped))) {
+            return;
+        }
+        std::memcpy(mapped.pData, vertices.data(),
+                    vertices.size() * sizeof(TextVertex));
+        context_->Unmap(text_vb_, 0);
+        const UINT stride = sizeof(TextVertex);
+        const UINT offset = 0;
+        context_->IASetVertexBuffers(0, 1, &text_vb_, &stride, &offset);
+        context_->IASetInputLayout(text_layout_);
+        context_->VSSetShader(text_vs_, nullptr, 0);
+        context_->PSSetShader(text_ps_, nullptr, 0);
+        context_->PSSetShaderResources(0, 1, &font_srv_);
+        context_->PSSetSamplers(0, 1, &font_sampler_);
+        context_->OMSetBlendState(text_blend_, nullptr, 0xFFFFFFFFu);
+        context_->Draw(static_cast<UINT>(vertices.size()), 0);
     }
 
     void DumpIfRequested() {
@@ -365,6 +615,17 @@ private:
     ID3D11PixelShader* ps_ = nullptr;
     ID3D11InputLayout* layout_ = nullptr;
     ID3D11Buffer* vb_ = nullptr;
+    ID3D11VertexShader* text_vs_ = nullptr;
+    ID3D11PixelShader* text_ps_ = nullptr;
+    ID3D11InputLayout* text_layout_ = nullptr;
+    ID3D11Buffer* text_vb_ = nullptr;
+    ID3D11Texture2D* font_texture_ = nullptr;
+    ID3D11ShaderResourceView* font_srv_ = nullptr;
+    ID3D11SamplerState* font_sampler_ = nullptr;
+    ID3D11BlendState* text_blend_ = nullptr;
+    LARGE_INTEGER frequency_{};
+    LARGE_INTEGER last_present_{};
+    double smoothed_fps_ = 0.0;
     UINT width_ = 0;
     UINT height_ = 0;
     DXGI_FORMAT format_ = DXGI_FORMAT_UNKNOWN;

@@ -1,0 +1,4 @@
+﻿full rows 216
+text region: white 304 green 872 other 0
+inside quad (100,100): (25, 229, 51, 255)
+outside quad (600,100): (39, 32, 48, 255)

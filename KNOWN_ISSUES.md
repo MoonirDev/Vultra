@@ -1043,6 +1043,11 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-086** T-161 overlay text covers only digits and `FPSGU` glyphs, one fixed
+  2x line at (8,8); GPU adapter text is not shown. Backbuffer dump validation
+  needs an 8-bit format. The overlay runs on the presenting adapter (no
+  multi-GPU aspect), and stability was checked only in short runs of one title.
+
 - **K-085** T-160 in-game overlay is a solid green quad only (no text, image or
   widget rendering), drawn once per Present into backbuffer 0. Backbuffer dump
   validation is restricted to 8-bit BGRA/RGBA formats. It runs on whichever
