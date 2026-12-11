@@ -767,6 +767,7 @@ struct CapturedDrawTexture {
     uint32_t format = 0;
     uint32_t width = 0;
     uint32_t height = 0;
+    uint32_t mips = 1;
     std::vector<uint8_t> data;
 };
 
@@ -1293,6 +1294,21 @@ uint32_t TextureDataSize(uint32_t dxgi_format, uint32_t width,
     const uint64_t blocks_y = (static_cast<uint64_t>(height) + 3) / 4;
     const uint64_t size = blocks_x * blocks_y * block_bytes;
     return size > 0xFFFFFFFFull ? 0 : static_cast<uint32_t>(size);
+}
+
+// Total bytes of a full mip chain (each mip tightly packed).
+uint32_t MipChainSize(uint32_t dxgi_format, uint32_t width, uint32_t height,
+                      uint32_t mips) {
+    if (mips == 0 || mips > 16) return 0;
+    uint64_t total = 0;
+    for (uint32_t mip = 0; mip < mips; ++mip) {
+        const uint32_t mip_width = (std::max)(1u, width >> mip);
+        const uint32_t mip_height = (std::max)(1u, height >> mip);
+        const uint32_t plane = TextureDataSize(dxgi_format, mip_width, mip_height);
+        if (plane == 0) return 0;
+        total += plane;
+    }
+    return total > 0xFFFFFFFFull ? 0 : static_cast<uint32_t>(total);
 }
 
 bool IsUnsafeCaptureFilename(const std::string& name) {
@@ -1975,8 +1991,11 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                 *error = "vb_slots.txt has an unsafe slot file";
                 return false;
             }
-            if (binding.slot > 15 || binding.stride == 0 ||
-                binding.offset >= bytes) {
+            // Stride 0 is legal (constant data for every vertex) but then
+            // the offset must be 0; otherwise the slot must start inside it.
+            if (binding.slot > 15 ||
+                (binding.stride == 0 ? binding.offset != 0
+                                     : binding.offset >= bytes)) {
                 *error = "vb_slots.txt has an unsupported slot";
                 return false;
             }
@@ -2031,6 +2050,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         *error = "captured RTV or texture format is not supported";
         return false;
     }
+    // texture.bin holds mip 0; the full chain comes from texture_slots.txt.
     const uint32_t texture_bytes =
         TextureDataSize(draw->texture_format, draw->texture_width,
                         draw->texture_height);
@@ -2123,22 +2143,31 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                 return false;
             }
             const auto file = tokens.find("file");
+            const auto chain = tokens.find("chain");
             if (file == tokens.end() || file->second.empty()) {
                 *error = "texture_slots.txt has a slot without a file";
                 return false;
             }
-            if (dim != 4 || array != 1 || samples != 1 || mips != 1 ||
-                srv_most != 0 || srv_mips != 1) {
-                *error = "only single-mip 2D non-array textures are supported";
+            std::string texture_file = file->second;
+            if (mips > 1) {
+                if (chain == tokens.end() || chain->second.empty()) {
+                    *error = "a multi-mip texture slot has no chain file";
+                    return false;
+                }
+                texture_file = chain->second;
+            }
+            if (dim != 4 || array != 1 || samples != 1 || mips == 0 ||
+                srv_mips == 0 || srv_most + srv_mips > mips) {
+                *error = "only 2D non-array textures with a valid SRV range are supported";
                 return false;
             }
             const uint32_t texture_data_size =
-                TextureDataSize(format, width, height);
+                MipChainSize(format, width, height, mips);
             if (texture_data_size == 0) {
                 *error = "captured texture format is not supported";
                 return false;
             }
-            if (IsUnsafeCaptureFilename(file->second)) {
+            if (IsUnsafeCaptureFilename(texture_file)) {
                 *error = "texture slot file is not a safe filename";
                 return false;
             }
@@ -2146,7 +2175,8 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             texture.format = format;
             texture.width = width;
             texture.height = height;
-            if (!ReadFile(root / platform::WideFromUtf8(file->second),
+            texture.mips = mips;
+            if (!ReadFile(root / platform::WideFromUtf8(texture_file),
                           &texture.data) ||
                 texture.data.size() != texture_data_size) {
                 *error = "texture slot file is missing or has the wrong size";
@@ -4349,9 +4379,16 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             for (const auto& candidate : mapped_bindings) {
                 if (candidate.slot == attribute.binding) binding = &candidate;
             }
-            if (binding == nullptr || attribute.offset >= binding->stride ||
-                (static_cast<uint64_t>(highest_vertex) + 1) * binding->stride >
-                    binding->data.size()) {
+            const bool covered =
+                binding != nullptr &&
+                (binding->stride == 0
+                     ? static_cast<uint64_t>(attribute.offset) + 16 <=
+                           binding->data.size()
+                     : attribute.offset < binding->stride &&
+                           (static_cast<uint64_t>(highest_vertex) + 1) *
+                                   binding->stride <=
+                               binding->data.size());
+            if (!covered) {
                 result.error =
                     "captured vertex data does not cover the indexed draw";
                 cleanup();
@@ -4427,7 +4464,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     std::array<VkFormat, 4> texture_vk_formats{};
     std::array<std::vector<uint8_t>, 4> texture_upload_data;
     for (size_t i = 0; i < draw.textures.size(); ++i) {
-        if (draw.textures[i].format == 65) {
+        if (draw.textures[i].format == 65 && draw.textures[i].mips == 1) {
             texture_vk_formats[i] = VK_FORMAT_R8G8B8A8_UNORM;
             const size_t pixels =
                 static_cast<size_t>(draw.textures[i].width) *
@@ -4449,7 +4486,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             draw.textures[i].width, draw.textures[i].height,
             texture_vk_formats[i],
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-            VK_IMAGE_ASPECT_COLOR_BIT, &error);
+            VK_IMAGE_ASPECT_COLOR_BIT, &error, true, draw.textures[i].mips);
     }
     std::vector<uint8_t> depth_data;
     std::vector<uint8_t> stencil_data;
@@ -5955,6 +5992,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
 
     for (size_t t = 0; t < draw.textures.size(); ++t) {
         barrier.image = texture_images[t].image;
+        barrier.subresourceRange.levelCount = draw.textures[t].mips;
         barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         barrier.srcAccessMask = 0;
@@ -5962,15 +6000,25 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                                 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
                                 nullptr, 1, &barrier);
-        VkBufferImageCopy texture_copy{};
-        texture_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        texture_copy.imageSubresource.layerCount = 1;
-        texture_copy.imageExtent = {draw.textures[t].width,
-                                    draw.textures[t].height, 1};
-        fn.vkCmdCopyBufferToImage(command_buffer, texture_uploads[t].buffer,
-                                  texture_images[t].image,
-                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
-                                  &texture_copy);
+        VkDeviceSize texture_offset = 0;
+        for (uint32_t mip = 0; mip < draw.textures[t].mips; ++mip) {
+            const uint32_t mip_width =
+                (std::max)(1u, draw.textures[t].width >> mip);
+            const uint32_t mip_height =
+                (std::max)(1u, draw.textures[t].height >> mip);
+            VkBufferImageCopy texture_copy{};
+            texture_copy.bufferOffset = texture_offset;
+            texture_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            texture_copy.imageSubresource.mipLevel = mip;
+            texture_copy.imageSubresource.layerCount = 1;
+            texture_copy.imageExtent = {mip_width, mip_height, 1};
+            fn.vkCmdCopyBufferToImage(command_buffer, texture_uploads[t].buffer,
+                                      texture_images[t].image,
+                                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                                      &texture_copy);
+            texture_offset += TextureDataSize(draw.textures[t].format,
+                                              mip_width, mip_height);
+        }
         barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -5984,6 +6032,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         barrier.image = depth_image.image;
         barrier.subresourceRange.aspectMask =
             VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+        barrier.subresourceRange.levelCount = 1;
         barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         barrier.srcAccessMask = 0;
@@ -7467,17 +7516,12 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
             result.error = "external draw replay does not support control/perturbation modes";
             return result;
         }
-        if (IsDepthBackgroundCapture(capture_dir) ||
-            IsApertureSpriteCapture(capture_dir) ||
-            IsColorDrawCapture(capture_dir)) {
-            result.outcome = "unsupported-capture";
-            result.error =
-                "external draw replay does not support the specialized hand-written capture fixtures";
-            return result;
-        }
+        // Specialized fixtures stay on their hand-written paths; in external
+        // mode the generic path attempts them instead (it fails closed with a
+        // specific loader error when it cannot replay them).
     }
 
-    if (IsDepthBackgroundCapture(capture_dir)) {
+    if (!external_backend && IsDepthBackgroundCapture(capture_dir)) {
         if (perturb_texture || perturb_ubo) {
             result.outcome = "unsupported-capture";
             result.error =
@@ -7491,7 +7535,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
         specialized.shader_dir = result.shader_dir;
         return specialized;
     }
-    if (IsApertureSpriteCapture(capture_dir)) {
+    if (!external_backend && IsApertureSpriteCapture(capture_dir)) {
         if (perturb_texture || perturb_ubo) {
             result.outcome = "unsupported-capture";
             result.error =
@@ -7505,7 +7549,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
         specialized.shader_dir = result.shader_dir;
         return specialized;
     }
-    if (IsColorDrawCapture(capture_dir)) {
+    if (!external_backend && IsColorDrawCapture(capture_dir)) {
         if (perturb_texture || perturb_ubo) {
             result.outcome = "unsupported-capture";
             result.error = "texture/UBO perturbations require the textured Unity draw replay";

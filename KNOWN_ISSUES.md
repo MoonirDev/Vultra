@@ -1043,6 +1043,14 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-091** T-167 draw 502 (12-mip BC3 depth-background capture replayed through
+  the generic external path) is validation-clean but differs from the captured
+  RTV on 9,708 of 2,073,600 pixels with max delta 1. A point-sampling control
+  gives the identical mismatch, so it is not filter precision; the cause is an
+  unresolved 1-ULP value difference in the multi-mip BC3 path. The capture range
+  500-505 is invalid as a whole sequence (interleaved targets, 3 chain
+  mismatches); only individual draws were replayed.
+
 - **K-090** T-166 replay profiling shows Vulkan instance/device setup
   (76-142 ms) dominates a replay; pipeline creation is 8-19 ms, submit 1-13 ms
   and readback ~17 ms. Caching the instance process-wide helped the 10-draw
