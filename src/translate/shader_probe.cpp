@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -782,6 +783,8 @@ struct CapturedDrawData {
     uint32_t depth_func = 8;
     uint32_t depth_write = 0;
     std::vector<uint8_t> depth_before;
+    std::vector<uint8_t> depth_after;
+    bool has_depth_after = false;
 };
 
 struct CapturedColorDraw {
@@ -1043,6 +1046,12 @@ struct CapturedDrawRenderResult {
     uint32_t validation_error_count = 0;
     std::string validation_note;
     std::vector<uint8_t> pixels;
+    bool depth_compare_ran = false;
+    bool depth_match = false;
+    uint32_t depth_mismatched_samples = 0;
+    float depth_max_delta = 0.0f;
+    uint64_t depth_reference_checksum = 0;
+    uint64_t depth_rendered_checksum = 0;
     std::string error;
 };
 
@@ -1619,6 +1628,15 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                 static_cast<size_t>(draw->depth_width) * draw->depth_height * 8) {
             *error = "depth_before.bin is missing or has the wrong size";
             return false;
+        }
+        std::vector<uint8_t> depth_after;
+        if (ReadFile(root / "depth_after.bin", &depth_after)) {
+            if (depth_after.size() != draw->depth_before.size()) {
+                *error = "depth_after.bin has the wrong size";
+                return false;
+            }
+            draw->depth_after = std::move(depth_after);
+            draw->has_depth_after = true;
         }
     }
     draw->textures.clear();
@@ -3558,6 +3576,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     vk::BufferAllocation color_upload;
     std::array<vk::BufferAllocation, 4> texture_uploads;
     vk::BufferAllocation depth_upload;
+    vk::BufferAllocation depth_readback;
     vk::BufferAllocation readback;
     vk::BufferAllocation vertex_buffer;
     vk::BufferAllocation index_buffer;
@@ -3715,6 +3734,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         device->DestroyBuffer(color_upload);
         for (auto& buffer : texture_uploads) device->DestroyBuffer(buffer);
         device->DestroyBuffer(depth_upload);
+        device->DestroyBuffer(depth_readback);
         device->DestroyBuffer(readback);
         device->DestroyBuffer(vertex_buffer);
         device->DestroyBuffer(index_buffer);
@@ -3888,7 +3908,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         depth_image = device->CreateImage2D(
             draw.depth_width, draw.depth_height, VK_FORMAT_D32_SFLOAT_S8_UINT,
             VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
-                VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
             VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, &error);
         depth_data = PackDepthAspect(draw.depth_format, draw.depth_width,
                                      draw.depth_height, draw.depth_before);
@@ -3897,6 +3918,12 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             cleanup();
             return result;
         }
+        depth_readback = device->CreateBuffer(
+            static_cast<uint64_t>(draw.depth_width) * draw.depth_height * 4,
+            VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
     }
     if (!use_live_before) {
         color_upload = device->CreateBuffer(
@@ -3962,7 +3989,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         }
     }
     if (!color_image.image || !textures_ready ||
-        (draw.has_depth && (!depth_image.image || !depth_upload.buffer)) ||
+        (draw.has_depth &&
+         (!depth_image.image || !depth_upload.buffer || !depth_readback.buffer)) ||
         (!use_live_before && !color_upload.buffer) ||
         (!use_gpu_checksum && !readback.buffer) ||
         !vertex_buffer.buffer || !index_buffer.buffer || !uniform0.buffer ||
@@ -5433,6 +5461,34 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer,
                                   1, &readback_copy);
     }
+    if (draw.has_depth) {
+        VkImageMemoryBarrier depth_barrier{
+            VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        depth_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        depth_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        depth_barrier.image = depth_image.image;
+        depth_barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+        depth_barrier.subresourceRange.levelCount = 1;
+        depth_barrier.subresourceRange.layerCount = 1;
+        depth_barrier.oldLayout =
+            VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        depth_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        depth_barrier.srcAccessMask =
+            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        depth_barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        fn.vkCmdPipelineBarrier(command_buffer,
+                                VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                                    VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &depth_barrier);
+        VkBufferImageCopy depth_copy{};
+        depth_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+        depth_copy.imageSubresource.layerCount = 1;
+        depth_copy.imageExtent = {draw.depth_width, draw.depth_height, 1};
+        fn.vkCmdCopyImageToBuffer(command_buffer, depth_image.image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                  depth_readback.buffer, 1, &depth_copy);
+    }
     if (shared_texture != nullptr) {
         VkImageMemoryBarrier shared_barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
         shared_barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -5557,6 +5613,36 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         result.pixels.assign(static_cast<const uint8_t*>(readback.mapped),
                              static_cast<const uint8_t*>(readback.mapped) +
                                  draw.before.size());
+    }
+    if (draw.has_depth && depth_readback.mapped != nullptr) {
+        const auto* rendered =
+            static_cast<const uint8_t*>(depth_readback.mapped);
+        const size_t samples =
+            static_cast<size_t>(draw.depth_width) * draw.depth_height;
+        result.depth_rendered_checksum =
+            vultra::checksum::Fnv1a64(rendered, samples * 4);
+        if (draw.has_depth_after) {
+            const std::vector<uint8_t> reference = PackDepthAspect(
+                draw.depth_format, draw.depth_width, draw.depth_height,
+                draw.depth_after);
+            if (reference.size() == samples * 4) {
+                result.depth_compare_ran = true;
+                result.depth_reference_checksum =
+                    vultra::checksum::Fnv1a64(reference.data(), reference.size());
+                for (size_t i = 0; i < samples; ++i) {
+                    float expected = 0.0f;
+                    float actual = 0.0f;
+                    std::memcpy(&expected, reference.data() + i * 4, 4);
+                    std::memcpy(&actual, rendered + i * 4, 4);
+                    const float delta = std::fabs(expected - actual);
+                    if (delta != 0.0f) ++result.depth_mismatched_samples;
+                    if (delta > result.depth_max_delta) {
+                        result.depth_max_delta = delta;
+                    }
+                }
+                result.depth_match = result.depth_mismatched_samples == 0;
+            }
+        }
     }
     device->FreeCommandBuffer(command_buffer);
     fn.vkDestroyFence(handle, fence, nullptr);
@@ -6737,6 +6823,12 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.rtv_changed = draw.before != draw.after;
     result.reference_checksum = HashBytes(draw.after);
     if (!render.error.empty()) result.error_detail = render.error;
+    result.depth_compare_ran = render.depth_compare_ran;
+    result.depth_match = render.depth_match;
+    result.depth_mismatched_samples = render.depth_mismatched_samples;
+    result.depth_max_delta = render.depth_max_delta;
+    result.depth_reference_checksum = render.depth_reference_checksum;
+    result.depth_rendered_checksum = render.depth_rendered_checksum;
     if (!render.render_ok || render.pixels.size() != draw.after.size()) {
         result.outcome = "failed";
         result.error = render.error.empty() ? "Vulkan replay failed" : render.error;
@@ -6774,11 +6866,16 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
         result.success = result.pipeline_created && result.render_ok && result.comparison_ran &&
                          detected && result.validation_clean;
     } else {
-        result.outcome = (result.pixels_match && result.validation_clean)
+        const bool depth_clean = !result.depth_compare_ran || result.depth_match;
+        result.outcome = (result.pixels_match && result.validation_clean && depth_clean)
                              ? "game-draw-replayed"
                              : "failed";
         result.success = result.pipeline_created && result.render_ok && result.comparison_ran &&
-                         result.pixels_match && result.validation_clean;
+                         result.pixels_match && result.validation_clean && depth_clean;
+        if (result.pixels_match && result.validation_clean && !depth_clean &&
+            result.error.empty()) {
+            result.error = "replayed depth does not match the captured depth";
+        }
     }
     if (external_backend) {
         result.note =
@@ -14928,6 +15025,14 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("mismatched_pixels", result.mismatched_pixels);
     root.Set("reference_checksum", json::HexU64(result.reference_checksum));
     root.Set("rendered_checksum", json::HexU64(result.rendered_checksum));
+    root.Set("depth_compare_ran", result.depth_compare_ran);
+    root.Set("depth_match", result.depth_match);
+    root.Set("depth_mismatched_samples", result.depth_mismatched_samples);
+    root.Set("depth_max_delta", static_cast<double>(result.depth_max_delta));
+    root.Set("depth_reference_checksum",
+             json::HexU64(result.depth_reference_checksum));
+    root.Set("depth_rendered_checksum",
+             json::HexU64(result.depth_rendered_checksum));
     root.Set("control", result.control);
     root.Set("control_detected", result.control_detected);
     root.Set("negative_control_detected", result.negative_control_detected);

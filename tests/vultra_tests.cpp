@@ -5607,6 +5607,12 @@ VULTRA_TEST(captured_draw_replay_report) {
     result.stencil_topology = 4;
     result.stencil_scissor = 0;
     result.viewport_width = 1920.0f;
+    result.depth_compare_ran = true;
+    result.depth_match = true;
+    result.depth_mismatched_samples = 0;
+    result.depth_max_delta = 0.0f;
+    result.depth_reference_checksum = 0x9abc;
+    result.depth_rendered_checksum = 0x9abc;
     const auto json = vultra::translate::CapturedDrawReplayToJson(result, "build", "timestamp");
     const std::string text = vultra::json::Serialize(json, true);
     CHECK(text.find("vultra_translation_game_draw_replay") != std::string::npos);
@@ -5634,6 +5640,11 @@ VULTRA_TEST(captured_draw_replay_report) {
     CHECK(text.find("\"stencil_topology\": 4") != std::string::npos);
     CHECK(text.find("0x0000000000001234") != std::string::npos);
     CHECK(text.find("0x0000000000005678") != std::string::npos);
+    CHECK(text.find("\"depth_compare_ran\": true") != std::string::npos);
+    CHECK(text.find("\"depth_match\": true") != std::string::npos);
+    CHECK(text.find("\"depth_mismatched_samples\": 0") != std::string::npos);
+    CHECK(text.find("\"depth_max_delta\": 0") != std::string::npos);
+    CHECK(text.find("0x0000000000009abc") != std::string::npos);
 }
 
 VULTRA_TEST(captured_draw_external_requires_inventory) {

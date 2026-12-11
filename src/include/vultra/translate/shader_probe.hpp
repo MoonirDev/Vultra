@@ -245,6 +245,12 @@ struct CapturedDrawReplayResult {
     std::vector<uint32_t> mrt_slot_max_delta;
     std::vector<uint64_t> mrt_slot_reference;
     std::vector<uint64_t> mrt_slot_rendered;
+    bool depth_compare_ran = false;
+    bool depth_match = false;
+    uint32_t depth_mismatched_samples = 0;
+    float depth_max_delta = 0.0f;
+    uint64_t depth_reference_checksum = 0;
+    uint64_t depth_rendered_checksum = 0;
     std::string note;
 };
 

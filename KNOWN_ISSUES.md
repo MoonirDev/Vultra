@@ -1032,18 +1032,25 @@
   layouts are vectors). The ~347.5 MB draw binaries and full event log are not
   committed.
 
-- **K-073** T-148 synthetic between-draw clear validation is prepared but
-  blocked. `scripts/verify-synthetic-clear.py` builds a two-draw fixture from
-  the live 2598/2593 draws (visible first draw, red clear at draw 1, invisible
-  second draw, red expected after) and checks the positive and no-clear
-  negative reports. `--build-only` passes: one clear event, 5,760,000 red
-  bytes, red FNV `0x8f9a2f6be8f79525`, chained before/after and draw ordinals.
-  Full execution cannot start because Smart App Control blocks the freshly
-  linked `vultra_bench.exe` with `WinError 4551`; the same policy blocks
-  `vultra_tests.exe`. Depth-write readback is not implemented, and the live
-  draws all use `depth_write=0` with zero depth planes. Needs the user to
-  allow/sign the freshly linked binaries or run the script on an unrestricted
-  machine.
+- **K-073** T-148 synthetic between-draw clear validation executed when Smart
+  App Control briefly allowed `vultra_bench.exe`: all 11 checks pass. The
+  positive fixture (visible 2598 draw, red clear at draw 1, no-op 2594 draw,
+  red expected after) reports `applied_clears=1`, `matched_draws=2`,
+  `final_match=true`, final checksum `0x8f9a2f6be8f79525` and 0 validation
+  errors; the no-clear negative control reports `final_match=false` and
+  `0x31112d700f9cd55d`. The fixture is synthetic from existing live captures,
+  and the between-draw clear is applied in host memory to the chained before
+  image, not by replaying a GPU clear command. Later runs are again blocked by
+  Smart App Control (`WinError 4551`) on freshly linked binaries.
+
+- **K-074** T-149 depth readback is implemented but not executed. The generic
+  replay now copies the depth aspect after the draw and compares it with the
+  captured `depth_after.bin`; a mismatch fails the replay. Smart App Control
+  blocked the freshly linked `vultra_bench.exe`/`vultra_tests.exe` after the
+  change, so the readback and the write-enabled nonzero-depth control were not
+  run. The live draws use `depth_write=0` and zero depth planes and their
+  captured `depth_after` equals `depth_before`, which the readback is expected
+  (not yet observed) to match.
 
 - **K-071** T-145 external-backend frame-sequence replay plumbing executed; the
   first attempt had no successful external replay. `RunCapturedFrameSequence`

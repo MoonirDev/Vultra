@@ -4,7 +4,7 @@
 Builds a two-draw fixture from the live 2593-2602 capture:
 
   draw 0: the visible 2598 draw (captured output 0x31112d700f9cd55d)
-  draw 1: the invisible 2593 draw, with a red clear event at at_draw=1
+  draw 1: the no-op 2594 draw, with a red clear event at at_draw=1
           and a red expected rtv_after
 
 If the sequence applies the clear, draw 1 replays from red and the final image
@@ -35,7 +35,7 @@ def build_fixture(capture_root: Path, fixture: Path, with_clear: bool) -> None:
         shutil.rmtree(fixture)
     fixture.mkdir(parents=True)
     shutil.copytree(capture_root / "draw_2598", fixture / "draw_0")
-    shutil.copytree(capture_root / "draw_2593", fixture / "draw_1")
+    shutil.copytree(capture_root / "draw_2594", fixture / "draw_1")
 
     manifest0 = fixture / "draw_0" / "manifest.txt"
     manifest1 = fixture / "draw_1" / "manifest.txt"
@@ -47,7 +47,7 @@ def build_fixture(capture_root: Path, fixture: Path, with_clear: bool) -> None:
     )
     manifest1.write_text(
         manifest1.read_text(encoding="utf-8").replace(
-            "draw_index=2593", "draw_index=1"
+            "draw_index=2594", "draw_index=1"
         ),
         encoding="utf-8",
     )
@@ -132,8 +132,8 @@ def main() -> int:
     shader_dir = capture_root / "shaders"
     backend = args.backend.resolve() if args.backend.exists() else None
     if not (capture_root / "draw_2598").is_dir() or \
-       not (capture_root / "draw_2593").is_dir():
-        print(f"capture root is missing draw_2598/draw_2593: {capture_root}",
+       not (capture_root / "draw_2594").is_dir():
+        print(f"capture root is missing draw_2598/draw_2594: {capture_root}",
               file=sys.stderr)
         return 2
     if not bench.exists():
@@ -199,13 +199,15 @@ def main() -> int:
         ("positive skipped_clears", positive_report.get("skipped_clears"), 0),
         ("positive matched_draws", positive_report.get("matched_draws"), 2),
         ("positive final_match", positive_report.get("final_match"), True),
-        ("positive final_checksum", positive_report.get("final_checksum"),
+        ("positive final_checksum",
+         positive_report.get("final_rendered_checksum"),
          f"0x{RED_CHECKSUM:016x}"),
         ("positive validation_error_count",
          positive_report.get("validation_error_count"), 0),
         ("negative final_match", negative_report.get("final_match"), False),
         ("negative applied_clears", negative_report.get("applied_clears"), 0),
-        ("negative final_checksum", negative_report.get("final_checksum"),
+        ("negative final_checksum",
+         negative_report.get("final_rendered_checksum"),
          f"0x{FIRST_AFTER_CHECKSUM:016x}"),
     ]
     failed = False
