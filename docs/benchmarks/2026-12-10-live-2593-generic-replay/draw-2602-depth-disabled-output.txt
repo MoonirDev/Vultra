@@ -1,4 +1,4 @@
-﻿Vultra 0.1.0 (Release, build 2026-12-11T00:33:07Z eb006199b778)
+Vultra 0.1.0 (Release, build 2026-12-11T00:33:07Z eb006199b778)
 Log: C:\Users\LocalAcnt\AppData\Local\Vultra\logs\benchmark-20261210-190519.log
 
 Vultra real-game draw replay

@@ -1,4 +1,4 @@
-﻿Smart App Control block evidence (2026-12-10 local, 2026-12-11T01:05Z runs)
+Smart App Control block evidence (2026-12-10 local, 2026-12-11T01:05Z runs)
 
 vultra_tests.exe reports (167 tests, 2 failures):
   [ FAIL ] dxbc_spirv_cli_translates_with_mock_backend
