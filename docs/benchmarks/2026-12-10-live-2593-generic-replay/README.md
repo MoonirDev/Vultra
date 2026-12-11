@@ -51,8 +51,11 @@ Captured draw metadata:
   texture slot 0 A8_UNORM 1024x1024, slot 1 RGBA8 4x4, TEXCOORD1 input.
 
 Build: `2026-12-11T00:33:07Z eb006199b778` plus the working-tree changes. The
-replay evidence below was rerun with the final source (including the fail-closed
-decoration check). GPU: NVIDIA GeForce RTX 5060. Backend:
+replay evidence below was rerun with the register-keyed canonicalizer and
+fail-closed checks. The final case-insensitive input-name, image-dimension and
+`sampler_ok` follow-up was committed after that rerun; those checks do not
+change valid captures, but the final-source replay rerun was SAC-blocked. GPU:
+NVIDIA GeForce RTX 5060. Backend:
 `%TEMP%\dxbc-spirv-src\build\tools\dxbc_compiler.exe` via
 `VULTRA_DXBC_SPIRV_BACKEND`.
 
