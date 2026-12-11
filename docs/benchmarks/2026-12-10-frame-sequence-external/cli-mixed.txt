@@ -1,0 +1,60 @@
+Vultra 0.1.0 (Release, build 2026-12-11T00:14:23Z 6e34c202122c-dirty)
+Log: C:\Users\LocalAcnt\AppData\Local\Vultra\logs\benchmark-20261210-181502.log
+
+Vultra captured-frame sequence replay
+{
+  "applied_clears": 0,
+  "build": "Vultra 0.1.0 (Release, build 2026-12-11T00:14:23Z 6e34c202122c-dirty)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-seq",
+  "chained_pairs": 1,
+  "draw_count": 2,
+  "draws": [
+    {
+      "error": "external vertex shader translation failed (unsupported-backend)",
+      "max_delta": 0,
+      "mismatched_pixels": 0,
+      "ordinal": 1,
+      "outcome": "translation-failed",
+      "pixels_match": false,
+      "reference_checksum": "0x0000000000000000",
+      "rendered_checksum": "0x0000000000000000",
+      "success": false,
+      "translator": "external-backend",
+      "validation_clean": true,
+      "validation_error_count": 0
+    }
+  ],
+  "error": "draw 1 did not produce a replay image: external vertex shader translation failed (unsupported-backend)",
+  "external_backend": true,
+  "final_match": false,
+  "final_max_delta": 0,
+  "final_mismatched_pixels": 0,
+  "final_reference_checksum": "0x0000000000000000",
+  "final_rendered_checksum": "0x0000000000000000",
+  "gpu_index": -1,
+  "image_checksum": "0x0000000000000000",
+  "image_error": "",
+  "image_exported": false,
+  "image_height": 0,
+  "image_path": "",
+  "image_width": 0,
+  "matched_draws": 0,
+  "outcome": "replay-failed",
+  "perturbed_feed": false,
+  "range": "1-2",
+  "schema": 1,
+  "sequence_caveat": "uses the existing per-draw Vulkan replay paths; each later draw receives the previous rendered pixels as its before image; between-draw clears are applied from frame_events.txt when rtv_id matches and the target is single-sample R8G8B8A8_UNORM; copy/resolve events that write the replayed resource fail closed, read-only copies/resolves are left to the per-draw capture; the optional external backend translates captured DXBC from shader_dir but currently supports the textured Unity draw only",
+  "shader_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-clear808\\shaders",
+  "skipped_clears": 0,
+  "success": false,
+  "target_groups": 1,
+  "timestamp": "2026-12-11T00:15:03Z",
+  "tool": "vultra_frame_sequence",
+  "unhandled_events": 0,
+  "validation_clean": true,
+  "validation_error_count": 0,
+  "validation_requested": false
+}
+
+Frame sequence report: C:\Users\LOCALA~1\AppData\Local\Temp\vultra-t145-external2.json
+Frame sequence replay failed: draw 1 did not produce a replay image: external vertex shader translation failed (unsupported-backend)

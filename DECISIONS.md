@@ -1083,3 +1083,5 @@ and a frame graph/presentation path.
 See `ARCHITECTURE.md`, T-136–T-144, and `docs/benchmarks/2026-12-10-frame-*`.
 
 Addendum (T-145): the external DXBC backend is opt-in and requires a captured shader inventory; it is an alternative per-draw translation path, not a guarantee of arbitrary shader coverage.
+
+Addendum 2 (T-145): the external backend currently supports the textured Unity draw only; depth/aperture/color and other hash pairs are rejected before translation.

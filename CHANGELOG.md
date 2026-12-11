@@ -1865,9 +1865,8 @@ appeared, at within-frame ordinal 0 (80 resets total).
   same-resource draw ranges. The draw-log path cache is resettable for tests.
 - The WARP draw-log test sets the path before `InstallDrawHooks` and checks ID
   stability across repeated draws, a distinct second target and a slot-0-hole
-  draw. The build compiles, but the freshly linked test/bench binaries are
-  Smart App Control-blocked (Device Guard 4551); the test is source-only/
-  unexecuted and a live metadata scan produced no log.
+  draw. Executed: 165 tests, 0 failures; the logged IDs are 1,1,2,2. A live
+  metadata scan produced no log under the Device Guard block.
 - Documented the frame-range capture/validation/replay pipeline in
   `ARCHITECTURE.md` and ADR-062, including the fail-closed event rules and the
   explicit non-goals (general translation, full-frame replay, presentation).
@@ -1878,10 +1877,12 @@ appeared, at within-frame ordinal 0 (80 resets total).
   them to each per-draw replay. The sequence CLI reuses
   `--draw-replay-external-backend --draw-replay-shader-dir`; JSON carries
   `external_backend`, `shader_dir` and per-draw `translator`.
-- The opt-in sequence test covers the missing-shader-dir failure and an
-  optional `VULTRA_FRAME_SEQUENCE_SHADER_DIR` success path. The build compiles,
-  but the test/bench binaries are Smart App Control-blocked and the planned
-  2593-2602 live capture produced no files; source-only/unexecuted.
+- The opt-in sequence test covers the missing-shader-dir failure and either an
+  unavailable-backend failure or the textured-Unity-only rejection. Executed:
+  165 tests, 0 failures; CLI missing-shader-dir exits 2, and the 806-810
+  inventory attempt exits 3 with `unsupported-backend` at draw 1. No successful
+  external replay yet; the 2593-2602 capture produced no files under the Device
+  Guard block and needs per-draw external generalization.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.

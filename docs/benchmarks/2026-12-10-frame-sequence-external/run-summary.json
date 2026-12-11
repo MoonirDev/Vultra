@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "date": "2026-12-10",
+  "title": "External-backend frame-sequence replay",
+  "status": "experimental",
+  "source": {
+    "head_at_link": "6e34c20",
+    "build": "Vultra 0.1.0 (Release, build 2026-12-11T00:14:23Z 6e34c202122c-dirty)",
+    "source_identity": "Dirty build: T-145 fixes were uncommitted at link time."
+  },
+  "executed": {
+    "suite": "165 tests, 0 failures",
+    "cli_missing_shader_dir": {
+      "exit": 2,
+      "message": "--draw-replay-external-backend requires --draw-replay-shader-dir <dir>"
+    },
+    "cli_external_inventory": {
+      "exit": 3,
+      "outcome": "replay-failed",
+      "error": "draw 1 did not produce a replay image: external vertex shader translation failed (unsupported-backend)",
+      "external_backend": true
+    }
+  },
+  "hashes": {
+    "tests_output_sha256": "605CA9D3FA0344545CD993BABBBBCE327CF0C83F41D9CA997CFD96112DB0E435",
+    "cli_missing_sha256": "53FF81FEBF5F7E8753EC06D327ABCDB6A86CC68E548D9FBD1C8D113E01390EB6",
+    "cli_mixed_sha256": "641F5653E844B214E04583019BDF649BEF6C46E2C8DE2703382706CF6CA1AA5C",
+    "sequence_report_sha256": "2677771B907190EF5D5155BAD81AF0CB1E91495F473F0484DD3932965F2F3CC8",
+    "test_binary_sha256": "D6C9A0C6F22DA1F5800FE67CC8515A61833575781B57892F7C146A7A8ED868D3",
+    "bench_binary_sha256": "E8860D122D89A030648BAD00BA94EA42934F7CE67024BE7237AC4D5814AAE18C"
+  },
+  "limitations": [
+    "No successful external translation/replay: the backend is unsupported in this environment.",
+    "External mode currently supports the textured Unity draw only.",
+    "The 2593-2602 live capture produced no files under the Device Guard block and needs per-draw external generalization.",
+    "One title/adapter; no Vulkan validation run for this increment."
+  ]
+}

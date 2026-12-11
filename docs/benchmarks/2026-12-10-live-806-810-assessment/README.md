@@ -88,9 +88,11 @@ The 806-810 draw log contains a 9-draw run starting at `index=2594` using
 `at_draw=2594` on `rtv_id=3` (the run's first draw). Capturing `2593-2602`
 would place that clear at the second captured draw, where the sequence applies
 it to the intermediate feed. The 806-810 shader inventory contains the matching
-`shader_12_vs.dxbc`/`shader_13_ps.dxbc`, so the external backend is the intended
-replay path. A proxy attempt for this range produced no capture (Smart App
-Control block); the target remains untested.
+`shader_12_vs.dxbc`/`shader_13_ps.dxbc`. However, the external backend
+currently supports the textured Unity draw only; this `0x09bb.../0x9ca6...`
+pair is rejected before translation, so the target needs per-draw external
+generalization in addition to the SAC block lifting. A proxy attempt for this
+range produced no capture.
 
 ## Files
 

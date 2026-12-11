@@ -142,10 +142,12 @@ status index, not a claim of completeness.
   draws use an unsupported shader pair. T-143 exports the final replay image as
   a 32-bit BMP (`--frame-sequence-image`); the 1920x1080 synthetic composite
   exports with `image_checksum=0xf2c6d30f04050f96`. T-144 adds stable
-  RTV/resource IDs to the draw log for cheap range scans; its test and a live
-  scan are currently Smart App Control-blocked and source-only. T-145 threads
-  the external DXBC backend through the sequence replay and CLI; its execution
-  and the 2593-2602 live capture are also blocked. The new `--translation-vgir` mode
+  RTV/resource IDs to the draw log; its WARP test executed (165/0, IDs
+  1,1,2,2) while a live scan remains blocked. T-145 threads the external DXBC
+  backend through the sequence replay and CLI; the plumbing executed
+  (missing-shader-dir exits 2; the inventory attempt reports
+  `unsupported-backend` at draw 1), but there is no successful external replay
+  and the 2593-2602 live capture remains blocked. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,

@@ -1,0 +1,27 @@
+Draw-log stable IDs - verification excerpts
+Date: 2026-12-10
+
+Build string:
+  Vultra 0.1.0 (Release, build 2026-12-11T00:14:23Z 6e34c202122c-dirty)
+
+Full suite:
+  $env:VULTRA_FRAME_SEQUENCE_TEST_DIR = "$env:TEMP\vultra-20mtd-seq"
+  build\bin\vultra_tests.exe
+  exit=0; 165 test(s), 0 failure(s).
+
+Draw-log excerpt:
+  index=0 ... rtv=1 rtv_id=1 rtv_resource_id=1
+  index=1 ... rtv=1 rtv_id=1 rtv_resource_id=1
+  index=2 ... rtv=1 rtv_id=2 rtv_resource_id=2
+  index=3 ... rtv=1 rtv_id=2 rtv_resource_id=2
+
+File SHA-256:
+  605CA9D3FA0344545CD993BABBBBCE327CF0C83F41D9CA997CFD96112DB0E435  tests-output.txt
+  8F8791207682736E902DB7C5E59A14DF439CC6EACCF70A5EC8C281E876471601  draw-log-excerpt.txt
+
+Binary SHA-256:
+  D6C9A0C6F22DA1F5800FE67CC8515A61833575781B57892F7C146A7A8ED868D3  vultra_tests.exe
+  E8860D122D89A030648BAD00BA94EA42934F7CE67024BE7237AC4D5814AAE18C  vultra_bench.exe
+
+Note:
+  The live metadata scan remains blocked; only the WARP unit test executed.

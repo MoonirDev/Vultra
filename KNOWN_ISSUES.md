@@ -998,28 +998,28 @@
   control that inverts the first replay's RGB and makes draw 2 fail on all
   2,073,600 pixels. One title/adapter.
 
-- **K-071** T-145 external-backend frame-sequence replay is source-only.
-  `RunCapturedFrameSequence` accepts `shader_dir`/`external_backend` and passes
-  them to each per-draw `RunCapturedDrawReplay`; the sequence CLI reuses
+- **K-071** T-145 external-backend frame-sequence replay plumbing executed; no
+  successful external replay. `RunCapturedFrameSequence` accepts
+  `shader_dir`/`external_backend` and passes them to each per-draw
+  `RunCapturedDrawReplay`; the sequence CLI reuses
   `--draw-replay-external-backend --draw-replay-shader-dir`, and JSON carries
-  `external_backend`, `shader_dir` and per-draw `translator`. The opt-in test
-  covers the missing-shader-dir failure and an optional
-  `VULTRA_FRAME_SEQUENCE_SHADER_DIR` success path. The build compiles, but the
-  test/bench binaries remain Smart App Control-blocked (Device Guard 4551) and
-  the planned 2593-2602 live capture produced no files. Limits: no executed
-  external replay; the external backend needs the captured DXBC inventory and
-  the checked `dxbc-spirv` wrapper; one title/adapter.
+  `external_backend`, `shader_dir` and per-draw `translator`. 165 tests, 0
+  failures; the missing-shader-dir case exits 2, and the 806-810 inventory
+  attempt exits 3 with `external vertex shader translation failed
+  (unsupported-backend)` at draw 1. Limits: no successful external replay in
+  this environment; external mode currently supports the textured Unity draw
+  only; the planned 2593-2602 capture produced no files under the Device Guard
+  block and needs per-draw external generalization; one title/adapter.
 
-- **K-070** T-144 draw-log stable IDs are source-only. `LogDraw` records the
-  first non-null bound RTV's `rtv_id` and `rtv_resource_id`; the draw-log path
-  cache is resettable for tests, and the WARP draw-log test sets the path
-  before `InstallDrawHooks`, checks stability across repeated draws, a distinct
-  second target and a slot-0-hole draw. The build compiles, but the freshly
-  linked test/bench binaries are Smart App Control-blocked (Device Guard 4551),
-  so the test is unexecuted; a live metadata-only scan was also blocked (no
-  draw log). Limits: no scan evidence; IDs use the same pointer-keyed map
-  (aliasing after release); the draw-log file grows with every logged draw;
-  only one target identity is recorded per draw.
+- **K-070** T-144 draw-log stable IDs executed in the WARP test. `LogDraw`
+  records the first non-null bound RTV's `rtv_id` and `rtv_resource_id`; the
+  draw-log path cache is resettable for tests, and the WARP draw-log test sets
+  the path before `InstallDrawHooks`, checks stability across repeated draws, a
+  distinct second target and a slot-0-hole draw. 165 tests, 0 failures; the
+  logged IDs are 1,1,2,2 including the hole draw. A live metadata-only scan was
+  blocked (no draw log). Limits: no game-scan evidence; IDs use the same
+  pointer-keyed map (aliasing after release); the draw-log file grows with every
+  logged draw; only one target identity is recorded per draw.
 
 - **K-069** T-143 frame-sequence image export is a synthetic-fixture BMP
   artifact, not presentation. `WriteBmp32` writes a 32-bit bottom-up BGRA BMP;

@@ -1,0 +1,1 @@
+--draw-replay-external-backend requires --draw-replay-shader-dir <dir>

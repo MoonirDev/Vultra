@@ -1,0 +1,38 @@
+External-backend frame-sequence replay - verification excerpts
+Date: 2026-12-10
+
+Build string:
+  Vultra 0.1.0 (Release, build 2026-12-11T00:14:23Z 6e34c202122c-dirty)
+
+Full suite:
+  $env:VULTRA_FRAME_SEQUENCE_TEST_DIR = "$env:TEMP\vultra-20mtd-seq"
+  build\bin\vultra_tests.exe
+  exit=0; 165 test(s), 0 failure(s).
+
+CLI missing shader dir:
+  build\bin\vultra_bench.exe --translation-frame-sequence \
+    --draw-capture-dir %TEMP%\vultra-20mtd-seq \
+    --draw-replay-external-backend
+  exit=2; "--draw-replay-external-backend requires --draw-replay-shader-dir <dir>"
+
+CLI with the 806-810 inventory:
+  ... --draw-replay-shader-dir %TEMP%\vultra-20mtd-clear808\shaders \
+    --json %TEMP%\vultra-t145-external2.json
+  exit=3; outcome=replay-failed;
+  error=draw 1 did not produce a replay image: external vertex shader
+        translation failed (unsupported-backend)
+  external_backend=true.
+
+File SHA-256:
+  605CA9D3FA0344545CD993BABBBBCE327CF0C83F41D9CA997CFD96112DB0E435  tests-output.txt
+  53FF81FEBF5F7E8753EC06D327ABCDB6A86CC68E548D9FBD1C8D113E01390EB6  cli-missing.txt
+  641F5653E844B214E04583019BDF649BEF6C46E2C8DE2703382706CF6CA1AA5C  cli-mixed.txt
+  2677771B907190EF5D5155BAD81AF0CB1E91495F473F0484DD3932965F2F3CC8  sequence-report.json
+
+Binary SHA-256:
+  D6C9A0C6F22DA1F5800FE67CC8515A61833575781B57892F7C146A7A8ED868D3  vultra_tests.exe
+  E8860D122D89A030648BAD00BA94EA42934F7CE67024BE7237AC4D5814AAE18C  vultra_bench.exe
+
+Note:
+  The external backend wrapper exists but reports unsupported-backend; no
+  successful external replay is claimed.

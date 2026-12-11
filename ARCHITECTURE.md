@@ -440,7 +440,9 @@ no injection or system modification is used.
   `rtv_before`, applies matching between-draw clears, and compares the final
   image with the last `rtv_after`. The optional
   `--draw-replay-external-backend --draw-replay-shader-dir` path translates
-  captured DXBC from an inventory instead of the hand-written shader paths.
+  captured DXBC from an inventory instead of the hand-written shader paths; it
+  currently supports the textured Unity draw only, and depth/aperture/color
+  captures or other hash pairs are rejected before translation.
 - Event guards fail closed: malformed lines, unknown events, non-RGBA8/MSAA
   clears, missing IDs and copies/resolves that write the replayed resource are
   rejected. Read-only copies/resolves are left to the per-draw capture.

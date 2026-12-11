@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "date": "2026-12-10",
+  "title": "Draw-log stable IDs",
+  "status": "experimental",
+  "source": {
+    "head_at_link": "6e34c20",
+    "build": "Vultra 0.1.0 (Release, build 2026-12-11T00:14:23Z 6e34c202122c-dirty)",
+    "source_identity": "Dirty build: T-145 changes were uncommitted at link time."
+  },
+  "executed": {
+    "suite": "165 tests, 0 failures",
+    "draw_log_test": "frame_events_record_clear_copy_resolve_ids PASS",
+    "draws": [
+      { "index": 0, "rtv_id": 1, "rtv_resource_id": 1 },
+      { "index": 1, "rtv_id": 1, "rtv_resource_id": 1 },
+      { "index": 2, "rtv_id": 2, "rtv_resource_id": 2 },
+      { "index": 3, "rtv_id": 2, "rtv_resource_id": 2 }
+    ]
+  },
+  "hashes": {
+    "tests_output_sha256": "605CA9D3FA0344545CD993BABBBBCE327CF0C83F41D9CA997CFD96112DB0E435",
+    "draw_log_excerpt_sha256": "8F8791207682736E902DB7C5E59A14DF439CC6EACCF70A5EC8C281E876471601",
+    "test_binary_sha256": "D6C9A0C6F22DA1F5800FE67CC8515A61833575781B57892F7C146A7A8ED868D3",
+    "bench_binary_sha256": "E8860D122D89A030648BAD00BA94EA42934F7CE67024BE7237AC4D5814AAE18C"
+  },
+  "limitations": [
+    "One WARP device/context and synthetic draws; not a game scan.",
+    "A live metadata-only scan produced no draw log under the Device Guard block.",
+    "Pointer-keyed IDs can alias after release; the log grows with every draw; only one target identity per draw.",
+    "No execution claim beyond the unit test."
+  ]
+}
