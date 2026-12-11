@@ -1043,6 +1043,12 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-083** T-158 multi-group frame replay is validated with a synthetic
+  interleaved fixture (live draws plus a no-op second draw per group), not a
+  fresh interleaved live capture. Copies that write a replayed resource still
+  fail closed, so such live ranges cannot replay. Only the last draw's image is
+  exported, and the run used one title range on two GPUs.
+
 - **K-082** T-157 MRT and stencil support is validated with synthetic fixtures
   derived from live draw 2602. The PS declares a single output, so additional
   targets are validated as pass-through (unchanged) rather than a real second

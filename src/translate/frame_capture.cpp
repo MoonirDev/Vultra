@@ -193,6 +193,7 @@ FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
         ParseU32(fields, "rtv_width", &summary.width);
         ParseU32(fields, "rtv_height", &summary.height);
         ParseU32(fields, "rtv_samples", &summary.samples);
+        ParseU32(fields, "depth", &summary.depth);
         const bool has_rtv_id = fields.find("rtv_id") != fields.end();
         if (has_rtv_id && !ParseU32(fields, "rtv_id", &summary.rtv_id)) {
             result.error = "draw " + std::to_string(summary.ordinal) +

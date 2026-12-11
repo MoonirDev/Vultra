@@ -19,6 +19,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace vultra::translate {
@@ -270,7 +271,7 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
     const std::string& capture_dir, bool validation, int gpu_index,
     bool perturb_intermediate, const std::string& image_path,
     const std::string& shader_dir, bool external_backend,
-    const std::vector<int>& gpu_assignment) {
+    const std::vector<int>& gpu_assignment, bool multi_group) {
     FrameSequenceReplayResult result;
     result.capture_dir = capture_dir;
     result.outcome = "frame-sequence-replay";
@@ -290,13 +291,25 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
     result.draw_count = frame.draw_count;
     result.validation_requested = validation;
     result.gpu_index = gpu_index;
-    if (frame.target_groups != 1 ||
-        frame.chained_pairs + 1 != frame.draw_count) {
-        result.outcome = "unsupported-capture";
-        result.error =
-            "frame sequence requires one target group with every consecutive "
-            "draw chained";
-        return result;
+    result.multi_group = multi_group;
+    if (!multi_group) {
+        if (frame.target_groups != 1 ||
+            frame.chained_pairs + 1 != frame.draw_count) {
+            result.outcome = "unsupported-capture";
+            result.error =
+                "frame sequence requires one target group with every consecutive "
+                "draw chained";
+            return result;
+        }
+    } else {
+        for (const auto& draw : frame.draws) {
+            if (draw.rtv_resource_id == 0) {
+                result.outcome = "unsupported-capture";
+                result.error =
+                    "multi-group replay requires rtv_resource_id in every draw";
+                return result;
+            }
+        }
     }
     const std::filesystem::path base(capture_dir);
     std::vector<std::pair<uint32_t, std::string>> entries;
@@ -440,11 +453,19 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         }
     } temp_guard{temp_root};
     constexpr uintmax_t kMaxSequenceBytes = 1024ull * 1024ull * 1024ull;
-    std::vector<uint8_t> previous_pixels;
-    std::vector<uint8_t> previous_depth;
+    // Multi-group replay keeps an independent color/depth feed per target
+    // resource; single-group replay uses the key 0 entry only.
+    struct GroupFeed {
+        std::vector<uint8_t> pixels;
+        std::vector<uint8_t> depth;
+    };
+    std::unordered_map<uint32_t, GroupFeed> group_feeds;
     std::vector<uint8_t> final_pixels;
     for (size_t i = 0; i < entries.size(); ++i) {
         const auto& entry = entries[i];
+        const uint32_t group_key =
+            i < frame.draws.size() ? frame.draws[i].rtv_resource_id : 0;
+        GroupFeed& group_feed = group_feeds[group_key];
         const std::filesystem::path source = base / entry.second;
         const std::filesystem::path target =
             temp_root / ("draw_" + std::to_string(entry.first));
@@ -472,7 +493,7 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             result.error = "could not copy draw " + std::to_string(entry.first);
             break;
         }
-        if (!previous_pixels.empty()) {
+        if (!group_feed.pixels.empty()) {
             bool clear_applied = true;
             for (const auto& clear : applied_clears) {
                 if (clear.ordinal != entry.first) continue;
@@ -480,7 +501,7 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
                 const FrameDrawSummary& draw = frame.draws[i];
                 const size_t expected =
                     static_cast<size_t>(draw.width) * draw.height * 4;
-                if (expected == 0 || previous_pixels.size() != expected) {
+                if (expected == 0 || group_feed.pixels.size() != expected) {
                     result.outcome = "unsupported-capture";
                     result.error =
                         "intermediate image size does not match the clear "
@@ -496,13 +517,13 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
                                          to_byte(clear.color[1]),
                                          to_byte(clear.color[2]),
                                          to_byte(clear.color[3])};
-                for (size_t p = 0; p + 3 < previous_pixels.size(); p += 4) {
-                    std::memcpy(previous_pixels.data() + p, rgba, sizeof(rgba));
+                for (size_t p = 0; p + 3 < group_feed.pixels.size(); p += 4) {
+                    std::memcpy(group_feed.pixels.data() + p, rgba, sizeof(rgba));
                 }
                 ++result.applied_clears;
             }
             if (!clear_applied) break;
-            std::vector<uint8_t> feed = previous_pixels;
+            std::vector<uint8_t> feed = group_feed.pixels;
             if (perturb_intermediate && i == 1) {
                 // Test-only control: invert the RGB channels of the first
                 // replay's output before feeding the next draw. If the next
@@ -522,12 +543,14 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
         bool depth_carried = false;
         uint64_t carried_depth_checksum = 0;
         const std::filesystem::path depth_target = target / "depth_before.bin";
-        if (!previous_depth.empty() &&
+        const bool target_uses_depth =
+            i < frame.draws.size() ? frame.draws[i].depth != 0 : true;
+        if (!group_feed.depth.empty() && target_uses_depth &&
             std::filesystem::exists(depth_target, ec)) {
             std::vector<uint8_t> captured_depth;
             if (!ReadBytes(depth_target, &captured_depth) ||
                 captured_depth.size() !=
-                    static_cast<size_t>(previous_depth.size() / 4) * 8) {
+                    static_cast<size_t>(group_feed.depth.size() / 4) * 8) {
                 result.outcome = "unsupported-capture";
                 result.error = "carried depth does not match the next draw's "
                                "depth attachment";
@@ -536,10 +559,10 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             // Keep the captured stencil bytes and replace the depth word with
             // the previous draw's rendered depth.
             std::vector<uint8_t> expanded(captured_depth.size());
-            for (size_t sample = 0; sample < previous_depth.size() / 4;
+            for (size_t sample = 0; sample < group_feed.depth.size() / 4;
                  ++sample) {
                 std::memcpy(expanded.data() + sample * 8,
-                            previous_depth.data() + sample * 4, 4);
+                            group_feed.depth.data() + sample * 4, 4);
                 std::memcpy(expanded.data() + sample * 8 + 4,
                             captured_depth.data() + sample * 8 + 4, 4);
             }
@@ -550,7 +573,7 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             }
             depth_carried = true;
             carried_depth_checksum = checksum::Fnv1a64(
-                previous_depth.data(), previous_depth.size());
+                group_feed.depth.data(), group_feed.depth.size());
         }
         const int draw_gpu =
             gpu_assignment.empty()
@@ -595,9 +618,9 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             break;
         }
         if (replay.pixels_match) ++result.matched_draws;
-        previous_pixels = replay.rendered_pixels;
+        group_feed.pixels = replay.rendered_pixels;
         if (!replay.rendered_depth.empty()) {
-            previous_depth = replay.rendered_depth;
+            group_feed.depth = replay.rendered_depth;
         }
     }
     if (!result.draws.empty()) {

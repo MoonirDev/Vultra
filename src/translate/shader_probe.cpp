@@ -1554,6 +1554,10 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         }
     }
     draw->stencil_enable = stencil;
+    if (stencil != 0 && !draw->has_depth) {
+        *error = "stencil state requires a captured depth-stencil attachment";
+        return false;
+    }
     draw->stencil_read_mask = stencil_read;
     draw->stencil_write_mask = stencil_write;
     draw->stencil_ref = stencil_ref;

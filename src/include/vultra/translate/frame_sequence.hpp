@@ -47,6 +47,7 @@ struct FrameSequenceReplayResult {
     uint32_t validation_error_count = 0;
     int gpu_index = -1;
     bool external_backend = false;
+    bool multi_group = false;
     std::string shader_dir;
     uint32_t draw_count = 0;
     uint32_t matched_draws = 0;
@@ -71,7 +72,7 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
     const std::string& capture_dir, bool validation, int gpu_index,
     bool perturb_intermediate = false, const std::string& image_path = {},
     const std::string& shader_dir = {}, bool external_backend = false,
-    const std::vector<int>& gpu_assignment = {});
+    const std::vector<int>& gpu_assignment = {}, bool multi_group = false);
 
 json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
                                 const std::string& build,

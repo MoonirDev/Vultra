@@ -163,6 +163,7 @@ void PrintUsage() {
         "  --translation-frame-validate  Validate a frame-range capture (draw order and rtv before/after chain)\n"
         "  --translation-frame-sequence  Replay a validated frame-range capture draw by draw through Vulkan\n"
         "  --frame-sequence-image <bmp>  Export the final replay image as a 32-bit BMP\n"
+        "  --frame-sequence-multi-group  Replay interleaved targets with per-resource color/depth feeds\n"
         "  --translation-live-shared  ABI-3+ live-shared round trip and negative-input harness (one DXGI adapter; external shaders and GPU flag optional)\n"
         "  --draw-capture-dir <dir>    Directory produced by VULTRA_DRAW_FULL_DIR/VULTRA_DRAW_FULL_INDEX, or a VULTRA_DRAW_FULL_RANGE frame capture\n"
         "  --draw-replay-external-backend  Translate the captured draw's DXBC through the external backend (draw/sequence/live-shared)\n"
@@ -869,6 +870,7 @@ int wmain(int argc, wchar_t** argv) {
     std::string benchmark = "all";
     std::string json_path;
     std::string frame_sequence_image;
+    bool frame_sequence_multi_group = false;
     BenchmarkOptions options;
 
     for (size_t i = 0; i < args.size(); ++i) {
@@ -881,82 +883,157 @@ int wmain(int argc, wchar_t** argv) {
         if (arg == "--help" || arg == "-h") {
             PrintUsage();
             return 0;
-        } else if (arg == "--list-gpus") {
+        }
+        if (arg == "--list-gpus") {
             list_gpus = true;
-        } else if (arg == "--scan-steam") {
+            continue;
+        }
+        if (arg == "--scan-steam") {
             scan_steam = true;
-        } else if (arg == "--bridge-capabilities") {
+            continue;
+        }
+        if (arg == "--bridge-capabilities") {
             bridge_capabilities = true;
-        } else if (arg == "--bridge-transfer") {
+            continue;
+        }
+        if (arg == "--bridge-transfer") {
             bridge_transfer = true;
-        } else if (arg == "--bridge-host") {
+            continue;
+        }
+        if (arg == "--bridge-host") {
             bridge_host = true;
-        } else if (arg == "--bridge-host-memory") {
+            continue;
+        }
+        if (arg == "--bridge-host-memory") {
             bridge_host_memory = true;
-        } else if (arg == "--bridge-peer-d3d12") {
+            continue;
+        }
+        if (arg == "--bridge-peer-d3d12") {
             bridge_peer_d3d12 = true;
-        } else if (arg == "--bridge-d3d11-texture") {
+            continue;
+        }
+        if (arg == "--bridge-d3d11-texture") {
             bridge_d3d11_texture = true;
-        } else if (arg == "--bridge-d3d11-texture-typeless") {
+            continue;
+        }
+        if (arg == "--bridge-d3d11-texture-typeless") {
             bridge_d3d11_texture = true;
             bridge_d3d11_texture_typeless = true;
-        } else if (arg == "--bridge-peer-vram") {
+            continue;
+        }
+        if (arg == "--bridge-peer-vram") {
             bridge_peer_vram = true;
-        } else if (arg == "--translation-probe") {
+            continue;
+        }
+        if (arg == "--translation-probe") {
             translation_probe = true;
-        } else if (arg == "--translation-passthrough") {
+            continue;
+        }
+        if (arg == "--translation-passthrough") {
             translation_passthrough = true;
-        } else if (arg == "--translation-present") {
+            continue;
+        }
+        if (arg == "--translation-present") {
             translation_present = true;
-        } else if (arg == "--translation-adapters") {
+            continue;
+        }
+        if (arg == "--translation-adapters") {
             translation_adapters = true;
-        } else if (arg == "--translation-features") {
+            continue;
+        }
+        if (arg == "--translation-features") {
             translation_features = true;
-        } else if (arg == "--translation-sample") {
+            continue;
+        }
+        if (arg == "--translation-sample") {
             translation_sample = true;
-        } else if (arg == "--translation-swapchain") {
+            continue;
+        }
+        if (arg == "--translation-swapchain") {
             translation_swapchain = true;
-        } else if (arg == "--translation-present1") {
+            continue;
+        }
+        if (arg == "--translation-present1") {
             translation_present1 = true;
-        } else if (arg == "--translation-dxgi-factory") {
+            continue;
+        }
+        if (arg == "--translation-dxgi-factory") {
             translation_dxgi_factory = true;
-        } else if (arg == "--translation-app-capture") {
+            continue;
+        }
+        if (arg == "--translation-app-capture") {
             translation_app_capture = true;
-        } else if (arg == "--translation-game-capture") {
+            continue;
+        }
+        if (arg == "--translation-game-capture") {
             translation_game_capture = true;
-        } else if (arg == "--translation-game-shaders") {
+            continue;
+        }
+        if (arg == "--translation-game-shaders") {
             translation_game_shaders = true;
-        } else if (arg == "--translation-shader") {
+            continue;
+        }
+        if (arg == "--translation-shader") {
             translation_shader = true;
-        } else if (arg == "--translation-game-shader") {
+            continue;
+        }
+        if (arg == "--translation-game-shader") {
             translation_game_shader = true;
-        } else if (arg == "--game-shader-backend") {
+            continue;
+        }
+        if (arg == "--game-shader-backend") {
             game_shader_backend = true;
-        } else if (arg == "--translation-draw-replay") {
+            continue;
+        }
+        if (arg == "--translation-draw-replay") {
             translation_draw_replay = true;
-        } else if (arg == "--draw-replay-external-backend") {
+            continue;
+        }
+        if (arg == "--draw-replay-external-backend") {
             draw_replay_external = true;
-        } else if (arg == "--translation-depth-replay") {
+            continue;
+        }
+        if (arg == "--translation-depth-replay") {
             translation_depth_replay = true;
-        } else if (arg == "--translation-depth-replay-gate") {
+            continue;
+        }
+        if (arg == "--translation-depth-replay-gate") {
             translation_depth_replay_gate = true;
-        } else if (arg == "--translation-atlas-replay") {
+            continue;
+        }
+        if (arg == "--translation-atlas-replay") {
             translation_atlas_replay = true;
-        } else if (arg == "--translation-atlas-replay-gate") {
+            continue;
+        }
+        if (arg == "--translation-atlas-replay-gate") {
             translation_atlas_replay_gate = true;
-        } else if (arg == "--translation-atlyss-preview") {
+            continue;
+        }
+        if (arg == "--translation-atlyss-preview") {
             translation_atlyss_preview = true;
-        } else if (arg == "--translation-atlyss-preview-gate") {
+            continue;
+        }
+        if (arg == "--translation-atlyss-preview-gate") {
             translation_atlyss_preview_gate = true;
-        } else if (arg == "--translation-stencil-replay") {
+            continue;
+        }
+        if (arg == "--translation-stencil-replay") {
             translation_stencil_replay = true;
-        } else if (arg == "--translation-stencil-replay-gate") {
+            continue;
+        }
+        if (arg == "--translation-stencil-replay-gate") {
             translation_stencil_replay_gate = true;
-        } else if (arg == "--translation-mrt-replay") {
+            continue;
+        }
+        if (arg == "--translation-mrt-replay") {
             translation_mrt_replay = true;
-        } else if (arg == "--translation-instanced-replay") {
+            continue;
+        }
+        if (arg == "--translation-instanced-replay") {
             translation_instanced_replay = true;
-        } else if (arg == "--instanced-replay-instances") {
+            continue;
+        }
+        if (arg == "--instanced-replay-instances") {
             const auto v = value("instanced-replay-instances");
             const auto parsed = v ? ParseU32(*v, 1024) : std::nullopt;
             if (!parsed || *parsed == 0) {
@@ -965,7 +1042,9 @@ int wmain(int argc, wchar_t** argv) {
             }
             instanced_replay_instances = static_cast<int>(*parsed);
             instanced_replay_instances_set = true;
-        } else if (arg == "--instanced-replay-start") {
+            continue;
+        }
+        if (arg == "--instanced-replay-start") {
             const auto v = value("instanced-replay-start");
             const auto parsed = v ? ParseU32(*v, 1024) : std::nullopt;
             if (!parsed) {
@@ -974,7 +1053,9 @@ int wmain(int argc, wchar_t** argv) {
             }
             instanced_replay_start = static_cast<int>(*parsed);
             instanced_replay_start_set = true;
-        } else if (arg == "--instanced-replay-index-count") {
+            continue;
+        }
+        if (arg == "--instanced-replay-index-count") {
             const auto v = value("instanced-replay-index-count");
             const auto parsed = v ? ParseU32(*v, 6) : std::nullopt;
             if (!parsed || *parsed == 0) {
@@ -983,6 +1064,7 @@ int wmain(int argc, wchar_t** argv) {
             }
             instanced_replay_index_count = static_cast<int>(*parsed);
             instanced_replay_index_count_set = true;
+            continue;
         } else if (arg == "--instanced-replay-vertex-count") {
             const auto v = value("instanced-replay-vertex-count");
             const auto parsed = v ? ParseU32(*v, 6) : std::nullopt;
@@ -1024,6 +1106,8 @@ int wmain(int argc, wchar_t** argv) {
                 return 2;
             }
             frame_sequence_image = *v;
+        } else if (arg == "--frame-sequence-multi-group") {
+            frame_sequence_multi_group = true;
         } else if (arg == "--translation-live-shared") {
             translation_live_shared = true;
         } else if (arg == "--translation-live-shared-flag") {
@@ -2081,7 +2165,7 @@ int wmain(int argc, wchar_t** argv) {
         const auto result = vultra::translate::RunCapturedFrameSequence(
             draw_capture_dir, validation, replay_gpu, false,
             frame_sequence_image, draw_replay_shader_dir,
-            draw_replay_external, gpu_assignment);
+            draw_replay_external, gpu_assignment, frame_sequence_multi_group);
         const std::string serialized = vultra::json::Serialize(
             vultra::translate::FrameSequenceToJson(
                 result, vultra::BuildInfoSummary(), vultra::bench::UtcTimestamp()),
