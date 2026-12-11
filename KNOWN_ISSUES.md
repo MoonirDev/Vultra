@@ -998,6 +998,18 @@
   control that inverts the first replay's RGB and makes draw 2 fail on all
   2,073,600 pixels. One title/adapter.
 
+- **K-071** T-145 external-backend frame-sequence replay is source-only.
+  `RunCapturedFrameSequence` accepts `shader_dir`/`external_backend` and passes
+  them to each per-draw `RunCapturedDrawReplay`; the sequence CLI reuses
+  `--draw-replay-external-backend --draw-replay-shader-dir`, and JSON carries
+  `external_backend`, `shader_dir` and per-draw `translator`. The opt-in test
+  covers the missing-shader-dir failure and an optional
+  `VULTRA_FRAME_SEQUENCE_SHADER_DIR` success path. The build compiles, but the
+  test/bench binaries remain Smart App Control-blocked (Device Guard 4551) and
+  the planned 2593-2602 live capture produced no files. Limits: no executed
+  external replay; the external backend needs the captured DXBC inventory and
+  the checked `dxbc-spirv` wrapper; one title/adapter.
+
 - **K-070** T-144 draw-log stable IDs are source-only. `LogDraw` records the
   first non-null bound RTV's `rtv_id` and `rtv_resource_id`; the draw-log path
   cache is resettable for tests, and the WARP draw-log test sets the path

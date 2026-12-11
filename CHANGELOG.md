@@ -1872,6 +1872,17 @@ appeared, at within-frame ordinal 0 (80 resets total).
   `ARCHITECTURE.md` and ADR-062, including the fail-closed event rules and the
   explicit non-goals (general translation, full-frame replay, presentation).
 
+## External-backend frame-sequence replay (T-145, 2026-12-10)
+
+- `RunCapturedFrameSequence` accepts `shader_dir`/`external_backend` and passes
+  them to each per-draw replay. The sequence CLI reuses
+  `--draw-replay-external-backend --draw-replay-shader-dir`; JSON carries
+  `external_backend`, `shader_dir` and per-draw `translator`.
+- The opt-in sequence test covers the missing-shader-dir failure and an
+  optional `VULTRA_FRAME_SEQUENCE_SHADER_DIR` success path. The build compiles,
+  but the test/bench binaries are Smart App Control-blocked and the planned
+  2593-2602 live capture produced no files; source-only/unexecuted.
+
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
 Translation layers, VGIR, true peer-to-peer Bridge transfers, distributed

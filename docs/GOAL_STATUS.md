@@ -143,7 +143,9 @@ status index, not a claim of completeness.
   a 32-bit BMP (`--frame-sequence-image`); the 1920x1080 synthetic composite
   exports with `image_checksum=0xf2c6d30f04050f96`. T-144 adds stable
   RTV/resource IDs to the draw log for cheap range scans; its test and a live
-  scan are currently Smart App Control-blocked and source-only. The new `--translation-vgir` mode
+  scan are currently Smart App Control-blocked and source-only. T-145 threads
+  the external DXBC backend through the sequence replay and CLI; its execution
+  and the 2593-2602 live capture are also blocked. The new `--translation-vgir` mode
   builds a single-pass dependency graph from either capture. A fourth path
   captures the 20MTD draw 2 D32_FLOAT_S8X24 depth attachment and three vertex
   streams, and replays its GREATER_EQUAL depth test exactly (`0xf2c6d30f04050f96`,

@@ -438,7 +438,9 @@ no injection or system modification is used.
   every consecutive draw chained. It replays each draw through the existing
   per-draw Vulkan path, writes the rendered pixels as the next draw's
   `rtv_before`, applies matching between-draw clears, and compares the final
-  image with the last `rtv_after`.
+  image with the last `rtv_after`. The optional
+  `--draw-replay-external-backend --draw-replay-shader-dir` path translates
+  captured DXBC from an inventory instead of the hand-written shader paths.
 - Event guards fail closed: malformed lines, unknown events, non-RGBA8/MSAA
   clears, missing IDs and copies/resolves that write the replayed resource are
   rejected. Read-only copies/resolves are left to the per-draw capture.
