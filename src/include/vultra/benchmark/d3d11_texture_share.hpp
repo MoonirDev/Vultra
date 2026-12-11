@@ -51,9 +51,13 @@ struct D3d11TextureShareResult {
     std::string error;
 };
 
+// When `upload` is non-null it must hold width*height RGBA8 pixels; the probe
+// copies them into the shared texture through a staging buffer instead of
+// clearing it, and the D3D11 readback is compared with them.
 D3d11TextureShareResult RunD3d11TextureShareProbe(
     vk::Instance& instance, const std::vector<gpu::GpuInfo>& gpus,
-    const std::vector<uint32_t>& gpu_indices, bool typeless = false);
+    const std::vector<uint32_t>& gpu_indices, bool typeless = false,
+    const std::vector<uint8_t>* upload = nullptr);
 
 json::Value D3d11TextureShareToJson(const D3d11TextureShareResult& result,
                                     const std::string& build, const std::string& timestamp);

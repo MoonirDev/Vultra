@@ -1043,6 +1043,12 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-093** T-174 cross-GPU handoff is validated in the bridge harness
+  (`--bridge-d3d11-handoff`), not in the in-game live ABI path: the live
+  D3D11 depth/before resources are still imported and rendered on the
+  presenting adapter. The shared texture is a fixed 1024x1024 RGBA8 target with
+  a keyed mutex, and the render and upload are sequential. One adapter pair.
+
 - **K-092** T-169 concurrent chains give a measured 1.31x (3.121 s sequential
   one-GPU vs 2.383 s parallel on two GPUs) because every draw still creates its
   own Vulkan device and uploads all resources; only two chains were available,

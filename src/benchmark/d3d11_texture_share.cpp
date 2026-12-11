@@ -234,8 +234,37 @@ void ImageBarrier(const vk::Functions& functions, VkCommandBuffer command,
 }
 
 bool CompareRows(const D3D11_MAPPED_SUBRESOURCE& mapped, uint32_t width,
-                 uint32_t height, uint64_t* mismatched_pixels,
-                 std::string* first_mismatch) {
+                  uint32_t height, const std::vector<uint8_t>* upload,
+                  uint64_t* mismatched_pixels, std::string* first_mismatch) {
+    if (upload != nullptr) {
+        if (upload->size() != static_cast<size_t>(width) * height * 4) {
+            return false;
+        }
+        const auto* rows = static_cast<const uint8_t*>(mapped.pData);
+        for (uint32_t y = 0; y < height; ++y) {
+            const uint8_t* row = rows + static_cast<size_t>(y) * mapped.RowPitch;
+            const uint8_t* expected_row = upload->data() + static_cast<size_t>(y) * width * 4;
+            if (std::memcmp(row, expected_row, static_cast<size_t>(width) * 4) != 0) {
+                for (uint32_t x = 0; x < width; ++x) {
+                    if (std::memcmp(row + x * 4, expected_row + x * 4, 4) != 0) {
+                        ++*mismatched_pixels;
+                        if (first_mismatch->empty()) {
+                            char text[96] = {};
+                            std::snprintf(text, sizeof(text),
+                                          "x=%u y=%u actual=%02x%02x%02x%02x "
+                                          "expected=%02x%02x%02x%02x",
+                                          x, y, row[x * 4], row[x * 4 + 1],
+                                          row[x * 4 + 2], row[x * 4 + 3],
+                                          expected_row[x * 4], expected_row[x * 4 + 1],
+                                          expected_row[x * 4 + 2], expected_row[x * 4 + 3]);
+                            *first_mismatch = text;
+                        }
+                    }
+                }
+            }
+        }
+        return *mismatched_pixels == 0;
+    }
     const uint8_t expected[4] = {kExpectedRed, kExpectedGreen, kExpectedBlue,
                                  kExpectedAlpha};
     return CompareTextureBytes(static_cast<const uint8_t*>(mapped.pData),
@@ -258,7 +287,8 @@ struct SetupTimer {
 
 D3d11TextureShareResult RunD3d11TextureShareProbe(
     vk::Instance& instance, const std::vector<gpu::GpuInfo>& gpus,
-    const std::vector<uint32_t>& gpu_indices, bool typeless) {
+    const std::vector<uint32_t>& gpu_indices, bool typeless,
+    const std::vector<uint8_t>* upload) {
     D3d11TextureShareResult result;
     const double start_ms = NowMs();
     SetupTimer setup_timer{start_ms, &result};
@@ -707,6 +737,7 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
 
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vk::BufferAllocation upload_buffer;
     bool submitted = vk_device->fn().vkBeginCommandBuffer(command, &begin) == VK_SUCCESS;
     if (submitted) {
         ImageBarrier(vk_device->fn(), command, image, VK_IMAGE_LAYOUT_UNDEFINED,
@@ -714,17 +745,38 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
                      VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                      VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
                      VK_ACCESS_TRANSFER_WRITE_BIT);
-        VkClearColorValue clear{};
-        clear.float32[0] = static_cast<float>(kExpectedRed) / 255.0f;
-        clear.float32[1] = static_cast<float>(kExpectedGreen) / 255.0f;
-        clear.float32[2] = static_cast<float>(kExpectedBlue) / 255.0f;
-        clear.float32[3] = static_cast<float>(kExpectedAlpha) / 255.0f;
-        VkImageSubresourceRange range{};
-        range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        range.levelCount = 1;
-        range.layerCount = 1;
-        vk_device->fn().vkCmdClearColorImage(
-            command, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1, &range);
+        if (upload != nullptr && upload->size() == kTextureBytes) {
+            upload_buffer = vk_device->CreateBuffer(
+                kTextureBytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                &error, true);
+            if (upload_buffer.buffer == VK_NULL_HANDLE ||
+                upload_buffer.mapped == nullptr) {
+                submitted = false;
+            } else {
+                std::memcpy(upload_buffer.mapped, upload->data(), upload->size());
+                VkBufferImageCopy copy{};
+                copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                copy.imageSubresource.layerCount = 1;
+                copy.imageExtent = {kTextureWidth, kTextureHeight, 1};
+                vk_device->fn().vkCmdCopyBufferToImage(
+                    command, upload_buffer.buffer, image,
+                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+            }
+        } else {
+            VkClearColorValue clear{};
+            clear.float32[0] = static_cast<float>(kExpectedRed) / 255.0f;
+            clear.float32[1] = static_cast<float>(kExpectedGreen) / 255.0f;
+            clear.float32[2] = static_cast<float>(kExpectedBlue) / 255.0f;
+            clear.float32[3] = static_cast<float>(kExpectedAlpha) / 255.0f;
+            VkImageSubresourceRange range{};
+            range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            range.levelCount = 1;
+            range.layerCount = 1;
+            vk_device->fn().vkCmdClearColorImage(
+                command, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1, &range);
+        }
         // D3D11 does not consume Vulkan layouts. The image stays in
         // TRANSFER_DST_OPTIMAL; the submit plus vkDeviceWaitIdle makes the
         // clear visible before the external handoff.
@@ -816,7 +868,7 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
             hr = d3d11_context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped);
             if (Check(hr, "Map staging texture", &error)) {
                 result.content_match =
-                    CompareRows(mapped, kTextureWidth, kTextureHeight,
+                    CompareRows(mapped, kTextureWidth, kTextureHeight, upload,
                                 &result.mismatched_pixels, &result.first_mismatch);
                 d3d11_context->Unmap(staging.Get(), 0);
                 readback_ok = true;
@@ -838,6 +890,7 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
 
     vk_device->fn().vkDestroyImage(vk_device->handle(), image, nullptr);
     vk_device->fn().vkFreeMemory(vk_device->handle(), memory, nullptr);
+    vk_device->DestroyBuffer(upload_buffer);
 
     result.roundtrip_ms = NowMs() - setup_end_ms;
     if (!readback_ok) {
@@ -848,7 +901,9 @@ D3d11TextureShareResult RunD3d11TextureShareProbe(
     result.success = result.content_match && release_ok;
     result.outcome = result.success ? "validated" : "failed";
     if (!result.content_match) {
-        result.error = "D3D11 readback did not match the Vulkan clear color";
+        result.error = upload != nullptr
+                           ? "D3D11 readback did not match the uploaded pixels"
+                           : "D3D11 readback did not match the Vulkan clear color";
     }
     return result;
 }

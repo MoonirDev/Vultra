@@ -122,6 +122,7 @@ void PrintUsage() {
         "  --bridge-peer-d3d12    D3D12 cross-adapter shared-texture probe\n"
         "  --bridge-d3d11-texture D3D11 shared Texture2D imported into Vulkan (same adapter)\n"
         "  --bridge-d3d11-texture-typeless  Same, with a typeless D3D11 target imported as UNORM\n"
+        "  --bridge-d3d11-texture-upload  Same, but upload a host-memory gradient instead of clearing\n"
         "  --bridge-peer-vram     CUDA peer-VRAM capability/transfer probe\n"
         "  --translation-probe    Read-only D3D11/DXGI/D3D12/OpenGL capability probe\n"
         "  --translation-passthrough  Opt-in D3D11 proxy pass-through device-creation probe\n"
@@ -757,6 +758,9 @@ int wmain(int argc, wchar_t** argv) {
     bool bridge_peer_d3d12 = false;
     bool bridge_d3d11_texture = false;
     bool bridge_d3d11_texture_typeless = false;
+    bool bridge_d3d11_texture_upload = false;
+    bool bridge_d3d11_handoff = false;
+    int bridge_render_gpu = -1;
     bool bridge_peer_vram = false;
     bool translation_probe = false;
     bool translation_passthrough = false;
@@ -914,6 +918,23 @@ int wmain(int argc, wchar_t** argv) {
         }
         if (arg == "--bridge-d3d11-texture") {
             bridge_d3d11_texture = true;
+            continue;
+        }
+        if (arg == "--bridge-d3d11-texture-upload") {
+            bridge_d3d11_texture = true;
+            bridge_d3d11_texture_upload = true;
+            continue;
+        }
+        if (arg == "--bridge-d3d11-handoff") {
+            bridge_d3d11_texture = true;
+            bridge_d3d11_texture_upload = true;
+            bridge_d3d11_handoff = true;
+            continue;
+        }
+        if (arg == "--bridge-render-gpu") {
+            const auto v = value("bridge-render-gpu");
+            if (!v) { std::cerr << "--bridge-render-gpu requires an index\n"; return 2; }
+            bridge_render_gpu = std::atoi(v->c_str());
             continue;
         }
         if (arg == "--bridge-d3d11-texture-typeless") {
@@ -1516,7 +1537,7 @@ int wmain(int argc, wchar_t** argv) {
         !translation_atlyss_preview && !translation_atlyss_preview_gate &&
         !translation_stencil_replay && !translation_stencil_replay_gate &&
         !translation_mrt_replay && !translation_mrt_replay_gate &&
-        !translation_instanced_replay &&
+        !translation_instanced_replay && !bridge_d3d11_handoff &&
         !draw_capture_dir.empty()) {
         std::cerr << "--draw-capture-dir requires --translation-draw-replay, "
                      "--translation-depth-replay, --translation-depth-replay-gate, "
@@ -1549,12 +1570,13 @@ int wmain(int argc, wchar_t** argv) {
         return 2;
     }
     if (!translation_draw_replay && !translation_live_shared &&
-        !translation_frame_sequence && draw_replay_external) {
-        std::cerr << "--draw-replay-external-backend requires --translation-draw-replay, --translation-live-shared or --translation-frame-sequence\n";
+        !translation_frame_sequence && !bridge_d3d11_handoff &&
+        draw_replay_external) {
+        std::cerr << "--draw-replay-external-backend requires --translation-draw-replay, --translation-live-shared, --translation-frame-sequence or --bridge-d3d11-handoff\n";
         return 2;
     }
     if ((translation_draw_replay || translation_live_shared ||
-         translation_frame_sequence) &&
+         translation_frame_sequence || bridge_d3d11_handoff) &&
         draw_replay_external && draw_replay_shader_dir.empty()) {
         std::cerr << "--draw-replay-external-backend requires --draw-replay-shader-dir <dir>\n";
         return 2;
@@ -3592,8 +3614,58 @@ int wmain(int argc, wchar_t** argv) {
             std::cerr << "--bridge-d3d11-texture accepts at most one GPU index\n";
             return 2;
         }
+        std::vector<uint8_t> upload;
+        if (bridge_d3d11_handoff) {
+            if (draw_capture_dir.empty()) {
+                std::cerr << "--bridge-d3d11-handoff requires --draw-capture-dir\n";
+                return 2;
+            }
+            const int import_gpu = options.gpu_indices.empty()
+                                       ? 0
+                                       : static_cast<int>(options.gpu_indices.front());
+            const int render_gpu =
+                bridge_render_gpu >= 0
+                    ? bridge_render_gpu
+                    : (import_gpu == 0 ? 1 : 0);
+            const auto rendered = vultra::translate::RunCapturedDrawReplay(
+                draw_capture_dir, validation, false, false, false, render_gpu,
+                draw_replay_shader_dir, draw_replay_external);
+            if (!rendered.success || rendered.rendered_pixels.empty() ||
+                rendered.width < 1024 || rendered.height < 1024) {
+                std::cerr << "handoff render failed: "
+                          << (rendered.error.empty()
+                                  ? "capture is smaller than 1024x1024"
+                                  : rendered.error)
+                          << "\n";
+                return 3;
+            }
+            std::cout << "rendered draw on " << rendered.vulkan_gpu
+                      << " (gpu " << render_gpu << "), importing on gpu "
+                      << import_gpu << "\n";
+            upload.resize(1024 * 1024 * 4);
+            for (uint32_t y = 0; y < 1024; ++y) {
+                std::memcpy(upload.data() + static_cast<size_t>(y) * 1024 * 4,
+                            rendered.rendered_pixels.data() +
+                                static_cast<size_t>(y) * rendered.width * 4,
+                            1024 * 4);
+            }
+        } else if (bridge_d3d11_texture_upload) {
+            // Deterministic RGBA8 gradient so the D3D11 readback can prove the
+            // host-memory upload reached the shared texture.
+            upload.resize(1024 * 1024 * 4);
+            for (uint32_t y = 0; y < 1024; ++y) {
+                for (uint32_t x = 0; x < 1024; ++x) {
+                    uint8_t* pixel = upload.data() + (static_cast<size_t>(y) * 1024 + x) * 4;
+                    pixel[0] = static_cast<uint8_t>(x * 255 / 1023);
+                    pixel[1] = static_cast<uint8_t>(y * 255 / 1023);
+                    pixel[2] = static_cast<uint8_t>((x ^ y) & 0xFF);
+                    pixel[3] = 255;
+                }
+            }
+        }
         const auto result = vultra::bench::RunD3d11TextureShareProbe(
-            *instance, gpu_list, options.gpu_indices, bridge_d3d11_texture_typeless);
+            *instance, gpu_list, options.gpu_indices, bridge_d3d11_texture_typeless,
+            upload.empty() ? nullptr : &upload);
         const std::string serialized = vultra::json::Serialize(
             vultra::bench::D3d11TextureShareToJson(result, vultra::BuildInfoSummary(),
                                                    vultra::bench::UtcTimestamp()),
