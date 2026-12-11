@@ -1029,6 +1029,34 @@ inline void CaptureTextureSlots(ID3D11DeviceContext* context, const std::wstring
     WriteRawFile(directory + L"\\texture_slots.txt", text.data(), text.size());
 }
 
+inline void CaptureSamplerSlots(ID3D11DeviceContext* context, const std::wstring& directory) {
+    if (context == nullptr) return;
+    ID3D11SamplerState* samplers[4] = {};
+    context->PSGetSamplers(0, 4, samplers);
+    std::string text;
+    for (uint32_t slot = 0; slot < 4; ++slot) {
+        ID3D11SamplerState* sampler = samplers[slot];
+        if (sampler == nullptr) continue;
+        D3D11_SAMPLER_DESC desc{};
+        sampler->GetDesc(&desc);
+        char line[256] = {};
+        std::snprintf(
+            line, sizeof(line),
+            "slot=%u ok=1 filter=%u address_u=%u address_v=%u address_w=%u "
+            "max_aniso=%u min_lod=%.3f max_lod=%.3f comparison=%u border=%u\n",
+            slot, static_cast<unsigned>(desc.Filter),
+            static_cast<unsigned>(desc.AddressU),
+            static_cast<unsigned>(desc.AddressV),
+            static_cast<unsigned>(desc.AddressW), desc.MaxAnisotropy,
+            desc.MinLOD, desc.MaxLOD,
+            static_cast<unsigned>(desc.ComparisonFunc),
+            static_cast<unsigned>(desc.BorderColor[0]));
+        text += line;
+        sampler->Release();
+    }
+    WriteRawFile(directory + L"\\sampler_slots.txt", text.data(), text.size());
+}
+
 inline void CaptureConstantBuffers(ID3D11DeviceContext* context, FullDrawState* state) {
     for (UINT stage = 0; stage < 2; ++stage) {
         ID3D11Buffer* buffers[8] = {};
@@ -1611,6 +1639,7 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         srv->Release();
     }
     CaptureTextureSlots(context, g_full_draw.directory);
+    CaptureSamplerSlots(context, g_full_draw.directory);
     ID3D11SamplerState* sampler = nullptr;
     context->PSGetSamplers(0, 1, &sampler);
     if (sampler != nullptr) {

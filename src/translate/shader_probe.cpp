@@ -770,6 +770,17 @@ struct CapturedDrawTexture {
     std::vector<uint8_t> data;
 };
 
+struct CapturedDrawSampler {
+    uint32_t slot = 0;
+    uint32_t filter = 0;
+    uint32_t address_u = 0;
+    uint32_t address_v = 0;
+    uint32_t address_w = 0;
+    uint32_t max_aniso = 0;
+    float min_lod = 0.0f;
+    float max_lod = 16.0f;
+};
+
 struct CapturedDrawData {
     std::string directory;
     std::string draw_type;
@@ -816,6 +827,7 @@ struct CapturedDrawData {
     std::vector<uint8_t> index_data;
     std::vector<uint8_t> texture_data;
     std::vector<CapturedDrawTexture> textures;
+    std::vector<CapturedDrawSampler> samplers;
     std::vector<uint8_t> before;
     std::vector<uint8_t> after;
     std::array<std::vector<uint8_t>, 4> constant_buffers;
@@ -1658,32 +1670,103 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         *error = "culling captures are not supported";
         return false;
     }
-    if (draw->address_u == 4 || draw->address_v == 4 || draw->address_w == 4) {
-        *error = "border-address samplers are not supported";
-        return false;
-    }
-    if ((draw->sampler_filter & 0x80u) != 0) {
-        *error = "comparison samplers are not supported";
-        return false;
-    }
-    if ((draw->sampler_filter & 0x40u) != 0) {
-        *error = "anisotropic samplers are not supported";
-        return false;
-    }
-    const uint32_t base_filter = draw->sampler_filter & 0x3fu;
-    if (base_filter != 0 && base_filter != 1 && base_filter != 4 && base_filter != 5 &&
-        base_filter != 16 && base_filter != 17 && base_filter != 20 && base_filter != 21) {
-        *error = "sampler filter mode is not supported";
-        return false;
-    }
+    const auto validate_sampler_state =
+        [](uint32_t filter, uint32_t address_u, uint32_t address_v,
+           uint32_t address_w, float min_lod, float max_lod,
+           std::string* error) {
+            if (address_u == 4 || address_v == 4 || address_w == 4) {
+                *error = "border-address samplers are not supported";
+                return false;
+            }
+            if ((filter & 0x80u) != 0) {
+                *error = "comparison samplers are not supported";
+                return false;
+            }
+            if ((filter & 0x40u) != 0) {
+                *error = "anisotropic samplers are not supported";
+                return false;
+            }
+            const uint32_t base_filter = filter & 0x3fu;
+            if (base_filter != 0 && base_filter != 1 && base_filter != 4 &&
+                base_filter != 5 && base_filter != 16 && base_filter != 17 &&
+                base_filter != 20 && base_filter != 21) {
+                *error = "sampler filter mode is not supported";
+                return false;
+            }
+            if (min_lod > 0.0f || max_lod < 16.0f) {
+                *error = "finite sampler LOD ranges are not supported";
+                return false;
+            }
+            return true;
+        };
     if (!ParseF32(values, "min_lod", &draw->sampler_min_lod) ||
         !ParseF32(values, "max_lod", &draw->sampler_max_lod)) {
         *error = "manifest.txt is missing sampler LOD limits";
         return false;
     }
-    if (draw->sampler_min_lod > 0.0f || draw->sampler_max_lod < 16.0f) {
-        *error = "finite sampler LOD ranges are not supported";
+    if (!validate_sampler_state(draw->sampler_filter, draw->address_u,
+                                draw->address_v, draw->address_w,
+                                draw->sampler_min_lod,
+                                draw->sampler_max_lod, error)) {
         return false;
+    }
+    draw->samplers.clear();
+    std::string sampler_slots_text;
+    if (ReadText(root / "sampler_slots.txt", &sampler_slots_text)) {
+        std::istringstream sampler_stream(sampler_slots_text);
+        std::string sampler_line;
+        while (std::getline(sampler_stream, sampler_line)) {
+            const auto tokens = ParseTokens(sampler_line);
+            if (tokens.find("slot") == tokens.end()) continue;
+            uint32_t slot = 0;
+            uint32_t ok = 0;
+            if (!ParseU32(tokens, "slot", &slot) ||
+                !ParseU32(tokens, "ok", &ok) || slot > 3) {
+                *error = "sampler_slots.txt has a malformed slot line";
+                return false;
+            }
+            if (ok == 0) continue;
+            CapturedDrawSampler sampler;
+            sampler.slot = slot;
+            uint32_t comparison = 0;
+            uint32_t border = 0;
+            if (!ParseU32(tokens, "filter", &sampler.filter) ||
+                !ParseU32(tokens, "address_u", &sampler.address_u) ||
+                !ParseU32(tokens, "address_v", &sampler.address_v) ||
+                !ParseU32(tokens, "address_w", &sampler.address_w) ||
+                !ParseU32(tokens, "max_aniso", &sampler.max_aniso) ||
+                !ParseF32(tokens, "min_lod", &sampler.min_lod) ||
+                !ParseF32(tokens, "max_lod", &sampler.max_lod) ||
+                !ParseU32(tokens, "comparison", &comparison) ||
+                !ParseU32(tokens, "border", &border)) {
+                *error = "sampler_slots.txt is missing sampler fields";
+                return false;
+            }
+            (void)comparison;
+            (void)border;
+            if (!validate_sampler_state(sampler.filter, sampler.address_u,
+                                        sampler.address_v, sampler.address_w,
+                                        sampler.min_lod, sampler.max_lod,
+                                        error)) {
+                return false;
+            }
+            for (const auto& existing : draw->samplers) {
+                if (existing.slot == sampler.slot) {
+                    *error = "sampler_slots.txt repeats a slot";
+                    return false;
+                }
+            }
+            draw->samplers.push_back(sampler);
+        }
+        std::sort(draw->samplers.begin(), draw->samplers.end(),
+                  [](const CapturedDrawSampler& a, const CapturedDrawSampler& b) {
+                      return a.slot < b.slot;
+                  });
+    }
+    if (draw->samplers.empty()) {
+        draw->samplers.push_back({0, draw->sampler_filter, draw->address_u,
+                                  draw->address_v, draw->address_w, 0,
+                                  draw->sampler_min_lod, draw->sampler_max_lod});
     }
     if (!ParseHash(values, "vs", &draw->vs_hash) || !ParseHash(values, "ps", &draw->ps_hash)) {
         *error = "manifest.txt is missing shader hashes";
@@ -3957,7 +4040,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     vk::BufferAllocation uniform2;
     vk::BufferAllocation uniform3;
     vk::BufferAllocation uniform_ps;
-    VkSampler sampler = VK_NULL_HANDLE;
+    std::array<VkSampler, 4> samplers{};
     VkDescriptorSetLayout ubo_layout = VK_NULL_HANDLE;
     VkDescriptorSetLayout texture_layout = VK_NULL_HANDLE;
     VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
@@ -4093,7 +4176,11 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         if (pool != VK_NULL_HANDLE) fn.vkDestroyDescriptorPool(handle, pool, nullptr);
         if (framebuffer != VK_NULL_HANDLE) fn.vkDestroyFramebuffer(handle, framebuffer, nullptr);
         if (render_pass != VK_NULL_HANDLE) fn.vkDestroyRenderPass(handle, render_pass, nullptr);
-        if (sampler != VK_NULL_HANDLE) fn.vkDestroySampler(handle, sampler, nullptr);
+        for (const VkSampler created : samplers) {
+            if (created != VK_NULL_HANDLE) {
+                fn.vkDestroySampler(handle, created, nullptr);
+            }
+        }
         if (shared_image != VK_NULL_HANDLE) {
             fn.vkDestroyImage(handle, shared_image, nullptr);
         }
@@ -4570,38 +4657,43 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         }
     }
 
-    VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-    const bool anisotropic = (draw.sampler_filter & 0x40u) != 0;
-    const bool comparison = (draw.sampler_filter & 0x80u) != 0;
-    if (comparison) {
-        result.error = "comparison samplers are not supported";
-        cleanup();
-        return result;
-    }
-    const uint32_t base_filter = draw.sampler_filter & 0x3fu;
-    const bool min_linear = base_filter == 16 || base_filter == 17 || base_filter == 20 ||
-                            base_filter == 21 || anisotropic;
-    const bool mag_linear = base_filter == 4 || base_filter == 5 || base_filter == 20 ||
-                            base_filter == 21 || anisotropic;
-    const bool mip_linear = base_filter == 1 || base_filter == 5 || base_filter == 17 ||
-                            base_filter == 21 || anisotropic;
-    sampler_info.magFilter = mag_linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
-    sampler_info.minFilter = min_linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
-    sampler_info.mipmapMode =
-        mip_linear ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
-    sampler_info.addressModeU = ToVkAddress(draw.address_u);
-    sampler_info.addressModeV = ToVkAddress(draw.address_v);
-    sampler_info.addressModeW = ToVkAddress(draw.address_w);
-    sampler_info.minLod = (std::max)(0.0f, draw.sampler_min_lod);
-    sampler_info.maxLod = (std::min)(16.0f, draw.sampler_max_lod);
-    if (anisotropic) {
-        sampler_info.anisotropyEnable = VK_TRUE;
-        sampler_info.maxAnisotropy = 16.0f;
-    }
-    if (fn.vkCreateSampler(handle, &sampler_info, nullptr, &sampler) != VK_SUCCESS) {
-        result.error = "vkCreateSampler failed";
-        cleanup();
-        return result;
+    // One sampler per captured PS sampler slot; sN binds sampler slot N.
+    std::array<int, 4> sampler_slot_index = {-1, -1, -1, -1};
+    for (size_t s = 0; s < draw.samplers.size(); ++s) {
+        const CapturedDrawSampler& captured = draw.samplers[s];
+        sampler_slot_index[captured.slot] = static_cast<int>(s);
+        VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        const uint32_t filter = captured.filter;
+        const bool anisotropic = (filter & 0x40u) != 0;
+        const uint32_t base_filter = filter & 0x3fu;
+        const bool min_linear = base_filter == 16 || base_filter == 17 ||
+                                base_filter == 20 || base_filter == 21 ||
+                                anisotropic;
+        const bool mag_linear = base_filter == 4 || base_filter == 5 ||
+                                base_filter == 20 || base_filter == 21 ||
+                                anisotropic;
+        const bool mip_linear = base_filter == 1 || base_filter == 5 ||
+                                base_filter == 17 || base_filter == 21 ||
+                                anisotropic;
+        sampler_info.magFilter = mag_linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+        sampler_info.minFilter = min_linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+        sampler_info.mipmapMode = mip_linear ? VK_SAMPLER_MIPMAP_MODE_LINEAR
+                                            : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        sampler_info.addressModeU = ToVkAddress(captured.address_u);
+        sampler_info.addressModeV = ToVkAddress(captured.address_v);
+        sampler_info.addressModeW = ToVkAddress(captured.address_w);
+        sampler_info.minLod = (std::max)(0.0f, captured.min_lod);
+        sampler_info.maxLod = (std::min)(16.0f, captured.max_lod);
+        if (anisotropic) {
+            sampler_info.anisotropyEnable = VK_TRUE;
+            sampler_info.maxAnisotropy = 16.0f;
+        }
+        if (fn.vkCreateSampler(handle, &sampler_info, nullptr,
+                               &samplers[s]) != VK_SUCCESS) {
+            result.error = "vkCreateSampler failed";
+            cleanup();
+            return result;
+        }
     }
 
     if (use_gpu_checksum) {
@@ -5449,7 +5541,14 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         }
         for (uint32_t reg = 0; reg < 4; ++reg) {
             if ((ps_resource_counts.sampler_mask & (1u << reg)) == 0) continue;
-            sampler_infos[reg].sampler = sampler;
+            if (sampler_slot_index[reg] < 0) {
+                result.error =
+                    "the external PS uses sampler s" + std::to_string(reg) +
+                    " which the capture does not provide";
+                cleanup();
+                return result;
+            }
+            sampler_infos[reg].sampler = samplers[sampler_slot_index[reg]];
             writes[write_count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             writes[write_count].dstSet = sets[1];
             writes[write_count].dstBinding = 4 + reg;
@@ -5478,7 +5577,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             ++write_count;
         }
     } else {
-        image_infos[0].sampler = sampler;
+        image_infos[0].sampler = samplers[0];
         image_infos[0].imageView = texture_images[0].view;
         image_infos[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         writes[write_count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;

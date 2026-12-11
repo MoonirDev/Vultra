@@ -1043,6 +1043,13 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-084** T-159 distinct multi-slot sampler state is validated synthetically:
+  the live captures bind only sampler slot 0, so the per-slot differential uses
+  a non-constant slot-1 texture on draw 2602 (different rendered checksums for
+  linear vs nearest). Comparison samplers, border addressing and anisotropic
+  filtering remain unsupported, and slots above 3 are not captured. One
+  title/adapter.
+
 - **K-083** T-158 multi-group frame replay is validated with a synthetic
   interleaved fixture (live draws plus a no-op second draw per group), not a
   fresh interleaved live capture. Copies that write a replayed resource still
