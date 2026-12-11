@@ -20,7 +20,8 @@ unavailable in this environment.
 ## Executed evidence
 
 Full suite: 165 tests, 0 failures on build
-`2026-12-11T00:14:23Z 6e34c202122c-dirty`.
+`2026-12-11T00:14:23Z 6e34c202122c-dirty`. The configured-backend CLI case
+ran on the clean `2026-12-11T00:33:07Z eb006199b778` build.
 
 CLI without a shader dir (exit 2):
 
@@ -28,27 +29,36 @@ CLI without a shader dir (exit 2):
 --draw-replay-external-backend requires --draw-replay-shader-dir <dir>
 ```
 
-CLI with the 806-810 shader inventory (exit 3):
+CLI with the 806-810 shader inventory and no configured backend (exit 3):
 
 ```text
 Frame sequence replay failed: draw 1 did not produce a replay image:
 external vertex shader translation failed (unsupported-backend)
 ```
 
-The report has `external_backend=true`, `shader_dir=<inventory>`,
-`outcome=replay-failed`. Draw 1's per-draw translator is
-`external-backend`. The external wrapper exists but the underlying backend is
-unsupported in this environment, so the mixed-chain depth rejection was not
-reached.
+CLI with `VULTRA_DXBC_SPIRV_BACKEND=%TEMP%\dxbc-spirv-src\build\tools\dxbc_compiler.exe`
+(exit 3):
+
+```text
+Frame sequence replay failed: draw 2 did not produce a replay image:
+external draw replay currently supports the textured Unity draw only
+```
+
+With the built `dxbc_compiler.exe` configured, draw 1's external translation
+succeeds and draw 2 is rejected by the textured-Unity-only limitation. Without
+the backend configured, draw 1 fails `unsupported-backend`. Both reports have
+`external_backend=true`; the configured case has draw 1's translator
+`external-backend`.
 
 ## Limits
 
-- No successful external translation/replay in this environment
-  (`unsupported-backend`).
+- External translation works for draw 1 only when a DXBC-to-SPIR-V backend is
+  configured; no successful full-chain external replay exists.
 - External mode currently supports the textured Unity draw only; depth,
   Aperture, color and other hash pairs are rejected before translation.
-- The planned 2593-2602 capture produced no files under the Device Guard block;
-  that target also needs per-draw external generalization.
+- The 2593-2602 capture succeeded (T-146) but the generic replay rejects it at
+  the depth-testing gate; that target also needs per-draw external
+  generalization and depth support.
 - One title/adapter; no Vulkan validation run for this increment.
 
 ## Files

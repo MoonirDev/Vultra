@@ -1,8 +1,9 @@
 External-backend frame-sequence replay - verification excerpts
 Date: 2026-12-10
 
-Build string:
-  Vultra 0.1.0 (Release, build 2026-12-11T00:14:23Z 6e34c202122c-dirty)
+Build strings:
+  Suite/unconfigured: Vultra 0.1.0 (Release, build 2026-12-11T00:14:23Z 6e34c202122c-dirty)
+  Configured CLI:    Vultra 0.1.0 (Release, build 2026-12-11T00:33:07Z eb006199b778)
 
 Full suite:
   $env:VULTRA_FRAME_SEQUENCE_TEST_DIR = "$env:TEMP\vultra-20mtd-seq"
@@ -15,24 +16,33 @@ CLI missing shader dir:
     --draw-replay-external-backend
   exit=2; "--draw-replay-external-backend requires --draw-replay-shader-dir <dir>"
 
-CLI with the 806-810 inventory:
-  ... --draw-replay-shader-dir %TEMP%\vultra-20mtd-clear808\shaders \
-    --json %TEMP%\vultra-t145-external2.json
+CLI without a configured backend:
+  ... --draw-replay-shader-dir %TEMP%\vultra-20mtd-clear808\shaders
   exit=3; outcome=replay-failed;
   error=draw 1 did not produce a replay image: external vertex shader
         translation failed (unsupported-backend)
-  external_backend=true.
+
+CLI with VULTRA_DXBC_SPIRV_BACKEND=%TEMP%\dxbc-spirv-src\build\tools\dxbc_compiler.exe:
+  exit=3; outcome=replay-failed;
+  error=draw 2 did not produce a replay image: external draw replay currently
+        supports the textured Unity draw only
+  Draw 1 external translation succeeds; draw 2 is the depth-background path.
 
 File SHA-256:
   605CA9D3FA0344545CD993BABBBBCE327CF0C83F41D9CA997CFD96112DB0E435  tests-output.txt
   53FF81FEBF5F7E8753EC06D327ABCDB6A86CC68E548D9FBD1C8D113E01390EB6  cli-missing.txt
   641F5653E844B214E04583019BDF649BEF6C46E2C8DE2703382706CF6CA1AA5C  cli-mixed.txt
   2677771B907190EF5D5155BAD81AF0CB1E91495F473F0484DD3932965F2F3CC8  sequence-report.json
+  C5683B47C43CD90A5B805D1A4E23469A5501E08957DEF14A420C3A732D4EE8DD  cli-mixed-configured.txt
+  BE7E25D7282CEC77EC6E540EC682B766F50C1DE471EAC9D344A31B6D93D2F1D7  sequence-report-configured.json
+  1DE4A79F15ACA2B27C95EAC3AA0A8607C6DA18FF6B375F05A5CC9E28D18DC65C  README.md
+  BADFA9D58DAE930F02F5175CA9FAC7B2534A91EC0A655B70B3AE0AFEBAC89D76  run-summary.json
 
 Binary SHA-256:
-  D6C9A0C6F22DA1F5800FE67CC8515A61833575781B57892F7C146A7A8ED868D3  vultra_tests.exe
-  E8860D122D89A030648BAD00BA94EA42934F7CE67024BE7237AC4D5814AAE18C  vultra_bench.exe
+  D6C9A0C6F22DA1F5800FE67CC8515A61833575781B57892F7C146A7A8ED868D3  vultra_tests.exe (suite)
+  E8860D122D89A030648BAD00BA94EA42934F7CE67024BE7237AC4D5814AAE18C  vultra_bench.exe (unconfigured)
+  EF39DDF5C95C1F52DCF6239ED49B9E79AE5E1BCD277679A4265247986CB7D60D  vultra_bench.exe (configured)
 
 Note:
-  The external backend wrapper exists but reports unsupported-backend; no
-  successful external replay is claimed.
+  The external backend is functional for the textured Unity draw when
+  dxbc_compiler.exe is configured; the full mixed chain is not replayed.

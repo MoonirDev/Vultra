@@ -1002,11 +1002,15 @@
   resource 25 (`rtv_id=2`, 1600x900 RGBA8); the validator reports one target
   group and 9 chained pairs. The only clear is at `at_draw=2593`, the first
   draw, so it is skipped; the sequence fails at draw 2593 with
-  `depth-testing captures are not supported`. A 2592-2602 attempt shifted the
-  pattern to three target groups and no 2593 clear. The ~347.5 MB draw binaries
-  and full event log are not committed; no replay was produced. Limits:
-  depth-testing support, the 0x09bb/0x9ca6 shader pair and the external backend
-  are all missing; one title/range/adapter.
+  `depth-testing captures are not supported`. With a configured external
+  backend the same depth gate is reached; a temporary relaxation exposed the
+  generic path's fixed Unity CB layout (`vs_cb2.bin` 176 bytes vs 336
+  required), so arbitrary external draws need a generic CB/depth path. A
+  2592-2602 attempt shifted the pattern to three target groups and no 2593
+  clear. The ~347.5 MB draw binaries and full event log are not committed; no
+  replay was produced. Limits: depth-testing support, a generic CB/descriptor
+  layout, the 0x09bb/0x9ca6 shader pair and a configured external backend are
+  all missing; one title/range/adapter.
 
 - **K-071** T-145 external-backend frame-sequence replay plumbing executed; no
   successful external replay. `RunCapturedFrameSequence` accepts
@@ -1016,10 +1020,12 @@
   `external_backend`, `shader_dir` and per-draw `translator`. 165 tests, 0
   failures; the missing-shader-dir case exits 2, and the 806-810 inventory
   attempt exits 3 with `external vertex shader translation failed
-  (unsupported-backend)` at draw 1. Limits: no successful external replay in
-  this environment; external mode currently supports the textured Unity draw
-  only; the planned 2593-2602 capture produced no files under the Device Guard
-  block and needs per-draw external generalization; one title/adapter.
+  (unsupported-backend)` at draw 1 without a configured backend. With
+  `VULTRA_DXBC_SPIRV_BACKEND` pointing at a built `dxbc_compiler.exe`, draw 1
+  translates and draw 2 is rejected by the textured-Unity-only limit. Limits:
+  no full-chain external replay; external mode currently supports the textured
+  Unity draw only; the 2593-2602 capture succeeded (T-146) but replay fails at
+  depth-testing and needs a generic CB/depth path; one title/adapter.
 
 - **K-070** T-144 draw-log stable IDs executed in the WARP test. `LogDraw`
   records the first non-null bound RTV's `rtv_id` and `rtv_resource_id`; the

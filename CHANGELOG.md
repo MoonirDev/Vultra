@@ -1880,9 +1880,11 @@ appeared, at within-frame ordinal 0 (80 resets total).
 - The opt-in sequence test covers the missing-shader-dir failure and either an
   unavailable-backend failure or the textured-Unity-only rejection. Executed:
   165 tests, 0 failures; CLI missing-shader-dir exits 2, and the 806-810
-  inventory attempt exits 3 with `unsupported-backend` at draw 1. No successful
-  external replay yet; the 2593-2602 capture succeeded (T-146) but replay fails
-  at depth-testing and needs per-draw external generalization.
+  inventory attempt exits 3 with `unsupported-backend` at draw 1 without a
+  configured backend; with `VULTRA_DXBC_SPIRV_BACKEND` pointing at a built
+  `dxbc_compiler.exe`, draw 1 translates and draw 2 is rejected by the
+  textured-Unity-only limit. No full-chain external replay yet; the 2593-2602
+  capture succeeded (T-146) but replay fails at depth-testing.
 
 ## Live 2593-2602 single-resource chain (T-146, 2026-12-10)
 
@@ -1891,8 +1893,10 @@ appeared, at within-frame ordinal 0 (80 resets total).
 - The only clear is at `at_draw=2593`, the first draw, and is skipped. The
   sequence fails at draw 2593 with `depth-testing captures are not supported`.
 - A 2592-2602 attempt shifted the draw pattern to three target groups and no
-  2593 clear; it is not sequence evidence. The ~347.5 MB binaries are not
-  committed. Evidence: `docs/benchmarks/2026-12-10-live-2593-chain/`.
+  2593 clear; it is not sequence evidence. A temporary depth relaxation exposed
+  the generic path's fixed Unity CB layout (`vs_cb2.bin` 176 bytes vs 336), so
+  arbitrary external draws need a generic CB/depth path. The ~347.5 MB binaries
+  are not committed. Evidence: `docs/benchmarks/2026-12-10-live-2593-chain/`.
 
 ### Known limitations
 See `KNOWN_ISSUES.md`. This is a development milestone, not a production runtime.
