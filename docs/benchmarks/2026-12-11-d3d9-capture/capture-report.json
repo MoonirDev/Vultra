@@ -1,0 +1,16 @@
+{
+  "after_checksum": "0xbd64bcf796614f25",
+  "attempted": true,
+  "before_checksum": "0x6927fac75e74a325",
+  "build": "Vultra 0.1.0 (Release, build 2026-12-11T20:37:59Z 597e14304c34-dirty)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-d3d9-capture",
+  "capture_written": true,
+  "error": "",
+  "note": "One indexed D3D9 draw captured into the Vultra capture format with the raw D3D9 shader bytecode. D3D9 bytecode is not DXBC, so replay needs a D3D9 translation path; this is a staged-proxy substitute that records the state the probe itself set.",
+  "ps_hash": "0xd9cec8fe8ad42dfe",
+  "rtv_changed": true,
+  "schema": 1,
+  "timestamp": "2026-12-11T21:55:47Z",
+  "tool": "vultra_d3d9_capture",
+  "vs_hash": "0x891098b6c9851271"
+}

@@ -129,6 +129,7 @@ void PrintUsage() {
         "  --translation-present  Windowed D3D11 swapchain clear/readback/present probe\n"
         "  --translation-adapters Read-only DXGI adapter enumeration\n"
         "  --translation-features Opt-in D3D11/D3D12/OpenGL feature-level probe\n"
+        "  --translation-d3d9-capture  Capture one indexed D3D9 draw into --draw-capture-dir\n"
         "  --translation-sample   Shader-driven D3D11 pass-through sample through the proxy\n"
         "  --translation-swapchain  Multi-present/resize swapchain interception probe\n"
         "  --translation-present1   Same probe using IDXGISwapChain1::Present1\n"
@@ -768,6 +769,7 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_present = false;
     bool translation_adapters = false;
     bool translation_features = false;
+    bool translation_d3d9_capture = false;
     bool translation_sample = false;
     bool translation_swapchain = false;
     bool translation_present1 = false;
@@ -967,6 +969,11 @@ int wmain(int argc, wchar_t** argv) {
         }
         if (arg == "--translation-features") {
             translation_features = true;
+            continue;
+        }
+        if (arg == "--translation-d3d9-capture") {
+            translation_d3d9_capture = true;
+            continue;
             continue;
         }
         if (arg == "--translation-sample") {
@@ -1548,7 +1555,7 @@ int wmain(int argc, wchar_t** argv) {
         !translation_stencil_replay && !translation_stencil_replay_gate &&
         !translation_mrt_replay && !translation_mrt_replay_gate &&
         !translation_instanced_replay && !bridge_d3d11_handoff &&
-        !draw_capture_dir.empty()) {
+        !translation_d3d9_capture && !draw_capture_dir.empty()) {
         std::cerr << "--draw-capture-dir requires --translation-draw-replay, "
                      "--translation-depth-replay, --translation-depth-replay-gate, "
                      "--translation-atlas-replay, --translation-atlas-replay-gate, "
@@ -1919,6 +1926,27 @@ int wmain(int argc, wchar_t** argv) {
         }
         std::cout << "DXGI adapter report: " << vultra::platform::Utf8FromWide(path.wstring()) << "\n";
         return result.success ? 0 : 3;
+    }
+    if (translation_d3d9_capture) {
+        if (draw_capture_dir.empty()) {
+            std::cerr << "--translation-d3d9-capture requires --draw-capture-dir <dir>\n";
+            return 2;
+        }
+        const auto result = vultra::translate::RunD3d9Capture(draw_capture_dir);
+        const std::string serialized = vultra::json::Serialize(
+            vultra::translate::D3d9CaptureToJson(result, vultra::BuildInfoSummary(),
+                                                vultra::bench::UtcTimestamp()),
+            true);
+        std::cout << "\nVultra D3D9 capture\n";
+        std::cout << serialized << "\n";
+        if (!json_path.empty()) {
+            const auto path = std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+            if (!vultra::platform::WriteTextFile(path, serialized)) {
+                std::cerr << "could not write the D3D9 capture report\n";
+                return 2;
+            }
+        }
+        return result.capture_written ? 0 : 3;
     }
     if (translation_features) {
         const auto result = vultra::translate::RunFeatureProbe();

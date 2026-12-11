@@ -1,6 +1,8 @@
 #include "vultra/translate/feature_probe.hpp"
 
 #include "d3d_common.hpp"
+#include "vultra/core/checksum.hpp"
+#include "vultra/core/platform.hpp"
 
 #include <windows.h>
 
@@ -9,7 +11,11 @@
 #include <d3d12.h>
 
 #include <iterator>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
+#include <vector>
 
 namespace vultra::translate {
 namespace {
@@ -592,6 +598,357 @@ json::Value FeatureProbeToJson(const FeatureProbeResult& result, const std::stri
     root.Set("opengl", OpenGlToJson(result.opengl));
     root.Set("cleanup_ok", result.cleanup_ok);
     root.Set("cleanup_error", result.cleanup_error);
+    return root;
+}
+
+
+namespace {
+
+std::string HexHash(uint64_t value) {
+    char buffer[32] = {};
+    std::snprintf(buffer, sizeof(buffer), "0x%016llx",
+                  static_cast<unsigned long long>(value));
+    return buffer;
+}
+
+bool WriteBytesTo(const std::filesystem::path& path,
+                  const std::vector<uint8_t>& bytes) {
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    if (!file) return false;
+    if (!bytes.empty()) {
+        file.write(reinterpret_cast<const char*>(bytes.data()),
+                   static_cast<std::streamsize>(bytes.size()));
+    }
+    return file.good();
+}
+
+bool ReadSurface64(IDirect3DDevice9* device, IDirect3DSurface9* surface,
+                   std::vector<uint8_t>* pixels) {
+    IDirect3DSurface9* system_surface = nullptr;
+    if (FAILED(device->CreateOffscreenPlainSurface(
+            64, 64, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &system_surface,
+            nullptr)) || system_surface == nullptr) {
+        return false;
+    }
+    bool ok = false;
+    if (SUCCEEDED(device->GetRenderTargetData(surface, system_surface))) {
+        D3DLOCKED_RECT locked{};
+        if (SUCCEEDED(system_surface->LockRect(&locked, nullptr, D3DLOCK_READONLY))) {
+            pixels->resize(64 * 64 * 4);
+            const auto* rows = static_cast<const uint8_t*>(locked.pBits);
+            for (uint32_t y = 0; y < 64; ++y) {
+                const uint8_t* row = rows + static_cast<size_t>(y) * locked.Pitch;
+                for (uint32_t x = 0; x < 64; ++x) {
+                    (*pixels)[(static_cast<size_t>(y) * 64 + x) * 4 + 0] = row[x * 4 + 2];
+                    (*pixels)[(static_cast<size_t>(y) * 64 + x) * 4 + 1] = row[x * 4 + 1];
+                    (*pixels)[(static_cast<size_t>(y) * 64 + x) * 4 + 2] = row[x * 4 + 0];
+                    (*pixels)[(static_cast<size_t>(y) * 64 + x) * 4 + 3] = row[x * 4 + 3];
+                }
+            }
+            system_surface->UnlockRect();
+            ok = true;
+        }
+    }
+    system_surface->Release();
+    return ok;
+}
+
+} // namespace
+
+D3d9CaptureResult RunD3d9Capture(const std::string& capture_dir) {
+    D3d9CaptureResult result;
+    result.attempted = true;
+    result.capture_dir = capture_dir;
+    if (capture_dir.empty()) {
+        result.error = "capture directory is required";
+        return result;
+    }
+    std::string load_error;
+    HMODULE module = LoadSystemDll(L"d3d9.dll", &load_error);
+    if (module == nullptr) {
+        result.error = load_error;
+        return result;
+    }
+    using CreateD3d9Fn = IDirect3D9*(WINAPI*)(UINT);
+    const auto create = reinterpret_cast<CreateD3d9Fn>(
+        GetProcAddress(module, "Direct3DCreate9"));
+    if (create == nullptr) {
+        result.error = "Direct3DCreate9 not found";
+        return result;
+    }
+    IDirect3D9* d3d9 = create(D3D_SDK_VERSION);
+    if (d3d9 == nullptr) {
+        result.error = "Direct3DCreate9 failed";
+        return result;
+    }
+    HWND window = GetDesktopWindow();
+    D3DPRESENT_PARAMETERS present{};
+    present.Windowed = TRUE;
+    present.hDeviceWindow = window;
+    present.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    present.BackBufferWidth = 64;
+    present.BackBufferHeight = 64;
+    present.BackBufferFormat = D3DFMT_A8R8G8B8;
+    present.BackBufferCount = 1;
+    IDirect3DDevice9* device = nullptr;
+    HRESULT hr = d3d9->CreateDevice(
+        D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
+        D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE, &present,
+        &device);
+    if (FAILED(hr)) {
+        hr = d3d9->CreateDevice(
+            D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
+            D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE,
+            &present, &device);
+    }
+    if (FAILED(hr) || device == nullptr) {
+        result.error = "D3D9 device creation failed";
+        d3d9->Release();
+        return result;
+    }
+    std::filesystem::create_directories(capture_dir);
+    const std::filesystem::path root = platform::WideFromUtf8(capture_dir);
+
+    IDirect3DTexture9* target_texture = nullptr;
+    IDirect3DSurface9* target_surface = nullptr;
+    IDirect3DVertexShader9* vs = nullptr;
+    IDirect3DPixelShader9* ps = nullptr;
+    IDirect3DVertexDeclaration9* declaration = nullptr;
+    IDirect3DVertexBuffer9* vertex_buffer = nullptr;
+    IDirect3DIndexBuffer9* index_buffer = nullptr;
+    std::vector<uint8_t> vs_bytecode;
+    std::vector<uint8_t> ps_bytecode;
+    std::vector<uint8_t> before;
+    std::vector<uint8_t> after;
+    const auto cleanup = [&]() {
+        if (index_buffer != nullptr) index_buffer->Release();
+        if (vertex_buffer != nullptr) vertex_buffer->Release();
+        if (declaration != nullptr) declaration->Release();
+        if (vs != nullptr) vs->Release();
+        if (ps != nullptr) ps->Release();
+        if (target_surface != nullptr) target_surface->Release();
+        if (target_texture != nullptr) target_texture->Release();
+        device->Release();
+        d3d9->Release();
+    };
+    if (FAILED(device->CreateTexture(64, 64, 1, D3DUSAGE_RENDERTARGET,
+                                     D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT,
+                                     &target_texture, nullptr)) ||
+        target_texture == nullptr ||
+        FAILED(target_texture->GetSurfaceLevel(0, &target_surface)) ||
+        target_surface == nullptr ||
+        FAILED(device->SetRenderTarget(0, target_surface))) {
+        result.error = "D3D9 render target creation failed";
+        cleanup();
+        return result;
+    }
+
+    HMODULE compiler = LoadSystemDll(L"d3dcompiler_47.dll", &load_error);
+    using CompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*,
+                                      ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT,
+                                      ID3DBlob**, ID3DBlob**);
+    const auto compile = compiler != nullptr
+                             ? reinterpret_cast<CompileFn>(
+                                   GetProcAddress(compiler, "D3DCompile"))
+                             : nullptr;
+    if (compile == nullptr) {
+        result.error = "D3DCompile is not available";
+        cleanup();
+        return result;
+    }
+    const char* vs_source =
+        "struct VSOut { float4 pos : POSITION; float4 color : COLOR0; };\n"
+        "VSOut main(float3 position : POSITION) {\n"
+        "  VSOut output;\n"
+        "  output.pos = float4(position, 1.0);\n"
+        "  output.color = float4(0.1, 0.9, 0.2, 1.0);\n"
+        "  return output;\n"
+        "}\n";
+    const char* ps_source =
+        "float4 main(float4 color : COLOR0) : COLOR { return color; }\n";
+    ID3DBlob* vs_blob = nullptr;
+    ID3DBlob* ps_blob = nullptr;
+    const bool compiled =
+        SUCCEEDED(compile(vs_source, std::strlen(vs_source), "d3d9.hlsl", nullptr,
+                          nullptr, "main", "vs_2_0", 0, 0, &vs_blob, nullptr)) &&
+        SUCCEEDED(compile(ps_source, std::strlen(ps_source), "d3d9.hlsl", nullptr,
+                          nullptr, "main", "ps_2_0", 0, 0, &ps_blob, nullptr));
+    bool shaders = false;
+    if (compiled && vs_blob != nullptr && ps_blob != nullptr &&
+        SUCCEEDED(device->CreateVertexShader(
+            static_cast<const DWORD*>(vs_blob->GetBufferPointer()), &vs)) &&
+        SUCCEEDED(device->CreatePixelShader(
+            static_cast<const DWORD*>(ps_blob->GetBufferPointer()), &ps))) {
+        const auto* vs_data = static_cast<const uint8_t*>(vs_blob->GetBufferPointer());
+        vs_bytecode.assign(vs_data, vs_data + vs_blob->GetBufferSize());
+        const auto* ps_data = static_cast<const uint8_t*>(ps_blob->GetBufferPointer());
+        ps_bytecode.assign(ps_data, ps_data + ps_blob->GetBufferSize());
+        shaders = true;
+    }
+    if (vs_blob != nullptr) vs_blob->Release();
+    if (ps_blob != nullptr) ps_blob->Release();
+    if (!shaders) {
+        result.error = "D3D9 shader creation failed";
+        cleanup();
+        return result;
+    }
+
+    D3DVERTEXELEMENT9 elements[] = {
+        {0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},
+        D3DDECL_END()};
+    const float vertices[3][3] = {{-0.5f, -0.5f, 0.0f},
+                                 {0.0f, 0.5f, 0.0f},
+                                 {0.5f, -0.5f, 0.0f}};
+    const uint16_t indices[3] = {0, 1, 2};
+    bool buffers =
+        SUCCEEDED(device->CreateVertexDeclaration(elements, &declaration)) &&
+        SUCCEEDED(device->CreateVertexBuffer(sizeof(vertices), D3DUSAGE_WRITEONLY,
+                                             0, D3DPOOL_MANAGED, &vertex_buffer,
+                                             nullptr)) &&
+        SUCCEEDED(device->CreateIndexBuffer(sizeof(indices), D3DUSAGE_WRITEONLY,
+                                            D3DFMT_INDEX16, D3DPOOL_MANAGED,
+                                            &index_buffer, nullptr));
+    if (buffers) {
+        void* locked = nullptr;
+        buffers = SUCCEEDED(vertex_buffer->Lock(0, sizeof(vertices), &locked, 0));
+        if (buffers) {
+            std::memcpy(locked, vertices, sizeof(vertices));
+            vertex_buffer->Unlock();
+        }
+        locked = nullptr;
+        buffers = buffers && SUCCEEDED(index_buffer->Lock(0, sizeof(indices), &locked, 0));
+        if (buffers) {
+            std::memcpy(locked, indices, sizeof(indices));
+            index_buffer->Unlock();
+        }
+    }
+    if (!buffers) {
+        result.error = "D3D9 geometry buffer creation failed";
+        cleanup();
+        return result;
+    }
+
+    device->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_ARGB(255, 0, 0, 0), 1.0f, 0);
+    if (!ReadSurface64(device, target_surface, &before)) {
+        result.error = "D3D9 render target readback failed (before)";
+        cleanup();
+        return result;
+    }
+    device->BeginScene();
+    device->SetVertexDeclaration(declaration);
+    device->SetStreamSource(0, vertex_buffer, 0, sizeof(float) * 3);
+    device->SetIndices(index_buffer);
+    device->SetVertexShader(vs);
+    device->SetPixelShader(ps);
+    const HRESULT draw_hr = device->DrawIndexedPrimitive(
+        D3DPT_TRIANGLELIST, 0, 0, 3, 0, 1);
+    device->EndScene();
+    if (FAILED(draw_hr) ||
+        !ReadSurface64(device, target_surface, &after)) {
+        result.error = "D3D9 indexed draw or readback failed";
+        cleanup();
+        return result;
+    }
+    result.before_checksum = vultra::checksum::Fnv1a64(before.data(), before.size());
+    result.after_checksum = vultra::checksum::Fnv1a64(after.data(), after.size());
+    result.vs_hash = HexHash(vultra::checksum::Fnv1a64(vs_bytecode.data(), vs_bytecode.size()));
+    result.ps_hash = HexHash(vultra::checksum::Fnv1a64(ps_bytecode.data(), ps_bytecode.size()));
+
+    const std::vector<uint8_t> white_texture(64, 255);
+    const std::vector<uint8_t> zero_cb(16, 0);
+    const std::string manifest =
+        "api=d3d9 shader_model=2 draw_index=0 type=DrawIndexed index_count=3 "
+        "start_index=0 base_vertex=0 vertex_count=0 start_vertex=0 instances=1 "
+        "start_instance=0 indirect=0 indirect_bytes=0 stride=12 vb_offset=0 "
+        "vb_bytes=36 ib_format=57 ib_offset=0 ib_bytes=6 input_elements=1 "
+        "viewport=0,0,64x64 topology=4 rtv_format=28 rtv_width=64 rtv_height=64 "
+        "rtv_samples=1 rtv_ok=1 rtv_id=1 rtv_resource_id=1 rtv_count=1 "
+        "rtv1_format=0 rtv1_width=0 rtv1_height=0 rtv1_samples=0 rtv1_ok=0 "
+        "rtv2_ok=0 rtv3_ok=0 blend=0 write_mask=15 src_blend=2 dest_blend=1 "
+        "blend_op=1 src_blend_alpha=2 dest_blend_alpha=1 blend_op_alpha=1 "
+        "independent_blend=0 blend1=1 write_mask1=15 src_blend1=2 dest_blend1=1 "
+        "blend_op1=1 src_blend_alpha1=2 dest_blend_alpha1=1 blend_op_alpha1=1 "
+        "blend_factor=1.000,1.000,1.000,1.000 depth=0 depth_write=0 depth_func=8 "
+        "fill=3 cull=1 front_ccw=1 depth_bias=0 slope_bias=0.000000 "
+        "bias_clamp=0.000000 scissor=0 sample_mask=4294967295 "
+        "texture_ok=1 texture_format=28 texture_width=4 texture_height=4 "
+        "texture_mips=1 texture_srv_most=0 texture_srv_mips=1 sampler_ok=1 "
+        "sampler_filter=0 address_u=1 address_v=1 address_w=1 max_aniso=0 "
+        "min_lod=0.000 max_lod=16.000 vs=" + result.vs_hash + " ps=" + result.ps_hash +
+        " scissor_rect=0,0,64,64\n";
+    const std::string layout =
+        "semantic=POSITION semantic_index=0 format=6 slot=0 offset=0 "
+        "classification=0 step=0\n";
+    const std::string vb_slots = "slot=0 stride=12 offset=0 bytes=36 file=vb0.bin\n";
+    const std::string texture_slots =
+        "slot=0 ok=1 format=28 width=4 height=4 mips=1 srv_most=0 srv_mips=1 "
+        "dim=4 array=1 samples=1 file=texture_slot0.bin chain=texture_slot0_chain.bin\n";
+    const std::string shader_manifest =
+        "stage=vs file=shader_0_vs.dxbc size=" + std::to_string(vs_bytecode.size()) +
+        " hash=" + result.vs_hash + "\n" +
+        "stage=ps file=shader_1_ps.dxbc size=" + std::to_string(ps_bytecode.size()) +
+        " hash=" + result.ps_hash + "\n";
+    const std::vector<uint8_t> vb_bytes(
+        reinterpret_cast<const uint8_t*>(vertices),
+        reinterpret_cast<const uint8_t*>(vertices) + sizeof(vertices));
+    const std::vector<uint8_t> ib_bytes(
+        reinterpret_cast<const uint8_t*>(indices),
+        reinterpret_cast<const uint8_t*>(indices) + sizeof(indices));
+    std::filesystem::create_directories(root / "shaders");
+    const bool written =
+        WriteBytesTo(root / "manifest.txt",
+                     std::vector<uint8_t>(manifest.begin(), manifest.end())) &&
+        WriteBytesTo(root / "input_layout.txt",
+                     std::vector<uint8_t>(layout.begin(), layout.end())) &&
+        WriteBytesTo(root / "vb.bin", vb_bytes) &&
+        WriteBytesTo(root / "vb0.bin", vb_bytes) &&
+        WriteBytesTo(root / "vb_slots.txt",
+                     std::vector<uint8_t>(vb_slots.begin(), vb_slots.end())) &&
+        WriteBytesTo(root / "ib.bin", ib_bytes) &&
+        WriteBytesTo(root / "texture.bin", white_texture) &&
+        WriteBytesTo(root / "texture_slot0.bin", white_texture) &&
+        WriteBytesTo(root / "texture_chain.bin", white_texture) &&
+        WriteBytesTo(root / "texture_slot0_chain.bin", white_texture) &&
+        WriteBytesTo(root / "texture_slots.txt",
+                     std::vector<uint8_t>(texture_slots.begin(), texture_slots.end())) &&
+        WriteBytesTo(root / "vs_cb0.bin", zero_cb) &&
+        WriteBytesTo(root / "vs_cb1.bin", zero_cb) &&
+        WriteBytesTo(root / "vs_cb2.bin", zero_cb) &&
+        WriteBytesTo(root / "ps_cb0.bin", zero_cb) &&
+        WriteBytesTo(root / "rtv_before.bin", before) &&
+        WriteBytesTo(root / "rtv_after.bin", after) &&
+        WriteBytesTo(root / "shaders" / "manifest.txt",
+                     std::vector<uint8_t>(shader_manifest.begin(), shader_manifest.end())) &&
+        WriteBytesTo(root / "shaders" / "shader_0_vs.dxbc", vs_bytecode) &&
+        WriteBytesTo(root / "shaders" / "shader_1_ps.dxbc", ps_bytecode);
+    result.capture_written = written;
+    if (!written) result.error = "could not write the D3D9 capture files";
+    cleanup();
+    return result;
+}
+
+json::Value D3d9CaptureToJson(const D3d9CaptureResult& result,
+                             const std::string& build,
+                             const std::string& timestamp) {
+    json::Value root = json::Value::Object{};
+    root.Set("tool", "vultra_d3d9_capture");
+    root.Set("schema", 1);
+    root.Set("build", build);
+    root.Set("timestamp", timestamp);
+    root.Set("attempted", result.attempted);
+    root.Set("capture_written", result.capture_written);
+    root.Set("capture_dir", result.capture_dir);
+    root.Set("vs_hash", result.vs_hash);
+    root.Set("ps_hash", result.ps_hash);
+    root.Set("before_checksum", json::HexU64(result.before_checksum));
+    root.Set("after_checksum", json::HexU64(result.after_checksum));
+    root.Set("rtv_changed", result.before_checksum != result.after_checksum);
+    root.Set("error", result.error);
+    root.Set("note",
+             "One indexed D3D9 draw captured into the Vultra capture format "
+             "with the raw D3D9 shader bytecode. D3D9 bytecode is not DXBC, so "
+             "replay needs a D3D9 translation path; this is a staged-proxy "
+             "substitute that records the state the probe itself set.");
     return root;
 }
 

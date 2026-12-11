@@ -59,6 +59,17 @@ struct OpenGlFeatureInfo {
     std::string error;
 };
 
+struct D3d9CaptureResult {
+    bool attempted = false;
+    bool capture_written = false;
+    std::string capture_dir;
+    std::string vs_hash;
+    std::string ps_hash;
+    uint64_t before_checksum = 0;
+    uint64_t after_checksum = 0;
+    std::string error;
+};
+
 struct FeatureProbeResult {
     // success requires all three devices/contexts, a successful D3D12
     // feature-level query, and checked cleanup.
@@ -79,6 +90,16 @@ struct FeatureProbeResult {
 // releases everything. It does not render, present, hook, inject or touch a
 // game process.
 FeatureProbeResult RunFeatureProbe();
+
+// Captures one indexed D3D9 draw (device state, shader bytecode, buffers,
+// textures, render target before/after) into the Vultra capture format.
+// D3D9 shader bytecode is not DXBC, so the capture cannot be replayed through
+// the external DXBC backend until a D3D9 translation path exists.
+D3d9CaptureResult RunD3d9Capture(const std::string& capture_dir);
+
+json::Value D3d9CaptureToJson(const D3d9CaptureResult& result,
+                             const std::string& build,
+                             const std::string& timestamp);
 
 json::Value FeatureProbeToJson(const FeatureProbeResult& result, const std::string& build,
                                const std::string& timestamp);

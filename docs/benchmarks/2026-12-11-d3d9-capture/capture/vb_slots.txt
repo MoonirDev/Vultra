@@ -1,0 +1,1 @@
+slot=0 stride=12 offset=0 bytes=36 file=vb0.bin

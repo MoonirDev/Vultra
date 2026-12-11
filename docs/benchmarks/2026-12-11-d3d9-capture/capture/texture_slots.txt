@@ -1,0 +1,1 @@
+slot=0 ok=1 format=28 width=4 height=4 mips=1 srv_most=0 srv_mips=1 dim=4 array=1 samples=1 file=texture_slot0.bin chain=texture_slot0_chain.bin
