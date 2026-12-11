@@ -53,16 +53,23 @@ needs them copied to host memory as well.
 ## Why it is not wired yet
 
 `--translation-live-shared` only exercises the generic shared exports
-(`VultraLiveRenderSharedGpu`/`SharedFlagged`). The depth/live-before exports
-where the handoff belongs are not called by that harness, so the wiring needs
-additional harness coverage (a case that creates a before texture and calls
-`VultraLiveRenderSharedFlaggedLiveBefore`) before it can be validated. An
-unvalidated branch was written and reverted rather than committed.
+(`VultraLiveRenderSharedGpu`/`SharedFlagged`), and the export it can reach
+with a before texture (`VultraLiveRenderSharedFlaggedLiveBefore`) is the
+generic Unity-pair path (`RenderCapturedDrawToSharedFlaggedLiveBefore`), not
+the depth replay where the handoff belongs. The depth live path is ABI 7
+`VultraLiveRenderSharedFlaggedLiveDepth`, which additionally needs a shared
+depth-stencil texture created through the legacy KMT route
+(`D3D11_RESOURCE_MISC_SHARED` + `GetSharedHandle`) and seeded with the captured
+depth/stencil before it can reproduce a capture. A harness case for it was
+attempted and reverted unvalidated, together with an unvalidated alt-GPU
+branch; neither was committed.
 
 ## Next steps
 
-1. Add the harness case for the live-before depth export.
-2. Implement the branch above and validate with the exact per-draw comparison.
+1. Add a harness case for ABI 7 `VultraLiveRenderSharedFlaggedLiveDepth` with a
+   KMT shared depth-stencil texture seeded from `depth_before.bin`.
+2. Implement the env-gated branch above and validate with the exact per-draw
+   comparison.
 3. Extend it to import the live before/depth resources through host memory so
    the replacement draw uses live state on the second GPU.
 
