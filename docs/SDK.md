@@ -27,6 +27,11 @@ capture or replay calls; those remain internal CLI paths.
   tile GPU list, and the external-backend flag (which requires `shader_dir`).
   Returns 0 when the replay ran (inspect `result->success`) and -1 for invalid
   arguments or an internal failure.
+- `int vultra_sdk_enumerate_gpus(VultraSdkGpuInfo* gpus, uint32_t capacity,
+  uint32_t* count)`: enumerates the Vulkan GPUs. With `gpus == NULL` it stores
+  the count; otherwise it fills up to `capacity` entries (each `struct_size`
+  must be set) with index, vendor/device IDs, device type, API/driver
+  versions, usability, memory and name/vendor/driver strings.
 - `int vultra_sdk_replay_frame_sequence(const char* capture_dir, const char*
   shader_dir, const char* image_path, const VultraSdkSequenceOptions* options,
   VultraSdkSequenceResult* result)`: replays a captured frame range draw by
@@ -67,6 +72,11 @@ buffers.
 ```text
 Vultra SDK 0.1.0 (ABI 1)
 {"sdk_version":"0.1.0","abi":1,"experimental":true,...}
+Vulkan GPUs: 4
+[0] AMD Radeon RX 6500 XT (AMD) type=2 memory=4.0 GiB usable=1
+[1] NVIDIA GeForce RTX 5060 (NVIDIA) type=2 memory=7.7 GiB usable=1
+[2] AMD Radeon(TM) Graphics (AMD) type=1 memory=10.4 GiB usable=1
+[3] NVIDIA GeForce RTX 3050 (NVIDIA) type=2 memory=7.9 GiB usable=1
 ```
 
 `examples/sdk/sdk_replay.cpp` builds as `vultra_sdk_replay`:
@@ -94,8 +104,9 @@ vultra_sdk_sequence <capture-dir> [shader-dir] [gpu-index ...]
 ## Tests
 
 `tests/vultra_tests.cpp` (`sdk_capability_report`, `sdk_replay_entry_point`,
-`sdk_sequence_entry_point`) checks the version fields, capability flags,
+`sdk_sequence_entry_point`, `sdk_gpu_enumeration`) checks the version fields, capability flags,
 limits, not-implemented fields, `struct_size` and null-pointer failures, JSON
 content and truncated buffers, and the two replay entry points' argument
-validation plus error propagation for a nonexistent capture. Suite: 172 tests,
+validation plus error propagation for a nonexistent capture, and the GPU
+enumeration count/fill/short-buffer/struct_size behavior. Suite: 173 tests,
 0 failures.

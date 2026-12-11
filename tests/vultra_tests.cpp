@@ -5667,6 +5667,39 @@ VULTRA_TEST(sdk_sequence_entry_point) {
     CHECK(result.error[0] != '\0');
 }
 
+VULTRA_TEST(sdk_gpu_enumeration) {
+    // The count pointer is required.
+    CHECK_EQ(vultra_sdk_enumerate_gpus(nullptr, 0, nullptr), -1);
+    uint32_t count = 0;
+    CHECK_EQ(vultra_sdk_enumerate_gpus(nullptr, 0, &count), 0);
+    if (count == 0) {
+        // No Vulkan GPU on this machine: nothing more to check.
+        return;
+    }
+    std::vector<VultraSdkGpuInfo> gpus(count);
+    for (auto& info : gpus) info.struct_size = sizeof(VultraSdkGpuInfo);
+    uint32_t written = 0;
+    CHECK_EQ(vultra_sdk_enumerate_gpus(gpus.data(), count, &written), 0);
+    CHECK_EQ(written, count);
+    for (const auto& info : gpus) {
+        CHECK(info.name[0] != '\0');
+        CHECK(info.vendor_id != 0);
+        CHECK_EQ(info.struct_size, static_cast<uint32_t>(sizeof(VultraSdkGpuInfo)));
+    }
+    // A capacity smaller than the GPU count fills only that many entries.
+    VultraSdkGpuInfo first{};
+    first.struct_size = sizeof(VultraSdkGpuInfo);
+    written = 0;
+    CHECK_EQ(vultra_sdk_enumerate_gpus(&first, 1, &written), 0);
+    CHECK_EQ(written, 1u);
+    CHECK(first.name[0] != '\0');
+    // An entry whose struct_size was not set fails closed.
+    VultraSdkGpuInfo bad{};
+    CHECK_EQ(vultra_sdk_enumerate_gpus(&bad, 1, &written), -1);
+    CHECK(std::string(vultra_sdk_last_error()).find("struct_size") !=
+          std::string::npos);
+}
+
 VULTRA_TEST(captured_draw_pixel_comparison) {
     const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
     const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);

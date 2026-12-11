@@ -2,6 +2,8 @@
 
 #include "vultra/translate/frame_sequence.hpp"
 #include "vultra/translate/shader_probe.hpp"
+#include "vultra/vulkan/instance.hpp"
+#include "vultra/vulkan/loader.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -124,6 +126,63 @@ int vultra_sdk_capabilities_json(char* buffer, size_t size) {
 }
 
 const char* vultra_sdk_last_error(void) { return g_last_error.c_str(); }
+
+int vultra_sdk_enumerate_gpus(VultraSdkGpuInfo* gpus, uint32_t capacity,
+                             uint32_t* count) {
+    if (count == nullptr) {
+        SetLastError("count pointer is null");
+        return -1;
+    }
+    *count = 0;
+    vultra::vk::Loader loader;
+    std::string error;
+    if (!loader.Initialize(&error)) {
+        SetLastError(error.c_str());
+        return -1;
+    }
+    vultra::vk::Instance::Options options;
+    auto instance = vultra::vk::Instance::Create(loader, options, &error);
+    if (!instance) {
+        SetLastError(error.c_str());
+        return -1;
+    }
+    const std::vector<vultra::gpu::GpuInfo> enumerated =
+        instance->EnumerateGpus(&error);
+    if (gpus == nullptr) {
+        *count = static_cast<uint32_t>(enumerated.size());
+        SetLastError("");
+        return 0;
+    }
+    uint32_t written = 0;
+    for (const auto& gpu : enumerated) {
+        if (written >= capacity) break;
+        VultraSdkGpuInfo& info = gpus[written];
+        if (info.struct_size != sizeof(VultraSdkGpuInfo)) {
+            SetLastError("GPU info struct_size does not match this SDK version");
+            return -1;
+        }
+        info = VultraSdkGpuInfo{};
+        info.struct_size = sizeof(VultraSdkGpuInfo);
+        info.index = gpu.index;
+        info.vendor_id = gpu.vendor_id;
+        info.device_id = gpu.device_id;
+        info.device_type = static_cast<uint32_t>(gpu.device_type);
+        info.api_version = gpu.api_version;
+        info.driver_version = gpu.driver_version;
+        info.usable = gpu.usable_for_benchmark() ? 1u : 0u;
+        info.device_local_memory = gpu.device_local_memory;
+        info.total_memory = gpu.total_memory;
+        std::snprintf(info.name, sizeof(info.name), "%s", gpu.name.c_str());
+        std::snprintf(info.vendor, sizeof(info.vendor), "%s",
+                      gpu.vendor_name.c_str());
+        std::snprintf(info.driver, sizeof(info.driver), "%s",
+                      gpu.driver_name.c_str());
+        ++written;
+    }
+    *count = written;
+    SetLastError("");
+    return 0;
+}
 
 int vultra_sdk_replay_captured_draw(const char* capture_dir,
                                    const char* shader_dir,

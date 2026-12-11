@@ -1,4 +1,5 @@
-// Minimal SDK sample: print the version and the capability/limit report.
+// Minimal SDK sample: print the version, the capability/limit report and the
+// enumerated Vulkan GPUs.
 //
 // Build: `vultra_sdk_info` (linked against vultra_core).
 
@@ -6,6 +7,7 @@
 
 #include <cstdio>
 #include <string>
+#include <vector>
 
 int main() {
     const VultraSdkVersion version = vultra_sdk_version();
@@ -24,5 +26,28 @@ int main() {
     }
     report.resize(static_cast<size_t>(length));
     std::printf("%s\n", report.c_str());
+
+    uint32_t count = 0;
+    if (vultra_sdk_enumerate_gpus(nullptr, 0, &count) != 0) {
+        std::printf("GPU enumeration failed: %s\n", vultra_sdk_last_error());
+        return 1;
+    }
+    std::printf("Vulkan GPUs: %u\n", count);
+    if (count == 0) return 0;
+    std::vector<VultraSdkGpuInfo> gpus(count);
+    for (auto& info : gpus) info.struct_size = sizeof(VultraSdkGpuInfo);
+    uint32_t written = 0;
+    if (vultra_sdk_enumerate_gpus(gpus.data(), count, &written) != 0) {
+        std::printf("GPU enumeration failed: %s\n", vultra_sdk_last_error());
+        return 1;
+    }
+    for (uint32_t i = 0; i < written; ++i) {
+        const VultraSdkGpuInfo& info = gpus[i];
+        std::printf("[%u] %s (%s) type=%u memory=%.1f GiB usable=%u\n",
+                    info.index, info.name, info.vendor, info.device_type,
+                    static_cast<double>(info.device_local_memory) /
+                        (1024.0 * 1024.0 * 1024.0),
+                    info.usable);
+    }
     return 0;
 }

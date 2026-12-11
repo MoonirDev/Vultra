@@ -202,6 +202,33 @@ VULTRA_SDK_API int vultra_sdk_replay_frame_sequence(
     const char* capture_dir, const char* shader_dir, const char* image_path,
     const VultraSdkSequenceOptions* options, VultraSdkSequenceResult* result);
 
+typedef struct VultraSdkGpuInfo {
+    // Must be set by the caller to sizeof(VultraSdkGpuInfo).
+    uint32_t struct_size;
+    uint32_t index;
+    uint32_t vendor_id;
+    uint32_t device_id;
+    // VkPhysicalDeviceType value (0 other, 1 integrated, 2 discrete, ...).
+    uint32_t device_type;
+    uint32_t api_version;
+    uint32_t driver_version;
+    uint32_t usable;
+    uint64_t device_local_memory;
+    uint64_t total_memory;
+    char name[128];
+    char vendor[64];
+    char driver[128];
+    uint32_t reserved[4];
+} VultraSdkGpuInfo;
+
+// Enumerates the Vulkan GPUs. With `gpus == NULL` it stores the GPU count in
+// `count`. Otherwise up to `capacity` entries are filled (each entry's
+// struct_size must be set) and `count` receives the number written. Returns 0
+// on success and -1 on failure.
+VULTRA_SDK_API int vultra_sdk_enumerate_gpus(VultraSdkGpuInfo* gpus,
+                                             uint32_t capacity,
+                                             uint32_t* count);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

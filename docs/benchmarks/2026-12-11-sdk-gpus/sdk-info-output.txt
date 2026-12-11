@@ -1,0 +1,7 @@
+﻿Vultra SDK 0.1.0 (ABI 1)
+{"sdk_version":"0.1.0","abi":1,"experimental":true,"capabilities":{"gpu_enumeration":true,"d3d11_draw_capture":true,"captured_draw_replay":true,"frame_sequence_replay":true,"multi_group_sequence":true,"split_frame_replay":true,"multi_gpu_replay":true,"external_dxbc_backend":true,"mrt_replay":true,"bc_textures":true,"depth_stencil_readback":true,"present_overlay":true},"limits":{"max_render_targets":4,"max_texture_slots":4,"max_sampler_slots":4,"max_vertex_bindings":16,"max_external_input_locations":4,"max_vs_constant_buffers":4,"max_ps_constant_buffers":1},"not_implemented":{"general_d3d_translation":false,"live_multi_gpu_game_rendering":false,"production_overlay":false,"stable_api":false}}
+Vulkan GPUs: 4
+[0] AMD Radeon RX 6500 XT (AMD) type=2 memory=4.0 GiB usable=1
+[1] NVIDIA GeForce RTX 5060 (NVIDIA) type=2 memory=7.7 GiB usable=1
+[2] AMD Radeon(TM) Graphics (AMD) type=1 memory=10.4 GiB usable=1
+[3] NVIDIA GeForce RTX 3050 (NVIDIA) type=2 memory=7.9 GiB usable=1
