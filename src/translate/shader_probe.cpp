@@ -24,6 +24,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <mutex>
 #include <sstream>
@@ -3699,7 +3700,9 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         return result;
     }
     result.gpu_name = selected->name;
-    g_last_gpu_name = result.gpu_name;
+    // Parallel tiles render concurrently; the last-GPU diagnostic is a plain
+    // string and must not be written from several threads.
+    if (tile_count == 1) g_last_gpu_name = result.gpu_name;
     auto device = vk::Device::Create(loader, *selected, validation, &error,
                                      shared_texture != nullptr, false, false,
                                      shared_keyed_mutex, external_backend_shaders);
@@ -6907,7 +6910,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                                                const std::string& shader_dir,
                                                bool external_backend,
                                                uint32_t tile_count,
-                                               const std::vector<int>& tile_gpus) {
+                                               const std::vector<int>& tile_gpus,
+                                               bool tile_parallel) {
     CapturedDrawReplayResult result;
     result.outcome = "game-draw-replay";
     result.capture_dir = capture_dir;
@@ -7122,7 +7126,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                                  nullptr, 0, 0, nullptr, gpu_index);
     if (tile_count > 1) {
         // Split-frame replay: each row band is rendered by a different GPU
-        // and the bands are composed into the final image.
+        // (in parallel unless disabled) and the bands are composed into the
+        // final image.
         CapturedDrawRenderResult composite;
         composite.pipeline_created = true;
         composite.render_ok = true;
@@ -7132,15 +7137,38 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
         composite.depth_match = true;
         std::vector<uint8_t> composed(draw.after.size(), 0);
         std::string gpu_names;
+        std::vector<CapturedDrawRenderResult> tile_renders(tile_count);
+        std::vector<int> tile_gpu_indices(tile_count);
         for (uint32_t tile = 0; tile < tile_count; ++tile) {
-            const int gpu = tile_gpus.empty()
-                                ? gpu_index
-                                : tile_gpus[tile % tile_gpus.size()];
-            const CapturedDrawRenderResult tile_render =
-                RenderCapturedDrawVulkan(
-                    draw, vs_spirv, ps_spirv, validation, nullptr, 0, 0, false,
-                    0, false, nullptr, external_backend, nullptr, nullptr,
-                    nullptr, nullptr, 0, 0, nullptr, gpu, tile, tile_count);
+            tile_gpu_indices[tile] =
+                tile_gpus.empty() ? gpu_index
+                                  : tile_gpus[tile % tile_gpus.size()];
+        }
+        const auto render_tile = [&](uint32_t tile) {
+            return RenderCapturedDrawVulkan(
+                draw, vs_spirv, ps_spirv, validation, nullptr, 0, 0, false,
+                0, false, nullptr, external_backend, nullptr, nullptr,
+                nullptr, nullptr, 0, 0, nullptr, tile_gpu_indices[tile], tile,
+                tile_count);
+        };
+        if (tile_parallel) {
+            std::vector<std::future<CapturedDrawRenderResult>> futures;
+            futures.reserve(tile_count);
+            for (uint32_t tile = 0; tile < tile_count; ++tile) {
+                futures.push_back(
+                    std::async(std::launch::async,
+                               [&render_tile, tile] { return render_tile(tile); }));
+            }
+            for (uint32_t tile = 0; tile < tile_count; ++tile) {
+                tile_renders[tile] = futures[tile].get();
+            }
+        } else {
+            for (uint32_t tile = 0; tile < tile_count; ++tile) {
+                tile_renders[tile] = render_tile(tile);
+            }
+        }
+        for (uint32_t tile = 0; tile < tile_count; ++tile) {
+            const CapturedDrawRenderResult& tile_render = tile_renders[tile];
             composite.validation_error_count +=
                 tile_render.validation_error_count;
             composite.denorm_fallback =
@@ -7159,6 +7187,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
             }
             if (!gpu_names.empty()) gpu_names += " + ";
             gpu_names += tile_render.gpu_name;
+            if (!composite.render_ok) continue;
             if (!tile_render.render_ok ||
                 tile_render.pixels.size() != draw.after.size()) {
                 composite.render_ok = false;
@@ -7166,7 +7195,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                     "tile " + std::to_string(tile) + ": " +
                     (tile_render.error.empty() ? "replay failed"
                                                : tile_render.error);
-                break;
+                continue;
             }
             composite.pipeline_created =
                 composite.pipeline_created && tile_render.pipeline_created;

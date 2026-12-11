@@ -1043,6 +1043,14 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-080** T-155 parallel split-frame tiles run concurrently but still create a
+  Vulkan instance/device and upload all resources per tile, so the measured
+  wall-time speedup is only 1.11-1.19x on 4 GPUs; timing is single-run and
+  includes process startup. The fresh 443-455 live range exposes no MRT, BC
+  texture or non-trivial stencil state (one RTV per draw across 1000 logged
+  draws, only RGBA8 textures, R16 indices, ALWAYS/KEEP stencil, no depth
+  writes), so those fail-closed gates remain untested against live data.
+
 - **K-079** T-154 split-frame multi-GPU draw replay is correctness-first. Tiles
   are submitted sequentially and each tile creates its own Vulkan instance and
   device and re-uploads the full before image and textures, so there is no

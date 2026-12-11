@@ -1,0 +1,19 @@
+Parallel vs sequential split-frame replay (4 GPUs: AMD RX 6500 XT, RTX 5060, AMD iGPU, RTX 3050)
+
+draw 2602 (1600x900, VS CB0-CB3, two samplers, A8 + RGBA8 textures):
+  tiles=4 parallel   0.79 s
+  tiles=4 sequential 0.89 s
+  speedup            1.13x
+  both: outcome=game-draw-replayed match=True rendered=0x062c7872e145356d depth=True val=0
+
+draw 449 (1920x1080 live capture):
+  tiles=3 parallel   0.70 s  sequential 0.78 s  speedup 1.11x  match=True/True rendered=0x09c2effd458a1525
+  tiles=4 parallel   0.79 s  sequential 0.94 s  speedup 1.19x  match=True/True rendered=0x09c2effd458a1525
+
+Fresh live range 443-455 pipeline state (manifests):
+  rtv_count: all 1 (MRT draws: 0)
+  texture_format: all 28 (RGBA8); no BC textures
+  ib_format: all 57 (R16_UINT)
+  stencil: 1 for 449-455 but front/back func = ALWAYS and ops = KEEP (no-op)
+  depth: 1, depth_write: 0 for every draw
+  draw log across 1000 draws: 0 draws with more than one bound RTV

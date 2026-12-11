@@ -169,6 +169,7 @@ void PrintUsage() {
         "  --translation-live-shared-flag  ABI-4+ GPU flag test: expect 1 for the correct checksum and 0 for a wrong one\n"
         "  --draw-replay-shader-dir <dir>  Shader inventory directory (manifest.txt + shader_N_*.dxbc)\n"
         "  --draw-replay-tiles <n>     Split the draw into n row bands across --gpus indices and compose\n"
+        "  --draw-replay-tiles-sequential  Render split-frame bands one after another (default is parallel)\n"
         "  --draw-replay-control       Use the deliberately wrong control pixel shader (expected mismatch)\n"
         "  --atlas-perturb-srv1        Zero the captured second PS SRV (expected mismatch)\n"
         "  --draw-replay-perturb-texture  Replace the captured texture with magenta (expected mismatch)\n"
@@ -774,6 +775,7 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_draw_replay = false;
     bool draw_replay_external = false;
     uint32_t draw_replay_tiles = 1;
+    bool draw_replay_tiles_sequential = false;
     bool translation_depth_replay = false;
     bool translation_depth_replay_gate = false;
     bool translation_atlas_replay = false;
@@ -1051,6 +1053,8 @@ int wmain(int argc, wchar_t** argv) {
                 return 2;
             }
             draw_replay_tiles = static_cast<uint32_t>(parsed);
+        } else if (arg == "--draw-replay-tiles-sequential") {
+            draw_replay_tiles_sequential = true;
         } else if (arg == "--game-vs-dxbc") {
             const auto v = value("game-vs-dxbc");
             if (!v) { std::cerr << "--game-vs-dxbc requires a path\n"; return 2; }
@@ -2523,7 +2527,7 @@ int wmain(int argc, wchar_t** argv) {
             draw_capture_dir, validation, draw_replay_control,
             draw_replay_perturb_texture, draw_replay_perturb_ubo, replay_gpu,
             draw_replay_shader_dir, draw_replay_external, draw_replay_tiles,
-            tile_gpus);
+            tile_gpus, !draw_replay_tiles_sequential);
         const std::string serialized = vultra::json::Serialize(
             vultra::translate::CapturedDrawReplayToJson(result, vultra::BuildInfoSummary(),
                                                         vultra::bench::UtcTimestamp()),
