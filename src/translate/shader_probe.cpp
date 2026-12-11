@@ -718,8 +718,26 @@ VulkanRenderResult RenderSpirv(
 
 struct CapturedVertexAttribute {
     uint32_t location = 0;
+    uint32_t binding = 0;
     uint32_t offset = 0;
     uint32_t format = 0;
+};
+
+struct CapturedVertexBinding {
+    uint32_t slot = 0;
+    uint32_t stride = 0;
+    uint32_t offset = 0;
+    uint32_t step_rate = 0;  // 0 = per-vertex, 1 = per-instance
+    std::vector<uint8_t> data;
+};
+
+struct CapturedInputElement {
+    std::string semantic;
+    uint32_t semantic_index = 0;
+    uint32_t format = 0;
+    uint32_t slot = 0;
+    uint32_t offset = 0;
+    uint32_t classification = 0;
 };
 
 struct CapturedDrawTexture {
@@ -767,6 +785,9 @@ struct CapturedDrawData {
     std::string vs_hash;
     std::string ps_hash;
     std::vector<CapturedVertexAttribute> attributes;
+    std::vector<CapturedInputElement> input_elements;
+    std::vector<CapturedVertexBinding> vertex_bindings;
+    uint32_t ib_format = 0;
     std::vector<uint8_t> vertex_data;
     std::vector<uint8_t> index_data;
     std::vector<uint8_t> texture_data;
@@ -851,13 +872,6 @@ struct CapturedApertureSpriteDraw {
     std::vector<uint8_t> ps_cb;
     std::vector<uint8_t> before;
     std::vector<uint8_t> after;
-};
-
-struct CapturedVertexBinding {
-    uint32_t slot = 0;
-    uint32_t stride = 0;
-    uint32_t offset = 0;
-    std::vector<uint8_t> data;
 };
 
 struct CapturedDepthAttribute {
@@ -1201,11 +1215,35 @@ bool ToVkVertexFormat(uint32_t dxgi_format, uint32_t location, VkFormat* format)
     case 6:
         *format = VK_FORMAT_R32G32B32_SFLOAT;
         return true;
+    case 10:
+        *format = VK_FORMAT_R16G16B16A16_SFLOAT;
+        return true;
+    case 11:
+        *format = VK_FORMAT_R16G16B16A16_UNORM;
+        return true;
     case 16:
         *format = VK_FORMAT_R32G32_SFLOAT;
         return true;
+    case 17:
+        *format = VK_FORMAT_R32G32_UINT;
+        return true;
     case 28:
         *format = VK_FORMAT_R8G8B8A8_UNORM;
+        return true;
+    case 34:
+        *format = VK_FORMAT_R16G16_SFLOAT;
+        return true;
+    case 35:
+        *format = VK_FORMAT_R16G16_UNORM;
+        return true;
+    case 41:
+        *format = VK_FORMAT_R32_SFLOAT;
+        return true;
+    case 42:
+        *format = VK_FORMAT_R32_UINT;
+        return true;
+    case 57:
+        *format = VK_FORMAT_R16_UINT;
         return true;
     default:
         return false;
@@ -1258,6 +1296,22 @@ VkSamplerAddressMode ToVkAddress(uint32_t mode) {
 
 bool SemanticIs(const std::string& value, const char* expected) {
     return _stricmp(value.c_str(), expected) == 0;
+}
+
+// Splits a D3D semantic name such as "TEXCOORD1" into "TEXCOORD" and 1.
+bool ParseSemanticName(const std::string& name, std::string* semantic,
+                       uint32_t* index) {
+    size_t end = name.size();
+    while (end > 0 && name[end - 1] >= '0' && name[end - 1] <= '9') --end;
+    if (end == 0) return false;
+    *semantic = name.substr(0, end);
+    uint32_t value = 0;
+    for (size_t i = end; i < name.size(); ++i) {
+        value = value * 10 + static_cast<uint32_t>(name[i] - '0');
+        if (value > 99) return false;
+    }
+    *index = value;
+    return true;
 }
 
 bool SafeCaptureFile(const std::string& file, const char* prefix) {
@@ -1322,10 +1376,11 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         *error = "only triangle-list captures are supported";
         return false;
     }
-    if (ib_format != 57) {
-        *error = "only R16_UINT index buffers are supported";
+    if (ib_format != 57 && ib_format != 42) {
+        *error = "only R16_UINT and R32_UINT index buffers are supported";
         return false;
     }
+    draw->ib_format = ib_format;
     if (fill != 3) {
         *error = "only solid-fill captures are supported";
         return false;
@@ -1517,6 +1572,8 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         ParseU32(element, "offset", &offset);
         ParseU32(element, "slot", &slot);
         ParseU32(element, "classification", &classification);
+        draw->input_elements.push_back(
+            {semantic->second, index, format, slot, offset, classification});
         uint32_t location = 0xffffffffu;
         if (SemanticIs(semantic->second, "POSITION") && index == 0) location = 0;
         if (SemanticIs(semantic->second, "COLOR") && index == 0) location = 1;
@@ -1524,22 +1581,15 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         if (SemanticIs(semantic->second, "TEXCOORD") && index == 1) location = 3;
         if (location != 0xffffffffu) {
             if (slot != 0 || classification != 0) {
-                *error = "only input slot 0 with per-vertex data is supported";
-                return false;
+                // Other slots are mapped to VS inputs by the external path
+                // from input_elements; the legacy layout only uses slot 0.
+                continue;
             }
-            draw->attributes.push_back({location, offset, format});
+            draw->attributes.push_back({location, 0, offset, format});
         }
     }
-    if (draw->attributes.size() < 3 || draw->attributes.size() > 4) {
-        *error = "input layout is missing POSITION/COLOR/TEXCOORD0";
-        return false;
-    }
-    bool attribute_present[4] = {};
-    for (const auto& attribute : draw->attributes) {
-        if (attribute.location < 4) attribute_present[attribute.location] = true;
-    }
-    if (!attribute_present[0] || !attribute_present[1] || !attribute_present[2]) {
-        *error = "input layout is missing POSITION/COLOR/TEXCOORD0";
+    if (draw->attributes.size() > 4) {
+        *error = "input layout maps more than four attributes";
         return false;
     }
 
@@ -1562,18 +1612,25 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         *error = "captured geometry is incomplete";
         return false;
     }
+    const uint32_t index_stride = draw->ib_format == 42 ? 4u : 2u;
     if (draw->index_data.size() <
-        (static_cast<size_t>(draw->start_index) + draw->index_count) * 2) {
+        (static_cast<size_t>(draw->start_index) + draw->index_count) *
+            index_stride) {
         *error = "captured index data is shorter than the draw range";
         return false;
     }
     uint32_t max_index = 0;
     for (uint32_t i = 0; i < draw->index_count; ++i) {
-        uint16_t index = 0;
-        std::memcpy(&index,
-                    draw->index_data.data() +
-                        (static_cast<size_t>(draw->start_index) + i) * 2,
-                    sizeof(index));
+        const size_t position =
+            (static_cast<size_t>(draw->start_index) + i) * index_stride;
+        uint32_t index = 0;
+        if (index_stride == 4) {
+            std::memcpy(&index, draw->index_data.data() + position, 4);
+        } else {
+            uint16_t short_index = 0;
+            std::memcpy(&short_index, draw->index_data.data() + position, 2);
+            index = short_index;
+        }
         if (index > max_index) max_index = index;
     }
     const int64_t highest_vertex =
@@ -1583,6 +1640,78 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             draw->vertex_data.size()) {
         *error = "captured vertex data does not cover the indexed draw";
         return false;
+    }
+    std::string vb_slots_text;
+    if (ReadText(root / "vb_slots.txt", &vb_slots_text)) {
+        std::istringstream vb_stream(vb_slots_text);
+        std::string vb_line;
+        while (std::getline(vb_stream, vb_line)) {
+            const auto tokens = ParseTokens(vb_line);
+            if (tokens.find("slot") == tokens.end()) continue;
+            CapturedVertexBinding binding;
+            uint32_t bytes = 0;
+            if (!ParseU32(tokens, "slot", &binding.slot) ||
+                !ParseU32(tokens, "stride", &binding.stride) ||
+                !ParseU32(tokens, "offset", &binding.offset) ||
+                !ParseU32(tokens, "bytes", &bytes)) {
+                *error = "vb_slots.txt has a malformed slot line";
+                return false;
+            }
+            const auto file = tokens.find("file");
+            if (file == tokens.end() ||
+                IsUnsafeCaptureFilename(file->second)) {
+                *error = "vb_slots.txt has an unsafe slot file";
+                return false;
+            }
+            if (binding.slot > 15 || binding.stride == 0 ||
+                binding.offset >= bytes) {
+                *error = "vb_slots.txt has an unsupported slot";
+                return false;
+            }
+            for (const auto& existing : draw->vertex_bindings) {
+                if (existing.slot == binding.slot) {
+                    *error = "vb_slots.txt repeats a slot";
+                    return false;
+                }
+            }
+            if (!ReadFile(root / platform::WideFromUtf8(file->second),
+                          &binding.data) ||
+                binding.data.size() != bytes) {
+                *error = "vb slot file is missing or has the wrong size";
+                return false;
+            }
+            draw->vertex_bindings.push_back(std::move(binding));
+        }
+        std::sort(draw->vertex_bindings.begin(), draw->vertex_bindings.end(),
+                  [](const CapturedVertexBinding& a,
+                     const CapturedVertexBinding& b) {
+                      return a.slot < b.slot;
+                  });
+        if (draw->vertex_bindings.empty()) {
+            *error = "vb_slots.txt lists no usable slots";
+            return false;
+        }
+        if (draw->vertex_bindings[0].slot == 0 &&
+            draw->vertex_bindings[0].stride != draw->stride) {
+            *error = "vb_slots.txt disagrees with the manifest stride";
+            return false;
+        }
+        for (const auto& element : draw->input_elements) {
+            bool found = false;
+            for (const auto& binding : draw->vertex_bindings) {
+                if (binding.slot == element.slot) found = true;
+            }
+            if (!found) {
+                *error = "input layout references a vertex slot without data";
+                return false;
+            }
+        }
+    } else {
+        CapturedVertexBinding binding;
+        binding.slot = 0;
+        binding.stride = draw->stride;
+        binding.data = draw->vertex_data;
+        draw->vertex_bindings.push_back(std::move(binding));
     }
     bool srgb = false;
     if (ToVkFormat(draw->rtv_format, &srgb) == VK_FORMAT_UNDEFINED ||
@@ -1843,7 +1972,7 @@ bool LoadCapturedColorDraw(const std::string& directory, CapturedColorDraw* draw
             *error = "only input slot 0 with per-vertex data is supported";
             return false;
         }
-        draw->attributes.push_back({location, offset, format});
+        draw->attributes.push_back({location, 0, offset, format});
     }
     if (draw->attributes.size() != 2) {
         *error = "color capture requires exactly POSITION0 and COLOR0";
@@ -2088,7 +2217,7 @@ bool LoadCapturedApertureSpriteDraw(const std::string& directory,
             *error = "Aperture sprite attribute exceeds the vertex stride";
             return false;
         }
-        draw->attributes.push_back({location, offset, format});
+        draw->attributes.push_back({location, 0, offset, format});
     }
     if (!have_position || !have_color || !have_texcoord || draw->attributes.size() != 3) {
         *error = "Aperture sprite input layout requires POSITION0/COLOR0/TEXCOORD0";
@@ -3568,6 +3697,11 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     const auto& fn = device->fn();
     const VkDevice handle = device->handle();
 
+    // The external path re-maps captured input elements onto the VS input
+    // locations; both start as the captured legacy layout.
+    std::vector<CapturedVertexAttribute> mapped_attributes = draw.attributes;
+    std::vector<CapturedVertexBinding> mapped_bindings = draw.vertex_bindings;
+
     VkShaderModule vs = VK_NULL_HANDLE;
     VkShaderModule ps = VK_NULL_HANDLE;
     vk::ImageAllocation color_image;
@@ -3578,7 +3712,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     vk::BufferAllocation depth_upload;
     vk::BufferAllocation depth_readback;
     vk::BufferAllocation readback;
-    vk::BufferAllocation vertex_buffer;
+    std::array<vk::BufferAllocation, 16> vertex_buffers;
     vk::BufferAllocation index_buffer;
     vk::BufferAllocation uniform0;
     vk::BufferAllocation uniform1;
@@ -3625,7 +3759,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             result.error = "the live resource bundle extent does not match its size";
             return result;
         }
-        if (live_offsets->vb_size < draw.vertex_data.size() ||
+        if (live_offsets->vb_size < draw.vertex_bindings[0].data.size() ||
             live_offsets->ib_size < draw.index_data.size() ||
             live_offsets->cb0_size < draw.constant_buffers[0].size() ||
             live_offsets->cb1_size < draw.constant_buffers[1].size() ||
@@ -3736,7 +3870,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         device->DestroyBuffer(depth_upload);
         device->DestroyBuffer(depth_readback);
         device->DestroyBuffer(readback);
-        device->DestroyBuffer(vertex_buffer);
+        for (auto& buffer : vertex_buffers) device->DestroyBuffer(buffer);
         device->DestroyBuffer(index_buffer);
         device->DestroyBuffer(uniform0);
         device->DestroyBuffer(uniform1);
@@ -3791,23 +3925,100 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             cleanup();
             return result;
         }
-        const std::array<const char*, 4> expected_inputs = {
-            "POSITION", "COLOR", "TEXCOORD", "TEXCOORD1"};
-        std::array<bool, 4> captured_locations{};
-        for (const auto& attribute : draw.attributes) {
-            if (attribute.location >= captured_locations.size()) {
-                result.error = "the captured input layout uses an unsupported location";
+        // Match each VS input (by semantic name) to a captured input element
+        // and bind that element's slot/offset/format at the VS location.
+        mapped_attributes.clear();
+        for (auto& binding : mapped_bindings) binding.step_rate = 0;
+        for (const auto& input : vs_inputs) {
+            std::string semantic;
+            uint32_t semantic_index = 0;
+            if (!ParseSemanticName(input.name, &semantic, &semantic_index)) {
+                result.error = "the external VS input name is not a semantic: " +
+                               input.name;
                 cleanup();
                 return result;
             }
-            captured_locations[attribute.location] = true;
-        }
-        for (const auto& input : vs_inputs) {
-            if (input.location >= captured_locations.size() ||
-                !captured_locations[input.location] ||
-                !SemanticIs(input.name, expected_inputs[input.location])) {
+            const CapturedInputElement* match = nullptr;
+            for (const auto& element : draw.input_elements) {
+                if (element.semantic_index == semantic_index &&
+                    SemanticIs(element.semantic, semantic.c_str())) {
+                    if (match != nullptr) {
+                        result.error =
+                            "the input layout has duplicate semantic elements";
+                        cleanup();
+                        return result;
+                    }
+                    match = &element;
+                }
+            }
+            if (match == nullptr) {
                 result.error =
-                    "the external VS input signature is not supported";
+                    "the external VS input has no captured element: " +
+                    input.name;
+                cleanup();
+                return result;
+            }
+            if (input.location > 3) {
+                result.error =
+                    "the external VS input location exceeds 3: " + input.name;
+                cleanup();
+                return result;
+            }
+            bool binding_found = false;
+            for (auto& binding : mapped_bindings) {
+                if (binding.slot != match->slot) continue;
+                binding_found = true;
+                if (binding.step_rate != 0 &&
+                    binding.step_rate != (match->classification == 0 ? 1u : 2u)) {
+                    result.error =
+                        "a vertex slot mixes per-vertex and per-instance data";
+                    cleanup();
+                    return result;
+                }
+                binding.step_rate = match->classification == 0 ? 1u : 2u;
+            }
+            if (!binding_found) {
+                result.error = "the external VS input references a slot without data";
+                cleanup();
+                return result;
+            }
+            mapped_attributes.push_back(
+                {input.location, match->slot, match->offset, match->format});
+        }
+        // Every bound attribute must be inside its slot's stride and the
+        // indexed draw must stay within the captured slot data.
+        const uint32_t index_stride = draw.ib_format == 42 ? 4u : 2u;
+        uint32_t max_index = 0;
+        for (uint32_t i = 0; i < draw.index_count; ++i) {
+            const size_t position =
+                (static_cast<size_t>(draw.start_index) + i) * index_stride;
+            uint32_t index = 0;
+            if (index_stride == 4) {
+                std::memcpy(&index, draw.index_data.data() + position, 4);
+            } else {
+                uint16_t short_index = 0;
+                std::memcpy(&short_index, draw.index_data.data() + position, 2);
+                index = short_index;
+            }
+            if (index > max_index) max_index = index;
+        }
+        const int64_t highest_vertex =
+            static_cast<int64_t>(draw.base_vertex) + static_cast<int64_t>(max_index);
+        if (highest_vertex < 0) {
+            result.error = "the indexed draw has a negative vertex index";
+            cleanup();
+            return result;
+        }
+        for (const auto& attribute : mapped_attributes) {
+            const CapturedVertexBinding* binding = nullptr;
+            for (const auto& candidate : mapped_bindings) {
+                if (candidate.slot == attribute.binding) binding = &candidate;
+            }
+            if (binding == nullptr || attribute.offset >= binding->stride ||
+                (static_cast<uint64_t>(highest_vertex) + 1) * binding->stride >
+                    binding->data.size()) {
+                result.error =
+                    "captured vertex data does not cover the indexed draw";
                 cleanup();
                 return result;
             }
@@ -3953,9 +4164,23 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
     }
-    vertex_buffer = device->CreateBuffer(
-        draw.vertex_data.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    if (use_live_resources) {
+        if (mapped_bindings.size() != 1 ||
+            mapped_bindings[0].slot != 0) {
+            result.error =
+                "the live resource bundle supports one vertex binding at slot 0";
+            cleanup();
+            return result;
+        }
+    } else {
+        for (size_t i = 0; i < mapped_bindings.size(); ++i) {
+            vertex_buffers[i] = device->CreateBuffer(
+                mapped_bindings[i].data.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                &error, true);
+        }
+    }
     index_buffer = device->CreateBuffer(
         draw.index_data.size(), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
@@ -3988,12 +4213,18 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             textures_ready = false;
         }
     }
-    if (!color_image.image || !textures_ready ||
+    bool vertex_buffers_ready = true;
+    if (!use_live_resources) {
+        for (size_t i = 0; i < mapped_bindings.size(); ++i) {
+            if (!vertex_buffers[i].buffer) vertex_buffers_ready = false;
+        }
+    }
+    if (!color_image.image || !textures_ready || !vertex_buffers_ready ||
         (draw.has_depth &&
          (!depth_image.image || !depth_upload.buffer || !depth_readback.buffer)) ||
         (!use_live_before && !color_upload.buffer) ||
         (!use_gpu_checksum && !readback.buffer) ||
-        !vertex_buffer.buffer || !index_buffer.buffer || !uniform0.buffer ||
+        !index_buffer.buffer || !uniform0.buffer ||
         !uniform1.buffer || !uniform2.buffer ||
         (!draw.constant_buffers[3].empty() && !uniform3.buffer) ||
         (!draw.ps_constant_buffer.empty() && !uniform_ps.buffer)) {
@@ -4016,8 +4247,11 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                     draw.ps_constant_buffer.size());
     }
     if (!use_live_resources) {
-        std::memcpy(vertex_buffer.mapped, draw.vertex_data.data(),
-                    draw.vertex_data.size());
+        for (size_t i = 0; i < mapped_bindings.size(); ++i) {
+            std::memcpy(vertex_buffers[i].mapped,
+                        mapped_bindings[i].data.data(),
+                        mapped_bindings[i].data.size());
+        }
         std::memcpy(index_buffer.mapped, draw.index_data.data(),
                     draw.index_data.size());
         std::memcpy(uniform0.mapped, draw.constant_buffers[0].data(),
@@ -5037,25 +5271,34 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     stages[1].module = ps;
     stages[1].pName = "main";
-    VkVertexInputBindingDescription vertex_binding{0, draw.stride,
-                                                   VK_VERTEX_INPUT_RATE_VERTEX};
-    std::array<VkVertexInputAttributeDescription, 4> vertex_attributes{};
-    for (size_t i = 0; i < draw.attributes.size() && i < vertex_attributes.size(); ++i) {
+    std::array<VkVertexInputBindingDescription, 16> vertex_bindings{};
+    for (size_t i = 0; i < mapped_bindings.size() && i < vertex_bindings.size();
+         ++i) {
+        vertex_bindings[i] = {
+            mapped_bindings[i].slot, mapped_bindings[i].stride,
+            mapped_bindings[i].step_rate == 2
+                ? VK_VERTEX_INPUT_RATE_INSTANCE
+                : VK_VERTEX_INPUT_RATE_VERTEX};
+    }
+    std::array<VkVertexInputAttributeDescription, 16> vertex_attributes{};
+    for (size_t i = 0; i < mapped_attributes.size() && i < vertex_attributes.size(); ++i) {
         VkFormat format = VK_FORMAT_UNDEFINED;
-        if (!ToVkVertexFormat(draw.attributes[i].format, draw.attributes[i].location, &format)) {
+        if (!ToVkVertexFormat(mapped_attributes[i].format, mapped_attributes[i].location, &format)) {
             result.error = "captured vertex format is not supported";
             cleanup();
             return result;
         }
-        vertex_attributes[i] = {draw.attributes[i].location, 0, format,
-                                draw.attributes[i].offset};
+        vertex_attributes[i] = {mapped_attributes[i].location,
+                                mapped_attributes[i].binding, format,
+                                mapped_attributes[i].offset};
     }
     VkPipelineVertexInputStateCreateInfo vertex_input{
         VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-    vertex_input.vertexBindingDescriptionCount = 1;
-    vertex_input.pVertexBindingDescriptions = &vertex_binding;
+    vertex_input.vertexBindingDescriptionCount = static_cast<uint32_t>(
+        (std::min)(mapped_bindings.size(), vertex_bindings.size()));
+    vertex_input.pVertexBindingDescriptions = vertex_bindings.data();
     vertex_input.vertexAttributeDescriptionCount = static_cast<uint32_t>(
-        (std::min)(draw.attributes.size(), vertex_attributes.size()));
+        (std::min)(mapped_attributes.size(), vertex_attributes.size()));
     vertex_input.pVertexAttributeDescriptions = vertex_attributes.data();
     VkPipelineInputAssemblyStateCreateInfo input_assembly{
         VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
@@ -5305,19 +5548,29 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     fn.vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout,
                                1, 1, &sets[1], 0, nullptr);
     const VkBuffer vertex_bind_buffer =
-        use_live_resources ? live_bundle.buffer : vertex_buffer.buffer;
+        use_live_resources ? live_bundle.buffer : vertex_buffers[0].buffer;
     const VkDeviceSize vertex_offset = use_live_resources
                                            ? live_offsets->vb_offset
                                            : static_cast<VkDeviceSize>(0);
     fn.vkCmdBindVertexBuffers(command_buffer, 0, 1, &vertex_bind_buffer,
                               &vertex_offset);
+    if (!use_live_resources) {
+        for (size_t i = 1; i < mapped_bindings.size(); ++i) {
+            const VkBuffer slot_buffer = vertex_buffers[i].buffer;
+            const VkDeviceSize slot_offset = 0;
+            fn.vkCmdBindVertexBuffers(
+                command_buffer, mapped_bindings[i].slot, 1, &slot_buffer,
+                &slot_offset);
+        }
+    }
     const VkBuffer index_bind_buffer =
         use_live_resources ? live_bundle.buffer : index_buffer.buffer;
     const VkDeviceSize index_offset = use_live_resources
                                           ? live_offsets->ib_offset
                                           : static_cast<VkDeviceSize>(0);
     fn.vkCmdBindIndexBuffer(command_buffer, index_bind_buffer, index_offset,
-                            VK_INDEX_TYPE_UINT16);
+                            draw.ib_format == 42 ? VK_INDEX_TYPE_UINT32
+                                                 : VK_INDEX_TYPE_UINT16);
     VkViewport viewport{draw.viewport_x, draw.viewport_y + draw.viewport_height,
                         draw.viewport_width, -draw.viewport_height, 0.0f, 1.0f};
     VkRect2D scissor{{0, 0}, {draw.width, draw.height}};
@@ -6723,6 +6976,19 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
 
     constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
     constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
+    if (!external_backend) {
+        bool attribute_present[4] = {};
+        for (const auto& attribute : draw.attributes) {
+            if (attribute.location < 4) attribute_present[attribute.location] = true;
+        }
+        if (!attribute_present[0] || !attribute_present[1] ||
+            !attribute_present[2]) {
+            result.error =
+                "the hand-written replay requires POSITION/COLOR/TEXCOORD0";
+            result.outcome = "unsupported-capture";
+            return result;
+        }
+    }
     if (!external_backend &&
         (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash)) {
         result.error = "no translated shader pair for the captured VS/PS hashes";

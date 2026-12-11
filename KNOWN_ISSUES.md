@@ -1043,6 +1043,15 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-075** T-150 general vertex input is validated with a synthetic fixture,
+  not a fresh live capture. A two-stream + R32-index variant of the live 2602
+  draw replays exactly (`0x062c7872e145356d`, 0 validation errors); the
+  per-instance-rate variant renders a different image (`0x4d3d30ff1197f2dd`),
+  proving the rate is honored, but only one instance exists. At most four VS
+  input locations and a fixed set of DXGI vertex formats are supported; the
+  live resource bundle path still accepts one slot-0 binding. One
+  title/adapter.
+
 - **K-074** T-149 depth readback executed with Smart App Control disabled.
   Draws 2593/2598/2602 replay exactly with `depth_match=true`, zero validation
   errors and identical depth checksums `0xc438adc49dd5f325` (live depth planes
