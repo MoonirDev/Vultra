@@ -450,6 +450,7 @@ set(VULTRA_CORE_SOURCES
   src/translate/image_export.cpp
   src/translate/dxbc_spirv.cpp
   src/translate/vgir.cpp
+  src/sdk/sdk.cpp
   src/present/presenter.cpp
   src/present/present_loop.cpp
 )
@@ -506,6 +507,9 @@ endif()
 # ---------------------------------------------------------------------------
 add_executable(vultra_addon_host src/addon/host.cpp)
 target_link_libraries(vultra_addon_host PRIVATE vultra_core)
+
+add_executable(vultra_sdk_info examples/sdk/sdk_info.cpp)
+target_link_libraries(vultra_sdk_info PRIVATE vultra_core)
 set_target_properties(vultra_addon_host PROPERTIES
   MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 target_compile_options(vultra_addon_host PRIVATE /W4 /permissive- /utf-8 /EHsc)

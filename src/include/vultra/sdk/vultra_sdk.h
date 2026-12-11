@@ -1,0 +1,101 @@
+#ifndef VULTRA_SDK_H
+#define VULTRA_SDK_H
+
+// Vultra SDK - public C ABI.
+//
+// This is the first, deliberately small, versioned SDK surface. It reports the
+// SDK version and the capabilities and limits that are actually implemented.
+// It does not yet expose draw capture or replay calls; see the capability flags
+// for what exists and the Vultra documentation for the experimental status.
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define VULTRA_SDK_VERSION_MAJOR 0
+#define VULTRA_SDK_VERSION_MINOR 1
+#define VULTRA_SDK_VERSION_PATCH 0
+#define VULTRA_SDK_ABI_VERSION 1
+
+#if defined(_WIN32) && defined(VULTRA_SDK_SHARED)
+#if defined(VULTRA_SDK_BUILD)
+#define VULTRA_SDK_API __declspec(dllexport)
+#else
+#define VULTRA_SDK_API __declspec(dllimport)
+#endif
+#else
+#define VULTRA_SDK_API
+#endif
+
+typedef struct VultraSdkVersion {
+    uint32_t major;
+    uint32_t minor;
+    uint32_t patch;
+    uint32_t abi;
+} VultraSdkVersion;
+
+// Capability flags. A set flag means the feature exists in this build; it does
+// not mean it is production ready. Everything here is experimental unless the
+// documentation says otherwise.
+enum VultraSdkCapability {
+    VULTRA_SDK_CAP_GPU_ENUMERATION = 1u << 0,
+    VULTRA_SDK_CAP_D3D11_DRAW_CAPTURE = 1u << 1,
+    VULTRA_SDK_CAP_CAPTURED_DRAW_REPLAY = 1u << 2,
+    VULTRA_SDK_CAP_FRAME_SEQUENCE_REPLAY = 1u << 3,
+    VULTRA_SDK_CAP_MULTI_GROUP_SEQUENCE = 1u << 4,
+    VULTRA_SDK_CAP_SPLIT_FRAME_REPLAY = 1u << 5,
+    VULTRA_SDK_CAP_MULTI_GPU_REPLAY = 1u << 6,
+    VULTRA_SDK_CAP_EXTERNAL_DXBC_BACKEND = 1u << 7,
+    VULTRA_SDK_CAP_MRT_REPLAY = 1u << 8,
+    VULTRA_SDK_CAP_BC_TEXTURES = 1u << 9,
+    VULTRA_SDK_CAP_DEPTH_STENCIL_READBACK = 1u << 10,
+    VULTRA_SDK_CAP_PRESENT_OVERLAY = 1u << 11
+};
+
+typedef struct VultraSdkCapabilities {
+    // Must be set by the caller to sizeof(VultraSdkCapabilities).
+    uint32_t struct_size;
+    uint32_t flags;
+    uint32_t max_render_targets;
+    uint32_t max_texture_slots;
+    uint32_t max_sampler_slots;
+    uint32_t max_vertex_bindings;
+    uint32_t max_external_input_locations;
+    uint32_t max_vs_constant_buffers;
+    uint32_t max_ps_constant_buffers;
+    uint32_t max_sequence_draws;
+    uint32_t general_d3d_translation;
+    uint32_t live_multi_gpu_game_rendering;
+    uint32_t production_overlay;
+    uint32_t stable_api;
+    uint32_t reserved[4];
+} VultraSdkCapabilities;
+
+// Returns the SDK version. The ABI field is the layout version of the structs
+// and functions in this header.
+VULTRA_SDK_API VultraSdkVersion vultra_sdk_version(void);
+
+// Returns a static "major.minor.patch" string.
+VULTRA_SDK_API const char* vultra_sdk_version_string(void);
+
+// Fills the capability/limit report. `out->struct_size` must be set to
+// sizeof(VultraSdkCapabilities) by the caller. Returns 0 on success and -1 on
+// failure (see vultra_sdk_last_error).
+VULTRA_SDK_API int vultra_sdk_capabilities(VultraSdkCapabilities* out);
+
+// Writes the capability report as JSON into `buffer` (NUL-terminated when
+// `size` is non-zero). Returns the number of bytes required excluding the NUL
+// terminator, or -1 on failure. A `buffer` of NULL/0 measures the size.
+VULTRA_SDK_API int vultra_sdk_capabilities_json(char* buffer, size_t size);
+
+// Last error message for the calling thread, or an empty string.
+VULTRA_SDK_API const char* vultra_sdk_last_error(void);
+
+#ifdef __cplusplus
+} // extern "C"
+#endif
+
+#endif // VULTRA_SDK_H

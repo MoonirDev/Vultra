@@ -46,6 +46,7 @@
 #include "vultra/core/platform.hpp"
 #include "vultra/core/report_names.hpp"
 #include "vultra/core/version.hpp"
+#include "vultra/sdk/vultra_sdk.h"
 #include "vultra/scheduler/cost_model.hpp"
 #include "vultra/scheduler/partition.hpp"
 
@@ -5533,6 +5534,54 @@ VULTRA_TEST(d3d11_texture_share_failure_report) {
     CHECK(text.find("\"mismatched_pixels\": 3") != std::string::npos);
     CHECK(text.find("first mismatch at (4,5)") != std::string::npos);
     CHECK(text.find("D3D11 readback did not match") != std::string::npos);
+}
+
+VULTRA_TEST(sdk_capability_report) {
+    const VultraSdkVersion version = vultra_sdk_version();
+    CHECK_EQ(version.major, static_cast<uint32_t>(VULTRA_SDK_VERSION_MAJOR));
+    CHECK_EQ(version.minor, static_cast<uint32_t>(VULTRA_SDK_VERSION_MINOR));
+    CHECK_EQ(version.patch, static_cast<uint32_t>(VULTRA_SDK_VERSION_PATCH));
+    CHECK_EQ(version.abi, static_cast<uint32_t>(VULTRA_SDK_ABI_VERSION));
+    CHECK_EQ(std::string(vultra_sdk_version_string()), std::string("0.1.0"));
+
+    VultraSdkCapabilities capabilities{};
+    capabilities.struct_size = sizeof(VultraSdkCapabilities);
+    CHECK_EQ(vultra_sdk_capabilities(&capabilities), 0);
+    CHECK((capabilities.flags & VULTRA_SDK_CAP_CAPTURED_DRAW_REPLAY) != 0);
+    CHECK((capabilities.flags & VULTRA_SDK_CAP_MULTI_GPU_REPLAY) != 0);
+    CHECK((capabilities.flags & VULTRA_SDK_CAP_SPLIT_FRAME_REPLAY) != 0);
+    CHECK((capabilities.flags & VULTRA_SDK_CAP_MRT_REPLAY) != 0);
+    CHECK((capabilities.flags & VULTRA_SDK_CAP_PRESENT_OVERLAY) != 0);
+    CHECK_EQ(capabilities.max_render_targets, 4u);
+    CHECK_EQ(capabilities.max_texture_slots, 4u);
+    CHECK_EQ(capabilities.max_sampler_slots, 4u);
+    CHECK_EQ(capabilities.max_vs_constant_buffers, 4u);
+    CHECK_EQ(capabilities.max_ps_constant_buffers, 1u);
+    CHECK_EQ(capabilities.general_d3d_translation, 0u);
+    CHECK_EQ(capabilities.live_multi_gpu_game_rendering, 0u);
+    CHECK_EQ(capabilities.production_overlay, 0u);
+    CHECK_EQ(capabilities.stable_api, 0u);
+
+    VultraSdkCapabilities wrong_size{};
+    CHECK_EQ(vultra_sdk_capabilities(&wrong_size), -1);
+    CHECK(std::string(vultra_sdk_last_error()).find("struct_size") !=
+          std::string::npos);
+    CHECK_EQ(vultra_sdk_capabilities(nullptr), -1);
+
+    char buffer[2048] = {};
+    const int length = vultra_sdk_capabilities_json(buffer, sizeof(buffer));
+    CHECK(length > 0);
+    const std::string text(buffer);
+    CHECK(text.find("\"captured_draw_replay\":true") != std::string::npos);
+    CHECK(text.find("\"general_d3d_translation\":false") != std::string::npos);
+    CHECK(text.find("\"live_multi_gpu_game_rendering\":false") !=
+          std::string::npos);
+    CHECK(text.find("\"max_render_targets\":4") != std::string::npos);
+    // A short buffer is truncated but still terminated and reports the full
+    // required length.
+    char tiny[8] = {};
+    CHECK_EQ(vultra_sdk_capabilities_json(tiny, sizeof(tiny)), length);
+    CHECK_EQ(tiny[7], '\0');
 }
 
 VULTRA_TEST(captured_draw_pixel_comparison) {
