@@ -140,7 +140,9 @@ uniform-only vertex module.
   binding/input mapping relies on the configured `dxbc-spirv` backend naming
   resources `cbN`/`sN`/`tN` and inputs by semantic; another backend or a
   renamed module fails closed. Uniform blocks with nested struct members are
-  also rejected by the size derivation.
+  also rejected by the size derivation. The VS input format is taken from the
+  captured input layout; the SPIR-V input type is not independently compared
+  beyond Vulkan pipeline validation.
 - Specialized hand-written captures (depth-background, aperture, color) are
   still rejected in external mode.
 - The `A8_UNORM` expansion is CPU-side and increases that texture's upload

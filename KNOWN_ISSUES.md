@@ -1021,7 +1021,9 @@
   scissor/depth-bias/depth-read-only captures are rejected. The mapping relies
   on the configured `dxbc-spirv` backend naming resources `cbN`/`sN`/`tN` and
   inputs by semantic; another backend or a renamed module fails closed, and
-  uniform blocks with nested struct members are rejected. The ~347.5 MB draw
+  uniform blocks with nested struct members are rejected. The VS input format
+  is taken from the captured input layout; the SPIR-V input type is not
+  independently compared beyond Vulkan pipeline validation. The ~347.5 MB draw
   binaries and full event log are not committed.
 
 - **K-071** T-145 external-backend frame-sequence replay plumbing executed; the
