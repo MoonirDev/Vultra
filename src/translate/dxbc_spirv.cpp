@@ -314,6 +314,9 @@ bool ParseExternalStageBindings(
     std::unordered_map<uint32_t, uint32_t> constant_values;
     std::unordered_map<uint32_t, std::vector<uint32_t>> struct_members;
     std::unordered_map<uint32_t, uint32_t> image_sampled;
+    std::unordered_map<uint32_t, uint32_t> image_dim;
+    std::unordered_map<uint32_t, uint32_t> image_arrayed;
+    std::unordered_map<uint32_t, uint32_t> image_ms;
     std::unordered_map<uint32_t, bool> block_types;
     std::unordered_map<uint32_t, std::unordered_map<uint32_t, uint32_t>>
         member_offsets;
@@ -342,6 +345,9 @@ bool ParseExternalStageBindings(
             }
             type_opcodes[words[i + 1]] = opcode;
             image_sampled[words[i + 1]] = words[i + 7];
+            image_dim[words[i + 1]] = words[i + 3];
+            image_arrayed[words[i + 1]] = words[i + 5];
+            image_ms[words[i + 1]] = words[i + 6];
         } else if (opcode == kOpTypeInt && count >= 4) {
             type_sizes[words[i + 1]] = words[i + 2] / 8;
         } else if (opcode == kOpTypeFloat && count >= 3) {
@@ -573,8 +579,17 @@ bool ParseExternalStageBindings(
                 return false;
             }
             const auto sampled = image_sampled.find(pointer->second);
-            if (sampled == image_sampled.end() || sampled->second != 1) {
-                if (error) *error = "only sampled images are supported";
+            const auto dim = image_dim.find(pointer->second);
+            const auto arrayed = image_arrayed.find(pointer->second);
+            const auto ms = image_ms.find(pointer->second);
+            if (sampled == image_sampled.end() || sampled->second != 1 ||
+                dim == image_dim.end() || dim->second != 1 ||
+                arrayed == image_arrayed.end() || arrayed->second != 0 ||
+                ms == image_ms.end() || ms->second != 0) {
+                if (error) {
+                    *error =
+                        "only 2D non-array single-sample sampled images are supported";
+                }
                 return false;
             }
             uint32_t reg = 0;

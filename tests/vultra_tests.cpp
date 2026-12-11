@@ -2167,6 +2167,25 @@ VULTRA_TEST(dxbc_spirv_canonicalizes_pixel_bindings) {
             &vertex_bytes, &vertex_counts, &vertex_changed));
         CHECK_EQ(vertex_counts.uniform_buffers, 1u);
         CHECK_EQ(vertex_counts.uniform_mask, 1u);
+
+        // A cb2-only module maps to binding 2 and reports the mask/size.
+        auto cb2_words = vertex_words;
+        for (size_t i = 5; i < cb2_words.size();) {
+            const uint32_t instruction = cb2_words[i];
+            const uint32_t count = instruction >> 16;
+            if ((instruction & 0xffffu) == 5u && cb2_words[i + 1] == 20u) {
+                cb2_words[i + 2] = 0x00326263u;  // "cb2"
+                break;
+            }
+            i += count;
+        }
+        std::vector<uint8_t> cb2_bytes(cb2_words.size() * sizeof(uint32_t));
+        std::memcpy(cb2_bytes.data(), cb2_words.data(), cb2_bytes.size());
+        vultra::translate::ExternalStageBindingCounts cb2_counts;
+        CHECK(vultra::translate::CanonicalizeExternalVertexBindings(
+            &cb2_bytes, &cb2_counts, nullptr));
+        CHECK_EQ(cb2_counts.uniform_mask, 4u);
+        CHECK_EQ(cb2_counts.required_uniform_bytes[2], 16u);
     }
 }
 
@@ -5656,6 +5675,45 @@ VULTRA_TEST(captured_draw_depth_attachment_gate) {
     result = run(prefix + "depth=1 depth_write=0 depth_func=8");
     CHECK_EQ(result.outcome, std::string("unsupported-capture"));
     CHECK(result.error.find("viewport") != std::string::npos);
+    fs::remove_all(directory, ec);
+}
+
+VULTRA_TEST(captured_draw_rejects_unsupported_render_state) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-state-gate-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    const std::string prefix =
+        "draw_index=1 type=DrawIndexed index_count=3 start_index=0 stride=16 "
+        "rtv_format=28 rtv_width=4 rtv_height=4 texture_ok=1 texture_format=28 "
+        "texture_width=4 texture_height=4 sampler_ok=1 sampler_filter=20 "
+        "address_u=1 address_v=1 address_w=1 write_mask=15 topology=4 "
+        "ib_format=57 fill=3 viewport=0,0,4x4 "
+        "blend=0 src_blend=2 dest_blend=1 blend_op=1 "
+        "src_blend_alpha=2 dest_blend_alpha=1 blend_op_alpha=1 cull=1 "
+        "depth=1 depth_write=0 depth_func=8 "
+        "vs=0x0000000000000001 ps=0x0000000000000002 ";
+    const auto run = [&](const std::string& manifest) {
+        CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+        return vultra::translate::RunCapturedDrawReplay(
+            directory.string(), false, false, false, false, -1, "", false);
+    };
+    const auto expect = [&](const std::string& extra, const char* text) {
+        const auto result = run(prefix + extra);
+        CHECK_EQ(result.outcome, std::string("unsupported-capture"));
+        CHECK(result.error.find(text) != std::string::npos);
+    };
+    expect("rtv_count=2", "multiple render targets");
+    expect("independent_blend=1", "multiple render targets");
+    expect("sample_mask=0", "sample-mask");
+    expect("scissor=1", "scissor-enabled");
+    expect("depth_bias=1", "depth-bias");
+    expect("depth_read_only=1", "depth read-only");
+    expect("rtv_samples=2", "multisampled");
     fs::remove_all(directory, ec);
 }
 

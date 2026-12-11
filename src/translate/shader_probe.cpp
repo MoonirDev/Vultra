@@ -1285,6 +1285,11 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         *error = "manifest.txt is missing required draw fields";
         return false;
     }
+    uint32_t sampler_ok = 0;
+    if (!ParseU32(values, "sampler_ok", &sampler_ok) || sampler_ok == 0) {
+        *error = "captured sampler is missing";
+        return false;
+    }
     const auto type = values.find("type");
     if (type != values.end()) draw->draw_type = type->second;
     ParseU32(values, "rtv_samples", &draw->rtv_samples);
@@ -3780,7 +3785,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         for (const auto& input : vs_inputs) {
             if (input.location >= captured_locations.size() ||
                 !captured_locations[input.location] ||
-                input.name != expected_inputs[input.location]) {
+                !SemanticIs(input.name, expected_inputs[input.location])) {
                 result.error =
                     "the external VS input signature is not supported";
                 cleanup();

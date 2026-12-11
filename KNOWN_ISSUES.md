@@ -1023,8 +1023,14 @@
   inputs by semantic; another backend or a renamed module fails closed, and
   uniform blocks with nested struct members are rejected. The VS input format
   is taken from the captured input layout; the SPIR-V input type is not
-  independently compared beyond Vulkan pipeline validation. The ~347.5 MB draw
-  binaries and full event log are not committed.
+  independently compared beyond Vulkan pipeline validation. The loader still
+  requires one captured SRV and VS CB0-CB2 files, and texture slots must be
+  contiguous from 0; no-SRV, cb3-only and t1-without-t0 captures are rejected.
+  The live depth planes are uniformly zero and every draw uses `depth_write=0`;
+  nonzero original depth and depth writes remain untested. Matrix/array block
+  members are sized without `MatrixStride`/`ArrayStride` padding (the live
+  layouts are vectors). The ~347.5 MB draw binaries and full event log are not
+  committed.
 
 - **K-071** T-145 external-backend frame-sequence replay plumbing executed; the
   first attempt had no successful external replay. `RunCapturedFrameSequence`

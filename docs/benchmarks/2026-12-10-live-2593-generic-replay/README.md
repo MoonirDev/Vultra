@@ -97,7 +97,7 @@ Single-draw controls:
   same inversion on draw 2598 mismatches 41,140 pixels (max delta 53; rendered
   `0x09c2effd458a1525` vs reference `0x31112d700f9cd55d`). Replacing the
   captured depth plane with 1.0 produces the same 1,748/41,140 mismatches,
-  proving the captured depth values are imported and compared. The controls
+  proving the uploaded depth plane is consumed and compared. The controls
   copy the draw directory and edit only `depth_func` or the depth plane; the
   captured `rtv_after.bin` is unchanged.
 - Disabling depth entirely for draws 2593, 2598 and 2602 still matches exactly,
@@ -127,14 +127,22 @@ uniform-only vertex module.
   the resulting depth buffer is not read back or compared. All visible
   fragments in this live range pass the captured `GREATER_EQUAL` test; the
   inverted-comparison controls prove the test is active, but no live draw
-  currently exercises a fragment rejected by the captured comparison.
+  currently exercises a fragment rejected by the captured comparison. The live
+  depth planes are uniformly zero and every draw uses `depth_write=0`; nonzero
+  original depth values and depth writes remain untested.
 - Stencil state with observable effects is rejected. No live between-draw clear
   was applied in this range: the only clear is at the first draw and is skipped.
 - Only sampler slot 0 is captured; every sampler binding reuses it. If a draw
   uses a different sampler in another slot, the exact comparison will fail.
 - Up to four textures/samplers are bound; only single-mip 2D non-array SRVs are
   accepted. A8_UNORM is expanded to RGBA8; other compressed/typed formats are
-  not added here.
+  not added here. The loader still requires one captured SRV (`texture.bin`)
+  and VS CB0-CB2 files, so a draw with no SRV or only `cb3` is rejected.
+  Texture slots must be contiguous from 0, so a PS using only `t1` with `t0`
+  unbound is rejected.
+- Matrix/array block members are sized by element size without
+  `MatrixStride`/`ArrayStride` padding; the live layouts are vectors and fit.
+  Nested struct members are rejected.
 - The external backend is an external process and is not bundled or
   redistributed. The captured DXBC is not committed. The register-keyed
   binding/input mapping relies on the configured `dxbc-spirv` backend naming
