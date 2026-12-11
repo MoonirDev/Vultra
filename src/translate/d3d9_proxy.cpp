@@ -415,6 +415,231 @@ uint64_t ChecksumSurface(IDirect3DDevice9* device, IDirect3DSurface9* surface,
     return hash;
 }
 
+std::string SemanticName(D3DDECLUSAGE usage) {
+    switch (usage) {
+    case D3DDECLUSAGE_POSITION: return "POSITION";
+    case D3DDECLUSAGE_BLENDWEIGHT: return "BLENDWEIGHT";
+    case D3DDECLUSAGE_BLENDINDICES: return "BLENDINDICES";
+    case D3DDECLUSAGE_NORMAL: return "NORMAL";
+    case D3DDECLUSAGE_PSIZE: return "PSIZE";
+    case D3DDECLUSAGE_TEXCOORD: return "TEXCOORD";
+    case D3DDECLUSAGE_TANGENT: return "TANGENT";
+    case D3DDECLUSAGE_BINORMAL: return "BINORMAL";
+    case D3DDECLUSAGE_COLOR: return "COLOR";
+    default: return "UNKNOWN";
+    }
+}
+
+uint32_t DxgiFormatFromDeclType(BYTE type) {
+    switch (type) {
+    case D3DDECLTYPE_FLOAT1: return 41;
+    case D3DDECLTYPE_FLOAT2: return 16;
+    case D3DDECLTYPE_FLOAT3: return 6;
+    case D3DDECLTYPE_FLOAT4: return 2;
+    case D3DDECLTYPE_D3DCOLOR: return 28;
+    case D3DDECLTYPE_UBYTE4: return 28;
+    case D3DDECLTYPE_UBYTE4N: return 28;
+    default: return 0;
+    }
+}
+
+std::string CaptureFormatManifest(DeviceState* state, const D3DSURFACE_DESC& target,
+                                  uint32_t index_count, uint32_t start_index,
+                                  int32_t base_vertex, uint32_t vb_bytes,
+                                  uint32_t ib_bytes, uint32_t ib_format,
+                                  uint64_t before_hash, uint64_t after_hash) {
+    D3DVIEWPORT9 viewport{};
+    state->device->GetViewport(&viewport);
+    const auto token = [&](D3DRENDERSTATETYPE render_state, const char* name) {
+        DWORD value = 0;
+        state->device->GetRenderState(render_state, &value);
+        return std::string(name) + "=" + std::to_string(value);
+    };
+    (void)before_hash;
+    (void)after_hash;
+    std::string manifest = "api=d3d9 draw_index=0 type=DrawIndexed index_count=" +
+        std::to_string(index_count) + " start_index=" + std::to_string(start_index) +
+        " base_vertex=" + std::to_string(base_vertex) +
+        " vertex_count=0 start_vertex=0 instances=1 start_instance=0 indirect=0 "
+        "indirect_bytes=0 stride=" + std::to_string(state->stream_stride) +
+        " vb_offset=" + std::to_string(state->stream_offset) +
+        " vb_bytes=" + std::to_string(vb_bytes) +
+        " ib_format=" + std::to_string(ib_format) +
+        " ib_offset=0 ib_bytes=" + std::to_string(ib_bytes) +
+        " input_elements=1 viewport=" + std::to_string(viewport.X) + "," +
+        std::to_string(viewport.Y) + "," + std::to_string(viewport.Width) + "x" +
+        std::to_string(viewport.Height) +
+        " topology=4 rtv_format=28 rtv_width=" + std::to_string(target.Width) +
+        " rtv_height=" + std::to_string(target.Height) +
+        " rtv_samples=1 rtv_ok=1 rtv_id=1 rtv_resource_id=1 rtv_count=1 "
+        "rtv1_format=0 rtv1_width=0 rtv1_height=0 rtv1_samples=0 rtv1_ok=0 "
+        "rtv2_ok=0 rtv3_ok=0 d3d9_rtv_format=" + std::to_string(static_cast<unsigned>(target.Format)) +
+        " blend=" + std::to_string([&] {
+            DWORD value = 0;
+            state->device->GetRenderState(D3DRS_ALPHABLENDENABLE, &value);
+            return value != 0 ? 1 : 0;
+        }()) + " write_mask=15 " +
+        token(D3DRS_SRCBLEND, "src_blend") + " " +
+        token(D3DRS_DESTBLEND, "dest_blend") + " " +
+        token(D3DRS_BLENDOP, "blend_op") + " " +
+        token(D3DRS_SRCBLENDALPHA, "src_blend_alpha") + " " +
+        token(D3DRS_DESTBLENDALPHA, "dest_blend_alpha") + " " +
+        token(D3DRS_BLENDOPALPHA, "blend_op_alpha") +
+        " independent_blend=0 blend1=1 write_mask1=15 src_blend1=2 dest_blend1=1 "
+        "blend_op1=1 src_blend_alpha1=2 dest_blend_alpha1=1 blend_op_alpha1=1 "
+        "blend_factor=1.000,1.000,1.000,1.000 depth=0 depth_write=0 depth_func=8 "
+        "fill=3 cull=1 front_ccw=1 depth_bias=0 slope_bias=0.000000 bias_clamp=0.000000 "
+        "scissor=0 sample_mask=4294967295 texture_ok=0 texture_format=28 "
+        "texture_width=4 texture_height=4 texture_mips=1 texture_srv_most=0 "
+        "texture_srv_mips=1 sampler_ok=1 sampler_filter=0 address_u=1 address_v=1 "
+        "address_w=1 max_aniso=0 min_lod=0.000 max_lod=16.000 vs=" +
+        state->vertex_shader_hash + " ps=" + state->pixel_shader_hash +
+        " scissor_rect=0,0," + std::to_string(target.Width) + "," +
+        std::to_string(target.Height) + "\n";
+    return manifest;
+}
+
+bool ReadVertexBuffer(IDirect3DVertexBuffer9* buffer,
+                      std::vector<uint8_t>* data) {
+    if (buffer == nullptr) return false;
+    D3DVERTEXBUFFER_DESC desc{};
+    if (FAILED(buffer->GetDesc(&desc))) return false;
+    void* locked = nullptr;
+    if (FAILED(buffer->Lock(0, 0, &locked, D3DLOCK_READONLY))) return false;
+    data->assign(static_cast<uint8_t*>(locked),
+                 static_cast<uint8_t*>(locked) + desc.Size);
+    buffer->Unlock();
+    return true;
+}
+
+bool ReadIndexBuffer(IDirect3DIndexBuffer9* buffer, std::vector<uint8_t>* data,
+                     uint32_t* format) {
+    if (buffer == nullptr) return false;
+    D3DINDEXBUFFER_DESC desc{};
+    if (FAILED(buffer->GetDesc(&desc))) return false;
+    void* locked = nullptr;
+    if (FAILED(buffer->Lock(0, 0, &locked, D3DLOCK_READONLY))) return false;
+    data->assign(static_cast<uint8_t*>(locked),
+                 static_cast<uint8_t*>(locked) + desc.Size);
+    buffer->Unlock();
+    *format = desc.Format == D3DFMT_INDEX32 ? 42 : 57;
+    return true;
+}
+
+std::string CaptureFormatLayout(IDirect3DVertexDeclaration9* declaration) {
+    if (declaration == nullptr) return {};
+    D3DVERTEXELEMENT9 elements[32] = {};
+    UINT count = 32;
+    if (FAILED(declaration->GetDeclaration(elements, &count))) return {};
+    std::string layout;
+    for (UINT i = 0; i < count; ++i) {
+        if (elements[i].Stream == 0xFF) break;  // D3DDECL_END
+        const uint32_t format = DxgiFormatFromDeclType(elements[i].Type);
+        if (format == 0) return {};
+        layout += "semantic=" + SemanticName(
+                      static_cast<D3DDECLUSAGE>(elements[i].Usage)) +
+                  " semantic_index=" + std::to_string(elements[i].UsageIndex) +
+                  " format=" + std::to_string(format) +
+                  " slot=" + std::to_string(elements[i].Stream) +
+                  " offset=" + std::to_string(elements[i].Offset) +
+                  " classification=" +
+                  std::to_string(elements[i].Method == D3DDECLMETHOD_DEFAULT ? 0 : 1) +
+                  " step=0\n";
+    }
+    return layout;
+}
+
+void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
+                        const std::vector<uint8_t>& before_pixels,
+                        const std::vector<uint8_t>& after_pixels,
+                        uint32_t index_count, uint32_t start_index,
+                        int32_t base_vertex) {
+    Capture& capture = GetCapture();
+    std::vector<uint8_t> vb;
+    std::vector<uint8_t> ib;
+    uint32_t ib_format = 57;
+    if (!ReadVertexBuffer(state->stream, &vb) ||
+        !ReadIndexBuffer(state->indices, &ib, &ib_format)) {
+        AppendLine("capture-format=skipped (buffer readback failed)");
+        return;
+    }
+    const std::string layout = CaptureFormatLayout(state->declaration);
+    if (layout.empty()) {
+        AppendLine("capture-format=skipped (vertex declaration unsupported)");
+        return;
+    }
+    // D3D9 readback is BGRA (A8R8G8B8); the capture stores RGBA.
+    const auto to_rgba = [](const std::vector<uint8_t>& bgra) {
+        std::vector<uint8_t> rgba(bgra.size());
+        for (size_t i = 0; i + 3 < bgra.size(); i += 4) {
+            rgba[i + 0] = bgra[i + 2];
+            rgba[i + 1] = bgra[i + 1];
+            rgba[i + 2] = bgra[i + 0];
+            rgba[i + 3] = bgra[i + 3];
+        }
+        return rgba;
+    };
+    const std::vector<uint8_t> before_rgba = to_rgba(before_pixels);
+    const std::vector<uint8_t> after_rgba = to_rgba(after_pixels);
+    uint64_t before_hash = 0xcbf29ce484222325ull;
+    for (const uint8_t byte : before_rgba) { before_hash ^= byte; before_hash *= 0x100000001b3ull; }
+    uint64_t after_hash = 0xcbf29ce484222325ull;
+    for (const uint8_t byte : after_rgba) { after_hash ^= byte; after_hash *= 0x100000001b3ull; }
+    const std::string manifest = CaptureFormatManifest(
+        state, target, index_count, start_index, base_vertex,
+        static_cast<uint32_t>(vb.size()), static_cast<uint32_t>(ib.size()),
+        ib_format, before_hash, after_hash);
+    const std::vector<uint8_t> manifest_bytes(manifest.begin(), manifest.end());
+    const std::vector<uint8_t> layout_bytes(layout.begin(), layout.end());
+    const std::string vb_slots = "slot=0 stride=" +
+        std::to_string(state->stream_stride) + " offset=" +
+        std::to_string(state->stream_offset) + " bytes=" +
+        std::to_string(vb.size()) + " file=vb0.bin\n";
+    const std::vector<uint8_t> vb_slots_bytes(vb_slots.begin(), vb_slots.end());
+    const std::vector<uint8_t> white_texture(64, 255);
+    const std::string texture_slots =
+        "slot=0 ok=1 format=28 width=4 height=4 mips=1 srv_most=0 srv_mips=1 "
+        "dim=4 array=1 samples=1 file=texture_slot0.bin "
+        "chain=texture_slot0_chain.bin\n";
+    const std::vector<uint8_t> texture_slots_bytes(texture_slots.begin(),
+                                                  texture_slots.end());
+    const std::vector<uint8_t> zero_cb(16, 0);
+    const bool written =
+        WriteFileBytes(capture.directory + L"\\manifest.txt", manifest_bytes.data(),
+                       manifest_bytes.size()) &&
+        WriteFileBytes(capture.directory + L"\\input_layout.txt", layout_bytes.data(),
+                       layout_bytes.size()) &&
+        WriteFileBytes(capture.directory + L"\\vb.bin", vb.data(), vb.size()) &&
+        WriteFileBytes(capture.directory + L"\\vb0.bin", vb.data(), vb.size()) &&
+        WriteFileBytes(capture.directory + L"\\vb_slots.txt", vb_slots_bytes.data(),
+                       vb_slots_bytes.size()) &&
+        WriteFileBytes(capture.directory + L"\\ib.bin", ib.data(), ib.size()) &&
+        WriteFileBytes(capture.directory + L"\\texture.bin", white_texture.data(),
+                       white_texture.size()) &&
+        WriteFileBytes(capture.directory + L"\\texture_slot0.bin",
+                       white_texture.data(), white_texture.size()) &&
+        WriteFileBytes(capture.directory + L"\\texture_chain.bin",
+                       white_texture.data(), white_texture.size()) &&
+        WriteFileBytes(capture.directory + L"\\texture_slot0_chain.bin",
+                       white_texture.data(), white_texture.size()) &&
+        WriteFileBytes(capture.directory + L"\\texture_slots.txt",
+                       texture_slots_bytes.data(), texture_slots_bytes.size()) &&
+        WriteFileBytes(capture.directory + L"\\vs_cb0.bin", zero_cb.data(),
+                       zero_cb.size()) &&
+        WriteFileBytes(capture.directory + L"\\vs_cb1.bin", zero_cb.data(),
+                       zero_cb.size()) &&
+        WriteFileBytes(capture.directory + L"\\vs_cb2.bin", zero_cb.data(),
+                       zero_cb.size()) &&
+        WriteFileBytes(capture.directory + L"\\ps_cb0.bin", zero_cb.data(),
+                       zero_cb.size()) &&
+        WriteFileBytes(capture.directory + L"\\rtv_before.bin", before_rgba.data(),
+                       before_rgba.size()) &&
+        WriteFileBytes(capture.directory + L"\\rtv_after.bin", after_rgba.data(),
+                       after_rgba.size());
+    AppendLine(written ? "capture-format=written"
+                       : "capture-format=write-failed");
+}
+
 HRESULT STDMETHODCALLTYPE HookDrawIndexedPrimitive(
     IDirect3DDevice9* device, D3DPRIMITIVETYPE type, INT base_vertex,
     UINT min_index, UINT vertices, UINT start_index, UINT primitive_count) {
@@ -464,6 +689,9 @@ HRESULT STDMETHODCALLTYPE HookDrawIndexedPrimitive(
                        before_pixels.size());
         WriteFileBytes(capture.directory + L"\\rtv_after.bin", after_pixels.data(),
                        after_pixels.size());
+        WriteCaptureFormat(state, target_desc, before_pixels, after_pixels,
+                           primitive_count * 3, start_index,
+                           static_cast<int32_t>(base_vertex));
         char header[256] = {};
         std::snprintf(header, sizeof(header),
                       "rtv_width=%u rtv_height=%u rtv_format=%u",
