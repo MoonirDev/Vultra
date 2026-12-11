@@ -1043,6 +1043,12 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-081** T-156 BC texture support is validated only with synthetic variants
+  of live draw 2602 (a solid white 4x4 slot replaced by exactly-decoding BC1/
+  BC3 blocks), not a live capture containing a BC texture. Only single-mip 2D
+  non-array BC textures are accepted; BC2/BC4/BC5/BC7 are mapped but unexecuted.
+  MRT and non-trivial stencil state remain unsupported in the generic path.
+
 - **K-080** T-155 parallel split-frame tiles run concurrently but still create a
   Vulkan instance/device and upload all resources per tile, so the measured
   wall-time speedup is only 1.11-1.19x on 4 GPUs; timing is single-run and

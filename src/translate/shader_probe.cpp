@@ -1163,29 +1163,87 @@ VkFormat ToVkFormat(uint32_t dxgi_format, bool* srgb) {
     case 65:
         *srgb = false;
         return VK_FORMAT_A8_UNORM;
+    case 71:
+        *srgb = false;
+        return VK_FORMAT_BC1_RGBA_UNORM_BLOCK;
+    case 72:
+        *srgb = true;
+        return VK_FORMAT_BC1_RGBA_SRGB_BLOCK;
+    case 74:
+        *srgb = false;
+        return VK_FORMAT_BC2_UNORM_BLOCK;
+    case 75:
+        *srgb = true;
+        return VK_FORMAT_BC2_SRGB_BLOCK;
+    case 77:
+        *srgb = false;
+        return VK_FORMAT_BC3_UNORM_BLOCK;
+    case 78:
+        *srgb = true;
+        return VK_FORMAT_BC3_SRGB_BLOCK;
+    case 80:
+        *srgb = false;
+        return VK_FORMAT_BC4_UNORM_BLOCK;
+    case 83:
+        *srgb = false;
+        return VK_FORMAT_BC5_UNORM_BLOCK;
     case 87:
         *srgb = false;
         return VK_FORMAT_B8G8R8A8_UNORM;
     case 91:
         *srgb = true;
         return VK_FORMAT_B8G8R8A8_SRGB;
+    case 97:
+        *srgb = false;
+        return VK_FORMAT_BC7_UNORM_BLOCK;
+    case 98:
+        *srgb = true;
+        return VK_FORMAT_BC7_SRGB_BLOCK;
     default:
         return VK_FORMAT_UNDEFINED;
     }
 }
 
-uint32_t TextureBytesPerPixel(uint32_t dxgi_format) {
+bool IsColorRenderTargetFormat(uint32_t dxgi_format) {
+    return dxgi_format == 28 || dxgi_format == 29 || dxgi_format == 87 ||
+           dxgi_format == 91;
+}
+
+// Size in bytes of one tight texture plane for a supported format.
+uint32_t TextureDataSize(uint32_t dxgi_format, uint32_t width,
+                         uint32_t height) {
+    if (width == 0 || height == 0) return 0;
+    uint32_t block_bytes = 0;
     switch (dxgi_format) {
     case 28:
     case 29:
     case 87:
     case 91:
-        return 4;
+        if (static_cast<uint64_t>(width) * height > 0xFFFFFFFFull / 4) return 0;
+        return width * height * 4;
     case 65:
-        return 1;
+        return width * height;
+    case 71:
+    case 72:
+    case 80:
+        block_bytes = 8;
+        break;
+    case 74:
+    case 75:
+    case 77:
+    case 78:
+    case 83:
+    case 97:
+    case 98:
+        block_bytes = 16;
+        break;
     default:
         return 0;
     }
+    const uint64_t blocks_x = (static_cast<uint64_t>(width) + 3) / 4;
+    const uint64_t blocks_y = (static_cast<uint64_t>(height) + 3) / 4;
+    const uint64_t size = blocks_x * blocks_y * block_bytes;
+    return size > 0xFFFFFFFFull ? 0 : static_cast<uint32_t>(size);
 }
 
 bool IsUnsafeCaptureFilename(const std::string& name) {
@@ -1721,16 +1779,16 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         draw->vertex_bindings.push_back(std::move(binding));
     }
     bool srgb = false;
-    if (ToVkFormat(draw->rtv_format, &srgb) == VK_FORMAT_UNDEFINED ||
+    if (!IsColorRenderTargetFormat(draw->rtv_format) ||
         ToVkFormat(draw->texture_format, &srgb) == VK_FORMAT_UNDEFINED) {
         *error = "captured RTV or texture format is not supported";
         return false;
     }
+    const uint32_t texture_bytes =
+        TextureDataSize(draw->texture_format, draw->texture_width,
+                        draw->texture_height);
     if (draw->texture_width == 0 || draw->texture_height == 0 ||
-        TextureBytesPerPixel(draw->texture_format) == 0 ||
-        draw->texture_data.size() !=
-            static_cast<size_t>(draw->texture_width) * draw->texture_height *
-                TextureBytesPerPixel(draw->texture_format)) {
+        texture_bytes == 0 || draw->texture_data.size() != texture_bytes) {
         *error = "captured texture is incomplete";
         return false;
     }
@@ -1827,8 +1885,9 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                 *error = "only single-mip 2D non-array textures are supported";
                 return false;
             }
-            const uint32_t bpp = TextureBytesPerPixel(format);
-            if (bpp == 0) {
+            const uint32_t texture_data_size =
+                TextureDataSize(format, width, height);
+            if (texture_data_size == 0) {
                 *error = "captured texture format is not supported";
                 return false;
             }
@@ -1842,8 +1901,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             texture.height = height;
             if (!ReadFile(root / platform::WideFromUtf8(file->second),
                           &texture.data) ||
-                texture.data.size() !=
-                    static_cast<size_t>(width) * height * bpp) {
+                texture.data.size() != texture_data_size) {
                 *error = "texture slot file is missing or has the wrong size";
                 return false;
             }
