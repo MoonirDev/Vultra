@@ -1043,6 +1043,11 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-089** T-165 shader-translation cache is per process and not persisted to
+  disk; it gives 1.05-1.07x on the measured chains because per-draw Vulkan
+  setup, pipeline creation, uploads, the draw and readback dominate. Disable
+  with `VULTRA_DXBC_SPIRV_CACHE=0` for comparison.
+
 - **K-088** T-164 persistent replay device pool did not improve wall time and
   was reverted: equal-work 4-draw chain 1.502 s baseline vs 1.891 s pooled
   (validation) / 1.917 s (no validation); 4 tiles on 2 GPUs 0.713 s vs

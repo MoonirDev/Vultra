@@ -10,6 +10,7 @@
 #include <cwctype>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <optional>
 #include <random>
 #include <string_view>
@@ -57,6 +58,23 @@ constexpr uint32_t kExternalPixelSet = 1u;
 constexpr uint32_t kExternalPixelUniformBinding = 0u;
 constexpr uint32_t kExternalPixelSamplerBinding = 4u;
 constexpr uint32_t kExternalPixelImageBinding = 8u;
+
+// Process-wide cache of translated shader modules. The backend is an external
+// process, so translating the same DXBC once per draw dominates replay time.
+struct TranslatedShaderCache {
+    std::mutex mutex;
+    std::unordered_map<std::string, DxbcSpirvResult> entries;
+};
+
+TranslatedShaderCache& TranslationCache() {
+    static TranslatedShaderCache cache;
+    return cache;
+}
+
+bool TranslationCacheEnabled() {
+    const auto value = platform::GetEnv("VULTRA_DXBC_SPIRV_CACHE");
+    return !value || *value != "0";
+}
 
 std::wstring Lower(std::wstring value) {
     std::transform(value.begin(), value.end(), value.begin(),
@@ -863,6 +881,24 @@ DxbcSpirvResult TranslateDxbcToSpirv(const DxbcSpirvRequest& request) {
         pattern = {L"{input}", L"--spv", L"{output}"};
     }
 
+    std::string pattern_key;
+    for (const auto& token : pattern) {
+        pattern_key += platform::Utf8FromWide(token) + '\x1f';
+    }
+    const std::string cache_key = result.backend_path + "|" + pattern_key + "|" +
+                                  request.profile + "|" +
+                                  std::to_string(result.input_checksum) + "|" +
+                                  std::to_string(result.input_bytes);
+    {
+        std::lock_guard<std::mutex> lock(TranslationCache().mutex);
+        const auto found = TranslationCache().entries.find(cache_key);
+        if (found != TranslationCache().entries.end() && TranslationCacheEnabled()) {
+            DxbcSpirvResult cached = found->second;
+            cached.duration_ms = 0.0;
+            return cached;
+        }
+    }
+
     std::error_code ec;
     const fs::path directory =
         fs::temp_directory_path(ec) / "Vultra" / "dxbc-spirv";
@@ -957,6 +993,14 @@ DxbcSpirvResult TranslateDxbcToSpirv(const DxbcSpirvRequest& request) {
     result.spirv = std::move(spirv);
     result.outcome = "translated";
     result.success = true;
+    {
+        std::lock_guard<std::mutex> lock(TranslationCache().mutex);
+        auto& entries = TranslationCache().entries;
+        if (TranslationCacheEnabled()) {
+            if (entries.size() >= 256) entries.clear();
+            entries.emplace(cache_key, result);
+        }
+    }
     return result;
 }
 

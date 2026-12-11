@@ -1,0 +1,24 @@
+﻿DXBC-to-SPIR-V translation cache - measured
+
+Implementation: process-wide cache in TranslateDxbcToSpirv keyed by backend
+path, argument pattern, profile, DXBC checksum and size. Cached entries return
+the stored result with duration_ms = 0. The cache is capped at 256 entries and
+can be disabled with VULTRA_DXBC_SPIRV_CACHE=0 for comparison.
+
+Machine: RX 6500 XT + RTX 5060 + RTX 3050, external dxbc_compiler.exe backend.
+
+4-draw chain 817-820 (--gpus 0,1,3), median of 3:
+  baseline (T-164 measurement, no cache): 1.502 s
+  with cache:                            1.406 s   (1.07x)
+
+10-draw chain 2593-2602 (--gpus 0,1,3), same build, median of 3:
+  VULTRA_DXBC_SPIRV_CACHE=0: 3.686 s
+  cache enabled:             3.500 s   (1.05x)
+
+Both configurations replay 10/10 draws exactly with 0 validation errors.
+Unit suite: 169 tests, 0 failures.
+
+Why modest: the external compiler runs once per distinct DXBC (2 shaders per
+shader pair) instead of once per draw, saving 6 invocations in the 4-draw chain
+and 18 in the 10-draw chain, but the remaining per-draw cost (Vulkan device
+setup, pipeline creation, full uploads, draw, readback) dominates.
