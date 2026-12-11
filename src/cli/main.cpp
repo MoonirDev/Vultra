@@ -176,6 +176,7 @@ void PrintUsage() {
         "  --draw-replay-shader-dir <dir>  Shader inventory directory (manifest.txt + shader_N_*.dxbc)\n"
         "  --draw-replay-tiles <n>     Split the draw into n row bands across --gpus indices and compose\n"
         "  --draw-replay-tiles-sequential  Render split-frame bands one after another (default is parallel)\n"
+        "  --draw-replay-edge-tolerance  Accept mismatches only on rendered-color edges (documented rasterizer tie-break)\n"
         "  --draw-replay-control       Use the deliberately wrong control pixel shader (expected mismatch)\n"
         "  --atlas-perturb-srv1        Zero the captured second PS SRV (expected mismatch)\n"
         "  --draw-replay-perturb-texture  Replace the captured texture with magenta (expected mismatch)\n"
@@ -786,6 +787,7 @@ int wmain(int argc, wchar_t** argv) {
     bool draw_replay_external = false;
     uint32_t draw_replay_tiles = 1;
     bool draw_replay_tiles_sequential = false;
+    bool draw_replay_edge_tolerance = false;
     bool translation_depth_replay = false;
     bool translation_depth_replay_gate = false;
     bool translation_atlas_replay = false;
@@ -1182,6 +1184,8 @@ int wmain(int argc, wchar_t** argv) {
                 return 2;
             }
             draw_replay_tiles = static_cast<uint32_t>(parsed);
+        } else if (arg == "--draw-replay-edge-tolerance") {
+            draw_replay_edge_tolerance = true;
         } else if (arg == "--draw-replay-tiles-sequential") {
             draw_replay_tiles_sequential = true;
         } else if (arg == "--game-vs-dxbc") {
@@ -2680,7 +2684,8 @@ int wmain(int argc, wchar_t** argv) {
             draw_capture_dir, validation, draw_replay_control,
             draw_replay_perturb_texture, draw_replay_perturb_ubo, replay_gpu,
             draw_replay_shader_dir, draw_replay_external, draw_replay_tiles,
-            tile_gpus, !draw_replay_tiles_sequential);
+            tile_gpus, !draw_replay_tiles_sequential,
+            draw_replay_edge_tolerance);
         const std::string serialized = vultra::json::Serialize(
             vultra::translate::CapturedDrawReplayToJson(result, vultra::BuildInfoSummary(),
                                                         vultra::bench::UtcTimestamp()),

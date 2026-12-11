@@ -1045,6 +1045,8 @@
 
 - **K-096** D3D9 staged proxy is experimental. The interception loss was resolved in T-186: the D3D9 runtime swaps the device object's vtable pointer back to the shared table after certain calls, so the proxy now patches the shared vtable in place (VirtualProtect, idempotent per vtable) instead of swapping the object pointer. Draw capture now records the state, shaders and RTV before/after, but the proxy still writes its own log/manifest rather than the Vultra capture format, so no proxy-captured D3D9 draw has been replayed yet. The vtable indices depend on SDK method order.
 
+- **K-097** T-188 edge tolerance is heuristic: it classifies a mismatched pixel as an edge when a rendered neighbour differs in color, and is opt-in (`--draw-replay-edge-tolerance`). The strict comparison is unchanged, and the D3D9/Vulkan fill-rule tie-break itself is not eliminated.
+
 - **K-095** T-182 D3D9 translation is a hand-written mapping for one shader pair, not a D3D9 shader compiler. The replayed probe draw differs on 16 of 4,096 edge pixels (max delta 229) with 0 validation errors - a rasterizer fill-rule/subpixel difference at integral vertex positions - and the capture is still probe-driven (no IDirect3DDevice9 proxy).
 
 - **K-094** T-175 live depth handoff is validated through the ABI-7 harness with

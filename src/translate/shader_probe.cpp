@@ -7496,7 +7496,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                                                bool external_backend,
                                                uint32_t tile_count,
                                                const std::vector<int>& tile_gpus,
-                                               bool tile_parallel) {
+                                               bool tile_parallel,
+                                               bool edge_tolerance) {
     CapturedDrawReplayResult result;
     result.outcome = "game-draw-replay";
     result.capture_dir = capture_dir;
@@ -7911,6 +7912,56 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.max_delta = comparison.max_delta;
     result.mismatched_pixels = comparison.mismatched_pixels;
     result.pixels_match = comparison.exact;
+    result.edge_tolerance = edge_tolerance;
+    if (edge_tolerance && !comparison.exact &&
+        render.pixels.size() == draw.after.size() && draw.width > 0 &&
+        draw.height > 0) {
+        // Accept the mismatch only when every differing pixel sits on a
+        // rendered-color edge, i.e. it is a rasterizer tie-break, not a
+        // wrong color or a shifted image.
+        const auto same_rendered = [&](size_t a, size_t b) {
+            return std::memcmp(render.pixels.data() + a,
+                               render.pixels.data() + b, 4) == 0;
+        };
+        uint32_t tolerated = 0;
+        bool all_edge = true;
+        for (size_t index = 0; index + 3 < render.pixels.size(); index += 4) {
+            if (std::memcmp(render.pixels.data() + index,
+                            draw.after.data() + index, 4) == 0) {
+                continue;
+            }
+            const uint32_t pixel = static_cast<uint32_t>(index / 4);
+            const uint32_t x = pixel % draw.width;
+            const uint32_t y = pixel / draw.width;
+            bool edge = false;
+            for (int dy = -1; dy <= 1 && !edge; ++dy) {
+                for (int dx = -1; dx <= 1 && !edge; ++dx) {
+                    if (dx == 0 && dy == 0) continue;
+                    const int nx = static_cast<int>(x) + dx;
+                    const int ny = static_cast<int>(y) + dy;
+                    if (nx < 0 || ny < 0 || nx >= static_cast<int>(draw.width) ||
+                        ny >= static_cast<int>(draw.height)) {
+                        continue;
+                    }
+                    if (!same_rendered(index,
+                                       (static_cast<size_t>(ny) * draw.width +
+                                        static_cast<size_t>(nx)) * 4)) {
+                        edge = true;
+                    }
+                }
+            }
+            if (!edge) {
+                all_edge = false;
+                break;
+            }
+            ++tolerated;
+        }
+        if (all_edge && tolerated > 0 &&
+            tolerated == comparison.mismatched_pixels) {
+            result.edge_tolerance_accepted = true;
+            result.tolerated_pixels = tolerated;
+        }
+    }
     const bool any_control = control || perturb_texture || perturb_ubo;
     result.validation_clean =
         !validation ||
@@ -7938,13 +7989,16 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
         const bool depth_clean = !result.depth_compare_ran || result.depth_match;
         const bool stencil_clean =
             !result.stencil_compare_ran || result.stencil_match;
+        const bool pixels_ok =
+            result.pixels_match || result.edge_tolerance_accepted;
         result.outcome =
-            (result.pixels_match && result.validation_clean && depth_clean &&
-             stencil_clean)
-                ? "game-draw-replayed"
+            (pixels_ok && result.validation_clean && depth_clean && stencil_clean)
+                ? (result.edge_tolerance_accepted
+                       ? "game-draw-replayed-tolerated"
+                       : "game-draw-replayed")
                 : "failed";
         result.success = result.pipeline_created && result.render_ok && result.comparison_ran &&
-                         result.pixels_match && result.validation_clean && depth_clean &&
+                         pixels_ok && result.validation_clean && depth_clean &&
                          stencil_clean;
         if (result.pixels_match && result.validation_clean && !depth_clean &&
             result.error.empty()) {
@@ -16467,6 +16521,9 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("rtv_changed", result.rtv_changed);
     root.Set("max_delta", result.max_delta);
     root.Set("mismatched_pixels", result.mismatched_pixels);
+    root.Set("edge_tolerance", result.edge_tolerance);
+    root.Set("edge_tolerance_accepted", result.edge_tolerance_accepted);
+    root.Set("tolerated_pixels", result.tolerated_pixels);
     root.Set("reference_checksum", json::HexU64(result.reference_checksum));
     root.Set("rendered_checksum", json::HexU64(result.rendered_checksum));
     root.Set("depth_compare_ran", result.depth_compare_ran);

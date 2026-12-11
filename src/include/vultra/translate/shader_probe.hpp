@@ -187,6 +187,11 @@ struct CapturedDrawReplayResult {
     bool reference_available = false;
     bool comparison_ran = false;
     bool pixels_match = false;
+    // Opt-in: mismatched pixels are accepted when every one of them lies on a
+    // rendered-color edge (documented D3D9/Vulkan rasterizer tie-break).
+    bool edge_tolerance = false;
+    bool edge_tolerance_accepted = false;
+    uint32_t tolerated_pixels = 0;
     bool rtv_changed = false;
     uint32_t max_delta = 0;
     uint32_t mismatched_pixels = 0;
@@ -278,7 +283,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                                                bool external_backend = false,
                                                uint32_t tile_count = 1,
                                                const std::vector<int>& tile_gpus = {},
-                                               bool tile_parallel = true);
+                                               bool tile_parallel = true,
+                                               bool edge_tolerance = false);
 
 // Replays a simple POSITION/COLOR DrawIndexed capture (for example the
 // Aperture Desk Job 4x MSAA target captured as a resolved RTV). The RTV is
