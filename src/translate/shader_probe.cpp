@@ -5995,8 +5995,12 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                 "texture/UBO perturbations require the textured Unity draw replay";
             return result;
         }
-        return RunCapturedDepthBackgroundReplay(capture_dir, validation, control,
-                                                gpu_index);
+        CapturedDrawReplayResult specialized =
+            RunCapturedDepthBackgroundReplay(capture_dir, validation, control,
+                                             gpu_index);
+        specialized.translator = result.translator;
+        specialized.shader_dir = result.shader_dir;
+        return specialized;
     }
     if (IsApertureSpriteCapture(capture_dir)) {
         if (perturb_texture || perturb_ubo) {
@@ -6005,8 +6009,12 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                 "texture/UBO perturbations require the textured Unity draw replay";
             return result;
         }
-        return RunCapturedApertureSpriteReplay(capture_dir, validation, control,
-                                                gpu_index);
+        CapturedDrawReplayResult specialized =
+            RunCapturedApertureSpriteReplay(capture_dir, validation, control,
+                                            gpu_index);
+        specialized.translator = result.translator;
+        specialized.shader_dir = result.shader_dir;
+        return specialized;
     }
     if (IsColorDrawCapture(capture_dir)) {
         if (perturb_texture || perturb_ubo) {
@@ -6014,7 +6022,12 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
             result.error = "texture/UBO perturbations require the textured Unity draw replay";
             return result;
         }
-        return RunCapturedColorDrawReplay(capture_dir, validation, control, gpu_index);
+        CapturedDrawReplayResult specialized =
+            RunCapturedColorDrawReplay(capture_dir, validation, control,
+                                       gpu_index);
+        specialized.translator = result.translator;
+        specialized.shader_dir = result.shader_dir;
+        return specialized;
     }
 
     CapturedDrawData draw;

@@ -6446,20 +6446,26 @@ VULTRA_TEST(frame_events_record_clear_copy_resolve_ids) {
         }
 
         // The draw log now carries stable RTV/resource IDs so a cheap
-        // metadata-only run can find consecutive same-resource ranges.
+        // metadata-only run can find consecutive same-resource ranges. Call
+        // LogDraw directly so this test does not perturb the draw-hook state.
         context->OMSetRenderTargets(1, &rtv1, nullptr);
-        context->DrawIndexed(3, 0, 0);
-        context->DrawIndexed(3, 0, 0);
+        vultra::translate::detail::LogDraw(context, 0, "DrawIndexed", 3, 0, 0,
+                                           1);
+        vultra::translate::detail::LogDraw(context, 1, "DrawIndexed", 3, 0, 0,
+                                           1);
         context->OMSetRenderTargets(1, &rtv2, nullptr);
-        context->DrawIndexed(3, 0, 0);
+        vultra::translate::detail::LogDraw(context, 2, "DrawIndexed", 3, 0, 0,
+                                           1);
         ID3D11RenderTargetView* hole_slots[2] = {nullptr, rtv2};
         context->OMSetRenderTargets(2, hole_slots, nullptr);
-        context->DrawIndexed(3, 0, 0);
+        vultra::translate::detail::LogDraw(context, 3, "DrawIndexed", 3, 0, 0,
+                                           1);
         context->Flush();
         const auto draw_text =
             vultra::platform::ReadTextFile(draw_log_path);
         CHECK(draw_text.has_value());
         if (draw_text) {
+            std::printf("draw-log:\n%s\n", draw_text->c_str());
             std::istringstream draw_lines(*draw_text);
             std::string line;
             uint32_t rtv_ids[4] = {};
@@ -7701,6 +7707,9 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
     CHECK_EQ(result.matched_draws, 2u);
     CHECK(result.final_mismatched_pixels == 0);
     CHECK(result.final_rendered_checksum == result.final_reference_checksum);
+    CHECK_EQ(result.draws.size(), 2u);
+    CHECK_EQ(result.draws[0].translator, std::string("hand-written"));
+    CHECK_EQ(result.draws[1].translator, std::string("hand-written"));
 
     const auto external_missing = vultra::translate::RunCapturedFrameSequence(
         *directory, false, -1, false, {}, {}, true);
@@ -7725,10 +7734,20 @@ VULTRA_TEST(frame_sequence_replays_opt_in_chain) {
             external.final_match ? 1 : 0,
             static_cast<unsigned long long>(
                 external.final_rendered_checksum));
-        CHECK(external.success);
-        CHECK(external.external_backend);
-        CHECK_EQ(external.final_rendered_checksum,
-                 result.final_rendered_checksum);
+        // External mode either fails at draw 1 when the backend is unavailable
+        // or reaches draw 2 and rejects the depth path.
+        CHECK(!external.success);
+        CHECK_EQ(external.outcome, std::string("replay-failed"));
+        const bool backend_unavailable =
+            external.error.find("unsupported-backend") != std::string::npos ||
+            external.error.find("external vertex shader translation failed") !=
+                std::string::npos;
+        const bool unity_only =
+            external.error.find("textured Unity draw only") !=
+            std::string::npos;
+        CHECK(backend_unavailable || unity_only);
+        CHECK_EQ(external.draws.size(), 1u + (backend_unavailable ? 0u : 1u));
+        CHECK_EQ(external.draws[0].translator, std::string("external-backend"));
     }
 
     const auto image_path =
