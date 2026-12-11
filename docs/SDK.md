@@ -19,6 +19,14 @@ capture or replay calls; those remain internal CLI paths.
   report as JSON (truncated and NUL-terminated when `size` is too small) and
   returns the required length; `buffer=NULL, size=0` measures it.
 - `const char* vultra_sdk_last_error(void)`: thread-local error text.
+- `int vultra_sdk_replay_captured_draw(const char* capture_dir, const char*
+  shader_dir, const VultraSdkReplayOptions* options, VultraSdkReplayResult*
+  result)`: replays one captured D3D11 draw through Vulkan and compares it with
+  the captured render target, depth and stencil. `options` may be NULL for
+  defaults; it selects the GPU index, validation, split-frame tile count and
+  tile GPU list, and the external-backend flag (which requires `shader_dir`).
+  Returns 0 when the replay ran (inspect `result->success`) and -1 for invalid
+  arguments or an internal failure.
 
 All structs are C-compatible and carry `struct_size`/reserved fields for future
 versions. The export macro is empty for the static library and switches to
@@ -52,9 +60,19 @@ Vultra SDK 0.1.0 (ABI 1)
 {"sdk_version":"0.1.0","abi":1,"experimental":true,...}
 ```
 
+`examples/sdk/sdk_replay.cpp` builds as `vultra_sdk_replay`:
+
+```text
+vultra_sdk_replay <capture-dir> [shader-dir] [gpu-index]
+success=1 pixels_match=1 depth_match=1 stencil_match=1 mismatched=0
+max_delta=0 validation_errors=0
+rendered=062c7872e145356d reference=062c7872e145356d
+```
+
 ## Tests
 
-`tests/vultra_tests.cpp` (`sdk_capability_report`) checks the version fields,
-the capability flags, the limits, the not-implemented fields, the
-`struct_size` and null-pointer failures, the JSON content and the truncated
-buffer behavior. Suite: 170 tests, 0 failures.
+`tests/vultra_tests.cpp` (`sdk_capability_report`, `sdk_replay_entry_point`)
+checks the version fields, capability flags, limits, not-implemented fields,
+`struct_size` and null-pointer failures, JSON content and truncated buffers,
+and the replay entry point's argument validation plus its error propagation for
+a nonexistent capture. Suite: 171 tests, 0 failures.

@@ -94,6 +94,66 @@ VULTRA_SDK_API int vultra_sdk_capabilities_json(char* buffer, size_t size);
 // Last error message for the calling thread, or an empty string.
 VULTRA_SDK_API const char* vultra_sdk_last_error(void);
 
+// Replay flags for VultraSdkReplayOptions::flags.
+enum VultraSdkReplayFlag {
+    // Translate the captured DXBC through the configured external backend
+    // instead of the hand-written shader paths.
+    VULTRA_SDK_REPLAY_EXTERNAL_BACKEND = 1u << 0
+};
+
+typedef struct VultraSdkReplayOptions {
+    // Must be set by the caller to sizeof(VultraSdkReplayOptions).
+    uint32_t struct_size;
+    // Vulkan GPU index (see vultra_bench --list-gpus); -1 selects the first
+    // usable GPU.
+    int32_t gpu_index;
+    // 0 or 1: enable Vulkan validation layers.
+    uint32_t validation;
+    // Split-frame row bands; 1 replays the whole draw on one GPU.
+    uint32_t tile_count;
+    // GPU indices used round-robin for split-frame tiles. Ignored when
+    // tile_count is 1.
+    uint32_t gpu_count;
+    int32_t gpu_indices[8];
+    uint32_t flags;
+    uint32_t reserved[4];
+} VultraSdkReplayOptions;
+
+typedef struct VultraSdkReplayResult {
+    // Must be set by the caller to sizeof(VultraSdkReplayResult).
+    uint32_t struct_size;
+    int32_t success;
+    int32_t pixels_match;
+    int32_t depth_match;
+    int32_t stencil_match;
+    int32_t validation_clean;
+    uint32_t mismatched_pixels;
+    uint32_t max_delta;
+    uint32_t validation_error_count;
+    uint32_t tile_count;
+    uint64_t rendered_checksum;
+    uint64_t reference_checksum;
+    uint64_t depth_rendered_checksum;
+    uint64_t depth_reference_checksum;
+    uint64_t stencil_rendered_checksum;
+    uint64_t stencil_reference_checksum;
+    uint32_t reserved[4];
+    char error[256];
+} VultraSdkReplayResult;
+
+// Replays one captured D3D11 draw through Vulkan and compares it with the
+// captured render target (and captured depth/stencil when present).
+//
+// `capture_dir` is required. `shader_dir` is required when the external
+// backend flag is set. `options` may be NULL for defaults (first GPU, no
+// validation, one tile, no external backend). `result->struct_size` must be
+// set by the caller. Returns 0 when the replay ran (inspect result->success)
+// and -1 for invalid arguments or an internal failure (see
+// vultra_sdk_last_error). Experimental: the same one-title limits as the CLI.
+VULTRA_SDK_API int vultra_sdk_replay_captured_draw(
+    const char* capture_dir, const char* shader_dir,
+    const VultraSdkReplayOptions* options, VultraSdkReplayResult* result);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

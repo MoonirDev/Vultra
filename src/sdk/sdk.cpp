@@ -1,8 +1,12 @@
 #include "vultra/sdk/vultra_sdk.h"
 
+#include "vultra/translate/shader_probe.hpp"
+
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -119,5 +123,86 @@ int vultra_sdk_capabilities_json(char* buffer, size_t size) {
 }
 
 const char* vultra_sdk_last_error(void) { return g_last_error.c_str(); }
+
+int vultra_sdk_replay_captured_draw(const char* capture_dir,
+                                   const char* shader_dir,
+                                   const VultraSdkReplayOptions* options,
+                                   VultraSdkReplayResult* result) {
+    if (result == nullptr) {
+        SetLastError("result pointer is null");
+        return -1;
+    }
+    if (result->struct_size != sizeof(VultraSdkReplayResult)) {
+        SetLastError("result struct_size does not match this SDK version");
+        return -1;
+    }
+    *result = VultraSdkReplayResult{};
+    result->struct_size = sizeof(VultraSdkReplayResult);
+    if (capture_dir == nullptr || capture_dir[0] == '\0') {
+        SetLastError("capture_dir is required");
+        return -1;
+    }
+    VultraSdkReplayOptions defaults{};
+    defaults.struct_size = sizeof(VultraSdkReplayOptions);
+    defaults.gpu_index = -1;
+    defaults.tile_count = 1;
+    if (options == nullptr) {
+        options = &defaults;
+    } else if (options->struct_size != sizeof(VultraSdkReplayOptions)) {
+        SetLastError("options struct_size does not match this SDK version");
+        return -1;
+    }
+    const bool external =
+        (options->flags & VULTRA_SDK_REPLAY_EXTERNAL_BACKEND) != 0;
+    if (external && (shader_dir == nullptr || shader_dir[0] == '\0')) {
+        SetLastError("shader_dir is required for the external backend");
+        return -1;
+    }
+    if (options->tile_count > 64) {
+        SetLastError("tile_count exceeds 64");
+        return -1;
+    }
+    if (options->gpu_count > 8) {
+        SetLastError("gpu_count exceeds 8");
+        return -1;
+    }
+    std::vector<int> tile_gpus;
+    for (uint32_t i = 0; i < options->gpu_count; ++i) {
+        tile_gpus.push_back(options->gpu_indices[i]);
+    }
+    const std::string shader_directory = shader_dir ? shader_dir : "";
+    try {
+        const vultra::translate::CapturedDrawReplayResult replay =
+            vultra::translate::RunCapturedDrawReplay(
+                capture_dir, options->validation != 0, false, false, false,
+                options->gpu_index, shader_directory, external,
+                options->tile_count == 0 ? 1 : options->tile_count, tile_gpus);
+        result->success = replay.success ? 1 : 0;
+        result->pixels_match = replay.pixels_match ? 1 : 0;
+        result->depth_match = replay.depth_match ? 1 : 0;
+        result->stencil_match = replay.stencil_match ? 1 : 0;
+        result->validation_clean = replay.validation_clean ? 1 : 0;
+        result->mismatched_pixels = replay.mismatched_pixels;
+        result->max_delta = replay.max_delta;
+        result->validation_error_count = replay.validation_error_count;
+        result->tile_count = options->tile_count == 0 ? 1 : options->tile_count;
+        result->rendered_checksum = replay.rendered_checksum;
+        result->reference_checksum = replay.reference_checksum;
+        result->depth_rendered_checksum = replay.depth_rendered_checksum;
+        result->depth_reference_checksum = replay.depth_reference_checksum;
+        result->stencil_rendered_checksum = replay.stencil_rendered_checksum;
+        result->stencil_reference_checksum = replay.stencil_reference_checksum;
+        std::snprintf(result->error, sizeof(result->error), "%s",
+                      replay.error.c_str());
+    } catch (const std::exception& failure) {
+        SetLastError(failure.what());
+        return -1;
+    } catch (...) {
+        SetLastError("unknown failure during captured draw replay");
+        return -1;
+    }
+    SetLastError("");
+    return 0;
+}
 
 } // extern "C"
