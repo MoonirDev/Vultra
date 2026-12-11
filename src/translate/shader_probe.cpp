@@ -9398,8 +9398,175 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         if (alt_length > 0 && alt_length < 16) alt_gpu = _wtoi(alt_text);
     }
     if (live != nullptr && alt_gpu >= 0) {
+        // Copy the live before/depth contents to host memory so the second GPU
+        // renders the same input the game produced, not the disk capture.
+        vk::BufferAllocation before_host;
+        vk::BufferAllocation depth_host;
+        VkImage before_source = VK_NULL_HANDLE;
+        VkDeviceMemory before_source_memory = VK_NULL_HANDLE;
+        VkImage depth_source = VK_NULL_HANDLE;
+        VkDeviceMemory depth_source_memory = VK_NULL_HANDLE;
+        const auto release_sources = [&]() {
+            if (before_source != VK_NULL_HANDLE) {
+                fn.vkDestroyImage(handle, before_source, nullptr);
+            }
+            if (before_source_memory != VK_NULL_HANDLE) {
+                fn.vkFreeMemory(handle, before_source_memory, nullptr);
+            }
+            if (depth_source != VK_NULL_HANDLE) {
+                fn.vkDestroyImage(handle, depth_source, nullptr);
+            }
+            if (depth_source_memory != VK_NULL_HANDLE) {
+                fn.vkFreeMemory(handle, depth_source_memory, nullptr);
+            }
+            device->DestroyBuffer(before_host);
+            device->DestroyBuffer(depth_host);
+        };
+        if (!ImportD3D11ExternalImage(
+                *instance, selected->physical_device, *device,
+                VK_FORMAT_R8G8B8A8_UNORM, live->width, live->height,
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT, live->before,
+                &before_source, &before_source_memory, &error) ||
+            !ImportD3D11ExternalImage(
+                *instance, selected->physical_device, *device,
+                VK_FORMAT_D32_SFLOAT_S8_UINT, draw.depth_width,
+                draw.depth_height, VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_KMT_BIT, live->depth,
+                &depth_source, &depth_source_memory, &error)) {
+            release_sources();
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "live before/depth import failed" : error;
+            return result;
+        }
+        before_host = device->CreateBuffer(
+            static_cast<uint64_t>(live->width) * live->height * 4,
+            VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+        depth_host = device->CreateBuffer(
+            static_cast<uint64_t>(draw.depth_width) * draw.depth_height * 8,
+            VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+        VkCommandBuffer copy_command = device->AllocateCommandBuffer(&error);
+        VkFence copy_fence =
+            copy_command ? device->CreateFence(false, &error) : VK_NULL_HANDLE;
+        if (before_host.buffer == VK_NULL_HANDLE || before_host.mapped == nullptr ||
+            depth_host.buffer == VK_NULL_HANDLE || depth_host.mapped == nullptr ||
+            copy_command == VK_NULL_HANDLE || copy_fence == VK_NULL_HANDLE) {
+            if (copy_command != VK_NULL_HANDLE) device->FreeCommandBuffer(copy_command);
+            if (copy_fence != VK_NULL_HANDLE) fn.vkDestroyFence(handle, copy_fence, nullptr);
+            release_sources();
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "live before/depth copy setup failed" : error;
+            return result;
+        }
+        VkCommandBufferBeginInfo copy_begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        copy_begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        fn.vkBeginCommandBuffer(copy_command, &copy_begin);
+        VkImageMemoryBarrier copy_barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        copy_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        copy_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        copy_barrier.subresourceRange.levelCount = 1;
+        copy_barrier.subresourceRange.layerCount = 1;
+        copy_barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+        copy_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        copy_barrier.srcAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+        copy_barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        copy_barrier.image = before_source;
+        copy_barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        fn.vkCmdPipelineBarrier(copy_command, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &copy_barrier);
+        copy_barrier.image = depth_source;
+        copy_barrier.subresourceRange.aspectMask =
+            VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+        fn.vkCmdPipelineBarrier(copy_command, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &copy_barrier);
+        VkBufferImageCopy before_copy{};
+        before_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        before_copy.imageSubresource.layerCount = 1;
+        before_copy.imageExtent = {live->width, live->height, 1};
+        fn.vkCmdCopyImageToBuffer(copy_command, before_source,
+                                  VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                  before_host.buffer, 1, &before_copy);
+        VkBufferImageCopy depth_copy{};
+        depth_copy.imageSubresource.aspectMask =
+            VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+        depth_copy.imageSubresource.layerCount = 1;
+        depth_copy.imageExtent = {draw.depth_width, draw.depth_height, 1};
+        fn.vkCmdCopyImageToBuffer(copy_command, depth_source,
+                                  VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                  depth_host.buffer, 1, &depth_copy);
+        fn.vkEndCommandBuffer(copy_command);
+        VkDeviceMemory copy_keyed_memory = before_source_memory;
+        uint64_t copy_acquire_key = 1;
+        uint64_t copy_release_key = 0;
+        uint32_t copy_timeout = 5000;
+        VkWin32KeyedMutexAcquireReleaseInfoKHR copy_keyed{
+            VK_STRUCTURE_TYPE_WIN32_KEYED_MUTEX_ACQUIRE_RELEASE_INFO_KHR};
+        copy_keyed.acquireCount = 1;
+        copy_keyed.pAcquireSyncs = &copy_keyed_memory;
+        copy_keyed.pAcquireKeys = &copy_acquire_key;
+        copy_keyed.pAcquireTimeouts = &copy_timeout;
+        copy_keyed.releaseCount = 1;
+        copy_keyed.pReleaseSyncs = &copy_keyed_memory;
+        copy_keyed.pReleaseKeys = &copy_release_key;
+        VkSubmitInfo copy_submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        copy_submit.commandBufferCount = 1;
+        copy_submit.pCommandBuffers = &copy_command;
+        copy_submit.pNext = &copy_keyed;
+        const bool copied =
+            fn.vkQueueSubmit(device->queue(), 1, &copy_submit, copy_fence) == VK_SUCCESS &&
+            fn.vkWaitForFences(handle, 1, &copy_fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
+        if (!copied) fn.vkDeviceWaitIdle(handle);
+        fn.vkDestroyFence(handle, copy_fence, nullptr);
+        device->FreeCommandBuffer(copy_command);
+        std::filesystem::path live_capture;
+        if (copied) {
+            live_capture = MakeTempDir(&error);
+        }
+        if (copied && !live_capture.empty()) {
+            std::error_code copy_ec;
+            const std::filesystem::path source =
+                platform::WideFromUtf8(capture_dir);
+            std::filesystem::copy(source, live_capture,
+                                  std::filesystem::copy_options::recursive |
+                                      std::filesystem::copy_options::overwrite_existing,
+                                  copy_ec);
+            std::vector<uint8_t> before_bytes(
+                static_cast<const uint8_t*>(before_host.mapped),
+                static_cast<const uint8_t*>(before_host.mapped) +
+                    static_cast<size_t>(live->width) * live->height * 4);
+            std::vector<uint8_t> depth_bytes(
+                static_cast<const uint8_t*>(depth_host.mapped),
+                static_cast<const uint8_t*>(depth_host.mapped) +
+                    static_cast<size_t>(draw.depth_width) * draw.depth_height * 8);
+            if (copy_ec || !WriteFile(live_capture / "rtv_before.bin", before_bytes) ||
+                !WriteFile(live_capture / "depth_before.bin", depth_bytes)) {
+                std::filesystem::remove_all(live_capture, copy_ec);
+                release_sources();
+                result.outcome = "setup-failed";
+                result.error = "could not stage the live before/depth capture";
+                return result;
+            }
+        }
+        release_sources();
+        if (!copied || live_capture.empty()) {
+            result.outcome = "failed";
+            result.error = "could not copy the live before/depth contents";
+            return result;
+        }
         const CapturedDrawReplayResult offload = RunCapturedDepthBackgroundReplay(
-            capture_dir, validation, false, alt_gpu, nullptr);
+            live_capture.string(), validation, false, alt_gpu, nullptr);
+        {
+            std::error_code remove_ec;
+            std::filesystem::remove_all(live_capture, remove_ec);
+        }
         if (!offload.success || offload.rendered_pixels.empty()) {
             result.outcome = "failed";
             result.error = offload.error.empty()
