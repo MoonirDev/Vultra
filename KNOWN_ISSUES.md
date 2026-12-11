@@ -1043,6 +1043,8 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-096** T-184 D3D9 staged proxy is incomplete: `IDirect3D9::CreateDevice` and shader creation are intercepted, but the test app's later state/draw calls do not reach the patched vtable entries even though the patch is active immediately after installation. Draw state is therefore not captured, there is no replayable proxy capture, and the proxy writes its own log/manifest rather than the Vultra capture format. The vtable indices depend on SDK method order.
+
 - **K-095** T-182 D3D9 translation is a hand-written mapping for one shader pair, not a D3D9 shader compiler. The replayed probe draw differs on 16 of 4,096 edge pixels (max delta 229) with 0 validation errors - a rasterizer fill-rule/subpixel difference at integral vertex positions - and the capture is still probe-driven (no IDirect3DDevice9 proxy).
 
 - **K-094** T-175 live depth handoff is validated through the ABI-7 harness with

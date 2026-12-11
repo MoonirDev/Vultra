@@ -587,6 +587,28 @@ if(VULTRA_WARNINGS_AS_ERRORS)
   target_compile_options(vultra_d3d11_proxy PRIVATE /WX)
 endif()
 
+# Opt-in D3D9 proxy (vtable interception; never installed over the system DLL)
+add_library(vultra_d3d9_proxy SHARED
+  src/translate/d3d9_proxy.cpp
+  src/translate/d3d9_proxy.def)
+set_target_properties(vultra_d3d9_proxy PROPERTIES
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_compile_definitions(vultra_d3d9_proxy PRIVATE
+  UNICODE
+  _UNICODE
+  NOMINMAX
+  WIN32_LEAN_AND_MEAN)
+target_include_directories(vultra_d3d9_proxy PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/include)
+target_compile_options(vultra_d3d9_proxy PRIVATE /W4 /permissive- /utf-8 /EHsc)
+if(VULTRA_WARNINGS_AS_ERRORS)
+  target_compile_options(vultra_d3d9_proxy PRIVATE /WX)
+endif()
+
+# D3D9 test app used with the staged proxy
+add_executable(vultra_d3d9_app src/apps/d3d9_test_app.cpp)
+target_link_libraries(vultra_d3d9_app PRIVATE d3d9 d3dcompiler)
+
 # Opt-in DXGI factory proxy (never installed over the system DLL)
 add_library(vultra_dxgi_proxy SHARED
   src/translate/dxgi_proxy.cpp

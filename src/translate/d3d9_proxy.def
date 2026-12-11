@@ -1,0 +1,4 @@
+LIBRARY vultra_d3d9_proxy
+EXPORTS
+    Direct3DCreate9
+    Direct3DCreate9Ex
