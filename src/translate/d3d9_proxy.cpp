@@ -17,6 +17,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -179,10 +180,46 @@ std::string CaptureShader(Shader* shader, const char* stage) {
     return hash;
 }
 
+struct PatchedVTable {
+    void** vtable = nullptr;
+    std::unordered_map<size_t, void*> originals;
+};
+
+std::mutex g_patch_mutex;
+std::unordered_map<void**, std::shared_ptr<PatchedVTable>>& PatchedTables() {
+    static std::unordered_map<void**, std::shared_ptr<PatchedVTable>> tables;
+    return tables;
+}
+
+// Patches entries of the shared vtable in place (the runtime may swap an
+// object's vtable pointer back to it at any time) and remembers the original
+// entries. Patching is idempotent per vtable.
+std::shared_ptr<PatchedVTable> EnsurePatched(
+    void** vtable, const std::vector<std::pair<size_t, void*>>& hooks) {
+    std::lock_guard<std::mutex> lock(g_patch_mutex);
+    auto& tables = PatchedTables();
+    const auto found = tables.find(vtable);
+    if (found != tables.end()) return found->second;
+    auto patch = std::make_shared<PatchedVTable>();
+    patch->vtable = vtable;
+    for (const auto& [index, hook] : hooks) {
+        DWORD protection = 0;
+        if (!VirtualProtect(&vtable[index], sizeof(void*), PAGE_READWRITE,
+                            &protection)) {
+            continue;
+        }
+        patch->originals[index] = vtable[index];
+        vtable[index] = hook;
+        DWORD restored = 0;
+        VirtualProtect(&vtable[index], sizeof(void*), protection, &restored);
+    }
+    tables[vtable] = patch;
+    return patch;
+}
+
 struct DeviceState {
     IDirect3DDevice9* device = nullptr;
-    void** original_vtable = nullptr;
-    void** patched_vtable = nullptr;
+    std::shared_ptr<PatchedVTable> patch;
     IDirect3DVertexShader9* vertex_shader = nullptr;
     IDirect3DPixelShader9* pixel_shader = nullptr;
     std::string vertex_shader_hash = "0x0000000000000000";
@@ -210,12 +247,11 @@ DeviceState* FindDevice(IDirect3DDevice9* device) {
 }
 
 void* OriginalEntry(DeviceState* state, size_t index) {
-    return state->original_vtable[index];
+    const auto found = state->patch->originals.find(index);
+    return found == state->patch->originals.end() ? nullptr : found->second;
 }
 
 // --- Intercepted IDirect3DDevice9 methods --------------------------------
-
-void Repatch(IDirect3DDevice9* device, DeviceState* state);
 
 
 HRESULT STDMETHODCALLTYPE HookCreateVertexShader(IDirect3DDevice9* device,
@@ -261,11 +297,13 @@ HRESULT STDMETHODCALLTYPE HookSetVertexShader(IDirect3DDevice9* device,
     AppendLine("set-vs-entered");
     using Fn = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*,
                                           IDirect3DVertexShader9*);
-    if (state->vertex_shader != nullptr) state->vertex_shader->Release();
-    state->vertex_shader = shader;
-    if (shader != nullptr) shader->AddRef();
-    state->vertex_shader_hash =
-        shader != nullptr ? CaptureShader(shader, "vs") : "0x0000000000000000";
+    if (shader != state->vertex_shader) {
+        if (state->vertex_shader != nullptr) state->vertex_shader->Release();
+        state->vertex_shader = shader;
+        if (shader != nullptr) shader->AddRef();
+        state->vertex_shader_hash =
+            shader != nullptr ? CaptureShader(shader, "vs") : "0x0000000000000000";
+    }
     return reinterpret_cast<Fn>(OriginalEntry(state, kDeviceSetVertexShader))(
         device, shader);
 }
@@ -276,11 +314,13 @@ HRESULT STDMETHODCALLTYPE HookSetPixelShader(IDirect3DDevice9* device,
     if (state == nullptr) return E_FAIL;
     using Fn = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*,
                                           IDirect3DPixelShader9*);
-    if (state->pixel_shader != nullptr) state->pixel_shader->Release();
-    state->pixel_shader = shader;
-    if (shader != nullptr) shader->AddRef();
-    state->pixel_shader_hash =
-        shader != nullptr ? CaptureShader(shader, "ps") : "0x0000000000000000";
+    if (shader != state->pixel_shader) {
+        if (state->pixel_shader != nullptr) state->pixel_shader->Release();
+        state->pixel_shader = shader;
+        if (shader != nullptr) shader->AddRef();
+        state->pixel_shader_hash =
+            shader != nullptr ? CaptureShader(shader, "ps") : "0x0000000000000000";
+    }
     return reinterpret_cast<Fn>(OriginalEntry(state, kDeviceSetPixelShader))(
         device, shader);
 }
@@ -337,7 +377,6 @@ HRESULT STDMETHODCALLTYPE HookSetFvf(IDirect3DDevice9* device, DWORD fvf) {
     AppendLine(fvf_line);
     const HRESULT hr =
         reinterpret_cast<Fn>(OriginalEntry(state, kDeviceSetFvf))(device, fvf);
-    Repatch(device, state);
     return hr;
 }
 
@@ -465,10 +504,6 @@ HRESULT STDMETHODCALLTYPE HookDrawPrimitive(IDirect3DDevice9* device,
 
 // The D3D9 runtime swaps the device object's vtable when a scene begins, so
 // the patch is re-applied after Begin/EndScene and Present.
-void Repatch(IDirect3DDevice9* device, DeviceState* state) {
-    *reinterpret_cast<void***>(device) = state->patched_vtable;
-}
-
 HRESULT STDMETHODCALLTYPE HookClear(IDirect3DDevice9* device, DWORD rect_count,
                                    const D3DRECT* rects, DWORD flags,
                                    D3DCOLOR color, float z, DWORD stencil) {
@@ -479,7 +514,6 @@ HRESULT STDMETHODCALLTYPE HookClear(IDirect3DDevice9* device, DWORD rect_count,
                                           float, DWORD);
     const HRESULT hr = reinterpret_cast<Fn>(OriginalEntry(state, kDeviceClear))(
         device, rect_count, rects, flags, color, z, stencil);
-    Repatch(device, state);
     return hr;
 }
 
@@ -489,7 +523,6 @@ HRESULT STDMETHODCALLTYPE HookBeginScene(IDirect3DDevice9* device) {
     using Fn = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*);
     const HRESULT hr = reinterpret_cast<Fn>(
         OriginalEntry(state, kDeviceBeginScene))(device);
-    Repatch(device, state);
     return hr;
 }
 
@@ -499,7 +532,6 @@ HRESULT STDMETHODCALLTYPE HookEndScene(IDirect3DDevice9* device) {
     using Fn = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*);
     const HRESULT hr = reinterpret_cast<Fn>(
         OriginalEntry(state, kDeviceEndScene))(device);
-    Repatch(device, state);
     return hr;
 }
 
@@ -513,7 +545,6 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* device, const RECT* sour
     const HRESULT hr = reinterpret_cast<Fn>(
         OriginalEntry(state, kDevicePresent))(device, source, destination,
                                               window, dirty_region);
-    Repatch(device, state);
     return hr;
 }
 
@@ -525,42 +556,25 @@ void** CopyVTable(void** vtable, size_t count) {
     return copy;
 }
 
-constexpr size_t kDeviceVtableCount = 119;
-
 void InstallDeviceHooks(IDirect3DDevice9* device) {
     auto* state = new DeviceState();
     state->device = device;
-    state->original_vtable = *reinterpret_cast<void***>(device);
-    state->patched_vtable = CopyVTable(state->original_vtable, kDeviceVtableCount);
-    state->patched_vtable[kDeviceCreateVertexShader] =
-        reinterpret_cast<void*>(&HookCreateVertexShader);
-    state->patched_vtable[kDeviceCreatePixelShader] =
-        reinterpret_cast<void*>(&HookCreatePixelShader);
-    state->patched_vtable[kDeviceSetVertexShader] =
-        reinterpret_cast<void*>(&HookSetVertexShader);
-    state->patched_vtable[kDeviceSetPixelShader] =
-        reinterpret_cast<void*>(&HookSetPixelShader);
-    state->patched_vtable[kDeviceSetStreamSource] =
-        reinterpret_cast<void*>(&HookSetStreamSource);
-    state->patched_vtable[kDeviceSetIndices] =
-        reinterpret_cast<void*>(&HookSetIndices);
-    state->patched_vtable[kDeviceSetVertexDeclaration] =
-        reinterpret_cast<void*>(&HookSetVertexDeclaration);
-    state->patched_vtable[kDeviceSetFvf] =
-        reinterpret_cast<void*>(&HookSetFvf);
-    state->patched_vtable[kDeviceDrawIndexedPrimitive] =
-        reinterpret_cast<void*>(&HookDrawIndexedPrimitive);
-    state->patched_vtable[kDeviceDrawPrimitive] =
-        reinterpret_cast<void*>(&HookDrawPrimitive);
-    state->patched_vtable[kDeviceClear] =
-        reinterpret_cast<void*>(&HookClear);
-    state->patched_vtable[kDeviceBeginScene] =
-        reinterpret_cast<void*>(&HookBeginScene);
-    state->patched_vtable[kDeviceEndScene] =
-        reinterpret_cast<void*>(&HookEndScene);
-    state->patched_vtable[kDevicePresent] =
-        reinterpret_cast<void*>(&HookPresent);
-    *reinterpret_cast<void***>(device) = state->patched_vtable;
+    state->patch = EnsurePatched(
+        *reinterpret_cast<void***>(device),
+        {{kDeviceCreateVertexShader, reinterpret_cast<void*>(&HookCreateVertexShader)},
+         {kDeviceCreatePixelShader, reinterpret_cast<void*>(&HookCreatePixelShader)},
+         {kDeviceSetVertexShader, reinterpret_cast<void*>(&HookSetVertexShader)},
+         {kDeviceSetPixelShader, reinterpret_cast<void*>(&HookSetPixelShader)},
+         {kDeviceSetStreamSource, reinterpret_cast<void*>(&HookSetStreamSource)},
+         {kDeviceSetIndices, reinterpret_cast<void*>(&HookSetIndices)},
+         {kDeviceSetVertexDeclaration, reinterpret_cast<void*>(&HookSetVertexDeclaration)},
+         {kDeviceSetFvf, reinterpret_cast<void*>(&HookSetFvf)},
+         {kDeviceDrawIndexedPrimitive, reinterpret_cast<void*>(&HookDrawIndexedPrimitive)},
+         {kDeviceDrawPrimitive, reinterpret_cast<void*>(&HookDrawPrimitive)},
+         {kDeviceClear, reinterpret_cast<void*>(&HookClear)},
+         {kDeviceBeginScene, reinterpret_cast<void*>(&HookBeginScene)},
+         {kDeviceEndScene, reinterpret_cast<void*>(&HookEndScene)},
+         {kDevicePresent, reinterpret_cast<void*>(&HookPresent)}});
     {
         std::lock_guard<std::mutex> lock(g_devices_mutex);
         Devices()[device] = state;
@@ -570,8 +584,7 @@ void InstallDeviceHooks(IDirect3DDevice9* device) {
 
 struct D3d9State {
     IDirect3D9* real = nullptr;
-    void** original_vtable = nullptr;
-    void** patched_vtable = nullptr;
+    std::shared_ptr<PatchedVTable> patch;
 };
 
 std::mutex g_d3d9_mutex;
@@ -591,7 +604,9 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(
     }
     if (state == nullptr) return E_FAIL;
     AppendLine("create-device");
-    const HRESULT hr = reinterpret_cast<Fn>(state->original_vtable[kD3d9CreateDevice])(
+    const auto original = state->patch->originals.find(kD3d9CreateDevice);
+    if (original == state->patch->originals.end()) return E_FAIL;
+    const HRESULT hr = reinterpret_cast<Fn>(original->second)(
         d3d9, adapter, type, window, flags, parameters, device);
     if (SUCCEEDED(hr) && device != nullptr && *device != nullptr) {
         InstallDeviceHooks(*device);
@@ -599,16 +614,12 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(
     return hr;
 }
 
-constexpr size_t kD3d9VtableCount = 17;
-
 void InstallD3d9Hooks(IDirect3D9* d3d9) {
     auto* state = new D3d9State();
     state->real = d3d9;
-    state->original_vtable = *reinterpret_cast<void***>(d3d9);
-    state->patched_vtable = CopyVTable(state->original_vtable, kD3d9VtableCount);
-    state->patched_vtable[kD3d9CreateDevice] =
-        reinterpret_cast<void*>(&HookCreateDevice);
-    *reinterpret_cast<void***>(d3d9) = state->patched_vtable;
+    state->patch = EnsurePatched(
+        *reinterpret_cast<void***>(d3d9),
+        {{kD3d9CreateDevice, reinterpret_cast<void*>(&HookCreateDevice)}});
     {
         std::lock_guard<std::mutex> lock(g_d3d9_mutex);
         g_d3d9 = state;

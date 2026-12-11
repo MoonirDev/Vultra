@@ -1,2 +1,7 @@
 create-device
 device-installed
+set-stream-entered
+set-indices-entered
+set-vs-entered
+draw=0 type=4 base=0 min_index=0 vertices=3 start=0 primitives=1 stride=12 offset=0 fvf=0x00000000 declaration=000001E4F4A58E20 indices=000001E4F4A993C0 rtv=64x64 format=21 before=0x6927fac75e74a325 after=0x844ab9c1f8e114e5 vs=0x891098b6c9851271 ps=0xd9cec8fe8ad42dfe hr=0x00000000
+rtv_width=64 rtv_height=64 rtv_format=21

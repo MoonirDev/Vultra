@@ -1,8 +1,10 @@
 # D3D9 staged proxy: first increment
 
-Status: experimental and **incomplete**. The proxy loads, forwards and
-intercepts device creation and shader creation, but the state/draw hooks do not
-fire for the test app's later calls yet (open issue below).
+Status: experimental. The proxy loads, forwards and intercepts device
+creation, shader creation, state setters and the indexed draw. The interception
+loss described in earlier revisions was caused by the D3D9 runtime swapping the
+device object's vtable pointer back to the shared table; the proxy now patches
+the shared table in place.
 
 ## Change
 
@@ -41,18 +43,25 @@ stage=ps file=shader_1_ps.bin size=116 hash=0xd9cec8fe8ad42dfe
 The shader hashes equal the D3D9 probe pair, so the capture would feed the
 existing D3D9 translation path. Unit suite: 173 tests, 0 failures.
 
-## Open issue
+## Resolution (T-186)
 
-The device vtable is patched (a call made from inside the installer reaches
-the hooks) and the app's `CreateVertexShader`/`CreatePixelShader` calls reach
-their hooks, but the app's later `SetVertexShader`/`SetStreamSource`/
-`SetIndices`/`DrawIndexedPrimitive` calls do not, for an unexplained reason.
-Until that is resolved the proxy does not capture draw state.
+The per-object vtable copy stopped intercepting because the runtime swaps the
+device object's vtable pointer back to its shared table after certain calls.
+Patching that shared table in place (`VirtualProtect`, idempotent per vtable,
+original entries saved) keeps interception active. The staged app now records
+`SetStreamSource`, `SetIndices`, `SetVertexShader` and the indexed draw:
+
+```text
+draw=0 type=4 base=0 min_index=0 vertices=3 start=0 primitives=1 stride=12
+offset=0 fvf=0x00000000 ... rtv=64x64 format=21
+before=0x6927fac75e74a325 after=0x844ab9c1f8e114e5
+vs=0x891098b6c9851271 ps=0xd9cec8fe8ad42dfe hr=0x00000000
+```
 
 ## Limits
 
-- No draw-state capture yet (see above), so no replayable capture from the
-  proxy and no exact per-draw comparison of a proxy-captured D3D9 draw.
+- The proxy writes its own log/manifest, not the Vultra capture format, so no
+  proxy-captured D3D9 draw has been replayed yet.
 - The vtable patch relies on SDK-declared method order (verified against
   d3d9.h by parsing the header).
 - The capture format writing from the proxy is not implemented; it writes its
