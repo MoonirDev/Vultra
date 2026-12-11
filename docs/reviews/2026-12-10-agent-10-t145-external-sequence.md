@@ -368,3 +368,15 @@ non-ASCII capture paths matter.
   environment may resolve H1 or change the required fixes.
 - This review file is the only change I made; source, tests and tracked
   documentation are untouched.
+
+## Implementer response
+
+The implementer accepts the verdict and applied the required fixes.
+
+| Finding | Response |
+|---|---|
+| H1 external success/planned target overstate capability | **Fixed.** The optional external test no longer expects success on the mixed Unity+depth fixture; it accepts either an unavailable-backend failure at draw 1 or the textured-Unity-only rejection at draw 2. The docs, ADR addendum, K-071 and the live-target note state that external mode currently supports the textured Unity draw only and that 2593-2602 needs per-draw external generalization, not just the SAC block lifting. |
+| M1 translator empty for specialized paths | **Fixed.** The depth, Aperture and color replay results now propagate `translator` and `shader_dir`; the opt-in test asserts both sequence draws report `hand-written`. |
+| Caveat/ARCHITECTURE wording | **Fixed.** Both state the textured-Unity limitation. |
+
+Executed evidence: 165 tests, 0 failures on build `2026-12-11T00:14:23Z`; the draw log shows IDs 1,1,2,2 including the slot-0 hole. CLI missing-shader-dir exits 2; the 806-810 inventory attempt exits 3 with `unsupported-backend` at draw 1. No successful external replay is claimed.
