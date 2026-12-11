@@ -1,0 +1,35 @@
+﻿Per-draw replay profile and caching attempts
+
+Machine: RX 6500 XT + RTX 5060 + RTX 3050, external dxbc_compiler.exe backend,
+shader-translation cache (T-165) enabled.
+
+Added replay_ms per draw to the frame-sequence JSON (kept).
+
+Profile of one replay call (temporary instrumentation, removed), 4-draw chain
+817-820, --gpus 0,1,3:
+  draw 817 gpu=0 device=141.8 pipeline=19.1 submit= 9.8 readback=16.8 ms
+  draw 818 gpu=1 device=113.6 pipeline= 8.2 submit= 1.2 readback=16.8 ms
+  draw 819 gpu=3 device= 92.0 pipeline= 7.6 submit= 9.7 readback=16.9 ms
+  draw 820 gpu=0 device= 76.2 pipeline=16.2 submit=12.7 readback=16.7 ms
+
+So instance/device setup dominates; pipeline creation is only 8-19 ms, submit
+1-13 ms and readback ~17 ms. Caching pipelines/descriptors/upload buffers
+therefore targets a small share.
+
+Attempt: cache the Vulkan instance (and GPU enumeration) process-wide, keep the
+device per call. Profile after the change:
+  draw 817 device=166.3 (first instance)  draw 818 device=70.8
+  draw 819 device=50.3                 draw 820 device=16.8 (warm driver)
+Wall time, median of 3:
+  4-draw chain 817-820: 1.708 s (shader-cache-only 1.406 s, baseline 1.502 s)
+  10-draw chain 2593-2602: 3.225 s (shader-cache-only 3.500 s, uncached 3.686 s)
+The instance cache helps long chains but regresses the 4-draw reference chain,
+consistent with paying the kept-alive instance's teardown at process exit. It
+was reverted; only the shader-translation cache (T-165) and the replay_ms field
+remain.
+
+Conclusion: with the current per-call architecture, the remaining cost is
+Vulkan instance/device setup (~80-140 ms per draw), and keeping it alive does
+not reliably reduce wall time for short runs. A real win needs a replay
+architecture that reuses devices AND pays teardown once, measured over longer
+runs, plus a large refactor to remove per-draw uploads and pipeline creation.

@@ -1043,6 +1043,14 @@
   machine owner later disabled Smart App Control, which had been blocking
   freshly linked binaries.
 
+- **K-090** T-166 replay profiling shows Vulkan instance/device setup
+  (76-142 ms) dominates a replay; pipeline creation is 8-19 ms, submit 1-13 ms
+  and readback ~17 ms. Caching the instance process-wide helped the 10-draw
+  chain (3.225 s vs 3.500 s) but regressed the 4-draw reference chain
+  (1.708 s vs 1.406 s) and was reverted. Per-draw `replay_ms` is reported in
+  the sequence JSON. A real speedup needs a replay architecture that reuses
+  devices with teardown paid once, measured over longer runs.
+
 - **K-089** T-165 shader-translation cache is per process and not persisted to
   disk; it gives 1.05-1.07x on the measured chains because per-draw Vulkan
   setup, pipeline creation, uploads, the draw and readback dominate. Disable

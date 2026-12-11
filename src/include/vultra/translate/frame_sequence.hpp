@@ -23,6 +23,7 @@ struct FrameSequenceDrawResult {
     uint32_t mismatched_pixels = 0;
     uint64_t rendered_checksum = 0;
     uint64_t reference_checksum = 0;
+    double replay_ms = 0.0;
     bool depth_carried = false;
     uint64_t carried_depth_checksum = 0;
     uint64_t rendered_depth_checksum = 0;

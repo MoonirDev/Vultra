@@ -579,11 +579,17 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             gpu_assignment.empty()
                 ? gpu_index
                 : gpu_assignment[i % gpu_assignment.size()];
+        const auto replay_start = std::chrono::steady_clock::now();
         const CapturedDrawReplayResult replay = RunCapturedDrawReplay(
             target.string(), validation, false, false, false, draw_gpu,
             shader_dir, external_backend);
+        const double replay_ms =
+            std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - replay_start)
+                .count();
         FrameSequenceDrawResult draw;
         draw.ordinal = entry.first;
+        draw.replay_ms = replay_ms;
         draw.gpu_index = draw_gpu;
         draw.vulkan_gpu = replay.vulkan_gpu;
         draw.depth_carried = depth_carried;
@@ -744,6 +750,7 @@ json::Value FrameSequenceToJson(const FrameSequenceReplayResult& result,
         item.Set("mismatched_pixels", draw.mismatched_pixels);
         item.Set("rendered_checksum", json::HexU64(draw.rendered_checksum));
         item.Set("reference_checksum", json::HexU64(draw.reference_checksum));
+        item.Set("replay_ms", draw.replay_ms);
         item.Set("depth_carried", draw.depth_carried);
         item.Set("carried_depth_checksum",
                  json::HexU64(draw.carried_depth_checksum));
