@@ -228,6 +228,11 @@ typedef struct VultraSdkGpuInfo {
     uint32_t reserved[4];
 } VultraSdkGpuInfo;
 
+// Writes tightly packed RGBA8 pixels to a 32-bit BMP (the same format as
+// --draw-replay-image). Returns 0 on success and -1 on failure.
+VULTRA_SDK_API int vultra_sdk_write_bmp(const char* path, uint32_t width,
+                                         uint32_t height, const uint8_t* rgba);
+
 // Enumerates the Vulkan GPUs. With `gpus == NULL` it stores the GPU count in
 // `count`. Otherwise up to `capacity` entries are filled (each entry's
 // struct_size must be set) and `count` receives the number written. Returns 0

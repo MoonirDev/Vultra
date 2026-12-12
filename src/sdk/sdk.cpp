@@ -1,7 +1,9 @@
 #include "vultra/sdk/vultra_sdk.h"
 
 #include "vultra/translate/frame_capture.hpp"
+#include "vultra/translate/image_export.hpp"
 #include "vultra/translate/frame_sequence.hpp"
+#include "vultra/core/platform.hpp"
 #include "vultra/core/version.hpp"
 #include "vultra/translate/shader_probe.hpp"
 #include "vultra/core/json.hpp"
@@ -11,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <exception>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -135,6 +138,26 @@ int vultra_sdk_capabilities_json(char* buffer, size_t size) {
 }
 
 const char* vultra_sdk_last_error(void) { return g_last_error.c_str(); }
+
+int vultra_sdk_write_bmp(const char* path, uint32_t width, uint32_t height,
+                        const uint8_t* rgba) {
+    if (path == nullptr || path[0] == '\0' || rgba == nullptr ||
+        width == 0 || height == 0) {
+        SetLastError("path, pixels and a non-zero extent are required");
+        return -1;
+    }
+    const size_t size = static_cast<size_t>(width) * height * 4;
+    const std::vector<uint8_t> pixels(rgba, rgba + size);
+    std::string error;
+    if (!vultra::translate::WriteBmp32(
+            std::filesystem::path(vultra::platform::WideFromUtf8(path)), width,
+            height, pixels, &error)) {
+        SetLastError(error.c_str());
+        return -1;
+    }
+    SetLastError("");
+    return 0;
+}
 
 int vultra_sdk_validate_frame_capture_json(const char* capture_dir,
                                           char* buffer, size_t size) {

@@ -6068,6 +6068,38 @@ VULTRA_TEST(d3d9_subset_translates_setp_predication) {
     }
 }
 
+VULTRA_TEST(sdk_bmp_export) {
+    const std::vector<uint8_t> pixels = {255, 0, 0, 255, 0, 255, 0, 255,
+                                        0, 0, 255, 255, 255, 255, 255, 255};
+    // Null arguments are rejected.
+    CHECK_EQ(vultra_sdk_write_bmp(nullptr, 2, 2, pixels.data()), -1);
+    CHECK_EQ(vultra_sdk_write_bmp("C:/vultra-test.bmp", 2, 2, nullptr), -1);
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("vultra-sdk-" + std::to_string(GetCurrentProcessId()) +
+                       ".bmp");
+    CHECK_EQ(vultra_sdk_write_bmp(
+                 vultra::platform::Utf8FromWide(path.wstring()).c_str(), 2, 2,
+                 pixels.data()),
+             0);
+    CHECK(std::filesystem::exists(path));
+    std::vector<uint8_t> bytes;
+    {
+        std::ifstream input(path, std::ios::binary);
+        bytes.assign(std::istreambuf_iterator<char>(input),
+                     std::istreambuf_iterator<char>());
+    }
+    CHECK(bytes.size() == 54 + 16);
+    CHECK_EQ(bytes[0], static_cast<uint8_t>('B'));
+    CHECK_EQ(bytes[1], static_cast<uint8_t>('M'));
+    uint32_t width = 0;
+    uint32_t height = 0;
+    std::memcpy(&width, bytes.data() + 18, sizeof(width));
+    std::memcpy(&height, bytes.data() + 22, sizeof(height));
+    CHECK_EQ(width, 2u);
+    CHECK_EQ(height, 2u);
+    std::filesystem::remove(path);
+}
+
 VULTRA_TEST(captured_draw_pixel_comparison) {
     const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
     const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);
