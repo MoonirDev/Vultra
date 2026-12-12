@@ -66,7 +66,7 @@ The strict fields are always reported and an accepted run is labelled
 - No D3D9 game has been captured through the proxy; the test app
   (`vultra_d3d9_app`) is the only D3D9 application exercised. This machine's
   game is D3D11.
-- The translator is a subset: no comparison samplers, cube/volume images,
+- The translator is a subset: no comparison samplers, arrayed images,
   `sincos`, `expp`/`logp`, predicates, `loop`/`endloop` or dynamic labels.
   Calls between labels must be backward references.
 - Textures are limited to `A8R8G8B8`/`X8R8G8B8`; the SRV range is assumed to be

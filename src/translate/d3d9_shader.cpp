@@ -290,9 +290,19 @@ struct Emitter {
     std::unordered_map<uint32_t, uint32_t> int_constants;
     uint32_t type_bool = 0;
     uint32_t type_bvec4 = 0;
+    uint32_t type_vec3 = 0;
+    uint32_t type_image_cube = 0;
+    uint32_t type_image_3d = 0;
+    uint32_t type_ptr_uc_cube = 0;
+    uint32_t type_ptr_uc_3d = 0;
+    // Texture dimension per sampler register from its dcl (2 2D, 3 cube,
+    // 4 volume).
+    std::unordered_map<uint32_t, uint32_t> sampler_dimensions;
     uint32_t type_sampler = 0;
     uint32_t type_image = 0;
     uint32_t type_sampled_image = 0;
+    uint32_t type_sampled_image_cube = 0;
+    uint32_t type_sampled_image_3d = 0;
     uint32_t type_ptr_uc_sampler = 0;
     uint32_t type_ptr_uc_image = 0;
     std::unordered_map<uint32_t, std::string> input_names;
@@ -471,6 +481,30 @@ struct Emitter {
         const uint32_t result = params[1];
         builder.EmitVector(kOpExtInst, params);
         return result;
+    }
+
+    // Image descriptor variable for texture register `reg` with the given
+    // dcl dimension (2 2D, 3 cube, 4 volume).
+    uint32_t TextureImageVariable(uint32_t reg, uint32_t dimension, bool* ok) {
+        const uint32_t key = Key(RegClass::TextureImage, reg);
+        const auto found = variables.find(key);
+        if (found != variables.end()) {
+            *ok = true;
+            return found->second;
+        }
+        const uint32_t pointer_type = dimension == 3
+                                          ? type_ptr_uc_cube
+                                          : (dimension == 4 ? type_ptr_uc_3d
+                                                            : type_ptr_uc_image);
+        const uint32_t variable = builder.Id();
+        builder.Emit(kOpVariable,
+                     {pointer_type, variable, kStorageClassUniformConstant});
+        builder.Emit(kOpDecorate, {variable, kDecorationDescriptorSet, 1});
+        builder.Emit(kOpDecorate, {variable, kDecorationBinding, 8 + reg});
+        EmitName(variable, "t" + std::to_string(reg));
+        variables[key] = variable;
+        *ok = true;
+        return variable;
     }
 
     bool LoadOperand(const Operand& operand, uint32_t* value) {
@@ -658,9 +692,25 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
     // Format Unknown.
     builder.Emit(kOpTypeImage, {emitter.type_image, emitter.type_float, 1u, 0u,
                                 0u, 0u, 1u, 0u});
+    emitter.type_vec3 = builder.Id();
+    builder.Emit(kOpTypeVector, {emitter.type_vec3, emitter.type_float, 3});
+    emitter.type_image_cube = builder.Id();
+    // OpTypeImage: sampled type, Dim Cube, Depth 0, Arrayed 0, MS 0, Sampled 1,
+    // Format Unknown.
+    builder.Emit(kOpTypeImage, {emitter.type_image_cube, emitter.type_float, 3u,
+                                0u, 0u, 0u, 1u, 0u});
+    emitter.type_image_3d = builder.Id();
+    builder.Emit(kOpTypeImage, {emitter.type_image_3d, emitter.type_float, 2u,
+                                0u, 0u, 0u, 1u, 0u});
     emitter.type_sampled_image = builder.Id();
     builder.Emit(kOpTypeSampledImage,
                  {emitter.type_sampled_image, emitter.type_image});
+    emitter.type_sampled_image_cube = builder.Id();
+    builder.Emit(kOpTypeSampledImage,
+                 {emitter.type_sampled_image_cube, emitter.type_image_cube});
+    emitter.type_sampled_image_3d = builder.Id();
+    builder.Emit(kOpTypeSampledImage,
+                 {emitter.type_sampled_image_3d, emitter.type_image_3d});
     emitter.type_ptr_uc_sampler = builder.Id();
     builder.Emit(kOpTypePointer, {emitter.type_ptr_uc_sampler,
                                   kStorageClassUniformConstant,
@@ -669,6 +719,14 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
     builder.Emit(kOpTypePointer, {emitter.type_ptr_uc_image,
                                   kStorageClassUniformConstant,
                                   emitter.type_image});
+    emitter.type_ptr_uc_cube = builder.Id();
+    builder.Emit(kOpTypePointer, {emitter.type_ptr_uc_cube,
+                                  kStorageClassUniformConstant,
+                                  emitter.type_image_cube});
+    emitter.type_ptr_uc_3d = builder.Id();
+    builder.Emit(kOpTypePointer, {emitter.type_ptr_uc_3d,
+                                  kStorageClassUniformConstant,
+                                  emitter.type_image_3d});
     emitter.zero_float = builder.Id();
     builder.Emit(kOpConstant, {emitter.type_float, emitter.zero_float, 0u});
     emitter.zero_vec4 = builder.Id();
@@ -850,15 +908,9 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             if (length >= 2) {
                 const Operand reg = DecodeOperand(params[1], true, pixel_stage);
                 if (reg.reg_class == RegClass::Sampler) {
-                    // The texture type is in the declaration token; only 2D
-                    // samplers match the emitted OpTypeImage.
-                    const uint32_t texture_type = (params[0] >> 27) & 0xFu;
-                    if (texture_type != 2) {
-                        result.error =
-                            "only 2D samplers are supported (cube/volume "
-                            "textures are not translated)";
-                        return result;
-                    }
+                    // The texture type is in the declaration token (2 2D,
+                    // 3 cube, 4 volume).
+                    emitter.sampler_dimensions[reg.reg] = (params[0] >> 27) & 0xFu;
                 }
                 bool ok = false;
                 emitter.Variable(reg.reg_class, reg.reg, &ok);
@@ -895,8 +947,14 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 const uint32_t image_reg =
                     texture.reg_class == RegClass::TextureInput ? texture.reg
                                                                : sampler.reg;
+                const auto dimension_entry =
+                    emitter.sampler_dimensions.find(sampler.reg);
+                const uint32_t dimension =
+                    dimension_entry != emitter.sampler_dimensions.end()
+                        ? dimension_entry->second
+                        : 2u;
                 emitter.Variable(RegClass::Sampler, sampler.reg, &ok);
-                emitter.Variable(RegClass::TextureImage, image_reg, &ok);
+                emitter.TextureImageVariable(image_reg, dimension, &ok);
             }
             // m4x4 reads four consecutive constant registers.
             if (opcode == kOpcodeM4x4 && length >= 3) {
@@ -1517,20 +1575,43 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 emitter.Variable(RegClass::Sampler, samp.reg, &ok);
             const uint32_t image_reg =
                 coord.reg_class == RegClass::TextureInput ? coord.reg : samp.reg;
+            const auto dimension_entry =
+                emitter.sampler_dimensions.find(samp.reg);
+            const uint32_t dimension =
+                dimension_entry != emitter.sampler_dimensions.end()
+                    ? dimension_entry->second
+                    : 2u;
             const uint32_t image_var =
-                emitter.Variable(RegClass::TextureImage, image_reg, &ok);
+                emitter.TextureImageVariable(image_reg, dimension, &ok);
             if (!ok) {
                 result.error = "texld sampler or image variable failure";
                 return false;
             }
             const uint32_t sampler_value =
                 emitter.LoadTyped(emitter.type_sampler, sampler_var);
+            const uint32_t image_type = dimension == 3
+                                            ? emitter.type_image_cube
+                                            : (dimension == 4
+                                                   ? emitter.type_image_3d
+                                                   : emitter.type_image);
             const uint32_t image_value =
-                emitter.LoadTyped(emitter.type_image, image_var);
+                emitter.LoadTyped(image_type, image_var);
+            const uint32_t sampled_type =
+                dimension == 3
+                    ? emitter.type_sampled_image_cube
+                    : (dimension == 4 ? emitter.type_sampled_image_3d
+                                      : emitter.type_sampled_image);
             const uint32_t sampled = builder.Id();
             builder.Emit(kOpSampledImage,
-                         {emitter.type_sampled_image, sampled, image_value,
-                          sampler_value});
+                         {sampled_type, sampled, image_value, sampler_value});
+            if (dimension != 2) {
+                // Cube and volume lookups take a three-component coordinate.
+                const uint32_t coordinate3 = builder.Id();
+                builder.Emit(kOpVectorShuffle,
+                             {emitter.type_vec3, coordinate3, coordinate,
+                              coordinate, 0u, 1u, 2u});
+                coordinate = coordinate3;
+            }
             const uint32_t sampled_color = builder.Id();
             if (coord.bias) {
                 // texldb: the coordinate's w is the LOD bias.
