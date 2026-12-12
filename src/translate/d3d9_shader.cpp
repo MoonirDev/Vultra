@@ -839,8 +839,13 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 bool ok = false;
                 const Operand sampler = DecodeOperand(params[2], false, pixel_stage);
                 const Operand texture = DecodeOperand(params[1], false, pixel_stage);
+                // In a pixel shader the coordinate register is the texture
+                // stage; in a vertex shader the sampler's stage selects it.
+                const uint32_t image_reg =
+                    texture.reg_class == RegClass::TextureInput ? texture.reg
+                                                               : sampler.reg;
                 emitter.Variable(RegClass::Sampler, sampler.reg, &ok);
-                emitter.Variable(RegClass::TextureImage, texture.reg, &ok);
+                emitter.Variable(RegClass::TextureImage, image_reg, &ok);
             }
             // m4x4 reads four consecutive constant registers.
             if (opcode == kOpcodeM4x4 && length >= 3) {
@@ -1444,8 +1449,10 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             bool ok = false;
             const uint32_t sampler_var =
                 emitter.Variable(RegClass::Sampler, samp.reg, &ok);
+            const uint32_t image_reg =
+                coord.reg_class == RegClass::TextureInput ? coord.reg : samp.reg;
             const uint32_t image_var =
-                emitter.Variable(RegClass::TextureImage, coord.reg, &ok);
+                emitter.Variable(RegClass::TextureImage, image_reg, &ok);
             if (!ok) {
                 result.error = "texld sampler or image variable failure";
                 return false;

@@ -6121,6 +6121,31 @@ VULTRA_TEST(d3d9_subset_rejects_legacy_shaders) {
     CHECK(texdepth_result.error.find("unsupported opcode 87") != std::string::npos);
 }
 
+VULTRA_TEST(d3d9_subset_translates_vs_texldl) {
+    // vs_3_0: texldl r0, v0, s0; mov oPos, r0; end
+    const std::vector<uint32_t> words = {
+        0xFFFE0300u,
+        (3u << 24) | 95u, 0x800F0000u, 0x90E40000u, 0x20E40800u,  // texldl
+        (2u << 24) | 1u, 0xC00F0000u, 0x80E40000u,                // mov oPos, r0
+        0x0000FFFFu};
+    std::vector<uint8_t> bytes(words.size() * sizeof(uint32_t));
+    std::memcpy(bytes.data(), words.data(), bytes.size());
+    const auto translation = vultra::translate::TranslateD3d9Shader(bytes, false);
+    if (!translation.success) {
+        throw std::runtime_error("vs_3_0 texldl translation failed: " +
+                                 translation.error);
+    }
+    char subset_dump[8] = {};
+    if (GetEnvironmentVariableA("VULTRA_D3D9_SUBSET_DUMP", subset_dump,
+                                sizeof(subset_dump)) > 0) {
+        std::ofstream out(std::filesystem::temp_directory_path() /
+                              "vultra-d3d9-subset-vstexldl.spv",
+                          std::ios::binary);
+        out.write(reinterpret_cast<const char*>(translation.spirv.data()),
+                  static_cast<std::streamsize>(translation.spirv.size()));
+    }
+}
+
 VULTRA_TEST(captured_draw_pixel_comparison) {
     const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
     const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);
