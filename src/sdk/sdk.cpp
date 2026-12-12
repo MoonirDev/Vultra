@@ -23,7 +23,9 @@ constexpr uint32_t kFlags =
     VULTRA_SDK_CAP_MULTI_GROUP_SEQUENCE | VULTRA_SDK_CAP_SPLIT_FRAME_REPLAY |
     VULTRA_SDK_CAP_MULTI_GPU_REPLAY | VULTRA_SDK_CAP_EXTERNAL_DXBC_BACKEND |
     VULTRA_SDK_CAP_MRT_REPLAY | VULTRA_SDK_CAP_BC_TEXTURES |
-    VULTRA_SDK_CAP_DEPTH_STENCIL_READBACK | VULTRA_SDK_CAP_PRESENT_OVERLAY;
+    VULTRA_SDK_CAP_DEPTH_STENCIL_READBACK | VULTRA_SDK_CAP_PRESENT_OVERLAY |
+    VULTRA_SDK_CAP_D3D9_SUBSET_TRANSLATION | VULTRA_SDK_CAP_CROSS_GPU_HANDOFF |
+    VULTRA_SDK_CAP_LIVE_DEPTH_REPLACEMENT;
 
 } // namespace
 
@@ -82,7 +84,8 @@ int vultra_sdk_capabilities_json(char* buffer, size_t size) {
         "\"split_frame_replay\":%s,\"multi_gpu_replay\":%s,"
         "\"external_dxbc_backend\":%s,\"mrt_replay\":%s,"
         "\"bc_textures\":%s,\"depth_stencil_readback\":%s,"
-        "\"present_overlay\":%s},"
+        "\"present_overlay\":%s,\"d3d9_subset_translation\":%s,"
+        "\"cross_gpu_handoff\":%s,\"live_depth_replacement\":%s},"
         "\"limits\":{\"max_render_targets\":%u,\"max_texture_slots\":%u,"
         "\"max_sampler_slots\":%u,\"max_vertex_bindings\":%u,"
         "\"max_external_input_locations\":%u,"
@@ -103,6 +106,9 @@ int vultra_sdk_capabilities_json(char* buffer, size_t size) {
         has_flag(VULTRA_SDK_CAP_BC_TEXTURES) ? "true" : "false",
         has_flag(VULTRA_SDK_CAP_DEPTH_STENCIL_READBACK) ? "true" : "false",
         has_flag(VULTRA_SDK_CAP_PRESENT_OVERLAY) ? "true" : "false",
+        has_flag(VULTRA_SDK_CAP_D3D9_SUBSET_TRANSLATION) ? "true" : "false",
+        has_flag(VULTRA_SDK_CAP_CROSS_GPU_HANDOFF) ? "true" : "false",
+        has_flag(VULTRA_SDK_CAP_LIVE_DEPTH_REPLACEMENT) ? "true" : "false",
         capabilities.max_render_targets, capabilities.max_texture_slots,
         capabilities.max_sampler_slots, capabilities.max_vertex_bindings,
         capabilities.max_external_input_locations,

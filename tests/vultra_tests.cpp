@@ -5553,6 +5553,9 @@ VULTRA_TEST(sdk_capability_report) {
     CHECK((capabilities.flags & VULTRA_SDK_CAP_SPLIT_FRAME_REPLAY) != 0);
     CHECK((capabilities.flags & VULTRA_SDK_CAP_MRT_REPLAY) != 0);
     CHECK((capabilities.flags & VULTRA_SDK_CAP_PRESENT_OVERLAY) != 0);
+    CHECK((capabilities.flags & VULTRA_SDK_CAP_D3D9_SUBSET_TRANSLATION) != 0);
+    CHECK((capabilities.flags & VULTRA_SDK_CAP_CROSS_GPU_HANDOFF) != 0);
+    CHECK((capabilities.flags & VULTRA_SDK_CAP_LIVE_DEPTH_REPLACEMENT) != 0);
     CHECK_EQ(capabilities.max_render_targets, 4u);
     CHECK_EQ(capabilities.max_texture_slots, 4u);
     CHECK_EQ(capabilities.max_sampler_slots, 4u);
@@ -5578,6 +5581,8 @@ VULTRA_TEST(sdk_capability_report) {
     CHECK(text.find("\"live_multi_gpu_game_rendering\":false") !=
           std::string::npos);
     CHECK(text.find("\"max_render_targets\":4") != std::string::npos);
+    CHECK(text.find("\"d3d9_subset_translation\":true") != std::string::npos);
+    CHECK(text.find("\"cross_gpu_handoff\":true") != std::string::npos);
     // A short buffer is truncated but still terminated and reports the full
     // required length.
     char tiny[8] = {};
