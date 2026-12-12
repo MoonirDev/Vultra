@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-10, after the frame-event/sequence increments (T-137-T-143: two-draw replay, event capture, between-draw clears, resource-aware validation, BMP image export), the executed draw-log stable-ID test (T-144), the external-backend sequence plumbing (T-145), the live 2593-2602 capture (T-146) and the generic external draw pipeline (T-147). Smart App Control intermittently blocks freshly linked unsigned test/bench/proxy binaries; the 168-test run has two SAC-blocked DXBC-helper launches. The generic external path now replays the live 2593-2602 chain 10/10 byte-exactly with validation enabled.
+Last updated: 2026-12-12, after the live multi-GPU handoff work (the in-game alt-GPU handoff matches the live reference on every reached draw), the D3D9 proxy and subset translator (validated against real fxc SM2/SM3 corpora with spirv-val), the SDK surface (capability report, GPU enumeration, draw/sequence/live-shared replay, capture description, BMP export) and repeated fresh-range D3D11 replays across the RX 6500 XT, RTX 5060 and RTX 3050. 187 unit tests pass. Compatibility is still one title/adapter range with documented AMD edge-pixel precision differences, and the SDK report still marks general translation, live multi-GPU rendering, a production overlay and a stable API as not implemented.
 Goal.md status matrix: `docs/GOAL_STATUS.md`.
 
 ## Summary
