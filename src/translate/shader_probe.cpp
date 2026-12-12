@@ -7498,7 +7498,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                                                uint32_t tile_count,
                                                const std::vector<int>& tile_gpus,
                                                bool tile_parallel,
-                                               bool edge_tolerance) {
+                                               bool edge_tolerance,
+                                               bool interpolation_tolerance) {
     CapturedDrawReplayResult result;
     result.outcome = "game-draw-replay";
     result.capture_dir = capture_dir;
@@ -7949,7 +7950,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.mismatched_pixels = comparison.mismatched_pixels;
     result.pixels_match = comparison.exact;
     result.edge_tolerance = edge_tolerance;
-    if (edge_tolerance && !comparison.exact &&
+    result.interpolation_tolerance = interpolation_tolerance;
+    if ((edge_tolerance || interpolation_tolerance) && !comparison.exact &&
         render.pixels.size() == draw.after.size() && draw.width > 0 &&
         draw.height > 0) {
         // Accept the mismatch only when it is a pure coverage difference: the
@@ -7978,13 +7980,48 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                             draw.after.data() + index, 4) == 0) {
                 continue;
             }
-            if (!same_before(index) || !changed_from_before(index)) {
-                all_edge = false;
-                break;
-            }
+            const bool coverage_tie =
+                same_before(index) && changed_from_before(index);
             const uint32_t pixel = static_cast<uint32_t>(index / 4);
             const uint32_t x = pixel % draw.width;
             const uint32_t y = pixel / draw.width;
+            bool interpolation_tie = false;
+            if (interpolation_tolerance) {
+                // A tie needs both colors adjacent to the pixel: the reference
+                // color somewhere in the rendered neighborhood and the
+                // rendered color somewhere in the reference neighborhood.
+                const auto neighbor_has = [&](const std::vector<uint8_t>& image,
+                                              size_t origin,
+                                              const uint8_t* color) {
+                    for (int dy = -1; dy <= 1; ++dy) {
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            if (dx == 0 && dy == 0) continue;
+                            const int nx = static_cast<int>(x) + dx;
+                            const int ny = static_cast<int>(y) + dy;
+                            if (nx < 0 || ny < 0 ||
+                                nx >= static_cast<int>(draw.width) ||
+                                ny >= static_cast<int>(draw.height)) {
+                                continue;
+                            }
+                            const size_t neighbor =
+                                (static_cast<size_t>(ny) * draw.width +
+                                 static_cast<size_t>(nx)) * 4;
+                            if (std::memcmp(image.data() + neighbor, color, 4) == 0) {
+                                return true;
+                            }
+                        }
+                    }
+                    (void)origin;
+                    return false;
+                };
+                interpolation_tie =
+                    neighbor_has(render.pixels, index, draw.after.data() + index) &&
+                    neighbor_has(draw.after, index, render.pixels.data() + index);
+            }
+            if (!coverage_tie && !interpolation_tie) {
+                all_edge = false;
+                break;
+            }
             bool edge = false;
             for (int dy = -1; dy <= 1 && !edge; ++dy) {
                 for (int dx = -1; dx <= 1 && !edge; ++dx) {
@@ -8002,7 +8039,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                     }
                 }
             }
-            if (!edge) {
+            if (coverage_tie && !edge) {
                 all_edge = false;
                 break;
             }
@@ -16575,6 +16612,8 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("mismatched_pixels", result.mismatched_pixels);
     root.Set("edge_tolerance", result.edge_tolerance);
     root.Set("edge_tolerance_accepted", result.edge_tolerance_accepted);
+    root.Set("interpolation_tolerance", result.interpolation_tolerance);
+    root.Set("interpolation_tolerance", result.interpolation_tolerance);
     root.Set("tolerated_pixels", result.tolerated_pixels);
     root.Set("reference_checksum", json::HexU64(result.reference_checksum));
     root.Set("rendered_checksum", json::HexU64(result.rendered_checksum));

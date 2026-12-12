@@ -191,6 +191,9 @@ struct CapturedDrawReplayResult {
     // rendered-color edge (documented D3D9/Vulkan rasterizer tie-break).
     bool edge_tolerance = false;
     bool edge_tolerance_accepted = false;
+    // Opt-in: mismatches on a one-pixel boundary between two colors that both
+    // images contain adjacently are accepted as interpolation ties.
+    bool interpolation_tolerance = false;
     uint32_t tolerated_pixels = 0;
     bool rtv_changed = false;
     uint32_t max_delta = 0;
@@ -284,7 +287,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                                                uint32_t tile_count = 1,
                                                const std::vector<int>& tile_gpus = {},
                                                bool tile_parallel = true,
-                                               bool edge_tolerance = false);
+                                               bool edge_tolerance = false,
+                                               bool interpolation_tolerance = false);
 
 // Replays a simple POSITION/COLOR DrawIndexed capture (for example the
 // Aperture Desk Job 4x MSAA target captured as a resolved RTV). The RTV is
