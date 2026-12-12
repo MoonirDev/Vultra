@@ -6100,6 +6100,27 @@ VULTRA_TEST(sdk_bmp_export) {
     std::filesystem::remove(path);
 }
 
+VULTRA_TEST(d3d9_subset_rejects_legacy_shaders) {
+    // ps_1_1 predates the token model the translator accepts.
+    const std::vector<uint32_t> legacy = {0xFFFF0101u, 0x0000FFFFu};
+    std::vector<uint8_t> legacy_bytes(legacy.size() * sizeof(uint32_t));
+    std::memcpy(legacy_bytes.data(), legacy.data(), legacy_bytes.size());
+    const auto legacy_result =
+        vultra::translate::TranslateD3d9Shader(legacy_bytes, true);
+    CHECK(!legacy_result.success);
+    CHECK(legacy_result.error.find("ps_2_0") != std::string::npos);
+
+    // texdepth (87) is a ps_1_x opcode: an SM2 stream carrying it fails closed.
+    const std::vector<uint32_t> texdepth = {
+        0xFFFF0200u, (1u << 24) | 87u, 0x800F0000u, 0x0000FFFFu};
+    std::vector<uint8_t> texdepth_bytes(texdepth.size() * sizeof(uint32_t));
+    std::memcpy(texdepth_bytes.data(), texdepth.data(), texdepth_bytes.size());
+    const auto texdepth_result =
+        vultra::translate::TranslateD3d9Shader(texdepth_bytes, true);
+    CHECK(!texdepth_result.success);
+    CHECK(texdepth_result.error.find("unsupported opcode 87") != std::string::npos);
+}
+
 VULTRA_TEST(captured_draw_pixel_comparison) {
     const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
     const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);
