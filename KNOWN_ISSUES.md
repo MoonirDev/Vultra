@@ -1051,6 +1051,8 @@
 
 - **K-101** T-196 the D3D9 tolerance policy is heuristic and opt-in (coverage ties plus interpolation ties between adjacent colors). The strict default is unchanged, and the fill-rule/fixed-point interpolation differences are documented rather than eliminated.
 
+- **K-109** T-224 the alt-GPU handoff can now use the live reference sums (the reference texture is imported and checksummed on the host when supplied), but the in-game reference path does not pass a reference texture to this ABI in the observed runs, so the comparison still uses the capture checksum. The proxy must route the reference handle to the alt export for the live-RTV comparison to be exercised.
+
 - **K-108** T-224 the one-pixel textured D3D9 boundary shift is explained by a half-pixel attribute-evaluation difference: Vulkan evaluates the varying at pixel centers (row 32 -> v=0.484 -> texel 0), while D3D9 behaves as if it evaluated at the pixel edge (row 32 -> v=0.5 -> texel 1). Emulating D3D9's fixed-point interpolator (or shifting the varying by half a pixel in the interpolator) is out of scope, so the residual stays documented and covered by the opt-in interpolation tolerance.
 
 - **K-100** T-195 the textured D3D9 residual is characterized: with a 2x2 point-sampled texture the sampled texels agree away from boundaries, so there is no row swap; the mismatches are 16 fill-rule edge pixels plus 16 texel-boundary pixels caused by D3D9's fixed-point attribute interpolation versus Vulkan's implementation precision. Not practically resolvable exactly; the coverage-only tolerance rejects them.

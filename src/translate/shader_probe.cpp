@@ -9589,6 +9589,9 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         VkDeviceMemory before_source_memory = VK_NULL_HANDLE;
         VkImage depth_source = VK_NULL_HANDLE;
         VkDeviceMemory depth_source_memory = VK_NULL_HANDLE;
+        VkImage reference_source = VK_NULL_HANDLE;
+        VkDeviceMemory reference_source_memory = VK_NULL_HANDLE;
+        vk::BufferAllocation reference_host;
         const auto release_sources = [&]() {
             if (before_source != VK_NULL_HANDLE) {
                 fn.vkDestroyImage(handle, before_source, nullptr);
@@ -9602,6 +9605,13 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             if (depth_source_memory != VK_NULL_HANDLE) {
                 fn.vkFreeMemory(handle, depth_source_memory, nullptr);
             }
+            if (reference_source != VK_NULL_HANDLE) {
+                fn.vkDestroyImage(handle, reference_source, nullptr);
+            }
+            if (reference_source_memory != VK_NULL_HANDLE) {
+                fn.vkFreeMemory(handle, reference_source_memory, nullptr);
+            }
+            device->DestroyBuffer(reference_host);
             device->DestroyBuffer(before_host);
             device->DestroyBuffer(depth_plane);
             device->DestroyBuffer(stencil_plane);
@@ -9623,6 +9633,19 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             result.error = error.empty() ? "live before/depth import failed" : error;
             return result;
         }
+        if (live->reference != nullptr &&
+            !ImportD3D11ExternalImage(
+                *instance, selected->physical_device, *device,
+                VK_FORMAT_R8G8B8A8_UNORM, live->width, live->height,
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT,
+                live->reference, &reference_source, &reference_source_memory,
+                &error)) {
+            release_sources();
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "live reference import failed" : error;
+            return result;
+        }
         before_host = device->CreateBuffer(
             static_cast<uint64_t>(live->width) * live->height * 4,
             VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -9635,6 +9658,14 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
+        if (reference_source != VK_NULL_HANDLE) {
+            reference_host = device->CreateBuffer(
+                static_cast<uint64_t>(live->width) * live->height * 4,
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                &error, true);
+        }
         stencil_plane = device->CreateBuffer(
             static_cast<uint64_t>(draw.depth_width) * draw.depth_height,
             VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -9701,20 +9732,46 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         fn.vkCmdCopyImageToBuffer(copy_command, depth_source,
                                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                   stencil_plane.buffer, 1, &stencil_copy);
+        if (reference_source != VK_NULL_HANDLE) {
+            VkImageMemoryBarrier reference_barrier{
+                VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+            reference_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            reference_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            reference_barrier.image = reference_source;
+            reference_barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            reference_barrier.subresourceRange.levelCount = 1;
+            reference_barrier.subresourceRange.layerCount = 1;
+            reference_barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+            reference_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            reference_barrier.srcAccessMask = VK_ACCESS_MEMORY_READ_BIT;
+            reference_barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            fn.vkCmdPipelineBarrier(copy_command, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                    VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                                    nullptr, 1, &reference_barrier);
+            VkBufferImageCopy reference_copy{};
+            reference_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            reference_copy.imageSubresource.layerCount = 1;
+            reference_copy.imageExtent = {live->width, live->height, 1};
+            fn.vkCmdCopyImageToBuffer(copy_command, reference_source,
+                                      VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                      reference_host.buffer, 1, &reference_copy);
+        }
         fn.vkEndCommandBuffer(copy_command);
-        VkDeviceMemory copy_keyed_memory = before_source_memory;
-        uint64_t copy_acquire_key = 1;
-        uint64_t copy_release_key = 0;
-        uint32_t copy_timeout = 5000;
+        VkDeviceMemory copy_keyed_memories[2] = {before_source_memory,
+                                                 reference_source_memory};
+        uint64_t copy_acquire_keys[2] = {1, 1};
+        uint64_t copy_release_keys[2] = {0, 0};
+        uint32_t copy_timeouts[2] = {5000, 5000};
+        const uint32_t copy_keyed_count = reference_source != VK_NULL_HANDLE ? 2u : 1u;
         VkWin32KeyedMutexAcquireReleaseInfoKHR copy_keyed{
             VK_STRUCTURE_TYPE_WIN32_KEYED_MUTEX_ACQUIRE_RELEASE_INFO_KHR};
-        copy_keyed.acquireCount = 1;
-        copy_keyed.pAcquireSyncs = &copy_keyed_memory;
-        copy_keyed.pAcquireKeys = &copy_acquire_key;
-        copy_keyed.pAcquireTimeouts = &copy_timeout;
-        copy_keyed.releaseCount = 1;
-        copy_keyed.pReleaseSyncs = &copy_keyed_memory;
-        copy_keyed.pReleaseKeys = &copy_release_key;
+        copy_keyed.acquireCount = copy_keyed_count;
+        copy_keyed.pAcquireSyncs = copy_keyed_memories;
+        copy_keyed.pAcquireKeys = copy_acquire_keys;
+        copy_keyed.pAcquireTimeouts = copy_timeouts;
+        copy_keyed.releaseCount = copy_keyed_count;
+        copy_keyed.pReleaseSyncs = copy_keyed_memories;
+        copy_keyed.pReleaseKeys = copy_release_keys;
         VkSubmitInfo copy_submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         copy_submit.commandBufferCount = 1;
         copy_submit.pCommandBuffers = &copy_command;
@@ -9789,6 +9846,15 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         }
         const GpuChecksum actual = ComputeGpuChecksum(
             offload.rendered_pixels.data(), offload.rendered_pixels.size());
+        GpuChecksum reference_sums{};
+        if (reference_host.buffer != VK_NULL_HANDLE && reference_host.mapped != nullptr) {
+            reference_sums = ComputeGpuChecksum(
+                static_cast<const uint8_t*>(reference_host.mapped),
+                static_cast<uint64_t>(live->width) * live->height * 4);
+            expected_sums = &reference_sums;
+            log::Write(log::Level::Info, "vulkan",
+                       "alt handoff uses the live reference sums");
+        }
         const uint32_t flag_value =
             (expected_sums != nullptr && actual == *expected_sums) ? 1u : 0u;
         if (expected_sums != nullptr) {
