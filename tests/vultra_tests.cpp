@@ -5914,6 +5914,27 @@ VULTRA_TEST(d3d9_subset_translates_call_label) {
     }
 }
 
+VULTRA_TEST(d3d9_subset_accepts_shader_model_3) {
+    // ps_3_0: texld r0, t0, s0; mov oC0, r0; end
+    const std::vector<uint32_t> words = {
+        0xFFFF0300u,
+        (3u << 24) | 66u, 0x800F0000u, 0x30E40000u, 0x20E40800u,  // texld
+        (2u << 24) | 1u, 0x800F0800u, 0x80E40000u,                // mov oC0, r0
+        0x0000FFFFu};
+    std::vector<uint8_t> bytes(words.size() * sizeof(uint32_t));
+    std::memcpy(bytes.data(), words.data(), bytes.size());
+    const auto translation = vultra::translate::TranslateD3d9Shader(bytes, true);
+    if (!translation.success) {
+        throw std::runtime_error("ps_3_0 translation failed: " + translation.error);
+    }
+    uint32_t magic = 0;
+    std::memcpy(&magic, translation.spirv.data(), sizeof(magic));
+    CHECK_EQ(magic, 0x07230203u);
+    // vs_2_0 bytecode is rejected by the pixel stage gate.
+    const auto wrong_stage = vultra::translate::TranslateD3d9Shader(bytes, false);
+    CHECK(!wrong_stage.success);
+}
+
 VULTRA_TEST(captured_draw_pixel_comparison) {
     const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
     const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);

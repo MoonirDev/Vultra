@@ -453,9 +453,12 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
     const uint32_t version = words[0];
     const uint32_t shader_type = version >> 16;
     const uint32_t major_version = (version >> 8) & 0xFFu;
-    if (shader_type != (pixel_stage ? 0xFFFFu : 0xFFFEu) || major_version != 2) {
-        result.error = pixel_stage ? "not a ps_2_0 shader"
-                                   : "not a vs_2_0 shader";
+    // Shader model 2 and 3 share the token encoding; unsupported SM3-only
+    // opcodes fail closed in the instruction handlers.
+    if (shader_type != (pixel_stage ? 0xFFFFu : 0xFFFEu) ||
+        (major_version != 2 && major_version != 3)) {
+        result.error = pixel_stage ? "not a ps_2_0/ps_3_0 shader"
+                                   : "not a vs_2_0/vs_3_0 shader";
         return result;
     }
 
