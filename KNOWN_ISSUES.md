@@ -1047,6 +1047,8 @@
 
 - **K-097** T-188 edge tolerance is heuristic: it classifies a mismatched pixel as an edge when a rendered neighbour differs in color, and is opt-in (`--draw-replay-edge-tolerance`). The strict comparison is unchanged, and the D3D9/Vulkan fill-rule tie-break itself is not eliminated.
 
+- **K-102** T-197 the D3D9 subset translator still has no flow control, PS texture register file beyond texld, or D3D9 shader compiler; the canonicalizer's uniform-block size derivation now treats bool vectors as zero-sized. The textured replay remains dependent on the opt-in tolerance policy.
+
 - **K-101** T-196 the D3D9 tolerance policy is heuristic and opt-in (coverage ties plus interpolation ties between adjacent colors). The strict default is unchanged, and the fill-rule/fixed-point interpolation differences are documented rather than eliminated.
 
 - **K-100** T-195 the textured D3D9 residual is characterized: with a 2x2 point-sampled texture the sampled texels agree away from boundaries, so there is no row swap; the mismatches are 16 fill-rule edge pixels plus 16 texel-boundary pixels caused by D3D9's fixed-point attribute interpolation versus Vulkan's implementation precision. Not practically resolvable exactly; the coverage-only tolerance rejects them.

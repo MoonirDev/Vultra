@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <cwctype>
 #include <filesystem>
@@ -30,6 +31,7 @@ constexpr uint32_t kOpName = 5u;
 constexpr uint32_t kOpExecutionMode = 16u;
 constexpr uint32_t kOpCapability = 17u;
 constexpr uint32_t kOpTypeInt = 21u;
+constexpr uint32_t kOpTypeBool = 20u;
 constexpr uint32_t kOpTypeFloat = 22u;
 constexpr uint32_t kOpTypeVector = 23u;
 constexpr uint32_t kOpTypeMatrix = 24u;
@@ -368,6 +370,9 @@ bool ParseExternalStageBindings(
             image_ms[words[i + 1]] = words[i + 6];
         } else if (opcode == kOpTypeInt && count >= 4) {
             type_sizes[words[i + 1]] = words[i + 2] / 8;
+        } else if (opcode == kOpTypeBool && count >= 2) {
+            // Booleans take no space in a uniform block layout.
+            type_sizes[words[i + 1]] = 0;
         } else if (opcode == kOpTypeFloat && count >= 3) {
             type_sizes[words[i + 1]] = words[i + 2] / 8;
         } else if (opcode == kOpTypeVector && count >= 4) {

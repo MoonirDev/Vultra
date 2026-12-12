@@ -44,9 +44,14 @@ constexpr uint32_t kOpSampledImage = 86;
 constexpr uint32_t kOpImageSampleImplicitLod = 87;
 constexpr uint32_t kOpFNegate = 127;
 constexpr uint32_t kOpFDiv = 136;
+constexpr uint32_t kOpFSub = 131;
 constexpr uint32_t kOpFAdd = 129;
 constexpr uint32_t kOpFMul = 133;
 constexpr uint32_t kOpDot = 148;
+constexpr uint32_t kOpTypeBool = 20;
+constexpr uint32_t kOpSelect = 169;
+constexpr uint32_t kOpFOrdLessThan = 184;
+constexpr uint32_t kOpFOrdGreaterThanEqual = 190;
 
 constexpr uint32_t kCapabilityShader = 1;
 constexpr uint32_t kAddressingLogical = 0;
@@ -122,7 +127,11 @@ constexpr uint32_t kOpcodeMad = 4;
 constexpr uint32_t kOpcodeRcp = 6;
 constexpr uint32_t kOpcodeRsq = 7;
 constexpr uint32_t kOpcodeMul = 5;
+constexpr uint32_t kOpcodeDp3 = 8;
 constexpr uint32_t kOpcodeDp4 = 9;
+constexpr uint32_t kOpcodeSlt = 12;
+constexpr uint32_t kOpcodeSge = 13;
+constexpr uint32_t kOpcodeLrp = 18;
 constexpr uint32_t kOpcodeMin = 10;
 constexpr uint32_t kOpcodeMax = 11;
 constexpr uint32_t kOpcodeExp = 14;
@@ -189,6 +198,8 @@ struct Emitter {
     uint32_t zero_vec4 = 0;
     uint32_t one_vec4 = 0;
     uint32_t ext_inst_set = 0;
+    uint32_t type_bool = 0;
+    uint32_t type_bvec4 = 0;
     uint32_t type_sampler = 0;
     uint32_t type_image = 0;
     uint32_t type_sampled_image = 0;
@@ -421,6 +432,10 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
     builder.Emit(kOpTypeFloat, {emitter.type_float, 32});
     emitter.type_vec4 = builder.Id();
     builder.Emit(kOpTypeVector, {emitter.type_vec4, emitter.type_float, 4});
+    emitter.type_bool = builder.Id();
+    builder.Emit(kOpTypeBool, {emitter.type_bool});
+    emitter.type_bvec4 = builder.Id();
+    builder.Emit(kOpTypeVector, {emitter.type_bvec4, emitter.type_bool, 4});
     emitter.type_ptr_private = builder.Id();
     builder.Emit(kOpTypePointer, {emitter.type_ptr_private, kStorageClassPrivate,
                                   emitter.type_vec4});
@@ -677,8 +692,12 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         case kOpcodeMov: source_count = 1; break;
         case kOpcodeAdd:
         case kOpcodeMul:
-        case kOpcodeDp4: source_count = 2; break;
-        case kOpcodeMad: source_count = 3; break;
+        case kOpcodeDp3:
+        case kOpcodeDp4:
+        case kOpcodeSlt:
+        case kOpcodeSge: source_count = 2; break;
+        case kOpcodeMad:
+        case kOpcodeLrp: source_count = 3; break;
         case kOpcodeMin:
         case kOpcodeMax: source_count = 2; break;
         case kOpcodeRcp:
@@ -718,6 +737,39 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             builder.Emit(kOpFMul, {emitter.type_vec4, product, sources[0], sources[1]});
             value = builder.Id();
             builder.Emit(kOpFAdd, {emitter.type_vec4, value, product, sources[2]});
+        } else if (opcode == kOpcodeDp3) {
+            // Dot of xyz: zero the w component of both operands first.
+            const uint32_t a = builder.Id();
+            builder.Emit(kOpVectorShuffle,
+                         {emitter.type_vec4, a, sources[0], emitter.zero_vec4,
+                          0u, 1u, 2u, 3u});
+            const uint32_t b = builder.Id();
+            builder.Emit(kOpVectorShuffle,
+                         {emitter.type_vec4, b, sources[1], emitter.zero_vec4,
+                          0u, 1u, 2u, 3u});
+            const uint32_t dot = builder.Id();
+            builder.Emit(kOpDot, {emitter.type_float, dot, a, b});
+            value = builder.Id();
+            builder.Emit(kOpCompositeConstruct,
+                         {emitter.type_vec4, value, dot, dot, dot, dot});
+        } else if (opcode == kOpcodeSlt || opcode == kOpcodeSge) {
+            const uint32_t condition = builder.Id();
+            builder.Emit(opcode == kOpcodeSlt ? kOpFOrdLessThan
+                                             : kOpFOrdGreaterThanEqual,
+                         {emitter.type_bvec4, condition, sources[0], sources[1]});
+            value = builder.Id();
+            builder.Emit(kOpSelect,
+                         {emitter.type_vec4, value, condition, emitter.one_vec4,
+                          emitter.zero_vec4});
+        } else if (opcode == kOpcodeLrp) {
+            // a * b + (1 - a) * c = a * (b - c) + c
+            const uint32_t difference = builder.Id();
+            builder.Emit(kOpFSub,
+                         {emitter.type_vec4, difference, sources[1], sources[2]});
+            const uint32_t scaled = builder.Id();
+            builder.Emit(kOpFMul, {emitter.type_vec4, scaled, sources[0], difference});
+            value = builder.Id();
+            builder.Emit(kOpFAdd, {emitter.type_vec4, value, scaled, sources[2]});
         } else if (opcode == kOpcodeMin) {
             value = emitter.ExtInst(37, {sources[0], sources[1]});  // FMin
         } else if (opcode == kOpcodeMax) {

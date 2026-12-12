@@ -5783,6 +5783,10 @@ VULTRA_TEST(d3d9_subset_translates_extended_alu) {
     append(instruction(15, {0x800F0001u, 0x80E40000u}));  // log r1, r0
     append(instruction(1, {0x800F0002u, 0x01E40000u}));   // mov r2, -r0
     append(instruction(1, {0x800F0002u, 0x0BE40000u}));   // mov r2, |r0|
+    append(instruction(8, {0x800F0003u, 0x80E40000u, 0xA0E40001u}));  // dp3 r3, r0, c1
+    append(instruction(12, {0x800F0003u, 0x80E40000u, 0xA0E40001u})); // slt r3, r0, c1
+    append(instruction(13, {0x800F0003u, 0x80E40000u, 0xA0E40001u})); // sge r3, r0, c1
+    append(instruction(18, {0x800F0003u, 0x80E40000u, 0xA0E40001u, 0xA0E40002u}));  // lrp
     append(instruction(1, {0x800F0800u, 0x80E40000u}));   // mov oC0, r0
     words.push_back(0x0000FFFFu);
     std::vector<uint8_t> bytes(words.size() * sizeof(uint32_t));
