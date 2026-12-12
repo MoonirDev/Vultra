@@ -16,3 +16,4 @@ corpus ps_3_0 (texCUBElod + tex3D in a loop): 16 instructions, 4024 SPIR-V bytes
 corpus ps_3_0 (unrolled while loop with nested ifs, discard, ddx/ddy): 96 instructions, 24448 SPIR-V bytes, module valid
 corpus ps_3_0 ([loop] with constant-array indexing): 17 instructions, 4136 SPIR-V bytes, module valid (fxc emitted no relative addressing)
 corpus ps_3_0 compiled with /Od: 55 instructions, 9956 SPIR-V bytes, module valid
+corpus vs_3_0 (bone matrix indexed by a computed index, relative matrix base): 14 instructions, 5156 SPIR-V bytes, 4 OpAccessChain into the mirrored constant array, module valid
