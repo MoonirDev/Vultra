@@ -9561,19 +9561,23 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             L"VULTRA_LIVE_RENDER_ALT_GPU", alt_text, 16);
         if (alt_length > 0 && alt_length < 16) alt_gpu = _wtoi(alt_text);
     }
-    // The deferred depth-reference call passes no expected checksum; the alt
-    // compare cannot run then, so it falls back to the single-GPU reference
-    // path instead of comparing against zeros.
-    bool alt_expected_ready = false;
-    if (live != nullptr && live->expected != nullptr) {
-        alt_expected_ready = live->expected->values[0] != 0 ||
-                             live->expected->values[1] != 0 ||
-                             live->expected->values[2] != 0 ||
-                             live->expected->values[3] != 0;
-    }
+    // The deferred depth-reference call passes no expected checksum. In that
+    // case the alt compare uses the capture's own reference checksum
+    // (rtv_after), the same value the non-reference ABI supplies, so the
+    // handoff can run alongside the reference path.
+    GpuChecksum alt_expected{};
+    const GpuChecksum* expected_sums = live != nullptr ? live->expected : nullptr;
+    bool alt_expected_ready =
+        expected_sums != nullptr &&
+        (expected_sums->values[0] != 0 || expected_sums->values[1] != 0 ||
+         expected_sums->values[2] != 0 || expected_sums->values[3] != 0);
     if (live != nullptr && alt_gpu >= 0 && !alt_expected_ready) {
+        alt_expected = ComputeGpuChecksum(draw.after.data(), draw.after.size());
+        expected_sums = &alt_expected;
+        alt_expected_ready = true;
         log::Write(log::Level::Info, "vulkan",
-                   "alt handoff skipped: reference sums are not ready");
+                   "alt handoff uses the capture checksum (reference sums not "
+                   "supplied)");
     }
     if (live != nullptr && alt_gpu >= 0 && alt_expected_ready) {
         // Copy the live before/depth contents to host memory so the second GPU
@@ -9785,13 +9789,9 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         }
         const GpuChecksum actual = ComputeGpuChecksum(
             offload.rendered_pixels.data(), offload.rendered_pixels.size());
-        const bool expected_ready =
-            live->expected != nullptr &&
-            (live->expected->values[0] != 0 || live->expected->values[1] != 0 ||
-             live->expected->values[2] != 0 || live->expected->values[3] != 0);
         const uint32_t flag_value =
-            (expected_ready && actual == *live->expected) ? 1u : 0u;
-        if (live->expected != nullptr) {
+            (expected_sums != nullptr && actual == *expected_sums) ? 1u : 0u;
+        if (expected_sums != nullptr) {
             const auto words = [](const uint32_t values[4]) {
                 return std::to_string(values[0]) + "," +
                        std::to_string(values[1]) + "," +
@@ -9800,9 +9800,8 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             };
             log::Write(log::Level::Info, "vulkan",
                        "alt handoff sums actual=" + words(actual.values) +
-                           " expected=" + words(live->expected->values) +
-                           " flag=" + std::to_string(flag_value) +
-                           (expected_ready ? "" : " expected-not-ready"));
+                           " expected=" + words(expected_sums->values) +
+                           " flag=" + std::to_string(flag_value));
         }
 
         VkImage handoff_color = VK_NULL_HANDLE;

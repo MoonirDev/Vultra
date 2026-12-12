@@ -1059,6 +1059,8 @@
 
 - **K-095** T-182 D3D9 translation is a hand-written mapping for one shader pair, not a D3D9 shader compiler. The replayed probe draw differs on 16 of 4,096 edge pixels (max delta 229) with 0 validation errors - a rasterizer fill-rule/subpixel difference at integral vertex positions - and the capture is still probe-driven (no IDirect3DDevice9 proxy).
 
+- **K-107** T-209 the alt handoff in reference mode compares the rendered image with the *capture's* rtv_after checksum (computed on the host) because the reference ABI supplies none; the proxy's own GPU reference compare still runs, but the alt flag is not the helper-vs-live-RTV gate. A future ABI version could pass the reference sums to the alt path. One title/adapter pair.
+
 - **K-106** T-208 the alt-GPU handoff is skipped whenever the deferred reference mode supplies no expected checksum; in the last run all 9 reached depth draws were handled by the normal single-GPU reference path (9/9 flag=1, 0 flag=0). Running the handoff and the reference compare together still needs the expected sums to be made available in the reference path. Earlier handoff runs matched 1 of 2, and the not-ready explanation is confirmed.
 
 - **K-105** T-207 the not-ready guard added in `PreparePostDrawReplacement` does not cover the reference path: the reference prepare is deferred and the helper is actually called from the deferred apply (`depth_reference_fn`), where no expected checksum is passed at all, so the alt branch sees zero expected sums on first use. A real fix must handle the deferred reference call (skip the alt compare or compute the reference sums there). Confirmed by rerunning: `alt handoff sums actual=1217844407,... expected=0,0,0,0 flag=0 expected-not-ready` then `expected=<actual> flag=1`.
