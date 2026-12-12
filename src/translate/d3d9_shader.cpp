@@ -153,6 +153,7 @@ constexpr uint32_t kOpcodeDefb = 47;
 constexpr uint32_t kOpcodeAbs = 35;
 constexpr uint32_t kOpcodeNrm = 36;
 constexpr uint32_t kOpcodeM4x4 = 20;
+constexpr uint32_t kOpcodeBreak = 44;
 constexpr uint32_t kOpcodeCmp = 88;
 constexpr uint32_t kOpcodeDp2add = 90;
 constexpr uint32_t kOpcodeMin = 10;
@@ -771,6 +772,20 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 builder.Emit(kOpBranch, {block.header});
                 builder.Emit(kOpLabel, {block.merge});
             }
+            ++result.instruction_count;
+            i += 1 + length;
+            continue;
+        }
+        if (opcode == kOpcodeBreak) {
+            // Leave the innermost loop and open a fresh block for the code
+            // that follows (unreachable but structurally required).
+            if (rep_stack.empty()) {
+                result.error = "break outside a rep loop";
+                return result;
+            }
+            builder.Emit(kOpBranch, {rep_stack.back().merge});
+            const uint32_t after = builder.Id();
+            builder.Emit(kOpLabel, {after});
             ++result.instruction_count;
             i += 1 + length;
             continue;
