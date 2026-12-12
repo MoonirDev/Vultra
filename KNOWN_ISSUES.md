@@ -1104,6 +1104,8 @@
   and the sequential reference ran on one GPU rather than a forced sequential
   two-GPU path.
 
+- **K-116** T-250 draw_550 differs by 1 ULP (9,412 pixels, max delta 1) on the AMD RX 6500 XT but is byte-exact on the RTX 5060 - the same vendor-specific precision difference as draw 502 (K-091). Five other draws in the range match exactly. One title.
+
 - **K-091** T-167 draw 502 (12-mip BC3 depth-background capture) differs from the
   captured RTV on 9,708 of 2,073,600 pixels with max delta 1 only on the AMD RX
   6500 XT; both the hand-written GLSL path and the external DXBC-to-SPIR-V path
