@@ -195,6 +195,8 @@ constexpr uint32_t kOpcodeBreakc = 45;
 constexpr uint32_t kOpcodeBreakp = 96;
 constexpr uint32_t kOpcodeCmp = 88;
 constexpr uint32_t kOpcodeDp2add = 90;
+constexpr uint32_t kOpcodeLit = 16;
+constexpr uint32_t kOpcodeDst = 17;
 constexpr uint32_t kOpcodeDsx = 91;
 constexpr uint32_t kOpcodeDsy = 92;
 constexpr uint32_t kOpcodeSetp = 94;
@@ -402,9 +404,12 @@ struct Emitter {
         builder.Emit(kOpStore, {variable, value});
     }
 
-    uint32_t Extract(uint32_t value, uint32_t component) {
+    uint32_t Extract(uint32_t value, uint32_t component,
+                     uint32_t result_type = 0) {
         const uint32_t result = builder.Id();
-        builder.Emit(kOpCompositeExtract, {type_float, result, value, component});
+        builder.Emit(kOpCompositeExtract,
+                     {result_type != 0 ? result_type : type_float, result,
+                      value, component});
         return result;
     }
 
@@ -454,8 +459,10 @@ struct Emitter {
     }
 
     uint32_t ExtInst(uint32_t instruction,
-                     const std::vector<uint32_t>& operands) {
-        std::vector<uint32_t> params = {type_vec4, builder.Id(), ext_inst_set,
+                     const std::vector<uint32_t>& operands,
+                     uint32_t result_type = 0) {
+        std::vector<uint32_t> params = {result_type != 0 ? result_type : type_vec4,
+                                        builder.Id(), ext_inst_set,
                                         instruction};
         params.insert(params.end(), operands.begin(), operands.end());
         const uint32_t result = params[1];
@@ -1564,7 +1571,9 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         case kOpcodeM3x3:
         case kOpcodeM3x2: source_count = 2; break;
         case kOpcodePow:
-        case kOpcodeCrs: source_count = 2; break;
+        case kOpcodeCrs:
+        case kOpcodeDst: source_count = 2; break;
+        case kOpcodeLit: source_count = 1; break;
         case kOpcodeAbs:
         case kOpcodeNrm:
         case kOpcodeDsx:
@@ -1740,6 +1749,44 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             value = builder.Id();
             builder.Emit(kOpFAdd,
                          {emitter.type_vec4, value, splat, sources[2]});
+        } else if (opcode == kOpcodeLit) {
+            // lit: x=1, y=max(src.x,0), z=src.x>0 ? pow(max(src.y,0),src.w) : 0,
+            // w=1 (the D3D9 exponent clamp to [-128,128] is not applied).
+            const uint32_t one = emitter.Extract(emitter.one_vec4, 0);
+            const uint32_t zero = emitter.Extract(emitter.zero_vec4, 0);
+            const uint32_t sx = emitter.Extract(sources[0], 0);
+            const uint32_t sy = emitter.Extract(sources[0], 1);
+            const uint32_t sw = emitter.Extract(sources[0], 3);
+            const uint32_t max_x =
+                emitter.ExtInst(40, {sx, zero}, emitter.type_float);
+            const uint32_t max_y =
+                emitter.ExtInst(40, {sy, zero}, emitter.type_float);
+            const uint32_t power =
+                emitter.ExtInst(26, {max_y, sw}, emitter.type_float);
+            const uint32_t positive = builder.Id();
+            builder.Emit(kOpFOrdGreaterThan,
+                         {emitter.type_bvec4, positive, sources[0],
+                          emitter.zero_vec4});
+            const uint32_t condition =
+                emitter.Extract(positive, 0, emitter.type_bool);
+            const uint32_t z = builder.Id();
+            builder.Emit(kOpSelect,
+                         {emitter.type_float, z, condition, power, zero});
+            value = builder.Id();
+            builder.Emit(kOpCompositeConstruct,
+                         {emitter.type_vec4, value, one, max_x, z, one});
+        } else if (opcode == kOpcodeDst) {
+            // dst: (1, src0.y * src1.y, src0.z, src1.w)
+            const uint32_t one = emitter.Extract(emitter.one_vec4, 0);
+            const uint32_t y0 = emitter.Extract(sources[0], 1);
+            const uint32_t y1 = emitter.Extract(sources[1], 1);
+            const uint32_t y = builder.Id();
+            builder.Emit(kOpFMul, {emitter.type_float, y, y0, y1});
+            const uint32_t z = emitter.Extract(sources[0], 2);
+            const uint32_t w = emitter.Extract(sources[1], 3);
+            value = builder.Id();
+            builder.Emit(kOpCompositeConstruct,
+                         {emitter.type_vec4, value, one, y, z, w});
         } else if (opcode == kOpcodeDsx || opcode == kOpcodeDsy) {
             value = builder.Id();
             builder.Emit(opcode == kOpcodeDsx ? kOpDPdx : kOpDPdy,
