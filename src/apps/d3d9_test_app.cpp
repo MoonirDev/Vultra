@@ -161,6 +161,28 @@ int main() {
             test_texture->UnlockRect(0);
         }
         device->SetTexture(0, test_texture);
+        // A second texture in slot 1 so the proxy records multiple slots.
+        IDirect3DTexture9* second_texture = nullptr;
+        if (SUCCEEDED(device->CreateTexture(2, 2, 1, 0, D3DFMT_A8R8G8B8,
+                                           D3DPOOL_MANAGED, &second_texture,
+                                           nullptr)) && second_texture != nullptr) {
+            D3DLOCKED_RECT second_rect{};
+            if (SUCCEEDED(second_texture->LockRect(0, &second_rect, nullptr, 0))) {
+                for (uint32_t y = 0; y < 2; ++y) {
+                    auto* row = static_cast<uint8_t*>(second_rect.pBits) +
+                                static_cast<size_t>(y) * second_rect.Pitch;
+                    for (uint32_t x = 0; x < 2; ++x) {
+                        row[x * 4 + 0] = 10;   // B
+                        row[x * 4 + 1] = 200;  // G
+                        row[x * 4 + 2] = 30;   // R
+                        row[x * 4 + 3] = 255;  // A
+                    }
+                }
+                second_texture->UnlockRect(0);
+            }
+            device->SetTexture(1, second_texture);
+            second_texture->Release();
+        }
         // Crisp texels so a coordinate offset shows as a colour swap.
         device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
         device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);

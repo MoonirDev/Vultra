@@ -553,10 +553,11 @@ std::string CaptureFormatLayout(IDirect3DVertexDeclaration9* declaration) {
     return layout;
 }
 
-bool ReadPsTexture0(IDirect3DDevice9* device, std::vector<uint8_t>* rgba,
-                     uint32_t* width, uint32_t* height) {
+bool ReadPsTexture(IDirect3DDevice9* device, UINT slot,
+                    std::vector<uint8_t>* rgba, uint32_t* width,
+                    uint32_t* height) {
     IDirect3DBaseTexture9* base = nullptr;
-    if (FAILED(device->GetTexture(0, &base)) || base == nullptr) return false;
+    if (FAILED(device->GetTexture(slot, &base)) || base == nullptr) return false;
     IDirect3DTexture9* texture = nullptr;
     const bool is_texture =
         SUCCEEDED(base->QueryInterface(IID_PPV_ARGS(&texture)));
@@ -598,6 +599,22 @@ bool ReadPsTexture0(IDirect3DDevice9* device, std::vector<uint8_t>* rgba,
     return ok;
 }
 
+template <typename Textures>
+bool WriteTextureSlots(const std::wstring& directory, const Textures& textures) {
+    for (size_t slot = 0; slot < textures.size(); ++slot) {
+        if (!textures[slot].present) continue;
+        const std::wstring base =
+            directory + L"\\texture_slot" + std::to_wstring(slot);
+        if (!WriteFileBytes(base + L".bin", textures[slot].data.data(),
+                            textures[slot].data.size()) ||
+            !WriteFileBytes(base + L"_chain.bin", textures[slot].data.data(),
+                            textures[slot].data.size())) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
                         const std::vector<uint8_t>& before_pixels,
                         const std::vector<uint8_t>& after_pixels,
@@ -617,12 +634,36 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
         AppendLine("capture-format=skipped (vertex declaration unsupported)");
         return;
     }
-    std::vector<uint8_t> slot_texture(64, 255);
-    uint32_t texture_width = 4;
-    uint32_t texture_height = 4;
-    const bool has_texture = ReadPsTexture0(state->device, &slot_texture,
-                                            &texture_width, &texture_height);
-    (void)has_texture;
+    struct CapturedTexture {
+        std::vector<uint8_t> data;
+        uint32_t width = 0;
+        uint32_t height = 0;
+        bool present = false;
+    };
+    std::array<CapturedTexture, 4> textures{};
+    for (UINT slot = 0; slot < textures.size(); ++slot) {
+        textures[slot].present = ReadPsTexture(
+            state->device, slot, &textures[slot].data, &textures[slot].width,
+            &textures[slot].height);
+    }
+    if (!textures[0].present) {
+        textures[0].data.assign(64, 255);
+        textures[0].width = 4;
+        textures[0].height = 4;
+    }
+    const uint32_t texture_width = textures[0].width;
+    const uint32_t texture_height = textures[0].height;
+    std::string texture_slots;
+    for (UINT slot = 0; slot < textures.size(); ++slot) {
+        if (!textures[slot].present) continue;
+        texture_slots +=
+            "slot=" + std::to_string(slot) + " ok=1 format=28 width=" +
+            std::to_string(textures[slot].width) + " height=" +
+            std::to_string(textures[slot].height) +
+            " mips=1 srv_most=0 srv_mips=1 dim=4 array=1 samples=1 file=texture_slot" +
+            std::to_string(slot) + ".bin chain=texture_slot" +
+            std::to_string(slot) + "_chain.bin\n";
+    }
     // D3D9 readback is BGRA (A8R8G8B8); the capture stores RGBA.
     const auto to_rgba = [](const std::vector<uint8_t>& bgra) {
         std::vector<uint8_t> rgba(bgra.size());
@@ -651,12 +692,7 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
         std::to_string(state->stream_offset) + " bytes=" +
         std::to_string(vb.size()) + " file=vb0.bin\n";
     const std::vector<uint8_t> vb_slots_bytes(vb_slots.begin(), vb_slots.end());
-    const std::string texture_slots =
-        "slot=0 ok=1 format=28 width=" + std::to_string(texture_width) +
-        " height=" + std::to_string(texture_height) +
-        " mips=1 srv_most=0 srv_mips=1 "
-        "dim=4 array=1 samples=1 file=texture_slot0.bin "
-        "chain=texture_slot0_chain.bin\n";
+
     const std::vector<uint8_t> texture_slots_bytes(texture_slots.begin(),
                                                   texture_slots.end());
     // Constant registers: c0-c15 of the vertex shader map to vs_cb0..3 (four
@@ -680,14 +716,11 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
         WriteFileBytes(capture.directory + L"\\vb_slots.txt", vb_slots_bytes.data(),
                        vb_slots_bytes.size()) &&
         WriteFileBytes(capture.directory + L"\\ib.bin", ib.data(), ib.size()) &&
-        WriteFileBytes(capture.directory + L"\\texture.bin", slot_texture.data(),
-                       slot_texture.size()) &&
-        WriteFileBytes(capture.directory + L"\\texture_slot0.bin",
-                       slot_texture.data(), slot_texture.size()) &&
+        WriteFileBytes(capture.directory + L"\\texture.bin",
+                       textures[0].data.data(), textures[0].data.size()) &&
         WriteFileBytes(capture.directory + L"\\texture_chain.bin",
-                       slot_texture.data(), slot_texture.size()) &&
-        WriteFileBytes(capture.directory + L"\\texture_slot0_chain.bin",
-                       slot_texture.data(), slot_texture.size()) &&
+                       textures[0].data.data(), textures[0].data.size()) &&
+        WriteTextureSlots(capture.directory, textures) &&
         WriteFileBytes(capture.directory + L"\\texture_slots.txt",
                        texture_slots_bytes.data(), texture_slots_bytes.size()) &&
         WriteFileBytes(capture.directory + L"\\vs_cb0.bin", vs_constants.data(),
