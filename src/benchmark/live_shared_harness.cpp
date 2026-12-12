@@ -804,9 +804,13 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
             // consumed by the single-GPU path.
             std::vector<uint8_t> bundle_bytes;
             {
+                // Mirror the proxy layout: every resource is 256-byte aligned
+                // and the bundle is packed as an R8 texture of width
+                // min(size, 16384).
                 const auto append = [&bundle_bytes](const std::vector<uint8_t>& data,
                                                     unsigned* offset,
                                                     unsigned* size) {
+                    while (bundle_bytes.size() % 256 != 0) bundle_bytes.push_back(0);
                     *offset = static_cast<unsigned>(bundle_bytes.size());
                     *size = static_cast<unsigned>(data.size());
                     bundle_bytes.insert(bundle_bytes.end(), data.begin(), data.end());
@@ -847,7 +851,7 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                 }
                 append(ib_bytes, &ib_offset, &ib_size);
                 const char* cb_names[4] = {"vs_cb0.bin", "vs_cb1.bin", "vs_cb2.bin",
-                                           "ps_cb0.bin"};
+                                           "vs_cb3.bin"};
                 for (int cb = 0; cb < 4; ++cb) {
                     std::vector<uint8_t> cb_bytes;
                     if (!ReadBinary(capture / cb_names[cb], &cb_bytes, &error)) {
@@ -856,11 +860,19 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                     append(cb_bytes, &cb_offsets[cb], &cb_sizes[cb]);
                 }
                 if (bundle_bytes.empty()) bundle_bytes.resize(64, 0);
-                bundle_width = static_cast<unsigned>(bundle_bytes.size());
+                while (bundle_bytes.size() % 256 != 0) bundle_bytes.push_back(0);
+                bundle_width = (std::min)(
+                    static_cast<unsigned>(bundle_bytes.size()), 16384u);
+                bundle_height =
+                    (static_cast<unsigned>(bundle_bytes.size()) + bundle_width - 1) /
+                    bundle_width;
+                const size_t texels =
+                    static_cast<size_t>(bundle_width) * bundle_height;
+                bundle_bytes.resize(texels, 0);
             }
             D3D11_TEXTURE2D_DESC bundle_desc{};
-            bundle_desc.Width = static_cast<UINT>(bundle_bytes.size());
-            bundle_desc.Height = 1;
+            bundle_desc.Width = bundle_width;
+            bundle_desc.Height = bundle_height;
             bundle_desc.MipLevels = 1;
             bundle_desc.ArraySize = 1;
             bundle_desc.Format = DXGI_FORMAT_R8_UINT;
