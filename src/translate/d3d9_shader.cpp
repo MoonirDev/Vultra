@@ -165,6 +165,9 @@ constexpr uint32_t kOpcodeEndif = 43;
 constexpr uint32_t kOpcodeDefb = 47;
 constexpr uint32_t kOpcodeAbs = 35;
 constexpr uint32_t kOpcodeNrm = 36;
+constexpr uint32_t kOpcodeSincos = 37;
+constexpr uint32_t kOpcodeExpp = 78;
+constexpr uint32_t kOpcodeLogp = 79;
 constexpr uint32_t kOpcodeM4x4 = 20;
 constexpr uint32_t kOpcodeCall = 25;
 constexpr uint32_t kOpcodeRet = 28;
@@ -1335,6 +1338,9 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         case kOpcodeCrs: source_count = 2; break;
         case kOpcodeAbs:
         case kOpcodeNrm:
+        case kOpcodeSincos:
+        case kOpcodeExpp:
+        case kOpcodeLogp:
         case kOpcodeTexkill: source_count = 1; break;
         case kOpcodeMin:
         case kOpcodeMax: source_count = 2; break;
@@ -1462,6 +1468,46 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             value = builder.Id();
             builder.Emit(kOpFAdd,
                          {emitter.type_vec4, value, splat, sources[2]});
+        } else if (opcode == kOpcodeSincos) {
+            // dest.x = cos(src.x), dest.y = sin(src.x); z/w are undefined in
+            // D3D9 and written as the same values.
+            const uint32_t cos_value = emitter.ExtInst(14, {sources[0]});
+            const uint32_t sin_value = emitter.ExtInst(13, {sources[0]});
+            const uint32_t cx = emitter.Extract(cos_value, 0);
+            const uint32_t sy = emitter.Extract(sin_value, 0);
+            value = builder.Id();
+            builder.Emit(kOpCompositeConstruct,
+                         {emitter.type_vec4, value, cx, sy, cx, sy});
+        } else if (opcode == kOpcodeExpp) {
+            // dest.x = 2^floor(x), dest.y = frac(x), dest.z = 2^x, dest.w = 1.
+            const uint32_t floor_value = emitter.ExtInst(8, {sources[0]});
+            const uint32_t pow_floor = emitter.ExtInst(29, {floor_value});
+            const uint32_t fraction = builder.Id();
+            builder.Emit(kOpFSub,
+                         {emitter.type_vec4, fraction, sources[0], floor_value});
+            const uint32_t pow_value = emitter.ExtInst(29, {sources[0]});
+            const uint32_t px = emitter.Extract(pow_floor, 0);
+            const uint32_t fy = emitter.Extract(fraction, 0);
+            const uint32_t pz = emitter.Extract(pow_value, 0);
+            const uint32_t one = emitter.Extract(emitter.one_vec4, 0);
+            value = builder.Id();
+            builder.Emit(kOpCompositeConstruct,
+                         {emitter.type_vec4, value, px, fy, pz, one});
+        } else if (opcode == kOpcodeLogp) {
+            // dest.x = floor(log2(x)), dest.y = log2(x) - floor, dest.z =
+            // log2(x), dest.w = 1.
+            const uint32_t log_value = emitter.ExtInst(30, {sources[0]});
+            const uint32_t floor_log = emitter.ExtInst(8, {log_value});
+            const uint32_t mantissa = builder.Id();
+            builder.Emit(kOpFSub,
+                         {emitter.type_vec4, mantissa, log_value, floor_log});
+            const uint32_t ex = emitter.Extract(floor_log, 0);
+            const uint32_t my = emitter.Extract(mantissa, 0);
+            const uint32_t lz = emitter.Extract(log_value, 0);
+            const uint32_t one = emitter.Extract(emitter.one_vec4, 0);
+            value = builder.Id();
+            builder.Emit(kOpCompositeConstruct,
+                         {emitter.type_vec4, value, ex, my, lz, one});
         } else if (opcode == kOpcodePow) {
             value = emitter.ExtInst(26, {sources[0], sources[1]});  // Pow
         } else if (opcode == kOpcodeNrm) {
