@@ -57,6 +57,8 @@ constexpr uint32_t kOpKill = 252;
 constexpr uint32_t kOpFOrdLessThan = 184;
 constexpr uint32_t kOpFOrdNotEqual = 191;
 constexpr uint32_t kOpBranch = 249;
+constexpr uint32_t kOpLoopMerge = 246;
+constexpr uint32_t kOpFOrdGreaterThan = 186;
 constexpr uint32_t kOpFOrdGreaterThanEqual = 190;
 
 constexpr uint32_t kCapabilityShader = 1;
@@ -114,6 +116,7 @@ enum class RegClass {
     Sampler,
     TexcrdOutput,
     BoolConstant,
+    LoopCounter,
     Unknown
 };
 
@@ -142,6 +145,7 @@ constexpr uint32_t kOpcodeLrp = 18;
 constexpr uint32_t kOpcodePow = 32;
 constexpr uint32_t kOpcodeCrs = 33;
 constexpr uint32_t kOpcodeRep = 38;
+constexpr uint32_t kOpcodeEndrep = 39;
 constexpr uint32_t kOpcodeIf = 40;
 constexpr uint32_t kOpcodeElse = 42;
 constexpr uint32_t kOpcodeEndif = 43;
@@ -174,6 +178,7 @@ RegClass ClassifyRegister(uint32_t type, bool pixel_stage) {
     case 8: return RegClass::ColorOutput;      // COLOROUT
     case 10: return RegClass::Sampler;
     case 14: return RegClass::BoolConstant;
+    case 15: return RegClass::LoopCounter;
     default: return RegClass::Unknown;
     }
 }
@@ -444,7 +449,16 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         uint32_t else_label = 0;
         bool has_else = false;
     };
+    struct RepBlock {
+        uint32_t counter = 0;
+        uint32_t header = 0;
+        uint32_t body = 0;
+        uint32_t continue_label = 0;
+        uint32_t merge = 0;
+    };
     std::vector<IfBlock> if_stack;
+    std::vector<RepBlock> rep_stack;
+    size_t rep_counter_index = 0;
     Emitter emitter;
     emitter.pixel_stage = pixel_stage;
     Builder& builder = emitter.builder;
@@ -542,6 +556,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
     // globals section and materialize def constants. Nothing is executed yet.
     std::unordered_map<uint32_t, uint32_t> def_values;
     std::unordered_map<uint32_t, uint32_t> defb_values;
+    std::vector<uint32_t> rep_counter_vars;
     bool saw_end = false;
     size_t i = 1;
     while (i < words.size()) {
@@ -561,7 +576,18 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             return result;
         }
         const uint32_t* params = words.data() + i + 1;
-        if (opcode == kOpcodeDefb) {
+        if (opcode == kOpcodeRep) {
+            rep_counter_vars.push_back(builder.Id());
+            builder.Emit(kOpVariable,
+                         {emitter.type_ptr_private, rep_counter_vars.back(),
+                          kStorageClassPrivate});
+            if (length >= 1) {
+                const Operand source =
+                    DecodeOperand(params[0], false, pixel_stage);
+                bool ok = false;
+                emitter.Variable(source.reg_class, source.reg, &ok);
+            }
+        } else if (opcode == kOpcodeDefb) {
             if (length != 2) {
                 result.error = "defb has an unexpected length";
                 return result;
@@ -668,6 +694,66 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             return result;
         }
         if (opcode == kOpcodeNop || opcode == kOpcodeDcl) {
+            i += 1 + length;
+            continue;
+        }
+        if (opcode == kOpcodeRep || opcode == kOpcodeEndrep) {
+            if (opcode == kOpcodeRep) {
+                if (length != 1 || rep_counter_index >= rep_counter_vars.size()) {
+                    result.error = "rep has an unexpected length";
+                    return result;
+                }
+                const Operand source = DecodeOperand(params[0], false, pixel_stage);
+                uint32_t initial = 0;
+                if (!emitter.LoadOperand(source, &initial)) {
+                    result.error = emitter.error.empty()
+                                       ? "rep counter load failure"
+                                       : emitter.error;
+                    return result;
+                }
+                RepBlock block;
+                block.counter = rep_counter_vars[rep_counter_index++];
+                block.header = builder.Id();
+                block.body = builder.Id();
+                block.continue_label = builder.Id();
+                block.merge = builder.Id();
+                builder.Emit(kOpStore, {block.counter, initial});
+                builder.Emit(kOpBranch, {block.header});
+                builder.Emit(kOpLabel, {block.header});
+                const uint32_t counter_value = builder.Id();
+                builder.Emit(kOpLoad,
+                             {emitter.type_vec4, counter_value, block.counter});
+                const uint32_t positive = builder.Id();
+                builder.Emit(kOpFOrdGreaterThan,
+                             {emitter.type_bvec4, positive, counter_value,
+                              emitter.zero_vec4});
+                const uint32_t any = builder.Id();
+                builder.Emit(kOpAny, {emitter.type_bool, any, positive});
+                builder.Emit(kOpLoopMerge, {block.merge, block.continue_label, 0u});
+                builder.Emit(kOpBranchConditional, {any, block.body, block.merge});
+                builder.Emit(kOpLabel, {block.body});
+                rep_stack.push_back(block);
+            } else {
+                if (rep_stack.empty()) {
+                    result.error = "endrep without a matching rep";
+                    return result;
+                }
+                const RepBlock block = rep_stack.back();
+                rep_stack.pop_back();
+                builder.Emit(kOpBranch, {block.continue_label});
+                builder.Emit(kOpLabel, {block.continue_label});
+                const uint32_t counter_value = builder.Id();
+                builder.Emit(kOpLoad,
+                             {emitter.type_vec4, counter_value, block.counter});
+                const uint32_t decremented = builder.Id();
+                builder.Emit(kOpFSub,
+                             {emitter.type_vec4, decremented, counter_value,
+                              emitter.one_vec4});
+                builder.Emit(kOpStore, {block.counter, decremented});
+                builder.Emit(kOpBranch, {block.header});
+                builder.Emit(kOpLabel, {block.merge});
+            }
+            ++result.instruction_count;
             i += 1 + length;
             continue;
         }
@@ -982,6 +1068,10 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
 
     if (!if_stack.empty()) {
         result.error = "if without a matching endif";
+        return result;
+    }
+    if (!rep_stack.empty()) {
+        result.error = "rep without a matching endrep";
         return result;
     }
     builder.Emit(kOpReturn, {});
