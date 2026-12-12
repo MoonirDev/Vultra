@@ -21,3 +21,4 @@ corpus multi-output vs_3_0 + two-input ps_3_0: 4 and 3 instructions, both module
 corpus combined ps_3_0 (2D+cube+3D sampling, relative palette, [loop], sincos, discard, vPos): 38 instructions, 9400 SPIR-V bytes, module valid
 corpus ps_3_0 (early returns in if blocks): 7 instructions, module valid
 corpus ps_3_0 compiled with /Gfp (flow control forced): 28 instructions, 6000 SPIR-V bytes, module valid
+corpus ps_3_0 (fixed loop compiled to rep/endrep, tex2Dproj with the DW modifier, defi): 9 instructions, module valid - the rep path on real output
