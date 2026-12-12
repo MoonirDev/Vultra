@@ -1,0 +1,4 @@
+﻿2026-12-11 20:03:40.993 [INFO] [vulkan] live depth validation enabled=1 messenger=1
+2026-12-11 20:03:41.286 [INFO] [vulkan] live cross-GPU handoff: rendered on GPU 3, presented/handed off on NVIDIA GeForce RTX 5060
+2026-12-11 20:03:46.402 [INFO] [vulkan] live depth validation enabled=1 messenger=1
+2026-12-11 20:03:46.679 [INFO] [vulkan] live cross-GPU handoff: rendered on GPU 3, presented/handed off on NVIDIA GeForce RTX 5060

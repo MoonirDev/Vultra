@@ -1059,6 +1059,8 @@
 
 - **K-095** T-182 D3D9 translation is a hand-written mapping for one shader pair, not a D3D9 shader compiler. The replayed probe draw differs on 16 of 4,096 edge pixels (max delta 229) with 0 validation errors - a rasterizer fill-rule/subpixel difference at integral vertex positions - and the capture is still probe-driven (no IDirect3DDevice9 proxy).
 
+- **K-104** T-205 in-game cross-GPU handoff: 2 depth draws captured/applied in one 8 s run, one with flag=1 (overwrite) and one with flag=0. The flag=0 case is not explained yet (state or content difference between the capture and that frame). One title/adapter pair, host-memory handoff, and the game's own depth/before textures are consumed from a matching capture.
+
 - **K-103** T-203 an in-game alt-GPU run was attempted (20MTD with the live depth preflight and `VULTRA_LIVE_RENDER_ALT_GPU=3`, a depth-background replace capture and the T-109 env subset): the game ran, but the live render path did not engage - no live log was produced - so there is no in-game evidence for the handoff yet. The T-109 environment matrix needs to be reproduced (or the proxy's gating inspected) before the handoff can run in-game; the ABI-7 harness remains the validated evidence.
 
 - **K-094** T-175 live depth handoff is validated through the ABI-7 harness with

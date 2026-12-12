@@ -1,0 +1,7 @@
+﻿postdraw-flag=0
+postdraw-captured
+postdraw-applied
+postdraw-live-depth=applied flag=1
+postdraw-flag=1
+postdraw-captured
+postdraw-applied

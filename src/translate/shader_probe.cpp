@@ -9565,7 +9565,8 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         // Copy the live before/depth contents to host memory so the second GPU
         // renders the same input the game produced, not the disk capture.
         vk::BufferAllocation before_host;
-        vk::BufferAllocation depth_host;
+        vk::BufferAllocation depth_plane;
+        vk::BufferAllocation stencil_plane;
         VkImage before_source = VK_NULL_HANDLE;
         VkDeviceMemory before_source_memory = VK_NULL_HANDLE;
         VkImage depth_source = VK_NULL_HANDLE;
@@ -9584,7 +9585,8 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
                 fn.vkFreeMemory(handle, depth_source_memory, nullptr);
             }
             device->DestroyBuffer(before_host);
-            device->DestroyBuffer(depth_host);
+            device->DestroyBuffer(depth_plane);
+            device->DestroyBuffer(stencil_plane);
         };
         if (!ImportD3D11ExternalImage(
                 *instance, selected->physical_device, *device,
@@ -9609,8 +9611,14 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
-        depth_host = device->CreateBuffer(
-            static_cast<uint64_t>(draw.depth_width) * draw.depth_height * 8,
+        depth_plane = device->CreateBuffer(
+            static_cast<uint64_t>(draw.depth_width) * draw.depth_height * 4,
+            VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+        stencil_plane = device->CreateBuffer(
+            static_cast<uint64_t>(draw.depth_width) * draw.depth_height,
             VK_BUFFER_USAGE_TRANSFER_DST_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
@@ -9619,7 +9627,8 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         VkFence copy_fence =
             copy_command ? device->CreateFence(false, &error) : VK_NULL_HANDLE;
         if (before_host.buffer == VK_NULL_HANDLE || before_host.mapped == nullptr ||
-            depth_host.buffer == VK_NULL_HANDLE || depth_host.mapped == nullptr ||
+            depth_plane.buffer == VK_NULL_HANDLE || depth_plane.mapped == nullptr ||
+            stencil_plane.buffer == VK_NULL_HANDLE || stencil_plane.mapped == nullptr ||
             copy_command == VK_NULL_HANDLE || copy_fence == VK_NULL_HANDLE) {
             if (copy_command != VK_NULL_HANDLE) device->FreeCommandBuffer(copy_command);
             if (copy_fence != VK_NULL_HANDLE) fn.vkDestroyFence(handle, copy_fence, nullptr);
@@ -9658,14 +9667,22 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         fn.vkCmdCopyImageToBuffer(copy_command, before_source,
                                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                   before_host.buffer, 1, &before_copy);
+        // A buffer copy takes a single aspect, so depth and stencil are copied
+        // into separate planes and interleaved on the host.
         VkBufferImageCopy depth_copy{};
-        depth_copy.imageSubresource.aspectMask =
-            VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+        depth_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
         depth_copy.imageSubresource.layerCount = 1;
         depth_copy.imageExtent = {draw.depth_width, draw.depth_height, 1};
         fn.vkCmdCopyImageToBuffer(copy_command, depth_source,
                                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                                  depth_host.buffer, 1, &depth_copy);
+                                  depth_plane.buffer, 1, &depth_copy);
+        VkBufferImageCopy stencil_copy{};
+        stencil_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+        stencil_copy.imageSubresource.layerCount = 1;
+        stencil_copy.imageExtent = {draw.depth_width, draw.depth_height, 1};
+        fn.vkCmdCopyImageToBuffer(copy_command, depth_source,
+                                  VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                  stencil_plane.buffer, 1, &stencil_copy);
         fn.vkEndCommandBuffer(copy_command);
         VkDeviceMemory copy_keyed_memory = before_source_memory;
         uint64_t copy_acquire_key = 1;
@@ -9706,10 +9723,18 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
                 static_cast<const uint8_t*>(before_host.mapped),
                 static_cast<const uint8_t*>(before_host.mapped) +
                     static_cast<size_t>(live->width) * live->height * 4);
-            std::vector<uint8_t> depth_bytes(
-                static_cast<const uint8_t*>(depth_host.mapped),
-                static_cast<const uint8_t*>(depth_host.mapped) +
-                    static_cast<size_t>(draw.depth_width) * draw.depth_height * 8);
+            // D32_FLOAT_S8X24 texels: 4-byte depth, 1-byte stencil, 3 pad.
+            const size_t samples =
+                static_cast<size_t>(draw.depth_width) * draw.depth_height;
+            std::vector<uint8_t> depth_bytes(samples * 8, 0);
+            const auto* depth_values = static_cast<const uint8_t*>(depth_plane.mapped);
+            const auto* stencil_values =
+                static_cast<const uint8_t*>(stencil_plane.mapped);
+            for (size_t sample = 0; sample < samples; ++sample) {
+                std::memcpy(depth_bytes.data() + sample * 8,
+                            depth_values + sample * 4, 4);
+                depth_bytes[sample * 8 + 4] = stencil_values[sample];
+            }
             if (copy_ec || !WriteFile(live_capture / "rtv_before.bin", before_bytes) ||
                 !WriteFile(live_capture / "depth_before.bin", depth_bytes)) {
                 std::filesystem::remove_all(live_capture, copy_ec);
@@ -9902,6 +9927,10 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         result.render_ok = true;
         result.vulkan_gpu = selected->name + " <- handoff from GPU " +
                            std::to_string(alt_gpu);
+        log::Write(log::Level::Info, "vulkan",
+                   "live cross-GPU handoff: rendered on GPU " +
+                       std::to_string(alt_gpu) +
+                       ", presented/handed off on " + selected->name);
         return result;
     }
 

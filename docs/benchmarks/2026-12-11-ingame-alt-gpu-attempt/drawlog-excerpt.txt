@@ -1,0 +1,20 @@
+﻿replace-args-mismatch
+index=2 type=DrawIndexed count=6 start=0 base=0 instances=1 rtv=1 rtv_id=1 rtv_resource_id=5 vs=0x0000000000000000 ps=0x0000000000000000 topo=4 layout=0000029F56482B08 vb=000002A0059B6D20 stride=12 vb_offset=0 ib=000002A0059B72A0 ib_format=57 ib_offset=0 viewport=0,0,1920x1080
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
+replace-hash-missing
