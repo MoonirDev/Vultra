@@ -7,3 +7,4 @@ predicated/looped ps_3_0 after fixing defi: 14 instructions, 3696 SPIR-V bytes, 
 corpus ps_3_0 (tex2Dproj, tex2Dbias, discard, do-while): 16 instructions, 3528 SPIR-V bytes, module valid
 corpus vs_3_0 (helper function, while loop, compound if): 13 instructions, 3752 SPIR-V bytes, module valid
 cube sampler: rejected with 'only 2D samplers are supported' (fail closed, not mistranslated)
+corpus ps_3_0 (break in loop, frac/floor, tex2Dlod, tex2Dgrad, lerp): 26 instructions, 5928 SPIR-V bytes, module valid
