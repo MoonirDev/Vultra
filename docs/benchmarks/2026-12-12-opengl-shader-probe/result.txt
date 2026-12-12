@@ -1,1 +1,2 @@
 ﻿OpenGL 4.6.0 NVIDIA 621.47 / GLSL 4.60: shader_compiled=true program_linked=true cleanup_ok=true
+OpenGL FBO draw: fbo_created=true draw_ok=true readback_ok=true rgba_checksum=0x1b9911cd5497a325 center_pixel=0xBF8040 (64,128,191 = the shader color) cleanup_ok=true

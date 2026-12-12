@@ -54,6 +54,11 @@ struct OpenGlFeatureInfo {
     bool context_created = false;
     bool shader_compiled = false;
     bool program_linked = false;
+    bool fbo_created = false;
+    bool draw_ok = false;
+    bool readback_ok = false;
+    uint64_t rgba_checksum = 0;
+    uint32_t center_pixel = 0;
     std::string version;
     std::string glsl_version;
     std::string renderer;

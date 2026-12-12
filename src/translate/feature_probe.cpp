@@ -556,10 +556,107 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
     int linked = 0;
     get_program_iv(program, 0x8B82 /* GL_LINK_STATUS */, &linked);
     result->program_linked = linked != 0;
+    if (!result->program_linked) {
+        delete_program(program);
+        delete_shader(vertex_shader);
+        delete_shader(fragment_shader);
+        result->error = "GLSL program link failed";
+        return;
+    }
+
+    // Offscreen FBO draw with readback, mirroring the D3D9 probe.
+    using GenFramebuffersFn = void(WINAPI*)(int, unsigned int*);
+    using BindFramebufferFn = void(WINAPI*)(unsigned int, unsigned int);
+    using FramebufferTexture2DFn = void(WINAPI*)(unsigned int, unsigned int,
+                                                 unsigned int, unsigned int, int);
+    using CheckFramebufferStatusFn = unsigned int(WINAPI*)(unsigned int);
+    using UseProgramFn = void(WINAPI*)(unsigned int);
+    using GenTexturesFn = void(WINAPI*)(int, unsigned int*);
+    using BindTextureFn = void(WINAPI*)(unsigned int, unsigned int);
+    using TexImage2DFn = void(WINAPI*)(unsigned int, int, int, int, int, int,
+                                      unsigned int, unsigned int, const void*);
+    using ViewportFn = void(WINAPI*)(int, int, int, int);
+    using ClearColorFn = void(WINAPI*)(float, float, float, float);
+    using ClearFn = void(WINAPI*)(unsigned int);
+    using ReadPixelsFn = void(WINAPI*)(int, int, int, int, unsigned int,
+                                      unsigned int, void*);
+    using BeginFn = void(WINAPI*)(unsigned int);
+    using EndFn = void(WINAPI*)();
+    using Vertex2fFn = void(WINAPI*)(float, float);
+    const auto gen_framebuffers = reinterpret_cast<GenFramebuffersFn>(
+        get_proc("glGenFramebuffers"));
+    const auto bind_framebuffer = reinterpret_cast<BindFramebufferFn>(
+        get_proc("glBindFramebuffer"));
+    const auto framebuffer_texture_2d = reinterpret_cast<FramebufferTexture2DFn>(
+        get_proc("glFramebufferTexture2D"));
+    const auto check_framebuffer_status = reinterpret_cast<CheckFramebufferStatusFn>(
+        get_proc("glCheckFramebufferStatus"));
+    const auto use_program = reinterpret_cast<UseProgramFn>(get_proc("glUseProgram"));
+    const auto gen_textures = reinterpret_cast<GenTexturesFn>(
+        GetProcAddress(module, "glGenTextures"));
+    const auto bind_texture = reinterpret_cast<BindTextureFn>(
+        GetProcAddress(module, "glBindTexture"));
+    const auto tex_image_2d = reinterpret_cast<TexImage2DFn>(
+        GetProcAddress(module, "glTexImage2D"));
+    const auto set_viewport = reinterpret_cast<ViewportFn>(
+        GetProcAddress(module, "glViewport"));
+    const auto clear_color = reinterpret_cast<ClearColorFn>(
+        GetProcAddress(module, "glClearColor"));
+    const auto clear = reinterpret_cast<ClearFn>(GetProcAddress(module, "glClear"));
+    const auto read_pixels = reinterpret_cast<ReadPixelsFn>(
+        GetProcAddress(module, "glReadPixels"));
+    const auto begin = reinterpret_cast<BeginFn>(GetProcAddress(module, "glBegin"));
+    const auto end = reinterpret_cast<EndFn>(GetProcAddress(module, "glEnd"));
+    const auto vertex2f = reinterpret_cast<Vertex2fFn>(
+        GetProcAddress(module, "glVertex2f"));
+    if (gen_framebuffers != nullptr && bind_framebuffer != nullptr &&
+        framebuffer_texture_2d != nullptr && check_framebuffer_status != nullptr &&
+        use_program != nullptr && gen_textures != nullptr && bind_texture != nullptr &&
+        tex_image_2d != nullptr && set_viewport != nullptr && clear_color != nullptr &&
+        clear != nullptr && read_pixels != nullptr && begin != nullptr &&
+        end != nullptr && vertex2f != nullptr) {
+        unsigned int fbo = 0;
+        unsigned int color_texture = 0;
+        gen_textures(1, &color_texture);
+        bind_texture(0x0DE1, color_texture);
+        tex_image_2d(0x0DE1, 0, 0x8058, 64, 64, 0, 0x1908, 0x1401, nullptr);
+        gen_framebuffers(1, &fbo);
+        bind_framebuffer(0x8D40, fbo);
+        framebuffer_texture_2d(0x8D40, 0x8CE0, 0x0DE1, color_texture, 0);
+        result->fbo_created = check_framebuffer_status(0x8D40) == 0x8CD5;
+        if (result->fbo_created) {
+            set_viewport(0, 0, 64, 64);
+            clear_color(0.0f, 0.0f, 0.0f, 1.0f);
+            clear(0x4000);
+            use_program(program);
+            begin(0x0004);
+            vertex2f(-1.0f, -1.0f);
+            vertex2f(3.0f, -1.0f);
+            vertex2f(-1.0f, 3.0f);
+            end();
+            result->draw_ok = true;
+            std::vector<unsigned char> pixels(64 * 64 * 4);
+            read_pixels(0, 0, 64, 64, 0x1908, 0x1401, pixels.data());
+            uint64_t hash = 0xcbf29ce484222325ull;
+            for (const unsigned char byte : pixels) {
+                hash ^= byte;
+                hash *= 0x100000001b3ull;
+            }
+            result->rgba_checksum = hash;
+            result->center_pixel =
+                (static_cast<unsigned int>(pixels[(32 * 64 + 32) * 4 + 2]) << 16) |
+                (static_cast<unsigned int>(pixels[(32 * 64 + 32) * 4 + 1]) << 8) |
+                pixels[(32 * 64 + 32) * 4];
+            result->readback_ok = true;
+        }
+        bind_framebuffer(0x8D40, 0);
+        use_program(0);
+    } else {
+        result->error = "framebuffer entry points are not available";
+    }
     delete_program(program);
     delete_shader(vertex_shader);
     delete_shader(fragment_shader);
-    if (!result->program_linked) result->error = "GLSL program link failed";
 }
 
 json::Value D3d11ToJson(const D3d11FeatureInfo& info) {
@@ -601,6 +698,11 @@ json::Value OpenGlToJson(const OpenGlFeatureInfo& info) {
     value.Set("glsl_version", info.glsl_version);
     value.Set("shader_compiled", info.shader_compiled);
     value.Set("program_linked", info.program_linked);
+    value.Set("fbo_created", info.fbo_created);
+    value.Set("draw_ok", info.draw_ok);
+    value.Set("readback_ok", info.readback_ok);
+    value.Set("rgba_checksum", json::HexU64(info.rgba_checksum));
+    value.Set("center_pixel", info.center_pixel);
     value.Set("renderer", info.renderer);
     value.Set("vendor", info.vendor);
     value.Set("cleanup_ok", info.cleanup_ok);
