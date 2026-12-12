@@ -9565,21 +9565,14 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
     // case the alt compare uses the capture's own reference checksum
     // (rtv_after), the same value the non-reference ABI supplies, so the
     // handoff can run alongside the reference path.
-    GpuChecksum alt_expected{};
     const GpuChecksum* expected_sums = live != nullptr ? live->expected : nullptr;
-    bool alt_expected_ready =
-        expected_sums != nullptr &&
-        (expected_sums->values[0] != 0 || expected_sums->values[1] != 0 ||
-         expected_sums->values[2] != 0 || expected_sums->values[3] != 0);
-    if (live != nullptr && alt_gpu >= 0 && !alt_expected_ready) {
-        alt_expected = ComputeGpuChecksum(draw.after.data(), draw.after.size());
-        expected_sums = &alt_expected;
-        alt_expected_ready = true;
+    const bool alt_reference_available =
+        live != nullptr && live->reference != nullptr;
+    if (live != nullptr && alt_gpu >= 0 && !alt_reference_available) {
         log::Write(log::Level::Info, "vulkan",
-                   "alt handoff uses the capture checksum (reference sums not "
-                   "supplied)");
+                   "alt handoff skipped: no live reference texture");
     }
-    if (live != nullptr && alt_gpu >= 0 && alt_expected_ready) {
+    if (live != nullptr && alt_gpu >= 0 && alt_reference_available) {
         // Copy the live before/depth contents to host memory so the second GPU
         // renders the same input the game produced, not the disk capture.
         vk::BufferAllocation before_host;
