@@ -83,7 +83,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              bool external_backend = false,
                                              bool flag_test = false,
                                              bool depth_live = false,
-                                             bool poison_before = false);
+                                             bool poison_before = false,
+                                             bool depth_reference = false);
 
 json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
                                     const std::string& build,

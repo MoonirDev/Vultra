@@ -191,6 +191,12 @@ struct LiveHelper {
                                 unsigned, unsigned, unsigned long long, int,
                                 const unsigned*, char*, size_t);
     LiveDepthFn live_depth = nullptr;
+    using LiveDepthReferenceFn = int (*)(
+        const char*, void*, void*, void*, void*, void*, void*, unsigned,
+        unsigned, const unsigned*, const unsigned*, const unsigned*, unsigned,
+        unsigned, const unsigned*, const unsigned*, unsigned, unsigned,
+        unsigned, unsigned long long, int, char*, size_t);
+    LiveDepthReferenceFn live_depth_reference = nullptr;
     ValidationFn validation = nullptr;
     ValidationErrorsFn validation_errors = nullptr;
     TranslatorFn translator = nullptr;
@@ -254,6 +260,9 @@ struct LiveHelper {
             GetProcAddress(module, "VultraLiveRenderSharedFlagged"));
         live_depth = reinterpret_cast<LiveDepthFn>(
             GetProcAddress(module, "VultraLiveRenderSharedFlaggedLiveDepth"));
+        live_depth_reference = reinterpret_cast<LiveDepthReferenceFn>(
+            GetProcAddress(module,
+                           "VultraLiveRenderSharedFlaggedLiveDepthReference"));
         validation = reinterpret_cast<ValidationFn>(
             GetProcAddress(module, "VultraLiveRenderLastValidationEnabled"));
         validation_errors = reinterpret_cast<ValidationErrorsFn>(
@@ -382,7 +391,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              bool external_backend,
                                              bool flag_test,
                                              bool depth_live,
-                                             bool poison_before) {
+                                             bool poison_before,
+                                             bool depth_reference) {
     LiveSharedHarnessResult result;
     result.capture_dir = capture_dir;
     result.gpu_index = gpu_index;
@@ -736,11 +746,179 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         const vultra::translate::GpuChecksum expected =
             vultra::translate::ComputeGpuChecksum(reference.data(),
                                                   reference.size());
+        ComPtr<ID3D11Texture2D> reference_texture;
+        HandleGuard reference_guard{};
+        ComPtr<ID3D11Texture2D> bundle_texture;
+        HandleGuard bundle_guard{};
+        unsigned vb_offsets[3] = {};
+        unsigned vb_sizes[3] = {};
+        unsigned vb_strides[3] = {};
+        unsigned cb_offsets[4] = {};
+        unsigned cb_sizes[4] = {};
+        unsigned ib_offset = 0;
+        unsigned ib_size = 0;
+        unsigned bundle_width = 0;
+        unsigned bundle_height = 1;
+        if (depth_reference) {
+            if (helper.live_depth_reference == nullptr) {
+                result.outcome = "unsupported";
+                result.error = "depth reference case requires "
+                               "VultraLiveRenderSharedFlaggedLiveDepthReference";
+                return result;
+            }
+            D3D11_TEXTURE2D_DESC reference_desc = desc;
+            hr = device->CreateTexture2D(&reference_desc, nullptr,
+                                         reference_texture.GetAddressOf());
+            if (!Check(hr, "CreateTexture2D (reference)", &error)) {
+                result.outcome = "setup-failed";
+                result.error = error;
+                return result;
+            }
+            ComPtr<IDXGIResource1> reference_resource;
+            hr = reference_texture.As(&reference_resource);
+            if (!Check(hr, "IDXGIResource1 query (reference)", &error) ||
+                FAILED(reference_resource->CreateSharedHandle(
+                    nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+                    nullptr, &reference_guard.handle))) {
+                result.outcome = "setup-failed";
+                result.error = error.empty() ? "reference shared handle failed" : error;
+                return result;
+            }
+            ComPtr<IDXGIKeyedMutex> reference_mutex;
+            hr = reference_texture.As(&reference_mutex);
+            if (!Check(hr, "IDXGIKeyedMutex query (reference)", &error) ||
+                reference_mutex->AcquireSync(0, 5000) != S_OK) {
+                result.outcome = "failed";
+                result.error = error.empty() ? "reference AcquireSync failed" : error;
+                return result;
+            }
+            context->UpdateSubresource(reference_texture.Get(), 0, nullptr,
+                                       reference.data(), result.width * 4, 0);
+            if (FAILED(reference_mutex->ReleaseSync(1))) {
+                result.outcome = "failed";
+                result.error = "reference ReleaseSync failed";
+                return result;
+            }
+            // Pack the capture's VB/IB/CB data at sequential offsets so the
+            // live bundle validation matches; the content itself is only
+            // consumed by the single-GPU path.
+            std::vector<uint8_t> bundle_bytes;
+            {
+                const auto append = [&bundle_bytes](const std::vector<uint8_t>& data,
+                                                    unsigned* offset,
+                                                    unsigned* size) {
+                    *offset = static_cast<unsigned>(bundle_bytes.size());
+                    *size = static_cast<unsigned>(data.size());
+                    bundle_bytes.insert(bundle_bytes.end(), data.begin(), data.end());
+                };
+                const auto slots_text =
+                    vultra::platform::ReadTextFile(capture / "vb_slots.txt");
+                if (slots_text.has_value()) {
+                    std::istringstream stream(*slots_text);
+                    std::string line;
+                    while (std::getline(stream, line)) {
+                        unsigned slot = 0;
+                        unsigned stride = 0;
+                        unsigned offset = 0;
+                        unsigned bytes = 0;
+                        char file[128] = {};
+                        if (sscanf_s(line.c_str(),
+                                     "slot=%u stride=%u offset=%u bytes=%u file=%127s",
+                                     &slot, &stride, &offset, &bytes, file,
+                                     static_cast<unsigned>(sizeof(file))) != 5 ||
+                            slot >= 3) {
+                            continue;
+                        }
+                        std::vector<uint8_t> slot_bytes;
+                        if (!ReadBinary(capture / file, &slot_bytes, &error)) {
+                            result.outcome = "setup-failed";
+                            result.error = error;
+                            return result;
+                        }
+                        vb_strides[slot] = stride;
+                        append(slot_bytes, &vb_offsets[slot], &vb_sizes[slot]);
+                    }
+                }
+                std::vector<uint8_t> ib_bytes;
+                if (!ReadBinary(capture / "ib.bin", &ib_bytes, &error)) {
+                    result.outcome = "setup-failed";
+                    result.error = error;
+                    return result;
+                }
+                append(ib_bytes, &ib_offset, &ib_size);
+                const char* cb_names[4] = {"vs_cb0.bin", "vs_cb1.bin", "vs_cb2.bin",
+                                           "ps_cb0.bin"};
+                for (int cb = 0; cb < 4; ++cb) {
+                    std::vector<uint8_t> cb_bytes;
+                    if (!ReadBinary(capture / cb_names[cb], &cb_bytes, &error)) {
+                        cb_bytes.assign(16, 0);
+                    }
+                    append(cb_bytes, &cb_offsets[cb], &cb_sizes[cb]);
+                }
+                if (bundle_bytes.empty()) bundle_bytes.resize(64, 0);
+                bundle_width = static_cast<unsigned>(bundle_bytes.size());
+            }
+            D3D11_TEXTURE2D_DESC bundle_desc{};
+            bundle_desc.Width = static_cast<UINT>(bundle_bytes.size());
+            bundle_desc.Height = 1;
+            bundle_desc.MipLevels = 1;
+            bundle_desc.ArraySize = 1;
+            bundle_desc.Format = DXGI_FORMAT_R8_UINT;
+            bundle_desc.SampleDesc.Count = 1;
+            bundle_desc.Usage = D3D11_USAGE_DEFAULT;
+            bundle_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            bundle_desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_NTHANDLE |
+                                    D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+            hr = device->CreateTexture2D(&bundle_desc, nullptr,
+                                         bundle_texture.GetAddressOf());
+            if (!Check(hr, "CreateTexture2D (bundle)", &error)) {
+                result.outcome = "setup-failed";
+                result.error = error;
+                return result;
+            }
+            ComPtr<IDXGIResource1> bundle_resource;
+            hr = bundle_texture.As(&bundle_resource);
+            if (!Check(hr, "IDXGIResource1 query (bundle)", &error) ||
+                FAILED(bundle_resource->CreateSharedHandle(
+                    nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+                    nullptr, &bundle_guard.handle))) {
+                result.outcome = "setup-failed";
+                result.error = error.empty() ? "bundle shared handle failed" : error;
+                return result;
+            }
+            ComPtr<IDXGIKeyedMutex> bundle_mutex;
+            hr = bundle_texture.As(&bundle_mutex);
+            if (!Check(hr, "IDXGIKeyedMutex query (bundle)", &error) ||
+                bundle_mutex->AcquireSync(0, 5000) != S_OK) {
+                result.outcome = "failed";
+                result.error = error.empty() ? "bundle AcquireSync failed" : error;
+                return result;
+            }
+            context->UpdateSubresource(bundle_texture.Get(), 0, nullptr,
+                                       bundle_bytes.data(), bundle_desc.Width, 0);
+            if (FAILED(bundle_mutex->ReleaseSync(1))) {
+                result.outcome = "failed";
+                result.error = "bundle ReleaseSync failed";
+                return result;
+            }
+        }
         char depth_message[512] = {};
-        const int status = helper.live_depth(
-            capture_dir.c_str(), handle, flag_guard.handle, before_guard.handle,
-            depth_handle, result.width, result.height, result.dxgi_format, luid,
-            1, expected.values, depth_message, sizeof(depth_message));
+        int status = 0;
+        if (depth_reference) {
+            status = helper.live_depth_reference(
+                capture_dir.c_str(), handle, flag_guard.handle,
+                before_guard.handle, depth_handle, reference_guard.handle,
+                bundle_guard.handle, bundle_width, bundle_height, vb_offsets,
+                vb_sizes, vb_strides, ib_offset, ib_size, cb_offsets, cb_sizes,
+                result.width, result.height, result.dxgi_format, luid, 1,
+                depth_message, sizeof(depth_message));
+        } else {
+            status = helper.live_depth(
+                capture_dir.c_str(), handle, flag_guard.handle,
+                before_guard.handle, depth_handle, result.width, result.height,
+                result.dxgi_format, luid, 1, expected.values, depth_message,
+                sizeof(depth_message));
+        }
         if (status == 0) {
             result.outcome = "failed";
             result.error = depth_message[0] != '\0' ? depth_message
