@@ -1,0 +1,6 @@
+﻿2026-12-12 06:02:26.123 [INFO] [vulkan] alt handoff uses the capture checksum (reference sums not supplied)
+2026-12-12 06:02:26.532 [INFO] [vulkan] alt handoff uses the live reference sums (GPU reduction)
+2026-12-12 06:02:26.532 [INFO] [vulkan] alt handoff sums actual=1217844407,2346003814,1018882850,2111665677 expected=2652684936,687764357,2967096056,2220138377 flag=0
+2026-12-12 06:02:26.537 [INFO] [vulkan] live cross-GPU handoff: rendered on GPU 3, presented/handed off on NVIDIA GeForce RTX 5060
+2026-12-12 06:02:32.109 [INFO] [vulkan] alt handoff sums actual=1217844407,2346003814,1018882850,2111665677 expected=1217844407,2346003814,1018882850,2111665677 flag=1
+2026-12-12 06:02:32.114 [INFO] [vulkan] live cross-GPU handoff: rendered on GPU 3, presented/handed off on NVIDIA GeForce RTX 5060

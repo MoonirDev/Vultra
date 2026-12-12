@@ -9967,6 +9967,16 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             fn.vkQueueSubmit(device->queue(), 1, &copy_submit, copy_fence) == VK_SUCCESS &&
             fn.vkWaitForFences(handle, 1, &copy_fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
         if (!copied) fn.vkDeviceWaitIdle(handle);
+        // Read the reduced reference sums before the source buffers are
+        // released below.
+        uint32_t reference_sum_words[4] = {};
+        const bool reference_sums_available =
+            copied && reference_readback.mapped != nullptr &&
+            reference_source != VK_NULL_HANDLE;
+        if (reference_sums_available) {
+            std::memcpy(reference_sum_words, reference_readback.mapped,
+                        sizeof(reference_sum_words));
+        }
         fn.vkDestroyFence(handle, copy_fence, nullptr);
         device->FreeCommandBuffer(copy_command);
         std::filesystem::path live_capture;
@@ -10034,12 +10044,9 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         const GpuChecksum actual = ComputeGpuChecksum(
             offload.rendered_pixels.data(), offload.rendered_pixels.size());
         GpuChecksum reference_checksum_value{};
-        if (reference_readback.mapped != nullptr &&
-            reference_sums.buffer != VK_NULL_HANDLE) {
-            const auto* reference_words =
-                static_cast<const uint32_t*>(reference_readback.mapped);
+        if (reference_sums_available) {
             for (int word = 0; word < 4; ++word) {
-                reference_checksum_value.values[word] = reference_words[word];
+                reference_checksum_value.values[word] = reference_sum_words[word];
             }
             expected_sums = &reference_checksum_value;
             log::Write(log::Level::Info, "vulkan",
