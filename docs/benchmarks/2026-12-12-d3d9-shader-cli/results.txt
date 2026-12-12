@@ -15,3 +15,4 @@ corpus ps_3_0 (reflect/refract/faceforward/distance/smoothstep/atan2/log10/trans
 corpus ps_3_0 (texCUBElod + tex3D in a loop): 16 instructions, 4024 SPIR-V bytes, module valid after fixing the cube LOD extract
 corpus ps_3_0 (unrolled while loop with nested ifs, discard, ddx/ddy): 96 instructions, 24448 SPIR-V bytes, module valid
 corpus ps_3_0 ([loop] with constant-array indexing): 17 instructions, 4136 SPIR-V bytes, module valid (fxc emitted no relative addressing)
+corpus ps_3_0 compiled with /Od: 55 instructions, 9956 SPIR-V bytes, module valid
