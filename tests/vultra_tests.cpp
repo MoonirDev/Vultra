@@ -5823,6 +5823,9 @@ VULTRA_TEST(d3d9_subset_translates_extended_alu) {
     append(instruction(39, {0}));  // endrep
     append(instruction(88, {0x800F0006u, 0x80E40000u, 0xA0E40000u, 0xA0E40001u}));  // cmp
     append(instruction(90, {0x800F0006u, 0x80E40000u, 0xA0E40000u, 0xA0E40001u}));  // dp2add
+    append(instruction(27, {0xF0000000u, 0xB0000000u}));  // loop aL, i0
+    append(instruction(1, {0x800F0007u, 0xF0E40000u}));  // mov r7, aL
+    append(instruction(29, {0}));  // endloop
     append(instruction(20, {0x800F0006u, 0x90E40000u, 0xA0E40000u}));  // m4x4 r6, v0, c0
     append(instruction(1, {0x800F0800u, 0x80E40000u}));   // mov oC0, r0
     words.push_back(0x0000FFFFu);

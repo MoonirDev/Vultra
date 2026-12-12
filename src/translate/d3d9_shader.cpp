@@ -151,6 +151,8 @@ constexpr uint32_t kOpcodeSge = 13;
 constexpr uint32_t kOpcodeLrp = 18;
 constexpr uint32_t kOpcodePow = 32;
 constexpr uint32_t kOpcodeCrs = 33;
+constexpr uint32_t kOpcodeLoop = 27;
+constexpr uint32_t kOpcodeEndloop = 29;
 constexpr uint32_t kOpcodeRep = 38;
 constexpr uint32_t kOpcodeEndrep = 39;
 constexpr uint32_t kOpcodeIf = 40;
@@ -592,6 +594,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
     std::unordered_map<uint32_t, uint32_t> def_values;
     std::unordered_map<uint32_t, uint32_t> defb_values;
     std::vector<uint32_t> rep_counter_vars;
+    std::vector<uint32_t> loop_counter_vars;
     bool saw_end = false;
     size_t i = 1;
     while (i < words.size()) {
@@ -611,7 +614,19 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             return result;
         }
         const uint32_t* params = words.data() + i + 1;
-        if (opcode == kOpcodeRep) {
+        if (opcode == kOpcodeLoop) {
+            loop_counter_vars.push_back(builder.Id());
+            builder.Emit(kOpVariable,
+                         {emitter.type_ptr_private, loop_counter_vars.back(),
+                          kStorageClassPrivate});
+            if (length >= 2) {
+                bool ok = false;
+                const Operand counter = DecodeOperand(params[1], false, pixel_stage);
+                emitter.Variable(counter.reg_class, counter.reg, &ok);
+                const Operand address = DecodeOperand(params[0], true, pixel_stage);
+                emitter.Variable(address.reg_class, address.reg, &ok);
+            }
+        } else if (opcode == kOpcodeRep) {
             rep_counter_vars.push_back(builder.Id());
             builder.Emit(kOpVariable,
                          {emitter.type_ptr_private, rep_counter_vars.back(),
@@ -762,6 +777,8 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         std::vector<IfBlock> if_stack;
         std::vector<RepBlock> rep_stack;
         size_t rep_counter_index = 0;
+        size_t loop_counter_index = 0;
+        std::vector<uint32_t> loop_address_vars;
         builder.Emit(kOpFunction, {emitter.type_void, section.function, 0u,
                                    emitter.type_function});
         builder.Emit(kOpLabel, {builder.Id()});
@@ -818,6 +835,85 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             const uint32_t call_result = builder.Id();
             builder.Emit(kOpFunctionCall,
                          {emitter.type_void, call_result, found->second});
+            ++result.instruction_count;
+            i += 1 + length;
+            continue;
+        }
+        if (opcode == kOpcodeLoop || opcode == kOpcodeEndloop) {
+            if (opcode == kOpcodeLoop) {
+                if (length != 2 || loop_counter_index >= loop_counter_vars.size()) {
+                    result.error = "loop has an unexpected length";
+                    return false;
+                }
+                const Operand counter_operand =
+                    DecodeOperand(params[1], false, pixel_stage);
+                const Operand address_operand =
+                    DecodeOperand(params[0], true, pixel_stage);
+                uint32_t initial = 0;
+                if (!emitter.LoadOperand(counter_operand, &initial)) {
+                    result.error = emitter.error.empty()
+                                       ? "loop counter load failure"
+                                       : emitter.error;
+                    return false;
+                }
+                bool ok = false;
+                const uint32_t address_variable =
+                    emitter.Variable(address_operand.reg_class,
+                                     address_operand.reg, &ok);
+                RepBlock block;
+                block.counter = loop_counter_vars[loop_counter_index++];
+                block.header = builder.Id();
+                block.body = builder.Id();
+                block.continue_label = builder.Id();
+                block.merge = builder.Id();
+                builder.Emit(kOpStore, {block.counter, initial});
+                builder.Emit(kOpStore, {address_variable, emitter.zero_vec4});
+                builder.Emit(kOpBranch, {block.header});
+                builder.Emit(kOpLabel, {block.header});
+                const uint32_t counter_value = builder.Id();
+                builder.Emit(kOpLoad,
+                             {emitter.type_vec4, counter_value, block.counter});
+                const uint32_t positive = builder.Id();
+                builder.Emit(kOpFOrdGreaterThan,
+                             {emitter.type_bvec4, positive, counter_value,
+                              emitter.zero_vec4});
+                const uint32_t any = builder.Id();
+                builder.Emit(kOpAny, {emitter.type_bool, any, positive});
+                builder.Emit(kOpLoopMerge, {block.merge, block.continue_label, 0u});
+                builder.Emit(kOpBranchConditional, {any, block.body, block.merge});
+                builder.Emit(kOpLabel, {block.body});
+                rep_stack.push_back(block);
+                loop_address_vars.push_back(address_variable);
+            } else {
+                if (rep_stack.empty() || loop_address_vars.empty()) {
+                    result.error = "endloop without a matching loop";
+                    return false;
+                }
+                const RepBlock block = rep_stack.back();
+                rep_stack.pop_back();
+                const uint32_t address_variable = loop_address_vars.back();
+                loop_address_vars.pop_back();
+                builder.Emit(kOpBranch, {block.continue_label});
+                builder.Emit(kOpLabel, {block.continue_label});
+                const uint32_t address_value = builder.Id();
+                builder.Emit(kOpLoad,
+                             {emitter.type_vec4, address_value, address_variable});
+                const uint32_t incremented = builder.Id();
+                builder.Emit(kOpFAdd,
+                             {emitter.type_vec4, incremented, address_value,
+                              emitter.one_vec4});
+                builder.Emit(kOpStore, {address_variable, incremented});
+                const uint32_t counter_value = builder.Id();
+                builder.Emit(kOpLoad,
+                             {emitter.type_vec4, counter_value, block.counter});
+                const uint32_t decremented = builder.Id();
+                builder.Emit(kOpFSub,
+                             {emitter.type_vec4, decremented, counter_value,
+                              emitter.one_vec4});
+                builder.Emit(kOpStore, {block.counter, decremented});
+                builder.Emit(kOpBranch, {block.header});
+                builder.Emit(kOpLabel, {block.merge});
+            }
             ++result.instruction_count;
             i += 1 + length;
             continue;
