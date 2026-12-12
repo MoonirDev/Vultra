@@ -614,6 +614,23 @@ target_link_libraries(vultra_d3d9_app PRIVATE d3d9 d3dcompiler)
 add_executable(vultra_opengl_app src/apps/opengl_test_app.cpp)
 target_link_libraries(vultra_opengl_app PRIVATE opengl32 gdi32 user32)
 
+# Opt-in OpenGL proxy (never installed over the system DLL)
+add_library(vultra_opengl32_proxy SHARED
+  src/translate/opengl32_proxy.cpp
+  src/translate/opengl32_proxy.def)
+set_target_properties(vultra_opengl32_proxy PROPERTIES
+  OUTPUT_NAME "vultra_opengl32_proxy"
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_compile_definitions(vultra_opengl32_proxy PRIVATE
+  UNICODE
+  _UNICODE
+  NOMINMAX
+  WIN32_LEAN_AND_MEAN)
+target_compile_options(vultra_opengl32_proxy PRIVATE /W4 /permissive- /utf-8 /EHsc)
+if(VULTRA_WARNINGS_AS_ERRORS)
+  target_compile_options(vultra_opengl32_proxy PRIVATE /WX)
+endif()
+
 # Opt-in DXGI factory proxy (never installed over the system DLL)
 add_library(vultra_dxgi_proxy SHARED
   src/translate/dxgi_proxy.cpp

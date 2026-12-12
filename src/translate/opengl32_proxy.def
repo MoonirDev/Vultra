@@ -1,0 +1,17 @@
+LIBRARY opengl32
+EXPORTS
+    wglCreateContext=vultra_wglCreateContext
+    wglMakeCurrent=vultra_wglMakeCurrent
+    wglDeleteContext=vultra_wglDeleteContext
+    wglGetProcAddress=vultra_wglGetProcAddress
+    glGenTextures
+    glBindTexture
+    glTexImage2D
+    glViewport
+    glClearColor
+    glClear
+    glReadPixels
+    glGenBuffers
+    glBindBuffer
+    glBufferData
+    glDrawElements

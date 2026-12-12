@@ -1,0 +1,17 @@
+﻿Staged opengl32 proxy first increment:
+  vultra_opengl32_proxy.dll exports the 15 entry points vultra_opengl_app resolves
+  (wglCreateContext/MakeCurrent/DeleteContext/GetProcAddress aliased via .def,
+   glGenTextures/BindTexture/TexImage2D/Viewport/ClearColor/Clear/ReadPixels/
+   GenBuffers/BindBuffer/BufferData/DrawElements) and forwards them to the real
+   System32\opengl32.dll; glDrawElements is intercepted and logs to
+   VULTRA_GL_CAPTURE_DIR.
+
+Executed with the proxy staged as opengl32.dll beside vultra_opengl_app.exe:
+  app: "pixel format selection failed", exit 1
+  capture.txt: empty (the draw is never reached)
+
+Cause: GDI's ChoosePixelFormat/SetPixelFormat consult the loaded opengl32 module
+for the ICD entry points; a minimal proxy that only exports the application-level
+API does not provide them, so no pixel format is offered. A working GL proxy
+needs the complete opengl32 export surface (or ICD-aware forwarding), which is a
+much larger piece than this increment.
