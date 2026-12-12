@@ -4,3 +4,6 @@ ps_3_0 normalize+tex2D+pow+saturate+abs: 10 instructions, 2856 SPIR-V bytes, mod
 vs_3_0 tex2Dlod: 5 instructions, 1812 SPIR-V bytes, module valid
 corpus ps_3_0 (texldd gradients, nested loops, branch): 11 instructions, 3788 SPIR-V bytes, module valid
 predicated/looped ps_3_0 after fixing defi: 14 instructions, 3696 SPIR-V bytes, module valid
+corpus ps_3_0 (tex2Dproj, tex2Dbias, discard, do-while): 16 instructions, 3528 SPIR-V bytes, module valid
+corpus vs_3_0 (helper function, while loop, compound if): 13 instructions, 3752 SPIR-V bytes, module valid
+cube sampler: rejected with 'only 2D samplers are supported' (fail closed, not mistranslated)

@@ -841,6 +841,17 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         } else if (opcode == kOpcodeDcl) {
             if (length >= 2) {
                 const Operand reg = DecodeOperand(params[1], true, pixel_stage);
+                if (reg.reg_class == RegClass::Sampler) {
+                    // The texture type is in the declaration token; only 2D
+                    // samplers match the emitted OpTypeImage.
+                    const uint32_t texture_type = (params[0] >> 27) & 0xFu;
+                    if (texture_type != 2) {
+                        result.error =
+                            "only 2D samplers are supported (cube/volume "
+                            "textures are not translated)";
+                        return result;
+                    }
+                }
                 bool ok = false;
                 emitter.Variable(reg.reg_class, reg.reg, &ok);
             }
