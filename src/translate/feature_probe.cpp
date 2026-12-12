@@ -491,6 +491,7 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
     using AttachShaderFn = void(WINAPI*)(unsigned int, unsigned int);
     using LinkProgramFn = void(WINAPI*)(unsigned int);
     using GetProgramivFn = void(WINAPI*)(unsigned int, unsigned int, int*);
+    using BindBufferBaseFn = void(WINAPI*)(unsigned int, unsigned int, unsigned int);
     using DeleteShaderFn = void(WINAPI*)(unsigned int);
     using DeleteProgramFn = void(WINAPI*)(unsigned int);
     const auto create_shader =
@@ -509,6 +510,8 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
         reinterpret_cast<LinkProgramFn>(get_proc("glLinkProgram"));
     const auto get_program_iv =
         reinterpret_cast<GetProgramivFn>(get_proc("glGetProgramiv"));
+    const auto bind_buffer_base = reinterpret_cast<BindBufferBaseFn>(
+        get_proc("glBindBufferBase"));
     const auto delete_shader =
         reinterpret_cast<DeleteShaderFn>(get_proc("glDeleteShader"));
     const auto delete_program =
@@ -529,8 +532,10 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
         "void main() { gl_Position = vec4(position, 0.0, 1.0); }\n";
     const char* fragment_source =
         "#version 450\n"
+        "layout(binding = 0, std140) uniform cb0 { vec4 tint; } tintBlock;\n"
         "layout(location = 0) out vec4 color;\n"
-        "void main() { color = vec4(0.25, 0.4, 0.75, 1.0); }\n";
+        "void main() { color = tintBlock.tint; }\n";
+    const float tint[4] = {0.25f, 0.4f, 0.75f, 1.0f};
     const auto compile = [&](unsigned int type, const char* source) -> unsigned int {
         const unsigned int shader = create_shader(type);
         if (shader == 0) return 0;
@@ -660,6 +665,16 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
             std::vector<unsigned char> before_pixels(64 * 64 * 4);
             read_pixels(0, 0, 64, 64, 0x1908, 0x1401, before_pixels.data());
             use_program(program);
+            // A uniform block is updated through a buffer, not glUniform.
+            {
+                unsigned int ubo = 0;
+                gen_buffers(1, &ubo);
+                bind_buffer(0x8A11 /* UNIFORM_BUFFER */, ubo);
+                buffer_data(0x8A11, sizeof(tint), tint, 0x88E4 /* STATIC_DRAW */);
+                if (bind_buffer_base != nullptr) {
+                    bind_buffer_base(0x8A11, 0, ubo);
+                }
+            }
             // A triangle strip over the four viewport corners covers every
             // pixel exactly (the big-triangle trick leaves the diagonal edge
             // subject to the fill rule).
@@ -806,7 +821,7 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
                     write_bytes(root / L"vs_cb0.bin", zero_cb.data(), zero_cb.size()) &&
                     write_bytes(root / L"vs_cb1.bin", zero_cb.data(), zero_cb.size()) &&
                     write_bytes(root / L"vs_cb2.bin", zero_cb.data(), zero_cb.size()) &&
-                    write_bytes(root / L"ps_cb0.bin", zero_cb.data(), zero_cb.size());
+                    write_bytes(root / L"ps_cb0.bin", tint, sizeof(tint));
                 if (!written) {
                     result->error = "OpenGL capture files could not be written";
                 }

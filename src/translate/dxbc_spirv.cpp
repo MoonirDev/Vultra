@@ -513,8 +513,14 @@ bool ParseExternalStageBindings(
             }
             uint32_t reg = 0;
             if (!ParseRegisterName(name->second, "cb", &reg)) {
-                if (error) *error = "uniform variable name is not cbN";
-                return false;
+                // glslang names the block instance `_` by default; the block
+                // type keeps the cbN name, so fall back to it.
+                const auto type_name = names.find(pointer->second);
+                if (type_name == names.end() ||
+                    !ParseRegisterName(type_name->second, "cb", &reg)) {
+                    if (error) *error = "uniform variable name is not cbN";
+                    return false;
+                }
             }
             if (reg > 3) {
                 if (error) *error = "uniform register exceeds cb3";
