@@ -7600,6 +7600,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
     constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
     const bool d3d9_capture = draw.api == "d3d9";
+    bool d3d9_external_layout = false;
     if (!external_backend && !d3d9_capture) {
         bool attribute_present[4] = {};
         for (const auto& attribute : draw.attributes) {
@@ -7672,6 +7673,7 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                 vs_spirv = vs_translation.spirv;
                 ps_spirv = ps_translation.spirv;
                 translated = true;
+                d3d9_external_layout = true;
                 result.translator = "d3d9-subset";
             } else {
                 inventory_error =
@@ -7753,7 +7755,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     CapturedDrawRenderResult render =
         RenderCapturedDrawVulkan(draw, vs_spirv, ps_spirv, validation,
                                  nullptr, 0, 0, false, 0, false, nullptr,
-                                 external_backend && !d3d9_capture, nullptr,
+                                 external_backend || d3d9_external_layout,
+                                 nullptr,
                                  nullptr, nullptr, nullptr, 0, 0, nullptr,
                                  gpu_index);
     if (tile_count > 1) {
@@ -7949,12 +7952,24 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     if (edge_tolerance && !comparison.exact &&
         render.pixels.size() == draw.after.size() && draw.width > 0 &&
         draw.height > 0) {
-        // Accept the mismatch only when every differing pixel sits on a
-        // rendered-color edge, i.e. it is a rasterizer tie-break, not a
-        // wrong color or a shifted image.
+        // Accept the mismatch only when it is a pure coverage difference: the
+        // reference pixel still holds the captured before value (the draw did
+        // not cover it there) while the replayed pixel changed it, and the
+        // replayed pixel sits on a rendered-color edge. Wrong colors or a
+        // shifted image are rejected.
         const auto same_rendered = [&](size_t a, size_t b) {
             return std::memcmp(render.pixels.data() + a,
                                render.pixels.data() + b, 4) == 0;
+        };
+        const auto same_before = [&](size_t index) {
+            return index + 3 < draw.before.size() &&
+                   std::memcmp(draw.after.data() + index,
+                               draw.before.data() + index, 4) == 0;
+        };
+        const auto changed_from_before = [&](size_t index) {
+            return index + 3 < draw.before.size() &&
+                   std::memcmp(render.pixels.data() + index,
+                               draw.before.data() + index, 4) != 0;
         };
         uint32_t tolerated = 0;
         bool all_edge = true;
@@ -7962,6 +7977,10 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
             if (std::memcmp(render.pixels.data() + index,
                             draw.after.data() + index, 4) == 0) {
                 continue;
+            }
+            if (!same_before(index) || !changed_from_before(index)) {
+                all_edge = false;
+                break;
             }
             const uint32_t pixel = static_cast<uint32_t>(index / 4);
             const uint32_t x = pixel % draw.width;

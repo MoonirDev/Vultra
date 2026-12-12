@@ -1047,6 +1047,8 @@
 
 - **K-097** T-188 edge tolerance is heuristic: it classifies a mismatched pixel as an edge when a rendered neighbour differs in color, and is opt-in (`--draw-replay-edge-tolerance`). The strict comparison is unchanged, and the D3D9/Vulkan fill-rule tie-break itself is not eliminated.
 
+- **K-099** T-194 the textured D3D9 replay differs on 64 pixels (max delta 162) with 0 validation errors; the mismatches are a texture-detail band plus the 16 left-edge pixels. The interpolated texture coordinate, the default sampler state or the texture upload orientation is off by about one texel row in places. The coverage-only edge tolerance now rejects this case instead of hiding it.
+
 - **K-098** T-190 D3D9 subset translator covers only mov/add/mul/mad/dp4/def/dcl with vec4 registers and no texture sampling, flow control, predication, PS texture registers or TEXCRDOUT. Validated on one proxy-captured draw; the 16-pixel rasterizer tie-break still needs the documented edge tolerance.
 
 - **K-095** T-182 D3D9 translation is a hand-written mapping for one shader pair, not a D3D9 shader compiler. The replayed probe draw differs on 16 of 4,096 edge pixels (max delta 229) with 0 validation errors - a rasterizer fill-rule/subpixel difference at integral vertex positions - and the capture is still probe-driven (no IDirect3DDevice9 proxy).

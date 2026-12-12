@@ -76,15 +76,20 @@ int main() {
     }
 
     const char* vs_source =
-        "struct VSOut { float4 pos : POSITION; float4 color : COLOR0; };\n"
-        "VSOut main(float3 position : POSITION) {\n"
+        "struct VSOut { float4 pos : POSITION; float4 color : COLOR0; "
+        "float2 uv : TEXCOORD0; };\n"
+        "VSOut main(float3 position : POSITION, float2 uv : TEXCOORD0) {\n"
         "  VSOut output;\n"
         "  output.pos = float4(position, 1.0);\n"
         "  output.color = float4(0.1, 0.9, 0.2, 1.0);\n"
+        "  output.uv = uv;\n"
         "  return output;\n"
         "}\n";
     const char* ps_source =
-        "float4 main(float4 color : COLOR0) : COLOR { return color; }\n";
+        "sampler2D tex0 : register(s0);\n"
+        "float4 main(float4 color : COLOR0, float2 uv : TEXCOORD0) : COLOR {\n"
+        "  return tex2D(tex0, uv) * color;\n"
+        "}\n";
     ID3DBlob* vs_blob = nullptr;
     ID3DBlob* ps_blob = nullptr;
     if (FAILED(D3DCompile(vs_source, std::strlen(vs_source), "d3d9.hlsl", nullptr,
@@ -107,15 +112,17 @@ int main() {
 
     D3DVERTEXELEMENT9 elements[] = {
         {0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},
+        {0, 12, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0},
         D3DDECL_END()};
     IDirect3DVertexDeclaration9* declaration = nullptr;
     device->CreateVertexDeclaration(elements, &declaration);
     IDirect3DVertexBuffer9* vertex_buffer = nullptr;
-    device->CreateVertexBuffer(36, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED,
+    device->CreateVertexBuffer(60, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED,
                                &vertex_buffer, nullptr);
-    const float vertices[3][3] = {{-0.5f, -0.5f, 0.0f},
-                                 {0.0f, 0.5f, 0.0f},
-                                 {0.5f, -0.5f, 0.0f}};
+    // Interleaved position (float3) and texture coordinate (float2).
+    const float vertices[3][5] = {{-0.5f, -0.5f, 0.0f, 0.0f, 0.0f},
+                                 {0.0f, 0.5f, 0.0f, 0.5f, 1.0f},
+                                 {0.5f, -0.5f, 0.0f, 1.0f, 0.0f}};
     void* locked = nullptr;
     if (vertex_buffer != nullptr &&
         SUCCEEDED(vertex_buffer->Lock(0, sizeof(vertices), &locked, 0))) {
@@ -160,7 +167,7 @@ int main() {
                   1.0f, 0);
     device->BeginScene();
     device->SetVertexDeclaration(declaration);
-    device->SetStreamSource(0, vertex_buffer, 0, sizeof(float) * 3);
+    device->SetStreamSource(0, vertex_buffer, 0, sizeof(float) * 5);
     device->SetIndices(index_buffer);
     device->SetVertexShader(vs);
     device->SetPixelShader(ps);
