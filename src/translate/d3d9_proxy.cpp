@@ -449,6 +449,7 @@ std::string CaptureFormatManifest(DeviceState* state, const D3DSURFACE_DESC& tar
                                   int32_t base_vertex, uint32_t vb_bytes,
                                   uint32_t ib_bytes, uint32_t ib_format,
                                   uint32_t texture_width, uint32_t texture_height,
+                                  uint32_t texture_mips,
                                   uint64_t before_hash, uint64_t after_hash) {
     D3DVIEWPORT9 viewport{};
     state->device->GetViewport(&viewport);
@@ -494,8 +495,10 @@ std::string CaptureFormatManifest(DeviceState* state, const D3DSURFACE_DESC& tar
         "scissor=0 sample_mask=4294967295 texture_ok=1 texture_format=28 "
         "texture_width=" + std::to_string(texture_width) +
         " texture_height=" + std::to_string(texture_height) +
-        " texture_mips=1 texture_srv_most=0 "
-        "texture_srv_mips=1 sampler_ok=1 sampler_filter=0 address_u=1 address_v=1 "
+        " texture_mips=" + std::to_string(texture_mips) +
+        " texture_srv_most=0 texture_srv_mips=" +
+        std::to_string(texture_mips) +
+        " sampler_ok=1 sampler_filter=0 address_u=1 address_v=1 "
         "address_w=1 max_aniso=0 min_lod=0.000 max_lod=16.000 vs=" +
         state->vertex_shader_hash + " ps=" + state->pixel_shader_hash +
         " scissor_rect=0,0," + std::to_string(target.Width) + "," +
@@ -554,8 +557,8 @@ std::string CaptureFormatLayout(IDirect3DVertexDeclaration9* declaration) {
 }
 
 bool ReadPsTexture(IDirect3DDevice9* device, UINT slot,
-                    std::vector<uint8_t>* rgba, uint32_t* width,
-                    uint32_t* height) {
+                    std::vector<uint8_t>* mip0, std::vector<uint8_t>* chain,
+                    uint32_t* width, uint32_t* height, uint32_t* mips) {
     IDirect3DBaseTexture9* base = nullptr;
     if (FAILED(device->GetTexture(slot, &base)) || base == nullptr) return false;
     IDirect3DTexture9* texture = nullptr;
@@ -563,40 +566,54 @@ bool ReadPsTexture(IDirect3DDevice9* device, UINT slot,
         SUCCEEDED(base->QueryInterface(IID_PPV_ARGS(&texture)));
     base->Release();
     if (!is_texture || texture == nullptr) return false;
-    D3DSURFACE_DESC desc{};
-    IDirect3DSurface9* surface = nullptr;
-    bool ok = false;
-    if (SUCCEEDED(texture->GetLevelDesc(0, &desc)) &&
-        SUCCEEDED(texture->GetSurfaceLevel(0, &surface)) && surface != nullptr) {
-        if (desc.Format != D3DFMT_A8R8G8B8 && desc.Format != D3DFMT_X8R8G8B8) {
-            surface->Release();
-            texture->Release();
-            return false;
+    const uint32_t level_count = texture->GetLevelCount();
+    chain->clear();
+    bool ok = level_count > 0;
+    for (uint32_t level = 0; level < level_count && ok; ++level) {
+        D3DSURFACE_DESC desc{};
+        IDirect3DSurface9* surface = nullptr;
+        if (FAILED(texture->GetLevelDesc(level, &desc)) ||
+            (desc.Format != D3DFMT_A8R8G8B8 && desc.Format != D3DFMT_X8R8G8B8) ||
+            FAILED(texture->GetSurfaceLevel(level, &surface)) ||
+            surface == nullptr) {
+            ok = false;
+            if (surface != nullptr) surface->Release();
+            break;
         }
         D3DLOCKED_RECT locked{};
-        if (SUCCEEDED(surface->LockRect(&locked, nullptr, D3DLOCK_READONLY))) {
-            rgba->resize(static_cast<size_t>(desc.Width) * desc.Height * 4);
-            const auto* rows = static_cast<const uint8_t*>(locked.pBits);
-            for (uint32_t y = 0; y < desc.Height; ++y) {
-                const uint8_t* row = rows + static_cast<size_t>(y) * locked.Pitch;
-                for (uint32_t x = 0; x < desc.Width; ++x) {
-                    uint8_t* out = rgba->data() +
-                                   (static_cast<size_t>(y) * desc.Width + x) * 4;
-                    out[0] = row[x * 4 + 2];
-                    out[1] = row[x * 4 + 1];
-                    out[2] = row[x * 4 + 0];
-                    out[3] = row[x * 4 + 3];
-                }
+        if (FAILED(surface->LockRect(&locked, nullptr, D3DLOCK_READONLY))) {
+            surface->Release();
+            ok = false;
+            break;
+        }
+        const size_t offset = chain->size();
+        chain->resize(offset + static_cast<size_t>(desc.Width) * desc.Height * 4);
+        const auto* rows = static_cast<const uint8_t*>(locked.pBits);
+        for (uint32_t y = 0; y < desc.Height; ++y) {
+            const uint8_t* row = rows + static_cast<size_t>(y) * locked.Pitch;
+            for (uint32_t x = 0; x < desc.Width; ++x) {
+                uint8_t* out = chain->data() + offset +
+                               (static_cast<size_t>(y) * desc.Width + x) * 4;
+                out[0] = row[x * 4 + 2];
+                out[1] = row[x * 4 + 1];
+                out[2] = row[x * 4 + 0];
+                out[3] = row[x * 4 + 3];
             }
-            surface->UnlockRect();
+        }
+        surface->UnlockRect();
+        if (level == 0) {
             *width = desc.Width;
             *height = desc.Height;
-            ok = true;
+            mip0->assign(chain->begin(),
+                         chain->begin() + offset +
+                             static_cast<size_t>(desc.Width) * desc.Height * 4);
         }
         surface->Release();
     }
     texture->Release();
-    return ok;
+    if (!ok) return false;
+    *mips = level_count;
+    return true;
 }
 
 template <typename Textures>
@@ -607,8 +624,8 @@ bool WriteTextureSlots(const std::wstring& directory, const Textures& textures) 
             directory + L"\\texture_slot" + std::to_wstring(slot);
         if (!WriteFileBytes(base + L".bin", textures[slot].data.data(),
                             textures[slot].data.size()) ||
-            !WriteFileBytes(base + L"_chain.bin", textures[slot].data.data(),
-                            textures[slot].data.size())) {
+            !WriteFileBytes(base + L"_chain.bin", textures[slot].chain.data(),
+                            textures[slot].chain.size())) {
             return false;
         }
     }
@@ -635,21 +652,25 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
         return;
     }
     struct CapturedTexture {
-        std::vector<uint8_t> data;
+        std::vector<uint8_t> data;   // mip 0 only
+        std::vector<uint8_t> chain;  // all mips
         uint32_t width = 0;
         uint32_t height = 0;
+        uint32_t mips = 1;
         bool present = false;
     };
     std::array<CapturedTexture, 4> textures{};
     for (UINT slot = 0; slot < textures.size(); ++slot) {
         textures[slot].present = ReadPsTexture(
-            state->device, slot, &textures[slot].data, &textures[slot].width,
-            &textures[slot].height);
+            state->device, slot, &textures[slot].data, &textures[slot].chain,
+            &textures[slot].width, &textures[slot].height, &textures[slot].mips);
     }
     if (!textures[0].present) {
         textures[0].data.assign(64, 255);
+        textures[0].chain = textures[0].data;
         textures[0].width = 4;
         textures[0].height = 4;
+        textures[0].mips = 1;
     }
     const uint32_t texture_width = textures[0].width;
     const uint32_t texture_height = textures[0].height;
@@ -660,7 +681,9 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
             "slot=" + std::to_string(slot) + " ok=1 format=28 width=" +
             std::to_string(textures[slot].width) + " height=" +
             std::to_string(textures[slot].height) +
-            " mips=1 srv_most=0 srv_mips=1 dim=4 array=1 samples=1 file=texture_slot" +
+            " mips=" + std::to_string(textures[slot].mips) +
+            " srv_most=0 srv_mips=" + std::to_string(textures[slot].mips) +
+            " dim=4 array=1 samples=1 file=texture_slot" +
             std::to_string(slot) + ".bin chain=texture_slot" +
             std::to_string(slot) + "_chain.bin\n";
     }
@@ -684,7 +707,8 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
     const std::string manifest = CaptureFormatManifest(
         state, target, index_count, start_index, base_vertex,
         static_cast<uint32_t>(vb.size()), static_cast<uint32_t>(ib.size()),
-        ib_format, texture_width, texture_height, before_hash, after_hash);
+        ib_format, texture_width, texture_height, textures[0].mips,
+        before_hash, after_hash);
     const std::vector<uint8_t> manifest_bytes(manifest.begin(), manifest.end());
     const std::vector<uint8_t> layout_bytes(layout.begin(), layout.end());
     const std::string vb_slots = "slot=0 stride=" +
@@ -719,7 +743,7 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
         WriteFileBytes(capture.directory + L"\\texture.bin",
                        textures[0].data.data(), textures[0].data.size()) &&
         WriteFileBytes(capture.directory + L"\\texture_chain.bin",
-                       textures[0].data.data(), textures[0].data.size()) &&
+                       textures[0].chain.data(), textures[0].chain.size()) &&
         WriteTextureSlots(capture.directory, textures) &&
         WriteFileBytes(capture.directory + L"\\texture_slots.txt",
                        texture_slots_bytes.data(), texture_slots_bytes.size()) &&

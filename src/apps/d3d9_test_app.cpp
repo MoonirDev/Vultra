@@ -142,7 +142,7 @@ int main() {
     // A known 4x4 texture and a vertex constant so the proxy capture contains
     // real data instead of placeholders.
     IDirect3DTexture9* test_texture = nullptr;
-    if (SUCCEEDED(device->CreateTexture(2, 2, 1, 0, D3DFMT_A8R8G8B8,
+    if (SUCCEEDED(device->CreateTexture(2, 2, 2, 0, D3DFMT_A8R8G8B8,
                                        D3DPOOL_MANAGED, &test_texture, nullptr)) &&
         test_texture != nullptr) {
         // Distinct texels: (0,0) red, (1,0) green, (0,1) blue, (1,1) yellow.
@@ -159,6 +159,16 @@ int main() {
                 }
             }
             test_texture->UnlockRect(0);
+        }
+        // Second mip level (1x1) so the proxy captures a mip chain.
+        D3DLOCKED_RECT mip_rect{};
+        if (SUCCEEDED(test_texture->LockRect(1, &mip_rect, nullptr, 0))) {
+            auto* row = static_cast<uint8_t*>(mip_rect.pBits);
+            row[0] = 40;
+            row[1] = 80;
+            row[2] = 160;
+            row[3] = 255;
+            test_texture->UnlockRect(1);
         }
         device->SetTexture(0, test_texture);
         // A second texture in slot 1 so the proxy records multiple slots.
