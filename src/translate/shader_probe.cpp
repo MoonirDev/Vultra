@@ -9771,8 +9771,25 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         }
         const GpuChecksum actual = ComputeGpuChecksum(
             offload.rendered_pixels.data(), offload.rendered_pixels.size());
+        const bool expected_ready =
+            live->expected != nullptr &&
+            (live->expected->values[0] != 0 || live->expected->values[1] != 0 ||
+             live->expected->values[2] != 0 || live->expected->values[3] != 0);
         const uint32_t flag_value =
-            (live->expected != nullptr && actual == *live->expected) ? 1u : 0u;
+            (expected_ready && actual == *live->expected) ? 1u : 0u;
+        if (live->expected != nullptr) {
+            const auto words = [](const uint32_t values[4]) {
+                return std::to_string(values[0]) + "," +
+                       std::to_string(values[1]) + "," +
+                       std::to_string(values[2]) + "," +
+                       std::to_string(values[3]);
+            };
+            log::Write(log::Level::Info, "vulkan",
+                       "alt handoff sums actual=" + words(actual.values) +
+                           " expected=" + words(live->expected->values) +
+                           " flag=" + std::to_string(flag_value) +
+                           (expected_ready ? "" : " expected-not-ready"));
+        }
 
         VkImage handoff_color = VK_NULL_HANDLE;
         VkDeviceMemory handoff_color_memory = VK_NULL_HANDLE;
