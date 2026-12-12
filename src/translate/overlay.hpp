@@ -246,10 +246,21 @@ private:
                                               vs_blob.size(), &layout_))) {
             return false;
         }
-        // Top-left quad in clip space.
+        char position_text[16] = {};
+        if (GetEnvironmentVariableA("VULTRA_OVERLAY_POSITION", position_text,
+                                    sizeof(position_text)) > 0) {
+            if (_stricmp(position_text, "top-right") == 0) overlay_corner_ = 1;
+            else if (_stricmp(position_text, "bottom-left") == 0) overlay_corner_ = 2;
+            else if (_stricmp(position_text, "bottom-right") == 0) overlay_corner_ = 3;
+        }
+        // Quarter-screen quad in the selected corner.
+        const float left = (overlay_corner_ == 1 || overlay_corner_ == 3) ? 0.5f : -1.0f;
+        const float right = left + 0.5f;
+        const float top = (overlay_corner_ >= 2) ? -0.5f : 1.0f;
+        const float bottom = top - 0.5f;
         const float vertices[6][2] = {
-            {-1.0f, 1.0f},  {-0.5f, 1.0f},  {-1.0f, 0.5f},
-            {-0.5f, 1.0f},  {-0.5f, 0.5f},  {-1.0f, 0.5f}};
+            {left, top},  {right, top},  {left, bottom},
+            {right, top}, {right, bottom}, {left, bottom}};
         D3D11_BUFFER_DESC buffer_desc{};
         buffer_desc.ByteWidth = sizeof(vertices);
         buffer_desc.Usage = D3D11_USAGE_IMMUTABLE;
@@ -539,13 +550,23 @@ private:
         char text[32] = {};
         std::snprintf(text, sizeof(text), "FPS %u",
                       static_cast<unsigned>(smoothed_fps_ + 0.5));
-        DrawText(text, 8.0f, 8.0f, 2.0f);
-        if (!adapter_name_.empty()) {
-            DrawText(adapter_name_.c_str(), 8.0f, 30.0f, 1.0f);
-        }
         char gpu_line[32] = {};
         std::snprintf(gpu_line, sizeof(gpu_line), "GPUS %u", adapter_count_);
-        DrawText(gpu_line, 8.0f, 42.0f, 1.0f);
+        const size_t longest = (std::max)(
+            {std::strlen(text) * 2, adapter_name_.size(),
+             std::strlen(gpu_line)});
+        const float text_width = static_cast<float>(longest) * 6.0f;
+        const float text_x = (overlay_corner_ == 1 || overlay_corner_ == 3)
+                                 ? static_cast<float>(width_) - text_width - 8.0f
+                                 : 8.0f;
+        const float text_y = overlay_corner_ >= 2
+                                 ? static_cast<float>(height_) - 46.0f - 8.0f
+                                 : 8.0f;
+        DrawText(text, text_x, text_y, 2.0f);
+        if (!adapter_name_.empty()) {
+            DrawText(adapter_name_.c_str(), text_x, text_y + 22.0f, 1.0f);
+        }
+        DrawText(gpu_line, text_x, text_y + 34.0f, 1.0f);
         context_->PSSetShaderResources(0, 1, &saved_srv);
         context_->PSSetSamplers(0, 1, &saved_sampler);
         if (saved_srv != nullptr) saved_srv->Release();
@@ -747,6 +768,8 @@ private:
     double smoothed_fps_ = 0.0;
     std::string adapter_name_;
     uint32_t adapter_count_ = 0;
+    // 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.
+    uint32_t overlay_corner_ = 0;
     UINT width_ = 0;
     UINT height_ = 0;
     DXGI_FORMAT format_ = DXGI_FORMAT_UNKNOWN;
