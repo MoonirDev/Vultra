@@ -50,6 +50,10 @@ constexpr uint32_t kOpFMul = 133;
 constexpr uint32_t kOpDot = 148;
 constexpr uint32_t kOpTypeBool = 20;
 constexpr uint32_t kOpSelect = 169;
+constexpr uint32_t kOpAny = 154;
+constexpr uint32_t kOpSelectionMerge = 247;
+constexpr uint32_t kOpBranchConditional = 250;
+constexpr uint32_t kOpKill = 252;
 constexpr uint32_t kOpFOrdLessThan = 184;
 constexpr uint32_t kOpFOrdGreaterThanEqual = 190;
 
@@ -143,6 +147,7 @@ constexpr uint32_t kOpcodeLog = 15;
 constexpr uint32_t kOpcodeFrc = 19;  // D3DSIO_FRC (17 is DST)
 constexpr uint32_t kOpcodeDcl = 31;
 constexpr uint32_t kOpcodeTex = 66;  // D3DSIO_TEX (texld)
+constexpr uint32_t kOpcodeTexkill = 65;
 constexpr uint32_t kOpcodeDef = 81;
 constexpr uint32_t kOpcodeComment = 0xFFFE;
 constexpr uint32_t kOpcodeEnd = 0xFFFF;
@@ -691,6 +696,41 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             i += 1 + length;
             continue;
         }
+        if (opcode == kOpcodeTexkill) {
+            // Discard when any coordinate component is negative. A single
+            // structured selection keeps the control flow valid:
+            //   OpSelectionMerge %merge None
+            //   OpBranchConditional %any %kill %merge
+            //   %kill: OpKill
+            //   %merge: <rest>
+            if (length != 1) {
+                result.error = "texkill has an unexpected length";
+                return result;
+            }
+            const Operand source = DecodeOperand(params[0], false, pixel_stage);
+            uint32_t coordinate = 0;
+            if (!emitter.LoadOperand(source, &coordinate)) {
+                result.error = emitter.error.empty() ? "texkill operand failure"
+                                                     : emitter.error;
+                return result;
+            }
+            const uint32_t negative = builder.Id();
+            builder.Emit(kOpFOrdLessThan,
+                         {emitter.type_bvec4, negative, coordinate,
+                          emitter.zero_vec4});
+            const uint32_t any = builder.Id();
+            builder.Emit(kOpAny, {emitter.type_bool, any, negative});
+            const uint32_t kill_block = builder.Id();
+            const uint32_t merge_block = builder.Id();
+            builder.Emit(kOpSelectionMerge, {merge_block, 0u});
+            builder.Emit(kOpBranchConditional, {any, kill_block, merge_block});
+            builder.Emit(kOpLabel, {kill_block});
+            builder.Emit(kOpKill, {});
+            builder.Emit(kOpLabel, {merge_block});
+            ++result.instruction_count;
+            i += 1 + length;
+            continue;
+        }
         uint32_t source_count = 0;
         switch (opcode) {
         case kOpcodeMov: source_count = 1; break;
@@ -705,7 +745,8 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         case kOpcodePow:
         case kOpcodeCrs: source_count = 2; break;
         case kOpcodeAbs:
-        case kOpcodeNrm: source_count = 1; break;
+        case kOpcodeNrm:
+        case kOpcodeTexkill: source_count = 1; break;
         case kOpcodeMin:
         case kOpcodeMax: source_count = 2; break;
         case kOpcodeRcp:
