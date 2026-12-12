@@ -25,10 +25,15 @@ first increment toward general D3D9 translation, not a D3D9 driver.
   `vs_2_0`/`ps_2_0` and accepts `vs_3_0`/`ps_3_0` version tokens, then emits
   SPIR-V 1.0. Supported: `mov`, `add`, `mul`, `mad`, `dp3`, `dp4`, `min`, `max`,
   `frc`, `rcp`, `rsq`, `exp`, `log`, `pow`, `nrm`, `abs`, `crs`, `lrp`, `slt`,
-  `sge`, `cmp`, `dp2add`, `m4x4`, `texld`, `texldl`, `texldd`, `texkill`,
-  `if`/`ifc`/`else`/`endif`, `rep`/`endrep`, `break`/`breakc`,
-  `call`/`label`/`ret`, `def` and `dcl` (skipped). Samplers bind at set 1
-  binding `4+N` and textures at `8+N`. Anything else fails closed.
+  `sge`, `cmp`, `dp2add`, `lit`, `dst`, `sgn`, `mova`, `sincos`, `expp`, `logp`,
+  `dsx`, `dsy`, the matrix macros `m4x4`/`m4x3`/`m3x4`/`m3x3`/`m3x2`, `texld`,
+  `texldl`, `texldd`, `texldb`/`texldp` style modifiers (BIAS/DZ/DW), `texkill`,
+  `if`/`ifc`/`else`/`endif`, `setp` and predicated instructions,
+  `rep`/`endrep`, `loop`/`endloop`, `break`/`breakc`/`breakp`,
+  `call`/`callnz`/`label`/`ret`, `def`/`defb`, `dcl` (skipped) and relative
+  constant addressing `c[a0.x + N]` (constants mirrored into a private array).
+  Samplers bind at set 1 binding `4+N` and textures at `8+N`; `vPos` maps to
+  `BuiltIn FragCoord`. Anything else fails closed.
 - **Replay**: `vultra_bench --translation-draw-replay --draw-capture-dir <dir>`
   loads the capture in the generic path, translates the shaders, binds the
   canonical descriptors and compares the rendered image, depth and stencil
