@@ -23,6 +23,7 @@
 #include "vultra/translate/shader_probe.hpp"
 #include "vultra/translate/d3d11_stencil_probe.hpp"
 #include "vultra/translate/vgir.hpp"
+#include "vultra/translate/d3d9_shader.hpp"
 #include "vultra/translate/frame_capture.hpp"
 #include "vultra/translate/frame_sequence.hpp"
 #include "vultra/translate/image_export.hpp"
@@ -41,6 +42,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -131,6 +133,7 @@ void PrintUsage() {
         "  --translation-adapters Read-only DXGI adapter enumeration\n"
         "  --translation-features Opt-in D3D11/D3D12/OpenGL feature-level probe\n"
         "  --translation-d3d9-capture  Capture one indexed D3D9 draw into --draw-capture-dir\n"
+        "  --translation-d3d9-shader   Translate a D3D9 shader file (--d3d9-shader-file, --d3d9-shader-stage vs|ps)\n"
         "  --translation-sample   Shader-driven D3D11 pass-through sample through the proxy\n"
         "  --translation-swapchain  Multi-present/resize swapchain interception probe\n"
         "  --translation-present1   Same probe using IDXGISwapChain1::Present1\n"
@@ -774,6 +777,9 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_adapters = false;
     bool translation_features = false;
     bool translation_d3d9_capture = false;
+    bool translation_d3d9_shader = false;
+    std::string d3d9_shader_file;
+    bool d3d9_shader_pixel = false;
     bool translation_sample = false;
     bool translation_swapchain = false;
     bool translation_present1 = false;
@@ -977,6 +983,25 @@ int wmain(int argc, wchar_t** argv) {
         }
         if (arg == "--translation-features") {
             translation_features = true;
+            continue;
+        }
+        if (arg == "--translation-d3d9-shader") {
+            translation_d3d9_shader = true;
+            continue;
+        }
+        if (arg == "--d3d9-shader-file") {
+            const auto v = value("d3d9-shader-file");
+            if (!v) { std::cerr << "--d3d9-shader-file requires a path\n"; return 2; }
+            d3d9_shader_file = *v;
+            continue;
+        }
+        if (arg == "--d3d9-shader-stage") {
+            const auto v = value("d3d9-shader-stage");
+            if (!v || (*v != "vs" && *v != "ps")) {
+                std::cerr << "--d3d9-shader-stage requires vs or ps\n";
+                return 2;
+            }
+            d3d9_shader_pixel = *v == "ps";
             continue;
         }
         if (arg == "--translation-d3d9-capture") {
@@ -1967,6 +1992,58 @@ int wmain(int argc, wchar_t** argv) {
             }
         }
         return result.capture_written ? 0 : 3;
+    }
+    if (translation_d3d9_shader) {
+        if (d3d9_shader_file.empty()) {
+            std::cerr << "--translation-d3d9-shader requires --d3d9-shader-file <path>\n";
+            return 2;
+        }
+        const auto input_path =
+            std::filesystem::path(vultra::platform::WideFromUtf8(d3d9_shader_file));
+        std::ifstream input(input_path, std::ios::binary | std::ios::ate);
+        if (!input) {
+            std::cerr << "could not read the D3D9 shader file\n";
+            return 2;
+        }
+        const auto size = input.tellg();
+        std::vector<uint8_t> bytes(static_cast<size_t>(size));
+        input.seekg(0, std::ios::beg);
+        input.read(reinterpret_cast<char*>(bytes.data()),
+                   static_cast<std::streamsize>(bytes.size()));
+        const auto translation =
+            vultra::translate::TranslateD3d9Shader(bytes, d3d9_shader_pixel);
+        vultra::json::Value root = vultra::json::Value::Object{};
+        root.Set("tool", "vultra_d3d9_shader");
+        root.Set("build", vultra::BuildInfoSummary());
+        root.Set("timestamp", vultra::bench::UtcTimestamp());
+        root.Set("stage", d3d9_shader_pixel ? "ps" : "vs");
+        root.Set("input_bytes", static_cast<uint32_t>(bytes.size()));
+        root.Set("success", translation.success);
+        root.Set("error", translation.error);
+        root.Set("instruction_count", translation.instruction_count);
+        root.Set("spirv_bytes", static_cast<uint32_t>(translation.spirv.size()));
+        if (translation.success) {
+            auto output_path = input_path;
+            output_path.replace_extension(L".spv");
+            std::ofstream output(output_path, std::ios::binary | std::ios::trunc);
+            output.write(reinterpret_cast<const char*>(translation.spirv.data()),
+                         static_cast<std::streamsize>(translation.spirv.size()));
+            if (!output.good()) {
+                std::cerr << "could not write the translated SPIR-V\n";
+                return 2;
+            }
+            root.Set("spirv_path", vultra::platform::Utf8FromWide(output_path.wstring()));
+        }
+        const std::string serialized = vultra::json::Serialize(root, true);
+        std::cout << "\nVultra D3D9 shader translation\n" << serialized << "\n";
+        if (!json_path.empty()) {
+            const auto path = std::filesystem::path(vultra::platform::WideFromUtf8(json_path));
+            if (!vultra::platform::WriteTextFile(path, serialized)) {
+                std::cerr << "could not write the D3D9 shader report\n";
+                return 2;
+            }
+        }
+        return translation.success ? 0 : 3;
     }
     if (translation_features) {
         const auto result = vultra::translate::RunFeatureProbe();

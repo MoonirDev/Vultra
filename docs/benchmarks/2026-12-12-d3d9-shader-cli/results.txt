@@ -1,0 +1,2 @@
+ps_2_0 tex2D+if/else: 304 input bytes -> 7 instructions, 2040 SPIR-V bytes, module valid
+vs_2_0 matrix mul+loop: 376 input bytes -> 9 instructions, 3296 SPIR-V bytes, module valid
