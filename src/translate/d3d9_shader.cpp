@@ -28,6 +28,8 @@ constexpr uint32_t kOpConstantComposite = 44;
 constexpr uint32_t kOpFunction = 54;
 constexpr uint32_t kOpFunctionCall = 57;
 constexpr uint32_t kOpAccessChain = 65;
+constexpr uint32_t kOpDPdx = 207;
+constexpr uint32_t kOpDPdy = 208;
 constexpr uint32_t kOpIAdd = 128;
 constexpr uint32_t kOpConvertFToS = 110;
 constexpr uint32_t kOpTypeArray = 28;
@@ -191,6 +193,8 @@ constexpr uint32_t kOpcodeBreak = 44;
 constexpr uint32_t kOpcodeBreakc = 45;
 constexpr uint32_t kOpcodeCmp = 88;
 constexpr uint32_t kOpcodeDp2add = 90;
+constexpr uint32_t kOpcodeDsx = 91;
+constexpr uint32_t kOpcodeDsy = 92;
 constexpr uint32_t kOpcodeSetp = 94;
 constexpr uint32_t kOpcodeMin = 10;
 constexpr uint32_t kOpcodeMax = 11;
@@ -1480,6 +1484,8 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         case kOpcodeCrs: source_count = 2; break;
         case kOpcodeAbs:
         case kOpcodeNrm:
+        case kOpcodeDsx:
+        case kOpcodeDsy:
         case kOpcodeSincos:
         case kOpcodeExpp:
         case kOpcodeLogp:
@@ -1651,6 +1657,10 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             value = builder.Id();
             builder.Emit(kOpFAdd,
                          {emitter.type_vec4, value, splat, sources[2]});
+        } else if (opcode == kOpcodeDsx || opcode == kOpcodeDsy) {
+            value = builder.Id();
+            builder.Emit(opcode == kOpcodeDsx ? kOpDPdx : kOpDPdy,
+                         {emitter.type_vec4, value, sources[0]});
         } else if (opcode == kOpcodeSgn) {
             value = emitter.ExtInst(6, {sources[0]});  // FSign
         } else if (opcode == kOpcodeMova) {
