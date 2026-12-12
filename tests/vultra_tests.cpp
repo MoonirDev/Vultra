@@ -5728,6 +5728,7 @@ VULTRA_TEST(d3d9_subset_translates_probe_shaders) {
     append(&vs_words, instruction(31, {0x80000000u, 0x900F0000u}));
     append(&vs_words, instruction(4, {0xC00F0000u, 0x90240000u, 0xA0400001u,
                                       0xA0150001u}));
+    append(&vs_words, instruction(46, {0xB0000000u, 0xA0E40000u}));  // mova a0, c0
     append(&vs_words, instruction(1, {0xD00F0000u, 0xA0E40000u}));
     vs_words.push_back(0x0000FFFFu);
     // Synthetic ps_2_0: mov r0, v0; mov oC0, r0; end.
@@ -5838,6 +5839,7 @@ VULTRA_TEST(d3d9_subset_translates_extended_alu) {
     append(instruction(78, {0x800F000Bu, 0xA0E40000u}));  // expp r11, c0
     append(instruction(79, {0x800F000Bu, 0xA0E40000u}));  // logp r11, c0
     append(instruction(23, {0x800F000Cu, 0xA0E40000u, 0xA0E40001u}));  // m3x3 r12, c0, c1
+    append(instruction(34, {0x800F000Du, 0xA0E40000u}));  // sgn r13, c0
     append(instruction(20, {0x800F0006u, 0x90E40000u, 0xA0E40000u}));  // m4x4 r6, v0, c0
     append(instruction(1, {0x800F0800u, 0x80E40000u}));   // mov oC0, r0
     words.push_back(0x0000FFFFu);

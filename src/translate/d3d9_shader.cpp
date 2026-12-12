@@ -154,6 +154,8 @@ constexpr uint32_t kOpcodeSge = 13;
 constexpr uint32_t kOpcodeLrp = 18;
 constexpr uint32_t kOpcodePow = 32;
 constexpr uint32_t kOpcodeCrs = 33;
+constexpr uint32_t kOpcodeSgn = 34;
+constexpr uint32_t kOpcodeMova = 46;
 constexpr uint32_t kOpcodeLoop = 27;
 constexpr uint32_t kOpcodeEndloop = 29;
 constexpr uint32_t kOpcodeRep = 38;
@@ -1349,6 +1351,8 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         case kOpcodeSincos:
         case kOpcodeExpp:
         case kOpcodeLogp:
+        case kOpcodeSgn:
+        case kOpcodeMova:
         case kOpcodeTexkill: source_count = 1; break;
         case kOpcodeMin:
         case kOpcodeMax: source_count = 2; break;
@@ -1494,6 +1498,11 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             value = builder.Id();
             builder.Emit(kOpFAdd,
                          {emitter.type_vec4, value, splat, sources[2]});
+        } else if (opcode == kOpcodeSgn) {
+            value = emitter.ExtInst(6, {sources[0]});  // FSign
+        } else if (opcode == kOpcodeMova) {
+            // Address register move: round to the nearest integer.
+            value = emitter.ExtInst(1, {sources[0]});  // Round
         } else if (opcode == kOpcodeSincos) {
             // dest.x = cos(src.x), dest.y = sin(src.x); z/w are undefined in
             // D3D9 and written as the same values.
