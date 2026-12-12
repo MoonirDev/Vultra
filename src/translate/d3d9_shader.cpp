@@ -34,7 +34,10 @@ constexpr uint32_t kOpStore = 62;
 constexpr uint32_t kOpVectorShuffle = 79;
 constexpr uint32_t kOpCompositeConstruct = 80;
 constexpr uint32_t kOpCompositeExtract = 81;
+constexpr uint32_t kOpExtInstImport = 11;
+constexpr uint32_t kOpExtInst = 12;
 constexpr uint32_t kOpFNegate = 127;
+constexpr uint32_t kOpFDiv = 136;
 constexpr uint32_t kOpFAdd = 129;
 constexpr uint32_t kOpFMul = 133;
 constexpr uint32_t kOpDot = 148;
@@ -59,6 +62,12 @@ struct Builder {
     uint32_t Id() { return bound++; }
 
     void Emit(uint32_t opcode, std::initializer_list<uint32_t> operands) {
+        words.push_back((static_cast<uint32_t>(operands.size() + 1) << 16) |
+                        opcode);
+        words.insert(words.end(), operands.begin(), operands.end());
+    }
+
+    void EmitVector(uint32_t opcode, const std::vector<uint32_t>& operands) {
         words.push_back((static_cast<uint32_t>(operands.size() + 1) << 16) |
                         opcode);
         words.insert(words.end(), operands.begin(), operands.end());
@@ -89,6 +98,7 @@ struct Operand {
     uint32_t swizzle = 0xE4;
     uint32_t write_mask = 0xF;
     bool negate = false;
+    bool abs = false;
     bool modifier_unsupported = false;
 };
 
@@ -96,8 +106,15 @@ constexpr uint32_t kOpcodeNop = 0;
 constexpr uint32_t kOpcodeMov = 1;
 constexpr uint32_t kOpcodeAdd = 2;
 constexpr uint32_t kOpcodeMad = 4;
+constexpr uint32_t kOpcodeRcp = 6;
+constexpr uint32_t kOpcodeRsq = 7;
 constexpr uint32_t kOpcodeMul = 5;
 constexpr uint32_t kOpcodeDp4 = 9;
+constexpr uint32_t kOpcodeMin = 10;
+constexpr uint32_t kOpcodeMax = 11;
+constexpr uint32_t kOpcodeExp = 14;
+constexpr uint32_t kOpcodeLog = 15;
+constexpr uint32_t kOpcodeFrc = 17;
 constexpr uint32_t kOpcodeDcl = 31;
 constexpr uint32_t kOpcodeDef = 81;
 constexpr uint32_t kOpcodeComment = 0xFFFE;
@@ -126,7 +143,9 @@ Operand DecodeOperand(uint32_t token, bool destination) {
     const uint32_t modifier = (token >> 24) & 0xFu;
     if (!destination) {
         operand.negate = modifier == 3;  // D3DSPSM_NEG
-        operand.modifier_unsupported = modifier != 0 && modifier != 3;
+        operand.abs = modifier == 4;     // D3DSPSM_ABS
+        operand.modifier_unsupported =
+            modifier != 0 && modifier != 3 && modifier != 4;
     }
     return operand;
 }
@@ -149,6 +168,8 @@ struct Emitter {
     uint32_t main_function = 0;
     uint32_t zero_float = 0;
     uint32_t zero_vec4 = 0;
+    uint32_t one_vec4 = 0;
+    uint32_t ext_inst_set = 0;
     std::unordered_map<uint32_t, uint32_t> variables;
     std::vector<uint32_t> interface_ids;
     std::string error;
@@ -224,6 +245,16 @@ struct Emitter {
         return result;
     }
 
+    uint32_t ExtInst(uint32_t instruction,
+                     const std::vector<uint32_t>& operands) {
+        std::vector<uint32_t> params = {type_vec4, builder.Id(), ext_inst_set,
+                                        instruction};
+        params.insert(params.end(), operands.begin(), operands.end());
+        const uint32_t result = params[1];
+        builder.EmitVector(kOpExtInst, params);
+        return result;
+    }
+
     bool LoadOperand(const Operand& operand, uint32_t* value) {
         bool ok = false;
         const uint32_t variable = Variable(operand.reg_class, operand.reg, &ok);
@@ -231,7 +262,10 @@ struct Emitter {
         if (operand.modifier_unsupported) {
             return Fail("unsupported source modifier");
         }
-        const uint32_t loaded = Swizzle(Load(variable), operand.swizzle);
+        uint32_t loaded = Swizzle(Load(variable), operand.swizzle);
+        if (operand.abs) {
+            loaded = ExtInst(4, {loaded});  // GLSL.std.450 FAbs
+        }
         if (operand.negate) {
             const uint32_t negated = builder.Id();
             builder.Emit(kOpFNegate, {type_vec4, negated, loaded});
@@ -316,6 +350,13 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
     builder.Emit(kOpConstantComposite,
                  {emitter.type_vec4, emitter.zero_vec4, emitter.zero_float,
                   emitter.zero_float, emitter.zero_float, emitter.zero_float});
+    const uint32_t one_float = builder.Id();
+    builder.Emit(kOpConstant, {emitter.type_float, one_float, 0x3F800000u});
+    emitter.one_vec4 = builder.Id();
+    builder.Emit(kOpConstantComposite,
+                 {emitter.type_vec4, emitter.one_vec4, one_float, one_float,
+                  one_float, one_float});
+    emitter.ext_inst_set = builder.Id();
 
     // Pass 1 over the token stream: declare every register variable in the
     // globals section and materialize def constants. Nothing is executed yet.
@@ -445,6 +486,13 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         case kOpcodeMul:
         case kOpcodeDp4: source_count = 2; break;
         case kOpcodeMad: source_count = 3; break;
+        case kOpcodeMin:
+        case kOpcodeMax: source_count = 2; break;
+        case kOpcodeRcp:
+        case kOpcodeRsq:
+        case kOpcodeExp:
+        case kOpcodeLog:
+        case kOpcodeFrc: source_count = 1; break;
         default:
             result.error = "unsupported opcode " + std::to_string(opcode);
             return result;
@@ -477,6 +525,22 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             builder.Emit(kOpFMul, {emitter.type_vec4, product, sources[0], sources[1]});
             value = builder.Id();
             builder.Emit(kOpFAdd, {emitter.type_vec4, value, product, sources[2]});
+        } else if (opcode == kOpcodeMin) {
+            value = emitter.ExtInst(37, {sources[0], sources[1]});  // FMin
+        } else if (opcode == kOpcodeMax) {
+            value = emitter.ExtInst(40, {sources[0], sources[1]});  // FMax
+        } else if (opcode == kOpcodeFrc) {
+            value = emitter.ExtInst(10, {sources[0]});  // Fract
+        } else if (opcode == kOpcodeExp) {
+            value = emitter.ExtInst(29, {sources[0]});  // Exp2
+        } else if (opcode == kOpcodeLog) {
+            value = emitter.ExtInst(30, {sources[0]});  // Log2
+        } else if (opcode == kOpcodeRsq) {
+            value = emitter.ExtInst(32, {sources[0]});  // InverseSqrt
+        } else if (opcode == kOpcodeRcp) {
+            value = builder.Id();
+            builder.Emit(kOpFDiv,
+                         {emitter.type_vec4, value, emitter.one_vec4, sources[0]});
         } else {  // dp4
             const uint32_t dot = builder.Id();
             builder.Emit(kOpDot, {emitter.type_float, dot, sources[0], sources[1]});
@@ -514,6 +578,9 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
     Builder module;
     module.bound = builder.bound;
     module.Emit(kOpCapability, {kCapabilityShader});
+    module.Emit(kOpExtInstImport,
+                {emitter.ext_inst_set, 0x4C534C47u, 0x6474732Eu,
+                 0x3035342Eu, 0u});
     module.Emit(kOpMemoryModel, {kAddressingLogical, kMemoryModelGlsl450});
     {
         std::vector<uint32_t> entry_operands = {

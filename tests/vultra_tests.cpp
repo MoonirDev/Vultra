@@ -5737,7 +5737,7 @@ VULTRA_TEST(d3d9_subset_translates_probe_shaders) {
                                 sizeof(subset_dump)) > 0;
     if (dump_subset) {
         const auto dump = [](const char* name, const std::vector<uint8_t>& bytes) {
-            std::ofstream out(std::filesystem::path("C:/Users/LocalAcnt/AppData/Local/Temp") / name,
+            std::ofstream out(std::filesystem::temp_directory_path() / name,
                               std::ios::binary);
             out.write(reinterpret_cast<const char*>(bytes.data()),
                       static_cast<std::streamsize>(bytes.size()));
@@ -5759,6 +5759,53 @@ VULTRA_TEST(d3d9_subset_translates_probe_shaders) {
         vultra::translate::TranslateD3d9Shader(garbage, false);
     CHECK(!garbage_result.success);
     CHECK(!garbage_result.error.empty());
+}
+
+VULTRA_TEST(d3d9_subset_translates_extended_alu) {
+    // ps_2_0 with min/max/frc/rcp/rsq/exp/log and the negate/abs modifiers.
+    const auto instruction = [](uint32_t opcode, std::initializer_list<uint32_t> params) {
+        std::vector<uint32_t> words;
+        words.push_back((static_cast<uint32_t>(params.size()) << 24) | opcode);
+        words.insert(words.end(), params.begin(), params.end());
+        return words;
+    };
+    std::vector<uint32_t> words = {0xFFFF0200u};
+    const auto append = [&words](const std::vector<uint32_t>& more) {
+        words.insert(words.end(), more.begin(), more.end());
+    };
+    append(instruction(1, {0x800F0000u, 0xA0E40000u}));  // mov r0, c0
+    append(instruction(10, {0x800F0000u, 0x80E40000u, 0xA0E40001u}));  // min r0, r0, c1
+    append(instruction(11, {0x800F0000u, 0x80E40000u, 0xA0E40001u}));  // max
+    append(instruction(17, {0x800F0001u, 0x80E40000u}));  // frc r1, r0
+    append(instruction(6, {0x800F0001u, 0x80E40000u}));   // rcp r1, r0
+    append(instruction(7, {0x800F0001u, 0x80E40000u}));   // rsq r1, r0
+    append(instruction(14, {0x800F0001u, 0x80E40000u}));  // exp r1, r0
+    append(instruction(15, {0x800F0001u, 0x80E40000u}));  // log r1, r0
+    append(instruction(1, {0x800F0002u, 0x03E40000u}));   // mov r2, -r0
+    append(instruction(1, {0x800F0002u, 0x04E40000u}));   // mov r2, |r0|
+    append(instruction(1, {0x800F0800u, 0x80E40000u}));   // mov oC0, r0
+    words.push_back(0x0000FFFFu);
+    std::vector<uint8_t> bytes(words.size() * sizeof(uint32_t));
+    std::memcpy(bytes.data(), words.data(), bytes.size());
+    const auto translation = vultra::translate::TranslateD3d9Shader(bytes, true);
+    if (!translation.success) {
+        throw std::runtime_error("extended ALU translation failed: " +
+                                 translation.error);
+    }
+    CHECK(translation.success);
+    CHECK(translation.instruction_count >= 10);
+    uint32_t magic = 0;
+    std::memcpy(&magic, translation.spirv.data(), sizeof(magic));
+    CHECK_EQ(magic, 0x07230203u);
+    char subset_dump[8] = {};
+    if (GetEnvironmentVariableA("VULTRA_D3D9_SUBSET_DUMP", subset_dump,
+                                sizeof(subset_dump)) > 0) {
+        std::ofstream out(std::filesystem::temp_directory_path() /
+                              "vultra-d3d9-subset-ext.spv",
+                          std::ios::binary);
+        out.write(reinterpret_cast<const char*>(translation.spirv.data()),
+                  static_cast<std::streamsize>(translation.spirv.size()));
+    }
 }
 
 VULTRA_TEST(captured_draw_pixel_comparison) {

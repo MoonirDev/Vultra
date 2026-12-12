@@ -12,7 +12,10 @@ to SPIR-V and drives the D3D9 replay instead of the single hand-mapped pair.
   - decodes register operands with the split type field
     (`REGTYPE_MASK` plus `REGTYPE_MASK2`), register index, source swizzle,
     destination write mask and source modifier;
-  - supports `mov`, `add`, `mul`, `mad`, `dp4`, `def` and `dcl` (skipped);
+  - supports `mov`, `add`, `mul`, `mad`, `dp4`, `min`, `max`, `frc`, `rcp`,
+    `rsq`, `exp`, `log`, `def` and `dcl` (skipped), with the negate and abs
+    source modifiers (GLSL.std.450 is imported for min/max/frc/exp/log/rsq/abs,
+    rcp is `1/x`);
     VS registers vN/oPos/oN/cN/rN and PS registers vN/oCN/cN/rN;
   - emits SPIR-V 1.0 with one Input/Output interface variable per register
     (Location decorations, `BuiltIn Position` for oPos), private temps and
@@ -41,9 +44,12 @@ to SPIR-V and drives the D3D9 replay instead of the single hand-mapped pair.
   The rendered checksum equals the hand-mapped replay of the same capture,
   so the translated shaders reproduce the same image; the 16 edge pixels are
   the documented rasterizer tie-break.
-- Unit test `d3d9_subset_translates_probe_shaders` translates the committed
-  probe bytecode (structural checks), and rejects a wrong stage, truncated and
-  garbage input. Suite: 174 tests, 0 failures.
+- Unit tests `d3d9_subset_translates_probe_shaders` and
+  `d3d9_subset_translates_extended_alu` translate the committed probe bytecode
+  and a synthetic stream with the extended ALU ops and modifiers, and reject a
+  wrong stage, truncated and garbage input. All three dumped modules (probe VS,
+  probe PS, extended ALU) pass `spirv-val` for Vulkan 1.1. Suite: 175 tests,
+  0 failures.
 
 During development an invalid module (wrong `OpFMul` opcode and an entry-point
 word count that excluded interface ids) hung the GPU process; both were fixed
