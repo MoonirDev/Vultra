@@ -1,0 +1,6 @@
+﻿top-left (10,10): (64, 128, 191, 255)
+center (128,128): (64, 128, 191, 255)
+bottom-right text area (230,240): (26, 42, 67, 255)
+panel area (200,220): (26, 42, 67, 255)
+non-background panel bbox 110 198 253 245 sample (26, 42, 67, 255)
+text bbox 116 202 245 242

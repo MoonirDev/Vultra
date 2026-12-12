@@ -154,6 +154,8 @@ public:
         if (ps_) ps_->Release();
         if (layout_) layout_->Release();
         if (vb_) vb_->Release();
+        if (color_cb_) color_cb_->Release();
+        if (panel_blend_) panel_blend_->Release();
         if (text_vs_) text_vs_->Release();
         if (text_ps_) text_ps_->Release();
         if (text_layout_) text_layout_->Release();
@@ -227,7 +229,8 @@ private:
             "  return float4(position, 0.0, 1.0);\n"
             "}\n";
         const char* ps_source =
-            "float4 main() : SV_Target { return float4(0.1, 0.9, 0.2, 1.0); }\n";
+            "cbuffer PanelColor : register(b0) { float4 color; };\n"
+            "float4 main() : SV_Target { return color; }\n";
         std::vector<uint8_t> vs_blob;
         std::vector<uint8_t> ps_blob;
         if (!CompileShader(vs_source, "main", "vs_4_0", &vs_blob) ||
@@ -253,21 +256,34 @@ private:
             else if (_stricmp(position_text, "bottom-left") == 0) overlay_corner_ = 2;
             else if (_stricmp(position_text, "bottom-right") == 0) overlay_corner_ = 3;
         }
-        // Quarter-screen quad in the selected corner.
-        const float left = (overlay_corner_ == 1 || overlay_corner_ == 3) ? 0.5f : -1.0f;
-        const float right = left + 0.5f;
-        const float top = (overlay_corner_ >= 2) ? -0.5f : 1.0f;
-        const float bottom = top - 0.5f;
-        const float vertices[6][2] = {
-            {left, top},  {right, top},  {left, bottom},
-            {right, top}, {right, bottom}, {left, bottom}};
+        // The panel quad is rebuilt every frame from the text bounds.
         D3D11_BUFFER_DESC buffer_desc{};
-        buffer_desc.ByteWidth = sizeof(vertices);
-        buffer_desc.Usage = D3D11_USAGE_IMMUTABLE;
+        buffer_desc.ByteWidth = sizeof(float) * 12;
+        buffer_desc.Usage = D3D11_USAGE_DYNAMIC;
         buffer_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-        D3D11_SUBRESOURCE_DATA initial{};
-        initial.pSysMem = vertices;
-        if (FAILED(device_->CreateBuffer(&buffer_desc, &initial, &vb_))) {
+        buffer_desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        if (FAILED(device_->CreateBuffer(&buffer_desc, nullptr, &vb_))) {
+            return false;
+        }
+        D3D11_BUFFER_DESC cb_desc{};
+        cb_desc.ByteWidth = 16;
+        cb_desc.Usage = D3D11_USAGE_DYNAMIC;
+        cb_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        cb_desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        if (FAILED(device_->CreateBuffer(&cb_desc, nullptr, &color_cb_))) {
+            return false;
+        }
+        D3D11_BLEND_DESC blend_desc{};
+        blend_desc.RenderTarget[0].BlendEnable = TRUE;
+        blend_desc.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+        blend_desc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+        blend_desc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+        blend_desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+        blend_desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+        blend_desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+        blend_desc.RenderTarget[0].RenderTargetWriteMask =
+            D3D11_COLOR_WRITE_ENABLE_ALL;
+        if (FAILED(device_->CreateBlendState(&blend_desc, &panel_blend_))) {
             return false;
         }
         return InitializeText();
@@ -535,7 +551,6 @@ private:
         context_->IASetVertexBuffers(0, 1, &vb_, &stride, &offset);
         context_->VSSetShader(vs_, nullptr, 0);
         context_->PSSetShader(ps_, nullptr, 0);
-        context_->Draw(6, 0);
         char message[128] = {};
         std::snprintf(message, sizeof(message),
                       "overlay-draw width=%u height=%u format=%u", width_,
@@ -563,6 +578,42 @@ private:
         const float text_y = overlay_corner_ >= 2
                                  ? static_cast<float>(height_) - 46.0f - 8.0f
                                  : 8.0f;
+        // Alpha-blended background panel behind the HUD text.
+        {
+            const float panel_left = text_x - 6.0f;
+            const float panel_top = text_y - 4.0f;
+            const float panel_right = text_x + text_width + 6.0f;
+            const float panel_bottom = text_y + 44.0f;
+            const auto to_ndc_x = [this](float px) {
+                return px / static_cast<float>(width_) * 2.0f - 1.0f;
+            };
+            const auto to_ndc_y = [this](float py) {
+                return 1.0f - py / static_cast<float>(height_) * 2.0f;
+            };
+            const float vertices[6][2] = {
+                {to_ndc_x(panel_left), to_ndc_y(panel_top)},
+                {to_ndc_x(panel_right), to_ndc_y(panel_top)},
+                {to_ndc_x(panel_left), to_ndc_y(panel_bottom)},
+                {to_ndc_x(panel_right), to_ndc_y(panel_top)},
+                {to_ndc_x(panel_right), to_ndc_y(panel_bottom)},
+                {to_ndc_x(panel_left), to_ndc_y(panel_bottom)}};
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            if (SUCCEEDED(context_->Map(vb_, 0, D3D11_MAP_WRITE_DISCARD, 0,
+                                        &mapped))) {
+                std::memcpy(mapped.pData, vertices, sizeof(vertices));
+                context_->Unmap(vb_, 0);
+            }
+            const float panel_color[4] = {0.05f, 0.05f, 0.10f, 0.75f};
+            if (SUCCEEDED(context_->Map(color_cb_, 0, D3D11_MAP_WRITE_DISCARD, 0,
+                                        &mapped))) {
+                std::memcpy(mapped.pData, panel_color, sizeof(panel_color));
+                context_->Unmap(color_cb_, 0);
+            }
+            context_->PSSetConstantBuffers(0, 1, &color_cb_);
+            context_->OMSetBlendState(panel_blend_, nullptr, 0xFFFFFFFFu);
+            context_->Draw(6, 0);
+            context_->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFFu);
+        }
         DrawText(text, text_x, text_y, 2.0f);
         if (!adapter_name_.empty()) {
             DrawText(adapter_name_.c_str(), text_x, text_y + 22.0f, 1.0f);
@@ -756,6 +807,8 @@ private:
     ID3D11PixelShader* ps_ = nullptr;
     ID3D11InputLayout* layout_ = nullptr;
     ID3D11Buffer* vb_ = nullptr;
+    ID3D11Buffer* color_cb_ = nullptr;
+    ID3D11BlendState* panel_blend_ = nullptr;
     ID3D11VertexShader* text_vs_ = nullptr;
     ID3D11PixelShader* text_ps_ = nullptr;
     ID3D11InputLayout* text_layout_ = nullptr;
