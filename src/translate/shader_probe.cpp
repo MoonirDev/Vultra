@@ -9591,7 +9591,15 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         VkDeviceMemory depth_source_memory = VK_NULL_HANDLE;
         VkImage reference_source = VK_NULL_HANDLE;
         VkDeviceMemory reference_source_memory = VK_NULL_HANDLE;
-        vk::BufferAllocation reference_host;
+        vk::BufferAllocation reference_pixels;
+        vk::BufferAllocation reference_sums;
+        vk::BufferAllocation reference_readback;
+        VkShaderModule reference_checksum_shader = VK_NULL_HANDLE;
+        VkDescriptorSetLayout reference_checksum_layout = VK_NULL_HANDLE;
+        VkPipelineLayout reference_checksum_pipeline_layout = VK_NULL_HANDLE;
+        VkPipeline reference_checksum_pipeline = VK_NULL_HANDLE;
+        VkDescriptorPool reference_checksum_pool = VK_NULL_HANDLE;
+        VkDescriptorSet reference_checksum_set = VK_NULL_HANDLE;
         const auto release_sources = [&]() {
             if (before_source != VK_NULL_HANDLE) {
                 fn.vkDestroyImage(handle, before_source, nullptr);
@@ -9611,7 +9619,26 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             if (reference_source_memory != VK_NULL_HANDLE) {
                 fn.vkFreeMemory(handle, reference_source_memory, nullptr);
             }
-            device->DestroyBuffer(reference_host);
+            if (reference_checksum_pipeline != VK_NULL_HANDLE) {
+                fn.vkDestroyPipeline(handle, reference_checksum_pipeline, nullptr);
+            }
+            if (reference_checksum_pipeline_layout != VK_NULL_HANDLE) {
+                fn.vkDestroyPipelineLayout(handle, reference_checksum_pipeline_layout,
+                                           nullptr);
+            }
+            if (reference_checksum_layout != VK_NULL_HANDLE) {
+                fn.vkDestroyDescriptorSetLayout(handle, reference_checksum_layout,
+                                                nullptr);
+            }
+            if (reference_checksum_pool != VK_NULL_HANDLE) {
+                fn.vkDestroyDescriptorPool(handle, reference_checksum_pool, nullptr);
+            }
+            if (reference_checksum_shader != VK_NULL_HANDLE) {
+                fn.vkDestroyShaderModule(handle, reference_checksum_shader, nullptr);
+            }
+            device->DestroyBuffer(reference_pixels);
+            device->DestroyBuffer(reference_sums);
+            device->DestroyBuffer(reference_readback);
             device->DestroyBuffer(before_host);
             device->DestroyBuffer(depth_plane);
             device->DestroyBuffer(stencil_plane);
@@ -9646,6 +9673,125 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             result.error = error.empty() ? "live reference import failed" : error;
             return result;
         }
+        if (reference_source != VK_NULL_HANDLE) {
+            reference_pixels = device->CreateBuffer(
+                static_cast<uint64_t>(live->width) * live->height * 4,
+                VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                    VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &error);
+            reference_sums = device->CreateBuffer(
+                4 * sizeof(uint32_t),
+                VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                    VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                    VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &error);
+            reference_readback = device->CreateBuffer(
+                4 * sizeof(uint32_t), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                &error, true);
+            const std::vector<uint8_t> checksum_spirv(
+                vultra::shaders::image_checksum.begin(),
+                vultra::shaders::image_checksum.end());
+            reference_checksum_shader = device->CreateShaderModule(
+                checksum_spirv.data(), checksum_spirv.size(), &error);
+            if (reference_pixels.buffer == VK_NULL_HANDLE ||
+                reference_sums.buffer == VK_NULL_HANDLE ||
+                reference_readback.mapped == nullptr ||
+                reference_checksum_shader == VK_NULL_HANDLE) {
+                release_sources();
+                result.outcome = "setup-failed";
+                result.error = "reference checksum resources failed";
+                return result;
+            }
+            VkDescriptorSetLayoutBinding reference_bindings[2] = {};
+            for (uint32_t binding = 0; binding < 2; ++binding) {
+                reference_bindings[binding].binding = binding;
+                reference_bindings[binding].descriptorType =
+                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                reference_bindings[binding].descriptorCount = 1;
+                reference_bindings[binding].stageFlags =
+                    VK_SHADER_STAGE_COMPUTE_BIT;
+            }
+            VkDescriptorSetLayoutCreateInfo reference_layout_info{
+                VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+            reference_layout_info.bindingCount = 2;
+            reference_layout_info.pBindings = reference_bindings;
+            VkPipelineLayoutCreateInfo reference_pipeline_layout_info{
+                VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+            VkComputePipelineCreateInfo reference_compute{
+                VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+            reference_compute.stage.sType =
+                VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+            reference_compute.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+            reference_compute.stage.module = reference_checksum_shader;
+            reference_compute.stage.pName = "main";
+            VkDescriptorPoolSize reference_pool_size{};
+            reference_pool_size.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            reference_pool_size.descriptorCount = 2;
+            VkDescriptorPoolCreateInfo reference_pool_info{
+                VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+            reference_pool_info.maxSets = 1;
+            reference_pool_info.poolSizeCount = 1;
+            reference_pool_info.pPoolSizes = &reference_pool_size;
+            bool checksum_ready =
+                fn.vkCreateDescriptorSetLayout(handle, &reference_layout_info,
+                                               nullptr,
+                                               &reference_checksum_layout) ==
+                    VK_SUCCESS;
+            if (checksum_ready) {
+                reference_pipeline_layout_info.setLayoutCount = 1;
+                reference_pipeline_layout_info.pSetLayouts =
+                    &reference_checksum_layout;
+                checksum_ready =
+                    fn.vkCreatePipelineLayout(handle, &reference_pipeline_layout_info,
+                                              nullptr,
+                                              &reference_checksum_pipeline_layout) ==
+                    VK_SUCCESS;
+            }
+            if (checksum_ready) {
+                reference_compute.layout = reference_checksum_pipeline_layout;
+                checksum_ready =
+                    fn.vkCreateComputePipelines(handle, VK_NULL_HANDLE, 1,
+                                               &reference_compute, nullptr,
+                                               &reference_checksum_pipeline) ==
+                        VK_SUCCESS &&
+                    fn.vkCreateDescriptorPool(handle, &reference_pool_info, nullptr,
+                                              &reference_checksum_pool) ==
+                        VK_SUCCESS;
+            }
+            if (checksum_ready) {
+                VkDescriptorSetAllocateInfo reference_alloc{
+                    VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+                reference_alloc.descriptorPool = reference_checksum_pool;
+                reference_alloc.descriptorSetCount = 1;
+                reference_alloc.pSetLayouts = &reference_checksum_layout;
+                checksum_ready =
+                    fn.vkAllocateDescriptorSets(handle, &reference_alloc,
+                                               &reference_checksum_set) == VK_SUCCESS;
+            }
+            if (!checksum_ready) {
+                release_sources();
+                result.outcome = "setup-failed";
+                result.error = "reference checksum pipeline failed";
+                return result;
+            }
+            VkDescriptorBufferInfo reference_infos[2] = {
+                {reference_pixels.buffer, 0, VK_WHOLE_SIZE},
+                {reference_sums.buffer, 0, 4 * sizeof(uint32_t)}};
+            VkWriteDescriptorSet reference_writes[2] = {};
+            for (uint32_t binding = 0; binding < 2; ++binding) {
+                reference_writes[binding].sType =
+                    VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                reference_writes[binding].dstSet = reference_checksum_set;
+                reference_writes[binding].dstBinding = binding;
+                reference_writes[binding].descriptorCount = 1;
+                reference_writes[binding].descriptorType =
+                    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                reference_writes[binding].pBufferInfo = &reference_infos[binding];
+            }
+            fn.vkUpdateDescriptorSets(handle, 2, reference_writes, 0, nullptr);
+        }
         before_host = device->CreateBuffer(
             static_cast<uint64_t>(live->width) * live->height * 4,
             VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -9658,14 +9804,6 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
-        if (reference_source != VK_NULL_HANDLE) {
-            reference_host = device->CreateBuffer(
-                static_cast<uint64_t>(live->width) * live->height * 4,
-                VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                &error, true);
-        }
         stencil_plane = device->CreateBuffer(
             static_cast<uint64_t>(draw.depth_width) * draw.depth_height,
             VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -9754,7 +9892,56 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             reference_copy.imageExtent = {live->width, live->height, 1};
             fn.vkCmdCopyImageToBuffer(copy_command, reference_source,
                                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                                      reference_host.buffer, 1, &reference_copy);
+                                      reference_pixels.buffer, 1, &reference_copy);
+            // Reduce the reference on the GPU; only 16 bytes are read back.
+            VkBufferMemoryBarrier reference_pixels_barrier{
+                VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+            reference_pixels_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            reference_pixels_barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            reference_pixels_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            reference_pixels_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            reference_pixels_barrier.buffer = reference_pixels.buffer;
+            reference_pixels_barrier.offset = 0;
+            reference_pixels_barrier.size = VK_WHOLE_SIZE;
+            fn.vkCmdPipelineBarrier(copy_command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0,
+                                    nullptr, 1, &reference_pixels_barrier, 0, nullptr);
+            fn.vkCmdFillBuffer(copy_command, reference_sums.buffer, 0,
+                               4 * sizeof(uint32_t), 0);
+            VkBufferMemoryBarrier sums_barrier{
+                VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+            sums_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            sums_barrier.dstAccessMask =
+                VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+            sums_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            sums_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            sums_barrier.buffer = reference_sums.buffer;
+            sums_barrier.offset = 0;
+            sums_barrier.size = 4 * sizeof(uint32_t);
+            fn.vkCmdPipelineBarrier(copy_command, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0,
+                                    nullptr, 1, &sums_barrier, 0, nullptr);
+            fn.vkCmdBindPipeline(copy_command, VK_PIPELINE_BIND_POINT_COMPUTE,
+                                 reference_checksum_pipeline);
+            fn.vkCmdBindDescriptorSets(copy_command, VK_PIPELINE_BIND_POINT_COMPUTE,
+                                       reference_checksum_pipeline_layout, 0, 1,
+                                       &reference_checksum_set, 0, nullptr);
+            const uint32_t pixel_count = live->width * live->height;
+            fn.vkCmdDispatch(copy_command, (pixel_count + 255) / 256, 1, 1);
+            VkBufferMemoryBarrier sums_read{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+            sums_read.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+            sums_read.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            sums_read.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            sums_read.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            sums_read.buffer = reference_sums.buffer;
+            sums_read.offset = 0;
+            sums_read.size = 4 * sizeof(uint32_t);
+            fn.vkCmdPipelineBarrier(copy_command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                    VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1,
+                                    &sums_read, 0, nullptr);
+            VkBufferCopy sums_copy{0, 0, 4 * sizeof(uint32_t)};
+            fn.vkCmdCopyBuffer(copy_command, reference_sums.buffer,
+                               reference_readback.buffer, 1, &sums_copy);
         }
         fn.vkEndCommandBuffer(copy_command);
         VkDeviceMemory copy_keyed_memories[2] = {before_source_memory,
@@ -9846,14 +10033,17 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         }
         const GpuChecksum actual = ComputeGpuChecksum(
             offload.rendered_pixels.data(), offload.rendered_pixels.size());
-        GpuChecksum reference_sums{};
-        if (reference_host.buffer != VK_NULL_HANDLE && reference_host.mapped != nullptr) {
-            reference_sums = ComputeGpuChecksum(
-                static_cast<const uint8_t*>(reference_host.mapped),
-                static_cast<uint64_t>(live->width) * live->height * 4);
-            expected_sums = &reference_sums;
+        GpuChecksum reference_checksum_value{};
+        if (reference_readback.mapped != nullptr &&
+            reference_sums.buffer != VK_NULL_HANDLE) {
+            const auto* reference_words =
+                static_cast<const uint32_t*>(reference_readback.mapped);
+            for (int word = 0; word < 4; ++word) {
+                reference_checksum_value.values[word] = reference_words[word];
+            }
+            expected_sums = &reference_checksum_value;
             log::Write(log::Level::Info, "vulkan",
-                       "alt handoff uses the live reference sums");
+                       "alt handoff uses the live reference sums (GPU reduction)");
         }
         const uint32_t flag_value =
             (expected_sums != nullptr && actual == *expected_sums) ? 1u : 0u;
