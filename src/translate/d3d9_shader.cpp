@@ -187,10 +187,12 @@ constexpr uint32_t kOpcodeM3x4 = 22;
 constexpr uint32_t kOpcodeM3x3 = 23;
 constexpr uint32_t kOpcodeM3x2 = 24;
 constexpr uint32_t kOpcodeCall = 25;
+constexpr uint32_t kOpcodeCallnz = 26;
 constexpr uint32_t kOpcodeRet = 28;
 constexpr uint32_t kOpcodeLabel = 30;
 constexpr uint32_t kOpcodeBreak = 44;
 constexpr uint32_t kOpcodeBreakc = 45;
+constexpr uint32_t kOpcodeBreakp = 96;
 constexpr uint32_t kOpcodeCmp = 88;
 constexpr uint32_t kOpcodeDp2add = 90;
 constexpr uint32_t kOpcodeDsx = 91;
@@ -971,6 +973,48 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             i += 1 + length;
             continue;
         }
+        if (opcode == kOpcodeCallnz) {
+            if (length != 2) {
+                result.error = "callnz has an unexpected length";
+                return false;
+            }
+            const Operand target = DecodeOperand(params[0], false, pixel_stage);
+            const auto found = label_functions.find(target.reg);
+            if (found == label_functions.end()) {
+                result.error = "callnz to an undefined label";
+                return false;
+            }
+            if (emitted_functions.find(found->second) == emitted_functions.end()) {
+                result.error = "callnz to a label that is not emitted yet";
+                return false;
+            }
+            uint32_t condition_value = 0;
+            if (!emitter.LoadOperand(DecodeOperand(params[1], false, pixel_stage),
+                                     &condition_value)) {
+                result.error = emitter.error.empty() ? "callnz condition failure"
+                                                     : emitter.error;
+                return false;
+            }
+            const uint32_t nonzero = builder.Id();
+            builder.Emit(kOpFOrdNotEqual,
+                         {emitter.type_bvec4, nonzero, condition_value,
+                          emitter.zero_vec4});
+            const uint32_t any = builder.Id();
+            builder.Emit(kOpAny, {emitter.type_bool, any, nonzero});
+            const uint32_t call_block = builder.Id();
+            const uint32_t merge_block = builder.Id();
+            builder.Emit(kOpSelectionMerge, {merge_block, 0u});
+            builder.Emit(kOpBranchConditional, {any, call_block, merge_block});
+            builder.Emit(kOpLabel, {call_block});
+            const uint32_t call_result = builder.Id();
+            builder.Emit(kOpFunctionCall,
+                         {emitter.type_void, call_result, found->second});
+            builder.Emit(kOpBranch, {merge_block});
+            builder.Emit(kOpLabel, {merge_block});
+            ++result.instruction_count;
+            i += 1 + length;
+            continue;
+        }
         if (opcode == kOpcodeCall) {
             if (length < 1) {
                 result.error = "call has an unexpected length";
@@ -1129,6 +1173,45 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 builder.Emit(kOpBranch, {block.header});
                 builder.Emit(kOpLabel, {block.merge});
             }
+            ++result.instruction_count;
+            i += 1 + length;
+            continue;
+        }
+        if (opcode == kOpcodeBreakp) {
+            if (rep_stack.empty()) {
+                result.error = "breakp outside a rep loop";
+                return false;
+            }
+            if (length != 1) {
+                result.error = "breakp has an unexpected length";
+                return false;
+            }
+            const Operand predicate = DecodeOperand(params[0], false, pixel_stage);
+            bool ok = false;
+            const uint32_t variable =
+                emitter.Variable(RegClass::Predicate, predicate.reg, &ok);
+            if (!ok) {
+                result.error = "breakp predicate variable failure";
+                return false;
+            }
+            const uint32_t loaded = emitter.Load(variable);
+            const uint32_t nonzero = builder.Id();
+            builder.Emit(kOpFOrdNotEqual,
+                         {emitter.type_bvec4, nonzero, loaded, emitter.zero_vec4});
+            uint32_t any = builder.Id();
+            builder.Emit(kOpAny, {emitter.type_bool, any, nonzero});
+            if (predicate.negate) {
+                const uint32_t negated = builder.Id();
+                builder.Emit(kOpLogicalNot, {emitter.type_bool, negated, any});
+                any = negated;
+            }
+            const uint32_t break_block = builder.Id();
+            const uint32_t merge_block = builder.Id();
+            builder.Emit(kOpSelectionMerge, {merge_block, 0u});
+            builder.Emit(kOpBranchConditional, {any, break_block, merge_block});
+            builder.Emit(kOpLabel, {break_block});
+            builder.Emit(kOpBranch, {rep_stack.back().merge});
+            builder.Emit(kOpLabel, {merge_block});
             ++result.instruction_count;
             i += 1 + length;
             continue;

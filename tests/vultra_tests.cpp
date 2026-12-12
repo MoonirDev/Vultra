@@ -5826,6 +5826,7 @@ VULTRA_TEST(d3d9_subset_translates_extended_alu) {
     append(instruction(38, {0xF0000000u}));  // rep i0 (loop register)
     append(instruction(1, {0x800F0005u, 0xA0E40000u}));  // mov r5, c0
     append(instruction(44, {0}));  // break
+    append(instruction(96, {0x30E41000u}));  // breakp p0
     append(instruction(45 | (1u << 16), {0x80E40000u, 0xA0E40000u}));  // breakc_gt
     append(instruction(39, {0}));  // endrep
     append(instruction(88, {0x800F0006u, 0x80E40000u, 0xA0E40000u, 0xA0E40001u}));  // cmp
@@ -5910,6 +5911,7 @@ VULTRA_TEST(d3d9_subset_translates_call_label) {
         words.insert(words.end(), more.begin(), more.end());
     };
     append(instruction(25, {0x20000800u}));               // call l0
+    append(instruction(26, {0x20000800u, 0xA0E40000u})); // callnz l0, c0
     append(instruction(1, {0xC00F0000u, 0xA0E40000u}));   // mov oPos, c0
     append(instruction(30, {0x20000800u}));               // label l0
     append(instruction(1, {0xC00F0000u, 0xA0E40001u}));   // mov oPos, c1
