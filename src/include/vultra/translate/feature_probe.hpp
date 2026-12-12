@@ -46,6 +46,10 @@ struct D3d9FeatureInfo {
     bool readback_ok = false;
     uint64_t rendered_checksum = 0;
     uint32_t center_pixel = 0;
+    uint32_t center_rgba[4] = {};
+    bool readback_match = false;
+    uint64_t cpu_checksum = 0;
+    uint32_t mismatched_pixels = 0;
     std::string error;
 };
 
@@ -59,6 +63,10 @@ struct OpenGlFeatureInfo {
     bool readback_ok = false;
     uint64_t rgba_checksum = 0;
     uint32_t center_pixel = 0;
+    uint32_t center_rgba[4] = {};
+    bool readback_match = false;
+    uint64_t cpu_checksum = 0;
+    uint32_t mismatched_pixels = 0;
     std::string version;
     std::string glsl_version;
     std::string renderer;

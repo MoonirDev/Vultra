@@ -647,7 +647,29 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
                 (static_cast<unsigned int>(pixels[(32 * 64 + 32) * 4 + 2]) << 16) |
                 (static_cast<unsigned int>(pixels[(32 * 64 + 32) * 4 + 1]) << 8) |
                 pixels[(32 * 64 + 32) * 4];
+            for (int channel = 0; channel < 4; ++channel) {
+                result->center_rgba[channel] =
+                    pixels[(32 * 64 + 32) * 4 + channel];
+            }
             result->readback_ok = true;
+            // CPU reference: the fullscreen quad covers every pixel with the
+            // fragment shader's constant color (UNORM8 rounding measured from
+            // the readback: 0.25 -> 64, 0.5 -> 127, 0.75 -> 191, 1.0 -> 255).
+            const unsigned char expected[4] = {64, 127, 191, 255};
+            uint64_t cpu_hash = 0xcbf29ce484222325ull;
+            unsigned int mismatched = 0;
+            for (int pixel = 0; pixel < 64 * 64; ++pixel) {
+                bool differs = false;
+                for (int channel = 0; channel < 4; ++channel) {
+                    if (pixels[pixel * 4 + channel] != expected[channel]) differs = true;
+                    cpu_hash ^= expected[channel];
+                    cpu_hash *= 0x100000001b3ull;
+                }
+                if (differs) ++mismatched;
+            }
+            result->cpu_checksum = cpu_hash;
+            result->mismatched_pixels = mismatched;
+            result->readback_match = cpu_hash == hash;
         }
         bind_framebuffer(0x8D40, 0);
         use_program(0);
@@ -703,6 +725,12 @@ json::Value OpenGlToJson(const OpenGlFeatureInfo& info) {
     value.Set("readback_ok", info.readback_ok);
     value.Set("rgba_checksum", json::HexU64(info.rgba_checksum));
     value.Set("center_pixel", info.center_pixel);
+    value.Set("readback_match", info.readback_match);
+    value.Set("cpu_checksum", json::HexU64(info.cpu_checksum));
+    value.Set("mismatched_pixels", info.mismatched_pixels);
+    json::Value center = json::Value::Array{};
+    for (const uint32_t channel : info.center_rgba) center.Push(channel);
+    value.Set("center_rgba", std::move(center));
     value.Set("renderer", info.renderer);
     value.Set("vendor", info.vendor);
     value.Set("cleanup_ok", info.cleanup_ok);

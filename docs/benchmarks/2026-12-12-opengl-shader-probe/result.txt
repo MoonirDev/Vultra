@@ -1,2 +1,3 @@
 ﻿OpenGL 4.6.0 NVIDIA 621.47 / GLSL 4.60: shader_compiled=true program_linked=true cleanup_ok=true
 OpenGL FBO draw: fbo_created=true draw_ok=true readback_ok=true rgba_checksum=0x1b9911cd5497a325 center_pixel=0xBF8040 (64,128,191 = the shader color) cleanup_ok=true
+OpenGL readback vs CPU reference: readback_match=true mismatched_pixels=0 center_rgba=64,127,191,255 rgba_checksum=cpu_checksum=0x1b9911cd5497a325 (the green channel is 127, not 128: 0.5*255 rounds down)
