@@ -792,6 +792,15 @@ struct CapturedDrawData {
     uint32_t index_count = 0;
     uint32_t start_index = 0;
     int32_t base_vertex = 0;
+    // Non-indexed draws reuse index_count/start_index for the vertex range.
+    bool indexed = true;
+    // D3D primitive topology (4 triangle list, 5 triangle strip).
+    uint32_t topology = 4;
+    bool scissor_enabled = false;
+    int32_t scissor_left = 0;
+    int32_t scissor_top = 0;
+    int32_t scissor_right = 0;
+    int32_t scissor_bottom = 0;
     uint32_t width = 0;
     uint32_t height = 0;
     float viewport_x = 0.0f;
@@ -1491,9 +1500,22 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
     const auto api = values.find("api");
     if (api != values.end()) draw->api = api->second;
     ParseU32(values, "rtv_samples", &draw->rtv_samples);
-    if (draw->draw_type != "DrawIndexed") {
-        *error = "only DrawIndexed captures are supported";
+    draw->indexed = draw->draw_type == "DrawIndexed";
+    if (draw->draw_type != "DrawIndexed" && draw->draw_type != "Draw") {
+        *error = "only Draw and DrawIndexed captures are supported";
         return false;
+    }
+    if (!draw->indexed) {
+        // Non-indexed draws carry vertex_count/start_vertex instead.
+        uint32_t vertex_count = 0;
+        uint32_t start_vertex = 0;
+        if (!ParseU32(values, "vertex_count", &vertex_count) ||
+            !ParseU32(values, "start_vertex", &start_vertex) || vertex_count == 0) {
+            *error = "manifest.txt is missing the non-indexed vertex range";
+            return false;
+        }
+        draw->index_count = vertex_count;
+        draw->start_index = start_vertex;
     }
     uint32_t topology = 0;
     uint32_t ib_format = 0;
@@ -1507,15 +1529,18 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         *error = "manifest.txt is missing topology/depth/raster state";
         return false;
     }
-    if (topology != 4) {
-        *error = "only triangle-list captures are supported";
+    if (topology != 4 && topology != 5) {
+        *error = "only triangle-list and triangle-strip captures are supported";
         return false;
     }
-    if (ib_format != 57 && ib_format != 42) {
-        *error = "only R16_UINT and R32_UINT index buffers are supported";
-        return false;
+    draw->topology = topology;
+    if (draw->indexed) {
+        if (ib_format != 57 && ib_format != 42) {
+            *error = "only R16_UINT and R32_UINT index buffers are supported";
+            return false;
+        }
+        draw->ib_format = ib_format;
     }
-    draw->ib_format = ib_format;
     if (fill != 3) {
         *error = "only solid-fill captures are supported";
         return false;
@@ -1677,8 +1702,20 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         return false;
     }
     if (scissor != 0) {
-        *error = "scissor-enabled captures are not supported";
-        return false;
+        const auto rect = values.find("scissor_rect");
+        if (rect == values.end() ||
+            sscanf_s(rect->second.c_str(), "%d,%d,%d,%d", &draw->scissor_left,
+                     &draw->scissor_top, &draw->scissor_right,
+                     &draw->scissor_bottom) != 4 ||
+            draw->scissor_left < 0 || draw->scissor_top < 0 ||
+            draw->scissor_right > static_cast<int32_t>(draw->width) ||
+            draw->scissor_bottom > static_cast<int32_t>(draw->height) ||
+            draw->scissor_right <= draw->scissor_left ||
+            draw->scissor_bottom <= draw->scissor_top) {
+            *error = "scissor-enabled capture has an invalid scissor rect";
+            return false;
+        }
+        draw->scissor_enabled = true;
     }
     if (depth_bias != 0 || slope_bias != 0.0f || bias_clamp != 0.0f) {
         *error = "depth-bias captures are not supported";
@@ -1842,10 +1879,13 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
     }
 
     if (!ReadFile(root / "vb.bin", &draw->vertex_data) ||
-        !ReadFile(root / "ib.bin", &draw->index_data) ||
         !ReadFile(root / "texture.bin", &draw->texture_data) ||
         !ReadFile(root / "rtv_before.bin", &draw->before) ||
         !ReadFile(root / "rtv_after.bin", &draw->after)) {
+        *error = "captured draw binaries are missing";
+        return false;
+    }
+    if (draw->indexed && !ReadFile(root / "ib.bin", &draw->index_data)) {
         *error = "captured draw binaries are missing";
         return false;
     }
@@ -1945,26 +1985,34 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         *error = "captured geometry is incomplete";
         return false;
     }
-    const uint32_t index_stride = draw->ib_format == 42 ? 4u : 2u;
-    if (draw->index_data.size() <
-        (static_cast<size_t>(draw->start_index) + draw->index_count) *
-            index_stride) {
-        *error = "captured index data is shorter than the draw range";
-        return false;
-    }
     uint32_t max_index = 0;
-    for (uint32_t i = 0; i < draw->index_count; ++i) {
-        const size_t position =
-            (static_cast<size_t>(draw->start_index) + i) * index_stride;
-        uint32_t index = 0;
-        if (index_stride == 4) {
-            std::memcpy(&index, draw->index_data.data() + position, 4);
-        } else {
-            uint16_t short_index = 0;
-            std::memcpy(&short_index, draw->index_data.data() + position, 2);
-            index = short_index;
+    if (draw->indexed) {
+        const uint32_t index_stride = draw->ib_format == 42 ? 4u : 2u;
+        if (draw->index_data.size() <
+            (static_cast<size_t>(draw->start_index) + draw->index_count) *
+                index_stride) {
+            *error = "captured index data is shorter than the draw range";
+            return false;
         }
-        if (index > max_index) max_index = index;
+        for (uint32_t i = 0; i < draw->index_count; ++i) {
+            const size_t position =
+                (static_cast<size_t>(draw->start_index) + i) * index_stride;
+            uint32_t index = 0;
+            if (index_stride == 4) {
+                std::memcpy(&index, draw->index_data.data() + position, 4);
+            } else {
+                uint16_t short_index = 0;
+                std::memcpy(&short_index, draw->index_data.data() + position, 2);
+                index = short_index;
+            }
+            if (index > max_index) max_index = index;
+        }
+    } else {
+        if (draw->index_count == 0) {
+            *error = "captured vertex range is empty";
+            return false;
+        }
+        max_index = draw->start_index + draw->index_count - 1;
     }
     const int64_t highest_vertex =
         static_cast<int64_t>(draw->base_vertex) + static_cast<int64_t>(max_index);
@@ -4359,18 +4407,22 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         // indexed draw must stay within the captured slot data.
         const uint32_t index_stride = draw.ib_format == 42 ? 4u : 2u;
         uint32_t max_index = 0;
-        for (uint32_t i = 0; i < draw.index_count; ++i) {
-            const size_t position =
-                (static_cast<size_t>(draw.start_index) + i) * index_stride;
-            uint32_t index = 0;
-            if (index_stride == 4) {
-                std::memcpy(&index, draw.index_data.data() + position, 4);
-            } else {
-                uint16_t short_index = 0;
-                std::memcpy(&short_index, draw.index_data.data() + position, 2);
-                index = short_index;
+        if (draw.indexed) {
+            for (uint32_t i = 0; i < draw.index_count; ++i) {
+                const size_t position =
+                    (static_cast<size_t>(draw.start_index) + i) * index_stride;
+                uint32_t index = 0;
+                if (index_stride == 4) {
+                    std::memcpy(&index, draw.index_data.data() + position, 4);
+                } else {
+                    uint16_t short_index = 0;
+                    std::memcpy(&short_index, draw.index_data.data() + position, 2);
+                    index = short_index;
+                }
+                if (index > max_index) max_index = index;
             }
-            if (index > max_index) max_index = index;
+        } else {
+            max_index = draw.start_index + draw.index_count - 1;
         }
         const int64_t highest_vertex =
             static_cast<int64_t>(draw.base_vertex) + static_cast<int64_t>(max_index);
@@ -4599,9 +4651,13 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                 &error, true);
         }
     }
-    index_buffer = device->CreateBuffer(
-        draw.index_data.size(), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    if (draw.indexed) {
+        index_buffer = device->CreateBuffer(
+            draw.index_data.size(), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &error, true);
+    }
     uniform0 = device->CreateBuffer(
         draw.constant_buffers[0].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
@@ -4653,7 +4709,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
          (!stencil_upload.buffer || !stencil_readback.buffer)) ||
         (!use_live_before && !color_upload.buffer) ||
         (!use_gpu_checksum && !readback.buffer) ||
-        !index_buffer.buffer || !uniform0.buffer ||
+        (draw.indexed && !index_buffer.buffer) || !uniform0.buffer ||
         !uniform1.buffer || !uniform2.buffer ||
         (!draw.constant_buffers[3].empty() && !uniform3.buffer) ||
         (!draw.ps_constant_buffer.empty() && !uniform_ps.buffer)) {
@@ -4690,8 +4746,10 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                         mapped_bindings[i].data.data(),
                         mapped_bindings[i].data.size());
         }
-        std::memcpy(index_buffer.mapped, draw.index_data.data(),
-                    draw.index_data.size());
+        if (draw.indexed) {
+            std::memcpy(index_buffer.mapped, draw.index_data.data(),
+                        draw.index_data.size());
+        }
         std::memcpy(uniform0.mapped, draw.constant_buffers[0].data(),
                     draw.constant_buffers[0].size());
         std::memcpy(uniform1.mapped, draw.constant_buffers[1].data(),
@@ -5803,7 +5861,9 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     vertex_input.pVertexAttributeDescriptions = vertex_attributes.data();
     VkPipelineInputAssemblyStateCreateInfo input_assembly{
         VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
-    input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    input_assembly.topology = draw.topology == 5
+                                  ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP
+                                  : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     VkPipelineViewportStateCreateInfo viewport_state{
         VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
     viewport_state.viewportCount = 1;
@@ -6147,9 +6207,11 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     const VkDeviceSize index_offset = use_live_resources
                                           ? live_offsets->ib_offset
                                           : static_cast<VkDeviceSize>(0);
-    fn.vkCmdBindIndexBuffer(command_buffer, index_bind_buffer, index_offset,
-                            draw.ib_format == 42 ? VK_INDEX_TYPE_UINT32
-                                                 : VK_INDEX_TYPE_UINT16);
+    if (draw.indexed) {
+        fn.vkCmdBindIndexBuffer(command_buffer, index_bind_buffer, index_offset,
+                                draw.ib_format == 42 ? VK_INDEX_TYPE_UINT32
+                                                     : VK_INDEX_TYPE_UINT16);
+    }
     VkViewport viewport{draw.viewport_x, draw.viewport_y + draw.viewport_height,
                         draw.viewport_width, -draw.viewport_height, 0.0f, 1.0f};
     // Split-frame replay: each tile renders only its row band while the
@@ -6167,13 +6229,33 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         tile_y1 = static_cast<uint32_t>(static_cast<uint64_t>(draw.height) *
                                        (tile_index + 1) / tile_count);
     }
-    VkRect2D scissor{{0, static_cast<int32_t>(tile_y0)},
-                     {draw.width, tile_y1 - tile_y0}};
+    int32_t scissor_left = 0;
+    int32_t scissor_top = static_cast<int32_t>(tile_y0);
+    int32_t scissor_right = static_cast<int32_t>(draw.width);
+    int32_t scissor_bottom = static_cast<int32_t>(tile_y1);
+    if (draw.scissor_enabled) {
+        scissor_left = draw.scissor_left;
+        scissor_right = draw.scissor_right;
+        scissor_top = (std::max)(scissor_top, draw.scissor_top);
+        scissor_bottom = (std::min)(scissor_bottom, draw.scissor_bottom);
+    }
+    if (scissor_right <= scissor_left || scissor_bottom <= scissor_top) {
+        result.error = "the scissor rect does not intersect the rendered tile";
+        cleanup();
+        return result;
+    }
+    VkRect2D scissor{{scissor_left, scissor_top},
+                     {static_cast<uint32_t>(scissor_right - scissor_left),
+                      static_cast<uint32_t>(scissor_bottom - scissor_top)}};
     fn.vkCmdSetViewport(command_buffer, 0, 1, &viewport);
     fn.vkCmdSetScissor(command_buffer, 0, 1, &scissor);
     fn.vkCmdSetBlendConstants(command_buffer, draw.blend_factor);
-    fn.vkCmdDrawIndexed(command_buffer, draw.index_count, 1, draw.start_index, draw.base_vertex,
-                        0);
+    if (draw.indexed) {
+        fn.vkCmdDrawIndexed(command_buffer, draw.index_count, 1, draw.start_index,
+                            draw.base_vertex, 0);
+    } else {
+        fn.vkCmdDraw(command_buffer, draw.index_count, 1, draw.start_index, 0);
+    }
     fn.vkCmdEndRenderPass(command_buffer);
     VkMemoryBarrier to_transfer{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
     to_transfer.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;

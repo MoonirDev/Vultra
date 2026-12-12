@@ -104,6 +104,8 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
     // probes do not depend on Vulkan 1.3 instance/device support.
     VkPhysicalDeviceVulkan12Features enabled_vulkan12{
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+    VkPhysicalDeviceVulkan13Features enabled_vulkan13{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     bool translation_features_enabled = false;
     if (enable_translation_features) {
         if (info.api_version < VK_API_VERSION_1_3) {
@@ -117,6 +119,9 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
         }
         VkPhysicalDeviceVulkan12Features supported12{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+        VkPhysicalDeviceVulkan13Features supported13{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+        supported12.pNext = &supported13;
         VkPhysicalDeviceFeatures2 features2{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
         features2.pNext = &supported12;
@@ -157,6 +162,16 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
         enabled_vulkan12.bufferDeviceAddress = VK_TRUE;
         enabled_vulkan12.vulkanMemoryModel = VK_TRUE;
         enabled_vulkan12.vulkanMemoryModelDeviceScope = VK_TRUE;
+        // GLSL discard compiles to OpDemoteToHelperInvocation, which needs
+        // this feature when it is available.
+        if (supported13.shaderDemoteToHelperInvocation) {
+            enabled_vulkan13.shaderDemoteToHelperInvocation = VK_TRUE;
+        } else {
+            log::Write(log::Level::Warn, "vulkan",
+                       "GPU lacks shaderDemoteToHelperInvocation; shaders using "
+                       "discard may fail to create");
+        }
+        enabled_vulkan12.pNext = &enabled_vulkan13;
         translation_features_enabled = true;
     }
 

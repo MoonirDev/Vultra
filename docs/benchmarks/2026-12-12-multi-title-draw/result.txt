@@ -1,0 +1,7 @@
+﻿Multi-title draw support (DELTARUNE, D3D11 through the staged proxies):
+  capture: type=Draw (non-indexed), topology 4 and 5, scissor enabled (full target)
+  replay : draw_2 game-draw-replayed match=True validation_errors=0
+           draw_3 game-draw-replayed match=True validation_errors=0
+  Regressions: 20MTD draw 2602 exact, 2593-2602 chain 10/10,
+               D3D9 proxy capture tolerated=32
+  189 unit tests, 0 failures
