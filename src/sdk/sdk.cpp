@@ -1,5 +1,6 @@
 #include "vultra/sdk/vultra_sdk.h"
 
+#include "vultra/translate/d3d9_shader.hpp"
 #include "vultra/translate/frame_capture.hpp"
 #include "vultra/translate/image_export.hpp"
 #include "vultra/translate/frame_sequence.hpp"
@@ -139,6 +140,46 @@ int vultra_sdk_capabilities_json(char* buffer, size_t size) {
 }
 
 const char* vultra_sdk_last_error(void) { return g_last_error.c_str(); }
+
+int vultra_sdk_translate_d3d9_shader(const uint8_t* bytecode,
+                                    size_t bytecode_size, uint32_t pixel_stage,
+                                    uint8_t* spirv, size_t spirv_capacity,
+                                    VultraSdkShaderResult* result) {
+    if (result == nullptr) {
+        SetLastError("result pointer is null");
+        return -1;
+    }
+    if (result->struct_size != sizeof(VultraSdkShaderResult)) {
+        SetLastError("result struct_size does not match this SDK version");
+        return -1;
+    }
+    *result = VultraSdkShaderResult{};
+    result->struct_size = sizeof(VultraSdkShaderResult);
+    if (bytecode == nullptr || bytecode_size == 0) {
+        SetLastError("bytecode is required");
+        return -1;
+    }
+    if (spirv == nullptr && spirv_capacity != 0) {
+        SetLastError("spirv pointer is null but a capacity was given");
+        return -1;
+    }
+    const std::vector<uint8_t> input(bytecode, bytecode + bytecode_size);
+    const vultra::translate::D3d9ShaderTranslation translation =
+        vultra::translate::TranslateD3d9Shader(input, pixel_stage != 0);
+    result->success = translation.success ? 1 : 0;
+    result->instruction_count = translation.instruction_count;
+    result->spirv_bytes = static_cast<uint32_t>(translation.spirv.size());
+    std::snprintf(result->error, sizeof(result->error), "%s",
+                  translation.error.c_str());
+    if (translation.success && spirv != nullptr && spirv_capacity > 0) {
+        const size_t copy = translation.spirv.size() < spirv_capacity
+                                ? translation.spirv.size()
+                                : spirv_capacity;
+        std::memcpy(spirv, translation.spirv.data(), copy);
+    }
+    SetLastError("");
+    return 0;
+}
 
 int vultra_sdk_replay_live_shared(const char* capture_dir,
                                  const char* shader_dir,

@@ -37,6 +37,11 @@ capture or replay calls; those remain internal CLI paths.
   depth case, the reference export and the poisoned-before control; the result
   reports success, reference/flag match, validation cleanliness, mismatched
   bytes and delta.
+- `int vultra_sdk_translate_d3d9_shader(const uint8_t* bytecode, size_t
+  bytecode_size, uint32_t pixel_stage, uint8_t* spirv, size_t spirv_capacity,
+  VultraSdkShaderResult* result)`: translates a D3D9 shader token stream with the
+  subset translator and copies the module into the caller buffer (capacity may
+  be zero to measure; `result->spirv_bytes` always reports the full size).
 - `int vultra_sdk_describe_capture_json(const char* capture_dir, char* buffer,
   size_t size)`: describes a single-draw capture directory (every manifest
   key/value plus which expected files are present) as JSON with the same

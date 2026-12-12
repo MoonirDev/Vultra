@@ -278,6 +278,24 @@ VULTRA_SDK_API int vultra_sdk_replay_live_shared(
     const char* capture_dir, const char* shader_dir,
     const VultraSdkLiveSharedOptions* options, VultraSdkLiveSharedResult* result);
 
+typedef struct VultraSdkShaderResult {
+    // Must be set by the caller to sizeof(VultraSdkShaderResult).
+    uint32_t struct_size;
+    int32_t success;
+    uint32_t instruction_count;
+    uint32_t spirv_bytes;
+    uint32_t reserved[4];
+    char error[256];
+} VultraSdkShaderResult;
+
+// Translates a D3D9 shader token stream (vs/ps 2_0 or 3_0 subset) to SPIR-V and
+// copies it into `spirv` (up to `spirv_capacity`; `spirv` may be NULL).
+// result->spirv_bytes always receives the full module size. Returns 0 when the
+// translation ran (inspect result->success) and -1 for invalid arguments.
+VULTRA_SDK_API int vultra_sdk_translate_d3d9_shader(
+    const uint8_t* bytecode, size_t bytecode_size, uint32_t pixel_stage,
+    uint8_t* spirv, size_t spirv_capacity, VultraSdkShaderResult* result);
+
 // Enumerates the Vulkan GPUs. With `gpus == NULL` it stores the GPU count in
 // `count`. Otherwise up to `capacity` entries are filled (each entry's
 // struct_size must be set) and `count` receives the number written. Returns 0

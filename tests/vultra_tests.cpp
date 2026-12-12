@@ -6192,6 +6192,51 @@ VULTRA_TEST(sdk_live_shared_entry) {
           std::string::npos);
 }
 
+VULTRA_TEST(sdk_d3d9_shader_translation) {
+    // ps_2_0: mov r0, c0; mov oC0, r0; end
+    const std::vector<uint32_t> words = {
+        0xFFFF0200u,
+        (2u << 24) | 1u, 0x800F0000u, 0xA0E40000u,
+        (2u << 24) | 1u, 0x800F0800u, 0x80E40000u,
+        0x0000FFFFu};
+    std::vector<uint8_t> bytecode(words.size() * sizeof(uint32_t));
+    std::memcpy(bytecode.data(), words.data(), bytecode.size());
+    VultraSdkShaderResult result{};
+    result.struct_size = sizeof(VultraSdkShaderResult);
+    // Measure first.
+    CHECK_EQ(vultra_sdk_translate_d3d9_shader(bytecode.data(), bytecode.size(),
+                                              1, nullptr, 0, &result),
+             0);
+    CHECK_EQ(result.success, 1);
+    CHECK(result.spirv_bytes > 0);
+    const uint32_t required = result.spirv_bytes;
+    // Then copy the module with a truncated buffer.
+    std::vector<uint8_t> spirv(required);
+    char tiny[8] = {};
+    CHECK_EQ(vultra_sdk_translate_d3d9_shader(bytecode.data(), bytecode.size(),
+                                              1, reinterpret_cast<uint8_t*>(tiny),
+                                              sizeof(tiny), &result),
+             0);
+    CHECK_EQ(result.spirv_bytes, required);
+    CHECK_EQ(vultra_sdk_translate_d3d9_shader(bytecode.data(), bytecode.size(),
+                                              1, spirv.data(), spirv.size(),
+                                              &result),
+             0);
+    uint32_t magic = 0;
+    std::memcpy(&magic, spirv.data(), sizeof(magic));
+    CHECK_EQ(magic, 0x07230203u);
+    // A malformed stream reports a translation failure rather than -1.
+    const std::vector<uint8_t> garbage = {1, 2, 3, 4};
+    CHECK_EQ(vultra_sdk_translate_d3d9_shader(garbage.data(), garbage.size(), 1,
+                                              nullptr, 0, &result),
+             0);
+    CHECK_EQ(result.success, 0);
+    CHECK(result.error[0] != '\0');
+    // Null arguments are rejected.
+    CHECK_EQ(vultra_sdk_translate_d3d9_shader(nullptr, 0, 1, nullptr, 0, &result),
+             -1);
+}
+
 VULTRA_TEST(captured_draw_pixel_comparison) {
     const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
     const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);
