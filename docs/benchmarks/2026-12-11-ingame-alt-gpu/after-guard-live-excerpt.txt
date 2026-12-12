@@ -1,0 +1,9 @@
+﻿2026-12-11 20:21:45.646 [INFO] [vulkan] alt handoff skipped: reference sums are not ready
+2026-12-11 20:21:45.829 [INFO] [vulkan] alt handoff skipped: reference sums are not ready
+2026-12-11 20:21:46.011 [INFO] [vulkan] alt handoff skipped: reference sums are not ready
+2026-12-11 20:21:46.191 [INFO] [vulkan] alt handoff skipped: reference sums are not ready
+2026-12-11 20:21:46.372 [INFO] [vulkan] alt handoff skipped: reference sums are not ready
+2026-12-11 20:21:46.549 [INFO] [vulkan] alt handoff skipped: reference sums are not ready
+2026-12-11 20:21:46.733 [INFO] [vulkan] alt handoff skipped: reference sums are not ready
+2026-12-11 20:21:46.913 [INFO] [vulkan] alt handoff skipped: reference sums are not ready
+2026-12-11 20:21:47.096 [INFO] [vulkan] alt handoff skipped: reference sums are not ready

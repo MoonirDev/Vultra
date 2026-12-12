@@ -9561,7 +9561,21 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             L"VULTRA_LIVE_RENDER_ALT_GPU", alt_text, 16);
         if (alt_length > 0 && alt_length < 16) alt_gpu = _wtoi(alt_text);
     }
-    if (live != nullptr && alt_gpu >= 0) {
+    // The deferred depth-reference call passes no expected checksum; the alt
+    // compare cannot run then, so it falls back to the single-GPU reference
+    // path instead of comparing against zeros.
+    bool alt_expected_ready = false;
+    if (live != nullptr && live->expected != nullptr) {
+        alt_expected_ready = live->expected->values[0] != 0 ||
+                             live->expected->values[1] != 0 ||
+                             live->expected->values[2] != 0 ||
+                             live->expected->values[3] != 0;
+    }
+    if (live != nullptr && alt_gpu >= 0 && !alt_expected_ready) {
+        log::Write(log::Level::Info, "vulkan",
+                   "alt handoff skipped: reference sums are not ready");
+    }
+    if (live != nullptr && alt_gpu >= 0 && alt_expected_ready) {
         // Copy the live before/depth contents to host memory so the second GPU
         // renders the same input the game produced, not the disk capture.
         vk::BufferAllocation before_host;
