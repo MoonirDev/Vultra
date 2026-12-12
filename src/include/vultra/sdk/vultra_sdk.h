@@ -232,6 +232,13 @@ VULTRA_SDK_API int vultra_sdk_enumerate_gpus(VultraSdkGpuInfo* gpus,
                                              uint32_t capacity,
                                              uint32_t* count);
 
+// Validates a captured frame range and writes the JSON report (frame.txt plus
+// every draw manifest and RTV before/after chain) into `buffer`, truncated and
+// NUL-terminated when `size` is too small. Returns the required length, or -1
+// on failure. `buffer == NULL, size == 0` measures the size.
+VULTRA_SDK_API int vultra_sdk_validate_frame_capture_json(
+    const char* capture_dir, char* buffer, size_t size);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

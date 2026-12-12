@@ -6010,6 +6010,29 @@ VULTRA_TEST(d3d9_subset_translates_vpos) {
     }
 }
 
+VULTRA_TEST(sdk_frame_validation_entry) {
+    // Missing capture directory is rejected.
+    CHECK_EQ(vultra_sdk_validate_frame_capture_json(nullptr, nullptr, 0), -1);
+    CHECK_EQ(vultra_sdk_validate_frame_capture_json("", nullptr, 0), -1);
+    // A nonexistent capture returns a JSON report (valid=false) rather than
+    // failing the call.
+    char buffer[1024] = {};
+    const int length = vultra_sdk_validate_frame_capture_json(
+        "C:/vultra-nonexistent-capture", buffer, sizeof(buffer));
+    CHECK(length > 0);
+    const std::string text(buffer);
+    CHECK(text.find("\"valid\":false") != std::string::npos);
+    // Size query and truncation semantics.
+    CHECK_EQ(vultra_sdk_validate_frame_capture_json(
+                 "C:/vultra-nonexistent-capture", nullptr, 0),
+             length);
+    char tiny[8] = {};
+    CHECK_EQ(vultra_sdk_validate_frame_capture_json(
+                 "C:/vultra-nonexistent-capture", tiny, sizeof(tiny)),
+             length);
+    CHECK_EQ(tiny[7], '\0');
+}
+
 VULTRA_TEST(captured_draw_pixel_comparison) {
     const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
     const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);

@@ -1,7 +1,10 @@
 #include "vultra/sdk/vultra_sdk.h"
 
+#include "vultra/translate/frame_capture.hpp"
 #include "vultra/translate/frame_sequence.hpp"
+#include "vultra/core/version.hpp"
 #include "vultra/translate/shader_probe.hpp"
+#include "vultra/core/json.hpp"
 #include "vultra/vulkan/instance.hpp"
 #include "vultra/vulkan/loader.hpp"
 
@@ -132,6 +135,36 @@ int vultra_sdk_capabilities_json(char* buffer, size_t size) {
 }
 
 const char* vultra_sdk_last_error(void) { return g_last_error.c_str(); }
+
+int vultra_sdk_validate_frame_capture_json(const char* capture_dir,
+                                          char* buffer, size_t size) {
+    if (capture_dir == nullptr || capture_dir[0] == '\0') {
+        SetLastError("capture_dir is required");
+        return -1;
+    }
+    try {
+        const vultra::translate::FrameCaptureValidation frame =
+            vultra::translate::ValidateCapturedFrame(capture_dir);
+        const std::string json = vultra::json::Serialize(
+            vultra::translate::FrameValidationToJson(
+                frame, vultra::BuildInfoSummary(), ""),
+            false);
+        if (buffer == nullptr || size == 0) {
+            return static_cast<int>(json.size());
+        }
+        const size_t copy = json.size() < size - 1 ? json.size() : size - 1;
+        std::memcpy(buffer, json.data(), copy);
+        buffer[copy] = '\0';
+        SetLastError("");
+        return static_cast<int>(json.size());
+    } catch (const std::exception& failure) {
+        SetLastError(failure.what());
+        return -1;
+    } catch (...) {
+        SetLastError("unknown failure during frame capture validation");
+        return -1;
+    }
+}
 
 int vultra_sdk_enumerate_gpus(VultraSdkGpuInfo* gpus, uint32_t capacity,
                              uint32_t* count) {
