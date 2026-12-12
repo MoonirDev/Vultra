@@ -149,6 +149,7 @@ constexpr uint32_t kOpcodeCrs = 33;
 constexpr uint32_t kOpcodeRep = 38;
 constexpr uint32_t kOpcodeEndrep = 39;
 constexpr uint32_t kOpcodeIf = 40;
+constexpr uint32_t kOpcodeIfc = 41;
 constexpr uint32_t kOpcodeElse = 42;
 constexpr uint32_t kOpcodeEndif = 43;
 constexpr uint32_t kOpcodeDefb = 47;
@@ -841,8 +842,19 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             i += 1 + length;
             continue;
         }
-        if (opcode == kOpcodeIf || opcode == kOpcodeElse ||
-            opcode == kOpcodeEndif) {
+        if (opcode == kOpcodeIf || opcode == kOpcodeIfc ||
+            opcode == kOpcodeElse || opcode == kOpcodeEndif) {
+            const auto open_if = [&](uint32_t condition) {
+                IfBlock block;
+                block.merge = builder.Id();
+                block.else_label = builder.Id();
+                block.then_label = builder.Id();
+                builder.Emit(kOpSelectionMerge, {block.merge, 0u});
+                builder.Emit(kOpBranchConditional,
+                             {condition, block.then_label, block.else_label});
+                builder.Emit(kOpLabel, {block.then_label});
+                if_stack.push_back(block);
+            };
             if (opcode == kOpcodeIf) {
                 if (length != 1) {
                     result.error = "if has an unexpected length";
@@ -863,15 +875,41 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                               emitter.zero_vec4});
                 const uint32_t any = builder.Id();
                 builder.Emit(kOpAny, {emitter.type_bool, any, nonzero});
-                IfBlock block;
-                block.merge = builder.Id();
-                block.else_label = builder.Id();
-                block.then_label = builder.Id();
-                builder.Emit(kOpSelectionMerge, {block.merge, 0u});
-                builder.Emit(kOpBranchConditional,
-                             {any, block.then_label, block.else_label});
-                builder.Emit(kOpLabel, {block.then_label});
-                if_stack.push_back(block);
+                open_if(any);
+            } else if (opcode == kOpcodeIfc) {
+                if (length != 2) {
+                    result.error = "ifc has an unexpected length";
+                    return result;
+                }
+                uint32_t left = 0;
+                uint32_t right = 0;
+                if (!emitter.LoadOperand(DecodeOperand(params[0], false, pixel_stage),
+                                         &left) ||
+                    !emitter.LoadOperand(DecodeOperand(params[1], false, pixel_stage),
+                                         &right)) {
+                    result.error = emitter.error.empty()
+                                       ? "ifc operand failure"
+                                       : emitter.error;
+                    return result;
+                }
+                uint32_t compare_op = 0;
+                switch ((token >> 16) & 0x7u) {
+                case 1: compare_op = kOpFOrdGreaterThan; break;
+                case 2: compare_op = kOpFOrdEqual; break;
+                case 3: compare_op = kOpFOrdGreaterThanEqual; break;
+                case 4: compare_op = kOpFOrdLessThan; break;
+                case 5: compare_op = kOpFOrdNotEqual; break;
+                case 6: compare_op = kOpFOrdLessThanEqual; break;
+                default:
+                    result.error = "ifc has an unsupported comparison";
+                    return result;
+                }
+                const uint32_t comparison = builder.Id();
+                builder.Emit(compare_op,
+                             {emitter.type_bvec4, comparison, left, right});
+                const uint32_t any = builder.Id();
+                builder.Emit(kOpAny, {emitter.type_bool, any, comparison});
+                open_if(any);
             } else if (opcode == kOpcodeElse) {
                 if (if_stack.empty()) {
                     result.error = "else without a matching if";
@@ -888,6 +926,13 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 }
                 const IfBlock block = if_stack.back();
                 if_stack.pop_back();
+                if (!block.has_else) {
+                    // The conditional branch references the else label, so it
+                    // must exist even when the shader has no else; the then
+                    // block is terminated first.
+                    builder.Emit(kOpBranch, {block.merge});
+                    builder.Emit(kOpLabel, {block.else_label});
+                }
                 builder.Emit(kOpBranch, {block.merge});
                 builder.Emit(kOpLabel, {block.merge});
             }
