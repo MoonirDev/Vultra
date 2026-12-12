@@ -11,3 +11,4 @@ corpus ps_3_0 (break in loop, frac/floor, tex2Dlod, tex2Dgrad, lerp): 26 instruc
 corpus ps_3_0 (if/else chain, round/trunc/sign, PS matrix mul): 26 instructions, 5788 SPIR-V bytes, module valid
 corpus ps_3_0 (dynamic constant-array indexing, 2 lookups): 31 instructions, 8208 SPIR-V bytes, module valid (relative-addressing path not visibly exercised)
 vs_3_0 (bones array with relative addressing, nested loops, sincos with constants, tex2Dlod): 30 instructions, 8516 SPIR-V bytes, module valid after consuming SM3 address tokens
+corpus ps_3_0 (reflect/refract/faceforward/distance/smoothstep/atan2/log10/transpose): 58 instructions, 17076 SPIR-V bytes, module valid
