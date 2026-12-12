@@ -41,14 +41,24 @@ mismatched=16 tolerated=16
 
 Unit suite: 176 tests, 0 failures.
 
-## Open gap
+## Probe result (2x2 point-sampled texture)
 
-The textured sample differs by roughly one texel row in places, so the
-interpolated texture coordinate or the sampler state does not exactly match
-D3D9 yet. Candidate causes: D3D9 texture-coordinate interpolation conventions
-versus the Vulkan vec4 varying, the default sampler state, or the 4x4 texture
-upload orientation. This needs a focused comparison (for example a single-texel
-probe texture) before it can be fixed.
+The test app now binds a 2x2 texture with distinct texels (red, green / blue,
+yellow) and forces point sampling. Replaying it gives 32 mismatched pixels
+(max delta 51). Comparing the exported image with `rtv_after.bin` at interior
+points shows the sampled texels agree everywhere away from texel boundaries
+(e.g. `(24,40)` red, `(32,40)` green, `(32,20)` yellow in both), so there is no
+texel-row swap or upload-orientation error. The residual is:
+
+- 16 pixels on the triangle's left edge (the documented fill-rule tie), and
+- 16 pixels on texel boundaries, where a sub-texel interpolation difference
+  flips which texel is selected.
+
+D3D9 interpolates vertex attributes with its own fixed-point precision; Vulkan
+uses the implementation's precision. That last difference is a rasterizer
+property, not a translation error, and matching it exactly is not practical.
+The coverage-only edge tolerance correctly rejects these non-coverage
+differences, so the textured replay is reported as failed rather than accepted.
 
 ## Limits
 

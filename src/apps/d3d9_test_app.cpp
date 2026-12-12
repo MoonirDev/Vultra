@@ -142,24 +142,29 @@ int main() {
     // A known 4x4 texture and a vertex constant so the proxy capture contains
     // real data instead of placeholders.
     IDirect3DTexture9* test_texture = nullptr;
-    if (SUCCEEDED(device->CreateTexture(4, 4, 1, 0, D3DFMT_A8R8G8B8,
+    if (SUCCEEDED(device->CreateTexture(2, 2, 1, 0, D3DFMT_A8R8G8B8,
                                        D3DPOOL_MANAGED, &test_texture, nullptr)) &&
         test_texture != nullptr) {
+        // Distinct texels: (0,0) red, (1,0) green, (0,1) blue, (1,1) yellow.
+        const uint8_t texels[2][2][4] = {
+            {{0, 0, 255, 255}, {0, 255, 0, 255}},
+            {{255, 0, 0, 255}, {0, 255, 255, 255}}};
         D3DLOCKED_RECT locked_rect{};
         if (SUCCEEDED(test_texture->LockRect(0, &locked_rect, nullptr, 0))) {
-            for (uint32_t y = 0; y < 4; ++y) {
+            for (uint32_t y = 0; y < 2; ++y) {
                 auto* row = static_cast<uint8_t*>(locked_rect.pBits) +
                             static_cast<size_t>(y) * locked_rect.Pitch;
-                for (uint32_t x = 0; x < 4; ++x) {
-                    row[x * 4 + 0] = static_cast<uint8_t>(x * 60);  // B
-                    row[x * 4 + 1] = static_cast<uint8_t>(y * 60);  // G
-                    row[x * 4 + 2] = 128;                           // R
-                    row[x * 4 + 3] = 255;                           // A
+                for (uint32_t x = 0; x < 2; ++x) {
+                    std::memcpy(row + x * 4, texels[y][x], 4);
                 }
             }
             test_texture->UnlockRect(0);
         }
         device->SetTexture(0, test_texture);
+        // Crisp texels so a coordinate offset shows as a colour swap.
+        device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+        device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+        device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
     }
     const float test_constant[4] = {0.25f, 0.5f, 0.75f, 1.0f};
     device->SetVertexShaderConstantF(0, test_constant, 1);
