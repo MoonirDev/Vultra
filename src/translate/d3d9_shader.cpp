@@ -36,6 +36,12 @@ constexpr uint32_t kOpCompositeConstruct = 80;
 constexpr uint32_t kOpCompositeExtract = 81;
 constexpr uint32_t kOpExtInstImport = 11;
 constexpr uint32_t kOpExtInst = 12;
+constexpr uint32_t kOpName = 5;
+constexpr uint32_t kOpTypeImage = 25;
+constexpr uint32_t kOpTypeSampler = 26;
+constexpr uint32_t kOpTypeSampledImage = 27;
+constexpr uint32_t kOpSampledImage = 86;
+constexpr uint32_t kOpImageSampleImplicitLod = 87;
 constexpr uint32_t kOpFNegate = 127;
 constexpr uint32_t kOpFDiv = 136;
 constexpr uint32_t kOpFAdd = 129;
@@ -50,7 +56,10 @@ constexpr uint32_t kExecutionModelFragment = 4;
 constexpr uint32_t kExecutionModeOriginUpperLeft = 7;
 constexpr uint32_t kDecorationBuiltIn = 11;
 constexpr uint32_t kDecorationLocation = 30;
+constexpr uint32_t kDecorationBinding = 33;
+constexpr uint32_t kDecorationDescriptorSet = 34;
 constexpr uint32_t kBuiltInPosition = 0;
+constexpr uint32_t kStorageClassUniformConstant = 0;
 constexpr uint32_t kStorageClassInput = 1;
 constexpr uint32_t kStorageClassOutput = 3;
 constexpr uint32_t kStorageClassPrivate = 6;
@@ -89,6 +98,10 @@ enum class RegClass {
     AttributeOutput,
     PositionOutput,
     ColorOutput,
+    TextureInput,
+    TextureImage,
+    Sampler,
+    TexcrdOutput,
     Unknown
 };
 
@@ -116,27 +129,33 @@ constexpr uint32_t kOpcodeExp = 14;
 constexpr uint32_t kOpcodeLog = 15;
 constexpr uint32_t kOpcodeFrc = 19;  // D3DSIO_FRC (17 is DST)
 constexpr uint32_t kOpcodeDcl = 31;
+constexpr uint32_t kOpcodeTex = 66;  // D3DSIO_TEX (texld)
 constexpr uint32_t kOpcodeDef = 81;
 constexpr uint32_t kOpcodeComment = 0xFFFE;
 constexpr uint32_t kOpcodeEnd = 0xFFFF;
 
-RegClass ClassifyRegister(uint32_t type) {
+RegClass ClassifyRegister(uint32_t type, bool pixel_stage) {
     switch (type) {
     case 0: return RegClass::Temp;
     case 1: return RegClass::Input;
     case 2: return RegClass::Constant;
+    case 3:
+        // ADDR in a vertex shader, texture register tN in a pixel shader.
+        return pixel_stage ? RegClass::TextureInput : RegClass::Unknown;
     case 4: return RegClass::PositionOutput;   // RASTOUT
     case 5: return RegClass::AttributeOutput;  // ATTROUT
+    case 6: return RegClass::TexcrdOutput;     // TEXCRDOUT
     case 8: return RegClass::ColorOutput;      // COLOROUT
+    case 10: return RegClass::Sampler;
     default: return RegClass::Unknown;
     }
 }
 
-Operand DecodeOperand(uint32_t token, bool destination) {
+Operand DecodeOperand(uint32_t token, bool destination, bool pixel_stage) {
     Operand operand;
     const uint32_t type =
         ((token >> 28) & 0x7u) | ((token >> 8) & 0x18u);
-    operand.reg_class = ClassifyRegister(type);
+    operand.reg_class = ClassifyRegister(type, pixel_stage);
     operand.reg = token & 0x7FFu;
     operand.swizzle = (token >> 16) & 0xFFu;
     operand.write_mask = (token >> 16) & 0xFu;
@@ -170,7 +189,14 @@ struct Emitter {
     uint32_t zero_vec4 = 0;
     uint32_t one_vec4 = 0;
     uint32_t ext_inst_set = 0;
+    uint32_t type_sampler = 0;
+    uint32_t type_image = 0;
+    uint32_t type_sampled_image = 0;
+    uint32_t type_ptr_uc_sampler = 0;
+    uint32_t type_ptr_uc_image = 0;
+    std::unordered_map<uint32_t, std::string> input_names;
     std::unordered_map<uint32_t, uint32_t> variables;
+    std::vector<uint32_t> private_variables;
     std::vector<uint32_t> interface_ids;
     std::string error;
 
@@ -193,16 +219,24 @@ struct Emitter {
         uint32_t pointer_type = type_ptr_private;
         uint32_t storage = kStorageClassPrivate;
         bool interface = false;
-        if (reg_class == RegClass::Input) {
+        if (reg_class == RegClass::Input ||
+            reg_class == RegClass::TextureInput) {
             pointer_type = type_ptr_input;
             storage = kStorageClassInput;
             interface = true;
         } else if (reg_class == RegClass::AttributeOutput ||
                    reg_class == RegClass::PositionOutput ||
-                   reg_class == RegClass::ColorOutput) {
+                   reg_class == RegClass::ColorOutput ||
+                   reg_class == RegClass::TexcrdOutput) {
             pointer_type = type_ptr_output;
             storage = kStorageClassOutput;
             interface = true;
+        } else if (reg_class == RegClass::Sampler) {
+            pointer_type = type_ptr_uc_sampler;
+            storage = kStorageClassUniformConstant;
+        } else if (reg_class == RegClass::TextureImage) {
+            pointer_type = type_ptr_uc_image;
+            storage = kStorageClassUniformConstant;
         }
         const uint32_t variable = builder.Id();
         builder.Emit(kOpVariable, {pointer_type, variable, storage});
@@ -210,11 +244,38 @@ struct Emitter {
             reg_class == RegClass::AttributeOutput ||
             reg_class == RegClass::ColorOutput) {
             builder.Emit(kOpDecorate, {variable, kDecorationLocation, reg});
+        } else if (reg_class == RegClass::TextureInput ||
+                   reg_class == RegClass::TexcrdOutput) {
+            builder.Emit(kOpDecorate, {variable, kDecorationLocation, 8 + reg});
+        } else if (reg_class == RegClass::Sampler) {
+            builder.Emit(kOpDecorate, {variable, kDecorationDescriptorSet, 1});
+            builder.Emit(kOpDecorate, {variable, kDecorationBinding, 4 + reg});
+        } else if (reg_class == RegClass::TextureImage) {
+            builder.Emit(kOpDecorate, {variable, kDecorationDescriptorSet, 1});
+            builder.Emit(kOpDecorate, {variable, kDecorationBinding, 8 + reg});
         } else if (reg_class == RegClass::PositionOutput) {
             if (reg != 0) return Fail("only oPos (rasterizer output 0) is supported");
             builder.Emit(kOpDecorate, {variable, kDecorationBuiltIn, kBuiltInPosition});
         }
         if (interface) interface_ids.push_back(variable);
+        std::string name;
+        if (reg_class == RegClass::Sampler) {
+            name = "s" + std::to_string(reg);
+        } else if (reg_class == RegClass::TextureImage) {
+            name = "t" + std::to_string(reg);
+        } else if (reg_class == RegClass::TextureInput ||
+                   reg_class == RegClass::TexcrdOutput) {
+            name = "TEXCOORD" + std::to_string(reg);
+        } else if (reg_class == RegClass::ColorOutput ||
+                   reg_class == RegClass::AttributeOutput) {
+            name = "COLOR" + std::to_string(reg);
+        } else if (reg_class == RegClass::Input) {
+            const auto found_name = input_names.find(reg);
+            name = found_name != input_names.end() ? found_name->second
+                                                   : "TEXCOORD" + std::to_string(reg);
+        }
+        if (!name.empty()) EmitName(variable, name);
+        if (storage == kStorageClassPrivate) private_variables.push_back(variable);
         variables[key] = variable;
         *ok = true;
         return variable;
@@ -243,6 +304,31 @@ struct Emitter {
                      {type_vec4, result, value, value, indices[0], indices[1],
                       indices[2], indices[3]});
         return result;
+    }
+
+    void EmitName(uint32_t id, const std::string& name) {
+        std::vector<uint32_t> operands = {id};
+        uint32_t word = 0;
+        uint32_t shift = 0;
+        for (const char ch : name) {
+            word |= static_cast<uint32_t>(static_cast<uint8_t>(ch)) << shift;
+            shift += 8;
+            if (shift == 32) {
+                operands.push_back(word);
+                word = 0;
+                shift = 0;
+            }
+        }
+        // Always terminate the name: when the length is a multiple of four
+        // `word` is zero here.
+        operands.push_back(word);
+        builder.EmitVector(kOpName, operands);
+    }
+
+    uint32_t LoadTyped(uint32_t type, uint32_t variable) {
+        const uint32_t value = builder.Id();
+        builder.Emit(kOpLoad, {type, value, variable});
+        return value;
     }
 
     uint32_t ExtInst(uint32_t instruction,
@@ -344,6 +430,24 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
     emitter.type_ptr_output = builder.Id();
     builder.Emit(kOpTypePointer, {emitter.type_ptr_output, kStorageClassOutput,
                                   emitter.type_vec4});
+    emitter.type_sampler = builder.Id();
+    builder.Emit(kOpTypeSampler, {emitter.type_sampler});
+    emitter.type_image = builder.Id();
+    // OpTypeImage: sampled type, Dim 2D, Depth 0, Arrayed 0, MS 0, Sampled 1,
+    // Format Unknown.
+    builder.Emit(kOpTypeImage, {emitter.type_image, emitter.type_float, 1u, 0u,
+                                0u, 0u, 1u, 0u});
+    emitter.type_sampled_image = builder.Id();
+    builder.Emit(kOpTypeSampledImage,
+                 {emitter.type_sampled_image, emitter.type_image});
+    emitter.type_ptr_uc_sampler = builder.Id();
+    builder.Emit(kOpTypePointer, {emitter.type_ptr_uc_sampler,
+                                  kStorageClassUniformConstant,
+                                  emitter.type_sampler});
+    emitter.type_ptr_uc_image = builder.Id();
+    builder.Emit(kOpTypePointer, {emitter.type_ptr_uc_image,
+                                  kStorageClassUniformConstant,
+                                  emitter.type_image});
     emitter.zero_float = builder.Id();
     builder.Emit(kOpConstant, {emitter.type_float, emitter.zero_float, 0u});
     emitter.zero_vec4 = builder.Id();
@@ -357,6 +461,42 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                  {emitter.type_vec4, emitter.one_vec4, one_float, one_float,
                   one_float, one_float});
     emitter.ext_inst_set = builder.Id();
+
+    // Pass 0: collect the declaration semantics so input variables can be
+    // named like the captured input layout (POSITION, TEXCOORDn, COLORn).
+    {
+        size_t d = 1;
+        while (d < words.size()) {
+            const uint32_t token = words[d];
+            const uint32_t opcode = token & 0xFFFFu;
+            if (opcode == kOpcodeEnd) break;
+            if (opcode == kOpcodeComment) {
+                d += 1 + ((token >> 16) & 0x7FFFu);
+                continue;
+            }
+            const uint32_t length = (token >> 24) & 0xFu;
+            const uint32_t* params = words.data() + d + 1;
+            if (opcode == kOpcodeDcl && length >= 2) {
+                const uint32_t usage = params[0] & 0xFu;
+                const uint32_t index = (params[0] >> 16) & 0xFu;
+                const Operand reg = DecodeOperand(params[1], true, pixel_stage);
+                std::string name;
+                switch (usage) {
+                case 0: name = "POSITION"; break;
+                case 3: name = "NORMAL"; break;
+                case 5: name = "TEXCOORD"; break;
+                case 6: name = "TANGENT"; break;
+                case 10: name = "COLOR"; break;
+                default: name = "TEXCOORD"; break;
+                }
+                if (usage != 0 || index != 0) {
+                    name += std::to_string(index);
+                }
+                emitter.input_names[reg.reg] = name;
+            }
+            d += 1 + length;
+        }
+    }
 
     // Pass 1 over the token stream: declare every register variable in the
     // globals section and materialize def constants. Nothing is executed yet.
@@ -385,7 +525,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 result.error = "def has an unexpected length";
                 return result;
             }
-            const Operand dest = DecodeOperand(params[0], true);
+            const Operand dest = DecodeOperand(params[0], true, pixel_stage);
             if (dest.reg_class != RegClass::Constant) {
                 result.error = "def destination is not a constant register";
                 return result;
@@ -412,12 +552,25 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                          {emitter.type_vec4, constant, components[0],
                           components[1], components[2], components[3]});
             def_values[dest.reg] = constant;
+        } else if (opcode == kOpcodeDcl) {
+            if (length >= 2) {
+                const Operand reg = DecodeOperand(params[1], true, pixel_stage);
+                bool ok = false;
+                emitter.Variable(reg.reg_class, reg.reg, &ok);
+            }
         } else if (opcode != kOpcodeNop) {
             for (uint32_t op = 0; op < length; ++op) {
                 const Operand operand =
-                    DecodeOperand(params[op], op == 0 && opcode != kOpcodeDcl);
+                    DecodeOperand(params[op], op == 0, pixel_stage);
                 bool ok = false;
                 emitter.Variable(operand.reg_class, operand.reg, &ok);
+            }
+            // texld also references the sampler and texture descriptor
+            // variables, which must be declared before the function.
+            if (opcode == kOpcodeTex && length == 3) {
+                bool ok = false;
+                emitter.Variable(RegClass::Sampler, params[2] & 0x7FFu, &ok);
+                emitter.Variable(RegClass::TextureImage, params[1] & 0x7FFu, &ok);
             }
         }
         i += 1 + length;
@@ -434,13 +587,8 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
     builder.Emit(kOpLabel, {label});
 
     // Zero-initialize private registers so a read before a write is defined.
-    for (const auto& [key, variable] : emitter.variables) {
-        (void)key;
-        bool interface = false;
-        for (const uint32_t id : emitter.interface_ids) {
-            if (id == variable) interface = true;
-        }
-        if (!interface) emitter.Store(variable, emitter.zero_vec4);
+    for (const uint32_t variable : emitter.private_variables) {
+        emitter.Store(variable, emitter.zero_vec4);
     }
 
     // Pass 2: emit the arithmetic.
@@ -465,7 +613,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             continue;
         }
         if (opcode == kOpcodeDef) {
-            const Operand dest = DecodeOperand(params[0], true);
+            const Operand dest = DecodeOperand(params[0], true, pixel_stage);
             bool ok = false;
             const uint32_t variable =
                 emitter.Variable(dest.reg_class, dest.reg, &ok);
@@ -475,6 +623,51 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 return result;
             }
             emitter.Store(variable, found->second);
+            ++result.instruction_count;
+            i += 1 + length;
+            continue;
+        }
+        if (opcode == kOpcodeTex) {
+            // texld dest, coord (t#), sampler (s#)
+            if (length != 3) {
+                result.error = "texld has an unexpected length";
+                return result;
+            }
+            const Operand dest = DecodeOperand(params[0], true, pixel_stage);
+            const Operand coord = DecodeOperand(params[1], false, pixel_stage);
+            const Operand samp = DecodeOperand(params[2], false, pixel_stage);
+            uint32_t coordinate = 0;
+            if (!emitter.LoadOperand(coord, &coordinate)) {
+                result.error = emitter.error.empty()
+                                   ? "texld coordinate load failure"
+                                   : emitter.error;
+                return result;
+            }
+            bool ok = false;
+            const uint32_t sampler_var =
+                emitter.Variable(RegClass::Sampler, samp.reg, &ok);
+            const uint32_t image_var =
+                emitter.Variable(RegClass::TextureImage, coord.reg, &ok);
+            if (!ok) {
+                result.error = "texld sampler or image variable failure";
+                return result;
+            }
+            const uint32_t sampler_value =
+                emitter.LoadTyped(emitter.type_sampler, sampler_var);
+            const uint32_t image_value =
+                emitter.LoadTyped(emitter.type_image, image_var);
+            const uint32_t sampled = builder.Id();
+            builder.Emit(kOpSampledImage,
+                         {emitter.type_sampled_image, sampled, image_value,
+                          sampler_value});
+            const uint32_t sampled_color = builder.Id();
+            builder.Emit(kOpImageSampleImplicitLod,
+                         {emitter.type_vec4, sampled_color, sampled, coordinate});
+            if (!emitter.StoreOperand(dest, sampled_color)) {
+                result.error = emitter.error.empty() ? "texld store failure"
+                                                     : emitter.error;
+                return result;
+            }
             ++result.instruction_count;
             i += 1 + length;
             continue;
@@ -501,10 +694,10 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             result.error = "instruction length does not match its operands";
             return result;
         }
-        const Operand dest = DecodeOperand(params[0], true);
+        const Operand dest = DecodeOperand(params[0], true, pixel_stage);
         std::array<uint32_t, 3> sources{};
         for (uint32_t s = 0; s < source_count; ++s) {
-            const Operand source = DecodeOperand(params[1 + s], false);
+            const Operand source = DecodeOperand(params[1 + s], false, pixel_stage);
             if (!emitter.LoadOperand(source, &sources[s])) {
                 result.error = emitter.error.empty() ? "load operand failure"
                                                      : emitter.error;
@@ -562,6 +755,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
 
     // Partition the generated instructions: OpDecorate belongs to the
     // annotation section, which must precede types and globals.
+    std::vector<uint32_t> names;
     std::vector<uint32_t> decorations;
     std::vector<uint32_t> body;
     const std::vector<uint32_t>& generated = builder.words;
@@ -570,7 +764,9 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         const uint32_t count = instruction >> 16;
         if (count == 0 || word + count > generated.size()) break;
         std::vector<uint32_t>& target =
-            (instruction & 0xFFFFu) == kOpDecorate ? decorations : body;
+            (instruction & 0xFFFFu) == kOpDecorate
+                ? decorations
+                : ((instruction & 0xFFFFu) == kOpName ? names : body);
         target.insert(target.end(), generated.begin() + word,
                       generated.begin() + word + count);
         word += count;
@@ -600,6 +796,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         module.Emit(kOpExecutionMode,
                     {emitter.main_function, kExecutionModeOriginUpperLeft});
     }
+    module.words.insert(module.words.end(), names.begin(), names.end());
     module.words.insert(module.words.end(), decorations.begin(), decorations.end());
     module.words.insert(module.words.end(), body.begin(), body.end());
     result.spirv = module.Finish();
