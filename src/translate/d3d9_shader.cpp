@@ -132,6 +132,10 @@ constexpr uint32_t kOpcodeDp4 = 9;
 constexpr uint32_t kOpcodeSlt = 12;
 constexpr uint32_t kOpcodeSge = 13;
 constexpr uint32_t kOpcodeLrp = 18;
+constexpr uint32_t kOpcodePow = 32;
+constexpr uint32_t kOpcodeCrs = 33;
+constexpr uint32_t kOpcodeAbs = 35;
+constexpr uint32_t kOpcodeNrm = 36;
 constexpr uint32_t kOpcodeMin = 10;
 constexpr uint32_t kOpcodeMax = 11;
 constexpr uint32_t kOpcodeExp = 14;
@@ -698,6 +702,10 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         case kOpcodeSge: source_count = 2; break;
         case kOpcodeMad:
         case kOpcodeLrp: source_count = 3; break;
+        case kOpcodePow:
+        case kOpcodeCrs: source_count = 2; break;
+        case kOpcodeAbs:
+        case kOpcodeNrm: source_count = 1; break;
         case kOpcodeMin:
         case kOpcodeMax: source_count = 2; break;
         case kOpcodeRcp:
@@ -770,6 +778,31 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             builder.Emit(kOpFMul, {emitter.type_vec4, scaled, sources[0], difference});
             value = builder.Id();
             builder.Emit(kOpFAdd, {emitter.type_vec4, value, scaled, sources[2]});
+        } else if (opcode == kOpcodePow) {
+            value = emitter.ExtInst(26, {sources[0], sources[1]});  // Pow
+        } else if (opcode == kOpcodeNrm) {
+            value = emitter.ExtInst(69, {sources[0]});  // Normalize
+        } else if (opcode == kOpcodeAbs) {
+            value = emitter.ExtInst(4, {sources[0]});  // FAbs
+        } else if (opcode == kOpcodeCrs) {
+            // cross(a, b) = a.yzx * b.zxy - a.zxy * b.yzx
+            const auto shuffle = [&](uint32_t vector, std::array<uint32_t, 4> indices) {
+                const uint32_t result = builder.Id();
+                builder.Emit(kOpVectorShuffle,
+                             {emitter.type_vec4, result, vector, vector,
+                              indices[0], indices[1], indices[2], indices[3]});
+                return result;
+            };
+            const uint32_t a_yzx = shuffle(sources[0], {1, 2, 0, 3});
+            const uint32_t b_zxy = shuffle(sources[1], {2, 0, 1, 3});
+            const uint32_t a_zxy = shuffle(sources[0], {2, 0, 1, 3});
+            const uint32_t b_yzx = shuffle(sources[1], {1, 2, 0, 3});
+            const uint32_t first = builder.Id();
+            builder.Emit(kOpFMul, {emitter.type_vec4, first, a_yzx, b_zxy});
+            const uint32_t second = builder.Id();
+            builder.Emit(kOpFMul, {emitter.type_vec4, second, a_zxy, b_yzx});
+            value = builder.Id();
+            builder.Emit(kOpFSub, {emitter.type_vec4, value, first, second});
         } else if (opcode == kOpcodeMin) {
             value = emitter.ExtInst(37, {sources[0], sources[1]});  // FMin
         } else if (opcode == kOpcodeMax) {
