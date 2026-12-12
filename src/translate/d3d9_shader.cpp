@@ -53,6 +53,7 @@ constexpr uint32_t kOpFMul = 133;
 constexpr uint32_t kOpDot = 148;
 constexpr uint32_t kOpTypeBool = 20;
 constexpr uint32_t kOpSelect = 169;
+constexpr uint32_t kOpLogicalNot = 168;
 constexpr uint32_t kOpAny = 154;
 constexpr uint32_t kOpSelectionMerge = 247;
 constexpr uint32_t kOpBranchConditional = 250;
@@ -124,6 +125,7 @@ enum class RegClass {
     BoolConstant,
     LoopCounter,
     PositionInput,
+    Predicate,
     Unknown
 };
 
@@ -182,6 +184,7 @@ constexpr uint32_t kOpcodeBreak = 44;
 constexpr uint32_t kOpcodeBreakc = 45;
 constexpr uint32_t kOpcodeCmp = 88;
 constexpr uint32_t kOpcodeDp2add = 90;
+constexpr uint32_t kOpcodeSetp = 94;
 constexpr uint32_t kOpcodeMin = 10;
 constexpr uint32_t kOpcodeMax = 11;
 constexpr uint32_t kOpcodeExp = 14;
@@ -211,6 +214,7 @@ RegClass ClassifyRegister(uint32_t type, bool pixel_stage) {
     case 10: return RegClass::Sampler;
     case 14: return RegClass::BoolConstant;
     case 15: return RegClass::LoopCounter;
+    case 19: return RegClass::Predicate;
     case 17: return RegClass::PositionInput;  // MISCTYPE (vPos / vFace)
     default: return RegClass::Unknown;
     }
@@ -267,6 +271,8 @@ struct Emitter {
     uint32_t type_ptr_uc_sampler = 0;
     uint32_t type_ptr_uc_image = 0;
     std::unordered_map<uint32_t, std::string> input_names;
+    // When set, destination writes become cond ? value : old.
+    uint32_t active_predicate = 0;
     std::unordered_map<uint32_t, uint32_t> variables;
     std::vector<uint32_t> private_variables;
     std::vector<uint32_t> interface_ids;
@@ -464,6 +470,18 @@ struct Emitter {
         bool ok = false;
         const uint32_t variable = Variable(operand.reg_class, operand.reg, &ok);
         if (!ok) return false;
+        if (active_predicate != 0) {
+            // OpSelect with a vector result needs a matching boolean vector.
+            const uint32_t current = Load(variable);
+            const uint32_t condition = builder.Id();
+            builder.Emit(kOpCompositeConstruct,
+                         {type_bvec4, condition, active_predicate,
+                          active_predicate, active_predicate, active_predicate});
+            const uint32_t selected = builder.Id();
+            builder.Emit(kOpSelect, {type_vec4, selected, condition, value,
+                                     current});
+            value = selected;
+        }
         if (operand.write_mask == 0xFu) {
             Store(variable, value);
             return true;
@@ -826,10 +844,44 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         }
         const uint32_t length = (token >> 24) & 0xFu;
         const uint32_t* params = words.data() + i + 1;
+        emitter.active_predicate = 0;
         const bool predicated = (token & 0x10000000u) != 0;
         if (predicated) {
-            result.error = "predicated instructions are not supported";
-            return false;
+            // The predicate register token follows the operands and is not
+            // counted in the instruction length.
+            if (i + length + 1 > section.end) {
+                result.error = "predicated instruction is missing its predicate";
+                return false;
+            }
+            const Operand predicate =
+                DecodeOperand(words[i + length + 1], false, pixel_stage);
+            if (predicate.reg_class != RegClass::Predicate) {
+                result.error =
+                    "predicated instruction has a non-predicate operand";
+                return false;
+            }
+            bool ok = false;
+            const uint32_t variable =
+                emitter.Variable(RegClass::Predicate, predicate.reg, &ok);
+            if (!ok) {
+                result.error = "predicate variable failure";
+                return false;
+            }
+            const uint32_t loaded = emitter.Load(variable);
+            const uint32_t nonzero = builder.Id();
+            builder.Emit(kOpFOrdNotEqual,
+                         {emitter.type_bvec4, nonzero, loaded, emitter.zero_vec4});
+            uint32_t any = builder.Id();
+            builder.Emit(kOpAny, {emitter.type_bool, any, nonzero});
+            if (predicate.negate) {
+                const uint32_t negated = builder.Id();
+                builder.Emit(kOpLogicalNot, {emitter.type_bool, negated, any});
+                any = negated;
+            }
+            emitter.active_predicate = any;
+            // The predicate token is extra: consume it so the next instruction
+            // starts after it.
+            ++i;
         }
         if (opcode == kOpcodeNop || opcode == kOpcodeDcl ||
             opcode == kOpcodeLabel) {
@@ -1339,6 +1391,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         case kOpcodeLrp:
         case kOpcodeCmp:
         case kOpcodeDp2add: source_count = 3; break;
+        case kOpcodeSetp: source_count = 2; break;
         case kOpcodeM4x4:
         case kOpcodeM4x3:
         case kOpcodeM3x4:
@@ -1471,6 +1524,27 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             builder.Emit(kOpCompositeConstruct,
                          {emitter.type_vec4, value, rows[0], rows[1], rows[2],
                           rows[3]});
+        } else if (opcode == kOpcodeSetp) {
+            // setp_comp pN, src0, src1
+            uint32_t compare_op = 0;
+            switch ((token >> 16) & 0x7u) {
+            case 1: compare_op = kOpFOrdGreaterThan; break;
+            case 2: compare_op = kOpFOrdEqual; break;
+            case 3: compare_op = kOpFOrdGreaterThanEqual; break;
+            case 4: compare_op = kOpFOrdLessThan; break;
+            case 5: compare_op = kOpFOrdNotEqual; break;
+            case 6: compare_op = kOpFOrdLessThanEqual; break;
+            default:
+                result.error = "setp has an unsupported comparison";
+                return false;
+            }
+            const uint32_t condition = builder.Id();
+            builder.Emit(compare_op,
+                         {emitter.type_bvec4, condition, sources[0], sources[1]});
+            value = builder.Id();
+            builder.Emit(kOpSelect,
+                         {emitter.type_vec4, value, condition, emitter.one_vec4,
+                          emitter.zero_vec4});
         } else if (opcode == kOpcodeCmp) {
             // dest = (src0 >= 0) ? src1 : src2
             const uint32_t condition = builder.Id();

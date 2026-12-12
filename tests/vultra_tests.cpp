@@ -6035,6 +6035,32 @@ VULTRA_TEST(sdk_frame_validation_entry) {
     CHECK_EQ(tiny[7], '\0');
 }
 
+VULTRA_TEST(d3d9_subset_translates_setp_predication) {
+    // ps_2_0: setp_gt p0, c0, c1; (p0) mov r0, c0; mov oC0, r0; end
+    const std::vector<uint32_t> words = {
+        0xFFFF0200u,
+        (3u << 24) | (1u << 16) | 94u, 0x300F1000u, 0xA0E40000u, 0xA0E40001u,
+        (2u << 24) | 0x10000000u | 1u, 0x800F0000u, 0xA0E40000u, 0x30E41000u,
+        (2u << 24) | 1u, 0x800F0800u, 0x80E40000u,
+        0x0000FFFFu};
+    std::vector<uint8_t> bytes(words.size() * sizeof(uint32_t));
+    std::memcpy(bytes.data(), words.data(), bytes.size());
+    const auto translation = vultra::translate::TranslateD3d9Shader(bytes, true);
+    if (!translation.success) {
+        throw std::runtime_error("setp/predication translation failed: " +
+                                 translation.error);
+    }
+    char subset_dump[8] = {};
+    if (GetEnvironmentVariableA("VULTRA_D3D9_SUBSET_DUMP", subset_dump,
+                                sizeof(subset_dump)) > 0) {
+        std::ofstream out(std::filesystem::temp_directory_path() /
+                              "vultra-d3d9-subset-setp.spv",
+                          std::ios::binary);
+        out.write(reinterpret_cast<const char*>(translation.spirv.data()),
+                  static_cast<std::streamsize>(translation.spirv.size()));
+    }
+}
+
 VULTRA_TEST(captured_draw_pixel_comparison) {
     const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
     const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);
