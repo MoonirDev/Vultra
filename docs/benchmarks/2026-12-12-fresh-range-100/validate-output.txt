@@ -1,0 +1,122 @@
+﻿Vultra 0.1.0 (Release, build 2026-12-11T23:22:43Z 42264402d800-dirty)
+Log: C:\Users\LocalAcnt\AppData\Local\Vultra\logs\benchmark-20261212-080502.log
+
+Vultra captured-frame validation
+{
+  "build": "Vultra 0.1.0 (Release, build 2026-12-11T23:22:43Z 42264402d800-dirty)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-fresh-100",
+  "chain_mismatches": 2,
+  "chained_pairs": 2,
+  "draw_count": 6,
+  "draws": [
+    {
+      "after_checksum": "0xd3bee66eb0f86325",
+      "before_checksum": "0xd3bee66eb0f86325",
+      "has_after": true,
+      "has_before": true,
+      "height": 1080,
+      "ordinal": 100,
+      "ps": "0x376df559ebf1cde2",
+      "rtv_format": 28,
+      "rtv_id": 1,
+      "rtv_resource_id": 5,
+      "samples": 1,
+      "vs": "0x6ac4a20eccdabf3f",
+      "width": 1920
+    },
+    {
+      "after_checksum": "0x42989426ac857f72",
+      "before_checksum": "0xd3bee66eb0f86325",
+      "has_after": true,
+      "has_before": true,
+      "height": 1080,
+      "ordinal": 101,
+      "ps": "0xd8e97a3256713781",
+      "rtv_format": 28,
+      "rtv_id": 1,
+      "rtv_resource_id": 5,
+      "samples": 1,
+      "vs": "0x9d5a11256c26965a",
+      "width": 1920
+    },
+    {
+      "after_checksum": "0x42989426ac857f72",
+      "before_checksum": "0xf73ce44a21ef3100",
+      "has_after": true,
+      "has_before": true,
+      "height": 1080,
+      "ordinal": 102,
+      "ps": "0xf63f3ff630febdb4",
+      "rtv_format": 28,
+      "rtv_id": 2,
+      "rtv_resource_id": 17,
+      "samples": 1,
+      "vs": "0xcb2961c7175ac749",
+      "width": 1920
+    },
+    {
+      "after_checksum": "0xd3bee66eb0f86325",
+      "before_checksum": "0xd3bee66eb0f86325",
+      "has_after": true,
+      "has_before": true,
+      "height": 1080,
+      "ordinal": 103,
+      "ps": "0x376df559ebf1cde2",
+      "rtv_format": 28,
+      "rtv_id": 1,
+      "rtv_resource_id": 5,
+      "samples": 1,
+      "vs": "0x6ac4a20eccdabf3f",
+      "width": 1920
+    },
+    {
+      "after_checksum": "0x1c1215686bd75a73",
+      "before_checksum": "0xd3bee66eb0f86325",
+      "has_after": true,
+      "has_before": true,
+      "height": 1080,
+      "ordinal": 104,
+      "ps": "0xd8e97a3256713781",
+      "rtv_format": 28,
+      "rtv_id": 1,
+      "rtv_resource_id": 5,
+      "samples": 1,
+      "vs": "0x9d5a11256c26965a",
+      "width": 1920
+    },
+    {
+      "after_checksum": "0x1c1215686bd75a73",
+      "before_checksum": "0x3b743dfce0b5d244",
+      "has_after": true,
+      "has_before": true,
+      "height": 1080,
+      "ordinal": 105,
+      "ps": "0xf63f3ff630febdb4",
+      "rtv_format": 28,
+      "rtv_id": 2,
+      "rtv_resource_id": 17,
+      "samples": 1,
+      "vs": "0xcb2961c7175ac749",
+      "width": 1920
+    }
+  ],
+  "error": "draw chain mismatch",
+  "first_before_checksum": "0xd3bee66eb0f86325",
+  "grouping_caveat": "targets are grouped by stable rtv_resource_id when present, otherwise by format/extent/samples; draws without an ID fall back to shape grouping, so a mixed-ID capture can report more than one group; valid means the per-group chains are consistent, not that the frame has a single replayable target",
+  "last_after_checksum": "0x1c1215686bd75a73",
+  "range": "100-105",
+  "schema": 1,
+  "target_groups": 2,
+  "timestamp": "2026-12-12T14:05:03Z",
+  "tool": "vultra_frame_capture",
+  "valid": false
+}
+
+Frame capture report: C:\Users\LocalAcnt\AppData\Local\Vultra\benchmarks\frame-capture-20261212-080503.json
+.\build\bin\vultra_bench.exe : Frame capture is invalid: draw chain mismatch
+At line:1 char:160
++ ... fresh-100"; .\build\bin\vultra_bench.exe --translation-frame-validate ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Frame capture i... chain mismatch:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
