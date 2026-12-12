@@ -470,6 +470,7 @@ set(VULTRA_CORE_SOURCES
   src/translate/frame_sequence.cpp
   src/translate/image_export.cpp
   src/translate/dxbc_spirv.cpp
+  src/translate/d3d9_shader.cpp
   src/translate/vgir.cpp
   src/sdk/sdk.cpp
   src/present/presenter.cpp

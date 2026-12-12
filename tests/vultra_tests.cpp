@@ -30,6 +30,7 @@
 #include "vultra/translate/game_capture.hpp"
 #include "vultra/translate/shader_manifest.hpp"
 #include "vultra/translate/shader_probe.hpp"
+#include "vultra/translate/d3d9_shader.hpp"
 #include "vultra/translate/dxbc_spirv.hpp"
 #include "vultra/translate/vgir.hpp"
 #include "vultra/translate/frame_capture.hpp"
@@ -5698,6 +5699,66 @@ VULTRA_TEST(sdk_gpu_enumeration) {
     CHECK_EQ(vultra_sdk_enumerate_gpus(&bad, 1, &written), -1);
     CHECK(std::string(vultra_sdk_last_error()).find("struct_size") !=
           std::string::npos);
+}
+
+VULTRA_TEST(d3d9_subset_translates_probe_shaders) {
+    const auto root = vultra::paths::ExecutableDir().parent_path().parent_path();
+    const auto read_binary = [](const std::filesystem::path& path,
+                                std::vector<uint8_t>* bytes) {
+        std::ifstream input(path, std::ios::binary | std::ios::ate);
+        if (!input) return false;
+        const auto size = input.tellg();
+        if (size <= 0) return false;
+        input.seekg(0, std::ios::beg);
+        bytes->resize(static_cast<size_t>(size));
+        input.read(reinterpret_cast<char*>(bytes->data()),
+                   static_cast<std::streamsize>(bytes->size()));
+        return true;
+    };
+    std::vector<uint8_t> vs;
+    std::vector<uint8_t> ps;
+    CHECK(read_binary(root / "docs/benchmarks/2026-12-11-d3d9-capture/capture/shaders/shader_0_vs.dxbc", &vs));
+    CHECK(read_binary(root / "docs/benchmarks/2026-12-11-d3d9-capture/capture/shaders/shader_1_ps.dxbc", &ps));
+
+    const auto vs_translation = vultra::translate::TranslateD3d9Shader(vs, false);
+    CHECK(vs_translation.success);
+    CHECK(vs_translation.instruction_count > 0);
+    CHECK(vs_translation.spirv.size() >= 5 * sizeof(uint32_t));
+    uint32_t magic = 0;
+    std::memcpy(&magic, vs_translation.spirv.data(), sizeof(magic));
+    CHECK_EQ(magic, 0x07230203u);
+    const auto ps_translation = vultra::translate::TranslateD3d9Shader(ps, true);
+    CHECK(ps_translation.success);
+    CHECK(ps_translation.instruction_count > 0);
+    // Optional debug dump for offline spirv-val.
+    char subset_dump[8] = {};
+    const bool dump_subset =
+        GetEnvironmentVariableA("VULTRA_D3D9_SUBSET_DUMP", subset_dump,
+                                sizeof(subset_dump)) > 0;
+    if (dump_subset) {
+        const auto dump = [](const char* name, const std::vector<uint8_t>& bytes) {
+            std::ofstream out(std::filesystem::path("C:/Users/LocalAcnt/AppData/Local/Temp") / name,
+                              std::ios::binary);
+            out.write(reinterpret_cast<const char*>(bytes.data()),
+                      static_cast<std::streamsize>(bytes.size()));
+        };
+        dump("vultra-d3d9-subset-vs.spv", vs_translation.spirv);
+        dump("vultra-d3d9-subset-ps.spv", ps_translation.spirv);
+    }
+
+    // Wrong stage, truncated and malformed inputs fail closed with a message.
+    const auto wrong_stage = vultra::translate::TranslateD3d9Shader(vs, true);
+    CHECK(!wrong_stage.success);
+    CHECK(!wrong_stage.error.empty());
+    const std::vector<uint8_t> truncated(vs.begin(), vs.begin() + 6);
+    const auto truncated_result =
+        vultra::translate::TranslateD3d9Shader(truncated, false);
+    CHECK(!truncated_result.success);
+    const std::vector<uint8_t> garbage = {0, 1, 2, 3, 4, 5, 6, 7};
+    const auto garbage_result =
+        vultra::translate::TranslateD3d9Shader(garbage, false);
+    CHECK(!garbage_result.success);
+    CHECK(!garbage_result.error.empty());
 }
 
 VULTRA_TEST(captured_draw_pixel_comparison) {

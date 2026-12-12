@@ -7,6 +7,7 @@
 #include "vultra/gpu/gpu_info.hpp"
 #include "vultra/present/presenter.hpp"
 #include "vultra/translate/app_capture.hpp"
+#include "vultra/translate/d3d9_shader.hpp"
 #include "vultra/translate/dxbc_spirv.hpp"
 #include "vultra/translate/shader_manifest.hpp"
 #include "vultra/vulkan/device.hpp"
@@ -7649,21 +7650,53 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     std::vector<uint8_t> vs_spirv;
     std::vector<uint8_t> ps_spirv;
     if (d3d9_capture) {
-        // First D3D9 translation increment: D3D9 bytecode is not DXBC, so the
-        // probe's captured shader pair is mapped to hand-written Vulkan
-        // equivalents. Unknown D3D9 shaders fail closed.
+        // D3D9 bytecode is not DXBC. Translate the captured token streams with
+        // the D3D9 subset translator; the one hand-mapped shader pair remains
+        // as a fallback for captures without a shader inventory.
         constexpr const char* kD3d9VsHash = "0x891098b6c9851271";
         constexpr const char* kD3d9PsHash = "0xd9cec8fe8ad42dfe";
-        if (draw.vs_hash != kD3d9VsHash || draw.ps_hash != kD3d9PsHash) {
-            result.error = "no D3D9 translation for the captured shader pair";
-            result.outcome = "unsupported-shaders";
-            return result;
+        std::vector<uint8_t> vs_d3d9;
+        std::vector<uint8_t> ps_d3d9;
+        std::string inventory_error;
+        bool translated = false;
+        if (!shader_dir.empty() &&
+            LoadShaderFromInventory(shader_dir, "vs", draw.vs_hash, &vs_d3d9,
+                                    &inventory_error) &&
+            LoadShaderFromInventory(shader_dir, "ps", draw.ps_hash, &ps_d3d9,
+                                    &inventory_error)) {
+            const D3d9ShaderTranslation vs_translation =
+                TranslateD3d9Shader(vs_d3d9, false);
+            const D3d9ShaderTranslation ps_translation =
+                TranslateD3d9Shader(ps_d3d9, true);
+            if (vs_translation.success && ps_translation.success) {
+                vs_spirv = vs_translation.spirv;
+                ps_spirv = ps_translation.spirv;
+                translated = true;
+                result.translator = "d3d9-subset";
+            } else {
+                inventory_error =
+                    "vs_ok=" + std::to_string(vs_translation.success ? 1 : 0) +
+                    " vs_err='" + vs_translation.error + "'" +
+                    " ps_ok=" + std::to_string(ps_translation.success ? 1 : 0) +
+                    " ps_err='" + ps_translation.error + "'";
+            }
         }
-        vs_spirv.assign(vultra::shaders::d3d9_probe_vert.begin(),
-                        vultra::shaders::d3d9_probe_vert.end());
-        ps_spirv.assign(vultra::shaders::d3d9_probe_frag.begin(),
-                        vultra::shaders::d3d9_probe_frag.end());
-        result.translator = "d3d9-hand-written";
+        if (!translated) {
+            if (draw.vs_hash != kD3d9VsHash || draw.ps_hash != kD3d9PsHash) {
+                result.error = "no D3D9 translation for the captured shader pair" +
+                               (inventory_error.empty()
+                                    ? std::string()
+                                    : ": " + inventory_error);
+                result.outcome = "unsupported-shaders";
+                return result;
+            }
+            vs_spirv.assign(vultra::shaders::d3d9_probe_vert.begin(),
+                            vultra::shaders::d3d9_probe_vert.end());
+            ps_spirv.assign(vultra::shaders::d3d9_probe_frag.begin(),
+                            vultra::shaders::d3d9_probe_frag.end());
+            result.translator = "d3d9-hand-written";
+            result.error_detail = inventory_error;
+        }
     } else if (external_backend) {
         std::vector<uint8_t> vs_dxbc;
         std::vector<uint8_t> ps_dxbc;

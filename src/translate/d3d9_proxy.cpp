@@ -156,12 +156,12 @@ std::string CaptureShader(Shader* shader, const char* stage) {
         std::lock_guard<std::mutex> lock(capture.mutex);
         const uint32_t index = capture.shader_count++;
         wchar_t name[64] = {};
-        std::swprintf(name, 64, L"\\shaders\\shader_%u_%hs.bin", index, stage);
+        std::swprintf(name, 64, L"\\shaders\\shader_%u_%hs.dxbc", index, stage);
         const std::wstring path = capture.directory + name;
         if (WriteFileBytes(path, bytes.data(), bytes.size())) {
             char line[256] = {};
             std::snprintf(line, sizeof(line),
-                          "stage=%s file=shader_%u_%s.bin size=%u hash=%s",
+                          "stage=%s file=shader_%u_%s.dxbc size=%u hash=%s",
                           stage, index, stage, static_cast<unsigned>(bytes.size()),
                           hash.c_str());
             // The manifest append needs the lock the caller already holds.
