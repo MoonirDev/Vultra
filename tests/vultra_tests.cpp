@@ -5776,13 +5776,13 @@ VULTRA_TEST(d3d9_subset_translates_extended_alu) {
     append(instruction(1, {0x800F0000u, 0xA0E40000u}));  // mov r0, c0
     append(instruction(10, {0x800F0000u, 0x80E40000u, 0xA0E40001u}));  // min r0, r0, c1
     append(instruction(11, {0x800F0000u, 0x80E40000u, 0xA0E40001u}));  // max
-    append(instruction(17, {0x800F0001u, 0x80E40000u}));  // frc r1, r0
+    append(instruction(19, {0x800F0001u, 0x80E40000u}));  // frc r1, r0
     append(instruction(6, {0x800F0001u, 0x80E40000u}));   // rcp r1, r0
     append(instruction(7, {0x800F0001u, 0x80E40000u}));   // rsq r1, r0
     append(instruction(14, {0x800F0001u, 0x80E40000u}));  // exp r1, r0
     append(instruction(15, {0x800F0001u, 0x80E40000u}));  // log r1, r0
-    append(instruction(1, {0x800F0002u, 0x03E40000u}));   // mov r2, -r0
-    append(instruction(1, {0x800F0002u, 0x04E40000u}));   // mov r2, |r0|
+    append(instruction(1, {0x800F0002u, 0x01E40000u}));   // mov r2, -r0
+    append(instruction(1, {0x800F0002u, 0x0BE40000u}));   // mov r2, |r0|
     append(instruction(1, {0x800F0800u, 0x80E40000u}));   // mov oC0, r0
     words.push_back(0x0000FFFFu);
     std::vector<uint8_t> bytes(words.size() * sizeof(uint32_t));

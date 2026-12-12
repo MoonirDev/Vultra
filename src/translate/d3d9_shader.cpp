@@ -114,7 +114,7 @@ constexpr uint32_t kOpcodeMin = 10;
 constexpr uint32_t kOpcodeMax = 11;
 constexpr uint32_t kOpcodeExp = 14;
 constexpr uint32_t kOpcodeLog = 15;
-constexpr uint32_t kOpcodeFrc = 17;
+constexpr uint32_t kOpcodeFrc = 19;  // D3DSIO_FRC (17 is DST)
 constexpr uint32_t kOpcodeDcl = 31;
 constexpr uint32_t kOpcodeDef = 81;
 constexpr uint32_t kOpcodeComment = 0xFFFE;
@@ -142,10 +142,10 @@ Operand DecodeOperand(uint32_t token, bool destination) {
     operand.write_mask = (token >> 16) & 0xFu;
     const uint32_t modifier = (token >> 24) & 0xFu;
     if (!destination) {
-        operand.negate = modifier == 3;  // D3DSPSM_NEG
-        operand.abs = modifier == 4;     // D3DSPSM_ABS
+        operand.negate = modifier == 1 || modifier == 12;  // NEG, ABSNEG
+        operand.abs = modifier == 11 || modifier == 12;    // ABS, ABSNEG
         operand.modifier_unsupported =
-            modifier != 0 && modifier != 3 && modifier != 4;
+            modifier != 0 && modifier != 1 && modifier != 11 && modifier != 12;
     }
     return operand;
 }
