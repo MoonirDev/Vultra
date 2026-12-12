@@ -1604,6 +1604,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             const uint32_t sampled = builder.Id();
             builder.Emit(kOpSampledImage,
                          {sampled_type, sampled, image_value, sampler_value});
+            const uint32_t coordinate_original = coordinate;
             if (dimension != 2) {
                 // Cube and volume lookups take a three-component coordinate.
                 const uint32_t coordinate3 = builder.Id();
@@ -1652,8 +1653,9 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                               coordinate, 0x4u /* Grad */, to_vec2(ddx),
                               to_vec2(ddy)});
             } else if (opcode == kOpcodeTexldl) {
-                // texldl dest, coord, sampler: the LOD is coord.w.
-                const uint32_t lod = emitter.Extract(coordinate, 3);
+                // texldl dest, coord, sampler: the LOD is coord.w of the
+                // original four-component coordinate.
+                const uint32_t lod = emitter.Extract(coordinate_original, 3);
                 builder.Emit(kOpImageSampleExplicitLod,
                              {emitter.type_vec4, sampled_color, sampled,
                               coordinate, 0x2u /* Lod */, lod});
