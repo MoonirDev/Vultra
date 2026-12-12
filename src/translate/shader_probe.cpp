@@ -8,6 +8,7 @@
 #include "vultra/present/presenter.hpp"
 #include "vultra/translate/app_capture.hpp"
 #include "vultra/translate/d3d9_shader.hpp"
+#include "vultra/translate/glsl_spirv.hpp"
 #include "vultra/translate/dxbc_spirv.hpp"
 #include "vultra/translate/shader_manifest.hpp"
 #include "vultra/vulkan/device.hpp"
@@ -7700,6 +7701,54 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
             result.translator = "d3d9-hand-written";
             result.error_detail = inventory_error;
         }
+    } else if (draw.api == "opengl") {
+        // The captured GLSL sources go through the external glslc boundary.
+        if (shader_dir.empty()) {
+            result.outcome = "unsupported-shaders";
+            result.error =
+                "OpenGL capture replay requires --draw-replay-shader-dir";
+            return result;
+        }
+        std::vector<uint8_t> vs_glsl;
+        std::vector<uint8_t> ps_glsl;
+        std::string inventory_error;
+        if (!LoadShaderFromInventory(shader_dir, "vs", draw.vs_hash, &vs_glsl,
+                                     &inventory_error) ||
+            !LoadShaderFromInventory(shader_dir, "ps", draw.ps_hash, &ps_glsl,
+                                     &inventory_error)) {
+            result.outcome = "unsupported-shaders";
+            result.error = inventory_error;
+            return result;
+        }
+        GlslSpirvRequest vs_request;
+        vs_request.source.assign(vs_glsl.begin(), vs_glsl.end());
+        vs_request.pixel_stage = false;
+        auto vs_translation = TranslateGlslToSpirv(vs_request);
+        result.backend_name = vs_translation.backend_name;
+        result.backend_path = vs_translation.backend_path;
+        result.backend_arguments = vs_translation.backend_arguments;
+        if (!vs_translation.success) {
+            result.outcome = "translation-failed";
+            result.error = "GLSL vertex shader translation failed (" +
+                           vs_translation.outcome + ")";
+            result.error_detail = vs_translation.error;
+            return result;
+        }
+        GlslSpirvRequest ps_request;
+        ps_request.source.assign(ps_glsl.begin(), ps_glsl.end());
+        ps_request.pixel_stage = true;
+        auto ps_translation = TranslateGlslToSpirv(ps_request);
+        if (!ps_translation.success) {
+            result.outcome = "translation-failed";
+            result.error = "GLSL pixel shader translation failed (" +
+                           ps_translation.outcome + ")";
+            result.error_detail = ps_translation.error;
+            return result;
+        }
+        vs_spirv = std::move(vs_translation.spirv);
+        ps_spirv = std::move(ps_translation.spirv);
+        result.translator = "glsl-external";
+        d3d9_external_layout = true;
     } else if (external_backend) {
         std::vector<uint8_t> vs_dxbc;
         std::vector<uint8_t> ps_dxbc;

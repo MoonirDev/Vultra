@@ -530,7 +530,7 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
     const char* fragment_source =
         "#version 450\n"
         "layout(location = 0) out vec4 color;\n"
-        "void main() { color = vec4(0.25, 0.5, 0.75, 1.0); }\n";
+        "void main() { color = vec4(0.25, 0.4, 0.75, 1.0); }\n";
     const auto compile = [&](unsigned int type, const char* source) -> unsigned int {
         const unsigned int shader = create_shader(type);
         if (shader == 0) return 0;
@@ -631,6 +631,9 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
         get_proc("glVertexAttribPointer"));
     const auto draw_arrays = reinterpret_cast<DrawArraysFn>(
         get_proc("glDrawArrays"));
+    using DrawElementsFn = void(WINAPI*)(unsigned int, int, unsigned int, const void*);
+    const auto draw_elements = reinterpret_cast<DrawElementsFn>(
+        GetProcAddress(module, "glDrawElements"));
     if (gen_framebuffers != nullptr && bind_framebuffer != nullptr &&
         framebuffer_texture_2d != nullptr && check_framebuffer_status != nullptr &&
         use_program != nullptr && gen_textures != nullptr && bind_texture != nullptr &&
@@ -639,7 +642,8 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
         gen_vertex_arrays != nullptr && bind_vertex_array != nullptr &&
         gen_buffers != nullptr && bind_buffer != nullptr &&
         buffer_data != nullptr && enable_vertex_attrib_array != nullptr &&
-        vertex_attrib_pointer != nullptr && draw_arrays != nullptr) {
+        vertex_attrib_pointer != nullptr && draw_arrays != nullptr &&
+        draw_elements != nullptr) {
         unsigned int fbo = 0;
         unsigned int color_texture = 0;
         gen_textures(1, &color_texture);
@@ -671,7 +675,15 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
                         0x88E4 /* STATIC_DRAW */);
             enable_vertex_attrib_array(0);
             vertex_attrib_pointer(0, 2, 0x1406 /* FLOAT */, 0, 8, nullptr);
-            draw_arrays(0x0005 /* TRIANGLE_STRIP */, 0, 4);
+            // Indexed quad so the capture is a DrawIndexed like the D3D lines.
+            const unsigned short quad_indices[6] = {0, 1, 2, 2, 1, 3};
+            unsigned int ibo = 0;
+            gen_buffers(1, &ibo);
+            bind_buffer(0x8893 /* ELEMENT_ARRAY_BUFFER */, ibo);
+            buffer_data(0x8893, sizeof(quad_indices), quad_indices,
+                        0x88E4 /* STATIC_DRAW */);
+            draw_elements(0x0004 /* TRIANGLES */, 6, 0x1403 /* UNSIGNED_SHORT */,
+                          nullptr);
             result->draw_ok = true;
             std::vector<unsigned char> pixels(64 * 64 * 4);
             read_pixels(0, 0, 64, 64, 0x1908, 0x1401, pixels.data());
@@ -693,7 +705,7 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
             // CPU reference: the fullscreen quad covers every pixel with the
             // fragment shader's constant color (UNORM8 rounding measured from
             // the readback: 0.25 -> 64, 0.5 -> 127, 0.75 -> 191, 1.0 -> 255).
-            const unsigned char expected[4] = {64, 127, 191, 255};
+            const unsigned char expected[4] = {64, 102, 191, 255};
             uint64_t cpu_hash = 0xcbf29ce484222325ull;
             unsigned int mismatched = 0;
             for (int pixel = 0; pixel < 64 * 64; ++pixel) {
@@ -730,12 +742,13 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
                 for (const char ch : vs_text) { vs_hash ^= static_cast<unsigned char>(ch); vs_hash *= 0x100000001b3ull; }
                 uint64_t ps_hash = 0xcbf29ce484222325ull;
                 for (const char ch : ps_text) { ps_hash ^= static_cast<unsigned char>(ch); ps_hash *= 0x100000001b3ull; }
-                char manifest[1024] = {};
+                char manifest[2048] = {};
                 std::snprintf(
                     manifest, sizeof(manifest),
-                    "api=opengl draw_index=0 type=Draw vertex_count=4 start_vertex=0 "
+                    "api=opengl draw_index=0 type=DrawIndexed index_count=6 "
+                    "start_index=0 base_vertex=0 vertex_count=4 start_vertex=0 "
                     "instances=1 start_instance=0 indirect=0 indirect_bytes=0 stride=8 "
-                    "vb_offset=0 vb_bytes=32 ib_format=0 ib_offset=0 ib_bytes=0 "
+                    "vb_offset=0 vb_bytes=32 ib_format=57 ib_offset=0 ib_bytes=12 "
                     "input_elements=1 viewport=0,0,64x64 topology=4 rtv_format=28 "
                     "rtv_width=64 rtv_height=64 rtv_samples=1 rtv_ok=1 rtv_id=1 "
                     "rtv_resource_id=1 rtv_count=1 rtv1_format=0 rtv1_width=0 "
@@ -748,7 +761,7 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
                     "slope_bias=0.000000 bias_clamp=0.000000 scissor=0 "
                     "sample_mask=4294967295 texture_ok=0 texture_format=28 "
                     "texture_width=4 texture_height=4 texture_mips=1 "
-                    "texture_srv_most=0 texture_srv_mips=1 sampler_ok=0 "
+                    "texture_srv_most=0 texture_srv_mips=1 sampler_ok=1 "
                     "sampler_filter=0 address_u=1 address_v=1 address_w=1 "
                     "max_aniso=0 min_lod=0.000 max_lod=16.000 vs=0x%016llx "
                     "ps=0x%016llx scissor_rect=0,0,64,64\n",
@@ -767,15 +780,33 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
                               static_cast<unsigned long long>(vs_hash),
                               static_cast<unsigned>(ps_text.size()),
                               static_cast<unsigned long long>(ps_hash));
+                const unsigned short capture_indices[6] = {0, 1, 2, 2, 1, 3};
+                const std::vector<uint8_t> white_texture(64, 255);
+                const std::vector<uint8_t> zero_cb(16, 0);
+                const char* texture_slots =
+                    "slot=0 ok=1 format=28 width=4 height=4 mips=1 srv_most=0 "
+                    "srv_mips=1 dim=4 array=1 samples=1 file=texture_slot0.bin "
+                    "chain=texture_slot0_chain.bin\n";
                 const bool written =
                     write_bytes(root / L"manifest.txt", manifest, std::strlen(manifest)) &&
                     write_bytes(root / L"input_layout.txt", layout, std::strlen(layout)) &&
                     write_bytes(root / L"vb.bin", vertices, sizeof(vertices)) &&
+                    write_bytes(root / L"ib.bin", capture_indices,
+                                sizeof(capture_indices)) &&
                     write_bytes(root / L"rtv_before.bin", before_pixels.data(), before_pixels.size()) &&
                     write_bytes(root / L"rtv_after.bin", pixels.data(), pixels.size()) &&
                     write_bytes(root / L"shaders" / L"manifest.txt", shader_manifest, std::strlen(shader_manifest)) &&
                     write_bytes(root / L"shaders" / L"shader_0_vs.glsl", vs_text.data(), vs_text.size()) &&
-                    write_bytes(root / L"shaders" / L"shader_1_ps.glsl", ps_text.data(), ps_text.size());
+                    write_bytes(root / L"shaders" / L"shader_1_ps.glsl", ps_text.data(), ps_text.size()) &&
+                    write_bytes(root / L"texture.bin", white_texture.data(), white_texture.size()) &&
+                    write_bytes(root / L"texture_slot0.bin", white_texture.data(), white_texture.size()) &&
+                    write_bytes(root / L"texture_chain.bin", white_texture.data(), white_texture.size()) &&
+                    write_bytes(root / L"texture_slot0_chain.bin", white_texture.data(), white_texture.size()) &&
+                    write_bytes(root / L"texture_slots.txt", texture_slots, std::strlen(texture_slots)) &&
+                    write_bytes(root / L"vs_cb0.bin", zero_cb.data(), zero_cb.size()) &&
+                    write_bytes(root / L"vs_cb1.bin", zero_cb.data(), zero_cb.size()) &&
+                    write_bytes(root / L"vs_cb2.bin", zero_cb.data(), zero_cb.size()) &&
+                    write_bytes(root / L"ps_cb0.bin", zero_cb.data(), zero_cb.size());
                 if (!written) {
                     result->error = "OpenGL capture files could not be written";
                 }

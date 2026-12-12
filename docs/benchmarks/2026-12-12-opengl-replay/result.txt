@@ -1,0 +1,7 @@
+﻿OpenGL capture replay through the GLSL-to-SPIR-V boundary:
+  outcome=game-draw-replayed success=True translator=glsl-external
+  pixels_match=True mismatched=0 max_delta=0 validation_errors=0
+  rendered = reference = 0x5e0af136b2332325
+
+Probe: indexed quad draw (DrawIndexed capture with ib.bin), readback still
+matches its CPU reference (center 64,102,191,255).
