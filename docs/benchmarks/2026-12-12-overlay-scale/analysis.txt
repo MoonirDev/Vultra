@@ -1,0 +1,4 @@
+﻿VULTRA_OVERLAY_SCALE probe (present probe, bottom-right, 256x256):
+  scale 1: text bbox (116,190)-(245,242), height 53
+  scale 2: text bbox (8,132)-(255,237), height 106 (= 2x), text_x clamped to 8
+Text at scale 2 is wider than the 256x256 probe, so it clips at the right edge (a real game is 1920x1080).

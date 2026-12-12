@@ -268,6 +268,12 @@ private:
             else if (_stricmp(position_text, "bottom-left") == 0) overlay_corner_ = 2;
             else if (_stricmp(position_text, "bottom-right") == 0) overlay_corner_ = 3;
         }
+        char scale_text[8] = {};
+        if (GetEnvironmentVariableA("VULTRA_OVERLAY_SCALE", scale_text,
+                                    sizeof(scale_text)) > 0) {
+            const int scale = std::atoi(scale_text);
+            overlay_scale_ = scale >= 2 ? 2u : 1u;
+        }
         // The panel quad is rebuilt every frame from the text bounds.
         D3D11_BUFFER_DESC buffer_desc{};
         buffer_desc.ByteWidth = sizeof(float) * 12;
@@ -583,22 +589,27 @@ private:
         char target_line[48] = {};
         std::snprintf(target_line, sizeof(target_line), "%ux%u %s", width_,
                       height_, FormatName(format_).c_str());
+        const float scale = static_cast<float>(overlay_scale_);
         const size_t longest = (std::max)(
-            {std::strlen(text) * 2, adapter_name_.size(),
-             std::strlen(gpu_line), std::strlen(target_line)});
-        const float text_width = static_cast<float>(longest) * 6.0f;
-        const float text_x = (overlay_corner_ == 1 || overlay_corner_ == 3)
-                                 ? static_cast<float>(width_) - text_width - 8.0f
-                                 : 8.0f;
-        const float text_y = overlay_corner_ >= 2
-                                 ? static_cast<float>(height_) - 58.0f - 8.0f
-                                 : 8.0f;
+            {static_cast<size_t>(std::strlen(text) * 2),
+             static_cast<size_t>(adapter_name_.size()),
+             static_cast<size_t>(std::strlen(gpu_line)),
+             static_cast<size_t>(std::strlen(target_line))});
+        const float text_width = static_cast<float>(longest) * 6.0f * scale;
+        const float text_x =
+            (overlay_corner_ == 1 || overlay_corner_ == 3)
+                ? (std::max)(8.0f, static_cast<float>(width_) - text_width - 8.0f)
+                : 8.0f;
+        const float text_y =
+            overlay_corner_ >= 2
+                ? static_cast<float>(height_) - (58.0f * scale) - 8.0f
+                : 8.0f;
         // Alpha-blended background panel behind the HUD text.
         {
-            const float panel_left = text_x - 6.0f;
-            const float panel_top = text_y - 4.0f;
-            const float panel_right = text_x + text_width + 6.0f;
-            const float panel_bottom = text_y + 56.0f;
+            const float panel_left = text_x - 6.0f * scale;
+            const float panel_top = text_y - 4.0f * scale;
+            const float panel_right = text_x + text_width + 6.0f * scale;
+            const float panel_bottom = text_y + 56.0f * scale;
             const auto to_ndc_x = [this](float px) {
                 return px / static_cast<float>(width_) * 2.0f - 1.0f;
             };
@@ -629,12 +640,13 @@ private:
             context_->Draw(6, 0);
             context_->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFFu);
         }
-        DrawText(text, text_x, text_y, 2.0f);
+        DrawText(text, text_x, text_y, 2.0f * scale);
         if (!adapter_name_.empty()) {
-            DrawText(adapter_name_.c_str(), text_x, text_y + 22.0f, 1.0f);
+            DrawText(adapter_name_.c_str(), text_x, text_y + 22.0f * scale,
+                     scale);
         }
-        DrawText(gpu_line, text_x, text_y + 34.0f, 1.0f);
-        DrawText(target_line, text_x, text_y + 46.0f, 1.0f);
+        DrawText(gpu_line, text_x, text_y + 34.0f * scale, scale);
+        DrawText(target_line, text_x, text_y + 46.0f * scale, scale);
         context_->PSSetShaderResources(0, 1, &saved_srv);
         context_->PSSetSamplers(0, 1, &saved_sampler);
         if (saved_srv != nullptr) saved_srv->Release();
@@ -840,6 +852,8 @@ private:
     uint32_t adapter_count_ = 0;
     // 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.
     uint32_t overlay_corner_ = 0;
+    // HUD scale (1 or 2), from VULTRA_OVERLAY_SCALE.
+    uint32_t overlay_scale_ = 1;
     UINT width_ = 0;
     UINT height_ = 0;
     DXGI_FORMAT format_ = DXGI_FORMAT_UNKNOWN;
