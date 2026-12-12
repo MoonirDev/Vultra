@@ -44,6 +44,7 @@ constexpr uint32_t kOpTypeSampler = 26;
 constexpr uint32_t kOpTypeSampledImage = 27;
 constexpr uint32_t kOpSampledImage = 86;
 constexpr uint32_t kOpImageSampleImplicitLod = 87;
+constexpr uint32_t kOpImageSampleExplicitLod = 88;
 constexpr uint32_t kOpFNegate = 127;
 constexpr uint32_t kOpFDiv = 136;
 constexpr uint32_t kOpFSub = 131;
@@ -172,6 +173,8 @@ constexpr uint32_t kOpcodeLog = 15;
 constexpr uint32_t kOpcodeFrc = 19;  // D3DSIO_FRC (17 is DST)
 constexpr uint32_t kOpcodeDcl = 31;
 constexpr uint32_t kOpcodeTex = 66;  // D3DSIO_TEX (texld)
+constexpr uint32_t kOpcodeTexldd = 93;
+constexpr uint32_t kOpcodeTexldl = 95;
 constexpr uint32_t kOpcodeTexkill = 65;
 constexpr uint32_t kOpcodeDef = 81;
 constexpr uint32_t kOpcodeComment = 0xFFFE;
@@ -225,6 +228,7 @@ struct Emitter {
     uint32_t type_void = 0;
     uint32_t type_float = 0;
     uint32_t type_vec4 = 0;
+    uint32_t type_vec2 = 0;
     uint32_t type_function = 0;
     uint32_t type_ptr_private = 0;
     uint32_t type_ptr_input = 0;
@@ -487,6 +491,8 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
     builder.Emit(kOpTypeFloat, {emitter.type_float, 32});
     emitter.type_vec4 = builder.Id();
     builder.Emit(kOpTypeVector, {emitter.type_vec4, emitter.type_float, 4});
+    emitter.type_vec2 = builder.Id();
+    builder.Emit(kOpTypeVector, {emitter.type_vec2, emitter.type_float, 2});
     emitter.type_bool = builder.Id();
     builder.Emit(kOpTypeBool, {emitter.type_bool});
     emitter.type_bvec4 = builder.Id();
@@ -669,7 +675,9 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             }
             // texld also references the sampler and texture descriptor
             // variables, which must be declared before the function.
-            if (opcode == kOpcodeTex && length == 3) {
+            if ((opcode == kOpcodeTex || opcode == kOpcodeTexldd ||
+                 opcode == kOpcodeTexldl) &&
+                length >= 3) {
                 bool ok = false;
                 const Operand sampler = DecodeOperand(params[2], false, pixel_stage);
                 const Operand texture = DecodeOperand(params[1], false, pixel_stage);
@@ -1051,10 +1059,13 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             i += 1 + length;
             continue;
         }
-        if (opcode == kOpcodeTex) {
+        if (opcode == kOpcodeTex || opcode == kOpcodeTexldd ||
+            opcode == kOpcodeTexldl) {
             // texld dest, coord (t#), sampler (s#)
-            if (length != 3) {
-                result.error = "texld has an unexpected length";
+            if ((opcode == kOpcodeTex && length != 3) ||
+                (opcode == kOpcodeTexldd && length != 5) ||
+                (opcode == kOpcodeTexldl && length != 3)) {
+                result.error = "texture instruction has an unexpected length";
                 return false;
             }
             const Operand dest = DecodeOperand(params[0], true, pixel_stage);
@@ -1085,8 +1096,40 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                          {emitter.type_sampled_image, sampled, image_value,
                           sampler_value});
             const uint32_t sampled_color = builder.Id();
-            builder.Emit(kOpImageSampleImplicitLod,
-                         {emitter.type_vec4, sampled_color, sampled, coordinate});
+            if (opcode == kOpcodeTexldd) {
+                // texldd dest, coord, sampler, ddx, ddy
+                uint32_t ddx = 0;
+                uint32_t ddy = 0;
+                if (!emitter.LoadOperand(DecodeOperand(params[3], false, pixel_stage), &ddx) ||
+                    !emitter.LoadOperand(DecodeOperand(params[4], false, pixel_stage), &ddy)) {
+                    result.error = emitter.error.empty()
+                                       ? "texldd derivative load failure"
+                                       : emitter.error;
+                    return false;
+                }
+                // Gradients of a 2D image are two-component vectors.
+                const auto to_vec2 = [&](uint32_t value) {
+                    const uint32_t x = emitter.Extract(value, 0);
+                    const uint32_t y = emitter.Extract(value, 1);
+                    const uint32_t vec = builder.Id();
+                    builder.Emit(kOpCompositeConstruct,
+                                 {emitter.type_vec2, vec, x, y});
+                    return vec;
+                };
+                builder.Emit(kOpImageSampleExplicitLod,
+                             {emitter.type_vec4, sampled_color, sampled,
+                              coordinate, 0x4u /* Grad */, to_vec2(ddx),
+                              to_vec2(ddy)});
+            } else if (opcode == kOpcodeTexldl) {
+                // texldl dest, coord, sampler: the LOD is coord.w.
+                const uint32_t lod = emitter.Extract(coordinate, 3);
+                builder.Emit(kOpImageSampleExplicitLod,
+                             {emitter.type_vec4, sampled_color, sampled,
+                              coordinate, 0x2u /* Lod */, lod});
+            } else {
+                builder.Emit(kOpImageSampleImplicitLod,
+                             {emitter.type_vec4, sampled_color, sampled, coordinate});
+            }
             if (!emitter.StoreOperand(dest, sampled_color)) {
                 result.error = emitter.error.empty() ? "texld store failure"
                                                      : emitter.error;
