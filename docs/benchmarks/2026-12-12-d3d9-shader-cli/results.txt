@@ -9,3 +9,4 @@ corpus vs_3_0 (helper function, while loop, compound if): 13 instructions, 3752 
 cube sampler: rejected with 'only 2D samplers are supported' (fail closed, not mistranslated)
 corpus ps_3_0 (break in loop, frac/floor, tex2Dlod, tex2Dgrad, lerp): 26 instructions, 5928 SPIR-V bytes, module valid
 corpus ps_3_0 (if/else chain, round/trunc/sign, PS matrix mul): 26 instructions, 5788 SPIR-V bytes, module valid
+corpus ps_3_0 (dynamic constant-array indexing, 2 lookups): 31 instructions, 8208 SPIR-V bytes, module valid (relative-addressing path not visibly exercised)
