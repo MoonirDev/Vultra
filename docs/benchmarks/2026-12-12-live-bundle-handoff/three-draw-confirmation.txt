@@ -1,0 +1,6 @@
+﻿2026-12-12 08:57:04.254 [INFO] [vulkan] alt handoff uses the live reference sums (GPU reduction)
+2026-12-12 08:57:04.254 [INFO] [vulkan] alt handoff sums actual=3507375102,159853991,30974184,3594560794 expected=3507375102,159853991,30974184,3594560794 flag=1
+2026-12-12 08:57:04.760 [INFO] [vulkan] alt handoff uses the live reference sums (GPU reduction)
+2026-12-12 08:57:04.760 [INFO] [vulkan] alt handoff sums actual=2762409646,1794726344,647580277,1260064338 expected=2762409646,1794726344,647580277,1260064338 flag=1
+2026-12-12 08:57:05.239 [INFO] [vulkan] alt handoff uses the live reference sums (GPU reduction)
+2026-12-12 08:57:05.239 [INFO] [vulkan] alt handoff sums actual=1024291511,3861516924,4094671958,3150975584 expected=1024291511,3861516924,4094671958,3150975584 flag=1
