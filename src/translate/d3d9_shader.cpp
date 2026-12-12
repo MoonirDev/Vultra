@@ -145,6 +145,8 @@ struct Operand {
     bool abs = false;
     bool relative = false;
     uint32_t address_component = 0;
+    bool has_address_token = false;
+    uint32_t address_token = 0;
     bool bias = false;
     bool divide_z = false;
     bool divide_w = false;
@@ -481,7 +483,13 @@ struct Emitter {
             const uint32_t address_variable = Variable(RegClass::Unknown, 0, &ok);
             if (!ok) return Fail("address register variable failure");
             const uint32_t address = Load(address_variable);
-            const uint32_t component = Extract(address, operand.address_component);
+            // SM3 encodes the address register as an extra operand whose
+            // swizzle selects the component; older encodings use bits 11-12.
+            const uint32_t address_component =
+                operand.has_address_token
+                    ? (operand.address_token >> 16) & 0x3u
+                    : operand.address_component;
+            const uint32_t component = Extract(address, address_component);
             const uint32_t index = builder.Id();
             builder.Emit(kOpConvertFToS, {type_int, index, component});
             const uint32_t base = IntConstant(operand.reg);
@@ -857,14 +865,18 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             }
         } else if (opcode != kOpcodeNop && opcode != kOpcodeCall &&
                    opcode != kOpcodeLabel && opcode != kOpcodeRet) {
+            uint32_t cursor = 0;
             for (uint32_t op = 0; op < length; ++op) {
                 const Operand operand =
-                    DecodeOperand(params[op], op == 0, pixel_stage);
+                    DecodeOperand(params[cursor++], op == 0, pixel_stage);
                 bool ok = false;
                 emitter.Variable(operand.reg_class, operand.reg, &ok);
                 if (operand.relative) {
                     // The address register is referenced from the function body.
                     emitter.Variable(RegClass::Unknown, 0, &ok);
+                    if (cursor < length) {
+                        ++cursor;  // the address register token
+                    }
                 }
                 if (operand.relative || operand.reg_class == RegClass::Constant) {
                     emitter.IntConstant(operand.reg);
@@ -1577,6 +1589,37 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             i += 1 + length;
             continue;
         }
+        if (opcode == kOpcodeSincos) {
+            // sincos dest, src[, c0, c1]: the two constants are the D3D
+            // approximation coefficients and are not needed here.
+            if (length != 2 && length != 4) {
+                result.error = "sincos has an unexpected length";
+                return false;
+            }
+            const Operand dest = DecodeOperand(params[0], true, pixel_stage);
+            uint32_t source_value = 0;
+            if (!emitter.LoadOperand(DecodeOperand(params[1], false, pixel_stage),
+                                     &source_value)) {
+                result.error = emitter.error.empty() ? "sincos operand failure"
+                                                     : emitter.error;
+                return false;
+            }
+            const uint32_t cos_value = emitter.ExtInst(14, {source_value});
+            const uint32_t sin_value = emitter.ExtInst(13, {source_value});
+            const uint32_t cx = emitter.Extract(cos_value, 0);
+            const uint32_t sy = emitter.Extract(sin_value, 0);
+            const uint32_t value = builder.Id();
+            builder.Emit(kOpCompositeConstruct,
+                         {emitter.type_vec4, value, cx, sy, cx, sy});
+            if (!emitter.StoreOperand(dest, value)) {
+                result.error = emitter.error.empty() ? "sincos store failure"
+                                                     : emitter.error;
+                return false;
+            }
+            ++result.instruction_count;
+            i += 1 + length;
+            continue;
+        }
         if (opcode == kOpcodeTexkill) {
             // Discard when any coordinate component is negative. A single
             // structured selection keeps the control flow valid:
@@ -1639,7 +1682,6 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         case kOpcodeNrm:
         case kOpcodeDsx:
         case kOpcodeDsy:
-        case kOpcodeSincos:
         case kOpcodeExpp:
         case kOpcodeLogp:
         case kOpcodeSgn:
@@ -1656,14 +1698,29 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             result.error = "unsupported opcode " + std::to_string(opcode);
             return false;
         }
-        if (length != 1 + source_count) {
-            result.error = "instruction length does not match its operands";
+        uint32_t extra_tokens = 0;
+        for (uint32_t s = 0; s < source_count; ++s) {
+            uint32_t cursor = 1 + s + extra_tokens;
+            if (cursor < length && (params[cursor] & 0x2000u) != 0) {
+                ++extra_tokens;
+            }
+        }
+        if (length != 1 + source_count + extra_tokens) {
+            result.error = "instruction length does not match its operands opcode=" +
+                           std::to_string(opcode) +
+                           " length=" + std::to_string(length) +
+                           " sources=" + std::to_string(source_count);
             return false;
         }
         const Operand dest = DecodeOperand(params[0], true, pixel_stage);
         std::array<uint32_t, 3> sources{};
+        uint32_t source_cursor = 1;
         for (uint32_t s = 0; s < source_count; ++s) {
-            const Operand source = DecodeOperand(params[1 + s], false, pixel_stage);
+            Operand source = DecodeOperand(params[source_cursor++], false, pixel_stage);
+            if (source.relative && source_cursor < length) {
+                source.has_address_token = true;
+                source.address_token = params[source_cursor++];
+            }
             if (!emitter.LoadOperand(source, &sources[s])) {
                 result.error = emitter.error.empty() ? "load operand failure"
                                                      : emitter.error;
@@ -1857,16 +1914,6 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         } else if (opcode == kOpcodeMova) {
             // Address register move: round to the nearest integer.
             value = emitter.ExtInst(1, {sources[0]});  // Round
-        } else if (opcode == kOpcodeSincos) {
-            // dest.x = cos(src.x), dest.y = sin(src.x); z/w are undefined in
-            // D3D9 and written as the same values.
-            const uint32_t cos_value = emitter.ExtInst(14, {sources[0]});
-            const uint32_t sin_value = emitter.ExtInst(13, {sources[0]});
-            const uint32_t cx = emitter.Extract(cos_value, 0);
-            const uint32_t sy = emitter.Extract(sin_value, 0);
-            value = builder.Id();
-            builder.Emit(kOpCompositeConstruct,
-                         {emitter.type_vec4, value, cx, sy, cx, sy});
         } else if (opcode == kOpcodeExpp) {
             // dest.x = 2^floor(x), dest.y = frac(x), dest.z = 2^x, dest.w = 1.
             const uint32_t floor_value = emitter.ExtInst(8, {sources[0]});

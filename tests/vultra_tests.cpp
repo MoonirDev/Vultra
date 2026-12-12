@@ -5729,7 +5729,7 @@ VULTRA_TEST(d3d9_subset_translates_probe_shaders) {
     append(&vs_words, instruction(4, {0xC00F0000u, 0x90240000u, 0xA0400001u,
                                       0xA0150001u}));
     append(&vs_words, instruction(46, {0xB0000000u, 0xA0E40000u}));  // mova a0, c0
-    append(&vs_words, instruction(1, {0x800F0001u, 0x20E42003u}));  // mov r1, c[a0.x + 3]
+    append(&vs_words, instruction(1, {0x800F0001u, 0x20E42003u, 0xB0000000u}));  // mov r1, c[a0.x + 3]
     append(&vs_words, instruction(1, {0xD00F0000u, 0xA0E40000u}));
     vs_words.push_back(0x0000FFFFu);
     // Synthetic ps_2_0: mov r0, v0; mov oC0, r0; end.
