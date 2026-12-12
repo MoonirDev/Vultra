@@ -5702,23 +5702,38 @@ VULTRA_TEST(sdk_gpu_enumeration) {
 }
 
 VULTRA_TEST(d3d9_subset_translates_probe_shaders) {
-    const auto root = vultra::paths::ExecutableDir().parent_path().parent_path();
-    const auto read_binary = [](const std::filesystem::path& path,
-                                std::vector<uint8_t>* bytes) {
-        std::ifstream input(path, std::ios::binary | std::ios::ate);
-        if (!input) return false;
-        const auto size = input.tellg();
-        if (size <= 0) return false;
-        input.seekg(0, std::ios::beg);
-        bytes->resize(static_cast<size_t>(size));
-        input.read(reinterpret_cast<char*>(bytes->data()),
-                   static_cast<std::streamsize>(bytes->size()));
-        return true;
+    // Synthetic vs_2_0: def c0; dcl_position v0; mad oPos, v0.xyxx,
+    // c1.xyyy, c1.yzwz; mov oD0, c0; end.
+    const auto instruction = [](uint32_t opcode, std::initializer_list<uint32_t> params) {
+        std::vector<uint32_t> words;
+        words.push_back((static_cast<uint32_t>(params.size()) << 24) | opcode);
+        words.insert(words.end(), params.begin(), params.end());
+        return words;
     };
-    std::vector<uint8_t> vs;
-    std::vector<uint8_t> ps;
-    CHECK(read_binary(root / "docs/benchmarks/2026-12-11-d3d9-capture/capture/shaders/shader_0_vs.dxbc", &vs));
-    CHECK(read_binary(root / "docs/benchmarks/2026-12-11-d3d9-capture/capture/shaders/shader_1_ps.dxbc", &ps));
+    std::vector<uint32_t> vs_words = {0xFFFE0200u};
+    const auto append = [](std::vector<uint32_t>* target,
+                           const std::vector<uint32_t>& more) {
+        target->insert(target->end(), more.begin(), more.end());
+    };
+    uint32_t color_bits[4] = {};
+    const float color[4] = {0.1f, 0.9f, 0.2f, 1.0f};
+    std::memcpy(color_bits, color, sizeof(color_bits));
+    append(&vs_words, instruction(81, {0xA00F0000u, color_bits[0], color_bits[1],
+                                       color_bits[2], color_bits[3]}));
+    append(&vs_words, instruction(31, {0x80000000u, 0x900F0000u}));
+    append(&vs_words, instruction(4, {0xC00F0000u, 0x90240000u, 0xA0400001u,
+                                      0xA0150001u}));
+    append(&vs_words, instruction(1, {0xD00F0000u, 0xA0E40000u}));
+    vs_words.push_back(0x0000FFFFu);
+    // Synthetic ps_2_0: mov r0, v0; mov oC0, r0; end.
+    std::vector<uint32_t> ps_words = {0xFFFF0200u};
+    append(&ps_words, instruction(1, {0x800F0000u, 0x90E40000u}));
+    append(&ps_words, instruction(1, {0x800F0800u, 0x80E40000u}));
+    ps_words.push_back(0x0000FFFFu);
+    std::vector<uint8_t> vs(vs_words.size() * sizeof(uint32_t));
+    std::memcpy(vs.data(), vs_words.data(), vs.size());
+    std::vector<uint8_t> ps(ps_words.size() * sizeof(uint32_t));
+    std::memcpy(ps.data(), ps_words.data(), ps.size());
 
     const auto vs_translation = vultra::translate::TranslateD3d9Shader(vs, false);
     CHECK(vs_translation.success);

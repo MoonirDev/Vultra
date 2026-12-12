@@ -48,6 +48,11 @@ close.
 
 Unit suite: 173 tests, 0 failures.
 
+## Shader bytecode
+
+The captured D3D9 shader bytecode is not committed (it is game data). Only the
+hash manifest is kept; the bytecode was used locally for translation.
+
 ## Limits
 
 - No `IDirect3DDevice9` proxy: the capture records the state the probe set
