@@ -2,3 +2,5 @@ ps_2_0 tex2D+if/else: 304 input bytes -> 7 instructions, 2040 SPIR-V bytes, modu
 vs_2_0 matrix mul+loop: 376 input bytes -> 9 instructions, 3296 SPIR-V bytes, module valid
 ps_3_0 normalize+tex2D+pow+saturate+abs: 10 instructions, 2856 SPIR-V bytes, module valid
 vs_3_0 tex2Dlod: 5 instructions, 1812 SPIR-V bytes, module valid
+corpus ps_3_0 (texldd gradients, nested loops, branch): 11 instructions, 3788 SPIR-V bytes, module valid
+predicated/looped ps_3_0 after fixing defi: 14 instructions, 3696 SPIR-V bytes, module valid

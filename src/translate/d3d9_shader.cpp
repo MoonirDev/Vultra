@@ -176,6 +176,7 @@ constexpr uint32_t kOpcodeIfc = 41;
 constexpr uint32_t kOpcodeElse = 42;
 constexpr uint32_t kOpcodeEndif = 43;
 constexpr uint32_t kOpcodeDefb = 47;
+constexpr uint32_t kOpcodeDefi = 48;
 constexpr uint32_t kOpcodeAbs = 35;
 constexpr uint32_t kOpcodeNrm = 36;
 constexpr uint32_t kOpcodeSincos = 37;
@@ -714,6 +715,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
     // globals section and materialize def constants. Nothing is executed yet.
     std::unordered_map<uint32_t, uint32_t> def_values;
     std::unordered_map<uint32_t, uint32_t> defb_values;
+    std::unordered_map<uint32_t, uint32_t> defi_values;
     std::vector<uint32_t> rep_counter_vars;
     std::vector<uint32_t> loop_counter_vars;
     bool saw_end = false;
@@ -758,6 +760,32 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 bool ok = false;
                 emitter.Variable(source.reg_class, source.reg, &ok);
             }
+        } else if (opcode == kOpcodeDefi) {
+            // defi iN, x[, y[, z[, w]]]
+            if (length < 2 || length > 5) {
+                result.error = "defi has an unexpected length";
+                return result;
+            }
+            const Operand dest = DecodeOperand(params[0], true, pixel_stage);
+            bool ok = false;
+            emitter.Variable(dest.reg_class, dest.reg, &ok);
+            uint32_t components[4] = {};
+            for (int c = 0; c < 4; ++c) {
+                const float value =
+                    c + 1 < static_cast<int>(length)
+                        ? static_cast<float>(static_cast<int32_t>(params[1 + c]))
+                        : 0.0f;
+                uint32_t bits = 0;
+                std::memcpy(&bits, &value, sizeof(bits));
+                components[c] = builder.Id();
+                builder.Emit(kOpConstant,
+                             {emitter.type_float, components[c], bits});
+            }
+            const uint32_t vector = builder.Id();
+            builder.Emit(kOpConstantComposite,
+                         {emitter.type_vec4, vector, components[0],
+                          components[1], components[2], components[3]});
+            defi_values[dest.reg] = vector;
         } else if (opcode == kOpcodeDefb) {
             if (length != 2) {
                 result.error = "defb has an unexpected length";
@@ -1384,6 +1412,21 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 builder.Emit(kOpBranch, {block.merge});
                 builder.Emit(kOpLabel, {block.merge});
             }
+            ++result.instruction_count;
+            i += 1 + length;
+            continue;
+        }
+        if (opcode == kOpcodeDefi) {
+            const Operand dest = DecodeOperand(params[0], true, pixel_stage);
+            bool ok = false;
+            const uint32_t variable =
+                emitter.Variable(dest.reg_class, dest.reg, &ok);
+            const auto found = defi_values.find(dest.reg);
+            if (!ok || found == defi_values.end()) {
+                result.error = "defi value was not materialized";
+                return false;
+            }
+            emitter.Store(variable, found->second);
             ++result.instruction_count;
             i += 1 + length;
             continue;
