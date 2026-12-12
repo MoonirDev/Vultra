@@ -139,6 +139,59 @@ int vultra_sdk_capabilities_json(char* buffer, size_t size) {
 
 const char* vultra_sdk_last_error(void) { return g_last_error.c_str(); }
 
+namespace {
+
+int CopyJsonOut(const std::string& json, char* buffer, size_t size) {
+    if (buffer == nullptr || size == 0) {
+        return static_cast<int>(json.size());
+    }
+    const size_t copy = json.size() < size - 1 ? json.size() : size - 1;
+    std::memcpy(buffer, json.data(), copy);
+    buffer[copy] = '\0';
+    return static_cast<int>(json.size());
+}
+
+} // namespace
+
+int vultra_sdk_describe_capture_json(const char* capture_dir, char* buffer,
+                                    size_t size) {
+    if (capture_dir == nullptr || capture_dir[0] == '\0') {
+        SetLastError("capture_dir is required");
+        return -1;
+    }
+    const std::filesystem::path root_path =
+        vultra::platform::WideFromUtf8(capture_dir);
+    const auto manifest =
+        vultra::platform::ReadTextFile(root_path / L"manifest.txt");
+    if (!manifest.has_value()) {
+        SetLastError("manifest.txt is missing");
+        return -1;
+    }
+    vultra::json::Value root = vultra::json::Value::Object{};
+    root.Set("capture_dir", capture_dir);
+    vultra::json::Value fields = vultra::json::Value::Object{};
+    std::istringstream stream(*manifest);
+    std::string token;
+    while (stream >> token) {
+        const size_t equals = token.find('=');
+        if (equals == std::string::npos || equals == 0) continue;
+        fields.Set(token.substr(0, equals), token.substr(equals + 1));
+    }
+    root.Set("manifest", std::move(fields));
+    vultra::json::Value files = vultra::json::Value::Object{};
+    for (const char* name : {"vb.bin", "ib.bin", "texture.bin", "rtv_before.bin",
+                             "rtv_after.bin", "depth_before.bin", "depth_after.bin",
+                             "ps_cb0.bin", "vs_cb0.bin", "frame.txt"}) {
+        std::error_code ec;
+        files.Set(name, std::filesystem::exists(
+                            root_path / vultra::platform::WideFromUtf8(name), ec));
+    }
+    root.Set("files", std::move(files));
+    const std::string json = vultra::json::Serialize(root, false);
+    SetLastError("");
+    return CopyJsonOut(json, buffer, size);
+}
+
 int vultra_sdk_write_bmp(const char* path, uint32_t width, uint32_t height,
                         const uint8_t* rgba) {
     if (path == nullptr || path[0] == '\0' || rgba == nullptr ||

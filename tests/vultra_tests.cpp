@@ -6146,6 +6146,33 @@ VULTRA_TEST(d3d9_subset_translates_vs_texldl) {
     }
 }
 
+VULTRA_TEST(sdk_describe_capture) {
+    // Required argument and missing manifest are rejected.
+    CHECK_EQ(vultra_sdk_describe_capture_json(nullptr, nullptr, 0), -1);
+    CHECK_EQ(vultra_sdk_describe_capture_json("C:/vultra-nonexistent-capture",
+                                              nullptr, 0),
+             -1);
+    // The committed D3D9 capture describes itself.
+    const auto root = vultra::paths::ExecutableDir().parent_path().parent_path();
+    const std::string capture =
+        vultra::platform::Utf8FromWide(
+            (root / "docs/benchmarks/2026-12-11-d3d9-capture/capture").wstring());
+    char buffer[4096] = {};
+    const int length = vultra_sdk_describe_capture_json(capture.c_str(), buffer,
+                                                       sizeof(buffer));
+    CHECK(length > 0);
+    const std::string text(buffer);
+    CHECK(text.find("\"api\":\"d3d9\"") != std::string::npos);
+    CHECK(text.find("\"draw_index\":\"0\"") != std::string::npos);
+    CHECK(text.find("\"rtv_after.bin\":true") != std::string::npos);
+    // Size query and truncation.
+    CHECK_EQ(vultra_sdk_describe_capture_json(capture.c_str(), nullptr, 0), length);
+    char tiny[8] = {};
+    CHECK_EQ(vultra_sdk_describe_capture_json(capture.c_str(), tiny, sizeof(tiny)),
+             length);
+    CHECK_EQ(tiny[7], '\0');
+}
+
 VULTRA_TEST(captured_draw_pixel_comparison) {
     const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
     const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);

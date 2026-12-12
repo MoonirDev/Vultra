@@ -30,6 +30,10 @@ capture or replay calls; those remain internal CLI paths.
   `VULTRA_SDK_REPLAY_INTERPOLATION_TOLERANCE` in `options->flags` enable the
   documented comparison tolerances (coverage ties and sub-texel
   interpolation ties); the strict fields are still reported.
+- `int vultra_sdk_describe_capture_json(const char* capture_dir, char* buffer,
+  size_t size)`: describes a single-draw capture directory (every manifest
+  key/value plus which expected files are present) as JSON with the same
+  measure/truncate semantics; -1 when the manifest is unreadable.
 - `int vultra_sdk_enumerate_gpus(VultraSdkGpuInfo* gpus, uint32_t capacity,
   uint32_t* count)`: enumerates the Vulkan GPUs. With `gpus == NULL` it stores
   the count; otherwise it fills up to `capacity` entries (each `struct_size`

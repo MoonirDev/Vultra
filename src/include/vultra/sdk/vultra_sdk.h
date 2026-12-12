@@ -233,6 +233,13 @@ typedef struct VultraSdkGpuInfo {
 VULTRA_SDK_API int vultra_sdk_write_bmp(const char* path, uint32_t width,
                                          uint32_t height, const uint8_t* rgba);
 
+// Describes a single-draw capture directory (manifest fields plus which
+// expected files are present) as JSON, with the same measure/truncate
+// semantics as the other JSON entry points. Returns the required length, or -1
+// when the directory has no readable manifest.
+VULTRA_SDK_API int vultra_sdk_describe_capture_json(const char* capture_dir,
+                                                    char* buffer, size_t size);
+
 // Enumerates the Vulkan GPUs. With `gpus == NULL` it stores the GPU count in
 // `count`. Otherwise up to `capacity` entries are filled (each entry's
 // struct_size must be set) and `count` receives the number written. Returns 0
