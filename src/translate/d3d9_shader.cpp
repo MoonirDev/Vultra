@@ -77,6 +77,7 @@ constexpr uint32_t kDecorationLocation = 30;
 constexpr uint32_t kDecorationBinding = 33;
 constexpr uint32_t kDecorationDescriptorSet = 34;
 constexpr uint32_t kBuiltInPosition = 0;
+constexpr uint32_t kBuiltInFragCoord = 15;
 constexpr uint32_t kStorageClassUniformConstant = 0;
 constexpr uint32_t kStorageClassInput = 1;
 constexpr uint32_t kStorageClassOutput = 3;
@@ -122,6 +123,7 @@ enum class RegClass {
     TexcrdOutput,
     BoolConstant,
     LoopCounter,
+    PositionInput,
     Unknown
 };
 
@@ -195,6 +197,7 @@ RegClass ClassifyRegister(uint32_t type, bool pixel_stage) {
     case 10: return RegClass::Sampler;
     case 14: return RegClass::BoolConstant;
     case 15: return RegClass::LoopCounter;
+    case 17: return RegClass::PositionInput;  // MISCTYPE (vPos / vFace)
     default: return RegClass::Unknown;
     }
 }
@@ -271,7 +274,8 @@ struct Emitter {
         uint32_t storage = kStorageClassPrivate;
         bool interface = false;
         if (reg_class == RegClass::Input ||
-            reg_class == RegClass::TextureInput) {
+            reg_class == RegClass::TextureInput ||
+            reg_class == RegClass::PositionInput) {
             pointer_type = type_ptr_input;
             storage = kStorageClassInput;
             interface = true;
@@ -304,6 +308,15 @@ struct Emitter {
         } else if (reg_class == RegClass::TextureImage) {
             builder.Emit(kOpDecorate, {variable, kDecorationDescriptorSet, 1});
             builder.Emit(kOpDecorate, {variable, kDecorationBinding, 8 + reg});
+        } else if (reg_class == RegClass::PositionInput) {
+            if (!pixel_stage) {
+                return Fail("vPos is only valid in a pixel shader");
+            }
+            if (reg != 0) {
+                return Fail("only vPos (misc register 0) is supported");
+            }
+            builder.Emit(kOpDecorate,
+                         {variable, kDecorationBuiltIn, kBuiltInFragCoord});
         } else if (reg_class == RegClass::PositionOutput) {
             if (pixel_stage) {
                 return Fail("a pixel shader cannot write the position output");
