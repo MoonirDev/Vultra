@@ -1,0 +1,222 @@
+[ PASS ] checksum_known_fnv1a_vectors
+[ PASS ] json_roundtrip_and_helpers
+[ PASS ] json_rejects_trailing_content_and_bad_syntax
+[ PASS ] json_numeric_range_guards
+[ PASS ] partition_weighted_coverage
+[ PASS ] partition_minimum_rows_and_extremes
+[ PASS ] weights_from_throughput
+[ PASS ] scheduler_transfer_aware_weights
+[ PASS ] scheduler_cost_model_distributes_compute_bound
+[ PASS ] scheduler_cost_model_transfer_bound_single_gpu
+[ PASS ] scheduler_targets_change_threshold
+[ PASS ] scheduler_adaptive_hysteresis_and_cooldown
+[ PASS ] scheduler_explicit_primary
+[ PASS ] scheduler_assignments_use_device_labels
+[ PASS ] scheduler_target_scales
+[ PASS ] scheduler_zero_output_charges_latency
+[ PASS ] scheduler_cost_model_rejects_invalid
+[ PASS ] scheduler_plan_is_deterministic
+[ PASS ] scheduler_target_names
+[ PASS ] config_roundtrip
+[ PASS ] profile_roundtrip_and_validation
+[ PASS ] profile_delete_uses_sanitized_filename
+[ PASS ] steam_library_discovery_and_import
+[ PASS ] platform_utf8_roundtrip_and_files
+[ PASS ] version_is_populated
+[ PASS ] report_json_shape
+[ PASS ] report_scheduler_json_and_enforced_skip
+[ PASS ] benchmark_gpu_index_validation
+[ PASS ] cli_rejects_out_of_range_scheduler_gpu
+[ PASS ] instanced_replay_report_shape
+[ PASS ] instanced_replay_indirect_report_shape
+[ PASS ] instanced_replay_draw_indirect_report_shape
+[ PASS ] instanced_replay_rejects_unsupported_capture
+[ PASS ] dxbc_spirv_rejects_non_dxbc
+[ PASS ] spirv_strip_denorm_flush_32
+[ PASS ] spirv_remap_descriptor_set
+[ PASS ] dxbc_spirv_reports_missing_backend_for_captured_dxbc
+[ PASS ] dxbc_spirv_accepts_checked_mock_backend
+[ PASS ] dxbc_spirv_rejects_bad_backend_results
+[ PASS ] dxbc_spirv_default_backend_arguments
+[ PASS ] dxbc_spirv_timeout
+[ PASS ] dxbc_spirv_rejects_bad_spirv_headers
+[ PASS ] dxbc_spirv_canonicalizes_pixel_bindings
+[ PASS ] dxbc_spirv_enumerates_vertex_inputs
+[ PASS ] dxbc_spirv_cli_translates_with_mock_backend
+[ PASS ] dxbc_spirv_cli_rejects_colliding_paths
+[ PASS ] gpu_split_compute_family_is_usable
+[ PASS ] gpu_sort_prefers_stable_pci_order
+[ PASS ] bridge_support_json_shape
+[ PASS ] bridge_transfer_json_shape
+[ PASS ] host_bridge_json_shape
+[ PASS ] host_bridge_failure_json
+[ PASS ] host_memory_bridge_json_shape
+[ PASS ] host_memory_bridge_failure_json
+[ PASS ] d3d12_peer_json_shape
+[ PASS ] d3d12_peer_failure_json
+[ PASS ] peer_vram_json_shape
+[ PASS ] peer_vram_failure_json
+[ PASS ] translation_probe_json_shape
+[ PASS ] translation_probe_failure_json
+[ PASS ] translation_probe_runs
+[ PASS ] translation_passthrough_json_shape
+[ PASS ] staged_proxy_rejects_missing_source
+[ PASS ] staged_proxy_stages_and_cleans_up
+[ PASS ] staged_proxy_rejects_directory_source
+[ PASS ] d3d11_proxy_exports
+[ PASS ] translation_present_json_shape
+[ PASS ] dxgi_probe_json_shape
+[ PASS ] dxgi_probe_failure_json
+[ PASS ] dxgi_probe_runs
+[ PASS ] translation_features_json_shape
+[ PASS ] translation_features_failure_json
+[ PASS ] present_distributed_json_shape
+[ PASS ] present_distributed_unvalidated_json
+[ PASS ] present_loop_json_shape
+[ PASS ] present_loop_resize_json
+[ PASS ] translation_sample_json
+[ PASS ] translation_sample_failure_json
+[ PASS ] translation_swapchain_json
+[ PASS ] translation_present1_json
+[ PASS ] translation_present1_failure_json
+[ PASS ] translation_swapchain_failure_json
+[ PASS ] dxgi_proxy_exports
+[ PASS ] translation_dxgi_factory_json
+[ PASS ] translation_dxgi_factory_failure_json
+[ PASS ] translation_app_capture_json
+[ PASS ] translation_app_capture_failure_json
+[ PASS ] translation_game_capture_json
+[ PASS ] shader_inventory_manifest
+[ PASS ] translation_game_capture_failure_json
+[ PASS ] translation_shader_json
+[ PASS ] translation_shader_failure_json
+[ PASS ] game_matrix_identity_uniform
+[ PASS ] translation_game_shader_json
+[ PASS ] report_selection_ignores_host_bridge
+[ PASS ] report_history_discovery_and_selection
+[ PASS ] launcher_gpu_selection
+[ PASS ] overlay_frame_stats_and_metrics
+[ PASS ] addon_manifest_permissions_and_validation
+[ PASS ] addon_manifest_version_and_path_rejections
+[ PASS ] addon_manifest_directory_scan
+[ PASS ] addon_reference_manifest_is_valid
+[ PASS ] addon_metadata_inspection_and_permission_grants
+[ PASS ] report_helpers
+[ PASS ] gpu_checksum_cpu_reference
+[ PASS ] gpu_checksum_solid_color_matches_buffer
+[ PASS ] live_shared_harness_report
+[ PASS ] shared_capture_format_guard
+[ PASS ] live_shared_external_requires_shader_dir
+[ PASS ] live_external_evidence_requires_exported_backend
+[ PASS ] live_shared_external_setup_failure_is_not_verified
+[ PASS ] device_extensions_keyed_mutex_opt_in
+[ PASS ] replacement_loader_rejects_bad_manifests
+[ PASS ] texture_share_helpers
+[ PASS ] d3d11_texture_share_report
+[ PASS ] d3d11_texture_share_failure_report
+[ PASS ] sdk_capability_report
+[ PASS ] sdk_replay_entry_point
+[ PASS ] sdk_sequence_entry_point
+[ PASS ] sdk_gpu_enumeration
+[ PASS ] d3d9_subset_translates_probe_shaders
+[ PASS ] d3d9_subset_translates_extended_alu
+[ PASS ] d3d9_subset_translates_texld
+[ PASS ] d3d9_subset_translates_call_label
+[ PASS ] d3d9_subset_accepts_shader_model_3
+[ PASS ] d3d9_subset_translates_explicit_lod
+[ PASS ] d3d9_subset_translates_vpos
+[ PASS ] captured_draw_pixel_comparison
+[ PASS ] captured_draw_replay_report
+[ PASS ] captured_draw_external_requires_inventory
+[ PASS ] captured_draw_depth_attachment_gate
+[ PASS ] captured_draw_rejects_unsupported_render_state
+[ PASS ] captured_frame_temporal_metrics
+[ PASS ] captured_frame_sequence_load
+[ PASS ] afr_frame_assignment
+[ PASS ] captured_draw_gate_policy
+[ PASS ] stencil_replay_gate_policy
+[ PASS ] seeded_stencil_bands
+[ PASS ] stencil_replay_rejects_unsupported_capture
+[ PASS ] mrt_replay_gate_policy
+[ PASS ] mrt_multi_target_gate_policy
+[ PASS ] mrt_multi_target_report_shape
+[ PASS ] mrt_replay_rejects_unsupported_capture
+[ PASS ] atlas_text_replay_rejects_missing_texture_slots
+[ PASS ] atlyss_preview_replay_rejects_missing_sixth_cb
+[ PASS ] captured_draw_replay_rejects_unsupported_state
+[ PASS ] aperture_sprite_replay_requires_mip_chain
+[ PASS ] aperture_sprite_opt_in_flags_require_exact_one
+[ PASS ] aperture_per_frame_match_truth_table
+frame-events:
+at_draw=0 event=clear rtv_id=1 color=0.250000,0.500000,0.750000,1.000000
+at_draw=0 event=clear rtv_id=2 color=0.250000,0.500000,0.750000,1.000000
+at_draw=0 event=clear rtv_id=1 color=0.250000,0.500000,0.750000,1.000000
+at_draw=0 event=copy_resource dst_id=2 src_id=1
+at_draw=0 event=copy_subresource dst_id=2 dst_sub=0 src_id=1 src_sub=0 box=1
+at_draw=0 event=resolve dst_id=4 dst_sub=0 src_id=3 src_sub=0 format=28
+
+draw-log:
+install immediate
+draw-hooks-repatched
+index=0 type=DrawIndexed count=3 start=0 base=0 instances=1 rtv=1 rtv_id=1 rtv_resource_id=1 vs=0x0000000000000000 ps=0x0000000000000000 topo=0 layout=0000000000000000 vb=0000000000000000 stride=0 vb_offset=0 ib=0000000000000000 ib_format=0 ib_offset=0 viewport=0,0,0x0
+index=1 type=DrawIndexed count=3 start=0 base=0 instances=1 rtv=1 rtv_id=1 rtv_resource_id=1 vs=0x0000000000000000 ps=0x0000000000000000 topo=0 layout=0000000000000000 vb=0000000000000000 stride=0 vb_offset=0 ib=0000000000000000 ib_format=0 ib_offset=0 viewport=0,0,0x0
+index=2 type=DrawIndexed count=3 start=0 base=0 instances=1 rtv=1 rtv_id=2 rtv_resource_id=2 vs=0x0000000000000000 ps=0x0000000000000000 topo=0 layout=0000000000000000 vb=0000000000000000 stride=0 vb_offset=0 ib=0000000000000000 ib_format=0 ib_offset=0 viewport=0,0,0x0
+index=3 type=DrawIndexed count=3 start=0 base=0 instances=1 rtv=1 rtv_id=2 rtv_resource_id=2 vs=0x0000000000000000 ps=0x0000000000000000 topo=0 layout=0000000000000000 vb=0000000000000000 stride=0 vb_offset=0 ib=0000000000000000 ib_format=0 ib_offset=0 viewport=0,0,0x0
+
+[ PASS ] frame_events_record_clear_copy_resolve_ids
+[ PASS ] aperture_sprite_blit_rejects_null_state
+[ PASS ] aperture_sprite_blit_preserves_context_state
+[ PASS ] aperture_sprite_blit_requires_sole_bound_target
+[ PASS ] aperture_sprite_blit_rejects_non_slot_zero_states
+[ PASS ] depth_background_replay_requires_captured_streams
+[ PASS ] color_replay_rejects_foreign_shaders
+[ PASS ] vgir_single_draw_dependency_graph
+[ PASS ] vgir_rejects_missing_manifest
+[ PASS ] vgir_rejects_incomplete_capture
+[ PASS ] vgir_rejects_truncated_rtv
+[ PASS ] frame_capture_validation_checks_rtv_chain
+[ PASS ] frame_capture_groups_by_resource_id
+[ PASS ] bmp32_export_header_and_pixels
+[ PASS ] frame_sequence_replays_opt_in_chain
+[ PASS ] frame_sequence_clear_requires_rtv_id
+frame-sequence-clear-format outcome=unsupported-format error=clear event at_draw=2 targets format 87 samples 1; only single-sample DXGI_FORMAT_R8G8B8A8_UNORM (28) is supported
+[ PASS ] frame_sequence_clear_rejects_unsupported_format
+frame-sequence-copy-no-res outcome=unsupported-capture error=copy/resolve events require rtv_resource_id in every draw manifest
+[ PASS ] frame_sequence_copy_requires_resource_id
+frame-sequence-multi-group outcome=unsupported-capture error=frame sequence requires one target group with every consecutive draw chained
+[ PASS ] frame_sequence_rejects_multi_group_capture
+frame-sequence-malformed outcome=unsupported-event error=malformed frame event line line=at_draw=2 event=clear rtv_id=1 color=1.0,0.0
+
+frame-sequence-malformed outcome=unsupported-event error=malformed frame event line line=at_draw=2 event=clear color=1.0,0.0,0.0,1.0
+
+frame-sequence-malformed outcome=unsupported-event error=malformed frame event line line=at_draw=-1 event=clear rtv_id=1 color=1.0,0.0,0.0,1.0
+
+frame-sequence-malformed outcome=unsupported-event error=malformed frame event line line=at_draw=2 event=clear rtv_id=1 color=1.0,0.0,0.0,1.0,0.5
+
+frame-sequence-malformed outcome=unsupported-event error=malformed frame event line line=event=clear rtv_id=1 color=1.0,0.0,0.0,1.0
+
+frame-sequence-malformed outcome=unsupported-event error=malformed frame event line line=at_draw=2 rtv_id=1 color=1.0,0.0,0.0,1.0
+
+frame-sequence-malformed outcome=unsupported-event error=unknown frame event at_draw=2 line=at_draw=2 event=bogus rtv_id=1 color=1.0,0.0,0.0,1.0
+
+frame-sequence-malformed outcome=unsupported-event error=malformed frame event line line=at_draw=x event=clear rtv_id=1 color=1.0,0.0,0.0,1.0
+
+frame-sequence-malformed outcome=unsupported-capture error=frame event copy_resource at_draw=2 lacks dst_id/src_id line=at_draw=2 event=copy_resource dst_id=14
+
+frame-sequence-malformed outcome=unsupported-event error=malformed frame event line line=at_draw=2 event=copy_resource dst_id=x src_id=1
+
+[ PASS ] frame_sequence_rejects_malformed_events
+frame-sequence-clear-msaa outcome=unsupported-format error=clear event at_draw=2 targets format 28 samples 2; only single-sample DXGI_FORMAT_R8G8B8A8_UNORM (28) is supported
+[ PASS ] frame_sequence_rejects_multisampled_clear
+[ PASS ] frame_sequence_rejects_invalid_or_multi_target
+[ PASS ] vgir_validates_each_vertex_slot_size
+[ PASS ] live_renderer_abi_errors
+[ PASS ] live_renderer_external_rejects_stale_abi3
+[ PASS ] live_helper_abi_and_color_format_mapping
+[ PASS ] live_renderer_bad_abi_stays_failed
+[ PASS ] live_frame_ordinal_resets_on_present_signal
+[ PASS ] live_depth_bundle_layout
+[ PASS ] live_bundle_layout_bounds
+[ PASS ] live_renderer_rejects_malformed_capture
+
+180 test(s), 0 failure(s)
