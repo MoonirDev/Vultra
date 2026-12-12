@@ -169,6 +169,10 @@ constexpr uint32_t kOpcodeSincos = 37;
 constexpr uint32_t kOpcodeExpp = 78;
 constexpr uint32_t kOpcodeLogp = 79;
 constexpr uint32_t kOpcodeM4x4 = 20;
+constexpr uint32_t kOpcodeM4x3 = 21;
+constexpr uint32_t kOpcodeM3x4 = 22;
+constexpr uint32_t kOpcodeM3x3 = 23;
+constexpr uint32_t kOpcodeM3x2 = 24;
 constexpr uint32_t kOpcodeCall = 25;
 constexpr uint32_t kOpcodeRet = 28;
 constexpr uint32_t kOpcodeLabel = 30;
@@ -1333,7 +1337,11 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         case kOpcodeLrp:
         case kOpcodeCmp:
         case kOpcodeDp2add: source_count = 3; break;
-        case kOpcodeM4x4: source_count = 2; break;
+        case kOpcodeM4x4:
+        case kOpcodeM4x3:
+        case kOpcodeM3x4:
+        case kOpcodeM3x3:
+        case kOpcodeM3x2: source_count = 2; break;
         case kOpcodePow:
         case kOpcodeCrs: source_count = 2; break;
         case kOpcodeAbs:
@@ -1414,29 +1422,47 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             builder.Emit(kOpFMul, {emitter.type_vec4, scaled, sources[0], difference});
             value = builder.Id();
             builder.Emit(kOpFAdd, {emitter.type_vec4, value, scaled, sources[2]});
-        } else if (opcode == kOpcodeM4x4) {
-            // opcode 20 is the m4x4 macro: dest = (src . c[base + row]) for
-            // each row. The matrix operand's register number is the base.
+        } else if (opcode >= kOpcodeM4x4 && opcode <= kOpcodeM3x2) {
+            // Matrix macros (M4x4, M4x3, M3x4, M3x3, M3x2): dest row i is the
+            // dot of the first M source components with c[base + i].
+            constexpr uint32_t kSourceComponents[5] = {4, 4, 3, 3, 3};
+            constexpr uint32_t kDestRows[5] = {4, 3, 4, 3, 2};
+            const uint32_t variant = opcode - kOpcodeM4x4;
+            const uint32_t components = kSourceComponents[variant];
+            const uint32_t dest_rows = kDestRows[variant];
             const Operand matrix = DecodeOperand(params[2], false, pixel_stage);
             if (matrix.reg_class != RegClass::Constant) {
-                result.error = "m4x4 matrix operand is not a constant register";
+                result.error = "matrix operand is not a constant register";
                 return false;
             }
+            // Source with components beyond M zeroed, for the dot product.
+            const uint32_t source = builder.Id();
+            builder.Emit(kOpVectorShuffle,
+                         {emitter.type_vec4, source, sources[0],
+                          emitter.zero_vec4, 0u, components > 1 ? 1u : 0u,
+                          components > 2 ? 2u : 0u, components > 3 ? 3u : 0u});
             std::array<uint32_t, 4> rows{};
-            for (uint32_t row = 0; row < 4; ++row) {
+            for (uint32_t row = 0; row < dest_rows; ++row) {
                 bool ok = false;
                 const uint32_t variable =
                     emitter.Variable(RegClass::Constant, matrix.reg + row, &ok);
                 if (!ok) {
-                    result.error = "m4x4 matrix row variable failure";
+                    result.error = "matrix row variable failure";
                     return false;
                 }
                 const uint32_t row_value = emitter.Load(variable);
+                const uint32_t masked = builder.Id();
+                builder.Emit(kOpVectorShuffle,
+                             {emitter.type_vec4, masked, row_value,
+                              emitter.zero_vec4, 0u,
+                              components > 1 ? 1u : 0u,
+                              components > 2 ? 2u : 0u,
+                              components > 3 ? 3u : 0u});
                 rows[row] = builder.Id();
                 builder.Emit(kOpDot,
-                             {emitter.type_float, rows[row], sources[0],
-                              row_value});
+                             {emitter.type_float, rows[row], source, masked});
             }
+            for (uint32_t row = dest_rows; row < 4; ++row) rows[row] = emitter.zero_float;
             value = builder.Id();
             builder.Emit(kOpCompositeConstruct,
                          {emitter.type_vec4, value, rows[0], rows[1], rows[2],
