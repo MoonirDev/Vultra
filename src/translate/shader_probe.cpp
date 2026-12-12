@@ -9594,6 +9594,9 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
         vk::BufferAllocation reference_pixels;
         vk::BufferAllocation reference_sums;
         vk::BufferAllocation reference_readback;
+        VkImage bundle_source = VK_NULL_HANDLE;
+        VkDeviceMemory bundle_source_memory = VK_NULL_HANDLE;
+        vk::BufferAllocation bundle_host;
         VkShaderModule reference_checksum_shader = VK_NULL_HANDLE;
         VkDescriptorSetLayout reference_checksum_layout = VK_NULL_HANDLE;
         VkPipelineLayout reference_checksum_pipeline_layout = VK_NULL_HANDLE;
@@ -9639,6 +9642,13 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             device->DestroyBuffer(reference_pixels);
             device->DestroyBuffer(reference_sums);
             device->DestroyBuffer(reference_readback);
+            if (bundle_source != VK_NULL_HANDLE) {
+                fn.vkDestroyImage(handle, bundle_source, nullptr);
+            }
+            if (bundle_source_memory != VK_NULL_HANDLE) {
+                fn.vkFreeMemory(handle, bundle_source_memory, nullptr);
+            }
+            device->DestroyBuffer(bundle_host);
             device->DestroyBuffer(before_host);
             device->DestroyBuffer(depth_plane);
             device->DestroyBuffer(stencil_plane);
@@ -9792,6 +9802,26 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             }
             fn.vkUpdateDescriptorSets(handle, 2, reference_writes, 0, nullptr);
         }
+        if (live->bundle != nullptr &&
+            (!ImportD3D11ExternalImage(
+                 *instance, selected->physical_device, *device,
+                 VK_FORMAT_R8_UINT, live->bundle->width, live->bundle->height,
+                 VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                 VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT,
+                 live->bundle->texture, &bundle_source, &bundle_source_memory,
+                 &error) ||
+             (bundle_host = device->CreateBuffer(
+                  static_cast<uint64_t>(live->bundle->width) * live->bundle->height,
+                  VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                      VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                  &error, true))
+                     .buffer == VK_NULL_HANDLE)) {
+            release_sources();
+            result.outcome = "setup-failed";
+            result.error = error.empty() ? "live bundle copy resources failed" : error;
+            return result;
+        }
         before_host = device->CreateBuffer(
             static_cast<uint64_t>(live->width) * live->height * 4,
             VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -9942,14 +9972,40 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             VkBufferCopy sums_copy{0, 0, 4 * sizeof(uint32_t)};
             fn.vkCmdCopyBuffer(copy_command, reference_sums.buffer,
                                reference_readback.buffer, 1, &sums_copy);
+            if (bundle_source != VK_NULL_HANDLE) {
+                VkImageMemoryBarrier bundle_barrier{
+                    VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+                bundle_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                bundle_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                bundle_barrier.image = bundle_source;
+                bundle_barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                bundle_barrier.subresourceRange.levelCount = 1;
+                bundle_barrier.subresourceRange.layerCount = 1;
+                bundle_barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+                bundle_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                bundle_barrier.srcAccessMask = VK_ACCESS_MEMORY_READ_BIT;
+                bundle_barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                fn.vkCmdPipelineBarrier(copy_command, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                        VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
+                                        nullptr, 0, nullptr, 1, &bundle_barrier);
+                VkBufferImageCopy bundle_copy{};
+                bundle_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                bundle_copy.imageSubresource.layerCount = 1;
+                bundle_copy.imageExtent = {live->bundle->width, live->bundle->height, 1};
+                fn.vkCmdCopyImageToBuffer(copy_command, bundle_source,
+                                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                          bundle_host.buffer, 1, &bundle_copy);
+            }
         }
         fn.vkEndCommandBuffer(copy_command);
-        VkDeviceMemory copy_keyed_memories[2] = {before_source_memory,
-                                                 reference_source_memory};
-        uint64_t copy_acquire_keys[2] = {1, 1};
-        uint64_t copy_release_keys[2] = {0, 0};
-        uint32_t copy_timeouts[2] = {5000, 5000};
-        const uint32_t copy_keyed_count = reference_source != VK_NULL_HANDLE ? 2u : 1u;
+        VkDeviceMemory copy_keyed_memories[3] = {before_source_memory,
+                                                 reference_source_memory,
+                                                 bundle_source_memory};
+        uint64_t copy_acquire_keys[3] = {1, 1, 1};
+        uint64_t copy_release_keys[3] = {0, 0, 0};
+        uint32_t copy_timeouts[3] = {5000, 5000, 5000};
+        uint32_t copy_keyed_count = reference_source != VK_NULL_HANDLE ? 2u : 1u;
+        if (bundle_source != VK_NULL_HANDLE) ++copy_keyed_count;
         VkWin32KeyedMutexAcquireReleaseInfoKHR copy_keyed{
             VK_STRUCTURE_TYPE_WIN32_KEYED_MUTEX_ACQUIRE_RELEASE_INFO_KHR};
         copy_keyed.acquireCount = copy_keyed_count;
@@ -10007,8 +10063,53 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
                             depth_values + sample * 4, 4);
                 depth_bytes[sample * 8 + 4] = stencil_values[sample];
             }
+            // Overwrite the captured vertex/index/constant data with the live
+            // bundle contents so the second GPU renders the live draw state.
+            bool bundle_written = true;
+            if (bundle_host.mapped != nullptr && live->bundle != nullptr) {
+                const auto* bundle_bytes =
+                    static_cast<const uint8_t*>(bundle_host.mapped);
+                const auto write_range = [&](const std::string& name,
+                                             uint32_t offset,
+                                             uint32_t size) {
+                    const std::filesystem::path path = live_capture / name;
+                    std::error_code file_ec;
+                    const auto existing = std::filesystem::file_size(path, file_ec);
+                    if (file_ec) return true;  // not part of this capture
+                    const uint32_t write_size = static_cast<uint32_t>(
+                        (std::min)(static_cast<uintmax_t>(size), existing));
+                    if (write_size == 0 || offset + write_size >
+                                              live->bundle->width *
+                                                  live->bundle->height) {
+                        return true;
+                    }
+                    std::vector<uint8_t> range(bundle_bytes + offset,
+                                              bundle_bytes + offset + write_size);
+                    return WriteFile(path, range);
+                };
+                for (uint32_t slot = 0; slot < 3; ++slot) {
+                    if (live->bundle->vb_size[slot] == 0) continue;
+                    bundle_written =
+                        write_range("vb" + std::to_string(slot) + ".bin",
+                                    live->bundle->vb_offset[slot],
+                                    live->bundle->vb_size[slot]) &&
+                        bundle_written;
+                }
+                bundle_written = write_range("ib.bin", live->bundle->ib_offset,
+                                             live->bundle->ib_size) &&
+                                 bundle_written;
+                for (uint32_t cb = 0; cb < 4; ++cb) {
+                    if (live->bundle->cb_size[cb] == 0) continue;
+                    bundle_written =
+                        write_range("vs_cb" + std::to_string(cb) + ".bin",
+                                    live->bundle->cb_offset[cb],
+                                    live->bundle->cb_size[cb]) &&
+                        bundle_written;
+                }
+            }
             if (copy_ec || !WriteFile(live_capture / "rtv_before.bin", before_bytes) ||
-                !WriteFile(live_capture / "depth_before.bin", depth_bytes)) {
+                !WriteFile(live_capture / "depth_before.bin", depth_bytes) ||
+                !bundle_written) {
                 std::filesystem::remove_all(live_capture, copy_ec);
                 release_sources();
                 result.outcome = "setup-failed";
@@ -10028,7 +10129,10 @@ CapturedDrawReplayResult RunCapturedDepthBackgroundReplay(const std::string& cap
             std::error_code remove_ec;
             std::filesystem::remove_all(live_capture, remove_ec);
         }
-        if (!offload.success || offload.rendered_pixels.empty()) {
+        // The offload renders the live state, so its comparison against the
+        // captured RTV is expected to differ; the live reference compare
+        // below is the meaningful one.
+        if (offload.rendered_pixels.empty()) {
             result.outcome = "failed";
             result.error = offload.error.empty()
                                ? "cross-GPU render produced no image"
