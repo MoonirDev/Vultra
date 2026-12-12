@@ -55,7 +55,9 @@ constexpr uint32_t kOpSelectionMerge = 247;
 constexpr uint32_t kOpBranchConditional = 250;
 constexpr uint32_t kOpKill = 252;
 constexpr uint32_t kOpFOrdLessThan = 184;
-constexpr uint32_t kOpFOrdNotEqual = 191;
+constexpr uint32_t kOpFOrdLessThanEqual = 188;
+constexpr uint32_t kOpFOrdEqual = 180;
+constexpr uint32_t kOpFOrdNotEqual = 182;
 constexpr uint32_t kOpBranch = 249;
 constexpr uint32_t kOpLoopMerge = 246;
 constexpr uint32_t kOpFOrdGreaterThan = 186;
@@ -154,6 +156,7 @@ constexpr uint32_t kOpcodeAbs = 35;
 constexpr uint32_t kOpcodeNrm = 36;
 constexpr uint32_t kOpcodeM4x4 = 20;
 constexpr uint32_t kOpcodeBreak = 44;
+constexpr uint32_t kOpcodeBreakc = 45;
 constexpr uint32_t kOpcodeCmp = 88;
 constexpr uint32_t kOpcodeDp2add = 90;
 constexpr uint32_t kOpcodeMin = 10;
@@ -772,6 +775,54 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 builder.Emit(kOpBranch, {block.header});
                 builder.Emit(kOpLabel, {block.merge});
             }
+            ++result.instruction_count;
+            i += 1 + length;
+            continue;
+        }
+        if (opcode == kOpcodeBreakc) {
+            if (rep_stack.empty()) {
+                result.error = "breakc outside a rep loop";
+                return result;
+            }
+            if (length != 2) {
+                result.error = "breakc has an unexpected length";
+                return result;
+            }
+            uint32_t left = 0;
+            uint32_t right = 0;
+            if (!emitter.LoadOperand(DecodeOperand(params[0], false, pixel_stage),
+                                     &left) ||
+                !emitter.LoadOperand(DecodeOperand(params[1], false, pixel_stage),
+                                     &right)) {
+                result.error = emitter.error.empty()
+                                   ? "breakc operand failure"
+                                   : emitter.error;
+                return result;
+            }
+            uint32_t compare_op = 0;
+            switch ((token >> 16) & 0x7u) {
+            case 1: compare_op = kOpFOrdGreaterThan; break;
+            case 2: compare_op = kOpFOrdEqual; break;
+            case 3: compare_op = kOpFOrdGreaterThanEqual; break;
+            case 4: compare_op = kOpFOrdLessThan; break;
+            case 5: compare_op = kOpFOrdNotEqual; break;
+            case 6: compare_op = kOpFOrdLessThanEqual; break;
+            default:
+                result.error = "breakc has an unsupported comparison";
+                return result;
+            }
+            const uint32_t comparison = builder.Id();
+            builder.Emit(compare_op,
+                         {emitter.type_bvec4, comparison, left, right});
+            const uint32_t any = builder.Id();
+            builder.Emit(kOpAny, {emitter.type_bool, any, comparison});
+            const uint32_t break_block = builder.Id();
+            const uint32_t merge_block = builder.Id();
+            builder.Emit(kOpSelectionMerge, {merge_block, 0u});
+            builder.Emit(kOpBranchConditional, {any, break_block, merge_block});
+            builder.Emit(kOpLabel, {break_block});
+            builder.Emit(kOpBranch, {rep_stack.back().merge});
+            builder.Emit(kOpLabel, {merge_block});
             ++result.instruction_count;
             i += 1 + length;
             continue;
