@@ -19,3 +19,4 @@ corpus ps_3_0 compiled with /Od: 55 instructions, 9956 SPIR-V bytes, module vali
 corpus vs_3_0 (bone matrix indexed by a computed index, relative matrix base): 14 instructions, 5156 SPIR-V bytes, 4 OpAccessChain into the mirrored constant array, module valid
 corpus multi-output vs_3_0 + two-input ps_3_0: 4 and 3 instructions, both modules valid
 corpus combined ps_3_0 (2D+cube+3D sampling, relative palette, [loop], sincos, discard, vPos): 38 instructions, 9400 SPIR-V bytes, module valid
+corpus ps_3_0 (early returns in if blocks): 7 instructions, module valid
