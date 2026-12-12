@@ -1,0 +1,7 @@
+OpenGL probe with modern GLSL 450 + VAO/VBO draw:
+  shader_compiled=True program_linked=True fbo_created=True draw_ok=True
+  readback_ok=True readback_match=True center_rgba=64,127,191,255
+  rgba_checksum = cpu_checksum = 0x1b9911cd5497a325
+Captured GLSL sources now compile with the real glslc:
+  vs: glslc exit 0 -> spirv-val valid
+  ps: glslc exit 0 -> spirv-val valid

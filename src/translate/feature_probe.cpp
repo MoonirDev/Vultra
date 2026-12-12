@@ -521,12 +521,16 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
         result->error = "shader entry points are not available in this context";
         return;
     }
+    // Modern GLSL with explicit locations so the captured sources are also
+    // valid input for a Vulkan GLSL compiler.
     const char* vertex_source =
-        "#version 110\n"
-        "void main() { gl_Position = gl_Vertex; }\n";
+        "#version 450\n"
+        "layout(location = 0) in vec2 position;\n"
+        "void main() { gl_Position = vec4(position, 0.0, 1.0); }\n";
     const char* fragment_source =
-        "#version 110\n"
-        "void main() { gl_FragColor = vec4(0.25, 0.5, 0.75, 1.0); }\n";
+        "#version 450\n"
+        "layout(location = 0) out vec4 color;\n"
+        "void main() { color = vec4(0.25, 0.5, 0.75, 1.0); }\n";
     const auto compile = [&](unsigned int type, const char* source) -> unsigned int {
         const unsigned int shader = create_shader(type);
         if (shader == 0) return 0;
@@ -580,9 +584,15 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
     using ClearFn = void(WINAPI*)(unsigned int);
     using ReadPixelsFn = void(WINAPI*)(int, int, int, int, unsigned int,
                                       unsigned int, void*);
-    using BeginFn = void(WINAPI*)(unsigned int);
-    using EndFn = void(WINAPI*)();
-    using Vertex2fFn = void(WINAPI*)(float, float);
+    using GenVertexArraysFn = void(WINAPI*)(int, unsigned int*);
+    using BindVertexArrayFn = void(WINAPI*)(unsigned int);
+    using GenBuffersFn = void(WINAPI*)(int, unsigned int*);
+    using BindBufferFn = void(WINAPI*)(unsigned int, unsigned int);
+    using BufferDataFn = void(WINAPI*)(unsigned int, ptrdiff_t, const void*, unsigned int);
+    using EnableVertexAttribArrayFn = void(WINAPI*)(unsigned int);
+    using VertexAttribPointerFn = void(WINAPI*)(unsigned int, int, unsigned int,
+                                               unsigned char, int, const void*);
+    using DrawArraysFn = void(WINAPI*)(unsigned int, int, int);
     const auto gen_framebuffers = reinterpret_cast<GenFramebuffersFn>(
         get_proc("glGenFramebuffers"));
     const auto bind_framebuffer = reinterpret_cast<BindFramebufferFn>(
@@ -605,16 +615,31 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
     const auto clear = reinterpret_cast<ClearFn>(GetProcAddress(module, "glClear"));
     const auto read_pixels = reinterpret_cast<ReadPixelsFn>(
         GetProcAddress(module, "glReadPixels"));
-    const auto begin = reinterpret_cast<BeginFn>(GetProcAddress(module, "glBegin"));
-    const auto end = reinterpret_cast<EndFn>(GetProcAddress(module, "glEnd"));
-    const auto vertex2f = reinterpret_cast<Vertex2fFn>(
-        GetProcAddress(module, "glVertex2f"));
+    const auto gen_vertex_arrays = reinterpret_cast<GenVertexArraysFn>(
+        get_proc("glGenVertexArrays"));
+    const auto bind_vertex_array = reinterpret_cast<BindVertexArrayFn>(
+        get_proc("glBindVertexArray"));
+    const auto gen_buffers = reinterpret_cast<GenBuffersFn>(
+        get_proc("glGenBuffers"));
+    const auto bind_buffer = reinterpret_cast<BindBufferFn>(
+        get_proc("glBindBuffer"));
+    const auto buffer_data = reinterpret_cast<BufferDataFn>(
+        get_proc("glBufferData"));
+    const auto enable_vertex_attrib_array = reinterpret_cast<EnableVertexAttribArrayFn>(
+        get_proc("glEnableVertexAttribArray"));
+    const auto vertex_attrib_pointer = reinterpret_cast<VertexAttribPointerFn>(
+        get_proc("glVertexAttribPointer"));
+    const auto draw_arrays = reinterpret_cast<DrawArraysFn>(
+        get_proc("glDrawArrays"));
     if (gen_framebuffers != nullptr && bind_framebuffer != nullptr &&
         framebuffer_texture_2d != nullptr && check_framebuffer_status != nullptr &&
         use_program != nullptr && gen_textures != nullptr && bind_texture != nullptr &&
         tex_image_2d != nullptr && set_viewport != nullptr && clear_color != nullptr &&
-        clear != nullptr && read_pixels != nullptr && begin != nullptr &&
-        end != nullptr && vertex2f != nullptr) {
+        clear != nullptr && read_pixels != nullptr &&
+        gen_vertex_arrays != nullptr && bind_vertex_array != nullptr &&
+        gen_buffers != nullptr && bind_buffer != nullptr &&
+        buffer_data != nullptr && enable_vertex_attrib_array != nullptr &&
+        vertex_attrib_pointer != nullptr && draw_arrays != nullptr) {
         unsigned int fbo = 0;
         unsigned int color_texture = 0;
         gen_textures(1, &color_texture);
@@ -631,11 +656,22 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
             std::vector<unsigned char> before_pixels(64 * 64 * 4);
             read_pixels(0, 0, 64, 64, 0x1908, 0x1401, before_pixels.data());
             use_program(program);
-            begin(0x0004);
-            vertex2f(-1.0f, -1.0f);
-            vertex2f(3.0f, -1.0f);
-            vertex2f(-1.0f, 3.0f);
-            end();
+            // A triangle strip over the four viewport corners covers every
+            // pixel exactly (the big-triangle trick leaves the diagonal edge
+            // subject to the fill rule).
+            const float quad_vertices[4][2] = {
+                {-1.0f, -1.0f}, {1.0f, -1.0f}, {-1.0f, 1.0f}, {1.0f, 1.0f}};
+            unsigned int vao = 0;
+            unsigned int vbo = 0;
+            gen_vertex_arrays(1, &vao);
+            bind_vertex_array(vao);
+            gen_buffers(1, &vbo);
+            bind_buffer(0x8892 /* ARRAY_BUFFER */, vbo);
+            buffer_data(0x8892, sizeof(quad_vertices), quad_vertices,
+                        0x88E4 /* STATIC_DRAW */);
+            enable_vertex_attrib_array(0);
+            vertex_attrib_pointer(0, 2, 0x1406 /* FLOAT */, 0, 8, nullptr);
+            draw_arrays(0x0005 /* TRIANGLE_STRIP */, 0, 4);
             result->draw_ok = true;
             std::vector<unsigned char> pixels(64 * 64 * 4);
             read_pixels(0, 0, 64, 64, 0x1908, 0x1401, pixels.data());
@@ -748,7 +784,34 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
         bind_framebuffer(0x8D40, 0);
         use_program(0);
     } else {
-        result->error = "framebuffer entry points are not available";
+        std::string missing;
+        const std::pair<const char*, bool> entries[] = {
+            {"gen_framebuffers", gen_framebuffers != nullptr},
+            {"bind_framebuffer", bind_framebuffer != nullptr},
+            {"framebuffer_texture_2d", framebuffer_texture_2d != nullptr},
+            {"check_framebuffer_status", check_framebuffer_status != nullptr},
+            {"use_program", use_program != nullptr},
+            {"gen_textures", gen_textures != nullptr},
+            {"bind_texture", bind_texture != nullptr},
+            {"tex_image_2d", tex_image_2d != nullptr},
+            {"set_viewport", set_viewport != nullptr},
+            {"clear_color", clear_color != nullptr},
+            {"clear", clear != nullptr},
+            {"read_pixels", read_pixels != nullptr},
+            {"gen_vertex_arrays", gen_vertex_arrays != nullptr},
+            {"bind_vertex_array", bind_vertex_array != nullptr},
+            {"gen_buffers", gen_buffers != nullptr},
+            {"bind_buffer", bind_buffer != nullptr},
+            {"buffer_data", buffer_data != nullptr},
+            {"enable_vertex_attrib_array", enable_vertex_attrib_array != nullptr},
+            {"vertex_attrib_pointer", vertex_attrib_pointer != nullptr},
+            {"draw_arrays", draw_arrays != nullptr}};
+        for (const auto& [name, available] : entries) {
+            if (available) continue;
+            if (!missing.empty()) missing += ",";
+            missing += name;
+        }
+        result->error = "framebuffer entry points are not available: " + missing;
     }
     delete_program(program);
     delete_shader(vertex_shader);
