@@ -134,6 +134,9 @@ struct Operand {
     uint32_t write_mask = 0xF;
     bool negate = false;
     bool abs = false;
+    bool bias = false;
+    bool divide_z = false;
+    bool divide_w = false;
     bool modifier_unsupported = false;
 };
 
@@ -216,8 +219,12 @@ Operand DecodeOperand(uint32_t token, bool destination, bool pixel_stage) {
     if (!destination) {
         operand.negate = modifier == 1 || modifier == 12;  // NEG, ABSNEG
         operand.abs = modifier == 11 || modifier == 12;    // ABS, ABSNEG
+        operand.bias = modifier == 2;                      // BIAS
+        operand.divide_z = modifier == 9;                   // DZ
+        operand.divide_w = modifier == 10;                  // DW
         operand.modifier_unsupported =
-            modifier != 0 && modifier != 1 && modifier != 11 && modifier != 12;
+            modifier != 0 && modifier != 1 && modifier != 2 && modifier != 9 &&
+            modifier != 10 && modifier != 11 && modifier != 12;
     }
     return operand;
 }
@@ -420,6 +427,19 @@ struct Emitter {
         uint32_t loaded = Swizzle(Load(variable), operand.swizzle);
         if (operand.abs) {
             loaded = ExtInst(4, {loaded});  // GLSL.std.450 FAbs
+        }
+        if (operand.divide_z || operand.divide_w) {
+            // Projective divide by z or w before sampling.
+            const uint32_t divisor =
+                Extract(loaded, operand.divide_z ? 2u : 3u);
+            const uint32_t divisor_vec = builder.Id();
+            builder.Emit(kOpCompositeConstruct,
+                         {type_vec4, divisor_vec, divisor, divisor, divisor,
+                          divisor});
+            const uint32_t divided = builder.Id();
+            builder.EmitVector(kOpFDiv,
+                               {type_vec4, divided, loaded, divisor_vec});
+            loaded = divided;
         }
         if (operand.negate) {
             const uint32_t negated = builder.Id();
@@ -1205,6 +1225,20 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                          {emitter.type_sampled_image, sampled, image_value,
                           sampler_value});
             const uint32_t sampled_color = builder.Id();
+            if (coord.bias) {
+                // texldb: the coordinate's w is the LOD bias.
+                const uint32_t bias = emitter.Extract(coordinate, 3);
+                builder.Emit(kOpImageSampleImplicitLod,
+                             {emitter.type_vec4, sampled_color, sampled,
+                              coordinate, 0x1u /* Bias */, bias});
+                if (!emitter.StoreOperand(dest, sampled_color)) {
+                    result.error = "texldb store failure";
+                    return false;
+                }
+                ++result.instruction_count;
+                i += 1 + length;
+                continue;
+            }
             if (opcode == kOpcodeTexldd) {
                 // texldd dest, coord, sampler, ddx, ddy
                 uint32_t ddx = 0;
