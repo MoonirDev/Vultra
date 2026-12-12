@@ -55,6 +55,8 @@ constexpr uint32_t kOpSelectionMerge = 247;
 constexpr uint32_t kOpBranchConditional = 250;
 constexpr uint32_t kOpKill = 252;
 constexpr uint32_t kOpFOrdLessThan = 184;
+constexpr uint32_t kOpFOrdNotEqual = 191;
+constexpr uint32_t kOpBranch = 249;
 constexpr uint32_t kOpFOrdGreaterThanEqual = 190;
 
 constexpr uint32_t kCapabilityShader = 1;
@@ -111,6 +113,7 @@ enum class RegClass {
     TextureImage,
     Sampler,
     TexcrdOutput,
+    BoolConstant,
     Unknown
 };
 
@@ -138,6 +141,11 @@ constexpr uint32_t kOpcodeSge = 13;
 constexpr uint32_t kOpcodeLrp = 18;
 constexpr uint32_t kOpcodePow = 32;
 constexpr uint32_t kOpcodeCrs = 33;
+constexpr uint32_t kOpcodeRep = 38;
+constexpr uint32_t kOpcodeIf = 40;
+constexpr uint32_t kOpcodeElse = 42;
+constexpr uint32_t kOpcodeEndif = 43;
+constexpr uint32_t kOpcodeDefb = 47;
 constexpr uint32_t kOpcodeAbs = 35;
 constexpr uint32_t kOpcodeNrm = 36;
 constexpr uint32_t kOpcodeMin = 10;
@@ -165,6 +173,7 @@ RegClass ClassifyRegister(uint32_t type, bool pixel_stage) {
     case 6: return RegClass::TexcrdOutput;     // TEXCRDOUT
     case 8: return RegClass::ColorOutput;      // COLOROUT
     case 10: return RegClass::Sampler;
+    case 14: return RegClass::BoolConstant;
     default: return RegClass::Unknown;
     }
 }
@@ -429,6 +438,13 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         return result;
     }
 
+    struct IfBlock {
+        uint32_t merge = 0;
+        uint32_t then_label = 0;
+        uint32_t else_label = 0;
+        bool has_else = false;
+    };
+    std::vector<IfBlock> if_stack;
     Emitter emitter;
     emitter.pixel_stage = pixel_stage;
     Builder& builder = emitter.builder;
@@ -525,6 +541,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
     // Pass 1 over the token stream: declare every register variable in the
     // globals section and materialize def constants. Nothing is executed yet.
     std::unordered_map<uint32_t, uint32_t> def_values;
+    std::unordered_map<uint32_t, uint32_t> defb_values;
     bool saw_end = false;
     size_t i = 1;
     while (i < words.size()) {
@@ -544,7 +561,25 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             return result;
         }
         const uint32_t* params = words.data() + i + 1;
-        if (opcode == kOpcodeDef) {
+        if (opcode == kOpcodeDefb) {
+            if (length != 2) {
+                result.error = "defb has an unexpected length";
+                return result;
+            }
+            const Operand dest = DecodeOperand(params[0], true, pixel_stage);
+            bool ok = false;
+            emitter.Variable(dest.reg_class, dest.reg, &ok);
+            const float value = params[1] != 0 ? 1.0f : 0.0f;
+            const uint32_t scalar = builder.Id();
+            uint32_t bits = 0;
+            std::memcpy(&bits, &value, sizeof(bits));
+            builder.Emit(kOpConstant, {emitter.type_float, scalar, bits});
+            const uint32_t vector = builder.Id();
+            builder.Emit(kOpConstantComposite,
+                         {emitter.type_vec4, vector, scalar, scalar, scalar,
+                          scalar});
+            defb_values[dest.reg] = vector;
+        } else if (opcode == kOpcodeDef) {
             if (length != 5) {
                 result.error = "def has an unexpected length";
                 return result;
@@ -633,6 +668,75 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             return result;
         }
         if (opcode == kOpcodeNop || opcode == kOpcodeDcl) {
+            i += 1 + length;
+            continue;
+        }
+        if (opcode == kOpcodeIf || opcode == kOpcodeElse ||
+            opcode == kOpcodeEndif) {
+            if (opcode == kOpcodeIf) {
+                if (length != 1) {
+                    result.error = "if has an unexpected length";
+                    return result;
+                }
+                const Operand condition_operand =
+                    DecodeOperand(params[0], false, pixel_stage);
+                uint32_t condition_value = 0;
+                if (!emitter.LoadOperand(condition_operand, &condition_value)) {
+                    result.error = emitter.error.empty()
+                                       ? "if condition load failure"
+                                       : emitter.error;
+                    return result;
+                }
+                const uint32_t nonzero = builder.Id();
+                builder.Emit(kOpFOrdNotEqual,
+                             {emitter.type_bvec4, nonzero, condition_value,
+                              emitter.zero_vec4});
+                const uint32_t any = builder.Id();
+                builder.Emit(kOpAny, {emitter.type_bool, any, nonzero});
+                IfBlock block;
+                block.merge = builder.Id();
+                block.else_label = builder.Id();
+                block.then_label = builder.Id();
+                builder.Emit(kOpSelectionMerge, {block.merge, 0u});
+                builder.Emit(kOpBranchConditional,
+                             {any, block.then_label, block.else_label});
+                builder.Emit(kOpLabel, {block.then_label});
+                if_stack.push_back(block);
+            } else if (opcode == kOpcodeElse) {
+                if (if_stack.empty()) {
+                    result.error = "else without a matching if";
+                    return result;
+                }
+                IfBlock& block = if_stack.back();
+                builder.Emit(kOpBranch, {block.merge});
+                builder.Emit(kOpLabel, {block.else_label});
+                block.has_else = true;
+            } else {
+                if (if_stack.empty()) {
+                    result.error = "endif without a matching if";
+                    return result;
+                }
+                const IfBlock block = if_stack.back();
+                if_stack.pop_back();
+                builder.Emit(kOpBranch, {block.merge});
+                builder.Emit(kOpLabel, {block.merge});
+            }
+            ++result.instruction_count;
+            i += 1 + length;
+            continue;
+        }
+        if (opcode == kOpcodeDefb) {
+            const Operand dest = DecodeOperand(params[0], true, pixel_stage);
+            bool ok = false;
+            const uint32_t variable =
+                emitter.Variable(dest.reg_class, dest.reg, &ok);
+            const auto found = defb_values.find(dest.reg);
+            if (!ok || found == defb_values.end()) {
+                result.error = "defb value was not materialized";
+                return result;
+            }
+            emitter.Store(variable, found->second);
+            ++result.instruction_count;
             i += 1 + length;
             continue;
         }
@@ -876,6 +980,10 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         i += 1 + length;
     }
 
+    if (!if_stack.empty()) {
+        result.error = "if without a matching endif";
+        return result;
+    }
     builder.Emit(kOpReturn, {});
     builder.Emit(kOpFunctionEnd, {});
 
