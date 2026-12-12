@@ -4,6 +4,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace vultra::translate {
@@ -25,6 +26,7 @@ constexpr uint32_t kOpTypeFunction = 33;
 constexpr uint32_t kOpConstant = 43;
 constexpr uint32_t kOpConstantComposite = 44;
 constexpr uint32_t kOpFunction = 54;
+constexpr uint32_t kOpFunctionCall = 57;
 constexpr uint32_t kOpLabel = 248;
 constexpr uint32_t kOpReturn = 253;
 constexpr uint32_t kOpFunctionEnd = 56;
@@ -156,6 +158,9 @@ constexpr uint32_t kOpcodeDefb = 47;
 constexpr uint32_t kOpcodeAbs = 35;
 constexpr uint32_t kOpcodeNrm = 36;
 constexpr uint32_t kOpcodeM4x4 = 20;
+constexpr uint32_t kOpcodeCall = 25;
+constexpr uint32_t kOpcodeRet = 28;
+constexpr uint32_t kOpcodeLabel = 30;
 constexpr uint32_t kOpcodeBreak = 44;
 constexpr uint32_t kOpcodeBreakc = 45;
 constexpr uint32_t kOpcodeCmp = 88;
@@ -467,9 +472,6 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         uint32_t continue_label = 0;
         uint32_t merge = 0;
     };
-    std::vector<IfBlock> if_stack;
-    std::vector<RepBlock> rep_stack;
-    size_t rep_counter_index = 0;
     Emitter emitter;
     emitter.pixel_stage = pixel_stage;
     Builder& builder = emitter.builder;
@@ -654,7 +656,8 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 bool ok = false;
                 emitter.Variable(reg.reg_class, reg.reg, &ok);
             }
-        } else if (opcode != kOpcodeNop) {
+        } else if (opcode != kOpcodeNop && opcode != kOpcodeCall &&
+                   opcode != kOpcodeLabel && opcode != kOpcodeRet) {
             for (uint32_t op = 0; op < length; ++op) {
                 const Operand operand =
                     DecodeOperand(params[op], op == 0, pixel_stage);
@@ -688,19 +691,61 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         return result;
     }
 
-    emitter.main_function = builder.Id();
-    builder.Emit(kOpFunction, {emitter.type_void, emitter.main_function, 0u,
-                               emitter.type_function});
-    const uint32_t label = builder.Id();
-    builder.Emit(kOpLabel, {label});
-
-    // Zero-initialize private registers so a read before a write is defined.
-    for (const uint32_t variable : emitter.private_variables) {
-        emitter.Store(variable, emitter.zero_vec4);
+    // Split the token stream into sections: the main body plus one function per
+    // label. Registers are shared globals, so a label body can be a separate
+    // SPIR-V function invoked with OpFunctionCall.
+    struct Section {
+        size_t begin = 0;
+        size_t end = 0;
+        uint32_t label_reg = 0;
+        uint32_t function = 0;
+    };
+    Section main_section;
+    main_section.begin = 1;
+    std::vector<Section> label_sections;
+    std::unordered_map<uint32_t, uint32_t> label_functions;
+    {
+        size_t position = 1;
+        Section* current = &main_section;
+        while (position < words.size()) {
+            const uint32_t token = words[position];
+            const uint32_t opcode = token & 0xFFFFu;
+            if (opcode == kOpcodeEnd) break;
+            if (opcode == kOpcodeComment) {
+                position += 1 + ((token >> 16) & 0x7FFFu);
+                continue;
+            }
+            const uint32_t length = (token >> 24) & 0xFu;
+            if (opcode == kOpcodeLabel && length >= 1) {
+                current->end = position;
+                Section section;
+                section.begin = position;
+                section.label_reg = words[position + 1] & 0x7FFu;
+                section.function = builder.Id();
+                label_functions[section.label_reg] = section.function;
+                label_sections.push_back(section);
+                current = &label_sections.back();
+            }
+            position += 1 + length;
+        }
+        current->end = position;
     }
+    main_section.function = builder.Id();
+    emitter.main_function = main_section.function;
+    std::unordered_set<uint32_t> emitted_functions;
 
-    // Pass 2: emit the arithmetic.
-    i = 1;
+    const auto emit_function = [&](const Section& section) -> bool {
+        std::vector<IfBlock> if_stack;
+        std::vector<RepBlock> rep_stack;
+        size_t rep_counter_index = 0;
+        builder.Emit(kOpFunction, {emitter.type_void, section.function, 0u,
+                                   emitter.type_function});
+        builder.Emit(kOpLabel, {builder.Id()});
+        // Zero-initialize private registers so a read before a write is defined.
+        for (const uint32_t variable : emitter.private_variables) {
+            emitter.Store(variable, emitter.zero_vec4);
+        }
+        size_t i = section.begin;
     while (i < words.size()) {
         const uint32_t token = words[i];
         const uint32_t opcode = token & 0xFFFFu;
@@ -714,9 +759,42 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         const bool predicated = (token & 0x10000000u) != 0;
         if (predicated) {
             result.error = "predicated instructions are not supported";
-            return result;
+            return false;
         }
-        if (opcode == kOpcodeNop || opcode == kOpcodeDcl) {
+        if (opcode == kOpcodeNop || opcode == kOpcodeDcl ||
+            opcode == kOpcodeLabel) {
+            i += 1 + length;
+            continue;
+        }
+        if (opcode == kOpcodeRet) {
+            // End this function; later tokens in the section are unreachable
+            // but still need a block.
+            builder.Emit(kOpReturn, {});
+            builder.Emit(kOpLabel, {builder.Id()});
+            ++result.instruction_count;
+            i += 1 + length;
+            continue;
+        }
+        if (opcode == kOpcodeCall) {
+            if (length < 1) {
+                result.error = "call has an unexpected length";
+                return false;
+            }
+            const Operand target = DecodeOperand(params[0], false, pixel_stage);
+            const auto found = label_functions.find(target.reg);
+            if (found == label_functions.end()) {
+                result.error = "call to an undefined label";
+                return false;
+            }
+            if (emitted_functions.find(found->second) ==
+                emitted_functions.end()) {
+                result.error = "call to a label that is not emitted yet";
+                return false;
+            }
+            const uint32_t call_result = builder.Id();
+            builder.Emit(kOpFunctionCall,
+                         {emitter.type_void, call_result, found->second});
+            ++result.instruction_count;
             i += 1 + length;
             continue;
         }
@@ -724,7 +802,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             if (opcode == kOpcodeRep) {
                 if (length != 1 || rep_counter_index >= rep_counter_vars.size()) {
                     result.error = "rep has an unexpected length";
-                    return result;
+                    return false;
                 }
                 const Operand source = DecodeOperand(params[0], false, pixel_stage);
                 uint32_t initial = 0;
@@ -732,7 +810,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                     result.error = emitter.error.empty()
                                        ? "rep counter load failure"
                                        : emitter.error;
-                    return result;
+                    return false;
                 }
                 RepBlock block;
                 block.counter = rep_counter_vars[rep_counter_index++];
@@ -759,7 +837,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             } else {
                 if (rep_stack.empty()) {
                     result.error = "endrep without a matching rep";
-                    return result;
+                    return false;
                 }
                 const RepBlock block = rep_stack.back();
                 rep_stack.pop_back();
@@ -783,11 +861,11 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         if (opcode == kOpcodeBreakc) {
             if (rep_stack.empty()) {
                 result.error = "breakc outside a rep loop";
-                return result;
+                return false;
             }
             if (length != 2) {
                 result.error = "breakc has an unexpected length";
-                return result;
+                return false;
             }
             uint32_t left = 0;
             uint32_t right = 0;
@@ -798,7 +876,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 result.error = emitter.error.empty()
                                    ? "breakc operand failure"
                                    : emitter.error;
-                return result;
+                return false;
             }
             uint32_t compare_op = 0;
             switch ((token >> 16) & 0x7u) {
@@ -810,7 +888,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             case 6: compare_op = kOpFOrdLessThanEqual; break;
             default:
                 result.error = "breakc has an unsupported comparison";
-                return result;
+                return false;
             }
             const uint32_t comparison = builder.Id();
             builder.Emit(compare_op,
@@ -833,7 +911,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             // that follows (unreachable but structurally required).
             if (rep_stack.empty()) {
                 result.error = "break outside a rep loop";
-                return result;
+                return false;
             }
             builder.Emit(kOpBranch, {rep_stack.back().merge});
             const uint32_t after = builder.Id();
@@ -858,7 +936,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             if (opcode == kOpcodeIf) {
                 if (length != 1) {
                     result.error = "if has an unexpected length";
-                    return result;
+                    return false;
                 }
                 const Operand condition_operand =
                     DecodeOperand(params[0], false, pixel_stage);
@@ -867,7 +945,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                     result.error = emitter.error.empty()
                                        ? "if condition load failure"
                                        : emitter.error;
-                    return result;
+                    return false;
                 }
                 const uint32_t nonzero = builder.Id();
                 builder.Emit(kOpFOrdNotEqual,
@@ -879,7 +957,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             } else if (opcode == kOpcodeIfc) {
                 if (length != 2) {
                     result.error = "ifc has an unexpected length";
-                    return result;
+                    return false;
                 }
                 uint32_t left = 0;
                 uint32_t right = 0;
@@ -890,7 +968,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                     result.error = emitter.error.empty()
                                        ? "ifc operand failure"
                                        : emitter.error;
-                    return result;
+                    return false;
                 }
                 uint32_t compare_op = 0;
                 switch ((token >> 16) & 0x7u) {
@@ -902,7 +980,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 case 6: compare_op = kOpFOrdLessThanEqual; break;
                 default:
                     result.error = "ifc has an unsupported comparison";
-                    return result;
+                    return false;
                 }
                 const uint32_t comparison = builder.Id();
                 builder.Emit(compare_op,
@@ -913,7 +991,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             } else if (opcode == kOpcodeElse) {
                 if (if_stack.empty()) {
                     result.error = "else without a matching if";
-                    return result;
+                    return false;
                 }
                 IfBlock& block = if_stack.back();
                 builder.Emit(kOpBranch, {block.merge});
@@ -922,7 +1000,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             } else {
                 if (if_stack.empty()) {
                     result.error = "endif without a matching if";
-                    return result;
+                    return false;
                 }
                 const IfBlock block = if_stack.back();
                 if_stack.pop_back();
@@ -948,7 +1026,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             const auto found = defb_values.find(dest.reg);
             if (!ok || found == defb_values.end()) {
                 result.error = "defb value was not materialized";
-                return result;
+                return false;
             }
             emitter.Store(variable, found->second);
             ++result.instruction_count;
@@ -963,7 +1041,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             const auto found = def_values.find(dest.reg);
             if (!ok || found == def_values.end()) {
                 result.error = "def constant was not materialized";
-                return result;
+                return false;
             }
             emitter.Store(variable, found->second);
             ++result.instruction_count;
@@ -974,7 +1052,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             // texld dest, coord (t#), sampler (s#)
             if (length != 3) {
                 result.error = "texld has an unexpected length";
-                return result;
+                return false;
             }
             const Operand dest = DecodeOperand(params[0], true, pixel_stage);
             const Operand coord = DecodeOperand(params[1], false, pixel_stage);
@@ -984,7 +1062,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 result.error = emitter.error.empty()
                                    ? "texld coordinate load failure"
                                    : emitter.error;
-                return result;
+                return false;
             }
             bool ok = false;
             const uint32_t sampler_var =
@@ -993,7 +1071,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 emitter.Variable(RegClass::TextureImage, coord.reg, &ok);
             if (!ok) {
                 result.error = "texld sampler or image variable failure";
-                return result;
+                return false;
             }
             const uint32_t sampler_value =
                 emitter.LoadTyped(emitter.type_sampler, sampler_var);
@@ -1009,7 +1087,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             if (!emitter.StoreOperand(dest, sampled_color)) {
                 result.error = emitter.error.empty() ? "texld store failure"
                                                      : emitter.error;
-                return result;
+                return false;
             }
             ++result.instruction_count;
             i += 1 + length;
@@ -1024,14 +1102,14 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             //   %merge: <rest>
             if (length != 1) {
                 result.error = "texkill has an unexpected length";
-                return result;
+                return false;
             }
             const Operand source = DecodeOperand(params[0], false, pixel_stage);
             uint32_t coordinate = 0;
             if (!emitter.LoadOperand(source, &coordinate)) {
                 result.error = emitter.error.empty() ? "texkill operand failure"
                                                      : emitter.error;
-                return result;
+                return false;
             }
             const uint32_t negative = builder.Id();
             builder.Emit(kOpFOrdLessThan,
@@ -1078,11 +1156,11 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         case kOpcodeFrc: source_count = 1; break;
         default:
             result.error = "unsupported opcode " + std::to_string(opcode);
-            return result;
+            return false;
         }
         if (length != 1 + source_count) {
             result.error = "instruction length does not match its operands";
-            return result;
+            return false;
         }
         const Operand dest = DecodeOperand(params[0], true, pixel_stage);
         std::array<uint32_t, 3> sources{};
@@ -1091,7 +1169,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             if (!emitter.LoadOperand(source, &sources[s])) {
                 result.error = emitter.error.empty() ? "load operand failure"
                                                      : emitter.error;
-                return result;
+                return false;
             }
         }
         uint32_t value = 0;
@@ -1147,7 +1225,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             const Operand matrix = DecodeOperand(params[2], false, pixel_stage);
             if (matrix.reg_class != RegClass::Constant) {
                 result.error = "m4x4 matrix operand is not a constant register";
-                return result;
+                return false;
             }
             std::array<uint32_t, 4> rows{};
             for (uint32_t row = 0; row < 4; ++row) {
@@ -1156,7 +1234,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                     emitter.Variable(RegClass::Constant, matrix.reg + row, &ok);
                 if (!ok) {
                     result.error = "m4x4 matrix row variable failure";
-                    return result;
+                    return false;
                 }
                 const uint32_t row_value = emitter.Load(variable);
                 rows[row] = builder.Id();
@@ -1246,22 +1324,31 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         if (!emitter.StoreOperand(dest, value)) {
             result.error = emitter.error.empty() ? "store operand failure"
                                                  : emitter.error;
-            return result;
+            return false;
         }
         ++result.instruction_count;
         i += 1 + length;
     }
 
-    if (!if_stack.empty()) {
-        result.error = "if without a matching endif";
-        return result;
+        if (!if_stack.empty()) {
+            result.error = "if without a matching endif";
+            return false;
+        }
+        if (!rep_stack.empty()) {
+            result.error = "rep without a matching endrep";
+            return false;
+        }
+        builder.Emit(kOpReturn, {});
+        builder.Emit(kOpFunctionEnd, {});
+        emitted_functions.insert(section.function);
+        return true;
+    };
+    // Label functions are emitted before main (and in reverse order) so calls
+    // are backward references.
+    for (auto it = label_sections.rbegin(); it != label_sections.rend(); ++it) {
+        if (!emit_function(*it)) return result;
     }
-    if (!rep_stack.empty()) {
-        result.error = "rep without a matching endrep";
-        return result;
-    }
-    builder.Emit(kOpReturn, {});
-    builder.Emit(kOpFunctionEnd, {});
+    if (!emit_function(main_section)) return result;
 
     // Partition the generated instructions: OpDecorate belongs to the
     // annotation section, which must precede types and globals.

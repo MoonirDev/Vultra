@@ -5877,6 +5877,43 @@ VULTRA_TEST(d3d9_subset_translates_texld) {
     }
 }
 
+VULTRA_TEST(d3d9_subset_translates_call_label) {
+    // vs_2_0: call l0; mov oPos, c0; label l0; mov oPos, c0; ret; end
+    const auto instruction = [](uint32_t opcode, std::initializer_list<uint32_t> params) {
+        std::vector<uint32_t> words;
+        words.push_back((static_cast<uint32_t>(params.size()) << 24) | opcode);
+        words.insert(words.end(), params.begin(), params.end());
+        return words;
+    };
+    std::vector<uint32_t> words = {0xFFFE0200u};
+    const auto append = [&words](const std::vector<uint32_t>& more) {
+        words.insert(words.end(), more.begin(), more.end());
+    };
+    append(instruction(25, {0x20000800u}));               // call l0
+    append(instruction(1, {0xC00F0000u, 0xA0E40000u}));   // mov oPos, c0
+    append(instruction(30, {0x20000800u}));               // label l0
+    append(instruction(1, {0xC00F0000u, 0xA0E40001u}));   // mov oPos, c1
+    append(instruction(28, {}));                          // ret
+    words.push_back(0x0000FFFFu);
+    std::vector<uint8_t> bytes(words.size() * sizeof(uint32_t));
+    std::memcpy(bytes.data(), words.data(), bytes.size());
+    const auto translation = vultra::translate::TranslateD3d9Shader(bytes, false);
+    if (!translation.success) {
+        throw std::runtime_error("call/label translation failed: " +
+                                 translation.error);
+    }
+    CHECK(translation.instruction_count >= 3);
+    char subset_dump[8] = {};
+    if (GetEnvironmentVariableA("VULTRA_D3D9_SUBSET_DUMP", subset_dump,
+                                sizeof(subset_dump)) > 0) {
+        std::ofstream out(std::filesystem::temp_directory_path() /
+                              "vultra-d3d9-subset-call.spv",
+                          std::ios::binary);
+        out.write(reinterpret_cast<const char*>(translation.spirv.data()),
+                  static_cast<std::streamsize>(translation.spirv.size()));
+    }
+}
+
 VULTRA_TEST(captured_draw_pixel_comparison) {
     const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
     const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);
