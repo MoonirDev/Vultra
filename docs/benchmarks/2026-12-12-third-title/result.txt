@@ -1,0 +1,6 @@
+﻿Third title captured and replayed (ATLYSS, Unity D3D11 through the staged proxies):
+  draw_0: game-draw-replayed match=True val=0 (AMD)
+  draw_1: AMD mismatched=4217 max_delta=1 ; RTX 5060 game-draw-replayed mismatched=0
+  draw_2: game-draw-replayed match=True val=0 (AMD)
+No new unsupported feature; draw_1 shows the known vendor-specific 1-ULP difference.
+189 unit tests, 0 failures.
