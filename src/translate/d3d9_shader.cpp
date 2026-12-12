@@ -27,6 +27,11 @@ constexpr uint32_t kOpConstant = 43;
 constexpr uint32_t kOpConstantComposite = 44;
 constexpr uint32_t kOpFunction = 54;
 constexpr uint32_t kOpFunctionCall = 57;
+constexpr uint32_t kOpAccessChain = 65;
+constexpr uint32_t kOpIAdd = 128;
+constexpr uint32_t kOpConvertFToS = 110;
+constexpr uint32_t kOpTypeArray = 28;
+constexpr uint32_t kOpTypeInt = 21;
 constexpr uint32_t kOpLabel = 248;
 constexpr uint32_t kOpReturn = 253;
 constexpr uint32_t kOpFunctionEnd = 56;
@@ -136,6 +141,8 @@ struct Operand {
     uint32_t write_mask = 0xF;
     bool negate = false;
     bool abs = false;
+    bool relative = false;
+    uint32_t address_component = 0;
     bool bias = false;
     bool divide_z = false;
     bool divide_w = false;
@@ -228,6 +235,8 @@ Operand DecodeOperand(uint32_t token, bool destination, bool pixel_stage) {
     operand.reg = token & 0x7FFu;
     operand.swizzle = (token >> 16) & 0xFFu;
     operand.write_mask = (token >> 16) & 0xFu;
+    operand.relative = (token & 0x2000u) != 0;  // D3DVS_ADDRESSMODE_RELATIVE
+    operand.address_component = (token >> 11) & 0x3u;
     const uint32_t modifier = (token >> 24) & 0xFu;
     if (!destination) {
         operand.negate = modifier == 1 || modifier == 12;  // NEG, ABSNEG
@@ -263,6 +272,11 @@ struct Emitter {
     uint32_t zero_vec4 = 0;
     uint32_t one_vec4 = 0;
     uint32_t ext_inst_set = 0;
+    uint32_t type_int = 0;
+    uint32_t type_constant_array = 0;
+    uint32_t type_ptr_constant_array = 0;
+    uint32_t constant_array = 0;
+    std::unordered_map<uint32_t, uint32_t> int_constants;
     uint32_t type_bool = 0;
     uint32_t type_bvec4 = 0;
     uint32_t type_sampler = 0;
@@ -422,6 +436,17 @@ struct Emitter {
         return value;
     }
 
+    // Int constants must live in the globals section, so this is only called
+    // from the first pass.
+    uint32_t IntConstant(uint32_t value) {
+        const auto found = int_constants.find(value);
+        if (found != int_constants.end()) return found->second;
+        const uint32_t id = builder.Id();
+        builder.Emit(kOpConstant, {type_int, id, value});
+        int_constants[value] = id;
+        return id;
+    }
+
     uint32_t ExtInst(uint32_t instruction,
                      const std::vector<uint32_t>& operands) {
         std::vector<uint32_t> params = {type_vec4, builder.Id(), ext_inst_set,
@@ -434,6 +459,28 @@ struct Emitter {
 
     bool LoadOperand(const Operand& operand, uint32_t* value) {
         bool ok = false;
+        if (operand.relative) {
+            // c[a0.x + N]: index the mirrored constant array dynamically.
+            if (operand.reg_class != RegClass::Constant) {
+                return Fail("relative addressing is only supported for constants");
+            }
+            const uint32_t address_variable = Variable(RegClass::Unknown, 0, &ok);
+            if (!ok) return Fail("address register variable failure");
+            const uint32_t address = Load(address_variable);
+            const uint32_t component = Extract(address, operand.address_component);
+            const uint32_t index = builder.Id();
+            builder.Emit(kOpConvertFToS, {type_int, index, component});
+            const uint32_t base = IntConstant(operand.reg);
+            const uint32_t sum = builder.Id();
+            builder.Emit(kOpIAdd, {type_int, sum, index, base});
+            const uint32_t element = builder.Id();
+            builder.Emit(kOpAccessChain,
+                         {type_ptr_private, element, constant_array, sum});
+            const uint32_t loaded_value = builder.Id();
+            builder.Emit(kOpLoad, {type_vec4, loaded_value, element});
+            *value = Swizzle(loaded_value, operand.swizzle);
+            return true;
+        }
         const uint32_t variable = Variable(operand.reg_class, operand.reg, &ok);
         if (!ok) return false;
         if (operand.modifier_unsupported) {
@@ -568,6 +615,20 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
     emitter.type_ptr_output = builder.Id();
     builder.Emit(kOpTypePointer, {emitter.type_ptr_output, kStorageClassOutput,
                                   emitter.type_vec4});
+    emitter.type_int = builder.Id();
+    builder.Emit(kOpTypeInt, {emitter.type_int, 32, 1});
+    const uint32_t constant_count = builder.Id();
+    builder.Emit(kOpConstant, {emitter.type_int, constant_count, 256});
+    emitter.type_constant_array = builder.Id();
+    builder.Emit(kOpTypeArray,
+                 {emitter.type_constant_array, emitter.type_vec4, constant_count});
+    emitter.type_ptr_constant_array = builder.Id();
+    builder.Emit(kOpTypePointer, {emitter.type_ptr_constant_array,
+                                  kStorageClassPrivate,
+                                  emitter.type_constant_array});
+    emitter.constant_array = builder.Id();
+    builder.Emit(kOpVariable, {emitter.type_ptr_constant_array,
+                               emitter.constant_array, kStorageClassPrivate});
     emitter.type_sampler = builder.Id();
     builder.Emit(kOpTypeSampler, {emitter.type_sampler});
     emitter.type_image = builder.Id();
@@ -734,6 +795,8 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                          {emitter.type_vec4, constant, components[0],
                           components[1], components[2], components[3]});
             def_values[dest.reg] = constant;
+            // The mirrored array index constant must be global as well.
+            emitter.IntConstant(dest.reg);
         } else if (opcode == kOpcodeDcl) {
             if (length >= 2) {
                 const Operand reg = DecodeOperand(params[1], true, pixel_stage);
@@ -747,6 +810,13 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                     DecodeOperand(params[op], op == 0, pixel_stage);
                 bool ok = false;
                 emitter.Variable(operand.reg_class, operand.reg, &ok);
+                if (operand.relative) {
+                    // The address register is referenced from the function body.
+                    emitter.Variable(RegClass::Unknown, 0, &ok);
+                }
+                if (operand.relative || operand.reg_class == RegClass::Constant) {
+                    emitter.IntConstant(operand.reg);
+                }
             }
             // texld also references the sampler and texture descriptor
             // variables, which must be declared before the function.
@@ -1230,6 +1300,15 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 return false;
             }
             emitter.Store(variable, found->second);
+            // Mirror into the dynamically indexable array for relative reads.
+            {
+                const uint32_t element = builder.Id();
+                builder.Emit(kOpAccessChain,
+                             {emitter.type_ptr_private, element,
+                              emitter.constant_array,
+                              emitter.IntConstant(dest.reg)});
+                builder.Emit(kOpStore, {element, found->second});
+            }
             ++result.instruction_count;
             i += 1 + length;
             continue;
