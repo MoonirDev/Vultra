@@ -630,6 +630,10 @@ target_compile_options(vultra_opengl32_proxy PRIVATE /W4 /permissive- /utf-8 /EH
 if(VULTRA_WARNINGS_AS_ERRORS)
   target_compile_options(vultra_opengl32_proxy PRIVATE /WX)
 endif()
+# Forward a few exports to the real DLL to check linker support for
+# forwarders; the generated .def handles the rest once this works.
+target_link_libraries(vultra_opengl32_proxy PRIVATE
+  "${CMAKE_BINARY_DIR}/opengl32_real.lib")
 
 # Opt-in DXGI factory proxy (never installed over the system DLL)
 add_library(vultra_dxgi_proxy SHARED

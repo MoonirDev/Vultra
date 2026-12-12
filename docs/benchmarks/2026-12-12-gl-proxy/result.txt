@@ -15,3 +15,17 @@ for the ICD entry points; a minimal proxy that only exports the application-leve
 API does not provide them, so no pixel format is offered. A working GL proxy
 needs the complete opengl32 export surface (or ICD-aware forwarding), which is a
 much larger piece than this increment.
+Critical-path proxy second increment:
+  opengl32_proxy.def now re-exports the full 368-name opengl32 export surface as
+  forwarders to opengl32_real.dll (a staged copy of the system DLL); only
+  glDrawElements is implemented locally (logs the draw, forwards).
+  The forwarder entries link once an import library for opengl32_real is
+  generated (lib /def) and linked.
+Executed with opengl32.dll (proxy), opengl32_real.dll and the app staged:
+  pixel format selection now SUCCEEDS (previously failed)
+  app: "context creation failed", exit 1
+  capture.txt: empty
+Remaining blocker: wglCreateContext (forwarded to the renamed real DLL) fails,
+likely because the ICD/DriverEntry setup expects the module to be opengl32.dll
+or the real loader's internal state. Resolving this needs an ICD-aware design,
+not just forwarding.
