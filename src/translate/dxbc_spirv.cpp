@@ -60,6 +60,7 @@ constexpr uint32_t kExternalPixelSet = 1u;
 constexpr uint32_t kExternalPixelUniformBinding = 0u;
 constexpr uint32_t kExternalPixelSamplerBinding = 4u;
 constexpr uint32_t kExternalPixelImageBinding = 8u;
+constexpr uint32_t kExternalPixelCombinedBinding = 12u;
 
 // Process-wide cache of translated shader modules. The backend is an external
 // process, so translating the same DXBC once per draw dominates replay time.
@@ -461,6 +462,7 @@ bool ParseExternalStageBindings(
     uint32_t uniform_mask = 0;
     uint32_t sampler_mask = 0;
     uint32_t image_mask = 0;
+    uint32_t combined_mask = 0;
     for (const auto& [id, type] : variable_types) {
         const auto set_it = set_values.find(id);
         const auto binding_it = binding_values.find(id);
@@ -598,6 +600,37 @@ bool ParseExternalStageBindings(
             ++counts->samplers;
             break;
         }
+        case kOpTypeSampledImage: {
+            // GLSL `sampler2D` compiles to a combined image sampler.
+            if (storage->second != kStorageClassUniformConstant) {
+                if (error) *error = "combined sampler is not in UniformConstant storage";
+                return false;
+            }
+            if (!pixel_stage) {
+                if (error) *error = "vertex-stage combined samplers are not supported";
+                return false;
+            }
+            uint32_t reg = 0;
+            if (!ParseRegisterName(name->second, "s", &reg)) {
+                if (error) *error = "combined sampler name is not sN";
+                return false;
+            }
+            if (reg > 3) {
+                if (error) *error = "combined sampler register exceeds s3";
+                return false;
+            }
+            const uint32_t bit = 1u << reg;
+            if ((combined_mask & bit) != 0) {
+                if (error) *error = "duplicate combined sampler register";
+                return false;
+            }
+            combined_mask |= bit;
+            resource.kind = 3;
+            resource.reg = reg;
+            resource.canonical_binding = kExternalPixelCombinedBinding + reg;
+            ++counts->combined_samplers;
+            break;
+        }
         case kOpTypeImage: {
             if (storage->second != kStorageClassUniformConstant) {
                 if (error) *error = "image is not in UniformConstant storage";
@@ -651,6 +684,7 @@ bool ParseExternalStageBindings(
     counts->uniform_mask = uniform_mask;
     counts->sampler_mask = sampler_mask;
     counts->image_mask = image_mask;
+    counts->combined_mask = combined_mask;
     return true;
 }
 

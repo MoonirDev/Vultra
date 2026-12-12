@@ -529,12 +529,16 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
     const char* vertex_source =
         "#version 450\n"
         "layout(location = 0) in vec2 position;\n"
-        "void main() { gl_Position = vec4(position, 0.0, 1.0); }\n";
+        "layout(location = 1) in vec2 texcoord;\n"
+        "layout(location = 0) out vec2 vUv;\n"
+        "void main() { vUv = texcoord; gl_Position = vec4(position, 0.0, 1.0); }\n";
     const char* fragment_source =
         "#version 450\n"
         "layout(binding = 0, std140) uniform cb0 { vec4 tint; } tintBlock;\n"
+        "layout(binding = 0) uniform sampler2D s0;\n"
+        "layout(location = 0) in vec2 vUv;\n"
         "layout(location = 0) out vec4 color;\n"
-        "void main() { color = tintBlock.tint; }\n";
+        "void main() { color = tintBlock.tint * texture(s0, vUv); }\n";
     const float tint[4] = {0.25f, 0.4f, 0.75f, 1.0f};
     const auto compile = [&](unsigned int type, const char* source) -> unsigned int {
         const unsigned int shader = create_shader(type);
@@ -665,6 +669,12 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
             std::vector<unsigned char> before_pixels(64 * 64 * 4);
             read_pixels(0, 0, 64, 64, 0x1908, 0x1401, before_pixels.data());
             use_program(program);
+            // 1x1 white texture for the sampler.
+            unsigned int sampler_texture = 0;
+            gen_textures(1, &sampler_texture);
+            bind_texture(0x0DE1, sampler_texture);
+            const unsigned char white_texel[4] = {255, 255, 255, 255};
+            tex_image_2d(0x0DE1, 0, 0x8058, 1, 1, 0, 0x1908, 0x1401, white_texel);
             // A uniform block is updated through a buffer, not glUniform.
             {
                 unsigned int ubo = 0;
@@ -678,8 +688,11 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
             // A triangle strip over the four viewport corners covers every
             // pixel exactly (the big-triangle trick leaves the diagonal edge
             // subject to the fill rule).
-            const float quad_vertices[4][2] = {
-                {-1.0f, -1.0f}, {1.0f, -1.0f}, {-1.0f, 1.0f}, {1.0f, 1.0f}};
+            // Interleaved position (float2) and texture coordinate (float2).
+            const float quad_vertices[4][4] = {{-1.0f, -1.0f, 0.0f, 0.0f},
+                                               {1.0f, -1.0f, 1.0f, 0.0f},
+                                               {-1.0f, 1.0f, 0.0f, 1.0f},
+                                               {1.0f, 1.0f, 1.0f, 1.0f}};
             unsigned int vao = 0;
             unsigned int vbo = 0;
             gen_vertex_arrays(1, &vao);
@@ -689,7 +702,11 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
             buffer_data(0x8892, sizeof(quad_vertices), quad_vertices,
                         0x88E4 /* STATIC_DRAW */);
             enable_vertex_attrib_array(0);
-            vertex_attrib_pointer(0, 2, 0x1406 /* FLOAT */, 0, 8, nullptr);
+            vertex_attrib_pointer(0, 2, 0x1406 /* FLOAT */, 0, 16, nullptr);
+            enable_vertex_attrib_array(1);
+            vertex_attrib_pointer(
+                1, 2, 0x1406 /* FLOAT */, 0, 16,
+                reinterpret_cast<const void*>(static_cast<uintptr_t>(8)));
             // Indexed quad so the capture is a DrawIndexed like the D3D lines.
             const unsigned short quad_indices[6] = {0, 1, 2, 2, 1, 3};
             unsigned int ibo = 0;
@@ -762,9 +779,9 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
                     manifest, sizeof(manifest),
                     "api=opengl draw_index=0 type=DrawIndexed index_count=6 "
                     "start_index=0 base_vertex=0 vertex_count=4 start_vertex=0 "
-                    "instances=1 start_instance=0 indirect=0 indirect_bytes=0 stride=8 "
-                    "vb_offset=0 vb_bytes=32 ib_format=57 ib_offset=0 ib_bytes=12 "
-                    "input_elements=1 viewport=0,0,64x64 topology=4 rtv_format=28 "
+                    "instances=1 start_instance=0 indirect=0 indirect_bytes=0 stride=16 "
+                    "vb_offset=0 vb_bytes=64 ib_format=57 ib_offset=0 ib_bytes=12 "
+                    "input_elements=2 viewport=0,0,64x64 topology=4 rtv_format=28 "
                     "rtv_width=64 rtv_height=64 rtv_samples=1 rtv_ok=1 rtv_id=1 "
                     "rtv_resource_id=1 rtv_count=1 rtv1_format=0 rtv1_width=0 "
                     "rtv1_height=0 rtv1_samples=0 rtv1_ok=0 blend=0 write_mask=15 "
@@ -782,10 +799,14 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
                     "ps=0x%016llx scissor_rect=0,0,64,64\n",
                     static_cast<unsigned long long>(vs_hash),
                     static_cast<unsigned long long>(ps_hash));
-                const float vertices[4][2] = {
-                    {-1.0f, -1.0f}, {3.0f, -1.0f}, {-1.0f, 3.0f}, {0.0f, 0.0f}};
+                const float vertices[4][4] = {{-1.0f, -1.0f, 0.0f, 0.0f},
+                                              {1.0f, -1.0f, 1.0f, 0.0f},
+                                              {-1.0f, 1.0f, 0.0f, 1.0f},
+                                              {1.0f, 1.0f, 1.0f, 0.0f}};
                 const char* layout =
                     "semantic=POSITION semantic_index=0 format=16 slot=0 offset=0 "
+                    "classification=0 step=0\n"
+                    "semantic=TEXCOORD semantic_index=0 format=16 slot=0 offset=8 "
                     "classification=0 step=0\n";
                 char shader_manifest[256] = {};
                 std::snprintf(shader_manifest, sizeof(shader_manifest),

@@ -5447,7 +5447,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         cleanup();
         return result;
     }
-    VkDescriptorSetLayoutBinding ps_bindings[12]{};
+    VkDescriptorSetLayoutBinding ps_bindings[16]{};
     uint32_t ps_binding_count = 1;
     if (external_backend_shaders) {
         // Set 1 is the external pixel-stage set: uniform buffer 0 (the only
@@ -5471,7 +5471,14 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             ps_bindings[8 + i].descriptorCount = 1;
             ps_bindings[8 + i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
         }
-        ps_binding_count = 12;
+        for (uint32_t i = 0; i < 4; ++i) {
+            ps_bindings[12 + i].binding = 12 + i;
+            ps_bindings[12 + i].descriptorType =
+                VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            ps_bindings[12 + i].descriptorCount = 1;
+            ps_bindings[12 + i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        }
+        ps_binding_count = 16;
     } else {
         ps_bindings[0].binding = 0;
         ps_bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -5500,7 +5507,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         return result;
     }
 
-    VkDescriptorPoolSize pool_sizes[3] = {};
+    VkDescriptorPoolSize pool_sizes[4] = {};
     pool_sizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     pool_sizes[0].descriptorCount = external_backend_shaders ? 8 : 3;
     uint32_t pool_size_count = 2;
@@ -5509,7 +5516,9 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         pool_sizes[1].descriptorCount = 4;
         pool_sizes[2].type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
         pool_sizes[2].descriptorCount = 4;
-        pool_size_count = 3;
+        pool_sizes[3].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        pool_sizes[3].descriptorCount = 4;
+        pool_size_count = 4;
     } else {
         pool_sizes[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         pool_sizes[1].descriptorCount = 1;
@@ -5551,7 +5560,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         live_offsets != nullptr ? live_offsets->cb2_size : 0,
     };
     VkDescriptorBufferInfo buffer_infos[4] = {};
-    VkWriteDescriptorSet writes[13] = {};
+    VkWriteDescriptorSet writes[20] = {};
     uint32_t write_count = 0;
     for (uint32_t i = 0; i < vs_ubo_count; ++i) {
         if (i == 3 && draw.constant_buffers[3].empty()) continue;
@@ -5574,6 +5583,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     VkDescriptorBufferInfo ps_cb_info{};
     std::array<VkDescriptorImageInfo, 4> sampler_infos{};
     std::array<VkDescriptorImageInfo, 4> image_infos{};
+    std::array<VkDescriptorImageInfo, 4> combined_infos{};
     if (external_backend_shaders) {
         if (ps_resource_counts.uniform_buffers > 0) {
             ps_cb_info = {uniform_ps.buffer, 0,
@@ -5623,6 +5633,34 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             writes[write_count].descriptorCount = 1;
             writes[write_count].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
             writes[write_count].pImageInfo = &image_infos[reg];
+            ++write_count;
+        }
+        for (uint32_t reg = 0; reg < 4; ++reg) {
+            if ((ps_resource_counts.combined_mask & (1u << reg)) == 0) continue;
+            if (reg >= draw.textures.size()) {
+                result.error =
+                    "the external PS samples a texture slot the capture lacks";
+                cleanup();
+                return result;
+            }
+            int sampler_index = sampler_slot_index[reg];
+            if (sampler_index < 0 && draw.legacy_sampler_slot0) sampler_index = 0;
+            if (sampler_index < 0) {
+                result.error = "the external PS uses a sampler the capture lacks";
+                cleanup();
+                return result;
+            }
+            combined_infos[reg].sampler = samplers[sampler_index];
+            combined_infos[reg].imageView = texture_images[reg].view;
+            combined_infos[reg].imageLayout =
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            writes[write_count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            writes[write_count].dstSet = sets[1];
+            writes[write_count].dstBinding = 12 + reg;
+            writes[write_count].descriptorCount = 1;
+            writes[write_count].descriptorType =
+                VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[write_count].pImageInfo = &combined_infos[reg];
             ++write_count;
         }
     } else {

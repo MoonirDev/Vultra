@@ -1,0 +1,7 @@
+﻿OpenGL capture with a combined image sampler:
+  probe : shader_compiled/linked/readback_match all true, center 64,102,191,255
+  replay: game-draw-replayed translator=glsl-external match=True
+          mismatched=0 max_delta=0 validation_errors=0
+          rendered = reference = 0x5e0af136b2332325
+The canonicalizer now maps GLSL combined image samplers (OpTypeSampledImage)
+to a combined binding (set 1, 12+N) that the external layout provides.
