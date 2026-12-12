@@ -1,0 +1,6 @@
+﻿Standalone OpenGL test app (vultra_opengl_app):
+  loads opengl32.dll by name so a staged proxy will be picked up
+  center=64,102,191,255, capture=written (18 files in the Vultra format)
+Capture replay through the GLSL boundary:
+  game-draw-replayed translator=glsl-external match=True
+  mismatched=0 validation_errors=0 rendered = reference = 0x5e0af136b2332325

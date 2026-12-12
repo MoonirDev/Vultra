@@ -611,6 +611,9 @@ endif()
 add_executable(vultra_d3d9_app src/apps/d3d9_test_app.cpp)
 target_link_libraries(vultra_d3d9_app PRIVATE d3d9 d3dcompiler)
 
+add_executable(vultra_opengl_app src/apps/opengl_test_app.cpp)
+target_link_libraries(vultra_opengl_app PRIVATE opengl32 gdi32 user32)
+
 # Opt-in DXGI factory proxy (never installed over the system DLL)
 add_library(vultra_dxgi_proxy SHARED
   src/translate/dxgi_proxy.cpp
