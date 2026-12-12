@@ -142,33 +142,21 @@ int main() {
     // A known 4x4 texture and a vertex constant so the proxy capture contains
     // real data instead of placeholders.
     IDirect3DTexture9* test_texture = nullptr;
-    if (SUCCEEDED(device->CreateTexture(2, 2, 2, 0, D3DFMT_A8R8G8B8,
+    if (SUCCEEDED(device->CreateTexture(1, 2, 1, 0, D3DFMT_A8R8G8B8,
                                        D3DPOOL_MANAGED, &test_texture, nullptr)) &&
         test_texture != nullptr) {
-        // Distinct texels: (0,0) red, (1,0) green, (0,1) blue, (1,1) yellow.
-        const uint8_t texels[2][2][4] = {
-            {{0, 0, 255, 255}, {0, 255, 0, 255}},
-            {{255, 0, 0, 255}, {0, 255, 255, 255}}};
+        // Single-texel probe: row 0 red, row 1 blue. With point sampling the
+        // v = 0.5 boundary is a straight horizontal line whose position can be
+        // compared between D3D9 and the Vulkan replay.
+        const uint8_t texels[2][1][4] = {{{0, 0, 255, 255}}, {{255, 0, 0, 255}}};
         D3DLOCKED_RECT locked_rect{};
         if (SUCCEEDED(test_texture->LockRect(0, &locked_rect, nullptr, 0))) {
             for (uint32_t y = 0; y < 2; ++y) {
                 auto* row = static_cast<uint8_t*>(locked_rect.pBits) +
                             static_cast<size_t>(y) * locked_rect.Pitch;
-                for (uint32_t x = 0; x < 2; ++x) {
-                    std::memcpy(row + x * 4, texels[y][x], 4);
-                }
+                std::memcpy(row, texels[y][0], 4);
             }
             test_texture->UnlockRect(0);
-        }
-        // Second mip level (1x1) so the proxy captures a mip chain.
-        D3DLOCKED_RECT mip_rect{};
-        if (SUCCEEDED(test_texture->LockRect(1, &mip_rect, nullptr, 0))) {
-            auto* row = static_cast<uint8_t*>(mip_rect.pBits);
-            row[0] = 40;
-            row[1] = 80;
-            row[2] = 160;
-            row[3] = 255;
-            test_texture->UnlockRect(1);
         }
         device->SetTexture(0, test_texture);
         // A second texture in slot 1 so the proxy records multiple slots.

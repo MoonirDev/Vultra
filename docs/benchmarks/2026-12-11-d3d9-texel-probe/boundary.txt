@@ -1,0 +1,4 @@
+column 24 reference: texel boundary y=33
+column 24 rendered : texel boundary y=32
+column 32 reference: texel boundary y=33
+column 32 rendered : texel boundary y=32
