@@ -152,6 +152,7 @@ constexpr uint32_t kOpcodeEndif = 43;
 constexpr uint32_t kOpcodeDefb = 47;
 constexpr uint32_t kOpcodeAbs = 35;
 constexpr uint32_t kOpcodeNrm = 36;
+constexpr uint32_t kOpcodeM4x4 = 20;
 constexpr uint32_t kOpcodeCmp = 88;
 constexpr uint32_t kOpcodeDp2add = 90;
 constexpr uint32_t kOpcodeMin = 10;
@@ -290,6 +291,9 @@ struct Emitter {
             builder.Emit(kOpDecorate, {variable, kDecorationDescriptorSet, 1});
             builder.Emit(kOpDecorate, {variable, kDecorationBinding, 8 + reg});
         } else if (reg_class == RegClass::PositionOutput) {
+            if (pixel_stage) {
+                return Fail("a pixel shader cannot write the position output");
+            }
             if (reg != 0) return Fail("only oPos (rasterizer output 0) is supported");
             builder.Emit(kOpDecorate, {variable, kDecorationBuiltIn, kBuiltInPosition});
         }
@@ -656,8 +660,20 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             // variables, which must be declared before the function.
             if (opcode == kOpcodeTex && length == 3) {
                 bool ok = false;
-                emitter.Variable(RegClass::Sampler, params[2] & 0x7FFu, &ok);
-                emitter.Variable(RegClass::TextureImage, params[1] & 0x7FFu, &ok);
+                const Operand sampler = DecodeOperand(params[2], false, pixel_stage);
+                const Operand texture = DecodeOperand(params[1], false, pixel_stage);
+                emitter.Variable(RegClass::Sampler, sampler.reg, &ok);
+                emitter.Variable(RegClass::TextureImage, texture.reg, &ok);
+            }
+            // m4x4 reads four consecutive constant registers.
+            if (opcode == kOpcodeM4x4 && length >= 3) {
+                const Operand matrix = DecodeOperand(params[2], false, pixel_stage);
+                if (matrix.reg_class == RegClass::Constant) {
+                    for (uint32_t row = 0; row < 4; ++row) {
+                        bool ok = false;
+                        emitter.Variable(RegClass::Constant, matrix.reg + row, &ok);
+                    }
+                }
             }
         }
         i += 1 + length;
@@ -936,6 +952,7 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         case kOpcodeLrp:
         case kOpcodeCmp:
         case kOpcodeDp2add: source_count = 3; break;
+        case kOpcodeM4x4: source_count = 2; break;
         case kOpcodePow:
         case kOpcodeCrs: source_count = 2; break;
         case kOpcodeAbs:
@@ -1013,6 +1030,33 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             builder.Emit(kOpFMul, {emitter.type_vec4, scaled, sources[0], difference});
             value = builder.Id();
             builder.Emit(kOpFAdd, {emitter.type_vec4, value, scaled, sources[2]});
+        } else if (opcode == kOpcodeM4x4) {
+            // opcode 20 is the m4x4 macro: dest = (src . c[base + row]) for
+            // each row. The matrix operand's register number is the base.
+            const Operand matrix = DecodeOperand(params[2], false, pixel_stage);
+            if (matrix.reg_class != RegClass::Constant) {
+                result.error = "m4x4 matrix operand is not a constant register";
+                return result;
+            }
+            std::array<uint32_t, 4> rows{};
+            for (uint32_t row = 0; row < 4; ++row) {
+                bool ok = false;
+                const uint32_t variable =
+                    emitter.Variable(RegClass::Constant, matrix.reg + row, &ok);
+                if (!ok) {
+                    result.error = "m4x4 matrix row variable failure";
+                    return result;
+                }
+                const uint32_t row_value = emitter.Load(variable);
+                rows[row] = builder.Id();
+                builder.Emit(kOpDot,
+                             {emitter.type_float, rows[row], sources[0],
+                              row_value});
+            }
+            value = builder.Id();
+            builder.Emit(kOpCompositeConstruct,
+                         {emitter.type_vec4, value, rows[0], rows[1], rows[2],
+                          rows[3]});
         } else if (opcode == kOpcodeCmp) {
             // dest = (src0 >= 0) ? src1 : src2
             const uint32_t condition = builder.Id();
