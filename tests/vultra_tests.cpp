@@ -32,6 +32,7 @@
 #include "vultra/translate/shader_probe.hpp"
 #include "vultra/translate/d3d9_shader.hpp"
 #include "vultra/translate/dxbc_spirv.hpp"
+#include "vultra/translate/glsl_spirv.hpp"
 #include "vultra/translate/vgir.hpp"
 #include "vultra/translate/frame_capture.hpp"
 #include "vultra/translate/frame_sequence.hpp"
@@ -6235,6 +6236,38 @@ VULTRA_TEST(sdk_d3d9_shader_translation) {
     // Null arguments are rejected.
     CHECK_EQ(vultra_sdk_translate_d3d9_shader(nullptr, 0, 1, nullptr, 0, &result),
              -1);
+}
+
+VULTRA_TEST(glsl_spirv_backend_boundary) {
+    vultra::translate::GlslSpirvRequest request;
+    request.source = "#version 450\nvoid main() { gl_Position = vec4(0.0); }\n";
+    {
+        const ScopedEnv backend("VULTRA_GLSL_SPIRV_BACKEND",
+                                "C:/vultra-missing-glslc.exe");
+        const auto missing = vultra::translate::TranslateGlslToSpirv(request);
+        CHECK(!missing.success);
+        CHECK_EQ(missing.outcome, std::string("unsupported-backend"));
+        CHECK(missing.error.find("does not exist") != std::string::npos);
+    }
+    {
+        const ScopedEnv backend("VULTRA_GLSL_SPIRV_BACKEND", "");
+        request.source.clear();
+        const auto empty = vultra::translate::TranslateGlslToSpirv(request);
+        CHECK(!empty.success);
+        CHECK_EQ(empty.outcome, std::string("invalid-input"));
+    }
+    CHECK(!vultra::translate::GlslSpirvBackendSearch().empty());
+    // Opt-in real-backend translation when a glslc path is configured.
+    const auto real = vultra::platform::GetEnv("VULTRA_GLSL_SPIRV_BACKEND");
+    if (real && !real->empty() &&
+        vultra::platform::FileExists(vultra::platform::WideFromUtf8(*real))) {
+        request.source =
+            "#version 450\nvoid main() { gl_Position = vec4(0.0); }\n";
+        request.pixel_stage = false;
+        const auto translated = vultra::translate::TranslateGlslToSpirv(request);
+        CHECK(translated.success);
+        CHECK(translated.spirv.size() >= 5 * sizeof(uint32_t));
+    }
 }
 
 VULTRA_TEST(captured_draw_pixel_comparison) {

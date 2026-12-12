@@ -1,0 +1,8 @@
+﻿GLSL-to-SPIR-V translation boundary (glsl_spirv.cpp):
+  empty source                         -> invalid-input
+  configured backend that is missing   -> unsupported-backend
+  backend search text                  -> non-empty
+  opt-in with the real glslc.exe       -> translated, SPIR-V header validated
+  (the captured OpenGL probe GLSL also translates with the same glslc and
+   passes spirv-val for Vulkan 1.1)
+189 unit tests, 0 failures
