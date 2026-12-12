@@ -7,6 +7,8 @@
 
 #include "vultra/sdk/vultra_sdk.h"
 
+#include <windows.h>
+
 #include <cstdio>
 #include <cstdlib>
 
@@ -21,6 +23,12 @@ int main(int argc, char** argv) {
     options.tile_count = 1;
     if (argc > 2) options.flags |= VULTRA_SDK_REPLAY_EXTERNAL_BACKEND;
     if (argc > 3) options.gpu_index = std::atoi(argv[3]);
+    char tolerance[8] = {};
+    if (GetEnvironmentVariableA("VULTRA_SDK_TOLERANCE", tolerance,
+                                sizeof(tolerance)) > 0) {
+        options.flags |= VULTRA_SDK_REPLAY_EDGE_TOLERANCE |
+                         VULTRA_SDK_REPLAY_INTERPOLATION_TOLERANCE;
+    }
     VultraSdkReplayResult result{};
     result.struct_size = sizeof(result);
     const int status = vultra_sdk_replay_captured_draw(

@@ -101,7 +101,11 @@ VULTRA_SDK_API const char* vultra_sdk_last_error(void);
 enum VultraSdkReplayFlag {
     // Translate the captured DXBC through the configured external backend
     // instead of the hand-written shader paths.
-    VULTRA_SDK_REPLAY_EXTERNAL_BACKEND = 1u << 0
+    VULTRA_SDK_REPLAY_EXTERNAL_BACKEND = 1u << 0,
+    // Accept coverage-only edge mismatches (documented rasterizer tie-break).
+    VULTRA_SDK_REPLAY_EDGE_TOLERANCE = 1u << 1,
+    // Accept sub-texel interpolation ties between adjacent colors.
+    VULTRA_SDK_REPLAY_INTERPOLATION_TOLERANCE = 1u << 2
 };
 
 typedef struct VultraSdkReplayOptions {

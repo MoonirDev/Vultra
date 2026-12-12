@@ -275,7 +275,10 @@ int vultra_sdk_replay_captured_draw(const char* capture_dir,
             vultra::translate::RunCapturedDrawReplay(
                 capture_dir, options->validation != 0, false, false, false,
                 options->gpu_index, shader_directory, external,
-                options->tile_count == 0 ? 1 : options->tile_count, tile_gpus);
+                options->tile_count == 0 ? 1 : options->tile_count, tile_gpus,
+                true,
+                (options->flags & VULTRA_SDK_REPLAY_EDGE_TOLERANCE) != 0,
+                (options->flags & VULTRA_SDK_REPLAY_INTERPOLATION_TOLERANCE) != 0);
         result->success = replay.success ? 1 : 0;
         result->pixels_match = replay.pixels_match ? 1 : 0;
         result->depth_match = replay.depth_match ? 1 : 0;

@@ -26,7 +26,10 @@ capture or replay calls; those remain internal CLI paths.
   defaults; it selects the GPU index, validation, split-frame tile count and
   tile GPU list, and the external-backend flag (which requires `shader_dir`).
   Returns 0 when the replay ran (inspect `result->success`) and -1 for invalid
-  arguments or an internal failure.
+  arguments or an internal failure. `VULTRA_SDK_REPLAY_EDGE_TOLERANCE` and
+  `VULTRA_SDK_REPLAY_INTERPOLATION_TOLERANCE` in `options->flags` enable the
+  documented comparison tolerances (coverage ties and sub-texel
+  interpolation ties); the strict fields are still reported.
 - `int vultra_sdk_enumerate_gpus(VultraSdkGpuInfo* gpus, uint32_t capacity,
   uint32_t* count)`: enumerates the Vulkan GPUs. With `gpus == NULL` it stores
   the count; otherwise it fills up to `capacity` entries (each `struct_size`

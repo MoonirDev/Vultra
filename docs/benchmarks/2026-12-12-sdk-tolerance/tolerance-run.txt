@@ -1,0 +1,2 @@
+success=1 pixels_match=0 mismatched=32 max_delta=51 (tolerance flags)
+success=0 pixels_match=0 mismatched=32 max_delta=51 error=Vulkan replay did not match the captured D3D11 RTV (strict)
