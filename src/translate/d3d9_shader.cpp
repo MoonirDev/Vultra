@@ -1639,8 +1639,16 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                                        : emitter.error;
                     return false;
                 }
-                // Gradients of a 2D image are two-component vectors.
-                const auto to_vec2 = [&](uint32_t value) {
+                // Gradients match the coordinate dimension: vec2 for 2D
+                // images, vec3 for cube and volume images.
+                const auto to_gradient = [&](uint32_t value) {
+                    if (dimension != 2) {
+                        const uint32_t vec = builder.Id();
+                        builder.Emit(kOpVectorShuffle,
+                                     {emitter.type_vec3, vec, value, value, 0u,
+                                      1u, 2u});
+                        return vec;
+                    }
                     const uint32_t x = emitter.Extract(value, 0);
                     const uint32_t y = emitter.Extract(value, 1);
                     const uint32_t vec = builder.Id();
@@ -1650,8 +1658,8 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
                 };
                 builder.Emit(kOpImageSampleExplicitLod,
                              {emitter.type_vec4, sampled_color, sampled,
-                              coordinate, 0x4u /* Grad */, to_vec2(ddx),
-                              to_vec2(ddy)});
+                              coordinate, 0x4u /* Grad */, to_gradient(ddx),
+                              to_gradient(ddy)});
             } else if (opcode == kOpcodeTexldl) {
                 // texldl dest, coord, sampler: the LOD is coord.w of the
                 // original four-component coordinate.
