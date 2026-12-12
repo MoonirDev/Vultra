@@ -628,6 +628,8 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
             set_viewport(0, 0, 64, 64);
             clear_color(0.0f, 0.0f, 0.0f, 1.0f);
             clear(0x4000);
+            std::vector<unsigned char> before_pixels(64 * 64 * 4);
+            read_pixels(0, 0, 64, 64, 0x1908, 0x1401, before_pixels.data());
             use_program(program);
             begin(0x0004);
             vertex2f(-1.0f, -1.0f);
@@ -670,6 +672,78 @@ void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
             result->cpu_checksum = cpu_hash;
             result->mismatched_pixels = mismatched;
             result->readback_match = cpu_hash == hash;
+            // Optional capture in the Vultra single-draw format. GLSL sources
+            // are stored as text (OpenGL has no DXBC container).
+            wchar_t capture_text[MAX_PATH] = {};
+            if (GetEnvironmentVariableW(L"VULTRA_GL_CAPTURE_DIR", capture_text,
+                                        MAX_PATH) > 0) {
+                const std::filesystem::path root(capture_text);
+                std::error_code ec;
+                std::filesystem::create_directories(root / L"shaders", ec);
+                const auto write_bytes = [](const std::filesystem::path& path,
+                                            const void* data, size_t size) {
+                    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+                    if (!out) return false;
+                    out.write(static_cast<const char*>(data),
+                              static_cast<std::streamsize>(size));
+                    return out.good();
+                };
+                const std::string vs_text(vertex_source);
+                const std::string ps_text(fragment_source);
+                uint64_t vs_hash = 0xcbf29ce484222325ull;
+                for (const char ch : vs_text) { vs_hash ^= static_cast<unsigned char>(ch); vs_hash *= 0x100000001b3ull; }
+                uint64_t ps_hash = 0xcbf29ce484222325ull;
+                for (const char ch : ps_text) { ps_hash ^= static_cast<unsigned char>(ch); ps_hash *= 0x100000001b3ull; }
+                char manifest[1024] = {};
+                std::snprintf(
+                    manifest, sizeof(manifest),
+                    "api=opengl draw_index=0 type=Draw vertex_count=4 start_vertex=0 "
+                    "instances=1 start_instance=0 indirect=0 indirect_bytes=0 stride=8 "
+                    "vb_offset=0 vb_bytes=32 ib_format=0 ib_offset=0 ib_bytes=0 "
+                    "input_elements=1 viewport=0,0,64x64 topology=4 rtv_format=28 "
+                    "rtv_width=64 rtv_height=64 rtv_samples=1 rtv_ok=1 rtv_id=1 "
+                    "rtv_resource_id=1 rtv_count=1 rtv1_format=0 rtv1_width=0 "
+                    "rtv1_height=0 rtv1_samples=0 rtv1_ok=0 blend=0 write_mask=15 "
+                    "src_blend=2 dest_blend=1 blend_op=1 src_blend_alpha=2 "
+                    "dest_blend_alpha=1 blend_op_alpha=1 independent_blend=0 "
+                    "blend1=0 write_mask1=15 src_blend1=2 dest_blend1=1 blend_op1=1 "
+                    "blend_factor=1.000,1.000,1.000,1.000 depth=0 depth_write=0 "
+                    "depth_func=8 fill=3 cull=1 front_ccw=1 depth_bias=0 "
+                    "slope_bias=0.000000 bias_clamp=0.000000 scissor=0 "
+                    "sample_mask=4294967295 texture_ok=0 texture_format=28 "
+                    "texture_width=4 texture_height=4 texture_mips=1 "
+                    "texture_srv_most=0 texture_srv_mips=1 sampler_ok=0 "
+                    "sampler_filter=0 address_u=1 address_v=1 address_w=1 "
+                    "max_aniso=0 min_lod=0.000 max_lod=16.000 vs=0x%016llx "
+                    "ps=0x%016llx scissor_rect=0,0,64,64\n",
+                    static_cast<unsigned long long>(vs_hash),
+                    static_cast<unsigned long long>(ps_hash));
+                const float vertices[4][2] = {
+                    {-1.0f, -1.0f}, {3.0f, -1.0f}, {-1.0f, 3.0f}, {0.0f, 0.0f}};
+                const char* layout =
+                    "semantic=POSITION semantic_index=0 format=16 slot=0 offset=0 "
+                    "classification=0 step=0\n";
+                char shader_manifest[256] = {};
+                std::snprintf(shader_manifest, sizeof(shader_manifest),
+                              "stage=vs file=shader_0_vs.glsl size=%u hash=0x%016llx\n"
+                              "stage=ps file=shader_1_ps.glsl size=%u hash=0x%016llx\n",
+                              static_cast<unsigned>(vs_text.size()),
+                              static_cast<unsigned long long>(vs_hash),
+                              static_cast<unsigned>(ps_text.size()),
+                              static_cast<unsigned long long>(ps_hash));
+                const bool written =
+                    write_bytes(root / L"manifest.txt", manifest, std::strlen(manifest)) &&
+                    write_bytes(root / L"input_layout.txt", layout, std::strlen(layout)) &&
+                    write_bytes(root / L"vb.bin", vertices, sizeof(vertices)) &&
+                    write_bytes(root / L"rtv_before.bin", before_pixels.data(), before_pixels.size()) &&
+                    write_bytes(root / L"rtv_after.bin", pixels.data(), pixels.size()) &&
+                    write_bytes(root / L"shaders" / L"manifest.txt", shader_manifest, std::strlen(shader_manifest)) &&
+                    write_bytes(root / L"shaders" / L"shader_0_vs.glsl", vs_text.data(), vs_text.size()) &&
+                    write_bytes(root / L"shaders" / L"shader_1_ps.glsl", ps_text.data(), ps_text.size());
+                if (!written) {
+                    result->error = "OpenGL capture files could not be written";
+                }
+            }
         }
         bind_framebuffer(0x8D40, 0);
         use_program(0);

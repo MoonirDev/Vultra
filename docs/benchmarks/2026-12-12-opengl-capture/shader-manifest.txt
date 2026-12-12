@@ -1,0 +1,2 @@
+stage=vs file=shader_0_vs.glsl size=54 hash=0xd63711cd5053e3b9
+stage=ps file=shader_1_ps.glsl size=72 hash=0xbc16e9518f44ee1f
