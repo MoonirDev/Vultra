@@ -1,0 +1,3 @@
+﻿text bbox 116 190 245 242
+text rows span 190 242
+panel bbox 110 186 253 245

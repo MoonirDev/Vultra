@@ -185,6 +185,18 @@ public:
     }
 
 private:
+    static std::string FormatName(DXGI_FORMAT format) {
+        switch (format) {
+        case DXGI_FORMAT_R8G8B8A8_UNORM: return "RGBA8";
+        case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: return "RGBA8s";
+        case DXGI_FORMAT_B8G8R8A8_UNORM: return "BGRA8";
+        case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: return "BGRA8s";
+        case DXGI_FORMAT_R10G10B10A2_UNORM: return "RGB10A2";
+        case DXGI_FORMAT_R16G16B16A16_FLOAT: return "RGBA16F";
+        default: return "fmt" + std::to_string(static_cast<unsigned>(format));
+        }
+    }
+
     static bool Enabled() {
         char value[8] = {};
         const DWORD length =
@@ -568,22 +580,25 @@ private:
                       smoothed_fps_ > 0.0 ? 1000.0 / smoothed_fps_ : 0.0);
         char gpu_line[32] = {};
         std::snprintf(gpu_line, sizeof(gpu_line), "GPUS %u", adapter_count_);
+        char target_line[48] = {};
+        std::snprintf(target_line, sizeof(target_line), "%ux%u %s", width_,
+                      height_, FormatName(format_).c_str());
         const size_t longest = (std::max)(
             {std::strlen(text) * 2, adapter_name_.size(),
-             std::strlen(gpu_line)});
+             std::strlen(gpu_line), std::strlen(target_line)});
         const float text_width = static_cast<float>(longest) * 6.0f;
         const float text_x = (overlay_corner_ == 1 || overlay_corner_ == 3)
                                  ? static_cast<float>(width_) - text_width - 8.0f
                                  : 8.0f;
         const float text_y = overlay_corner_ >= 2
-                                 ? static_cast<float>(height_) - 46.0f - 8.0f
+                                 ? static_cast<float>(height_) - 58.0f - 8.0f
                                  : 8.0f;
         // Alpha-blended background panel behind the HUD text.
         {
             const float panel_left = text_x - 6.0f;
             const float panel_top = text_y - 4.0f;
             const float panel_right = text_x + text_width + 6.0f;
-            const float panel_bottom = text_y + 44.0f;
+            const float panel_bottom = text_y + 56.0f;
             const auto to_ndc_x = [this](float px) {
                 return px / static_cast<float>(width_) * 2.0f - 1.0f;
             };
@@ -619,6 +634,7 @@ private:
             DrawText(adapter_name_.c_str(), text_x, text_y + 22.0f, 1.0f);
         }
         DrawText(gpu_line, text_x, text_y + 34.0f, 1.0f);
+        DrawText(target_line, text_x, text_y + 46.0f, 1.0f);
         context_->PSSetShaderResources(0, 1, &saved_srv);
         context_->PSSetSamplers(0, 1, &saved_sampler);
         if (saved_srv != nullptr) saved_srv->Release();
