@@ -152,6 +152,8 @@ constexpr uint32_t kOpcodeEndif = 43;
 constexpr uint32_t kOpcodeDefb = 47;
 constexpr uint32_t kOpcodeAbs = 35;
 constexpr uint32_t kOpcodeNrm = 36;
+constexpr uint32_t kOpcodeCmp = 88;
+constexpr uint32_t kOpcodeDp2add = 90;
 constexpr uint32_t kOpcodeMin = 10;
 constexpr uint32_t kOpcodeMax = 11;
 constexpr uint32_t kOpcodeExp = 14;
@@ -931,7 +933,9 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
         case kOpcodeSlt:
         case kOpcodeSge: source_count = 2; break;
         case kOpcodeMad:
-        case kOpcodeLrp: source_count = 3; break;
+        case kOpcodeLrp:
+        case kOpcodeCmp:
+        case kOpcodeDp2add: source_count = 3; break;
         case kOpcodePow:
         case kOpcodeCrs: source_count = 2; break;
         case kOpcodeAbs:
@@ -1009,6 +1013,33 @@ D3d9ShaderTranslation TranslateD3d9Shader(const std::vector<uint8_t>& bytecode,
             builder.Emit(kOpFMul, {emitter.type_vec4, scaled, sources[0], difference});
             value = builder.Id();
             builder.Emit(kOpFAdd, {emitter.type_vec4, value, scaled, sources[2]});
+        } else if (opcode == kOpcodeCmp) {
+            // dest = (src0 >= 0) ? src1 : src2
+            const uint32_t condition = builder.Id();
+            builder.Emit(kOpFOrdGreaterThanEqual,
+                         {emitter.type_bvec4, condition, sources[0],
+                          emitter.zero_vec4});
+            value = builder.Id();
+            builder.Emit(kOpSelect, {emitter.type_vec4, value, condition,
+                                     sources[1], sources[2]});
+        } else if (opcode == kOpcodeDp2add) {
+            // dest = dot2(src0, src1) + src2
+            const uint32_t a = builder.Id();
+            builder.Emit(kOpVectorShuffle,
+                         {emitter.type_vec4, a, sources[0], emitter.zero_vec4,
+                          0u, 1u, 3u, 3u});
+            const uint32_t b = builder.Id();
+            builder.Emit(kOpVectorShuffle,
+                         {emitter.type_vec4, b, sources[1], emitter.zero_vec4,
+                          0u, 1u, 3u, 3u});
+            const uint32_t dot = builder.Id();
+            builder.Emit(kOpDot, {emitter.type_float, dot, a, b});
+            const uint32_t splat = builder.Id();
+            builder.Emit(kOpCompositeConstruct,
+                         {emitter.type_vec4, splat, dot, dot, dot, dot});
+            value = builder.Id();
+            builder.Emit(kOpFAdd,
+                         {emitter.type_vec4, value, splat, sources[2]});
         } else if (opcode == kOpcodePow) {
             value = emitter.ExtInst(26, {sources[0], sources[1]});  // Pow
         } else if (opcode == kOpcodeNrm) {
