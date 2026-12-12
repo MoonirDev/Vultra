@@ -240,6 +240,44 @@ VULTRA_SDK_API int vultra_sdk_write_bmp(const char* path, uint32_t width,
 VULTRA_SDK_API int vultra_sdk_describe_capture_json(const char* capture_dir,
                                                     char* buffer, size_t size);
 
+typedef struct VultraSdkLiveSharedOptions {
+    // Must be set by the caller to sizeof(VultraSdkLiveSharedOptions).
+    uint32_t struct_size;
+    int32_t gpu_index;
+    uint32_t validation;
+    // Run the ABI-7 depth case (color/flag/before/KMT depth textures).
+    uint32_t depth_live;
+    // Also create a reference texture and call the reference export.
+    uint32_t depth_reference;
+    // Seed the shared before texture with non-capture content (a control).
+    uint32_t poison_before;
+    uint32_t flags;
+    uint32_t reserved[4];
+} VultraSdkLiveSharedOptions;
+
+typedef struct VultraSdkLiveSharedResult {
+    // Must be set by the caller to sizeof(VultraSdkLiveSharedResult).
+    uint32_t struct_size;
+    int32_t success;
+    int32_t reference_match;
+    int32_t flag_match;
+    int32_t validation_clean;
+    uint32_t mismatched_bytes;
+    uint32_t max_delta;
+    uint32_t validation_error_count;
+    uint32_t reserved[4];
+    char error[256];
+} VultraSdkLiveSharedResult;
+
+// Runs the live-shared round-trip harness: shared D3D11 textures are created
+// and the live renderer (vultra_live_render.dll) is called through its ABI, then
+// the shared target is read back and compared with the capture. Requires the
+// helper next to the executable. Returns 0 when the harness ran (inspect
+// result->success) and -1 for invalid arguments.
+VULTRA_SDK_API int vultra_sdk_replay_live_shared(
+    const char* capture_dir, const char* shader_dir,
+    const VultraSdkLiveSharedOptions* options, VultraSdkLiveSharedResult* result);
+
 // Enumerates the Vulkan GPUs. With `gpus == NULL` it stores the GPU count in
 // `count`. Otherwise up to `capacity` entries are filled (each entry's
 // struct_size must be set) and `count` receives the number written. Returns 0

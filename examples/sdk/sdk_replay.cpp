@@ -11,11 +11,36 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("usage: %s <capture-dir> [shader-dir] [gpu-index]\n", argv[0]);
         return 2;
+    }
+    if (argc > 4 && std::string(argv[4]) == "live") {
+        VultraSdkLiveSharedOptions live{};
+        live.struct_size = sizeof(live);
+        live.gpu_index = argc > 3 ? std::atoi(argv[3]) : 0;
+        live.depth_live = 1;
+        live.depth_reference = 1;
+        VultraSdkLiveSharedResult live_result{};
+        live_result.struct_size = sizeof(live_result);
+        const int live_status = vultra_sdk_replay_live_shared(
+            argv[1], argc > 2 ? argv[2] : nullptr, &live, &live_result);
+        if (live_status != 0) {
+            std::printf("live-shared call failed: %s\n", vultra_sdk_last_error());
+            return 1;
+        }
+        std::printf("live-shared: success=%d reference_match=%d flag_match=%d "
+                    "validation_clean=%d mismatched=%u max_delta=%u\n",
+                    live_result.success, live_result.reference_match,
+                    live_result.flag_match, live_result.validation_clean,
+                    live_result.mismatched_bytes, live_result.max_delta);
+        if (live_result.error[0] != '\0') {
+            std::printf("error: %s\n", live_result.error);
+        }
+        return live_result.success ? 0 : 1;
     }
     VultraSdkReplayOptions options{};
     options.struct_size = sizeof(options);

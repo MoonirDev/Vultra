@@ -5,6 +5,7 @@
 #include "vultra/translate/frame_sequence.hpp"
 #include "vultra/core/platform.hpp"
 #include "vultra/core/version.hpp"
+#include "vultra/benchmark/live_shared_harness.hpp"
 #include "vultra/translate/shader_probe.hpp"
 #include "vultra/core/json.hpp"
 #include "vultra/vulkan/instance.hpp"
@@ -138,6 +139,63 @@ int vultra_sdk_capabilities_json(char* buffer, size_t size) {
 }
 
 const char* vultra_sdk_last_error(void) { return g_last_error.c_str(); }
+
+int vultra_sdk_replay_live_shared(const char* capture_dir,
+                                 const char* shader_dir,
+                                 const VultraSdkLiveSharedOptions* options,
+                                 VultraSdkLiveSharedResult* result) {
+    if (result == nullptr) {
+        SetLastError("result pointer is null");
+        return -1;
+    }
+    if (result->struct_size != sizeof(VultraSdkLiveSharedResult)) {
+        SetLastError("result struct_size does not match this SDK version");
+        return -1;
+    }
+    *result = VultraSdkLiveSharedResult{};
+    result->struct_size = sizeof(VultraSdkLiveSharedResult);
+    if (capture_dir == nullptr || capture_dir[0] == '\0') {
+        SetLastError("capture_dir is required");
+        return -1;
+    }
+    VultraSdkLiveSharedOptions defaults{};
+    defaults.struct_size = sizeof(VultraSdkLiveSharedOptions);
+    defaults.gpu_index = 0;
+    options = options != nullptr ? options : &defaults;
+    if (options->struct_size != sizeof(VultraSdkLiveSharedOptions)) {
+        SetLastError("options struct_size does not match this SDK version");
+        return -1;
+    }
+    try {
+        const vultra::bench::LiveSharedHarnessResult harness =
+            vultra::bench::RunLiveSharedHarness(
+                capture_dir,
+                options->gpu_index < 0 ? 0u
+                                       : static_cast<uint32_t>(options->gpu_index),
+                options->validation != 0, shader_dir != nullptr ? shader_dir : "",
+                (options->flags & VULTRA_SDK_REPLAY_EXTERNAL_BACKEND) != 0,
+                options->depth_live != 0 && options->depth_reference != 0,
+                options->depth_live != 0, options->poison_before != 0,
+                options->depth_reference != 0);
+        result->success = harness.success ? 1 : 0;
+        result->reference_match = harness.reference_match ? 1 : 0;
+        result->flag_match = harness.flag_match ? 1 : 0;
+        result->validation_clean = harness.validation_clean ? 1 : 0;
+        result->mismatched_bytes = static_cast<uint32_t>(harness.mismatched_bytes);
+        result->max_delta = harness.max_delta;
+        result->validation_error_count = harness.validation_error_count;
+        std::snprintf(result->error, sizeof(result->error), "%s",
+                      harness.error.c_str());
+    } catch (const std::exception& failure) {
+        SetLastError(failure.what());
+        return -1;
+    } catch (...) {
+        SetLastError("unknown failure during live-shared replay");
+        return -1;
+    }
+    SetLastError("");
+    return 0;
+}
 
 namespace {
 

@@ -30,6 +30,13 @@ capture or replay calls; those remain internal CLI paths.
   `VULTRA_SDK_REPLAY_INTERPOLATION_TOLERANCE` in `options->flags` enable the
   documented comparison tolerances (coverage ties and sub-texel
   interpolation ties); the strict fields are still reported.
+- `int vultra_sdk_replay_live_shared(const char* capture_dir, const char*
+  shader_dir, const VultraSdkLiveSharedOptions* options, VultraSdkLiveSharedResult*
+  result)`: runs the live-shared round-trip harness (shared D3D11 textures plus
+  the live renderer ABI). Options select the GPU index, validation, the ABI-7
+  depth case, the reference export and the poisoned-before control; the result
+  reports success, reference/flag match, validation cleanliness, mismatched
+  bytes and delta.
 - `int vultra_sdk_describe_capture_json(const char* capture_dir, char* buffer,
   size_t size)`: describes a single-draw capture directory (every manifest
   key/value plus which expected files are present) as JSON with the same

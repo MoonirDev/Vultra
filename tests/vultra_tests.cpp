@@ -6173,6 +6173,25 @@ VULTRA_TEST(sdk_describe_capture) {
     CHECK_EQ(tiny[7], '\0');
 }
 
+VULTRA_TEST(sdk_live_shared_entry) {
+    VultraSdkLiveSharedResult result{};
+    // Struct sizes and required pointers are validated before any GPU work.
+    CHECK_EQ(vultra_sdk_replay_live_shared(nullptr, nullptr, nullptr, &result),
+             -1);
+    result.struct_size = sizeof(VultraSdkLiveSharedResult);
+    CHECK_EQ(vultra_sdk_replay_live_shared(nullptr, nullptr, nullptr, &result),
+             -1);
+    CHECK_EQ(vultra_sdk_replay_live_shared("C:/capture", nullptr, nullptr,
+                                           nullptr),
+             -1);
+    VultraSdkLiveSharedOptions options{};
+    CHECK_EQ(vultra_sdk_replay_live_shared("C:/capture", nullptr, &options,
+                                           &result),
+             -1);
+    CHECK(std::string(vultra_sdk_last_error()).find("struct_size") !=
+          std::string::npos);
+}
+
 VULTRA_TEST(captured_draw_pixel_comparison) {
     const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
     const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);
