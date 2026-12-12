@@ -6384,6 +6384,16 @@ inline bool PreparePostDrawReplacement(ReplacementCapture* state,
                                        PostDrawReplacement* post,
                                        std::string* error) {
     if (state == nullptr || context == nullptr || post == nullptr) return false;
+    // The capture is preloaded asynchronously; never compare before its
+    // expected checksum exists (the preload worker holds the mutex while it
+    // loads, so this waits for it).
+    if (!state->ok) {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        if (!state->ok) {
+            WriteDrawLine("postdraw-live-depth-reference=not-ready\n");
+            return false;
+        }
+    }
     ID3D11RenderTargetView* views[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
     ID3D11DepthStencilView* depth_view = nullptr;
     context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, views,
