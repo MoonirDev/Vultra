@@ -30,9 +30,21 @@ both sides of the line.
 The interpolated texture coordinate differs by about one pixel-step
 (`dv ~ 1/32` over this triangle) between the D3D9 fixed-function interpolator
 and the Vulkan rasterizer. It is a rasterization/interpolation property, not a
-wrong texture, sampler, upload orientation or shader. Matching D3D9's
-interpolator exactly would mean emulating its fixed-point attribute setup,
-which the project does not do.
+wrong texture, sampler, upload orientation or shader.
+
+Working it out from the geometry (v is 1 at screen y=16 and 0 at y=48, so
+v = (48 - y) / 32):
+
+- Vulkan at pixel row 32 evaluates the center (32.5): v = 0.484 -> texel 0.
+- D3D9 at row 32 behaves as if it evaluated y = 32.0: v = 0.5 -> texel 1
+  (rounding the exact tie up), and row 33 gives texel 0.
+
+So D3D9's attribute evaluation is effectively half a pixel above Vulkan's
+pixel-center evaluation for this draw. Matching it exactly would require
+emulating D3D9's fixed-point attribute setup (or shifting the varying by half a
+pixel, which would also move geometry unless it is done in the interpolator),
+which the project does not do. The measured, opt-in interpolation tolerance
+covers it.
 
 ## Limits
 

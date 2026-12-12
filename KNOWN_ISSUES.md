@@ -1051,6 +1051,8 @@
 
 - **K-101** T-196 the D3D9 tolerance policy is heuristic and opt-in (coverage ties plus interpolation ties between adjacent colors). The strict default is unchanged, and the fill-rule/fixed-point interpolation differences are documented rather than eliminated.
 
+- **K-108** T-224 the one-pixel textured D3D9 boundary shift is explained by a half-pixel attribute-evaluation difference: Vulkan evaluates the varying at pixel centers (row 32 -> v=0.484 -> texel 0), while D3D9 behaves as if it evaluated at the pixel edge (row 32 -> v=0.5 -> texel 1). Emulating D3D9's fixed-point interpolator (or shifting the varying by half a pixel in the interpolator) is out of scope, so the residual stays documented and covered by the opt-in interpolation tolerance.
+
 - **K-100** T-195 the textured D3D9 residual is characterized: with a 2x2 point-sampled texture the sampled texels agree away from boundaries, so there is no row swap; the mismatches are 16 fill-rule edge pixels plus 16 texel-boundary pixels caused by D3D9's fixed-point attribute interpolation versus Vulkan's implementation precision. Not practically resolvable exactly; the coverage-only tolerance rejects them.
 
 - **K-099** T-194 the textured D3D9 replay differs on 64 pixels (max delta 162) with 0 validation errors; the mismatches are a texture-detail band plus the 16 left-edge pixels. The interpolated texture coordinate, the default sampler state or the texture upload orientation is off by about one texel row in places. The coverage-only edge tolerance now rejects this case instead of hiding it.
