@@ -1,0 +1,7 @@
+﻿Final regression pass (build at 3c9f11a):
+  chain 2593-2602      : frame-sequence-replayed matched=10 validation_errors=0
+  BC3 texture fixture  : game-draw-replayed match=True validation_errors=0
+  2-target MRT fixture : game-draw-replayed match=True slots=2 validation_errors=0
+  stencil-write control: failed as designed, 5388 mismatched stencil samples
+  D3D9 proxy capture   : game-draw-replayed-tolerated translator=d3d9-subset tolerated=32 validation_errors=0
+  unit suite           : 187 tests, 0 failures
