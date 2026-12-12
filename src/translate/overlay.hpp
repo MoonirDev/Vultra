@@ -547,9 +547,10 @@ private:
         ID3D11SamplerState* saved_sampler = nullptr;
         context_->PSGetSamplers(0, 1, &saved_sampler);
         UpdateFps();
-        char text[32] = {};
-        std::snprintf(text, sizeof(text), "FPS %u",
-                      static_cast<unsigned>(smoothed_fps_ + 0.5));
+        char text[48] = {};
+        std::snprintf(text, sizeof(text), "FPS %u %.1fms",
+                      static_cast<unsigned>(smoothed_fps_ + 0.5),
+                      smoothed_fps_ > 0.0 ? 1000.0 / smoothed_fps_ : 0.0);
         char gpu_line[32] = {};
         std::snprintf(gpu_line, sizeof(gpu_line), "GPUS %u", adapter_count_);
         const size_t longest = (std::max)(

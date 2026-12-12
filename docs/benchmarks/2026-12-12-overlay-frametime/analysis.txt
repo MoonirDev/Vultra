@@ -1,0 +1,1 @@
+﻿fps line text pixels 587 x range 8 137
