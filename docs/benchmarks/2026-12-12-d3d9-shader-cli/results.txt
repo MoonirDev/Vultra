@@ -13,3 +13,4 @@ corpus ps_3_0 (dynamic constant-array indexing, 2 lookups): 31 instructions, 820
 vs_3_0 (bones array with relative addressing, nested loops, sincos with constants, tex2Dlod): 30 instructions, 8516 SPIR-V bytes, module valid after consuming SM3 address tokens
 corpus ps_3_0 (reflect/refract/faceforward/distance/smoothstep/atan2/log10/transpose): 58 instructions, 17076 SPIR-V bytes, module valid
 corpus ps_3_0 (texCUBElod + tex3D in a loop): 16 instructions, 4024 SPIR-V bytes, module valid after fixing the cube LOD extract
+corpus ps_3_0 (unrolled while loop with nested ifs, discard, ddx/ddy): 96 instructions, 24448 SPIR-V bytes, module valid
