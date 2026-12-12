@@ -52,7 +52,10 @@ struct D3d9FeatureInfo {
 struct OpenGlFeatureInfo {
     bool attempted = false;
     bool context_created = false;
+    bool shader_compiled = false;
+    bool program_linked = false;
     std::string version;
+    std::string glsl_version;
     std::string renderer;
     std::string vendor;
     bool cleanup_ok = true;

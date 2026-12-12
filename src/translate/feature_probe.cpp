@@ -352,6 +352,10 @@ void ProbeD3d9(D3d9FeatureInfo* result) {
     d3d9->Release();
 }
 
+// First OpenGL rendering increment: compile and link a minimal GLSL
+// vertex/fragment pair through wglGetProcAddress. No draw yet.
+void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result);
+
 void ProbeOpenGl(OpenGlFeatureInfo* result) {
     result->attempted = true;
     std::string load_error;
@@ -440,7 +444,11 @@ void ProbeOpenGl(OpenGlFeatureInfo* result) {
             if (renderer != nullptr) result->renderer = reinterpret_cast<const char*>(renderer);
             if (vendor != nullptr) result->vendor = reinterpret_cast<const char*>(vendor);
             result->context_created = !result->version.empty();
-            if (!result->context_created) result->error = "glGetString(GL_VERSION) returned null";
+            if (!result->context_created) {
+                result->error = "glGetString(GL_VERSION) returned null";
+            } else {
+                ProbeOpenGlShaders(module, result);
+            }
         }
     }
     const bool unbound = !made_current || wgl_make_current(nullptr, nullptr) != FALSE;
@@ -460,6 +468,98 @@ void ProbeOpenGl(OpenGlFeatureInfo* result) {
         if (!result->error.empty()) result->error += "; ";
         result->error += "OpenGL cleanup failed";
     }
+}
+
+void ProbeOpenGlShaders(HMODULE module, OpenGlFeatureInfo* result) {
+    using GetProcFn = PROC(WINAPI*)(LPCSTR);
+    using GlGetStringFn = const unsigned char*(WINAPI*)(unsigned int);
+    const auto get_proc = reinterpret_cast<GetProcFn>(
+        GetProcAddress(module, "wglGetProcAddress"));
+    const auto gl_get_string = reinterpret_cast<GlGetStringFn>(
+        GetProcAddress(module, "glGetString"));
+    if (get_proc == nullptr || gl_get_string == nullptr) {
+        result->error = "OpenGL entry points for shaders are missing";
+        return;
+    }
+    const auto* glsl = gl_get_string(0x8B8C /* GL_SHADING_LANGUAGE_VERSION */);
+    if (glsl != nullptr) result->glsl_version = reinterpret_cast<const char*>(glsl);
+    using CreateShaderFn = unsigned int(WINAPI*)(unsigned int);
+    using ShaderSourceFn = void(WINAPI*)(unsigned int, int, const char* const*, const int*);
+    using CompileShaderFn = void(WINAPI*)(unsigned int);
+    using GetShaderivFn = void(WINAPI*)(unsigned int, unsigned int, int*);
+    using CreateProgramFn = unsigned int(WINAPI*)();
+    using AttachShaderFn = void(WINAPI*)(unsigned int, unsigned int);
+    using LinkProgramFn = void(WINAPI*)(unsigned int);
+    using GetProgramivFn = void(WINAPI*)(unsigned int, unsigned int, int*);
+    using DeleteShaderFn = void(WINAPI*)(unsigned int);
+    using DeleteProgramFn = void(WINAPI*)(unsigned int);
+    const auto create_shader =
+        reinterpret_cast<CreateShaderFn>(get_proc("glCreateShader"));
+    const auto shader_source =
+        reinterpret_cast<ShaderSourceFn>(get_proc("glShaderSource"));
+    const auto compile_shader =
+        reinterpret_cast<CompileShaderFn>(get_proc("glCompileShader"));
+    const auto get_shader_iv =
+        reinterpret_cast<GetShaderivFn>(get_proc("glGetShaderiv"));
+    const auto create_program =
+        reinterpret_cast<CreateProgramFn>(get_proc("glCreateProgram"));
+    const auto attach_shader =
+        reinterpret_cast<AttachShaderFn>(get_proc("glAttachShader"));
+    const auto link_program =
+        reinterpret_cast<LinkProgramFn>(get_proc("glLinkProgram"));
+    const auto get_program_iv =
+        reinterpret_cast<GetProgramivFn>(get_proc("glGetProgramiv"));
+    const auto delete_shader =
+        reinterpret_cast<DeleteShaderFn>(get_proc("glDeleteShader"));
+    const auto delete_program =
+        reinterpret_cast<DeleteProgramFn>(get_proc("glDeleteProgram"));
+    if (create_shader == nullptr || shader_source == nullptr ||
+        compile_shader == nullptr || get_shader_iv == nullptr ||
+        create_program == nullptr || attach_shader == nullptr ||
+        link_program == nullptr || get_program_iv == nullptr ||
+        delete_shader == nullptr || delete_program == nullptr) {
+        result->error = "shader entry points are not available in this context";
+        return;
+    }
+    const char* vertex_source =
+        "#version 110\n"
+        "void main() { gl_Position = gl_Vertex; }\n";
+    const char* fragment_source =
+        "#version 110\n"
+        "void main() { gl_FragColor = vec4(0.25, 0.5, 0.75, 1.0); }\n";
+    const auto compile = [&](unsigned int type, const char* source) -> unsigned int {
+        const unsigned int shader = create_shader(type);
+        if (shader == 0) return 0;
+        shader_source(shader, 1, &source, nullptr);
+        compile_shader(shader);
+        int status = 0;
+        get_shader_iv(shader, 0x8B81 /* GL_COMPILE_STATUS */, &status);
+        if (status == 0) {
+            delete_shader(shader);
+            return 0;
+        }
+        return shader;
+    };
+    const unsigned int vertex_shader = compile(0x8B31 /* GL_VERTEX_SHADER */, vertex_source);
+    const unsigned int fragment_shader = compile(0x8B30 /* GL_FRAGMENT_SHADER */, fragment_source);
+    result->shader_compiled = vertex_shader != 0 && fragment_shader != 0;
+    if (!result->shader_compiled) {
+        if (vertex_shader != 0) delete_shader(vertex_shader);
+        if (fragment_shader != 0) delete_shader(fragment_shader);
+        result->error = "GLSL 1.10 shader compilation failed";
+        return;
+    }
+    const unsigned int program = create_program();
+    attach_shader(program, vertex_shader);
+    attach_shader(program, fragment_shader);
+    link_program(program);
+    int linked = 0;
+    get_program_iv(program, 0x8B82 /* GL_LINK_STATUS */, &linked);
+    result->program_linked = linked != 0;
+    delete_program(program);
+    delete_shader(vertex_shader);
+    delete_shader(fragment_shader);
+    if (!result->program_linked) result->error = "GLSL program link failed";
 }
 
 json::Value D3d11ToJson(const D3d11FeatureInfo& info) {
@@ -498,6 +598,9 @@ json::Value OpenGlToJson(const OpenGlFeatureInfo& info) {
     value.Set("attempted", info.attempted);
     value.Set("context_created", info.context_created);
     value.Set("version", info.version);
+    value.Set("glsl_version", info.glsl_version);
+    value.Set("shader_compiled", info.shader_compiled);
+    value.Set("program_linked", info.program_linked);
     value.Set("renderer", info.renderer);
     value.Set("vendor", info.vendor);
     value.Set("cleanup_ok", info.cleanup_ok);

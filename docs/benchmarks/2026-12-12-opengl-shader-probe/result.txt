@@ -1,0 +1,1 @@
+﻿OpenGL 4.6.0 NVIDIA 621.47 / GLSL 4.60: shader_compiled=true program_linked=true cleanup_ok=true
