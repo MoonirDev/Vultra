@@ -1,0 +1,3 @@
+﻿differing pixels amd vs nvidia: 4378
+on a color edge: 4378 flat: 0
+max channel delta: 3 mean: 1.0619004111466424
