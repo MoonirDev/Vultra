@@ -62,6 +62,7 @@ struct Capture {
     bool initialized = false;
     bool enabled = false;
     uint32_t shader_count = 0;
+    uint32_t target_index = 1;
 };
 
 Capture& GetCapture() {
@@ -93,6 +94,13 @@ void InitializeCapture() {
     capture.enabled = length > 0 && length < MAX_PATH;
     if (!capture.enabled) return;
     capture.directory = directory;
+    wchar_t index_text[16] = {};
+    const DWORD index_length = GetEnvironmentVariableW(
+        L"VULTRA_D3D9_CAPTURE_INDEX", index_text, 16);
+    if (index_length > 0 && index_length < 16) {
+        capture.target_index = static_cast<uint32_t>(_wtoi(index_text));
+        if (capture.target_index == 0) capture.target_index = 1;
+    }
     CreateDirectoryW(capture.directory.c_str(), nullptr);
     const std::wstring shaders = capture.directory + L"\\shaders";
     CreateDirectoryW(shaders.c_str(), nullptr);
@@ -790,12 +798,13 @@ HRESULT STDMETHODCALLTYPE HookDrawIndexedPrimitive(
         after = ChecksumSurface(device, target, &after_pixels);
     }
     char line[512] = {};
+    const uint32_t draw_ordinal = state->draw_count++;
     std::snprintf(
         line, sizeof(line),
         "draw=%u type=%d base=%d min_index=%u vertices=%u start=%u primitives=%u "
         "stride=%u offset=%u fvf=0x%08lx declaration=%p indices=%p "
         "rtv=%ux%u format=%u before=0x%016llx after=0x%016llx vs=%s ps=%s hr=0x%08lx",
-        state->draw_count++, static_cast<int>(type), base_vertex, min_index,
+        draw_ordinal, static_cast<int>(type), base_vertex, min_index,
         vertices, start_index, primitive_count, state->stream_stride,
         state->stream_offset, static_cast<unsigned long>(state->fvf),
         static_cast<void*>(state->declaration), static_cast<void*>(state->indices),
@@ -807,8 +816,9 @@ HRESULT STDMETHODCALLTYPE HookDrawIndexedPrimitive(
     AppendLine(line);
     // Save the render target before/after for the first draw.
     Capture& capture = GetCapture();
-    if (capture.enabled && state->draw_count == 1 && !before_pixels.empty() &&
-        before_pixels.size() == after_pixels.size()) {
+    // The capture index is 1-based; draw_ordinal is the 0-based draw number.
+    if (capture.enabled && draw_ordinal + 1 == capture.target_index &&
+        !before_pixels.empty() && before_pixels.size() == after_pixels.size()) {
         std::lock_guard<std::mutex> lock(capture.mutex);
         WriteFileBytes(capture.directory + L"\\rtv_before.bin", before_pixels.data(),
                        before_pixels.size());

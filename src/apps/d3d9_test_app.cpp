@@ -210,10 +210,16 @@ int main() {
     device->SetPixelShader(ps);
     const HRESULT draw = device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0,
                                                      3, 0, 1);
+    // A second draw over a different clear color so a capture index can pick it.
+    device->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_ARGB(255, 40, 0, 0),
+                  1.0f, 0);
+    const HRESULT draw2 = device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0,
+                                                      3, 0, 1);
     device->EndScene();
     const HRESULT present_hr = device->Present(nullptr, nullptr, nullptr, nullptr);
-    std::printf("draw=0x%08lx present=0x%08lx\n",
+    std::printf("draw=0x%08lx draw2=0x%08lx present=0x%08lx\n",
                 static_cast<unsigned long>(draw),
+                static_cast<unsigned long>(draw2),
                 static_cast<unsigned long>(present_hr));
 
     if (test_texture != nullptr) test_texture->Release();
