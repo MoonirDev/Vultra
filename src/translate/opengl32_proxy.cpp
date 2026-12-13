@@ -434,43 +434,63 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
                     unit_height > 4096) {
                     continue;
                 }
-                std::vector<unsigned char> pixels(
-                    static_cast<size_t>(unit_width) * unit_height * 4);
-                get_tex_image(0x0DE1, 0, 0x1908 /* RGBA */, 0x1401 /* UBYTE */,
-                              pixels.data());
-                // OpenGL textures are bottom-up; Vulkan images are top-down,
-                // so flip the rows for the replay.
-                std::vector<unsigned char> flipped(pixels.size());
-                const size_t row_bytes =
-                    static_cast<size_t>(unit_width) * 4;
-                for (int row = 0; row < unit_height; ++row) {
-                    std::memcpy(
-                        flipped.data() + static_cast<size_t>(row) * row_bytes,
-                        pixels.data() +
-                            static_cast<size_t>(unit_height - 1 - row) *
-                                row_bytes,
-                        row_bytes);
+                // Every mip level goes into the chain file; mip 0 is the
+                // single-level data file. OpenGL textures are bottom-up, so
+                // each level's rows are flipped for the Vulkan replay.
+                std::vector<unsigned char> mip0;
+                std::vector<unsigned char> chain;
+                int unit_mips = 0;
+                for (; unit_mips < 16; ++unit_mips) {
+                    int level_width = 0;
+                    int level_height = 0;
+                    get_tex_level(0x0DE1, unit_mips, 0x1000, &level_width);
+                    get_tex_level(0x0DE1, unit_mips, 0x1001, &level_height);
+                    if (level_width <= 0 || level_height <= 0 ||
+                        level_width > 4096 || level_height > 4096) {
+                        break;
+                    }
+                    std::vector<unsigned char> level_pixels(
+                        static_cast<size_t>(level_width) * level_height * 4);
+                    get_tex_image(0x0DE1, unit_mips, 0x1908, 0x1401,
+                                  level_pixels.data());
+                    const size_t level_row = static_cast<size_t>(level_width) * 4;
+                    const size_t chain_offset = chain.size();
+                    chain.resize(chain.size() +
+                                 static_cast<size_t>(level_height) * level_row);
+                    for (int row = 0; row < level_height; ++row) {
+                        std::memcpy(
+                            chain.data() + chain_offset +
+                                static_cast<size_t>(row) * level_row,
+                            level_pixels.data() +
+                                static_cast<size_t>(level_height - 1 - row) *
+                                    level_row,
+                            level_row);
+                    }
                 }
+                if (unit_mips == 0) continue;
+                const size_t mip0_bytes =
+                    static_cast<size_t>(unit_width) * unit_height * 4;
+                mip0.assign(chain.begin(),
+                            chain.begin() + static_cast<std::ptrdiff_t>(mip0_bytes));
                 const std::string base = "texture_slot" +
                                          std::to_string(unit);
-                WriteCaptureBytes(base + ".bin", flipped.data(),
-                                  flipped.size());
-                WriteCaptureBytes(base + "_chain.bin", flipped.data(),
-                                  flipped.size());
+                WriteCaptureBytes(base + ".bin", mip0.data(), mip0.size());
+                WriteCaptureBytes(base + "_chain.bin", chain.data(),
+                                  chain.size());
                 if (unit == 0) {
                     texture_ok = 1;
                     texture_width = unit_width;
                     texture_height = unit_height;
-                    WriteCaptureBytes("texture.bin", flipped.data(),
-                                      flipped.size());
-                    WriteCaptureBytes("texture_chain.bin", flipped.data(),
-                                      flipped.size());
+                    WriteCaptureBytes("texture.bin", mip0.data(), mip0.size());
+                    WriteCaptureBytes("texture_chain.bin", chain.data(),
+                                      chain.size());
                 }
                 slots += "slot=" + std::to_string(unit) +
                          " ok=1 format=28 width=" + std::to_string(unit_width) +
                          " height=" + std::to_string(unit_height) +
-                         " mips=1 srv_most=0 srv_mips=1 dim=4 array=1 samples=1 "
-                         "file=texture_slot" +
+                         " mips=" + std::to_string(unit_mips) +
+                         " srv_most=0 srv_mips=" + std::to_string(unit_mips) +
+                         " dim=4 array=1 samples=1 file=texture_slot" +
                          std::to_string(unit) + ".bin chain=texture_slot" +
                          std::to_string(unit) + "_chain.bin\n";
                 // Texture parameters are texture-object state: read them

@@ -1,0 +1,7 @@
+GL mip chain capture (T-568).
+The shim read only mip level 0. It now walks every level of the bound 2D texture (glGetTexLevelParameteriv for the extent, glGetTexImage per level), flips each level's rows and writes the full chain to texture_slotN_chain.bin while mip 0 goes to texture_slotN.bin. The slot line reports mips and srv_mips.
+The app's 2x2 third texture now has a second 1x1 mip level.
+Capture: slot 2 chain = 20 bytes (16 + 4), mip 0 = 16 bytes.
+Replay with NEAREST filtering: game-draw-replayed match=True val=0 max_delta=0.
+Full regression script afterwards: regressions: ok (exit 0).
+196 unit tests, 0 failures.

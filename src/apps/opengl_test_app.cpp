@@ -243,6 +243,9 @@ int main() {
                                                   {255, 255, 0, 255}};
         tex_image_2d(0x0DE1, 0, 0x8058, 2, 2, 0, 0x1908, 0x1401,
                      third_texels);
+        // A second mip level so the captured chain is a real mip chain.
+        const unsigned char third_mip[4] = {128, 128, 128, 255};
+        tex_image_2d(0x0DE1, 1, 0x8058, 1, 1, 0, 0x1908, 0x1401, third_mip);
         const bool nearest_sampling =
             GetEnvironmentVariableA("VULTRA_GL_NEAREST", nullptr, 0) > 0;
         texture_parameter(0x0DE1, 0x2801,
