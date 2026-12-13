@@ -1,0 +1,15 @@
+Call-order evidence for the chained live-before rejection (T-486).
+Within one harness run the live calls execute in this order:
+  1. shared_flagged (correct checksum):  succeeds, flag 1
+  2. shared_flagged (wrong checksum):    succeeds, flag 0
+  3. live_before (single):               succeeds, flag 1
+  4. live_before (chain):                VK_ERROR_VALIDATION_FAILED_EXT
+So it is not 'a second live call' or 'a second import' that fails: three
+live calls succeed. The rejection appears on the second live_before call.
+No static state exists in live_render.cpp or in the live render functions
+(shader_probe.cpp 15700-16300) - a search for 'static' finds only a const
+table and an unrelated function.
+The fresh-flag-texture discriminator has not been tried yet; it is the next
+step, together with checking whether the second live_before fails even when
+it is the first live_before in the run (order swap).
+195 unit tests, 0 failures.
