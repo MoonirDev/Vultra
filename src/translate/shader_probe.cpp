@@ -771,6 +771,7 @@ struct CapturedDrawTexture {
     uint32_t height = 0;
     uint32_t mips = 1;
     uint32_t array = 1;
+    uint32_t depth = 1;
     bool cube = false;
     std::vector<uint8_t> data;
 };
@@ -2235,15 +2236,28 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                 texture_file = chain->second;
             }
             const bool cube = dim == 3;
-            if ((dim != 4 && dim != 3) || array == 0 || samples != 1 ||
-                mips == 0 || srv_mips == 0 || srv_most + srv_mips > mips ||
-                (!cube && array > 1 && mips != 1)) {
-                *error = "only 2D, array or cube textures with a valid SRV range are supported";
+            const bool is_3d = dim == 2;
+            if ((dim != 4 && dim != 3 && dim != 2) || array == 0 ||
+                samples != 1 || mips == 0 || srv_mips == 0 ||
+                srv_most + srv_mips > mips ||
+                (!cube && !is_3d && array > 1 && mips != 1)) {
+                *error = "only 2D, array, cube or 3D textures with a valid SRV range are supported";
                 return false;
+            }
+            uint32_t volume_depth = 1;
+            if (is_3d) {
+                // The proxy does not record the depth of a Texture3D yet, so a
+                // 3D slot without the token fails closed.
+                volume_depth = 0;
+                if (!ParseU32(tokens, "depth", &volume_depth) ||
+                    volume_depth == 0) {
+                    *error = "a 3D texture slot has no recorded depth";
+                    return false;
+                }
             }
             const uint32_t layers = cube ? 6u : array;
             const uint32_t texture_data_size =
-                MipChainSize(format, width, height, mips) * layers;
+                MipChainSize(format, width, height, mips) * layers * volume_depth;
             if (texture_data_size == 0) {
                 *error = "captured texture format is not supported";
                 return false;
@@ -2259,6 +2273,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             texture.mips = mips;
             texture.array = layers;
             texture.cube = cube;
+            texture.depth = volume_depth;
             if (!ReadFile(root / platform::WideFromUtf8(texture_file),
                           &texture.data) ||
                 texture.data.size() != texture_data_size) {
@@ -4592,7 +4607,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             texture_vk_formats[i],
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
             VK_IMAGE_ASPECT_COLOR_BIT, &error, true, draw.textures[i].mips,
-            draw.textures[i].array, draw.textures[i].cube);
+            draw.textures[i].array, draw.textures[i].cube,
+            draw.textures[i].depth);
     }
     std::vector<uint8_t> depth_data;
     std::vector<uint8_t> stencil_data;
@@ -6188,14 +6204,17 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             texture_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
             texture_copy.imageSubresource.mipLevel = mip;
             texture_copy.imageSubresource.layerCount = draw.textures[t].array;
-            texture_copy.imageExtent = {mip_width, mip_height, 1};
+            texture_copy.imageExtent = {
+                mip_width, mip_height,
+                (std::max)(1u, draw.textures[t].depth >> mip)};
             fn.vkCmdCopyBufferToImage(command_buffer, texture_uploads[t].buffer,
                                       texture_images[t].image,
                                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
                                       &texture_copy);
-            texture_offset += TextureDataSize(draw.textures[t].format,
-                                              mip_width, mip_height) *
-                              draw.textures[t].array;
+            texture_offset +=
+                TextureDataSize(draw.textures[t].format, mip_width, mip_height) *
+                draw.textures[t].array *
+                (std::max)(1u, draw.textures[t].depth >> mip);
         }
         barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;

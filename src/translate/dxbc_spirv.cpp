@@ -645,7 +645,8 @@ bool ParseExternalStageBindings(
             const auto arrayed = image_arrayed.find(pointer->second);
             const auto ms = image_ms.find(pointer->second);
             const bool supported_dim =
-                dim != image_dim.end() && (dim->second == 1 || dim->second == 3);
+                dim != image_dim.end() &&
+                (dim->second == 1 || dim->second == 2 || dim->second == 3);
             if (sampled == image_sampled.end() || sampled->second != 1 ||
                 !supported_dim ||
                 arrayed == image_arrayed.end() ||

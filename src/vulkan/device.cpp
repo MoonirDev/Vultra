@@ -391,7 +391,8 @@ void Device::DestroyBuffer(BufferAllocation& buffer) {
 ImageAllocation Device::CreateImage2D(uint32_t width, uint32_t height, VkFormat format, VkImageUsageFlags usage,
                                       VkImageAspectFlags aspect, std::string* error,
                                       bool create_view, uint32_t mip_levels,
-                                      uint32_t array_layers, bool cube) {
+                                      uint32_t array_layers, bool cube,
+                                      uint32_t depth) {
     ImageAllocation result;
     if (width == 0 || height == 0) {
         if (error) *error = "image dimensions must be non-zero";
@@ -399,8 +400,9 @@ ImageAllocation Device::CreateImage2D(uint32_t width, uint32_t height, VkFormat 
     }
 
     VkImageCreateInfo image_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-    image_info.imageType = VK_IMAGE_TYPE_2D;
-    image_info.extent = {width, height, 1};
+    const bool is_3d = depth > 1;
+    image_info.imageType = is_3d ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
+    image_info.extent = {width, height, is_3d ? depth : 1};
     image_info.mipLevels = mip_levels == 0 ? 1 : mip_levels;
     image_info.arrayLayers = array_layers == 0 ? 1 : array_layers;
     if (cube) image_info.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
@@ -446,9 +448,11 @@ ImageAllocation Device::CreateImage2D(uint32_t width, uint32_t height, VkFormat 
     if (create_view) {
         VkImageViewCreateInfo view_info{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         view_info.image = result.image;
-        view_info.viewType = cube ? VK_IMAGE_VIEW_TYPE_CUBE
-                                   : (array_layers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
-                                                       : VK_IMAGE_VIEW_TYPE_2D);
+        view_info.viewType =
+            is_3d ? VK_IMAGE_VIEW_TYPE_3D
+                  : (cube ? VK_IMAGE_VIEW_TYPE_CUBE
+                          : (array_layers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
+                                              : VK_IMAGE_VIEW_TYPE_2D));
         view_info.format = format;
         view_info.subresourceRange.aspectMask = aspect;
         view_info.subresourceRange.baseMipLevel = 0;
