@@ -1,0 +1,17 @@
+Regressions after the exact-subresource readback (T-461).
+Standard set, all on existing captures:
+  194 unit tests, 0 failures
+  racket draw_0/2/3: game-draw-replayed match=True val=0
+  racket draw_1:     failed (missing cube texture, needs an HMD re-capture)
+  20MTD 2602:        game-draw-replayed match=True val=0
+  chain 2593-2602:   frame-sequence-replayed matched=10 val=0
+  D3D9 proxy draw:   game-draw-replayed-tolerated tolerated=32 val=0
+General coverage: DELTARUNE frame sequence
+  outcome=unsupported-capture error=frame capture is invalid: draw chain mismatch
+  validate: 6 draws, 2 target groups, 3 chained pairs, 1 chain mismatch
+  (draw_1 after=0x742a0703fa4da325 vs draw_2 before=0x2169118e77699d85)
+  This is a genuine intervening-operation break between draws on the same
+  target, so the sequence preflight rejects the frame correctly; the
+  per-draw replays of DELTARUNE are exact (T-458). Modeling intervening
+  clears/copies is the known frame-level work, not a regression.
+194 unit tests, 0 failures.
