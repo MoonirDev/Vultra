@@ -1,0 +1,14 @@
+Remaining captured draws (T-471).
+DELTARUNE range capture, draws 4 and 5 (completing 0-5):
+  draw_4: game-draw-replayed match=True val=0
+  draw_5: game-draw-replayed match=True val=0
+  the whole 6-draw range is exact per draw.
+20 Minutes Till Dawn fresh capture (views3):
+  draw_200: game-draw-replayed match=True val=0
+  draw_300: game-draw-replayed match=True val=0
+Standard regression set afterwards:
+  195 unit tests, 0 failures
+  racket draw_0/2/3 match=True (draw_1 needs an HMD re-capture)
+  20MTD 2602 match=True
+  chain 2593-2602 matched=10
+  D3D9 proxy tolerated=32
