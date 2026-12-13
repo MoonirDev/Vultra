@@ -1,0 +1,8 @@
+Six draws across two GPUs through the SDK (T-593).
+VultraSdkChainResult gained cross_chain5_match and sdk_chain.cpp reports it.
+vultra_sdk_chain with six captures, GPUs 0 and 1:
+  status=0 chain_match=1 cross_match=1 chain2_match=1 chain3_match=1
+  chain4_match=1 chain5_match=1 cross_chain4_match=1 cross_chain5_match=1
+  host_round_trip_match=1 chain_flag=1 cross_flag=1 exit=0
+Regression script afterwards: regressions: ok.
+196 unit tests, 0 failures.

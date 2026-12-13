@@ -248,6 +248,8 @@ typedef struct VultraSdkChainResult {
     int32_t cross_match;
     // Fourth hop on the other GPU matched its captured reference.
     int32_t cross_chain4_match;
+    // Fifth hop on the other GPU matched its captured reference.
+    int32_t cross_chain5_match;
     // The intermediate survived the host-memory round trip exactly.
     int32_t host_round_trip_match;
     // Second hop matched its captured reference (0 when not requested).

@@ -38,12 +38,13 @@ int main(int argc, char** argv) {
     std::printf(
         "status=%d chain_match=%d cross_match=%d chain2_match=%d "
         "chain3_match=%d chain4_match=%d chain5_match=%d "
-        "cross_chain4_match=%d host_round_trip_match=%d chain_flag=%u "
-        "cross_flag=%u error=%s\n",
+        "cross_chain4_match=%d cross_chain5_match=%d "
+        "host_round_trip_match=%d chain_flag=%u cross_flag=%u error=%s\n",
         status, result.chain_match, result.cross_match, result.chain2_match,
         result.chain3_match, result.chain4_match, result.chain5_match,
-        result.cross_chain4_match, result.host_round_trip_match,
-        result.first_flag_value, result.cross_flag_value, result.error);
+        result.cross_chain4_match, result.cross_chain5_match,
+        result.host_round_trip_match, result.first_flag_value,
+        result.cross_flag_value, result.error);
     if (status != 0) {
         std::printf("last_error=%s\n", vultra_sdk_last_error());
         return 1;
@@ -58,6 +59,8 @@ int main(int argc, char** argv) {
         (argc <= 6 || result.chain2_match != 0) &&
         (argc <= 7 || result.chain3_match != 0) &&
         (argc <= 8 || result.chain4_match != 0) &&
-        (argc <= 9 || result.chain5_match != 0);
+        (argc <= 9 || result.chain5_match != 0) &&
+        (argc <= 9 || options.second_gpu_index < 0 ||
+         result.cross_chain5_match != 0);
     return chain_ok ? 0 : 1;
 }
