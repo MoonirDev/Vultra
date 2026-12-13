@@ -1,0 +1,8 @@
+20 Minutes Till Dawn fresh capture draws 0-9 (T-521).
+  7 exact, 3 mismatched, 0 named unsupported errors
+  draw_2 max_delta=1
+  draw_5 max_delta=2
+  draw_8 max_delta=2
+All mismatches are the documented 1-2 ULP filtering class.
+No code changed this turn; the T-520 standard regression run remains valid.
+196 unit tests, 0 failures.
