@@ -285,6 +285,14 @@ int main() {
     gen_framebuffers(1, &fbo);
     bind_framebuffer(0x8D40, fbo);
     framebuffer_texture_2d(0x8D40, 0x8CE0, 0x0DE1, color_texture, 0);
+    // Depth-stencil attachment so the depth test path is exercised too.
+    unsigned int depth_texture = 0;
+    gen_textures(1, &depth_texture);
+    bind_texture(0x0DE1, depth_texture);
+    tex_image_2d(0x0DE1, 0, 0x88F0 /* DEPTH24_STENCIL8 */, kSize, kSize, 0,
+                 0x84F9 /* DEPTH_STENCIL */, 0x84FA /* UINT_24_8 */, nullptr);
+    framebuffer_texture_2d(0x8D40, 0x821A /* DEPTH_STENCIL_ATTACHMENT */,
+                          0x0DE1, depth_texture, 0);
 
     // Geometry and the sampler texture.
     using GenBuffersFn = void(WINAPI*)(int, unsigned int*);
@@ -358,9 +366,16 @@ int main() {
         gl_enable(0x0BE2 /* BLEND */);
         blend_func(0x0302 /* SRC_ALPHA */, 0x0303 /* ONE_MINUS_SRC_ALPHA */);
     }
+    if (gl_enable != nullptr) {
+        gl_enable(0x0B71 /* DEPTH_TEST */);
+        using DepthFuncFn = void(WINAPI*)(unsigned);
+        const auto depth_func = reinterpret_cast<DepthFuncFn>(
+            GetProcAddress(g_opengl, "glDepthFunc"));
+        if (depth_func != nullptr) depth_func(0x0201 /* LESS */);
+    }
     set_viewport(0, 0, kSize, kSize);
     clear_color(0.0f, 0.0f, 0.0f, 1.0f);
-    clear(0x4000);
+    clear(0x4000 | 0x0100 /* COLOR | DEPTH */);
     std::vector<unsigned char> before(kSize * kSize * 4);
     read_pixels(0, 0, kSize, kSize, 0x1908, 0x1401, before.data());
     use_program(program);

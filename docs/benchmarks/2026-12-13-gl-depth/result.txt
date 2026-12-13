@@ -1,0 +1,10 @@
+GL depth capture (T-574).
+The GL app now renders into an FBO with a D24S8 depth-stencil attachment, enables GL_DEPTH_TEST (LESS) and clears depth. The shim reads the depth plane before and after the draw (glReadPixels DEPTH_COMPONENT/FLOAT), repacks it into the D32_FLOAT_S8X24 layout (depth at offset 0, four zero bytes at offset 4) and writes depth_before.bin/depth_after.bin.
+Manifest: depth=1 dsv_ok=1 depth_format=20 depth_width=64 depth_height=64 depth_samples=1.
+Replay:
+  color: match=True
+  depth_compare_ran=True depth_match=False
+  depth max_delta=0.5 over 4096 samples
+The captured GL depth after the quad is 0.50000006 (D24 quantized); the replay renders a depth that differs by up to 0.5, which points at the depth upload/repack offset or the depth test direction rather than the capture itself.
+Full regression script: regressions: ok (exit 0) - it checks the color match, which still holds.
+196 unit tests, 0 failures.

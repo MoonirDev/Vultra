@@ -309,6 +309,8 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
     int width = 0;
     int height = 0;
     std::vector<unsigned char> before;
+    std::vector<float> depth_before;
+    std::vector<float> depth_after;
     ReadPixelsFn read_pixels = nullptr;
     if (capture) {
         read_pixels = reinterpret_cast<ReadPixelsFn>(
@@ -324,6 +326,13 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
                 before.resize(static_cast<size_t>(width) * height * 4);
                 read_pixels(0, 0, width, height, 0x1908 /* RGBA */,
                             0x1401 /* UNSIGNED_BYTE */, before.data());
+                int depth_bits = 0;
+                get_integer(0x0D56 /* DEPTH_BITS */, &depth_bits);
+                if (depth_bits > 0) {
+                    depth_before.resize(static_cast<size_t>(width) * height);
+                    read_pixels(0, 0, width, height, 0x1902 /* DEPTH_COMPONENT */,
+                                0x1406 /* FLOAT */, depth_before.data());
+                }
             }
         }
     }
@@ -333,8 +342,28 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
     if (before.empty() || read_pixels == nullptr) return;
     std::vector<unsigned char> after(before.size());
     read_pixels(0, 0, width, height, 0x1908, 0x1401, after.data());
+    if (!depth_before.empty()) {
+        depth_after.resize(depth_before.size());
+        read_pixels(0, 0, width, height, 0x1902 /* DEPTH_COMPONENT */,
+                    0x1406 /* FLOAT */, depth_after.data());
+    }
     WriteCaptureBytes("rtv_before.bin", before.data(), before.size());
     WriteCaptureBytes("rtv_after.bin", after.data(), after.size());
+    const bool has_depth_plane = !depth_before.empty();
+    if (has_depth_plane) {
+        // The replay expects the D32_FLOAT_S8X24 plane: 4 depth bytes plus
+        // 4 stencil/padding bytes per pixel.
+        std::vector<unsigned char> before_plane(depth_before.size() * 8, 0);
+        std::vector<unsigned char> after_plane(depth_after.size() * 8, 0);
+        for (size_t i = 0; i < depth_before.size(); ++i) {
+            std::memcpy(before_plane.data() + i * 8, &depth_before[i], 4);
+            std::memcpy(after_plane.data() + i * 8, &depth_after[i], 4);
+        }
+        WriteCaptureBytes("depth_before.bin", before_plane.data(),
+                          before_plane.size());
+        WriteCaptureBytes("depth_after.bin", after_plane.data(),
+                          after_plane.size());
+    }
     const bool changed =
         std::memcmp(before.data(), after.data(), before.size()) != 0;
     char summary[256] = {};
@@ -671,8 +700,8 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
         "independent_blend=0 blend1=0 write_mask1=15 src_blend1=2 dest_blend1=1 "
         "blend_op1=1 src_blend_alpha1=2 dest_blend_alpha1=1 blend_op_alpha1=1 "
         "blend_factor=1.000,1.000,1.000,1.000 depth=%d depth_write=%d "
-        "depth_func=%u dsv_ok=0 depth_format=0 depth_width=0 depth_height=0 "
-        "depth_samples=0 depth_read_only=0 depth_mip_slice=0 stencil=0 fill=3 "
+        "depth_func=%u dsv_ok=%d depth_format=%u depth_width=%u depth_height=%u "
+        "depth_samples=%u depth_read_only=0 depth_mip_slice=0 stencil=0 fill=3 "
         "cull=%u front_ccw=1 depth_bias=0 slope_bias=0.000000 bias_clamp=0.000000 "
         "scissor=%d sample_mask=4294967295 texture_ok=%d texture_format=28 "
         "texture_width=%u texture_height=%u texture_mips=1 texture_srv_most=0 "
@@ -686,7 +715,11 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
         topology, width, height, blend_enabled, MapBlendFactor(blend_src),
         MapBlendFactor(blend_dst), MapBlendFactor(blend_src_alpha),
         MapBlendFactor(blend_dst_alpha), depth_enabled ? 1 : 0,
-        depth_write ? 1 : 0, MapDepthFunc(depth_func), cull_enabled ? 3u : 1u,
+        depth_write ? 1 : 0, MapDepthFunc(depth_func),
+        has_depth_plane ? 1 : 0, has_depth_plane ? 20u : 0u,
+        has_depth_plane ? static_cast<unsigned>(width) : 0u,
+        has_depth_plane ? static_cast<unsigned>(height) : 0u,
+        has_depth_plane ? 1u : 0u, cull_enabled ? 3u : 1u,
         scissor_enabled ? 1 : 0, texture_ok, texture_width, texture_height,
         MapSamplerFilter(min_filter, mag_filter),
         static_cast<unsigned long long>(vs_hash),
