@@ -286,6 +286,7 @@ struct CapturedRTVSlot {
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t samples = 0;
+    uint32_t layers = 1;
     uint32_t rtv_id = 0;
     uint32_t resource_id = 0;
     bool ok = false;
@@ -320,6 +321,7 @@ struct FullDrawState {
     uint32_t rtv_width = 0;
     uint32_t rtv_height = 0;
     uint32_t rtv_samples = 0;
+    uint32_t rtv_layers = 1;
     bool rtv_ok = false;
     uint32_t rtv_id = 0;
     uint32_t rtv_resource_id = 0;
@@ -655,6 +657,7 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
     uint32_t bytes_per_pixel = 4;
     if (format == DXGI_FORMAT_R16G16B16A16_FLOAT) bytes_per_pixel = 8;
     uint32_t slice = 0;
+    uint32_t layer_count = 1;
     // A render target can address a single mip; the captured image must be
     // that mip's extent, not mip 0.
     uint32_t mip = 0;
@@ -671,16 +674,18 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
     const uint32_t mip_width = (std::max)(1u, desc.Width >> mip);
     const uint32_t mip_height = (std::max)(1u, desc.Height >> mip);
     if (rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2DARRAY) {
-        // One face of a cube (or one array slice): the replay targets it as a
-        // plain 2D image.
-        if (rtv_desc.Texture2DArray.ArraySize != 1 ||
+        // One or more faces of a cube (or array slices): the replay targets
+        // them as a plain 2D image and compares every captured layer.
+        if (rtv_desc.Texture2DArray.ArraySize == 0 ||
+            rtv_desc.Texture2DArray.ArraySize > 16 ||
             desc.SampleDesc.Count != 1) {
             texture->Release();
             resource->Release();
             return false;
         }
         slice = rtv_desc.Texture2DArray.FirstArraySlice;
-        if (slice >= desc.ArraySize) {
+        layer_count = rtv_desc.Texture2DArray.ArraySize;
+        if (slice >= desc.ArraySize || slice + layer_count > desc.ArraySize) {
             texture->Release();
             resource->Release();
             return false;
@@ -741,14 +746,18 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
         ok = SUCCEEDED(context->Map(staging, mip, D3D11_MAP_READ, 0, &mapped));
         if (ok) {
             const size_t row_bytes = static_cast<size_t>(mip_width) * bytes_per_pixel;
-            std::vector<uint8_t> pixels(static_cast<size_t>(mip_width) * mip_height *
-                                       bytes_per_pixel);
-            const auto* slice_data = static_cast<const uint8_t*>(mapped.pData) +
-                                     static_cast<size_t>(slice) * mapped.DepthPitch;
-            for (UINT y = 0; y < mip_height; ++y) {
-                const auto* row = slice_data + static_cast<size_t>(y) * mapped.RowPitch;
-                std::memcpy(pixels.data() + static_cast<size_t>(y) * row_bytes, row,
-                            row_bytes);
+            const size_t layer_bytes = static_cast<size_t>(mip_height) * row_bytes;
+            std::vector<uint8_t> pixels(layer_bytes * layer_count);
+            for (uint32_t layer = 0; layer < layer_count; ++layer) {
+                const auto* slice_data = static_cast<const uint8_t*>(mapped.pData) +
+                                         static_cast<size_t>(slice + layer) *
+                                             mapped.DepthPitch;
+                for (UINT y = 0; y < mip_height; ++y) {
+                    const auto* row = slice_data + static_cast<size_t>(y) * mapped.RowPitch;
+                    std::memcpy(pixels.data() + layer * layer_bytes +
+                                    static_cast<size_t>(y) * row_bytes,
+                                row, row_bytes);
+                }
             }
             ok = WriteRawFile(path, pixels.data(), pixels.size());
             context->Unmap(staging, mip);
@@ -758,6 +767,7 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
             // The staging copy is single-sample: an MSAA target is resolved
             // before it is read, so replay sees the resolved image.
             out->samples = 1;
+            out->layers = layer_count;
             out->ok = ok;
         }
     }
@@ -843,6 +853,7 @@ inline void CaptureRTVs(ID3D11DeviceContext* context, FullDrawState* state,
             state->rtv_width = state->rtv_slots[0].width;
             state->rtv_height = state->rtv_slots[0].height;
             state->rtv_samples = state->rtv_slots[0].samples;
+            state->rtv_layers = state->rtv_slots[0].layers;
             state->rtv_id = state->rtv_slots[0].rtv_id;
             state->rtv_resource_id = state->rtv_slots[0].resource_id;
             state->rtv_ok = state->rtv_slots[0].ok;
@@ -1995,7 +2006,7 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         "draw_index=%u type=%s index_count=%u start_index=%u base_vertex=%d vertex_count=%u "
         "start_vertex=%u instances=%u start_instance=%u indirect=%d indirect_bytes=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
         "ib_bytes=%llu input_elements=%u viewport=%.0f,%.0f,%.0fx%.0f topology=%u "
-        "rtv_format=%u rtv_width=%u rtv_height=%u rtv_samples=%u rtv_ok=%d "
+        "rtv_format=%u rtv_width=%u rtv_height=%u rtv_samples=%u rtv_layers=%u rtv_ok=%d "
         "rtv_id=%u rtv_resource_id=%u "
         "rtv_count=%u rtv1_format=%u rtv1_width=%u rtv1_height=%u rtv1_samples=%u rtv1_ok=%d %s"
         "blend=%d write_mask=%u src_blend=%u dest_blend=%u blend_op=%u "
@@ -2036,7 +2047,7 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         g_full_draw.viewport.Height, static_cast<unsigned>(g_full_draw.topology),
         static_cast<unsigned>(g_full_draw.rtv_format),
         g_full_draw.rtv_width, g_full_draw.rtv_height, g_full_draw.rtv_samples,
-        g_full_draw.rtv_ok ? 1 : 0, g_full_draw.rtv_id,
+        g_full_draw.rtv_layers, g_full_draw.rtv_ok ? 1 : 0, g_full_draw.rtv_id,
         g_full_draw.rtv_resource_id, g_full_draw.rtv_count,
         static_cast<unsigned>(slot1.format), slot1.width, slot1.height,
         slot1.samples, slot1.ok ? 1 : 0, extra_slots,

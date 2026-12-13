@@ -1360,8 +1360,8 @@ int main(int argc, char** argv) {
             D3D11_RENDER_TARGET_VIEW_DESC view_desc{};
             view_desc.Format = array_desc.Format;
             view_desc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DARRAY;
-            view_desc.Texture2DArray.FirstArraySlice = 1;
-            view_desc.Texture2DArray.ArraySize = 1;
+            view_desc.Texture2DArray.FirstArraySlice = 0;
+            view_desc.Texture2DArray.ArraySize = 2;
             if (FAILED(device->CreateRenderTargetView(array_target, &view_desc,
                                                      &array_rtv))) {
                 exit_code = 1;

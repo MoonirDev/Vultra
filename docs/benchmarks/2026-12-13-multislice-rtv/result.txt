@@ -1,0 +1,21 @@
+Multi-slice RTV capture and replay (T-431).
+CaptureRTVView reads every slice of a TEXTURE2DARRAY RTV (1-16), the
+manifest records rtv_layers, and the loader accepts N-layer before/after
+buffers. The replay renders one layer; the comparison requires it to match
+slice 0 while every other slice must stay at its captured before content,
+because D3D11 without a geometry shader writes only the first slice.
+The rendered readback is sized to one layer (it previously took the whole
+multi-layer buffer, including stale bytes).
+Validated with vultra_d3d11_app --texture-views rendering into a two-slice
+2D-array RTV through the staged proxies:
+  manifest: rtv_layers=2 rtv_samples=1 rtv_ok=1 256x256 RGBA8
+  rtv_before.bin = 524288 bytes (2 layers)
+  after layer 0 written, layer 1 unchanged from before
+  replay: game-draw-replayed success=True match=True mismatched=0
+          max_delta=0 val=0
+Regressions: Racket draws 0/2/3 exact, 20MTD 2602 exact, chain 10/10,
+D3D9 tolerated=32.
+193 unit tests, 0 failures.
+Limits: the replay does not render into every slice (it verifies that the
+extra slices were untouched); a geometry-shader draw that writes several
+slices would fail closed as a mismatch.

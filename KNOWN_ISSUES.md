@@ -1419,7 +1419,10 @@
   identical captured SRVs and shaders but distinct PS constant buffers and
   D3D11 outputs, and replaying 829 reproduces 828's output exactly - recorded,
   not fixed (next step: record sampled-texture resource IDs and RTV slices to
-  detect render-target feedback). T-425 found the main cube-face cause: the
+  detect render-target feedback). T-431 added multi-slice RTV capture: every
+  slice is captured, the replay renders one layer and requires slice 0 to match
+  while the other slices stay untouched (a 2-slice app RTV replays exactly).
+  T-425 found the main cube-face cause: the
   capture always read mip 0 while later draws render mip 1, 2, ...; it now
   maps the RTV's actual mip slice and records the mip extent, and mip>0 faces
   replay exactly (813/815/816) with one still mismatching (814). Multiple-slice

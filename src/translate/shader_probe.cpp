@@ -753,6 +753,7 @@ struct CapturedDrawTarget {
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t samples = 1;
+    uint32_t layers = 1;
     bool blend_enable = false;
     uint32_t write_mask = 0;
     uint32_t src_blend = 0;
@@ -818,6 +819,7 @@ struct CapturedDrawData {
     float viewport_height = 0.0f;
     uint32_t rtv_format = 0;
     uint32_t rtv_samples = 1;
+    uint32_t rtv_layers = 1;
     uint32_t stride = 0;
     uint32_t texture_width = 0;
     uint32_t texture_height = 0;
@@ -1923,9 +1925,11 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         return false;
     }
     const uint32_t rtv_bytes_per_pixel = draw->rtv_format == 10 ? 8u : 4u;
+    ParseU32(values, "rtv_layers", &draw->rtv_layers);
+    if (draw->rtv_layers == 0) draw->rtv_layers = 1;
     if (draw->width == 0 || draw->height == 0 ||
         draw->before.size() != static_cast<size_t>(draw->width) * draw->height *
-                                     rtv_bytes_per_pixel ||
+                                     rtv_bytes_per_pixel * draw->rtv_layers ||
         draw->after.size() != draw->before.size()) {
         *error = "RTV dimensions do not match the captured buffers";
         return false;
@@ -1937,6 +1941,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         slot0.width = draw->width;
         slot0.height = draw->height;
         slot0.samples = draw->rtv_samples;
+        slot0.layers = draw->rtv_layers;
         slot0.blend_enable = draw->blend_enable;
         slot0.write_mask = draw->write_mask;
         slot0.src_blend = draw->src_blend;
@@ -6711,14 +6716,21 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             result.error = "GPU checksum readback buffer was not mapped";
         }
     } else if (!use_gpu_checksum) {
+        // The replay renders one layer, even when the capture holds several.
+        const size_t rendered_bytes =
+            draw.rtv_layers > 0 ? draw.before.size() / draw.rtv_layers
+                               : draw.before.size();
         result.pixels.assign(static_cast<const uint8_t*>(readback.mapped),
                              static_cast<const uint8_t*>(readback.mapped) +
-                                 draw.before.size());
+                                 rendered_bytes);
     }
     result.target_pixels.clear();
     if (readback.mapped != nullptr) {
         const auto* base = static_cast<const uint8_t*>(readback.mapped);
-        result.target_pixels.emplace_back(base, base + draw.before.size());
+        const size_t rendered_bytes =
+            draw.rtv_layers > 0 ? draw.before.size() / draw.rtv_layers
+                               : draw.before.size();
+        result.target_pixels.emplace_back(base, base + rendered_bytes);
     }
     for (size_t slot = 1; slot < draw.targets.size(); ++slot) {
         if (extra_readbacks[slot - 1].mapped == nullptr) continue;
@@ -8214,7 +8226,10 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.stencil_mismatched_samples = render.stencil_mismatched_samples;
     result.stencil_reference_checksum = render.stencil_reference_checksum;
     result.stencil_rendered_checksum = render.stencil_rendered_checksum;
-    if (!render.render_ok || render.pixels.size() != draw.after.size()) {
+    const size_t expected_rendered_bytes =
+        draw.rtv_layers > 0 ? draw.after.size() / draw.rtv_layers
+                           : draw.after.size();
+    if (!render.render_ok || render.pixels.size() != expected_rendered_bytes) {
         result.outcome = "failed";
         result.error = render.error.empty() ? "Vulkan replay failed" : render.error;
         return result;
@@ -8222,8 +8237,33 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.rendered_checksum = HashBytes(render.pixels);
     result.rendered_pixels = render.pixels;
     result.comparison_ran = true;
-    CapturedDrawPixelComparison comparison =
-        CompareCapturedDrawPixels(draw.after, render.pixels);
+    CapturedDrawPixelComparison comparison;
+    if (draw.rtv_layers > 1 && draw.after.size() % draw.rtv_layers == 0 &&
+        render.pixels.size() == draw.after.size() / draw.rtv_layers) {
+        // Layered target: without a geometry shader D3D writes only the first
+        // slice of the RTV, so the replay must match slice 0 and leave the
+        // remaining slices at their captured before content.
+        const size_t layer_bytes = draw.after.size() / draw.rtv_layers;
+        const auto layer_range = [layer_bytes](const std::vector<uint8_t>& bytes,
+                                               uint32_t layer) {
+            return std::vector<uint8_t>(
+                bytes.begin() + static_cast<std::ptrdiff_t>(layer * layer_bytes),
+                bytes.begin() + static_cast<std::ptrdiff_t>((layer + 1) * layer_bytes));
+        };
+        comparison = CompareCapturedDrawPixels(layer_range(draw.after, 0),
+                                               render.pixels);
+        for (uint32_t layer = 1; layer < draw.rtv_layers; ++layer) {
+            const CapturedDrawPixelComparison untouched =
+                CompareCapturedDrawPixels(layer_range(draw.before, layer),
+                                          layer_range(draw.after, layer));
+            comparison.exact = comparison.exact && untouched.exact;
+            comparison.max_delta =
+                (std::max)(comparison.max_delta, untouched.max_delta);
+            comparison.mismatched_pixels += untouched.mismatched_pixels;
+        }
+    } else {
+        comparison = CompareCapturedDrawPixels(draw.after, render.pixels);
+    }
     if (draw.targets.size() > 1) {
         // Every render target is compared; slot 0/1 details are reported in
         // the mrt fields and the aggregate drives the outcome.
