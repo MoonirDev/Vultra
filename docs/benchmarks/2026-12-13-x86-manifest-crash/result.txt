@@ -1,0 +1,13 @@
+Locating the 32-bit fail-fast inside WriteCaptureFormat (T-501).
+Per-statement markers in the capture block and in WriteCaptureFormat, run
+with the 32-bit app and the 32-bit proxy:
+  m-before-lock  m-locked  m-rtv-written  wf-enter  wf-buffers  wf-layout
+  wf-textures  wf-rgba
+then 0xC0000409. So the mutex is not the cause: the crash is in
+  CaptureFormatManifest(...)  (device state queries: GetViewport and
+  GetRenderState through the patched vtable)
+or the file writes that follow it.
+0xC0000409 can be raised by CFG on an indirect call, so the vtable-mediated
+D3D9 queries are a prime suspect on x86.
+Next: markers around each query in CaptureFormatManifest.
+195 unit tests, 0 failures.

@@ -56,6 +56,8 @@ constexpr size_t kDeviceSetIndices = 104;
 constexpr size_t kDeviceCreatePixelShader = 106;
 constexpr size_t kDeviceSetPixelShader = 107;
 
+void PresentMarker(const char* text);
+
 struct Capture {
     std::mutex mutex;
     std::wstring directory;
@@ -646,6 +648,7 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
                         uint32_t index_count, uint32_t start_index,
                         int32_t base_vertex) {
     Capture& capture = GetCapture();
+    PresentMarker("wf-enter\n");
     std::vector<uint8_t> vb;
     std::vector<uint8_t> ib;
     uint32_t ib_format = 57;
@@ -654,7 +657,9 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
         AppendLine("capture-format=skipped (buffer readback failed)");
         return;
     }
+    PresentMarker("wf-buffers\n");
     const std::string layout = CaptureFormatLayout(state->declaration);
+    PresentMarker("wf-layout\n");
     if (layout.empty()) {
         AppendLine("capture-format=skipped (vertex declaration unsupported)");
         return;
@@ -673,6 +678,7 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
             state->device, slot, &textures[slot].data, &textures[slot].chain,
             &textures[slot].width, &textures[slot].height, &textures[slot].mips);
     }
+    PresentMarker("wf-textures\n");
     if (!textures[0].present) {
         textures[0].data.assign(64, 255);
         textures[0].chain = textures[0].data;
@@ -712,6 +718,7 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
     for (const uint8_t byte : before_rgba) { before_hash ^= byte; before_hash *= 0x100000001b3ull; }
     uint64_t after_hash = 0xcbf29ce484222325ull;
     for (const uint8_t byte : after_rgba) { after_hash ^= byte; after_hash *= 0x100000001b3ull; }
+    PresentMarker("wf-rgba\n");
     const std::string manifest = CaptureFormatManifest(
         state, target, index_count, start_index, base_vertex,
         static_cast<uint32_t>(vb.size()), static_cast<uint32_t>(ib.size()),
@@ -827,15 +834,18 @@ HRESULT STDMETHODCALLTYPE HookDrawIndexedPrimitive(
     // The capture index is 1-based; draw_ordinal is the 0-based draw number.
     if (capture.enabled && draw_ordinal + 1 == capture.target_index &&
         !before_pixels.empty() && before_pixels.size() == after_pixels.size()) {
+        PresentMarker("m-before-lock\n");
         std::lock_guard<std::mutex> lock(capture.mutex);
+        PresentMarker("m-locked\n");
         WriteFileBytes(capture.directory + L"\\rtv_before.bin", before_pixels.data(),
                        before_pixels.size());
         WriteFileBytes(capture.directory + L"\\rtv_after.bin", after_pixels.data(),
                        after_pixels.size());
+        PresentMarker("m-rtv-written\n");
         WriteCaptureFormat(state, target_desc, before_pixels, after_pixels,
                            primitive_count * 3, start_index,
                            static_cast<int32_t>(base_vertex));
-        PresentMarker("draw-capture-block-enter\n");
+        PresentMarker("m-format-written\n");
         char header[256] = {};
         std::snprintf(header, sizeof(header),
                       "rtv_width=%u rtv_height=%u rtv_format=%u",
