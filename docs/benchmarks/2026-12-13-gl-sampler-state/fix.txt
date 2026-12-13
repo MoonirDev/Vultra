@@ -1,0 +1,11 @@
+Sampler state read fixed (T-551).
+The shim read texture parameters with glGetIntegerv(GL_TEXTURE_MIN_FILTER),
+which is invalid: a probe showed GL_INVALID_ENUM (0x500) and a bogus value.
+Texture parameters are texture-object state, read with glGetTexParameteriv.
+After the fix the captured sampler state is real:
+  slot 0: filter=20 address=1 (point mip / wrap)
+  slot 1: filter=20 address=1
+  slot 2: filter=21 address=3 (linear / clamp, as the app set)
+The replay still mismatches (max_delta 63), so the sampler mapping is now
+correctly captured but another GL-versus-Vulkan sampling detail remains.
+Next: compare the stored texel values with the app readback to locate it.

@@ -377,6 +377,9 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
     int scissor_box[4] = {0, 0, width, height};
     int min_filter = 0x2600;
     int mag_filter = 0x2600;
+    using GetTexParameterivFn = void(WINAPI*)(unsigned, unsigned, int*);
+    const auto get_tex_parameter = reinterpret_cast<GetTexParameterivFn>(
+        GetProcAddress(RealModule(), "glGetTexParameteriv"));
     if (is_enabled != nullptr) {
         blend_enabled = is_enabled(0x0BE2 /* BLEND */) ? 1 : 0;
         depth_enabled = is_enabled(0x0B71 /* DEPTH_TEST */) ? 1 : 0;
@@ -392,8 +395,10 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
         get_integer(0x80CB /* BLEND_SRC_ALPHA */, &blend_src_alpha);
         get_integer(0x80CA /* BLEND_DST_ALPHA */, &blend_dst_alpha);
     }
-    get_integer(0x2801 /* TEXTURE_MIN_FILTER */, &min_filter);
-    get_integer(0x2800 /* TEXTURE_MAG_FILTER */, &mag_filter);
+    if (get_tex_parameter != nullptr) {
+        get_tex_parameter(0x0DE1, 0x2801 /* TEXTURE_MIN_FILTER */, &min_filter);
+        get_tex_parameter(0x0DE1, 0x2800 /* TEXTURE_MAG_FILTER */, &mag_filter);
+    }
 
     // Texture units 0-3 when 2D textures are bound.
     int texture_width = 0;
@@ -454,14 +459,22 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
                          "file=texture_slot" +
                          std::to_string(unit) + ".bin chain=texture_slot" +
                          std::to_string(unit) + "_chain.bin\n";
+                // Texture parameters are texture-object state: read them
+                // with glGetTexParameteriv (glGetIntegerv is invalid here).
+                using GetTexParameterivFn = void(WINAPI*)(unsigned, unsigned, int*);
+                const auto get_tex_parameter_unit =
+                    reinterpret_cast<GetTexParameterivFn>(
+                        GetProcAddress(RealModule(), "glGetTexParameteriv"));
                 int unit_min = 0x2600;
                 int unit_mag = 0x2600;
                 int unit_wrap_s = 0x2901;
                 int unit_wrap_t = 0x2901;
-                get_integer(0x2801 /* MIN_FILTER */, &unit_min);
-                get_integer(0x2800 /* MAG_FILTER */, &unit_mag);
-                get_integer(0x2802 /* WRAP_S */, &unit_wrap_s);
-                get_integer(0x2803 /* WRAP_T */, &unit_wrap_t);
+                if (get_tex_parameter_unit != nullptr) {
+                    get_tex_parameter_unit(0x0DE1, 0x2801 /* MIN_FILTER */, &unit_min);
+                    get_tex_parameter_unit(0x0DE1, 0x2800 /* MAG_FILTER */, &unit_mag);
+                    get_tex_parameter_unit(0x0DE1, 0x2802 /* WRAP_S */, &unit_wrap_s);
+                    get_tex_parameter_unit(0x0DE1, 0x2803 /* WRAP_T */, &unit_wrap_t);
+                }
                 const auto address_for = [](int gl_wrap) -> int {
                     switch (gl_wrap) {
                     case 0x2901: return 1;  // REPEAT -> WRAP
