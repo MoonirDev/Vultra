@@ -249,7 +249,7 @@ int main() {
         const bool nearest_sampling =
             GetEnvironmentVariableA("VULTRA_GL_NEAREST", nullptr, 0) > 0;
         texture_parameter(0x0DE1, 0x2801,
-                          nearest_sampling ? 0x2600 : 0x2601 /* MIN */);
+                          nearest_sampling ? 0x2700 : 0x2601 /* MIN */);
         texture_parameter(0x0DE1, 0x2800,
                           nearest_sampling ? 0x2600 : 0x2601 /* MAG */);
         texture_parameter(0x0DE1, 0x2802, 0x812F /* WRAP_S CLAMP_TO_EDGE */);

@@ -1,0 +1,7 @@
+Mip chain captured and replayed exactly; mip selection not exercised (T-569).
+With the third unit's MIN filter set to NEAREST_MIPMAP_NEAREST (0x2700) and the 2x2 texture carrying 2 mips:
+  slot=2 ... mips=2 srv_mips=2
+  sampler slot=2 filter=0 (MIN_MAG_MIP_POINT)
+  replay: game-draw-replayed match=True val=0 max_delta=0
+The exact match shows the captured chain and sampler state are consistent, but the center pixel is unchanged (207,255,255,255). A 2-texel texture over a 64-pixel quad is magnified (each pixel covers ~0.03 texels), so the MAG filter applies and mip 0 is sampled; mip selection needs a sampled texture LARGER than the draw footprint, e.g. 256x256 with several mips so the LOD is positive.
+196 unit tests, 0 failures.
