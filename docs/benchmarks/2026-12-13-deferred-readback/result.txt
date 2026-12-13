@@ -1,0 +1,18 @@
+Deferred capture readback ordering and subresource (T-450).
+Ordering: EndDeferredDrawCapture calls PrepareTextureReadback on the
+deferred context (src/translate/device_wrapper.hpp:2874), so the after copy
+is recorded after the draw in the same command list. The ordering is
+correct; the data is read back in CompleteDeferredDrawCapture after the
+command list executes.
+Subresource: PrepareTextureReadback (device_wrapper.hpp:2232) is not
+slice/mip aware:
+  - the MSAA resolve uses ResolveSubresource(resolve, 0, texture, 0, format),
+    i.e. subresource 0 = mip 0 slice 0;
+  - the row copy starts at mapped.pData, again mip 0 slice 0.
+For an array RTV (cube face) on the deferred path the captured after image
+would therefore come from the wrong subresource, which matches T-449's
+conclusion that the slice-1 residual is more likely a capture artifact than
+a shader difference.
+Not fixed this turn; the next step is to make the deferred readback carry the
+RTV mip/slice and validate it with an array RTV drawn on a deferred context.
+193 unit tests, 0 failures.
