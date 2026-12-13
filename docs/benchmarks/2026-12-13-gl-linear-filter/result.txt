@@ -1,0 +1,11 @@
+The remaining GL difference is linear-filter rounding (T-553).
+Third texture unit, 2x2 RGBA8, sampler state captured correctly:
+  LINEAR filtering: mismatch max_delta=1 on 720 of 4096 samples, spread
+    over the whole 64x64 target
+  NEAREST filtering (VULTRA_GL_NEAREST=1 control): match=True max_delta=0
+    mismatched=0
+With no interpolation the replay is exact, so the residual is confined to
+the implementation-defined linear-filter weight arithmetic (GL versus
+Vulkan rounding). This is the same precision class already documented for
+the D3D11 vendor edge differences.
+196 unit tests, 0 failures.

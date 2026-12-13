@@ -242,8 +242,12 @@ int main() {
                                                   {255, 255, 0, 255}};
         tex_image_2d(0x0DE1, 0, 0x8058, 2, 2, 0, 0x1908, 0x1401,
                      third_texels);
-        texture_parameter(0x0DE1, 0x2801, 0x2601 /* MIN LINEAR */);
-        texture_parameter(0x0DE1, 0x2800, 0x2601 /* MAG LINEAR */);
+        const bool nearest_sampling =
+            GetEnvironmentVariableA("VULTRA_GL_NEAREST", nullptr, 0) > 0;
+        texture_parameter(0x0DE1, 0x2801,
+                          nearest_sampling ? 0x2600 : 0x2601 /* MIN */);
+        texture_parameter(0x0DE1, 0x2800,
+                          nearest_sampling ? 0x2600 : 0x2601 /* MAG */);
         texture_parameter(0x0DE1, 0x2802, 0x812F /* WRAP_S CLAMP_TO_EDGE */);
         texture_parameter(0x0DE1, 0x2803, 0x812F /* WRAP_T CLAMP_TO_EDGE */);
 
