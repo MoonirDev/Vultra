@@ -1,0 +1,13 @@
+x86 game capture blocked in this environment (T-504).
+Black Mesa (bms.exe x86, 32-bit d3d9 proxy next to shaderapidx9.dll):
+  direct launch with -steam: bms.exe exits immediately (running=False)
+  Steam URL launch (steam://rungameid/362890): no game process within 90 s
+Terraria (Terraria.exe x86, only the 32-bit d3d9 proxy staged):
+  exits immediately (running=False)
+Neither game reaches D3D9, so no x86 draw could be captured. No proxies
+remain staged.
+The 32-bit proxy itself is validated with vultra_d3d9_app (capture and
+replay, T-502). Capturing an x86 game needs an interactive Steam session
+where these titles actually start, which the current environment does not
+provide.
+195 unit tests, 0 failures.
