@@ -1,0 +1,7 @@
+Stencil state captured from GL (T-580).
+The shim queries GL_STENCIL_TEST, FUNC, REF, VALUE/WRITE masks and the fail/zfail/pass ops and writes them into the manifest (stencil, stencil_read, stencil_write, stencil_ref, front_/back_ func and ops) instead of the hardcoded stencil=0.
+The app enables GL_STENCIL_TEST with ALWAYS/KEEP, but the shim observed stencil=0 at draw time, so the mapping is not yet exercised end to end. The captured fields are the real defaults (masks 0xFFFFFFFF, func ALWAYS, ops KEEP) and the replay is exact:
+  game-draw-replayed pixels=True depth=True stencil_compare_ran=False val=0
+The rasterizer state capture (T-579) remains exact as well.
+Full regression script: regressions: ok.
+196 unit tests, 0 failures.

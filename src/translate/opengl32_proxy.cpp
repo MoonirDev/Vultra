@@ -253,6 +253,20 @@ uint32_t MapBlendFactor(int gl_factor) {
     }
 }
 
+uint32_t MapStencilOp(int gl_op) {
+    switch (gl_op) {
+    case 0x1E00: return 1;  // KEEP
+    case 0x0000: return 2;  // ZERO
+    case 0x1E01: return 3;  // REPLACE
+    case 0x1E02: return 7;  // INCR
+    case 0x1E03: return 8;  // DECR
+    case 0x150A: return 6;  // INVERT
+    case 0x8507: return 4;  // INCR_WRAP -> INCR_SAT
+    case 0x8508: return 5;  // DECR_WRAP -> DECR_SAT
+    default: return 1;
+    }
+}
+
 uint32_t MapDepthFunc(int gl_func) {
     switch (gl_func) {
     case 0x0200: return 1;  // NEVER
@@ -407,6 +421,14 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
     int min_filter = 0x2600;
     int mag_filter = 0x2600;
     int front_face = 0x0901;
+    int stencil_test = 0;
+    int stencil_func = 0x0207;
+    int stencil_ref = 0;
+    int stencil_value_mask = 0xFF;
+    int stencil_write_mask = 0xFF;
+    int stencil_fail = 0x1E00;
+    int stencil_zfail = 0x1E00;
+    int stencil_pass = 0x1E00;
     int polygon_offset = 0;
     float offset_factor = 0.0f;
     float offset_units = 0.0f;
@@ -415,6 +437,16 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
     }
     if (get_integer != nullptr) {
         get_integer(0x0B46 /* FRONT_FACE */, &front_face);
+        get_integer(0x0B92 /* STENCIL_FUNC */, &stencil_func);
+        get_integer(0x0B97 /* STENCIL_REF */, &stencil_ref);
+        get_integer(0x0B93 /* STENCIL_VALUE_MASK */, &stencil_value_mask);
+        get_integer(0x0B98 /* STENCIL_WRITEMASK */, &stencil_write_mask);
+        get_integer(0x0B94 /* STENCIL_FAIL */, &stencil_fail);
+        get_integer(0x0B95 /* STENCIL_PASS_DEPTH_FAIL */, &stencil_zfail);
+        get_integer(0x0B96 /* STENCIL_PASS_DEPTH_PASS */, &stencil_pass);
+    }
+    if (is_enabled != nullptr && is_enabled(0x0B90 /* STENCIL_TEST */)) {
+        stencil_test = 1;
     }
     using GetFloatvFn = void(WINAPI*)(unsigned, float*);
     const auto get_floatv = reinterpret_cast<GetFloatvFn>(
@@ -718,12 +750,15 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
         "blend_op1=1 src_blend_alpha1=2 dest_blend_alpha1=1 blend_op_alpha1=1 "
         "blend_factor=1.000,1.000,1.000,1.000 depth=%d depth_write=%d "
         "depth_func=%u dsv_ok=%d depth_format=%u depth_width=%u depth_height=%u "
-        "depth_samples=%u depth_read_only=0 depth_mip_slice=0 stencil=0 fill=3 "
+        "depth_samples=%u depth_read_only=0 depth_mip_slice=0 stencil=%d fill=3 "
         "cull=%u front_ccw=%d depth_bias=%d slope_bias=%.6f bias_clamp=0.000000 "
         "scissor=%d sample_mask=4294967295 texture_ok=%d texture_format=28 "
         "texture_width=%u texture_height=%u texture_mips=1 texture_srv_most=0 "
         "texture_srv_mips=1 sampler_ok=1 sampler_filter=%u address_u=1 "
         "address_v=1 address_w=1 max_aniso=0 min_lod=0.000 max_lod=16.000 "
+        "stencil_read=%u stencil_write=%u stencil_ref=%u front_func=%u "
+        "front_pass=%u front_fail=%u front_zfail=%u back_func=%u back_pass=%u "
+        "back_fail=%u back_zfail=%u "
         "vs=0x%016llx ps=0x%016llx scissor_rect=%d,%d,%d,%d",
         count, geometry.stride,
         geometry_ok ? static_cast<unsigned>(geometry.vb.size()) : 0u, ib_format,
@@ -736,11 +771,18 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
         has_depth_plane ? 1 : 0, has_depth_plane ? 20u : 0u,
         has_depth_plane ? static_cast<unsigned>(width) : 0u,
         has_depth_plane ? static_cast<unsigned>(height) : 0u,
-        has_depth_plane ? 1u : 0u, cull_enabled ? 3u : 1u,
+        has_depth_plane ? 1u : 0u, stencil_test, cull_enabled ? 3u : 1u,
         front_face == 0x0901 ? 1 : 0, static_cast<int>(offset_units),
         static_cast<double>(offset_factor),
         scissor_enabled ? 1 : 0, texture_ok, texture_width, texture_height,
         MapSamplerFilter(min_filter, mag_filter),
+        static_cast<unsigned>(stencil_value_mask),
+        static_cast<unsigned>(stencil_write_mask),
+        static_cast<unsigned>(stencil_ref), MapDepthFunc(stencil_func),
+        MapStencilOp(stencil_pass), MapStencilOp(stencil_fail),
+        MapStencilOp(stencil_zfail), MapDepthFunc(stencil_func),
+        MapStencilOp(stencil_pass), MapStencilOp(stencil_fail),
+        MapStencilOp(stencil_zfail),
         static_cast<unsigned long long>(vs_hash),
         static_cast<unsigned long long>(ps_hash), scissor_box[0],
         scissor_box[1], scissor_box[2], scissor_box[3]);

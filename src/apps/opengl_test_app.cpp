@@ -364,6 +364,18 @@ int main() {
         GetProcAddress(g_opengl, "glBlendFunc"));
     if (gl_enable != nullptr && blend_func != nullptr) {
         gl_enable(0x0BE2 /* BLEND */);
+        gl_enable(0x0B90 /* STENCIL_TEST */);
+        using StencilFuncFn = void(WINAPI*)(unsigned, int, unsigned);
+        using StencilOpFn = void(WINAPI*)(unsigned, unsigned, unsigned);
+        const auto stencil_func = reinterpret_cast<StencilFuncFn>(
+            GetProcAddress(g_opengl, "glStencilFunc"));
+        const auto stencil_op = reinterpret_cast<StencilOpFn>(
+            GetProcAddress(g_opengl, "glStencilOp"));
+        // ALWAYS/KEEP is the no-op stencil state the replay accepts.
+        if (stencil_func != nullptr) stencil_func(0x0207 /* ALWAYS */, 0, 0xFF);
+        if (stencil_op != nullptr) {
+            stencil_op(0x1E00 /* KEEP */, 0x1E00, 0x1E00);
+        }
         blend_func(0x0302 /* SRC_ALPHA */, 0x0303 /* ONE_MINUS_SRC_ALPHA */);
     }
     if (gl_enable != nullptr) {
