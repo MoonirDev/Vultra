@@ -684,6 +684,8 @@ int vultra_sdk_replay_chain(const char* first_capture_dir,
     result->chain4_match = harness.chain4_match ? 1 : 0;
     result->chain5_match = harness.chain5_match ? 1 : 0;
     result->cross_match = harness.cross_match ? 1 : 0;
+    result->cross_chain2_match = harness.cross_chain2_match ? 1 : 0;
+    result->cross_chain3_match = harness.cross_chain3_match ? 1 : 0;
     result->cross_chain4_match = harness.cross_chain4_match ? 1 : 0;
     result->cross_chain5_match = harness.cross_chain5_match ? 1 : 0;
     result->host_round_trip_match =

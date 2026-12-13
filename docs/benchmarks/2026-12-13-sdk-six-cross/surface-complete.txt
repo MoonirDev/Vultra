@@ -1,0 +1,9 @@
+The SDK chain surface is complete (T-603).
+VultraSdkChainResult now also exposes cross_chain2_match and
+cross_chain3_match (cross_chain4/5 already existed).
+vultra_sdk_chain with six captures on GPUs 0/1:
+  chain_match..chain5_match = 1
+  cross_match, cross_chain2_match..cross_chain5_match = 1
+  host_round_trip_match=1 chain_flag=1 cross_flag=1 exit=0
+Regression script: regressions: ok.
+196 unit tests, 0 failures.

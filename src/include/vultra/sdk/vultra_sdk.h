@@ -246,6 +246,9 @@ typedef struct VultraSdkChainResult {
     int32_t chain_match;
     // Second draw, rendered on the other GPU, matched its captured reference.
     int32_t cross_match;
+    // Second and third hops on the other GPU matched their captured references.
+    int32_t cross_chain2_match;
+    int32_t cross_chain3_match;
     // Fourth hop on the other GPU matched its captured reference.
     int32_t cross_chain4_match;
     // Fifth hop on the other GPU matched its captured reference.

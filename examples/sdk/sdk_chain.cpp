@@ -38,10 +38,12 @@ int main(int argc, char** argv) {
     std::printf(
         "status=%d chain_match=%d cross_match=%d chain2_match=%d "
         "chain3_match=%d chain4_match=%d chain5_match=%d "
-        "cross_chain4_match=%d cross_chain5_match=%d "
-        "host_round_trip_match=%d chain_flag=%u cross_flag=%u error=%s\n",
+        "cross_chain2_match=%d cross_chain3_match=%d cross_chain4_match=%d "
+        "cross_chain5_match=%d host_round_trip_match=%d chain_flag=%u "
+        "cross_flag=%u error=%s\n",
         status, result.chain_match, result.cross_match, result.chain2_match,
         result.chain3_match, result.chain4_match, result.chain5_match,
+        result.cross_chain2_match, result.cross_chain3_match,
         result.cross_chain4_match, result.cross_chain5_match,
         result.host_round_trip_match, result.first_flag_value,
         result.cross_flag_value, result.error);
