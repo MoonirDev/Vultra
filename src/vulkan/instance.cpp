@@ -18,13 +18,12 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(VkDebugUtilsMessageSeverityFlagBits
     else if (types & VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT) type_label = "performance";
 
     const bool is_error = (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0;
-    if (is_error && user_data != nullptr) {
-        static_cast<std::atomic<uint32_t>*>(user_data)
-            ->fetch_add(1, std::memory_order_relaxed);
-    }
     const auto level = is_error ? log::Level::Error : log::Level::Warn;
     const std::string message = std::string("[Vulkan ") + type_label + "] " +
                                 (data && data->pMessage ? data->pMessage : "(no message)");
+    if (user_data != nullptr) {
+        static_cast<Instance*>(user_data)->RecordValidationMessage(is_error, message);
+    }
     log::Write(level, "vulkan", message);
     return VK_FALSE;
 }
@@ -150,7 +149,7 @@ std::unique_ptr<Instance> Instance::Create(Loader& loader, const Options& option
                                      VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
                                      VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
         messenger_info.pfnUserCallback = DebugCallback;
-        messenger_info.pUserData = &result->validation_error_count_;
+        messenger_info.pUserData = result.get();
         const VkResult messenger_result =
             loader.functions().vkCreateDebugUtilsMessengerEXT(result->instance_, &messenger_info, nullptr,
                                                               &result->messenger_);
@@ -177,6 +176,17 @@ Instance::~Instance() {
 
 uint32_t Instance::validation_error_count() const {
     return validation_error_count_.load(std::memory_order_relaxed);
+}
+
+std::string Instance::first_validation_message() const {
+    std::lock_guard<std::mutex> lock(validation_mutex_);
+    return first_validation_message_;
+}
+
+void Instance::RecordValidationMessage(bool is_error, const std::string& message) {
+    if (is_error) validation_error_count_.fetch_add(1, std::memory_order_relaxed);
+    std::lock_guard<std::mutex> lock(validation_mutex_);
+    if (first_validation_message_.empty()) first_validation_message_ = message;
 }
 
 std::vector<gpu::GpuInfo> Instance::EnumerateGpus(std::string* error) {

@@ -1,0 +1,14 @@
+Validation message capture for the chained submit (T-483).
+Instance now stores the first messenger message (thread-safe) and exposes
+first_validation_message(); RenderCapturedDrawVulkan appends it to a submit
+failure.
+Chain run (20MTD draw_2601 -> draw_2602, GPU 0, --validation):
+  chain_error=Vulkan submit failed (2)   (VK_ERROR_VALIDATION_FAILED_EXT)
+  validation_requested=True validation_enabled=True
+  validation_error_count=0
+  flag_match=True live_before_match=True
+So the validation layer rejects the chained submit but reports no error
+message and no error count through the messenger - there is no VUID text
+to attribute. The chain remains experimental; the individual live-before
+call validates and the flag matches.
+195 unit tests, 0 failures.

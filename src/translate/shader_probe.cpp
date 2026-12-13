@@ -6680,6 +6680,9 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     if (submit_result != VK_SUCCESS) {
         result.error = "Vulkan submit failed (" +
                        std::to_string(static_cast<int>(submit_result)) + ")";
+        if (instance != nullptr && !instance->first_validation_message().empty()) {
+            result.error += ": " + instance->first_validation_message();
+        }
         capture_validation();
         fn.vkDeviceWaitIdle(handle);
         fn.vkDestroyFence(handle, fence, nullptr);

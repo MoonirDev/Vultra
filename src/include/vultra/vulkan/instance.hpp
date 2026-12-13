@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,9 @@ public:
     uint32_t api_version() const { return api_version_; }
     std::string_view validation_note() const { return validation_note_; }
     uint32_t validation_error_count() const;
+    // First validation message (empty when none was recorded).
+    std::string first_validation_message() const;
+    void RecordValidationMessage(bool is_error, const std::string& message);
     std::vector<gpu::GpuInfo> EnumerateGpus(std::string* error);
 
     // Enables device extensions required for multi-GPU resource sharing when
@@ -55,6 +59,8 @@ private:
     uint32_t api_version_ = VK_API_VERSION_1_0;
     std::string validation_note_;
     std::atomic<uint32_t> validation_error_count_{0};
+    mutable std::mutex validation_mutex_;
+    std::string first_validation_message_;
 };
 
 } // namespace vultra::vk
