@@ -1,0 +1,14 @@
+VkResult in the submit error (T-482).
+RenderCapturedDrawVulkan now reports the vkQueueSubmit result:
+  Vulkan submit failed (2)
+VkResult 2 is VK_ERROR_VALIDATION_FAILED_EXT, so the chained live-before
+submit is rejected by the validation layer - not a GPU hang, device loss
+or memory failure.
+Chain attempt (20MTD draw_2601 -> draw_2602, GPU 0):
+  chain_ran=True chain_match=False chain_flag=0
+  chain_error=Vulkan submit failed (2)
+The keyed-mutex key handoff (before texture 1 -> 0) was adjusted with no
+effect on the result.
+Next: surface the VUID from the helper's validation messenger (its messages
+currently do not reach the Vultra log) to identify the rejected usage.
+195 unit tests, 0 failures.

@@ -6678,7 +6678,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     };
     const VkResult submit_result = fn.vkQueueSubmit(device->queue(), 1, &submit, fence);
     if (submit_result != VK_SUCCESS) {
-        result.error = "Vulkan submit failed";
+        result.error = "Vulkan submit failed (" +
+                       std::to_string(static_cast<int>(submit_result)) + ")";
         capture_validation();
         fn.vkDeviceWaitIdle(handle);
         fn.vkDestroyFence(handle, fence, nullptr);
