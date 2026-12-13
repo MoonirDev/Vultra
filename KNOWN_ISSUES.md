@@ -1452,5 +1452,7 @@
   entangled with the mip-slice bug fixed in T-425. draw_814 still mismatches
   (D3D11's draw changes nothing while the replay writes). T-428 disassembled the
   PS: it has no discard/terminate ops and the CB is applied, but near-identical
-  per-face transforms sample the same result in the replay and not in D3D11 -
-  a sampled-value precision difference. Recorded, not fixed.
+  per-face transforms sample the same result in the replay and not in D3D11.
+  T-429 forced point filtering and mip 0, which changed nothing, so filtering
+  and mip selection are ruled out; the remaining suspect is the per-face
+  transform/cube-direction convention. Recorded, not fixed.

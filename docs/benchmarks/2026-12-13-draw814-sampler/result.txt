@@ -1,0 +1,11 @@
+draw_814 sampler forcing (T-429).
+Replayed draw_814 with the captured sampler replaced by
+  filter=0 (MIN_MAG_MIP_POINT), min_lod=0, max_lod=0
+so the PS always samples mip 0 with nearest filtering:
+  rendered=0x0915a96230222325 reference=0x6042467fe9a81925 match=False
+identical to the baseline (0x0915a96230222325). Combined with T-428
+(no discard ops, CB applied), filtering and mip selection are ruled out
+as the cause of the draw_814 residual. The remaining suspect is the
+per-face transform/cube-direction convention, which needs a reference
+value per pixel to resolve.
+193 unit tests, 0 failures.
