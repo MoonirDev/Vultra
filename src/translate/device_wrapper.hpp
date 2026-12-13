@@ -1296,6 +1296,9 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
             // Bound the disk cost of a single range capture.
             return false;
         }
+        // The per-draw subdirectories are created below; the base directory
+        // must exist first or every CreateDirectoryW would fail silently.
+        CreateDirectoryW(directory, nullptr);
         const std::wstring subdirectory =
             std::wstring(directory) + L"\\draw_" + std::to_wstring(ordinal);
         CreateDirectoryW(subdirectory.c_str(), nullptr);

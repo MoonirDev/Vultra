@@ -1,0 +1,11 @@
+Range capture creates its base directory (T-416).
+BeginFullDrawCapture created only the per-draw subdirectory, so a range run
+whose VULTRA_DRAW_FULL_DIR did not already exist captured nothing (every
+CreateDirectoryW failed silently). The base directory is now created first.
+Live validation: 20 Minutes Till Dawn, 640x360, VULTRA_DRAW_FULL_RANGE=0-10,
+90 s through the staged proxies, base directory absent before the run:
+  draws=11 (draw_0..draw_10), frame.txt starts with range=0-10
+Earlier captures in this session (base pre-created): 20MTD 0-40 and 41-300,
+Lethal Company 0-150 and 151-500 - all with only dim=4 (TEXTURE2D) slots.
+No live capture has bound a non-empty array, cube or 3D SRV in PS slots 0-3 yet.
+193 unit tests, 0 failures.
