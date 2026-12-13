@@ -1,0 +1,10 @@
+Five texture units through the GL shim (T-619).
+The app binds a fifth 1x1 texture at unit 5 and its PS samples s5 as well
+(center pixel 247,255,255,255). The shim captured slot 5
+  slot=5 unit=5 ok=1 1x1 RGBA8
+and the replay is exact:
+  game-draw-replayed pixels=True depth=True val=0
+This exercises the combined-sampler binding 25 (20 + register 5) of the
+eight-slot descriptor layout.
+Regression script: regressions: ok.
+196 unit tests, 0 failures.
