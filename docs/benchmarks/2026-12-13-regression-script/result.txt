@@ -1,0 +1,12 @@
+A reproducible regression script (T-564).
+scripts/run-regressions.ps1 runs the standard set and fails when an expected result changes:
+  - vultra_tests.exe must report 0 failures;
+  - Racket draws 0-3 (draw 1 is recorded as a known mismatch: missing cube texture, and the script warns if it starts matching);
+  - 20MTD draw 2602 must match;
+  - the live 10-draw chain must report frame-sequence-replayed;
+  - D3D9 proxy draws 1 and 2 must replay with the documented tolerance.
+Capture directories are parameters with %TEMP% defaults, and VULTRA_DXBC_SPIRV_BACKEND must point at the DXBC backend.
+Run now:
+  196 test(s), 0 failure(s)
+  known: racket draw_1 : known mismatch (missing cube texture)
+  regressions: ok (exit 0)
