@@ -1,0 +1,5 @@
+Sampler units versus register numbers (T-598).
+In the isolation run the manifest records blend=0 and the shim captured black textures at units 0-2, yet the 32x32 viewport region of the GL framebuffer has four distinct colors of 256 pixels each - the 2x2 texture pattern - so the fragment shader sampled the original unit-2 texture, not the black one.
+Conclusion: the shim assumes sampler register sN is texture unit N, but the program's actual sampler-to-unit assignment can differ (layout(binding=N) is not guaranteed to be the unit numbering the shim assumes).
+Fix direction: in the shim, query glGetUniformiv for each sampler uniform sN to get its actual texture unit, then write slot N from that unit.
+196 unit tests, 0 failures.
