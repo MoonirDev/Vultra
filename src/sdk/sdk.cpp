@@ -16,6 +16,8 @@
 #include <cstring>
 #include <exception>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -140,6 +142,76 @@ int vultra_sdk_capabilities_json(char* buffer, size_t size) {
 }
 
 const char* vultra_sdk_last_error(void) { return g_last_error.c_str(); }
+
+int vultra_sdk_read_capture_pixels(const char* capture_dir, uint32_t target,
+                                  uint8_t* buffer, size_t capacity) {
+    if (capture_dir == nullptr || capture_dir[0] == '\0') {
+        SetLastError("capture_dir is required");
+        return -1;
+    }
+    if (target > 3) {
+        SetLastError("target must be 0-3");
+        return -1;
+    }
+    const std::filesystem::path root =
+        vultra::platform::WideFromUtf8(capture_dir);
+    const auto manifest =
+        vultra::platform::ReadTextFile(root / L"manifest.txt");
+    if (!manifest.has_value()) {
+        SetLastError("manifest.txt is missing");
+        return -1;
+    }
+    uint32_t width = 0;
+    uint32_t height = 0;
+    {
+        std::istringstream stream(*manifest);
+        std::string token;
+        while (stream >> token) {
+            const size_t equals = token.find('=');
+            if (equals == std::string::npos) continue;
+            const std::string key = token.substr(0, equals);
+            const std::string value = token.substr(equals + 1);
+            try {
+                if (key == "rtv_width") width = static_cast<uint32_t>(std::stoul(value));
+                else if (key == "rtv_height") height = static_cast<uint32_t>(std::stoul(value));
+            } catch (const std::exception&) {
+                SetLastError("manifest has a malformed extent");
+                return -1;
+            }
+        }
+    }
+    if (width == 0 || height == 0) {
+        SetLastError("manifest has no render-target extent");
+        return -1;
+    }
+    const std::string name =
+        target == 0 ? "rtv_after.bin"
+                    : "rtv" + std::to_string(target) + "_after.bin";
+    std::ifstream input(root / vultra::platform::WideFromUtf8(name),
+                        std::ios::binary | std::ios::ate);
+    if (!input) {
+        SetLastError(("the captured target is missing: " + name).c_str());
+        return -1;
+    }
+    const auto size = input.tellg();
+    const size_t expected = static_cast<size_t>(width) * height * 4;
+    if (size <= 0 || static_cast<size_t>(size) != expected) {
+        SetLastError("captured target size does not match the manifest");
+        return -1;
+    }
+    if (buffer != nullptr && capacity > 0) {
+        input.seekg(0, std::ios::beg);
+        const size_t copy = expected < capacity ? expected : capacity;
+        input.read(reinterpret_cast<char*>(buffer),
+                   static_cast<std::streamsize>(copy));
+        if (!input) {
+            SetLastError("could not read the captured target");
+            return -1;
+        }
+    }
+    SetLastError("");
+    return static_cast<int>(expected);
+}
 
 int vultra_sdk_translate_d3d9_shader(const uint8_t* bytecode,
                                     size_t bytecode_size, uint32_t pixel_stage,

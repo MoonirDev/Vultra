@@ -296,6 +296,15 @@ VULTRA_SDK_API int vultra_sdk_translate_d3d9_shader(
     const uint8_t* bytecode, size_t bytecode_size, uint32_t pixel_stage,
     uint8_t* spirv, size_t spirv_capacity, VultraSdkShaderResult* result);
 
+// Reads the captured post-draw render target of a single-draw capture as
+// tightly packed RGBA8 pixels into `buffer` (up to `capacity` bytes; `buffer`
+// may be NULL). Returns the required size, or -1 on failure (the pixel size is
+// validated against the manifest).
+VULTRA_SDK_API int vultra_sdk_read_capture_pixels(const char* capture_dir,
+                                                 uint32_t target,
+                                                 uint8_t* buffer,
+                                                 size_t capacity);
+
 // Enumerates the Vulkan GPUs. With `gpus == NULL` it stores the GPU count in
 // `count`. Otherwise up to `capacity` entries are filled (each entry's
 // struct_size must be set) and `count` receives the number written. Returns 0

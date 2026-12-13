@@ -6270,6 +6270,36 @@ VULTRA_TEST(glsl_spirv_backend_boundary) {
     }
 }
 
+VULTRA_TEST(sdk_read_capture_pixels) {
+    // Required argument and missing directory are rejected.
+    CHECK_EQ(vultra_sdk_read_capture_pixels(nullptr, 0, nullptr, 0), -1);
+    CHECK_EQ(vultra_sdk_read_capture_pixels("C:/vultra-nonexistent-capture", 0,
+                                           nullptr, 0),
+             -1);
+    // A committed capture reads back its full RGBA target.
+    const auto root = vultra::paths::ExecutableDir().parent_path().parent_path();
+    const std::string capture = vultra::platform::Utf8FromWide(
+        (root / "docs/benchmarks/2026-12-11-d3d9-capture/capture").wstring());
+    const int required = vultra_sdk_read_capture_pixels(capture.c_str(), 0,
+                                                       nullptr, 0);
+    CHECK(required > 0);
+    CHECK_EQ(required, 64 * 64 * 4);
+    std::vector<uint8_t> pixels(static_cast<size_t>(required));
+    CHECK_EQ(vultra_sdk_read_capture_pixels(capture.c_str(), 0, pixels.data(),
+                                            pixels.size()),
+             required);
+    bool nonzero = false;
+    for (const uint8_t byte : pixels) nonzero = nonzero || byte != 0;
+    CHECK(nonzero);
+    // A short buffer is filled but still reports the full size.
+    std::vector<uint8_t> partial(16, 0);
+    CHECK_EQ(vultra_sdk_read_capture_pixels(capture.c_str(), 0, partial.data(),
+                                            partial.size()),
+             required);
+    // Target 3 does not exist in this capture.
+    CHECK_EQ(vultra_sdk_read_capture_pixels(capture.c_str(), 3, nullptr, 0), -1);
+}
+
 VULTRA_TEST(captured_draw_pixel_comparison) {
     const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
     const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);

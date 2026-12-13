@@ -46,6 +46,10 @@ capture or replay calls; those remain internal CLI paths.
   size_t size)`: describes a single-draw capture directory (every manifest
   key/value plus which expected files are present) as JSON with the same
   measure/truncate semantics; -1 when the manifest is unreadable.
+- `int vultra_sdk_read_capture_pixels(const char* capture_dir, uint32_t
+  target, uint8_t* buffer, size_t capacity)`: reads the captured post-draw
+  render target (RGBA8, validated against the manifest extent) into the caller
+  buffer; returns the required size (-1 on failure).
 - `int vultra_sdk_enumerate_gpus(VultraSdkGpuInfo* gpus, uint32_t capacity,
   uint32_t* count)`: enumerates the Vulkan GPUs. With `gpus == NULL` it stores
   the count; otherwise it fills up to `capacity` entries (each `struct_size`
