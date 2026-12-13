@@ -21,6 +21,7 @@
 | ATLYSS | Captured and replayed | Unity shader pairs; exact on NVIDIA, one draw 1 ULP off on AMD |
 | ENA Dream BBQ | Captured and replayed | Empty viewport, finite LOD ranges, unbound samplers and missing CBs handled; anisotropic draw renders but is not exact (implementation-defined filtering) |
 | Cookie Clicker | No capture | x64, but no D3D11 draws were observed in 10-20 s runs |
+| Space Engineers 2 | No capture | x64, but no D3D11 draws were observed in a 10 s run (the proxies were staged and cleaned up) |
 | Terraria | Out of scope | x86 executable; the proxies are x64 only |
 | Black Mesa | Out of scope for capture | x86 executable (Source 2013, D3D9); the proxies are x64 only, which is also why no D3D9 game has been captured |
 
