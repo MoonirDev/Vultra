@@ -796,6 +796,8 @@ struct CapturedDrawData {
     bool indexed = true;
     // D3D primitive topology (4 triangle list, 5 triangle strip).
     uint32_t topology = 4;
+    // D3D FrontCounterClockwise flag (1 = counter-clockwise is front).
+    uint32_t front_ccw = 0;
     bool scissor_enabled = false;
     bool scissor_empty = false;
     // An empty viewport draws nothing.
@@ -1740,9 +1742,14 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         *error = "depth read-only or mip-slice captures are not supported";
         return false;
     }
-    if (draw->cull_mode != 1) {
-        *error = "culling captures are not supported";
+    if (draw->cull_mode > 3) {
+        *error = "captured cull mode is not supported";
         return false;
+    }
+    {
+        uint32_t front_ccw = 0;
+        ParseU32(values, "front_ccw", &front_ccw);
+        draw->front_ccw = front_ccw;
     }
     const auto validate_sampler_state =
         [](uint32_t filter, uint32_t address_u, uint32_t address_v,
@@ -5899,7 +5906,11 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     rasterizer.cullMode = draw.cull_mode == 2   ? VK_CULL_MODE_FRONT_BIT
                           : draw.cull_mode == 3 ? VK_CULL_MODE_BACK_BIT
                                                 : VK_CULL_MODE_NONE;
-    rasterizer.frontFace = VK_FRONT_FACE_CLOCKWISE;
+    // The replay viewport is y-flipped, so D3D's front winding appears
+    // reversed in Vulkan: invert the captured FrontCounterClockwise.
+    rasterizer.frontFace = draw.front_ccw
+                               ? VK_FRONT_FACE_CLOCKWISE
+                               : VK_FRONT_FACE_COUNTER_CLOCKWISE;
     rasterizer.lineWidth = 1.0f;
     VkPipelineMultisampleStateCreateInfo multisample{
         VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};

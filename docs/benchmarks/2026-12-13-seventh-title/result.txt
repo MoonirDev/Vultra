@@ -1,0 +1,9 @@
+﻿Seventh title captured (Racket Nx, Unity VR, D3D11 via the staged proxies): 4 draws, 1024x768, RGBA8, triangle strips, 490 shaders.
+Culling support added this turn (cull modes 1-3 accepted, front_ccw captured and inverted for the y-flipped viewport):
+  draw_0: game-draw-replayed match=True validation_errors=0
+Remaining gaps exposed (recorded for the next pass):
+  draw_1: the external PS descriptor layout cannot be replayed
+  draw_2: pixels match but 1 validation error
+  draw_3: texture slots are not contiguous from slot 0 (slot 0 and 2 bound, slot 1 empty)
+Regressions: 20MTD 2602 exact, chain 2593-2602 10/10, D3D9 tolerated=32.
+191 unit tests, 0 failures.
