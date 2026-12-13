@@ -98,6 +98,25 @@ if (-not (Test-Path $GlApp) -or -not (Test-Path $OpenGlShim)) {
     }
 }
 
+# Live chained replay through the in-process renderer: five draws on one GPU
+# must validate (draw 2598 is the start of the captured range).
+if (Test-Path (Join-Path $Chain "draw_2598")) {
+    $result = Run-Bench -Name "live-chain" -Arguments @(
+        "--translation-live-shared", "--draw-capture-dir", (Join-Path $Chain "draw_2598"),
+        "--draw-replay-external-backend", "--draw-replay-shader-dir", (Join-Path $Chain "shaders"),
+        "--translation-live-shared-flag",
+        "--live-shared-chain-dir", (Join-Path $Chain "draw_2599"),
+        "--live-shared-chain-dir2", (Join-Path $Chain "draw_2600"),
+        "--live-shared-chain-dir3", (Join-Path $Chain "draw_2601"),
+        "--live-shared-chain-dir4", (Join-Path $Chain "draw_2602"),
+        "--validation", "--gpus", "0")
+    if ($null -eq $result -or $result.outcome -ne "validated") {
+        $failures += "live chain : not validated"
+    }
+} else {
+    $known += "live chain : draws 2598-2602 not captured - skipped"
+}
+
 # D3D9 proxy draws (documented 32-pixel tolerance).
 foreach ($case in @(@("d3d9-draw1", $D3d9Draw1), @("d3d9-draw2", $D3d9Draw2))) {
     if (-not (Test-Path $case[1])) { $failures += "$($case[0]) : capture missing"; continue }
