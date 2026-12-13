@@ -1535,3 +1535,10 @@
   tally is 42/42 (mips 0-6 all 6/6). The slice-1/draw_814 contradiction and the
   apparent CB-sensitivity residual were readback artifacts, not shader
   differences.
+
+- **K-123** T-477: live-shared rendering now accepts externally translated
+  shader pairs (the entry points previously rejected anything but the Unity
+  sprite pair before translation). Racket Nx draw_0 validates on GPU 0; on
+  GPUs 1 and 3 the checksum, flag, external and validation checks all pass but
+  one negative helper case is not rejected, so the harness outcome is still
+  `failed`. Recorded, not fixed.

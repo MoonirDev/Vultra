@@ -1,0 +1,17 @@
+Live-shared handoff with external shaders (T-477).
+Root cause: the six live-shared render entry points (ABI 3 CPU, GPU
+checksum, flagged, live-before, live-resources, live-depth) each hard-coded
+the Unity sprite VS/PS hashes and rejected every other pair before
+LoadLiveShaderPair could translate the captured shaders through the
+external backend.
+Fix: LoadLiveShaderPairChecked loads the pair first and enforces the
+hand-written Unity pair only when the external backend is not requested.
+Validated with Racket Nx draw_0 (captured shaders + external backend):
+  gpu 0 (AMD RX 6500 XT): outcome=validated success=True
+    checksum_match=True flag_match=True flag_mismatch_detected=True
+    external_verified=True validation_clean=True
+  gpu 1 (RTX 5060) and gpu 3 (RTX 3050):
+    checksum_match=True flag_match=True external_verified=True
+    validation_clean=True, but the harness fails with
+    "one or more negative helper cases were not rejected" (recorded).
+195 unit tests, 0 failures.

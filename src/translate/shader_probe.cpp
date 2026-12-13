@@ -7787,6 +7787,25 @@ bool LoadLiveShaderPair(const CapturedDrawData& draw,
     return true;
 }
 
+
+// The hand-written Unity pair is only valid for its own hashes; the external
+// backend translates whatever the capture contains.
+bool LoadLiveShaderPairChecked(const CapturedDrawData& draw,
+                               std::vector<uint8_t>* vs_spirv,
+                               std::vector<uint8_t>* ps_spirv, bool* external,
+                               std::string* error) {
+    if (!LoadLiveShaderPair(draw, vs_spirv, ps_spirv, external, error)) {
+        return false;
+    }
+    constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
+    constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
+    if (!*external &&
+        (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash)) {
+        if (error) *error = "no translated shader pair for the captured VS/PS hashes";
+        return false;
+    }
+    return true;
+}
 CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, bool validation,
                                                bool control, bool perturb_texture,
                                                bool perturb_ubo, int gpu_index,
@@ -15809,16 +15828,10 @@ bool RenderCapturedDrawPixels(const std::string& capture_dir, std::vector<uint8_
         if (error) *error = load_error;
         return false;
     }
-    constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
-    constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
-    if (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash) {
-        if (error) *error = "no translated shader pair for the captured VS/PS hashes";
-        return false;
-    }
     std::vector<uint8_t> vs_spirv;
     std::vector<uint8_t> ps_spirv;
     bool external = false;
-    if (!LoadLiveShaderPair(draw, &vs_spirv, &ps_spirv, &external, error)) {
+    if (!LoadLiveShaderPairChecked(draw, &vs_spirv, &ps_spirv, &external, error)) {
         return false;
     }
     wchar_t validation_text[8] = {};
@@ -15892,12 +15905,6 @@ bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_han
         }
         return false;
     }
-    constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
-    constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
-    if (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash) {
-        if (error) *error = "no translated shader pair for the captured VS/PS hashes";
-        return false;
-    }
     if (draw.width != width || draw.height != height) {
         if (error) *error = "the shared texture extent does not match the captured draw";
         return false;
@@ -15905,7 +15912,7 @@ bool RenderCapturedDrawToShared(const std::string& capture_dir, void* shared_han
     std::vector<uint8_t> vs_spirv;
     std::vector<uint8_t> ps_spirv;
     bool external = false;
-    if (!LoadLiveShaderPair(draw, &vs_spirv, &ps_spirv, &external, error)) {
+    if (!LoadLiveShaderPairChecked(draw, &vs_spirv, &ps_spirv, &external, error)) {
         return false;
     }
     wchar_t validation_text[8] = {};
@@ -15956,12 +15963,6 @@ bool RenderCapturedDrawToSharedGpuChecksum(
     if (!SharedCaptureFormatMatches(draw.rtv_format, dxgi_format, error)) {
         return false;
     }
-    constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
-    constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
-    if (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash) {
-        if (error) *error = "no translated shader pair for the captured VS/PS hashes";
-        return false;
-    }
     if (draw.width != width || draw.height != height) {
         if (error) *error = "the shared texture extent does not match the captured draw";
         return false;
@@ -15969,7 +15970,7 @@ bool RenderCapturedDrawToSharedGpuChecksum(
     std::vector<uint8_t> vs_spirv;
     std::vector<uint8_t> ps_spirv;
     bool external = false;
-    if (!LoadLiveShaderPair(draw, &vs_spirv, &ps_spirv, &external, error)) {
+    if (!LoadLiveShaderPairChecked(draw, &vs_spirv, &ps_spirv, &external, error)) {
         return false;
     }
     wchar_t validation_text[8] = {};
@@ -16021,12 +16022,6 @@ bool RenderCapturedDrawToSharedFlagged(
     if (!SharedCaptureFormatMatches(draw.rtv_format, dxgi_format, error)) {
         return false;
     }
-    constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
-    constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
-    if (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash) {
-        if (error) *error = "no translated shader pair for the captured VS/PS hashes";
-        return false;
-    }
     if (draw.width != width || draw.height != height) {
         if (error) *error = "the shared texture extent does not match the captured draw";
         return false;
@@ -16034,7 +16029,7 @@ bool RenderCapturedDrawToSharedFlagged(
     std::vector<uint8_t> vs_spirv;
     std::vector<uint8_t> ps_spirv;
     bool external = false;
-    if (!LoadLiveShaderPair(draw, &vs_spirv, &ps_spirv, &external, error)) {
+    if (!LoadLiveShaderPairChecked(draw, &vs_spirv, &ps_spirv, &external, error)) {
         return false;
     }
     wchar_t validation_text[8] = {};
@@ -16085,12 +16080,6 @@ bool RenderCapturedDrawToSharedFlaggedLiveBefore(
     if (!SharedCaptureFormatMatches(draw.rtv_format, dxgi_format, error)) {
         return false;
     }
-    constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
-    constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
-    if (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash) {
-        if (error) *error = "no translated shader pair for the captured VS/PS hashes";
-        return false;
-    }
     if (draw.width != width || draw.height != height) {
         if (error) *error = "the shared texture extent does not match the captured draw";
         return false;
@@ -16098,7 +16087,7 @@ bool RenderCapturedDrawToSharedFlaggedLiveBefore(
     std::vector<uint8_t> vs_spirv;
     std::vector<uint8_t> ps_spirv;
     bool external = false;
-    if (!LoadLiveShaderPair(draw, &vs_spirv, &ps_spirv, &external, error)) {
+    if (!LoadLiveShaderPairChecked(draw, &vs_spirv, &ps_spirv, &external, error)) {
         return false;
     }
     wchar_t validation_text[8] = {};
@@ -16155,12 +16144,6 @@ bool RenderCapturedDrawToSharedFlaggedLiveResources(
     if (!SharedCaptureFormatMatches(draw.rtv_format, dxgi_format, error)) {
         return false;
     }
-    constexpr const char* kUnityVsHash = "0x6ac4a20eccdabf3f";
-    constexpr const char* kUnityPsHash = "0x376df559ebf1cde2";
-    if (draw.vs_hash != kUnityVsHash || draw.ps_hash != kUnityPsHash) {
-        if (error) *error = "no translated shader pair for the captured VS/PS hashes";
-        return false;
-    }
     if (draw.width != width || draw.height != height) {
         if (error) *error = "the shared texture extent does not match the captured draw";
         return false;
@@ -16168,7 +16151,7 @@ bool RenderCapturedDrawToSharedFlaggedLiveResources(
     std::vector<uint8_t> vs_spirv;
     std::vector<uint8_t> ps_spirv;
     bool external = false;
-    if (!LoadLiveShaderPair(draw, &vs_spirv, &ps_spirv, &external, error)) {
+    if (!LoadLiveShaderPairChecked(draw, &vs_spirv, &ps_spirv, &external, error)) {
         return false;
     }
     wchar_t validation_text[8] = {};
