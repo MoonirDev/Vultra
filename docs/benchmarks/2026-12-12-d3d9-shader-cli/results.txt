@@ -41,3 +41,4 @@ corpus ps_3_0 with /O3 /Gfp: 28 instructions, module valid
 corpus ps_3_0 (texture-dependent if_gt comparison): 5 instructions, module valid
 corpus ps_3_0 compiled with /Zi (debug info comment tokens, 1320 input bytes): 26 instructions, module valid
 corpus ps_3_0 with cmp-based conditionals: 7 instructions, module valid; correction: predication is synthetic-only
+corpus ps_3_0 /Gfa (two conditional assignments): module valid
