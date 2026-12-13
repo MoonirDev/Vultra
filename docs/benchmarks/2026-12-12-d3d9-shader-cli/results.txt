@@ -27,3 +27,5 @@ corpus ps_3_0 (texCUBE with explicit gradients): fixed to use vec3 gradients; mo
 corpus ps_3_0 ([branch] on texture data + [flatten] with dot): 10 instructions, module valid
 corpus ps_3_0 (continue in a loop, fmod, clamp, step, saturate): 28 instructions, 7260 SPIR-V bytes, module valid
 corpus ps_3_sw (software reference compiler output): 26 instructions, 5932 SPIR-V bytes, module valid
+corpus ps_3_0 compiled with /Gfa (avoid flow control): 26 instructions, module valid
+corpus ps_3_0 compiled with /O1 (minimize size): 26 instructions, module valid
