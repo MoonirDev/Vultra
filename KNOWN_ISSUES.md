@@ -1487,4 +1487,8 @@
   viewport, scissor off, fill, cull, front-CCW, shaders, CBs, sampler and depth
   state), and the VS writes all four SV_POSITION components. The residual is
   therefore a D3D-side write/skip difference invisible to draw-only capture.
-  Recorded, not fixed.
+  T-439 replayed all 42 cube-face draws of a fresh capture: 31 match, and the
+  failures follow a face pattern - slice 0 (the only face whose draw changes
+  the target) matches at every mip, slice 1 mismatches at every mip, and mip 0
+  also fails slices 2-5. The residual is the unchanged-target case. Recorded,
+  not fixed.

@@ -1,0 +1,16 @@
+Cube-face replay set on a fresh Lethal Company capture (T-439).
+Capture 500-900 with the mip-aware, multi-slice, eight-slot proxy:
+  42 cube-face draws, R16G16B16A16_FLOAT RTV, mips 0-6 x slices 0-5.
+All 42 were replayed with the external backend and validation:
+  matched 31 of 42
+  slice 0: matches at every mip, and is the only face whose draw changes
+           the target in D3D11
+  slice 1: mismatches at every mip; D3D11 leaves the target unchanged
+  slices 2-5: match at mips 1-6 (target unchanged in D3D11), mismatch at mip 0
+The pattern is systematic by face, not random precision noise: our replay
+reproduces D3D11 when the captured draw changed the target, and for
+unchanged targets whenever our shader output happens to equal the before
+content. Slice 1 is the single face where our output differs from an
+unchanged target at every mip.
+This is the same class as draw_814 (unchanged target, replay writes).
+193 unit tests, 0 failures.
