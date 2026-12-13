@@ -898,7 +898,9 @@ FrameSequenceReplayResult RunCapturedFrameSequence(
             }
         }
     }
+    // Every replayed draw must match, not only the final one.
     result.success = result.draws.size() == entries.size() &&
+                     result.matched_draws == result.draw_count &&
                      result.final_match &&
                      (!validation || result.validation_clean);
     result.outcome = result.success ? "frame-sequence-replayed"

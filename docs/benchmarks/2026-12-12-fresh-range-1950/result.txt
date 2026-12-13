@@ -1,0 +1,6 @@
+﻿Fresh range 1950-1955 (interleaved, replayed as a multi-group sequence on 3 GPUs):
+  draw 1950 on the AMD RX 6500 XT: mismatched=334 max_delta=1 (vendor precision difference)
+  draws 1951-1955: exact
+The sequence aggregation was found to report success when only the FINAL draw
+matched; it now requires every draw to match, so this range correctly reports
+outcome=replay-failed success=false matched=5/6 while final_match stayed true.
