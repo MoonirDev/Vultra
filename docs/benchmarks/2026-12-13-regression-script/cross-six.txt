@@ -1,0 +1,7 @@
+The cross-GPU regression item now runs six draws (T-608).
+draw_2597 -> draw_2602 with five chain hops and --live-shared-second-gpu,
+requiring outcome=validated and cross_match.
+A first run failed only because the GL app binary was still the
+experimental one; rebuilding it from the committed source restored
+regressions: ok.
+196 unit tests, 0 failures.

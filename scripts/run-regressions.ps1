@@ -128,15 +128,16 @@ if (Test-Path (Join-Path $Chain "draw_2597")) {
 
 # Cross-GPU chain: five draws with the cross-device hops included must
 # validate on both devices.
-if ((Test-Path (Join-Path $Chain "draw_2598")) -and $SecondGpu -ge 0) {
+if ((Test-Path (Join-Path $Chain "draw_2597")) -and $SecondGpu -ge 0) {
     $result = Run-Bench -Name "cross-chain" -Arguments @(
-        "--translation-live-shared", "--draw-capture-dir", (Join-Path $Chain "draw_2598"),
+        "--translation-live-shared", "--draw-capture-dir", (Join-Path $Chain "draw_2597"),
         "--draw-replay-external-backend", "--draw-replay-shader-dir", (Join-Path $Chain "shaders"),
         "--translation-live-shared-flag",
-        "--live-shared-chain-dir", (Join-Path $Chain "draw_2599"),
-        "--live-shared-chain-dir2", (Join-Path $Chain "draw_2600"),
-        "--live-shared-chain-dir3", (Join-Path $Chain "draw_2601"),
-        "--live-shared-chain-dir4", (Join-Path $Chain "draw_2602"),
+        "--live-shared-chain-dir", (Join-Path $Chain "draw_2598"),
+        "--live-shared-chain-dir2", (Join-Path $Chain "draw_2599"),
+        "--live-shared-chain-dir3", (Join-Path $Chain "draw_2600"),
+        "--live-shared-chain-dir4", (Join-Path $Chain "draw_2601"),
+        "--live-shared-chain-dir5", (Join-Path $Chain "draw_2602"),
         "--live-shared-second-gpu", "$SecondGpu",
         "--validation", "--gpus", "0")
     if ($null -eq $result -or $result.outcome -ne "validated" -or
