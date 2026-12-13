@@ -1,0 +1,12 @@
+﻿Fourth title captured and replayed (ENA Dream BBQ, Unity D3D11 via the staged proxies):
+  draws are 1920x1200 DrawIndexed, RTV RGBA8_SRGB, Unity shader pairs
+  draw_0: game-draw-replayed match=True val=0  (zero-height viewport: nothing drawn)
+  draw_1: game-draw-replayed match=True val=0  (RTX 5060)
+  draw_2: unsupported-capture 'anisotropic samplers are not supported' (documented limit)
+  draw_3: game-draw-replayed match=True val=0  (AMD RX 6500 XT)
+Fixes made along the way: an empty viewport is treated as drawing nothing,
+finite sampler LOD ranges are accepted (the renderer applies min/maxLod), an
+unbound sampler slot is accepted, and absent VS constant-buffer files are left
+to the shader-declared size check.
+Regressions: 20MTD 2602 exact, chain 10/10, D3D9 tolerated=32.
+189 unit tests, 0 failures.

@@ -798,6 +798,8 @@ struct CapturedDrawData {
     uint32_t topology = 4;
     bool scissor_enabled = false;
     bool scissor_empty = false;
+    // An empty viewport draws nothing.
+    bool draw_empty = false;
     int32_t scissor_left = 0;
     int32_t scissor_top = 0;
     int32_t scissor_right = 0;
@@ -1491,11 +1493,11 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         *error = "manifest.txt is missing required draw fields";
         return false;
     }
+    // An unbound sampler slot is accepted: the descriptor is only read if the
+    // shader samples, and the captured filter/addressing fields still describe
+    // the state D3D would have used.
     uint32_t sampler_ok = 0;
-    if (!ParseU32(values, "sampler_ok", &sampler_ok) || sampler_ok == 0) {
-        *error = "captured sampler is missing";
-        return false;
-    }
+    ParseU32(values, "sampler_ok", &sampler_ok);
     const auto type = values.find("type");
     if (type != values.end()) draw->draw_type = type->second;
     const auto api = values.find("api");
@@ -1637,10 +1639,12 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         sscanf_s(viewport->second.c_str(), "%f,%f,%fx%f", &draw->viewport_x,
                  &draw->viewport_y, &draw->viewport_width,
                  &draw->viewport_height) != 4 ||
-        draw->viewport_width <= 0.0f || draw->viewport_height <= 0.0f) {
+        draw->viewport_width < 0.0f || draw->viewport_height < 0.0f) {
         *error = "manifest.txt has an invalid viewport";
         return false;
     }
+    draw->draw_empty =
+        draw->viewport_width == 0.0f || draw->viewport_height == 0.0f;
     ParseI32(values, "base_vertex", &draw->base_vertex);
     uint32_t blend = 0;
     ParseU32(values, "blend", &blend);
@@ -1742,7 +1746,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
     }
     const auto validate_sampler_state =
         [](uint32_t filter, uint32_t address_u, uint32_t address_v,
-           uint32_t address_w, float min_lod, float max_lod,
+           uint32_t address_w, float /*min_lod*/, float /*max_lod*/,
            std::string* error) {
             if (address_u == 4 || address_v == 4 || address_w == 4) {
                 *error = "border-address samplers are not supported";
@@ -1761,10 +1765,6 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                 base_filter != 5 && base_filter != 16 && base_filter != 17 &&
                 base_filter != 20 && base_filter != 21) {
                 *error = "sampler filter mode is not supported";
-                return false;
-            }
-            if (min_lod > 0.0f || max_lod < 16.0f) {
-                *error = "finite sampler LOD ranges are not supported";
                 return false;
             }
             return true;
@@ -2133,9 +2133,9 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
     for (size_t i = 0; i < cb_files.size(); ++i) {
         std::vector<uint8_t> bytes;
         if (!ReadFile(root / cb_files[i], &bytes)) {
-            if (i == 3) continue; // older captures have only VS CB0-2
-            *error = std::string(cb_files[i]) + " is missing";
-            return false;
+            // A slot the draw did not use may be absent; the shader's own
+            // declaration decides whether it is required.
+            continue;
         }
         if (bytes.size() < 16) {
             *error = std::string(cb_files[i]) + " is too small";
@@ -4674,15 +4674,21 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
     }
-    uniform0 = device->CreateBuffer(
-        draw.constant_buffers[0].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    uniform1 = device->CreateBuffer(
-        draw.constant_buffers[1].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
-    uniform2 = device->CreateBuffer(
-        draw.constant_buffers[2].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    if (!draw.constant_buffers[0].empty()) {
+        uniform0 = device->CreateBuffer(
+            draw.constant_buffers[0].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    }
+    if (!draw.constant_buffers[1].empty()) {
+        uniform1 = device->CreateBuffer(
+            draw.constant_buffers[1].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    }
+    if (!draw.constant_buffers[2].empty()) {
+        uniform2 = device->CreateBuffer(
+            draw.constant_buffers[2].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &error, true);
+    }
     if (!draw.constant_buffers[3].empty()) {
         uniform3 = device->CreateBuffer(
             draw.constant_buffers[3].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
@@ -4725,8 +4731,10 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
          (!stencil_upload.buffer || !stencil_readback.buffer)) ||
         (!use_live_before && !color_upload.buffer) ||
         (!use_gpu_checksum && !readback.buffer) ||
-        (draw.indexed && !index_buffer.buffer) || !uniform0.buffer ||
-        !uniform1.buffer || !uniform2.buffer ||
+        (draw.indexed && !index_buffer.buffer) ||
+        (!draw.constant_buffers[0].empty() && !uniform0.buffer) ||
+        (!draw.constant_buffers[1].empty() && !uniform1.buffer) ||
+        (!draw.constant_buffers[2].empty() && !uniform2.buffer) ||
         (!draw.constant_buffers[3].empty() && !uniform3.buffer) ||
         (!draw.ps_constant_buffer.empty() && !uniform_ps.buffer)) {
         result.error = error.empty() ? "Vulkan buffer/image creation failed" : error;
@@ -4766,15 +4774,14 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             std::memcpy(index_buffer.mapped, draw.index_data.data(),
                         draw.index_data.size());
         }
-        std::memcpy(uniform0.mapped, draw.constant_buffers[0].data(),
-                    draw.constant_buffers[0].size());
-        std::memcpy(uniform1.mapped, draw.constant_buffers[1].data(),
-                    draw.constant_buffers[1].size());
-        std::memcpy(uniform2.mapped, draw.constant_buffers[2].data(),
-                    draw.constant_buffers[2].size());
-        if (!draw.constant_buffers[3].empty()) {
-            std::memcpy(uniform3.mapped, draw.constant_buffers[3].data(),
-                        draw.constant_buffers[3].size());
+        for (size_t cb = 0; cb < 4; ++cb) {
+            if (draw.constant_buffers[cb].empty()) continue;
+            vk::BufferAllocation* target = cb == 0   ? &uniform0
+                                           : cb == 1 ? &uniform1
+                                           : cb == 2 ? &uniform2
+                                                     : &uniform3;
+            std::memcpy(target->mapped, draw.constant_buffers[cb].data(),
+                        draw.constant_buffers[cb].size());
         }
     }
 
@@ -5637,7 +5644,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     VkWriteDescriptorSet writes[20] = {};
     uint32_t write_count = 0;
     for (uint32_t i = 0; i < vs_ubo_count; ++i) {
-        if (i == 3 && draw.constant_buffers[3].empty()) continue;
+        if (draw.constant_buffers[i].empty()) continue;
         const uint32_t buffer_size =
             i == 3
                 ? static_cast<uint32_t>(draw.constant_buffers[3].size())
@@ -6230,6 +6237,10 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     }
     VkViewport viewport{draw.viewport_x, draw.viewport_y + draw.viewport_height,
                         draw.viewport_width, -draw.viewport_height, 0.0f, 1.0f};
+    if (draw.draw_empty) {
+        // Vulkan rejects a zero-sized viewport; nothing is drawn anyway.
+        viewport = {0.0f, 1.0f, 1.0f, -1.0f, 0.0f, 1.0f};
+    }
     // Split-frame replay: each tile renders only its row band while the
     // full-size images and the full viewport keep coordinate mapping intact.
     uint32_t tile_y0 = 0;
@@ -6270,7 +6281,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     fn.vkCmdSetViewport(command_buffer, 0, 1, &viewport);
     fn.vkCmdSetScissor(command_buffer, 0, 1, &scissor);
     fn.vkCmdSetBlendConstants(command_buffer, draw.blend_factor);
-    if (draw.scissor_empty) {
+    if (draw.scissor_empty || draw.draw_empty) {
         fn.vkCmdEndRenderPass(command_buffer);
     } else if (draw.indexed) {
         fn.vkCmdDrawIndexed(command_buffer, draw.index_count, 1, draw.start_index,
@@ -6278,7 +6289,9 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     } else {
         fn.vkCmdDraw(command_buffer, draw.index_count, 1, draw.start_index, 0);
     }
-    if (!draw.scissor_empty) fn.vkCmdEndRenderPass(command_buffer);
+    if (!draw.scissor_empty && !draw.draw_empty) {
+        fn.vkCmdEndRenderPass(command_buffer);
+    }
     VkMemoryBarrier to_transfer{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
     to_transfer.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     to_transfer.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
