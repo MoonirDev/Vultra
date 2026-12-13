@@ -73,8 +73,86 @@ uint64_t Fnv1a(const std::string& text) {
     return hash;
 }
 
-using ReadPixelsFn = void(WINAPI*)(int, int, int, int, unsigned, unsigned, void*);
 using GetIntegervFn = void(WINAPI*)(unsigned, int*);
+using GetBufferParameterivFn = void(WINAPI*)(unsigned, unsigned, int*);
+using GetBufferSubDataFn = void(WINAPI*)(unsigned, int, int, void*);
+using GetVertexAttribivFn = void(WINAPI*)(unsigned, unsigned, int*);
+using GetVertexAttribPointervFn = void(WINAPI*)(unsigned, unsigned, void**);
+
+// Captures the bound vertex/index buffers and the enabled attribute layout.
+// Returns false when the buffers cannot be read.
+bool CaptureGeometry(void* real_wgl, std::string* layout_text) {
+    using WglGetProcAddressFn = PROC(WINAPI*)(LPCSTR);
+    const auto real_wgl_address =
+        reinterpret_cast<WglGetProcAddressFn>(real_wgl);
+    if (real_wgl_address == nullptr) return false;
+    const auto get_buffer_parameteriv =
+        reinterpret_cast<GetBufferParameterivFn>(
+            real_wgl_address("glGetBufferParameteriv"));
+    const auto get_buffer_sub_data = reinterpret_cast<GetBufferSubDataFn>(
+        real_wgl_address("glGetBufferSubData"));
+    const auto get_attrib_iv =
+        reinterpret_cast<GetVertexAttribivFn>(real_wgl_address("glGetVertexAttribiv"));
+    const auto get_attrib_pointer = reinterpret_cast<GetVertexAttribPointervFn>(
+        real_wgl_address("glGetVertexAttribPointerv"));
+    const auto get_integer = reinterpret_cast<GetIntegervFn>(
+        GetProcAddress(RealModule(), "glGetIntegerv"));
+    if (!get_buffer_parameteriv || !get_buffer_sub_data || !get_attrib_iv ||
+        !get_attrib_pointer || !get_integer) {
+        return false;
+    }
+    int array_buffer = 0;
+    int element_buffer = 0;
+    get_integer(0x8894 /* ARRAY_BUFFER_BINDING */, &array_buffer);
+    get_integer(0x8895 /* ELEMENT_ARRAY_BUFFER_BINDING */, &element_buffer);
+    if (array_buffer == 0 || element_buffer == 0) return false;
+    int vb_size = 0;
+    int ib_size = 0;
+    get_buffer_parameteriv(0x8892 /* ARRAY_BUFFER */, 0x8764 /* BUFFER_SIZE */, &vb_size);
+    get_buffer_parameteriv(0x8893 /* ELEMENT_ARRAY_BUFFER */, 0x8764, &ib_size);
+    if (vb_size <= 0 || ib_size <= 0 || vb_size > 16 * 1024 * 1024 ||
+        ib_size > 16 * 1024 * 1024) {
+        return false;
+    }
+    std::vector<unsigned char> vb(static_cast<size_t>(vb_size));
+    std::vector<unsigned char> ib(static_cast<size_t>(ib_size));
+    get_buffer_sub_data(0x8892, 0, vb_size, vb.data());
+    get_buffer_sub_data(0x8893, 0, ib_size, ib.data());
+    WriteCaptureBytes("shim\\vb.bin", vb.data(), vb.size());
+    WriteCaptureBytes("shim\\ib.bin", ib.data(), ib.size());
+    const auto format_for = [](int type, int size) -> int {
+        if (type == 0x1406 /* FLOAT */) {
+            if (size == 1) return 41;
+            if (size == 2) return 16;
+            if (size == 3) return 6;
+            if (size == 4) return 2;
+        }
+        return 0;
+    };
+    layout_text->clear();
+    for (unsigned location = 0; location < 8; ++location) {
+        int enabled = 0;
+        int size = 0;
+        int stride = 0;
+        int type = 0;
+        void* pointer = nullptr;
+        get_attrib_iv(location, 0x8622 /* ENABLED */, &enabled);
+        if (enabled == 0) continue;
+        get_attrib_iv(location, 0x8623 /* SIZE */, &size);
+        get_attrib_iv(location, 0x8624 /* STRIDE */, &stride);
+        get_attrib_iv(location, 0x8625 /* TYPE */, &type);
+        get_attrib_pointer(location, 0x8645 /* POINTER */, &pointer);
+        const int format = format_for(type, size);
+        if (format == 0) continue;
+        *layout_text += "semantic=ATTRIB semantic_index=" + std::to_string(location) +
+                        " format=" + std::to_string(format) + " slot=0 offset=" +
+                        std::to_string(reinterpret_cast<uintptr_t>(pointer)) +
+                        " classification=0 step=0\n";
+    }
+    return !layout_text->empty();
+}
+
+using ReadPixelsFn = void(WINAPI*)(int, int, int, int, unsigned, unsigned, void*);
 using GetProgramivFn = void(WINAPI*)(unsigned, unsigned, int*);
 using GetAttachedShadersFn = void(WINAPI*)(unsigned, unsigned, int*, unsigned*);
 using GetShaderivFn = void(WINAPI*)(unsigned, unsigned, int*);
@@ -212,6 +290,18 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
         LogLine(summary);
         captured = true;
         CaptureShaders(RealModule());
+        std::string layout_text;
+        if (CaptureGeometry(
+                reinterpret_cast<void*>(GetProcAddress(RealModule(),
+                                                      "wglGetProcAddress")),
+                &layout_text)) {
+            WriteCaptureBytes("shim\\input_layout.txt", layout_text.data(),
+                              layout_text.size());
+            LogLine("geometry captured: " + std::to_string(layout_text.size()) +
+                    " layout bytes");
+        } else {
+            LogLine("geometry capture failed");
+        }
     }
 }
 

@@ -1,0 +1,16 @@
+The GL shim captures live geometry (T-527).
+CaptureGeometry reads the bound ARRAY_BUFFER and ELEMENT_ARRAY_BUFFER
+(size via glGetBufferParameteriv, data via glGetBufferSubData) and the
+enabled attribute layout (glGetVertexAttribiv/glGetVertexAttribPointerv).
+Run of vultra_opengl_app with the shim staged:
+  shim\vb.bin (64 bytes): identical to the app capture
+  shim\ib.bin (12 bytes): identical to the app capture
+  shim\input_layout.txt (166 bytes):
+    semantic=ATTRIB semantic_index=0 format=16 slot=0 offset=0 ...
+    semantic=ATTRIB semantic_index=1 format=16 slot=0 offset=8 ...
+  app input_layout.txt uses POSITION/TEXCOORD semantics.
+So the buffer and layout capture is exact. The remaining design point is
+the semantic convention: the replay maps VS inputs by semantic name, while
+GL attributes only have locations, so arbitrary GLSL needs a location-based
+mapping. The full manifest (blend/depth/scissor state) is still to port.
+196 unit tests, 0 failures.
