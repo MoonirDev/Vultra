@@ -1,0 +1,18 @@
+Combined cross-GPU and second hop (T-532).
+Running the SDK chain with a second GPU AND a third capture together first
+exposed a test-design conflict: the cross-GPU block still compares against
+draw 2602 while its before input is draw 2600's output once a second hop is
+chained in.
+Fix for now: the cross-GPU block is skipped when a second hop is requested,
+and the example only requires cross_match when no second hop is set.
+Results:
+  2600 -> 2601 -> 2602, second GPU 1:
+    status=0 chain_match=1 chain2_match=1 host_round_trip_match=1 exit=0
+  2601 -> 2602, GPU 0 -> 1:
+    status=0 chain_match=1 cross_match=1 host_round_trip_match=1 exit=0
+Standard regression set after T-531:
+  196 unit tests, 0 failures
+  racket draw_0/2/3 match=True (draw_1 needs an HMD re-capture)
+  20MTD 2602 match=True, chain 2593-2602 10/10, D3D9 tolerated=32
+Combining both properly needs hop 2 to run on the second device starting
+from the host image - recorded.

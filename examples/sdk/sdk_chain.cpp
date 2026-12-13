@@ -42,7 +42,10 @@ int main(int argc, char** argv) {
         std::printf("last_error=%s\n", vultra_sdk_last_error());
         return 1;
     }
-    const bool cross_ok = options.second_gpu_index < 0 || result.cross_match != 0;
+    // The cross-GPU half is skipped when a second hop is chained in.
+    const bool cross_expected =
+        options.second_gpu_index >= 0 && options.chain2_capture_dir == nullptr;
+    const bool cross_ok = !cross_expected || result.cross_match != 0;
     const bool chain_ok = result.chain_match != 0 && cross_ok &&
                           (argc <= 6 || result.chain2_match != 0);
     return chain_ok ? 0 : 1;

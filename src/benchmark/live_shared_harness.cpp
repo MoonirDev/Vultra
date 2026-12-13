@@ -1687,7 +1687,11 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                 // Cross-GPU half: the host intermediate goes to a second
                 // D3D11 device on another adapter, which the helper then
                 // renders on.
-                if (second_gpu_index >= 0 && !chain_host_image.empty()) {
+                // The cross-GPU case renders the first chain draw's output on the
+                // other adapter; with a second hop the references no longer line
+                // up, so the two experiments are mutually exclusive for now.
+                if (second_gpu_index >= 0 && !chain_host_image.empty() &&
+                    chain2_capture_dir.empty()) {
                     ComPtr<IDXGIAdapter1> second_adapter;
                     if (SUCCEEDED(factory->EnumAdapters1(
                             static_cast<UINT>(second_gpu_index), &second_adapter)) &&
