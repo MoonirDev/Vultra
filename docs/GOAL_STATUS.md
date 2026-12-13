@@ -46,6 +46,24 @@ Still open at the goal level: general D3D translation, live in-game multi-GPU
 rendering as a product, a production overlay and a stable SDK API. Racket
 draw_1 needs an HMD re-capture and the `opengl32` ICD design is undecided.
 
+Later in the same session (after the first summary):
+
+- Multi-GPU chains: six draws on one GPU, six draws across two GPUs in
+  both directions (primary and second device each run the full sequence),
+  exposed through `vultra_sdk_replay_chain` (chain2-chain5).
+- OpenGL shim: intercepts `wglGetProcAddress`, captures complete draws
+  (manifest, VB/IB, attribute layout by location, GLSL sources, texture
+  units with mip chains, sampler state, uniform blocks, blend/depth/stencil
+  and rasterizer state) and replays them exactly through GLSL -> SPIR-V ->
+  Vulkan; works in both bitnesses.
+- D3D9: the 32-bit proxy captures real draws and the replay matches with the
+  documented 32-pixel tolerance; the recursive capture lock was fixed.
+- `scripts/run-regressions.ps1` runs the whole standard set (unit tests,
+  game draw replays, frame chain, live and cross-GPU chains, SDK chain,
+  D3D9 draws, GL shim in both bitnesses).
+- Open: a GL small-viewport color mismatch where GL samples textures the
+  shim cannot observe at the queried units - needs a GPU frame debugger.
+
 ## Current experimental milestones
 
 - **T-091:** one immediate-context 20MTD `DrawIndexed` captured with VB/IB,
