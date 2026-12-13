@@ -1514,3 +1514,9 @@
   coverage and the no-op explanation is falsified - the after image equalling
   before means the written values equal the pre-existing content. The residual
   is a shader-result difference. Recorded, not fixed.
+
+- **K-121** T-453: a deferred-context array-RTV draw crashes inside the AMD
+  driver (`amdxx64.dll`, 0xc0000005) when captured, so the subresource-aware
+  deferred readback cannot be validated end to end on this machine. The
+  deferred 2D capture works and replays exactly, and the subresource math has
+  a WARP unit test (T-452).

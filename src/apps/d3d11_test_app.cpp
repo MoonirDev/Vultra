@@ -282,13 +282,17 @@ bool WriteRawBackbuffer(ID3D11Device* device, ID3D11DeviceContext* context,
             std::ofstream output(path, std::ios::binary);
             ok = output.good();
             if (ok) {
-                for (UINT y = 0; y < desc.Height; ++y) {
-                    const auto* row = static_cast<const uint8_t*>(mapped.pData) +
-                                      static_cast<size_t>(y) * mapped.RowPitch;
-                    output.write(reinterpret_cast<const char*>(row),
-                                 static_cast<std::streamsize>(desc.Width) * 4);
+                for (UINT slice = 0; slice < desc.ArraySize && ok; ++slice) {
+                    const auto* slice_data = static_cast<const uint8_t*>(mapped.pData) +
+                                             static_cast<size_t>(slice) * mapped.DepthPitch;
+                    for (UINT y = 0; y < desc.Height; ++y) {
+                        const auto* row = slice_data +
+                                          static_cast<size_t>(y) * mapped.RowPitch;
+                        output.write(reinterpret_cast<const char*>(row),
+                                     static_cast<std::streamsize>(desc.Width) * 4);
+                    }
+                    ok = output.good();
                 }
-                ok = output.good();
             }
         }
         if (mapped_ok) context->Unmap(staging, 0);

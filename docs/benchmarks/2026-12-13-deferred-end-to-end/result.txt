@@ -1,0 +1,16 @@
+Deferred capture end to end (T-453).
+With VULTRA_DRAW_FULL_DEFERRED=1 the app's --deferred probe (deferred context
++ command list) is captured by the proxy:
+  deferred=ok decoy_status_absent=1 capture_status_present=1
+  manifest_present=1 target_written=1 passed=1
+  manifest: type=DrawIndexed rtv_format=28 rtv_width=64 rtv_height=64 rtv_ok=1
+  replay: game-draw-replayed match=True val=0
+So the deferred readback works end to end for a 2D target.
+Attempting the array-RTV slice-1 validation (target ArraySize=2, RTV for slice 1)
+crashed with an access violation inside the AMD driver:
+  faulting module amdxx64.dll 32.0.21045.29003, exception 0xc0000005
+The probe was restored to its 2D target. The subresource math is covered by
+the T-452 unit test; a deferred-context array-RTV capture cannot be validated
+on this machine.
+Also: WriteTextureBytes now writes every array slice (slice-major).
+194 unit tests, 0 failures.
