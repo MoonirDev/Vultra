@@ -1,0 +1,16 @@
+ATLYSS coverage across the fresh capture (T-469).
+Draws 15-30 replayed:
+  11 exact, 5 mismatched, 0 named unsupported errors
+  draw_16 max_delta=2, draw_19 max_delta=2, draw_22 max_delta=3,
+  draw_25 max_delta=3, draw_28 max_delta=3
+draw_19 and draw_25 both sample the same BC7 800x600 view with bilinear
+filtering and differ only inside 140,56-500,304 - the documented filtering
+precision difference.
+Cumulative for draws 0-30: 21 exact, 10 mismatched (all max_delta <= 3),
+0 named unsupported errors.
+Standard regression set afterwards:
+  195 unit tests, 0 failures
+  racket draw_0/2/3 match=True val=0 (draw_1 needs an HMD re-capture)
+  20MTD 2602 match=True val=0
+  chain 2593-2602 matched=10 val=0
+  D3D9 proxy tolerated=32 val=0
