@@ -1,0 +1,11 @@
+The GL regression item regenerates its capture (T-566).
+scripts/run-regressions.ps1 now stages the opengl32 shim beside the GL app
+(opengl32.dll = shim, opengl32_real.dll = system opengl32.dll), runs
+vultra_opengl_app with VULTRA_GL_CAPTURE_DIR, VULTRA_GL_APP_CAPTURE=0 and
+VULTRA_GL_NEAREST=1, unstages both DLLs, and only then replays the capture
+with an exact-match requirement. -GlApp and -OpenGlShim are parameters.
+Run after deleting the previous capture:
+  196 test(s), 0 failure(s)
+  known: racket draw_1 : known mismatch (missing cube texture)
+  regressions: ok (exit 0)
+  regenerated capture exists: True

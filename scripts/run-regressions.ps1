@@ -5,7 +5,9 @@ param(
     [string]$Chain = "$env:TEMP\vultra-20mtd-2593b",
     [string]$D3d9Draw1 = "$env:TEMP\vultra-d3d9-index-1",
     [string]$D3d9Draw2 = "$env:TEMP\vultra-d3d9-draw2",
-    [string]$GlCapture = "$env:TEMP\vultra-gl-x86-4units"
+    [string]$GlCapture = "$env:TEMP\vultra-gl-x86-4units",
+    [string]$GlApp = ".\build\bin\vultra_opengl_app.exe",
+    [string]$OpenGlShim = ".\build\bin\vultra_opengl32_proxy.dll"
 )
 
 # Standard regression set: unit tests, game draw replays, the live frame
@@ -65,16 +67,35 @@ if ($null -eq $result -or $result.outcome -ne "frame-sequence-replayed") {
     $failures += "chain 2593-2602 : not replayed"
 }
 
-# OpenGL shim capture: four texture units with NEAREST filtering replay
-# exactly.
-if (-not (Test-Path $GlCapture)) {
-    $failures += "gl shim : capture missing"
+# OpenGL shim capture: regenerate it (shim staged beside the GL app, four
+# texture units with NEAREST filtering) and replay it exactly.
+if (-not (Test-Path $GlApp) -or -not (Test-Path $OpenGlShim)) {
+    $failures += "gl shim : app or shim missing"
 } else {
-    $result = Run-Bench -Name "gl-shim" -Arguments @(
-        "--translation-draw-replay", "--draw-capture-dir", $GlCapture,
-        "--draw-replay-external-backend", "--draw-replay-shader-dir", (Join-Path $GlCapture "shaders"),
-        "--validation")
-    if ($null -eq $result -or -not $result.pixels_match) { $failures += "gl shim : mismatch" }
+    $glDir = Split-Path -Parent (Resolve-Path $GlApp)
+    $stagedShim = Join-Path $glDir "opengl32.dll"
+    $stagedReal = Join-Path $glDir "opengl32_real.dll"
+    try {
+        Copy-Item $OpenGlShim $stagedShim -Force
+        Copy-Item (Join-Path $env:WINDIR "system32\opengl32.dll") $stagedReal -Force
+        if (Test-Path $GlCapture) { Remove-Item $GlCapture -Recurse -Force }
+        $env:VULTRA_GL_CAPTURE_DIR = $GlCapture
+        $env:VULTRA_GL_APP_CAPTURE = "0"
+        $env:VULTRA_GL_NEAREST = "1"
+        & $GlApp 2>&1 | Out-Null
+    } finally {
+        Remove-Item $stagedShim, $stagedReal -Force -ErrorAction SilentlyContinue
+        Remove-Item Env:VULTRA_GL_CAPTURE_DIR, Env:VULTRA_GL_APP_CAPTURE, Env:VULTRA_GL_NEAREST -ErrorAction SilentlyContinue
+    }
+    if (-not (Test-Path (Join-Path $GlCapture "manifest.txt"))) {
+        $failures += "gl shim : capture was not produced"
+    } else {
+        $result = Run-Bench -Name "gl-shim" -Arguments @(
+            "--translation-draw-replay", "--draw-capture-dir", $GlCapture,
+            "--draw-replay-external-backend", "--draw-replay-shader-dir", (Join-Path $GlCapture "shaders"),
+            "--validation")
+        if ($null -eq $result -or -not $result.pixels_match) { $failures += "gl shim : mismatch" }
+    }
 }
 
 # D3D9 proxy draws (documented 32-pixel tolerance).
