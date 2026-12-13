@@ -1390,6 +1390,13 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                     return result;
                 }
                 HandleGuard chain_before_guard{chain_before_handle};
+                ComPtr<IDXGIKeyedMutex> chain_before_mutex;
+                hr = chain_before_texture.As(&chain_before_mutex);
+                if (!Check(hr, "IDXGIKeyedMutex query (chain input)", &error)) {
+                    result.outcome = "setup-failed";
+                    result.error = error;
+                    return result;
+                }
                 {
                     // The copied before image must equal the next draw's
                     // captured before image (not its after).
@@ -1411,8 +1418,13 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                     input_staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
                     input_staging_desc.MiscFlags = 0;
                     const auto read_and_compare =
-                        [&](ID3D11Texture2D* source, uint64_t* mismatches_out,
+                        [&](ID3D11Texture2D* source, IDXGIKeyedMutex* source_mutex,
+                            UINT source_key, uint64_t* mismatches_out,
                             uint32_t* matching_out) {
+                            if (source_mutex == nullptr ||
+                                source_mutex->AcquireSync(source_key, 5000) != S_OK) {
+                                return;
+                            }
                             ComPtr<ID3D11Texture2D> input_staging;
                             if (FAILED(device->CreateTexture2D(
                                     &input_staging_desc, nullptr,
@@ -1443,22 +1455,17 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                 }
                             }
                             context->Unmap(input_staging.Get(), 0);
+                            source_mutex->ReleaseSync(source_key);
                             *mismatches_out = mismatches;
                             *matching_out = matching;
                         };
-                    read_and_compare(shared_texture.Get(),
+                    read_and_compare(shared_texture.Get(), color_mutex.Get(), 0,
                                      &result.chain_source_mismatched_bytes,
                                      &result.chain_source_matching_rows);
                     read_and_compare(chain_before_texture.Get(),
+                                     chain_before_mutex.Get(), 0,
                                      &result.chain_input_mismatched_bytes,
                                      &result.chain_input_matching_rows);
-                }
-                ComPtr<IDXGIKeyedMutex> chain_before_mutex;
-                hr = chain_before_texture.As(&chain_before_mutex);
-                if (!Check(hr, "IDXGIKeyedMutex query (chain input)", &error)) {
-                    result.outcome = "setup-failed";
-                    result.error = error;
-                    return result;
                 }
                 // Inputs are handed to the helper at key 1, as in the single case.
                 if (chain_before_mutex->AcquireSync(0, 5000) == S_OK) {

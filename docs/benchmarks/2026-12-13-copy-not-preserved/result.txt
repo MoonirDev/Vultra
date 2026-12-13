@@ -1,0 +1,17 @@
+The D3D copy of the shared texture does not preserve its content (T-493).
+In one pass, each readback acquiring its texture's keyed mutex at the key
+that is current at that moment:
+  source A (shared color texture, single live-before output):
+    mismatched_bytes=0  matching_rows=900
+  copy D (D3D CopyResource(A), made while holding A at key 0):
+    mismatched_bytes=5760000  matching_rows=0
+against draw_2602's captured before image.
+So A is verified equal to the reference in the same pass, while the plain
+D3D copy of it into a second shared texture preserves nothing. The chain
+premise cannot be carried through a D3D copy yet.
+The earlier contradiction (T-492) was a diagnostic error: the first
+readbacks did not acquire the keyed mutex.
+Limit: the comparison assumes result.height rows and does not assert that
+the reference has exactly that many rows; the extent/reference size should
+be checked explicitly next.
+195 unit tests, 0 failures.
