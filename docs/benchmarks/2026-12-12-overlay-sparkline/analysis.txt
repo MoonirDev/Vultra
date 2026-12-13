@@ -1,0 +1,3 @@
+﻿text bbox 8 8 137 60
+text rows 8 60
+panel bbox 2 4 145 75

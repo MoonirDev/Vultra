@@ -6,6 +6,7 @@
 #include <d3dcompiler.h>
 #include <dxgi1_2.h>
 
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -589,6 +590,20 @@ private:
         char target_line[48] = {};
         std::snprintf(target_line, sizeof(target_line), "%ux%u %s", width_,
                       height_, FormatName(format_).c_str());
+        // Sparkline of the recent frame times, oldest first.
+        static constexpr char kRamp[] = " .:-=+*#%@";
+        char graph_line[40] = {};
+        float peak = 0.0f;
+        for (size_t i = 0; i < frame_time_count_; ++i) {
+            peak = (std::max)(peak, frame_times_[i]);
+        }
+        if (peak <= 0.0f) peak = 1.0f;
+        for (size_t i = 0; i < frame_time_count_; ++i) {
+            const size_t slot = (frame_time_next_ + frame_times_.size() - frame_time_count_ + i) % frame_times_.size();
+            const size_t level = static_cast<size_t>(
+                frame_times_[slot] / peak * (std::strlen(kRamp) - 1) + 0.5f);
+            graph_line[i] = kRamp[(std::min)(level, std::strlen(kRamp) - 1)];
+        }
         const float scale = static_cast<float>(overlay_scale_);
         const size_t longest = (std::max)(
             {static_cast<size_t>(std::strlen(text) * 2),
@@ -609,7 +624,7 @@ private:
             const float panel_left = text_x - 6.0f * scale;
             const float panel_top = text_y - 4.0f * scale;
             const float panel_right = text_x + text_width + 6.0f * scale;
-            const float panel_bottom = text_y + 56.0f * scale;
+            const float panel_bottom = text_y + 68.0f * scale;
             const auto to_ndc_x = [this](float px) {
                 return px / static_cast<float>(width_) * 2.0f - 1.0f;
             };
@@ -647,6 +662,9 @@ private:
         }
         DrawText(gpu_line, text_x, text_y + 34.0f * scale, scale);
         DrawText(target_line, text_x, text_y + 46.0f * scale, scale);
+        if (frame_time_count_ > 0) {
+            DrawText(graph_line, text_x, text_y + 58.0f * scale, scale);
+        }
         context_->PSSetShaderResources(0, 1, &saved_srv);
         context_->PSSetSamplers(0, 1, &saved_sampler);
         if (saved_srv != nullptr) saved_srv->Release();
@@ -691,6 +709,12 @@ private:
             }
         }
         last_present_ = now;
+        if (smoothed_fps_ > 0.0) {
+            frame_times_[frame_time_next_] =
+                static_cast<float>(1000.0 / smoothed_fps_);
+            frame_time_next_ = (frame_time_next_ + 1) % frame_times_.size();
+            if (frame_time_count_ < frame_times_.size()) ++frame_time_count_;
+        }
     }
 
     void DrawText(const char* text, float x, float y, float scale) {
@@ -848,6 +872,10 @@ private:
     LARGE_INTEGER frequency_{};
     LARGE_INTEGER last_present_{};
     double smoothed_fps_ = 0.0;
+    // Frame-time history for the sparkline (milliseconds).
+    std::array<float, 32> frame_times_{};
+    size_t frame_time_count_ = 0;
+    size_t frame_time_next_ = 0;
     std::string adapter_name_;
     uint32_t adapter_count_ = 0;
     // 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.
