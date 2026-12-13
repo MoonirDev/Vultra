@@ -1624,8 +1624,15 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                 // next draw's captured reference.
                 ComPtr<IDXGIKeyedMutex> chain_mutex;
                 hr = chain_texture.As(&chain_mutex);
-                if (SUCCEEDED(hr) && chain_mutex != nullptr &&
-                    chain_mutex->AcquireSync(1, 5000) == S_OK) {
+                UINT chain_read_key = 0xFFFFFFFFu;
+                if (SUCCEEDED(hr) && chain_mutex != nullptr) {
+                    if (chain_mutex->AcquireSync(1, 5000) == S_OK) {
+                        chain_read_key = 1;
+                    } else if (chain_mutex->AcquireSync(0, 5000) == S_OK) {
+                        chain_read_key = 0;
+                    }
+                }
+                if (chain_read_key != 0xFFFFFFFFu) {
                     D3D11_TEXTURE2D_DESC chain_staging_desc = chain_desc;
                     chain_staging_desc.Usage = D3D11_USAGE_STAGING;
                     chain_staging_desc.BindFlags = 0;
@@ -1681,7 +1688,7 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                             result.chain_nonzero_rows = nonzero_rows;
                         }
                     }
-                    chain_mutex->ReleaseSync(0);
+                    chain_mutex->ReleaseSync(chain_read_key);
 
 
                 // Cross-GPU half: the host intermediate goes to a second

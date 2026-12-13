@@ -1,0 +1,11 @@
+A three-draw chain across two GPUs validates (T-536).
+The cross-GPU block was nested inside the chain output readback, so it was skipped whenever the readback's mutex acquire at key 1 failed - which the local second hop causes. The readback now tries key 1 and then key 0 and releases the key it took.
+Combined run 2600 -> 2601 -> 2602, primary GPU 0 (AMD RX 6500 XT), second GPU 1 (RTX 5060):
+  hop1=True hop2=True
+  cross_ran=True cross=True
+  cross_hop2_ran=True cross_hop2=True
+So draw 2600 renders on GPU 0, 2601 renders on GPU 0 and also on GPU 1 from the host-memory intermediate, and 2602 renders on GPU 1 continuing from that output - every hop matches its captured reference.
+Standard regression set afterwards:
+  Racket draws 0/2/3 exact (draw_1 needs an HMD re-capture)
+  20MTD 2602 exact, chain 2593-2602 10/10, D3D9 proxy tolerated=32
+196 unit tests, 0 failures.
