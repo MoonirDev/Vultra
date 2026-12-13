@@ -406,6 +406,23 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
     int scissor_box[4] = {0, 0, width, height};
     int min_filter = 0x2600;
     int mag_filter = 0x2600;
+    int front_face = 0x0901;
+    int polygon_offset = 0;
+    float offset_factor = 0.0f;
+    float offset_units = 0.0f;
+    if (is_enabled != nullptr) {
+        polygon_offset = is_enabled(0x8037 /* POLYGON_OFFSET_FILL */) ? 1 : 0;
+    }
+    if (get_integer != nullptr) {
+        get_integer(0x0B46 /* FRONT_FACE */, &front_face);
+    }
+    using GetFloatvFn = void(WINAPI*)(unsigned, float*);
+    const auto get_floatv = reinterpret_cast<GetFloatvFn>(
+        GetProcAddress(RealModule(), "glGetFloatv"));
+    if (polygon_offset && get_floatv != nullptr) {
+        get_floatv(0x2A00 /* POLYGON_OFFSET_FACTOR */, &offset_factor);
+        get_floatv(0x2A01 /* POLYGON_OFFSET_UNITS */, &offset_units);
+    }
     using GetTexParameterivFn = void(WINAPI*)(unsigned, unsigned, int*);
     const auto get_tex_parameter = reinterpret_cast<GetTexParameterivFn>(
         GetProcAddress(RealModule(), "glGetTexParameteriv"));
@@ -702,7 +719,7 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
         "blend_factor=1.000,1.000,1.000,1.000 depth=%d depth_write=%d "
         "depth_func=%u dsv_ok=%d depth_format=%u depth_width=%u depth_height=%u "
         "depth_samples=%u depth_read_only=0 depth_mip_slice=0 stencil=0 fill=3 "
-        "cull=%u front_ccw=1 depth_bias=0 slope_bias=0.000000 bias_clamp=0.000000 "
+        "cull=%u front_ccw=%d depth_bias=%d slope_bias=%.6f bias_clamp=0.000000 "
         "scissor=%d sample_mask=4294967295 texture_ok=%d texture_format=28 "
         "texture_width=%u texture_height=%u texture_mips=1 texture_srv_most=0 "
         "texture_srv_mips=1 sampler_ok=1 sampler_filter=%u address_u=1 "
@@ -720,6 +737,8 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
         has_depth_plane ? static_cast<unsigned>(width) : 0u,
         has_depth_plane ? static_cast<unsigned>(height) : 0u,
         has_depth_plane ? 1u : 0u, cull_enabled ? 3u : 1u,
+        front_face == 0x0901 ? 1 : 0, static_cast<int>(offset_units),
+        static_cast<double>(offset_factor),
         scissor_enabled ? 1 : 0, texture_ok, texture_width, texture_height,
         MapSamplerFilter(min_filter, mag_filter),
         static_cast<unsigned long long>(vs_hash),

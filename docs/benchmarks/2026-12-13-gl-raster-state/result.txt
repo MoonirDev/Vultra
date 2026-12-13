@@ -1,0 +1,6 @@
+Rasterizer state captured from GL (T-579).
+The shim now queries GL_FRONT_FACE and, when GL_POLYGON_OFFSET_FILL is enabled, the polygon offset factor and units, instead of hardcoding front_ccw=1 and zero biases in the manifest.
+For the test app the captured values are front_ccw=1 depth_bias=0 slope_bias=0.000000 (the real defaults), and the replay remains exact:
+  game-draw-replayed match=True depth_match=True val=0
+Full regression script: regressions: ok.
+196 unit tests, 0 failures.
