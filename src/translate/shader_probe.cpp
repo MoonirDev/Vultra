@@ -5840,7 +5840,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             writes[write_count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             writes[write_count].dstSet = sets[1];
-            writes[write_count].dstBinding = 12 + reg;
+            writes[write_count].dstBinding = 20 + reg;
             writes[write_count].descriptorCount = 1;
             writes[write_count].descriptorType =
                 VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;

@@ -1,0 +1,15 @@
+GL draw replays exactly (T-525).
+The GL capture from the shim failed with two validation errors:
+  pDescriptorWrites[4].descriptorType (COMBINED_IMAGE_SAMPLER) differs from
+  pBindings[12].descriptorType (SAMPLED_IMAGE)
+  descriptor Set 1 Binding 20 variable s0 is used but never updated
+Cause: the combined-sampler write still targeted binding 12 (the sampled
+image base) instead of 20 (the combined base), left over from the earlier
+eight-slot binding patch. Fixed to 20 + reg.
+Replay of the captured GL draw after the fix:
+  game-draw-replayed match=True val=0 mismatched=0 max_delta=0
+  gpu=AMD Radeon RX 6500 XT (GLSL through glslc)
+Standard regression set afterwards:
+  196 unit tests, 0 failures
+  Racket draws 0/2/3 exact (draw_1 needs an HMD re-capture)
+  20MTD 2602 exact, chain 2593-2602 10/10, D3D9 proxy tolerated=32
