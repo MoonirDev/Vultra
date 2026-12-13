@@ -1,0 +1,10 @@
+﻿Second title, 6-draw range (DELTARUNE, D3D11 through the staged proxies), replayed on 3 GPUs:
+  draw_0 gpu=0: unsupported-capture 'depth-tested capture has no captured depth attachment'
+                (the proxy recorded depth=1 but dsv_ok=0 for this draw, so the replay fails closed)
+  draw_1 gpu=1 (RTX 5060)          : game-draw-replayed match=True mismatched=0 validation_errors=0
+  draw_2 gpu=3 (RTX 3050)          : game-draw-replayed match=True mismatched=0 validation_errors=0
+  draw_3 gpu=0 (RX 6500 XT)        : game-draw-replayed match=True mismatched=0 validation_errors=0
+  draw_4 gpu=1 (RTX 5060)          : game-draw-replayed match=True mismatched=0 validation_errors=0
+  draw_5 gpu=3 (RTX 3050)          : game-draw-replayed match=True mismatched=0 validation_errors=0
+Five of six draws replay exactly on three GPUs; the sixth is correctly refused.
+189 unit tests, 0 failures.
