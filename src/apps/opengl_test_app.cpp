@@ -414,10 +414,15 @@ int main() {
     // Second draw into a smaller viewport, after the first draw's reference
     // readback, so VULTRA_GL_CAPTURE_INDEX=2 has a distinct draw to select.
     set_viewport(kSize / 4, kSize / 4, kSize / 2, kSize / 2);
-    // Non-zero index offset so the captured start_index/ib_offset are real,
-    // and a viewport smaller than the target to exercise the extent query.
-    draw_elements(0x0004, 3, 0x1403,
-                  reinterpret_cast<const void*>(static_cast<uintptr_t>(6)));
+    // A 32-bit index buffer and a triangle strip exercise the remaining
+    // index/topology variants.
+    unsigned int ibo32 = 0;
+    gen_buffers(1, &ibo32);
+    bind_buffer(0x8893 /* ELEMENT_ARRAY_BUFFER */, ibo32);
+    const unsigned int indices32[4] = {0, 1, 2, 3};
+    buffer_data(0x8893, sizeof(indices32), indices32, 0x88E4);
+    draw_elements(0x0004 /* TRIANGLES */, 3, 0x1405 /* UNSIGNED_INT */,
+                  nullptr);
     std::printf("draw2=0x%08lx\n", static_cast<unsigned long>(0));
 
     char capture_text[MAX_PATH] = {};

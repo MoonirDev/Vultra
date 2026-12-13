@@ -1,0 +1,12 @@
+32-bit indices through the GL shim (T-605).
+The second GL draw now uses a U32 index buffer. Captured manifest:
+  index_count=4 start_index=0 ib_format=42 ib_bytes=16 topology=5 (strip)
+  and, for the list variant, index_count=3 topology=4.
+Replay in both variants:
+  strip: pixels=False depth=True max_delta=64
+  list:  pixels=False depth=True max_delta=64
+So the mismatch follows the 32-bit index format (the U16 path is exact),
+not the topology. Next: compare the captured ib.bin bytes with the app's
+buffer and check the replay's index type binding.
+The GL regression item uses draw 1 and stays green.
+196 unit tests, 0 failures.
