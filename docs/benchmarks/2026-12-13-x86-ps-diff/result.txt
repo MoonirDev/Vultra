@@ -1,0 +1,19 @@
+x86 versus x64 pixel shader translation (T-509).
+Capture PS (shader_1_ps.dxbc):
+  x86: 1156 bytes hash=0xa55aac2359c4340b
+  x64: 1116 bytes hash=0x16c7e926191815e2
+Both translate through dxbc-spirv (exit 0) and both SPIR-V modules pass
+spirv-val (exit 0).
+Normalized SPIR-V diff (IDs renamed by first use): 178 diff lines, with
+structural differences from the top:
+  - the x86 module imports GLSL.std.450 (the x64 module does not);
+  - different constant sets: x64 has float 0 and 0.5, x86 has 2, -1 and 1;
+  - the sampled-image types are declared in a different order.
+These are expected compiler differences between SysWOW64 and System32
+d3dcompiler_47 for the same HLSL, and both remain valid SPIR-V. The replay
+of the x86 capture still differs by max_delta 255 on 4096 samples, so one
+of the x86-only instructions is translated incorrectly.
+Next: disassemble both DXBC instruction streams and compare them
+instruction by instruction to find the x86-only opcode, or reduce the
+app HLSL to a minimal shader that reproduces the difference.
+195 unit tests, 0 failures.
