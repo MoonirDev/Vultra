@@ -1,0 +1,12 @@
+General coverage: ENA Dream BBQ capture (T-464).
+  draw_0: unsupported-shaders - shader inventory has no matching vs hash
+          0x0000000000000000 (the older capture did not resolve a VS hash;
+          a capture gap, not a translator gap)
+  draw_1: game-draw-replayed match=True val=0
+  draw_2: failed - Vulkan replay did not match the captured D3D11 RTV
+Standard regression set after the changes:
+  195 unit tests, 0 failures
+  racket draw_0/2/3: match=True val=0 (draw_1 needs an HMD re-capture)
+  20MTD 2602: match=True val=0
+  chain 2593-2602: matched=10 val=0
+  D3D9 proxy: tolerated=32 val=0
