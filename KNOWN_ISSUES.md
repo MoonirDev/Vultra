@@ -1390,3 +1390,20 @@
   be enabled safely.
 - AFR is only the T-122 precomputed probe; live game AFR and temporal-effect
   compatibility detection remain.
+
+- **K-118** T-413 texture-view capture is implemented but not yet exercised
+  end-to-end. The proxy now captures 2D array, cube and 3D SRVs slice by slice
+  and records a `Texture3D`'s depth; the capture loader maps the raw
+  `D3D11_SRV_DIMENSION` and is unit-tested. No real capture with a non-empty
+  array/cube/3D slot exists yet: Racket Nx cannot be re-captured on this machine
+  because SteamVR reports `HmdNotFound` (no headset attached). Re-capturing
+  needs a headset or SteamVR's null driver, a configuration change that
+  requires the owner's approval. The old Racket capture still has `ok=0` for
+  its cube and 3D slots, so draw_1 lacks its cube texture and draw_2 keeps one
+  validation error.
+
+- **K-119** Racket Nx replay status after T-413: draw_0 and draw_3 replay
+  exactly (validation clean), draw_1 fails with "the external PS samples a
+  texture slot the capture lacks" (the cube SRV at slot 3 was not captured),
+  and draw_2 matches pixels but keeps one validation error. The draw_3 3D slot
+  is empty in the capture, so its exact replay does not prove 3D sampling.

@@ -2235,9 +2235,14 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                 }
                 texture_file = chain->second;
             }
-            const bool cube = dim == 3;
-            const bool is_3d = dim == 2;
-            if ((dim != 4 && dim != 3 && dim != 2) || array == 0 ||
+            // dim is the raw D3D11_SRV_DIMENSION recorded by the proxy:
+            // 4 TEXTURE2D, 5 TEXTURE2DARRAY, 8 TEXTURE3D, 9 TEXTURECUBE.
+            const bool is_2d = dim == 4;
+            const bool is_array = dim == 5;
+            const bool cube = dim == 9;
+            const bool is_3d = dim == 8;
+            if ((!is_2d && !is_array && !cube && !is_3d) || array == 0 ||
+                (is_3d && array != 1) ||
                 samples != 1 || mips == 0 || srv_mips == 0 ||
                 srv_most + srv_mips > mips ||
                 (!cube && !is_3d && array > 1 && mips != 1)) {
@@ -2246,8 +2251,8 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             }
             uint32_t volume_depth = 1;
             if (is_3d) {
-                // The proxy does not record the depth of a Texture3D yet, so a
-                // 3D slot without the token fails closed.
+                // Older captures do not record a Texture3D's depth, so a 3D
+                // slot without the token still fails closed.
                 volume_depth = 0;
                 if (!ParseU32(tokens, "depth", &volume_depth) ||
                     volume_depth == 0) {

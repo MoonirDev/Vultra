@@ -859,96 +859,207 @@ inline bool ReadTextureData(ID3D11DeviceContext* context, ID3D11ShaderResourceVi
     *out = {};
     D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc{};
     srv->GetDesc(&srv_desc);
-    if (srv_desc.ViewDimension != D3D11_SRV_DIMENSION_TEXTURE2D) return false;
+    uint32_t srv_most = 0;
+    uint32_t srv_mips = 0;
+    bool is_3d = false;
+    bool is_cube = false;
+    switch (srv_desc.ViewDimension) {
+    case D3D11_SRV_DIMENSION_TEXTURE2D:
+        srv_most = srv_desc.Texture2D.MostDetailedMip;
+        srv_mips = srv_desc.Texture2D.MipLevels;
+        break;
+    case D3D11_SRV_DIMENSION_TEXTURE2DARRAY:
+        srv_most = srv_desc.Texture2DArray.MostDetailedMip;
+        srv_mips = srv_desc.Texture2DArray.MipLevels;
+        break;
+    case D3D11_SRV_DIMENSION_TEXTURECUBE:
+        is_cube = true;
+        srv_most = srv_desc.TextureCube.MostDetailedMip;
+        srv_mips = srv_desc.TextureCube.MipLevels;
+        break;
+    case D3D11_SRV_DIMENSION_TEXTURE3D:
+        is_3d = true;
+        srv_most = srv_desc.Texture3D.MostDetailedMip;
+        srv_mips = srv_desc.Texture3D.MipLevels;
+        break;
+    default:
+        return false;
+    }
     ID3D11Resource* resource = nullptr;
     srv->GetResource(&resource);
-    ID3D11Texture2D* texture = nullptr;
-    if (resource != nullptr) resource->QueryInterface(IID_PPV_ARGS(&texture));
-    if (texture == nullptr) {
-        if (resource != nullptr) resource->Release();
-        return false;
-    }
-    D3D11_TEXTURE2D_DESC desc{};
-    texture->GetDesc(&desc);
-    const DXGI_FORMAT srv_format = srv_desc.Format;
-    uint32_t row_bytes = 0;
-    uint32_t rows = 0;
-    if (!TextureMipLayout(srv_format, desc.Width, desc.Height, &row_bytes, &rows)) {
-        texture->Release();
-        resource->Release();
-        return false;
-    }
-    if (desc.SampleDesc.Count > 1 || desc.Width > 8192 || desc.Height > 8192 ||
-        desc.ArraySize != 1 || desc.MipLevels == 0) {
-        texture->Release();
-        resource->Release();
-        return false;
-    }
     ID3D11Device* device = nullptr;
     context->GetDevice(&device);
-    if (device == nullptr) {
-        texture->Release();
-        resource->Release();
+    if (resource == nullptr || device == nullptr) {
+        if (resource != nullptr) resource->Release();
+        if (device != nullptr) device->Release();
         return false;
     }
-    D3D11_TEXTURE2D_DESC staging_desc = desc;
-    staging_desc.Usage = D3D11_USAGE_STAGING;
-    staging_desc.BindFlags = 0;
-    staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    staging_desc.MiscFlags = 0;
-    ID3D11Texture2D* staging = nullptr;
-    bool ok = SUCCEEDED(device->CreateTexture2D(&staging_desc, nullptr, &staging)) &&
-              staging != nullptr;
+    const DXGI_FORMAT srv_format = srv_desc.Format;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t mips = 0;
+    uint32_t layers = 1;
+    uint32_t depth = 1;
+    bool ok = false;
     std::vector<uint8_t> pixels;
     std::vector<uint8_t> chain;
-    if (ok) {
-        context->CopyResource(staging, texture);
-        for (UINT mip = 0; mip < desc.MipLevels; ++mip) {
-            const uint32_t mip_width = (std::max)(1u, desc.Width >> mip);
-            const uint32_t mip_height = (std::max)(1u, desc.Height >> mip);
-            uint32_t mip_row_bytes = 0;
-            uint32_t mip_rows = 0;
-            if (!TextureMipLayout(srv_format, mip_width, mip_height, &mip_row_bytes,
-                                  &mip_rows)) {
-                ok = false;
-                break;
+    // Each mapped mip is copied slice by slice: a 2D array slice, a cube face
+    // or a 3D depth slice, all tightly packed as [mip][slice][row].
+    if (is_3d) {
+        ID3D11Texture3D* texture = nullptr;
+        resource->QueryInterface(IID_PPV_ARGS(&texture));
+        if (texture != nullptr) {
+            D3D11_TEXTURE3D_DESC desc{};
+            texture->GetDesc(&desc);
+            width = desc.Width;
+            height = desc.Height;
+            mips = desc.MipLevels;
+            depth = desc.Depth;
+            uint32_t row_bytes = 0;
+            uint32_t rows = 0;
+            ok = width > 0 && height > 0 && width <= 8192 && height <= 8192 &&
+                 mips > 0 && depth > 0 &&
+                 TextureMipLayout(srv_format, width, height, &row_bytes, &rows);
+            D3D11_TEXTURE3D_DESC staging_desc = desc;
+            staging_desc.Usage = D3D11_USAGE_STAGING;
+            staging_desc.BindFlags = 0;
+            staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            staging_desc.MiscFlags = 0;
+            ID3D11Texture3D* staging = nullptr;
+            if (ok) {
+                ok = SUCCEEDED(device->CreateTexture3D(&staging_desc, nullptr, &staging)) &&
+                     staging != nullptr;
             }
-            D3D11_MAPPED_SUBRESOURCE mapped{};
-            if (FAILED(context->Map(staging, mip, D3D11_MAP_READ, 0, &mapped))) {
-                ok = false;
-                break;
+            if (ok) {
+                context->CopyResource(staging, texture);
+                for (uint32_t mip = 0; mip < mips && ok; ++mip) {
+                    const uint32_t mip_width = (std::max)(1u, width >> mip);
+                    const uint32_t mip_height = (std::max)(1u, height >> mip);
+                    const uint32_t mip_depth = (std::max)(1u, depth >> mip);
+                    uint32_t mip_row_bytes = 0;
+                    uint32_t mip_rows = 0;
+                    if (!TextureMipLayout(srv_format, mip_width, mip_height,
+                                          &mip_row_bytes, &mip_rows)) {
+                        ok = false;
+                        break;
+                    }
+                    D3D11_MAPPED_SUBRESOURCE mapped{};
+                    if (FAILED(context->Map(staging, mip, D3D11_MAP_READ, 0, &mapped))) {
+                        ok = false;
+                        break;
+                    }
+                    std::vector<uint8_t> mip_pixels(static_cast<size_t>(mip_row_bytes) *
+                                                   mip_rows * mip_depth);
+                    for (uint32_t slice = 0; slice < mip_depth; ++slice) {
+                        const auto* source_slice =
+                            static_cast<const uint8_t*>(mapped.pData) +
+                            static_cast<size_t>(slice) * mapped.DepthPitch;
+                        for (uint32_t y = 0; y < mip_rows; ++y) {
+                            std::memcpy(
+                                mip_pixels.data() +
+                                    (static_cast<size_t>(slice) * mip_rows + y) *
+                                        mip_row_bytes,
+                                source_slice + static_cast<size_t>(y) * mapped.RowPitch,
+                                mip_row_bytes);
+                        }
+                    }
+                    context->Unmap(staging, mip);
+                    if (mip == 0) pixels = mip_pixels;
+                    if (chain.size() + mip_pixels.size() > 64u * 1024u * 1024u) {
+                        ok = false;
+                        break;
+                    }
+                    chain.insert(chain.end(), mip_pixels.begin(), mip_pixels.end());
+                }
             }
-            std::vector<uint8_t> mip_pixels(
-                static_cast<size_t>(mip_row_bytes) * mip_rows);
-            for (uint32_t y = 0; y < mip_rows; ++y) {
-                const auto* row = static_cast<const uint8_t*>(mapped.pData) +
-                                  static_cast<size_t>(y) * mapped.RowPitch;
-                std::memcpy(mip_pixels.data() + static_cast<size_t>(y) * mip_row_bytes,
-                            row, mip_row_bytes);
+            if (staging != nullptr) staging->Release();
+            texture->Release();
+        }
+    } else {
+        ID3D11Texture2D* texture = nullptr;
+        resource->QueryInterface(IID_PPV_ARGS(&texture));
+        if (texture != nullptr) {
+            D3D11_TEXTURE2D_DESC desc{};
+            texture->GetDesc(&desc);
+            width = desc.Width;
+            height = desc.Height;
+            mips = desc.MipLevels;
+            layers = is_cube ? 6u : desc.ArraySize;
+            uint32_t row_bytes = 0;
+            uint32_t rows = 0;
+            ok = desc.SampleDesc.Count == 1 && width > 0 && height > 0 &&
+                 width <= 8192 && height <= 8192 && mips > 0 && layers > 0 &&
+                 (!is_cube || desc.ArraySize == 6) &&
+                 (srv_desc.ViewDimension != D3D11_SRV_DIMENSION_TEXTURE2D ||
+                  desc.ArraySize == 1) &&
+                 TextureMipLayout(srv_format, width, height, &row_bytes, &rows);
+            D3D11_TEXTURE2D_DESC staging_desc = desc;
+            staging_desc.Usage = D3D11_USAGE_STAGING;
+            staging_desc.BindFlags = 0;
+            staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            staging_desc.MiscFlags = 0;
+            ID3D11Texture2D* staging = nullptr;
+            if (ok) {
+                ok = SUCCEEDED(device->CreateTexture2D(&staging_desc, nullptr, &staging)) &&
+                     staging != nullptr;
             }
-            context->Unmap(staging, mip);
-            if (mip == 0) pixels = mip_pixels;
-            if (chain.size() + mip_pixels.size() > 64u * 1024u * 1024u) {
-                ok = false;
-                break;
+            if (ok) {
+                context->CopyResource(staging, texture);
+                for (uint32_t mip = 0; mip < mips && ok; ++mip) {
+                    const uint32_t mip_width = (std::max)(1u, width >> mip);
+                    const uint32_t mip_height = (std::max)(1u, height >> mip);
+                    uint32_t mip_row_bytes = 0;
+                    uint32_t mip_rows = 0;
+                    if (!TextureMipLayout(srv_format, mip_width, mip_height,
+                                          &mip_row_bytes, &mip_rows)) {
+                        ok = false;
+                        break;
+                    }
+                    D3D11_MAPPED_SUBRESOURCE mapped{};
+                    if (FAILED(context->Map(staging, mip, D3D11_MAP_READ, 0, &mapped))) {
+                        ok = false;
+                        break;
+                    }
+                    std::vector<uint8_t> mip_pixels(static_cast<size_t>(mip_row_bytes) *
+                                                   mip_rows * layers);
+                    for (uint32_t slice = 0; slice < layers; ++slice) {
+                        const auto* source_slice =
+                            static_cast<const uint8_t*>(mapped.pData) +
+                            static_cast<size_t>(slice) * mapped.DepthPitch;
+                        for (uint32_t y = 0; y < mip_rows; ++y) {
+                            std::memcpy(
+                                mip_pixels.data() +
+                                    (static_cast<size_t>(slice) * mip_rows + y) *
+                                        mip_row_bytes,
+                                source_slice + static_cast<size_t>(y) * mapped.RowPitch,
+                                mip_row_bytes);
+                        }
+                    }
+                    context->Unmap(staging, mip);
+                    if (mip == 0) pixels = mip_pixels;
+                    if (chain.size() + mip_pixels.size() > 64u * 1024u * 1024u) {
+                        ok = false;
+                        break;
+                    }
+                    chain.insert(chain.end(), mip_pixels.begin(), mip_pixels.end());
+                }
             }
-            chain.insert(chain.end(), mip_pixels.begin(), mip_pixels.end());
+            if (staging != nullptr) staging->Release();
+            texture->Release();
         }
     }
+    device->Release();
+    resource->Release();
     if (ok) {
         out->pixels = std::move(pixels);
         out->chain = std::move(chain);
-        out->width = desc.Width;
-        out->height = desc.Height;
-        out->mips = desc.MipLevels;
-        out->srv_most = srv_desc.Texture2D.MostDetailedMip;
-        out->srv_mips = srv_desc.Texture2D.MipLevels;
+        out->width = width;
+        out->height = height;
+        out->mips = mips;
+        out->srv_most = srv_most;
+        out->srv_mips = srv_mips;
         out->format = srv_format;
     }
-    if (staging) staging->Release();
-    device->Release();
-    texture->Release();
-    resource->Release();
     return ok;
 }
 
@@ -987,7 +1098,26 @@ inline void CaptureTextureSlots(ID3D11DeviceContext* context, const std::wstring
         ID3D11Texture2D* texture = nullptr;
         if (resource != nullptr) resource->QueryInterface(IID_PPV_ARGS(&texture));
         D3D11_TEXTURE2D_DESC desc{};
-        if (texture != nullptr) texture->GetDesc(&desc);
+        uint32_t volume_depth = 1;
+        if (texture != nullptr) {
+            texture->GetDesc(&desc);
+        } else if (resource != nullptr) {
+            // 3D textures do not expose ID3D11Texture2D.
+            ID3D11Texture3D* texture3d = nullptr;
+            if (SUCCEEDED(resource->QueryInterface(IID_PPV_ARGS(&texture3d))) &&
+                texture3d != nullptr) {
+                D3D11_TEXTURE3D_DESC desc3d{};
+                texture3d->GetDesc(&desc3d);
+                desc.Width = desc3d.Width;
+                desc.Height = desc3d.Height;
+                desc.MipLevels = desc3d.MipLevels;
+                desc.Format = desc3d.Format;
+                desc.ArraySize = 1;
+                desc.SampleDesc.Count = 1;
+                volume_depth = desc3d.Depth;
+                texture3d->Release();
+            }
+        }
         uint32_t srv_most = 0;
         uint32_t srv_mips = 0;
         if (srv_desc.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D) {
@@ -1000,11 +1130,11 @@ inline void CaptureTextureSlots(ID3D11DeviceContext* context, const std::wstring
         std::snprintf(
             line, sizeof(line),
             "slot=%u ok=%d format=%u width=%u height=%u mips=%u srv_most=%u srv_mips=%u "
-            "dim=%u array=%u samples=%u",
+            "dim=%u array=%u samples=%u depth=%u",
             slot, ok ? 1 : 0, static_cast<unsigned>(srv_desc.Format), desc.Width,
             desc.Height, desc.MipLevels, srv_most, srv_mips,
             static_cast<unsigned>(srv_desc.ViewDimension), desc.ArraySize,
-            desc.SampleDesc.Count);
+            desc.SampleDesc.Count, volume_depth);
         text += line;
         if (ok) {
             wchar_t name[64] = {};

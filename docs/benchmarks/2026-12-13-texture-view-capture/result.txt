@@ -1,0 +1,18 @@
+Texture-view capture and loader dimension mapping (T-413).
+Proxy: ReadTextureData reads TEXTURE2D, TEXTURE2DARRAY, TEXTURECUBE and TEXTURE3D
+views slice by slice; the slot line records a Texture3D's depth.
+Loader: dim is the raw D3D11_SRV_DIMENSION (4/5 2D, 8 3D, 9 cube); a 3D slot
+requires a recorded depth. Unit test draw_replay_accepts_array_cube_and_3d_texture_slots.
+Regressions:
+  racket draw_0: game-draw-replayed match=True validation=0
+  racket draw_1: failed (external PS samples a texture slot the capture lacks)
+  racket draw_2: failed (pixels match, 1 validation error)
+  racket draw_3: game-draw-replayed match=True validation=0
+  20MTD 2602: game-draw-replayed match=True
+  chain 2593-2602: frame-sequence-replayed matched=10 validation=0
+  D3D9 proxy capture: game-draw-replayed-tolerated tolerated=32 validation=0
+192 unit tests, 0 failures.
+Limits: the new proxy view capture is compiled but not yet exercised by a real
+capture. Racket Nx cannot be re-captured on this machine because SteamVR reports
+HmdNotFound (no headset attached); the null driver is a configuration change that
+needs the owner's approval.

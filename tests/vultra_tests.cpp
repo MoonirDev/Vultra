@@ -8413,6 +8413,79 @@ VULTRA_TEST(color_replay_rejects_foreign_shaders) {
     fs::remove_all(directory, ec);
 }
 
+VULTRA_TEST(draw_replay_accepts_array_cube_and_3d_texture_slots) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-slot-dims-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    const std::string manifest =
+        "draw_index=0 type=DrawIndexed index_count=3 start_index=0 base_vertex=0 "
+        "stride=36 vb_offset=0 vb_bytes=72 ib_format=57 ib_offset=0 ib_bytes=6 "
+        "input_elements=3 viewport=0,0,4x2 topology=4 rtv_format=29 rtv_width=4 "
+        "rtv_height=2 rtv_samples=1 rtv_ok=1 blend=0 write_mask=15 src_blend=2 "
+        "dest_blend=1 blend_op=1 src_blend_alpha=2 dest_blend_alpha=1 blend_op_alpha=1 "
+        "depth=0 depth_write=1 depth_func=2 fill=3 cull=1 texture_ok=1 "
+        "texture_format=28 texture_width=4 texture_height=4 texture_mips=1 "
+        "texture_srv_most=0 texture_srv_mips=1 sampler_ok=1 sampler_filter=20 "
+        "address_u=1 address_v=1 address_w=1 max_aniso=0 min_lod=0.000 max_lod=16.000 "
+        "vs=0x0000000000000011 ps=0x0000000000000022\n";
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "input_layout.txt",
+        "semantic=position semantic_index=0 format=6 slot=0 offset=0 classification=0 "
+        "step=0\nsemantic=color semantic_index=0 format=2 slot=0 offset=12 "
+        "classification=0 step=0\nsemantic=texcoord semantic_index=0 format=16 slot=0 "
+        "offset=28 classification=0 step=0\n"));
+    const auto write_bytes = [&directory](const char* name, size_t size, char fill) {
+        std::ofstream out(directory / name, std::ios::binary);
+        std::vector<char> bytes(size, fill);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        return out.good();
+    };
+    CHECK(write_bytes("vb.bin", 72, 0x00));
+    CHECK(write_bytes("ib.bin", 6, 0x00));
+    CHECK(write_bytes("rtv_before.bin", 4 * 2 * 4, 0x00));
+    CHECK(write_bytes("rtv_after.bin", 4 * 2 * 4, 0x00));
+    CHECK(write_bytes("texture_slot0.bin", 4 * 4 * 4, 0x00));
+    CHECK(write_bytes("texture_slot1.bin", 6 * 4 * 4 * 4, 0x00));
+    CHECK(write_bytes("texture_slot2.bin", 2 * 4 * 4 * 4, 0x00));
+    CHECK(write_bytes("texture_slot3.bin", 2 * 4 * 4 * 4, 0x00));
+    const std::string slots =
+        "slot=0 ok=1 format=28 width=4 height=4 mips=1 srv_most=0 srv_mips=1 dim=4 "
+        "array=1 samples=1 file=texture_slot0.bin chain=texture_slot0_chain.bin\n"
+        "slot=1 ok=1 format=28 width=4 height=4 mips=1 srv_most=0 srv_mips=1 dim=9 "
+        "array=6 samples=1 file=texture_slot1.bin chain=texture_slot1_chain.bin\n"
+        "slot=2 ok=1 format=28 width=4 height=4 mips=1 srv_most=0 srv_mips=1 dim=8 "
+        "array=1 samples=1 depth=2 file=texture_slot2.bin chain=texture_slot2_chain.bin\n"
+        "slot=3 ok=1 format=28 width=4 height=4 mips=1 srv_most=0 srv_mips=1 dim=5 "
+        "array=2 samples=1 file=texture_slot3.bin chain=texture_slot3_chain.bin\n";
+    CHECK(vultra::platform::WriteTextFile(directory / "texture_slots.txt", slots));
+    const auto accepted =
+        vultra::translate::RunCapturedDrawReplay(directory.string(), false);
+    CHECK_EQ(accepted.outcome, std::string("unsupported-shaders"));
+    std::string no_depth = slots;
+    const auto depth_token = no_depth.find(" depth=2");
+    CHECK(depth_token != std::string::npos);
+    no_depth.replace(depth_token, std::strlen(" depth=2"), "");
+    CHECK(vultra::platform::WriteTextFile(directory / "texture_slots.txt", no_depth));
+    const auto missing_depth =
+        vultra::translate::RunCapturedDrawReplay(directory.string(), false);
+    CHECK_EQ(missing_depth.outcome, std::string("unsupported-capture"));
+    CHECK(missing_depth.error.find("3D texture slot") != std::string::npos);
+    CHECK(vultra::platform::WriteTextFile(directory / "texture_slots.txt", slots));
+    CHECK(write_bytes("texture_slot1.bin", 6 * 4 * 4 * 4 - 1, 0x00));
+    const auto short_cube =
+        vultra::translate::RunCapturedDrawReplay(directory.string(), false);
+    CHECK_EQ(short_cube.outcome, std::string("unsupported-capture"));
+    CHECK(short_cube.error.find("wrong size") != std::string::npos);
+    fs::remove_all(directory, ec);
+}
+
 VULTRA_TEST(vgir_single_draw_dependency_graph) {
     namespace fs = std::filesystem;
     const auto directory =
