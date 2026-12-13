@@ -1,0 +1,8 @@
+Five-draw chain through the SDK (T-557).
+VultraSdkChainOptions gained chain4_capture_dir and the result chain4_match; sdk_chain.cpp takes a fifth capture.
+vultra_sdk_chain on 2598 -> 2599 -> 2600 -> 2601 -> 2602 (GPU 0, second GPU disabled):
+  status=0 chain_match=1 chain2_match=1 chain3_match=1 chain4_match=1
+  host_round_trip_match=1 chain_flag=1 exit=0
+The standard regression set from T-556 (same bench binary) remains valid:
+  Racket 0/2/3 exact, 20MTD 2602 exact, chain 10/10, D3D9 tolerated=32.
+196 unit tests, 0 failures.

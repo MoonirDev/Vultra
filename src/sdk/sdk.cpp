@@ -673,10 +673,13 @@ int vultra_sdk_replay_chain(const char* first_capture_dir,
         chain.chain2_capture_dir != nullptr ? chain.chain2_capture_dir
                                             : std::string(),
         chain.chain3_capture_dir != nullptr ? chain.chain3_capture_dir
+                                            : std::string(),
+        chain.chain4_capture_dir != nullptr ? chain.chain4_capture_dir
                                             : std::string());
     result->chain_match = harness.chain_match ? 1 : 0;
     result->chain2_match = harness.chain2_match ? 1 : 0;
     result->chain3_match = harness.chain3_match ? 1 : 0;
+    result->chain4_match = harness.chain4_match ? 1 : 0;
     result->cross_match = harness.cross_match ? 1 : 0;
     result->host_round_trip_match =
         harness.chain_host_matching_rows > 0 &&
