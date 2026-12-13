@@ -1,0 +1,15 @@
+Redo of the coded-mip isolation with the confirmed mapping (T-601).
+Fresh build; units 0-2 black, blend off, capture index 2.
+  captured units: slot0/1/2 unit 0/1/2 (1x1 black), slot3 unit 3 (256x256, 4 mips)
+  GL after  [80,255,255] -> estimates mip 3 (white)
+  replay    [64,102,191] -> estimates mip 3 (white)
+So both sides select the same mip, and mip selection is not the difference.
+However the GL color implies a texture sum of about (320,637,340) before the
+tint, which is impossible when units 0-2 hold black and unit 3 holds at most
+white (255 each). GL is therefore sampling something other than the textures
+the shim observes at the queried units, even with the confirmed sN -> unit N
+mapping.
+Resolving this needs a GPU frame debugger (RenderDoc) to inspect the actual
+sampler bindings at draw time - a tool the user would have to install or
+approve.
+196 unit tests, 0 failures.
