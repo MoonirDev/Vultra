@@ -1,0 +1,14 @@
+Deferred non-zero-subresource RTV probe (T-455).
+After the array-RTV probe crashed in both AMD and NVIDIA drivers (T-454),
+the probe was reworked to render into mip 1 of a two-mip target through a
+plain TEXTURE2D RTV (MipSlice=1), with WriteTextureBytes now covering every
+mip and array slice (mip-major).
+Result on the RTX 5060 with the deferred capture enabled:
+  exit=-1073741819 (access violation)
+So the crash is not specific to array RTVs: any deferred draw into a
+non-zero subresource of the target crashes in the driver on both vendors.
+The probe was restored to a mip-0 2D target.
+The subresource-aware readback math remains validated by the T-452 WARP
+unit test, and the deferred 2D capture (mip 0) was validated end to end in
+T-453.
+194 unit tests, 0 failures.

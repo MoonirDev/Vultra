@@ -318,32 +318,37 @@ bool WriteTextureBytes(ID3D11Device* device, ID3D11DeviceContext* context,
               staging != nullptr;
     if (ok) {
         context->CopyResource(staging, texture);
-        D3D11_MAPPED_SUBRESOURCE mapped{};
-        const bool mapped_ok =
-            SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped));
-        ok = mapped_ok;
-        if (mapped_ok && mapped.RowPitch < static_cast<UINT>(desc.Width) * 4) {
-            ok = false;
-        }
-        if (ok) {
-            std::ofstream output(path, std::ios::binary);
-            ok = output.good();
-            if (ok) {
-                for (UINT y = 0; y < desc.Height; ++y) {
-                    const auto* row = static_cast<const uint8_t*>(mapped.pData) +
-                                      static_cast<size_t>(y) * mapped.RowPitch;
+        std::ofstream output(path, std::ios::binary);
+        ok = output.good();
+        const auto level_extent = [](UINT base, UINT mip) {
+            const UINT value = base >> mip;
+            return value == 0 ? 1u : value;
+        };
+        for (UINT mip = 0; mip < desc.MipLevels && ok; ++mip) {
+            D3D11_MAPPED_SUBRESOURCE level{};
+            if (FAILED(context->Map(staging, mip, D3D11_MAP_READ, 0, &level))) {
+                ok = false;
+                break;
+            }
+            const UINT level_width = level_extent(desc.Width, mip);
+            const UINT level_height = level_extent(desc.Height, mip);
+            for (UINT slice = 0; slice < desc.ArraySize && ok; ++slice) {
+                const auto* slice_data = static_cast<const uint8_t*>(level.pData) +
+                                         static_cast<size_t>(slice) * level.DepthPitch;
+                for (UINT y = 0; y < level_height; ++y) {
+                    const auto* row = slice_data +
+                                      static_cast<size_t>(y) * level.RowPitch;
                     output.write(reinterpret_cast<const char*>(row),
-                                 static_cast<std::streamsize>(desc.Width) * 4);
+                                 static_cast<std::streamsize>(level_width) * 4);
                 }
                 ok = output.good();
             }
+            context->Unmap(staging, mip);
         }
-        if (mapped_ok) context->Unmap(staging, 0);
     }
     if (staging) staging->Release();
     return ok;
 }
-
 bool RunDeferredProbe(D3DCompileFn compile, ID3D11Device* device,
                       ID3D11DeviceContext* context, const std::string& output_dir) {
     constexpr UINT kProbeWidth = 64;

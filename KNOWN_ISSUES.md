@@ -1522,4 +1522,7 @@
   a WARP unit test (T-452). T-454 retried on an RTX 5060: it still crashes
   (now in `nvwgf2umx.dll`), including with the proxy capture disabled, so the
   fault is the probe's deferred array-RTV usage pattern rather than a vendor
-  driver or the readback.
+  driver or the readback. T-455 then tested a mip-1 RTV instead of an array
+  slice and it also crashed, so a deferred draw into any non-zero subresource of
+  the target crashes in the driver on both vendors; the probe is back to a
+  mip-0 2D target.
