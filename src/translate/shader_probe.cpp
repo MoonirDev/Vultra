@@ -851,6 +851,8 @@ struct CapturedDrawData {
     std::vector<uint8_t> after;
     std::array<std::vector<uint8_t>, 4> constant_buffers;
     std::vector<uint8_t> ps_constant_buffer;
+    // PS constant buffers by register (slot 0 mirrors ps_constant_buffer).
+    std::array<std::vector<uint8_t>, 4> ps_constant_buffers;
     bool has_depth = false;
     uint32_t depth_format = 0;
     uint32_t depth_width = 0;
@@ -2146,14 +2148,17 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         }
         draw->constant_buffers[i] = std::move(bytes);
     }
-    std::vector<uint8_t> ps_cb;
-    if (ReadFile(root / "ps_cb0.bin", &ps_cb)) {
+    for (size_t slot = 0; slot < 4; ++slot) {
+        const std::string name = "ps_cb" + std::to_string(slot) + ".bin";
+        std::vector<uint8_t> ps_cb;
+        if (!ReadFile(root / name, &ps_cb)) continue;
         if (ps_cb.size() < 16) {
-            *error = "ps_cb0.bin is too small";
+            *error = name + " is too small";
             return false;
         }
-        draw->ps_constant_buffer = std::move(ps_cb);
+        draw->ps_constant_buffers[slot] = ps_cb;
     }
+    draw->ps_constant_buffer = draw->ps_constant_buffers[0];
     if (draw->has_depth) {
         if (!ReadFile(root / "depth_before.bin", &draw->depth_before) ||
             draw->depth_before.size() !=
@@ -2172,6 +2177,10 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         }
     }
     draw->textures.clear();
+    // Slots are kept at their real register index; a hole below the highest
+    // bound slot becomes a 1x1 black placeholder so tN maps to slot N.
+    std::array<CapturedDrawTexture, 4> slot_textures{};
+    std::array<bool, 4> slot_present{};
     std::string texture_slots;
     if (ReadText(root / "texture_slots.txt", &texture_slots)) {
         std::istringstream texture_stream(texture_slots);
@@ -2207,10 +2216,6 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                 !ParseU32(tokens, "array", &array) ||
                 !ParseU32(tokens, "samples", &samples)) {
                 *error = "texture_slots.txt is missing texture fields";
-                return false;
-            }
-            if (slot_index != draw->textures.size()) {
-                *error = "texture slots are not contiguous from slot 0";
                 return false;
             }
             const auto file = tokens.find("file");
@@ -2253,7 +2258,24 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                 *error = "texture slot file is missing or has the wrong size";
                 return false;
             }
-            draw->textures.push_back(std::move(texture));
+            slot_textures[slot_index] = std::move(texture);
+            slot_present[slot_index] = true;
+        }
+        uint32_t highest = 0;
+        for (uint32_t slot = 0; slot < 4; ++slot) {
+            if (slot_present[slot]) highest = slot;
+        }
+        for (uint32_t slot = 0; slot <= highest; ++slot) {
+            if (slot_present[slot]) {
+                draw->textures.push_back(std::move(slot_textures[slot]));
+            } else {
+                CapturedDrawTexture placeholder;
+                placeholder.format = 28;
+                placeholder.width = 1;
+                placeholder.height = 1;
+                placeholder.data.assign(4, 0);
+                draw->textures.push_back(std::move(placeholder));
+            }
         }
     }
     if (draw->textures.empty() && !draw->texture_data.empty()) {
@@ -4146,7 +4168,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     vk::BufferAllocation uniform1;
     vk::BufferAllocation uniform2;
     vk::BufferAllocation uniform3;
-    vk::BufferAllocation uniform_ps;
+    std::array<vk::BufferAllocation, 4> uniform_ps;
     std::array<VkSampler, 4> samplers{};
     VkDescriptorSetLayout ubo_layout = VK_NULL_HANDLE;
     VkDescriptorSetLayout texture_layout = VK_NULL_HANDLE;
@@ -4313,7 +4335,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         device->DestroyBuffer(uniform1);
         device->DestroyBuffer(uniform2);
         device->DestroyBuffer(uniform3);
-        device->DestroyBuffer(uniform_ps);
+        for (auto& buffer : uniform_ps) device->DestroyBuffer(buffer);
         if (vs != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, vs, nullptr);
         if (ps != VK_NULL_HANDLE) fn.vkDestroyShaderModule(handle, ps, nullptr);
     };
@@ -4699,9 +4721,10 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
     }
-    if (!draw.ps_constant_buffer.empty()) {
-        uniform_ps = device->CreateBuffer(
-            draw.ps_constant_buffer.size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+    for (size_t slot = 0; slot < 4; ++slot) {
+        if (draw.ps_constant_buffers[slot].empty()) continue;
+        uniform_ps[slot] = device->CreateBuffer(
+            draw.ps_constant_buffers[slot].size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
@@ -4739,7 +4762,10 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         (!draw.constant_buffers[1].empty() && !uniform1.buffer) ||
         (!draw.constant_buffers[2].empty() && !uniform2.buffer) ||
         (!draw.constant_buffers[3].empty() && !uniform3.buffer) ||
-        (!draw.ps_constant_buffer.empty() && !uniform_ps.buffer)) {
+        (!draw.ps_constant_buffers[0].empty() && !uniform_ps[0].buffer) ||
+        (!draw.ps_constant_buffers[1].empty() && !uniform_ps[1].buffer) ||
+        (!draw.ps_constant_buffers[2].empty() && !uniform_ps[2].buffer) ||
+        (!draw.ps_constant_buffers[3].empty() && !uniform_ps[3].buffer)) {
         result.error = error.empty() ? "Vulkan buffer/image creation failed" : error;
         cleanup();
         return result;
@@ -4763,9 +4789,11 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         std::memcpy(stencil_upload.mapped, stencil_data.data(),
                     stencil_data.size());
     }
-    if (!draw.ps_constant_buffer.empty()) {
-        std::memcpy(uniform_ps.mapped, draw.ps_constant_buffer.data(),
-                    draw.ps_constant_buffer.size());
+    for (size_t slot = 0; slot < 4; ++slot) {
+        if (draw.ps_constant_buffers[slot].empty()) continue;
+        std::memcpy(uniform_ps[slot].mapped,
+                    draw.ps_constant_buffers[slot].data(),
+                    draw.ps_constant_buffers[slot].size());
     }
     if (!use_live_resources) {
         for (size_t i = 0; i < mapped_bindings.size(); ++i) {
@@ -5670,20 +5698,22 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         writes[write_count].pBufferInfo = &buffer_infos[write_count];
         ++write_count;
     }
-    VkDescriptorBufferInfo ps_cb_info{};
+    std::array<VkDescriptorBufferInfo, 4> ps_cb_infos{};
     std::array<VkDescriptorImageInfo, 4> sampler_infos{};
     std::array<VkDescriptorImageInfo, 4> image_infos{};
     std::array<VkDescriptorImageInfo, 4> combined_infos{};
     if (external_backend_shaders) {
-        if (ps_resource_counts.uniform_buffers > 0) {
-            ps_cb_info = {uniform_ps.buffer, 0,
-                          static_cast<VkDeviceSize>(draw.ps_constant_buffer.size())};
+        for (uint32_t reg = 0; reg < 4; ++reg) {
+            if (draw.ps_constant_buffers[reg].empty()) continue;
+            ps_cb_infos[reg] = {
+                uniform_ps[reg].buffer, 0,
+                static_cast<VkDeviceSize>(draw.ps_constant_buffers[reg].size())};
             writes[write_count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             writes[write_count].dstSet = sets[1];
-            writes[write_count].dstBinding = 0;
+            writes[write_count].dstBinding = reg;
             writes[write_count].descriptorCount = 1;
             writes[write_count].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-            writes[write_count].pBufferInfo = &ps_cb_info;
+            writes[write_count].pBufferInfo = &ps_cb_infos[reg];
             ++write_count;
         }
         for (uint32_t reg = 0; reg < 4; ++reg) {

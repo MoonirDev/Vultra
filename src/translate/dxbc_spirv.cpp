@@ -528,8 +528,8 @@ bool ParseExternalStageBindings(
                 if (error) *error = "uniform register exceeds cb3";
                 return false;
             }
-            if (pixel_stage && reg != kExternalPixelUniformBinding) {
-                if (error) *error = "only PS CB0 is captured";
+            if (pixel_stage && reg > 3) {
+                if (error) *error = "PS constant register exceeds cb3";
                 return false;
             }
             const uint32_t bit = 1u << reg;

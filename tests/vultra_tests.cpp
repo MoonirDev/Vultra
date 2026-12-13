@@ -2026,16 +2026,16 @@ VULTRA_TEST(dxbc_spirv_canonicalizes_pixel_bindings) {
         &bytes, &counts, &changed));
     CHECK(!changed);
 
-    // A PS constant buffer other than slot 0 cannot be supplied by the
-    // capture and must be rejected. The backend names resources by register,
-    // so rename cb0 to cb1 rather than editing the declaration binding.
+    // A PS constant register beyond cb3 cannot be supplied by the capture
+    // and must be rejected. The backend names resources by register, so rename
+    // cb0 to cb4 rather than editing the declaration binding.
     std::vector<uint32_t> bad = words;
     for (size_t i = 5; i < bad.size();) {
         const uint32_t instruction = bad[i];
         const uint32_t count = instruction >> 16;
         if ((instruction & 0xffffu) == 5u && count >= 3 &&
             bad[i + 1] == 20u) {
-            bad[i + 2] = 0x00316263u;  // "cb1"
+            bad[i + 2] = 0x00346263u;  // "cb4"
             break;
         }
         i += count;
