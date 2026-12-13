@@ -311,7 +311,11 @@ int main() {
     char capture_text[MAX_PATH] = {};
     const DWORD capture_length =
         GetEnvironmentVariableA("VULTRA_GL_CAPTURE_DIR", capture_text, MAX_PATH);
-    if (capture_length > 0 && capture_length < MAX_PATH) {
+    char app_capture_text[8] = {};
+    const bool app_capture_enabled =
+        GetEnvironmentVariableA("VULTRA_GL_APP_CAPTURE", app_capture_text, 8) == 0 ||
+        app_capture_text[0] != '0';
+    if (app_capture_enabled && capture_length > 0 && capture_length < MAX_PATH) {
         const std::filesystem::path root(capture_text);
         std::error_code ec;
         std::filesystem::create_directories(root / "shaders", ec);

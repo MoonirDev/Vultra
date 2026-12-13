@@ -1,0 +1,7 @@
+The GL shim writes a complete root capture (T-547).
+The shim's capture files moved from the shim\ subdirectory to the capture root, which is the layout a real application capture has. The GL app's own writer can be disabled with VULTRA_GL_APP_CAPTURE=0 so the shim's output is the only content.
+Run with the shim staged, VULTRA_GL_CAPTURE_DIR set and VULTRA_GL_APP_CAPTURE=0:
+  root capture: manifest.txt, input_layout.txt, vb.bin, ib.bin, shaders\manifest.txt + GLSL, texture slots 0-1, CBs, rtv before/after
+  replay (glslc, validation): game-draw-replayed match=True val=0 max_delta=0
+So a complete GL capture is produced entirely by the shim.
+196 unit tests, 0 failures.

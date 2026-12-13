@@ -215,7 +215,7 @@ void CaptureShaders(uint64_t* vs_hash, uint64_t* ps_hash) {
         const std::string text(source.data(),
                                written > 0 ? static_cast<size_t>(written) : 0);
         char name[64] = {};
-        std::snprintf(name, sizeof(name), "shim\\shaders\\shader_%d_%s.glsl",
+        std::snprintf(name, sizeof(name), "shaders\\shader_%d_%s.glsl",
                       index, stage);
         WriteCaptureBytes(name, text.data(), text.size());
         char line[256] = {};
@@ -232,7 +232,7 @@ void CaptureShaders(uint64_t* vs_hash, uint64_t* ps_hash) {
         ++index;
     }
     if (!manifest.empty()) {
-        WriteCaptureBytes("shim\\shaders\\manifest.txt", manifest.data(),
+        WriteCaptureBytes("shaders\\manifest.txt", manifest.data(),
                           manifest.size());
     }
 }
@@ -333,8 +333,8 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
     if (before.empty() || read_pixels == nullptr) return;
     std::vector<unsigned char> after(before.size());
     read_pixels(0, 0, width, height, 0x1908, 0x1401, after.data());
-    WriteCaptureBytes("shim\\rtv_before.bin", before.data(), before.size());
-    WriteCaptureBytes("shim\\rtv_after.bin", after.data(), after.size());
+    WriteCaptureBytes("rtv_before.bin", before.data(), before.size());
+    WriteCaptureBytes("rtv_after.bin", after.data(), after.size());
     const bool changed =
         std::memcmp(before.data(), after.data(), before.size()) != 0;
     char summary[256] = {};
@@ -351,9 +351,9 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
     GeometryCapture geometry;
     const bool geometry_ok = CaptureGeometry(&geometry);
     if (geometry_ok) {
-        WriteCaptureBytes("shim\\vb.bin", geometry.vb.data(), geometry.vb.size());
-        WriteCaptureBytes("shim\\ib.bin", geometry.ib.data(), geometry.ib.size());
-        WriteCaptureBytes("shim\\input_layout.txt", geometry.layout.data(),
+        WriteCaptureBytes("vb.bin", geometry.vb.data(), geometry.vb.size());
+        WriteCaptureBytes("ib.bin", geometry.ib.data(), geometry.ib.size());
+        WriteCaptureBytes("input_layout.txt", geometry.layout.data(),
                           geometry.layout.size());
     }
 
@@ -432,7 +432,7 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
                     static_cast<size_t>(unit_width) * unit_height * 4);
                 get_tex_image(0x0DE1, 0, 0x1908 /* RGBA */, 0x1401 /* UBYTE */,
                               pixels.data());
-                const std::string base = "shim\\texture_slot" +
+                const std::string base = "texture_slot" +
                                          std::to_string(unit);
                 WriteCaptureBytes(base + ".bin", pixels.data(), pixels.size());
                 WriteCaptureBytes(base + "_chain.bin", pixels.data(),
@@ -441,9 +441,9 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
                     texture_ok = 1;
                     texture_width = unit_width;
                     texture_height = unit_height;
-                    WriteCaptureBytes("shim\\texture.bin", pixels.data(),
+                    WriteCaptureBytes("texture.bin", pixels.data(),
                                       pixels.size());
-                    WriteCaptureBytes("shim\\texture_chain.bin", pixels.data(),
+                    WriteCaptureBytes("texture_chain.bin", pixels.data(),
                                       pixels.size());
                 }
                 slots += "slot=" + std::to_string(unit) +
@@ -456,7 +456,7 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
             }
             active_texture(static_cast<unsigned>(previous_unit));
             if (!slots.empty()) {
-                WriteCaptureBytes("shim\\texture_slots.txt", slots.data(),
+                WriteCaptureBytes("texture_slots.txt", slots.data(),
                                   slots.size());
             }
         }
@@ -573,10 +573,10 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
             }
         }
     }
-    WriteCaptureBytes("shim\\vs_cb0.bin", uniform_registers.data(), 16);
-    WriteCaptureBytes("shim\\vs_cb1.bin", uniform_registers.data() + 16, 16);
-    WriteCaptureBytes("shim\\vs_cb2.bin", uniform_registers.data() + 32, 16);
-    WriteCaptureBytes("shim\\ps_cb0.bin", uniform_registers.data(), 16);
+    WriteCaptureBytes("vs_cb0.bin", uniform_registers.data(), 16);
+    WriteCaptureBytes("vs_cb1.bin", uniform_registers.data() + 16, 16);
+    WriteCaptureBytes("vs_cb2.bin", uniform_registers.data() + 32, 16);
+    WriteCaptureBytes("ps_cb0.bin", uniform_registers.data(), 16);
 
     const unsigned ib_format = type == 0x1405 /* UNSIGNED_INT */ ? 42u : 57u;
     const unsigned topology = mode == 0x0005 /* TRIANGLE_STRIP */ ? 5u : 4u;
@@ -616,7 +616,7 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
         static_cast<unsigned long long>(vs_hash),
         static_cast<unsigned long long>(ps_hash), scissor_box[0],
         scissor_box[1], scissor_box[2], scissor_box[3]);
-    WriteCaptureBytes("shim\\manifest.txt", manifest, std::strlen(manifest));
+    WriteCaptureBytes("manifest.txt", manifest, std::strlen(manifest));
 }
 
 // The application resolves GL functions through wglGetProcAddress, which the
