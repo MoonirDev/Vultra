@@ -1,0 +1,9 @@
+Mip selection on the 32-bit GL path (T-572).
+build32 rebuilt the shim and app with the four-mip 256x256 texture.
+The x86 capture reports slot=3 width=256 height=256 mips=4 srv_mips=4 and
+center=143,255,255,255 (the blue mip 2 is sampled).
+Replay on the x64 bench: game-draw-replayed match=True val=0 max_delta=0.
+So the 32-bit GL path captures mip chains and selects the same non-zero mip
+as the replay.
+Full regression script afterwards: regressions: ok (exit 0).
+196 unit tests, 0 failures.
