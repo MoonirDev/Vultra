@@ -5559,6 +5559,7 @@ VULTRA_TEST(sdk_capability_report) {
     CHECK((capabilities.flags & VULTRA_SDK_CAP_LIVE_DEPTH_REPLACEMENT) != 0);
     CHECK_EQ(capabilities.max_render_targets, 4u);
     CHECK_EQ(capabilities.max_texture_slots, 8u);
+    CHECK((capabilities.flags & VULTRA_SDK_CAP_CHAINED_CROSS_GPU_HANDOFF) != 0);
     CHECK_EQ(capabilities.max_sampler_slots, 4u);
     CHECK_EQ(capabilities.max_vs_constant_buffers, 4u);
     CHECK_EQ(capabilities.max_ps_constant_buffers, 1u);

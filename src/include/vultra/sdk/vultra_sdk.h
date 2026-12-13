@@ -55,7 +55,10 @@ enum VultraSdkCapability {
     VULTRA_SDK_CAP_PRESENT_OVERLAY = 1u << 11,
     VULTRA_SDK_CAP_D3D9_SUBSET_TRANSLATION = 1u << 12,
     VULTRA_SDK_CAP_CROSS_GPU_HANDOFF = 1u << 13,
-    VULTRA_SDK_CAP_LIVE_DEPTH_REPLACEMENT = 1u << 14
+    VULTRA_SDK_CAP_LIVE_DEPTH_REPLACEMENT = 1u << 14,
+    // Chained replay: draw N output feeds draw N+1, optionally across GPUs
+    // through host memory (vultra_sdk_replay_chain).
+    VULTRA_SDK_CAP_CHAINED_CROSS_GPU_HANDOFF = 1u << 15
 };
 
 typedef struct VultraSdkCapabilities {

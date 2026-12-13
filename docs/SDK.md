@@ -92,7 +92,9 @@ buffers.
 
 The per-draw cross-GPU handoff is an ABI capability (`cross_gpu_handoff`): a
 captured draw renders on one GPU into a shared texture that another adapter can
-consume.
+consume. Chained replay (`vultra_sdk_replay_chain`) is reported separately as
+`chained_cross_gpu_handoff`; `live_multi_gpu_game_rendering` stays `false`
+because a chain of captured draws is not a running game frame.
 
 A *chained* cross-GPU handoff was validated experimentally in the benchmark
 harness, not (yet) through a C ABI entry point:

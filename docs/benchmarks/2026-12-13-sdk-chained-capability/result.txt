@@ -1,0 +1,8 @@
+The SDK reports the chained handoff (T-554).
+VULTRA_SDK_CAP_CHAINED_CROSS_GPU_HANDOFF (1 << 15) is added to the ABI flags and set in this build; the capability
+JSON now includes
+  "chained_cross_gpu_handoff":true
+next to the existing cross_gpu_handoff flag. The unit test asserts the flag is set.
+live_multi_gpu_game_rendering stays false: a chain of captured draws is not a
+running game frame. docs/SDK.md is updated.
+196 unit tests, 0 failures.
