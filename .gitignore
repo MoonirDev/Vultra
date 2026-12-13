@@ -24,3 +24,4 @@ compile_commands.json
 # OS clutter
 Thumbs.db
 Desktop.ini
+build32/

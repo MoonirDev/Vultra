@@ -1,0 +1,17 @@
+32-bit D3D11 capture and replay (T-508).
+build32 now also builds vultra_d3d11_app.exe (262656 bytes). With the
+rebuilt 32-bit d3d11/dxgi proxies staged, its --texture-views draw is
+captured (slots 0-3: 2D, array=2, cube=6, 3D depth=2) and the app exits 0.
+Replay with the x64 bench:
+  x86 app capture: match=False max_delta=255 mismatched=4096 (256x256) val=0
+  x64 app capture: match=True  max_delta=0   mismatched=0
+Manifest comparison: the x86 capture has a different PS hash
+  x64 ps=0x16c7e926191815e2
+  x86 ps=0xa55aac2359c4340b
+because the 32-bit app loads the 32-bit d3dcompiler_47 from SysWOW64, which
+emits different DXBC for the same HLSL. The replay of the x86 capture is
+internally consistent but does not match, so the external backend
+translation of that DXBC differs somewhere (max_delta 255 on 4096 samples).
+Next: disassemble the x86-compiled PS DXBC, translate it, validate the
+SPIR-V with spirv-val, and compare it with the x64-compiled result.
+195 unit tests, 0 failures.
