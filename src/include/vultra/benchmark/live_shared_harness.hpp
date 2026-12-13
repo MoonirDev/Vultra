@@ -57,6 +57,8 @@ struct LiveSharedHarnessResult {
     bool chain_ran = false;
     bool chain_match = false;
     uint32_t chain_flag_value = 0;
+    uint32_t chain_max_delta = 0;
+    uint64_t chain_mismatched_bytes = 0;
     std::string chain_error;
     uint32_t flag_match_value = 0;
     uint32_t flag_mismatch_value = 0;

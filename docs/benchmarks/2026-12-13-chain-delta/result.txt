@@ -1,0 +1,14 @@
+Chained output versus the next draw reference (T-489).
+The chain output texture is read back through a staging copy after the
+chained live-before call and compared byte-wise with draw_2602's
+rtv_after.bin (1920x1080 RGBA8):
+  chain_match=False chain_flag=0
+  chain_max_delta=255
+  chain_mismatched_bytes=5760000 of 8294400
+So the chained render differs substantially, not by 1 ULP: the before input
+(a copy of draw 2601's output) is not reproducing draw 2602's expected
+before content, or the output layout/orientation differs.
+Next: read the shared color texture back after the single live-before call
+and compare it byte-wise with draw_2601's rtv_after.bin to verify the chain
+premise (that the shared texture really holds the previous draw's output).
+195 unit tests, 0 failures.

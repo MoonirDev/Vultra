@@ -1384,6 +1384,48 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                 } else {
                     result.chain_match = result.chain_flag_value == 1;
                 }
+                // Read the chain output back to measure the delta against the
+                // next draw's captured reference.
+                ComPtr<IDXGIKeyedMutex> chain_mutex;
+                hr = chain_texture.As(&chain_mutex);
+                if (SUCCEEDED(hr) && chain_mutex != nullptr &&
+                    chain_mutex->AcquireSync(1, 5000) == S_OK) {
+                    D3D11_TEXTURE2D_DESC chain_staging_desc = chain_desc;
+                    chain_staging_desc.Usage = D3D11_USAGE_STAGING;
+                    chain_staging_desc.BindFlags = 0;
+                    chain_staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                    chain_staging_desc.MiscFlags = 0;
+                    ComPtr<ID3D11Texture2D> chain_staging;
+                    if (SUCCEEDED(device->CreateTexture2D(
+                            &chain_staging_desc, nullptr, chain_staging.GetAddressOf()))) {
+                        context->CopyResource(chain_staging.Get(), chain_texture.Get());
+                        D3D11_MAPPED_SUBRESOURCE mapped{};
+                        if (SUCCEEDED(context->Map(chain_staging.Get(), 0,
+                                                   D3D11_MAP_READ, 0, &mapped))) {
+                            uint32_t max_delta = 0;
+                            uint64_t mismatches = 0;
+                            for (uint32_t y = 0; y < result.height; ++y) {
+                                const auto* row =
+                                    static_cast<const uint8_t*>(mapped.pData) +
+                                    static_cast<size_t>(y) * mapped.RowPitch;
+                                const auto* expected_row =
+                                    chain_reference.data() +
+                                    static_cast<size_t>(y) * result.width * 4;
+                                for (uint32_t x = 0; x < result.width * 4; ++x) {
+                                    const uint32_t difference = static_cast<uint32_t>(
+                                        std::abs(static_cast<int>(row[x]) -
+                                                 static_cast<int>(expected_row[x])));
+                                    max_delta = (std::max)(max_delta, difference);
+                                    if (row[x] != expected_row[x]) ++mismatches;
+                                }
+                            }
+                            context->Unmap(chain_staging.Get(), 0);
+                            result.chain_max_delta = max_delta;
+                            result.chain_mismatched_bytes = mismatches;
+                        }
+                    }
+                    chain_mutex->ReleaseSync(0);
+                }
             }
         }
     }
@@ -1708,6 +1750,8 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("chain_ran", result.chain_ran);
     root.Set("chain_match", result.chain_match);
     root.Set("chain_flag_value", result.chain_flag_value);
+    root.Set("chain_max_delta", result.chain_max_delta);
+    root.Set("chain_mismatched_bytes", result.chain_mismatched_bytes);
     root.Set("chain_error", result.chain_error);
     root.Set("flag_match_value", result.flag_match_value);
     root.Set("flag_mismatch_value", result.flag_mismatch_value);
