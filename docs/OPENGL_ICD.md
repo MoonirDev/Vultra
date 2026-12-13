@@ -73,3 +73,20 @@ Known open discrepancies (all recorded in `TASKS.md`):
 
 The owner must choose between A (app-local, no system change), B (system-wide,
 needs approval) or deferring the OpenGL line.
+
+
+## Texture-coordinate orientation (decision)
+
+The capture keeps three flips in play: texture rows are flipped on capture,
+the framebuffer is stored bottom-up as GL returns it, and the replay viewport
+is y-flipped. Together they cancel for sampled-texture content, which is why
+the 42-face D3D11 cube set and every GL regression item replay exactly. A raw
+interpolated coordinate written to a render target shows the double flip
+instead (the MRT second target), which is the known limitation of this
+convention.
+
+Decision: keep the validated convention and document the limitation rather
+than flip TEXCOORD interpolation. Changing it would require re-validating every
+GL capture, and real applications rarely expose raw coordinates as color
+outputs. If a game does, the fix is to store the framebuffer top-down and stop
+flipping texture rows, and to re-baseline the GL evidence.
