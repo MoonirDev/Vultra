@@ -627,6 +627,7 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
                                       chain.size());
                 }
                 slots += "slot=" + std::to_string(unit) +
+                         " unit=" + std::to_string(sampler_unit) +
                          " ok=1 format=28 width=" + std::to_string(unit_width) +
                          " height=" + std::to_string(unit_height) +
                          " mips=" + std::to_string(unit_mips) +
