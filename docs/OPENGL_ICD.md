@@ -16,6 +16,30 @@ exists, what was observed, and the options with a recommendation.
   context, draws into an FBO, reads the pixels back and replays them through
   Vulkan exactly. That is probe evidence, not a game path.
 
+### Shim capabilities (2026-12-13, later)
+
+The app-local shim now produces a complete Vultra-format capture by itself and
+replays exactly (T-529), in both the x64 and Win32 builds (T-562):
+
+- intercepts `wglGetProcAddress` so applications' resolved entry points pass
+  through it (T-526), and `glDrawElementsBaseVertex` (T-609);
+- captures the framebuffer before/after (extent from the bound FBO, T-596), all
+  mip levels (T-568), texture units 0-7 including 2D, 2D-array, 3D and cube
+  maps (T-604), sampler state per unit (T-551), the program's real
+  sampler-to-unit assignment (T-599), VS/PS GLSL sources, VB/IB, attribute
+  layout by location (T-528), uniform blocks, and blend/depth/stencil/raster
+  state;
+- the manifest derives index count, start index, base vertex, stride, VB/IB
+  bytes, viewport, topology, RTV extent and sampler filter from live state.
+
+Known open discrepancies (all recorded in `TASKS.md`):
+
+- the second draw of the GL test app still mismatches colour while depth and
+  stencil match; the T-607 bisect ruled out index format, cube-face selection,
+  mip selection and the uniform textures individually, so the next step needs a
+  GPU frame debugger (RenderDoc) to inspect the live sampler bindings;
+- linear filtering differs by 1 ULP (implementation-defined rounding).
+
 ## Observed state (2026-12-13, corrected)
 
 - An earlier run reported `context creation failed` for `vultra_opengl_app.exe`
