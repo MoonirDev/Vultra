@@ -1,0 +1,15 @@
+More ATLYSS draws (T-468).
+Replayed draws 5-14 of the fresh ATLYSS capture:
+  7 exact, 3 mismatched, 0 named unsupported errors
+  draw_7:  max_delta=1 mismatched=8968  box 140,56-500,304
+  draw_10: max_delta=2 mismatched=21715 box 140,56-500,304
+  draw_13: max_delta=2 mismatched=5722  box 140,56-500,304
+All three mismatches are 1-2 ULP in the same region of a BC7 view with
+bilinear filtering - the documented filtering precision difference. No new
+named unsupported error was exposed.
+Standard regression set afterwards:
+  195 unit tests, 0 failures
+  racket draw_0/2/3 match=True val=0 (draw_1 needs an HMD re-capture)
+  20MTD 2602 match=True val=0
+  chain 2593-2602 matched=10 val=0
+  D3D9 proxy tolerated=32 val=0
