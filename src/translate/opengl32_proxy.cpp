@@ -535,8 +535,34 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
             get_integer(0x84E0 /* ACTIVE_TEXTURE */, &previous_unit);
             std::string slots;
             std::string samplers;
+            // The sampler register sN may be assigned any texture unit, so
+            // read the unit from the program instead of assuming sN == N.
+            using GetUniformLocationFn = int(WINAPI*)(unsigned, const char*);
+            using GetUniformivFn = void(WINAPI*)(unsigned, int, int*);
+            const auto get_uniform_location =
+                GlProc<GetUniformLocationFn>("glGetUniformLocation");
+            const auto get_uniform_iv = GlProc<GetUniformivFn>("glGetUniformiv");
+            int program = 0;
+            get_integer(0x8B8D /* CURRENT_PROGRAM */, &program);
             for (unsigned unit = 0; unit < 4; ++unit) {
-                active_texture(0x84C0 /* TEXTURE0 */ + unit);
+                unsigned sampler_unit = unit;
+                if (program != 0 && get_uniform_location != nullptr &&
+                    get_uniform_iv != nullptr) {
+                    char sampler_name[8] = {};
+                    std::snprintf(sampler_name, sizeof(sampler_name), "s%u", unit);
+                    const int location =
+                        get_uniform_location(static_cast<unsigned>(program),
+                                             sampler_name);
+                    if (location >= 0) {
+                        int value = static_cast<int>(unit);
+                        get_uniform_iv(static_cast<unsigned>(program), location,
+                                       &value);
+                        if (value >= 0 && value < 16) {
+                            sampler_unit = static_cast<unsigned>(value);
+                        }
+                    }
+                }
+                active_texture(0x84C0 /* TEXTURE0 */ + sampler_unit);
                 int bound_texture = 0;
                 get_integer(0x8069 /* TEXTURE_BINDING_2D */, &bound_texture);
                 if (bound_texture == 0) continue;
