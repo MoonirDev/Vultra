@@ -1756,10 +1756,6 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                 *error = "comparison samplers are not supported";
                 return false;
             }
-            if ((filter & 0x40u) != 0) {
-                *error = "anisotropic samplers are not supported";
-                return false;
-            }
             const uint32_t base_filter = filter & 0x3fu;
             if (base_filter != 0 && base_filter != 1 && base_filter != 4 &&
                 base_filter != 5 && base_filter != 16 && base_filter != 17 &&
@@ -4813,8 +4809,14 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         sampler_info.minLod = (std::max)(0.0f, captured.min_lod);
         sampler_info.maxLod = (std::min)(16.0f, captured.max_lod);
         if (anisotropic) {
+            if (!device->supports_sampler_anisotropy()) {
+                result.error = "anisotropic samplers are not supported by this device";
+                cleanup();
+                return result;
+            }
             sampler_info.anisotropyEnable = VK_TRUE;
-            sampler_info.maxAnisotropy = 16.0f;
+            sampler_info.maxAnisotropy =
+                (std::min)(16.0f, device->max_sampler_anisotropy());
         }
         if (fn.vkCreateSampler(handle, &sampler_info, nullptr,
                                &samplers[s]) != VK_SUCCESS) {

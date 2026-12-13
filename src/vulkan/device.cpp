@@ -97,6 +97,22 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
     features.robustBufferAccess = VK_FALSE;
     features.drawIndirectFirstInstance =
         info.supports_draw_indirect_first_instance ? VK_TRUE : VK_FALSE;
+    if (loader.functions().vkGetPhysicalDeviceFeatures2) {
+        VkPhysicalDeviceFeatures2 supported_features{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        loader.functions().vkGetPhysicalDeviceFeatures2(info.physical_device,
+                                                        &supported_features);
+        features.samplerAnisotropy = supported_features.features.samplerAnisotropy;
+        result->supports_sampler_anisotropy_ =
+            supported_features.features.samplerAnisotropy != VK_FALSE;
+    }
+    if (loader.functions().vkGetPhysicalDeviceProperties2) {
+        VkPhysicalDeviceProperties2 properties{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+        loader.functions().vkGetPhysicalDeviceProperties2(info.physical_device,
+                                                          &properties);
+        result->max_sampler_anisotropy_ = properties.properties.limits.maxSamplerAnisotropy;
+    }
 
     // External DXBC backends such as dxbc-spirv emit SPIR-V 1.6 with the
     // Vulkan memory model, physical-storage-buffer addressing and explicit

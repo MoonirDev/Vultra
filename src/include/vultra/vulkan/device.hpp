@@ -57,6 +57,10 @@ public:
     bool supports_denorm_flush_f32() const {
         return supports_denorm_flush_f32_;
     }
+    bool supports_sampler_anisotropy() const {
+        return supports_sampler_anisotropy_;
+    }
+    float max_sampler_anisotropy() const { return max_sampler_anisotropy_; }
 
     BufferAllocation CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags memory_flags,
                                   std::string* error, bool map_memory = false);
@@ -88,6 +92,8 @@ private:
     uint32_t compute_queue_family_ = UINT32_MAX;
     uint32_t compute_timestamp_valid_bits_ = 0;
     bool supports_denorm_flush_f32_ = false;
+    bool supports_sampler_anisotropy_ = false;
+    float max_sampler_anisotropy_ = 1.0f;
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
     VkCommandPool compute_command_pool_ = VK_NULL_HANDLE;
     VkPhysicalDeviceMemoryProperties memory_properties_{};

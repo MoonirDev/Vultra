@@ -10,3 +10,11 @@ unbound sampler slot is accepted, and absent VS constant-buffer files are left
 to the shader-declared size check.
 Regressions: 20MTD 2602 exact, chain 10/10, D3D9 tolerated=32.
 189 unit tests, 0 failures.
+Anisotropic sampler support:
+  Device::Create now enables samplerAnisotropy when the GPU supports it and
+  records maxSamplerAnisotropy; the loader no longer rejects anisotropic filters
+  and the renderer clamps maxAnisotropy to min(16, device limit).
+  draw_2 (anisotropic, 1920x1200): now renders instead of failing closed,
+  mismatched=8073 max_delta=32 validation_errors=0 (anisotropic filtering is
+  implementation-defined, so an exact match is not expected).
+  Regressions: chain 10/10, D3D9 tolerated=32, 189 unit tests pass.
