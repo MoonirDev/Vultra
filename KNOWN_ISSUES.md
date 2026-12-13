@@ -1454,5 +1454,8 @@
   PS: it has no discard/terminate ops and the CB is applied, but near-identical
   per-face transforms sample the same result in the replay and not in D3D11.
   T-429 forced point filtering and mip 0, which changed nothing, so filtering
-  and mip selection are ruled out; the remaining suspect is the per-face
-  transform/cube-direction convention. Recorded, not fixed.
+  and mip selection are ruled out. T-430 gave the test app's array, cube and 3D
+  views distinct per-slice colors and replayed them exactly, which refutes the
+  cube-direction convention as the cause. The residual is still unexplained;
+  it may be derivative/LOD precision for this specific shader. Recorded, not
+  fixed.

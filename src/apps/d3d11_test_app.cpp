@@ -854,26 +854,54 @@ bool CreateTextureViewSrvs(ID3D11Device* device, ID3D11ShaderResourceView* srvs[
               SUCCEEDED(device->CreateShaderResourceView(texture, nullptr, &srvs[0]));
     if (texture != nullptr) texture->Release();
     texture = nullptr;
+    // Distinct slice contents make the replay sensitive to the array, cube
+    // and 3D coordinate conventions.
+    const auto fill_slice = [](std::vector<uint8_t>* bytes, uint8_t r, uint8_t g,
+                               uint8_t b) {
+        bytes->assign(4 * 4 * 4, 0);
+        for (size_t pixel = 0; pixel < 16; ++pixel) {
+            (*bytes)[pixel * 4 + 0] = r;
+            (*bytes)[pixel * 4 + 1] = g;
+            (*bytes)[pixel * 4 + 2] = b;
+            (*bytes)[pixel * 4 + 3] = 0xFF;
+        }
+    };
     // 2D array, two slices.
     desc.ArraySize = 2;
+    std::vector<std::vector<uint8_t>> array_slices(2);
+    D3D11_SUBRESOURCE_DATA array_data[2] = {};
+    for (size_t slice = 0; slice < array_slices.size(); ++slice) {
+        fill_slice(&array_slices[slice], static_cast<uint8_t>(0x20 + slice * 0x60),
+                   0x40, static_cast<uint8_t>(0xE0 - slice * 0x60));
+        array_data[slice] = {array_slices[slice].data(), 16, 0};
+    }
     D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc{};
     srv_desc.Format = desc.Format;
     srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
     srv_desc.Texture2DArray.ArraySize = 2;
     srv_desc.Texture2DArray.MipLevels = 1;
-    ok = ok && SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture)) &&
+    ok = ok && SUCCEEDED(device->CreateTexture2D(&desc, array_data, &texture)) &&
          SUCCEEDED(device->CreateShaderResourceView(texture, &srv_desc, &srvs[1]));
     if (texture != nullptr) texture->Release();
     texture = nullptr;
-    // Cube, six faces.
+    // Cube, six faces with distinct colors.
     desc.ArraySize = 6;
     desc.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE;
+    std::vector<std::vector<uint8_t>> cube_faces(6);
+    D3D11_SUBRESOURCE_DATA cube_data[6] = {};
+    for (size_t face = 0; face < cube_faces.size(); ++face) {
+        fill_slice(&cube_faces[face],
+                   static_cast<uint8_t>(0x18 + face * 0x28),
+                   static_cast<uint8_t>(0xF8 - face * 0x28),
+                   static_cast<uint8_t>(face * 0x18));
+        cube_data[face] = {cube_faces[face].data(), 16, 0};
+    }
     srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
     srv_desc.TextureCube.MipLevels = 1;
-    ok = ok && SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture)) &&
+    ok = ok && SUCCEEDED(device->CreateTexture2D(&desc, cube_data, &texture)) &&
          SUCCEEDED(device->CreateShaderResourceView(texture, &srv_desc, &srvs[2]));
     if (texture != nullptr) texture->Release();
-    // 3D, two depth slices.
+    // 3D, two depth slices with distinct colors.
     D3D11_TEXTURE3D_DESC desc3d{};
     desc3d.Width = 4;
     desc3d.Height = 4;
@@ -882,8 +910,18 @@ bool CreateTextureViewSrvs(ID3D11Device* device, ID3D11ShaderResourceView* srvs[
     desc3d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     desc3d.Usage = D3D11_USAGE_DEFAULT;
     desc3d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    std::vector<uint8_t> volume;
+    {
+        std::vector<uint8_t> front;
+        std::vector<uint8_t> back;
+        fill_slice(&front, 0xC0, 0x30, 0x30);
+        fill_slice(&back, 0x30, 0xC0, 0x30);
+        volume = front;
+        volume.insert(volume.end(), back.begin(), back.end());
+    }
+    const D3D11_SUBRESOURCE_DATA volume_data{volume.data(), 16, 64};
     ID3D11Texture3D* texture3d = nullptr;
-    ok = ok && SUCCEEDED(device->CreateTexture3D(&desc3d, nullptr, &texture3d)) &&
+    ok = ok && SUCCEEDED(device->CreateTexture3D(&desc3d, &volume_data, &texture3d)) &&
          SUCCEEDED(device->CreateShaderResourceView(texture3d, nullptr, &srvs[3]));
     if (texture3d != nullptr) texture3d->Release();
     // A cube beyond slot 3 proves the capture covers registers above t3; the

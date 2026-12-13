@@ -1,0 +1,17 @@
+Colored array/cube/3D view sampling (T-430).
+vultra_d3d11_app --texture-views now gives each bound view distinct content:
+  t0 2D: uniform
+  t1 2D array: slice 0 violet, slice 1 blue
+  t2 cube: six faces with different RGBA8 colors
+  t3 3D: depth slice 0 red, slice 1 green
+The HLSL samples all four, so the captured RTV-after depends on which
+slice/face the sampler selects.
+Live capture through the staged proxies (range 0-0), replay with the
+external DXBC backend and validation:
+  game-draw-replayed success=True match=True mismatched=0 max_delta=0 val=0
+  gpu=AMD Radeon RX 6500 XT
+This proves the array-slice, cube-face and 3D-slice upload order and
+sampling direction conventions match D3D11 for these directions, and
+refutes the cube-direction convention as the cause of the draw_814
+residual.
+193 unit tests, 0 failures.
