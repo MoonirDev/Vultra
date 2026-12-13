@@ -1,0 +1,8 @@
+﻿Fresh range 3400-3405 (interleaved, 3 groups, replayed per draw):
+  3400 gpu=0 AMD: game-draw-replayed match=True
+  3401 gpu=1 NV : game-draw-replayed match=True
+  3402 gpu=3 NV : game-draw-replayed match=True
+  3403 gpu=0 AMD: failed mismatched=7136 max_delta=2  (the documented AMD-only precision difference)
+  3404 gpu=1 NV : game-draw-replayed match=True
+  3405 gpu=3 NV : game-draw-replayed match=True
+The AMD mismatch matches the established vendor-specific pattern (exact on NVIDIA in earlier ranges).
