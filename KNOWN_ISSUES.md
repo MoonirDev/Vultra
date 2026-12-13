@@ -1438,5 +1438,9 @@
   Replaying all three produces the same rendered checksum (831's exact output);
   swapping 832's `ps_cb0` for 831's, or zeroing it, changes nothing. The PS
   SPIR-V does read `cb0` members 0, 1, 2, 4, 5 and 6. The descriptor is written
-  to set 1 binding 0 and validation is clean, so the cause is not yet
-  identified. Recorded, not fixed.
+  to set 1 binding 0 and validation is clean. T-424 confirmed the canonicalized
+  SPIR-V has cb0 at set 1 binding 0, that the descriptor write uses
+  VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER with range 176 and that the mapped buffer
+  holds the captured bytes - so the binding path itself is correct and the
+  cause is something else (draw/capture association or shader-level behavior).
+  Recorded, not fixed.

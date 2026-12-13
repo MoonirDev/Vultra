@@ -1,0 +1,15 @@
+R16G16B16A16_FLOAT texture sizes and the K-120 binding check (T-424).
+TextureDataSize now handles DXGI 10 at eight bytes per pixel, so the legacy
+texture.bin check and slot chain sizes accept R16G16B16A16_FLOAT textures.
+Lethal Company draw_837 (samples a cube written by earlier draws, 9-mip
+R16G16B16A16_FLOAT cube): game-draw-replayed match=True val=0.
+draw_838 still mismatches (same open pattern as 832/833).
+K-120 check on draw_832: the canonicalized PS SPIR-V has cb0 at
+DescriptorSet 1 / Binding 0; the descriptor write is set 1 binding 0,
+VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, range 176; the mapped buffer starts with
+the captured bytes. Swapping or zeroing ps_cb0 still leaves the rendered
+checksum unchanged, so the binding path is verified correct and the cause is
+not the descriptor binding. Recorded, still open.
+Regressions: Racket draws 0/2/3 exact, 20MTD 2602 exact, chain 10/10,
+D3D9 tolerated=32.
+193 unit tests, 0 failures.

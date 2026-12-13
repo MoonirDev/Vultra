@@ -1294,6 +1294,9 @@ uint32_t TextureDataSize(uint32_t dxgi_format, uint32_t width,
     if (width == 0 || height == 0) return 0;
     uint32_t block_bytes = 0;
     switch (dxgi_format) {
+    case 10:
+        if (static_cast<uint64_t>(width) * height > 0xFFFFFFFFull / 8) return 0;
+        return width * height * 8;
     case 26:
     case 28:
     case 29:
