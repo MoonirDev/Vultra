@@ -1,0 +1,11 @@
+GL capture index (T-530).
+VULTRA_GL_CAPTURE_INDEX selects which glDrawElements is captured (1-based,
+default 1), the same convention as the D3D capture.
+vultra_opengl_app issues exactly one GL draw (ordinal 1):
+  index=1 (default): the draw is captured and the shim-only capture replays
+    exactly (T-529: match=True val=0 max_delta=0).
+  index=2: ordinal=1 is logged and nothing is captured (no shim files),
+    as expected.
+Both boundaries are verified. Validating index>1 needs a multi-draw GL
+application.
+196 unit tests, 0 failures.

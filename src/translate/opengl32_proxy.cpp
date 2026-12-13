@@ -284,15 +284,28 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
                                ? reinterpret_cast<Fn>(
                                      GetProcAddress(RealModule(), "glDrawElements"))
                                : nullptr;
+    static unsigned draw_ordinal = 0;
     static bool captured = false;
+    const unsigned this_draw = draw_ordinal++;
+    unsigned target_draw = 1;
+    {
+        char index_text[16] = {};
+        const DWORD index_length =
+            GetEnvironmentVariableA("VULTRA_GL_CAPTURE_INDEX", index_text, 16);
+        if (index_length > 0 && index_length < 16) {
+            const unsigned parsed = static_cast<unsigned>(std::strtoul(index_text, nullptr, 10));
+            if (parsed > 0) target_draw = parsed;
+        }
+    }
     char line[256] = {};
     std::snprintf(line, sizeof(line),
-                  "draw_elements mode=%u count=%d type=%u indices=%p", mode,
-                  count, type, indices);
+                  "draw_elements ordinal=%u mode=%u count=%d type=%u indices=%p",
+                  this_draw, mode, count, type, indices);
     LogLine(line);
 
     char capture_path[MAX_PATH] = {};
-    const bool capture = !captured && CaptureDirectory(capture_path, MAX_PATH);
+    const bool capture = !captured && this_draw + 1 == target_draw &&
+                         CaptureDirectory(capture_path, MAX_PATH);
     int width = 0;
     int height = 0;
     std::vector<unsigned char> before;
