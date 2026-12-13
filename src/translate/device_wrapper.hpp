@@ -627,11 +627,12 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
         char probe[256] = {};
         std::snprintf(probe, sizeof(probe),
                       "texture_format=%u rtv_format=%u width=%u height=%u samples=%u "
-                      "bind=0x%x misc=0x%x\n",
+                      "bind=0x%x misc=0x%x view=%u\n",
                       static_cast<unsigned>(desc.Format),
                       static_cast<unsigned>(format), desc.Width, desc.Height,
                       desc.SampleDesc.Count, static_cast<unsigned>(desc.BindFlags),
-                      static_cast<unsigned>(desc.MiscFlags));
+                      static_cast<unsigned>(desc.MiscFlags),
+                      static_cast<unsigned>(rtv_desc.ViewDimension));
         WriteRawFile(probe_path, probe, std::strlen(probe));
     }
     const bool supported =
@@ -659,7 +660,8 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
             resource->Release();
             return false;
         }
-    } else if (rtv_desc.ViewDimension != D3D11_RTV_DIMENSION_TEXTURE2D) {
+    } else if (rtv_desc.ViewDimension != D3D11_RTV_DIMENSION_TEXTURE2D &&
+               rtv_desc.ViewDimension != D3D11_RTV_DIMENSION_TEXTURE2DMS) {
         texture->Release();
         resource->Release();
         return false;
@@ -728,7 +730,9 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
             out->format = format;
             out->width = desc.Width;
             out->height = desc.Height;
-            out->samples = desc.SampleDesc.Count;
+            // The staging copy is single-sample: an MSAA target is resolved
+            // before it is read, so replay sees the resolved image.
+            out->samples = 1;
             out->ok = ok;
         }
     }

@@ -1330,6 +1330,23 @@ int main(int argc, char** argv) {
             }
         }
     }
+    ID3D11Texture2D* msaa_target = nullptr;
+    ID3D11RenderTargetView* msaa_rtv = nullptr;
+    if (texture_views_mode && exit_code == 0) {
+        D3D11_TEXTURE2D_DESC msaa_desc{};
+        msaa_desc.Width = kWidth;
+        msaa_desc.Height = kHeight;
+        msaa_desc.MipLevels = 1;
+        msaa_desc.ArraySize = 1;
+        msaa_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        msaa_desc.SampleDesc.Count = 4;
+        msaa_desc.Usage = D3D11_USAGE_DEFAULT;
+        msaa_desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+        if (FAILED(device->CreateTexture2D(&msaa_desc, nullptr, &msaa_target)) ||
+            FAILED(device->CreateRenderTargetView(msaa_target, nullptr, &msaa_rtv))) {
+            exit_code = 1;
+        }
+    }
     if (texture_views_mode && exit_code == 0) {
         D3D11_SAMPLER_DESC sampler_desc{};
         sampler_desc.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
@@ -1343,9 +1360,11 @@ int main(int argc, char** argv) {
         }
     }
     for (UINT frame = 0; frame < kFrames && exit_code == 0; ++frame) {
-        // The first frame renders into the array slice when requested.
+        // Frame 0 renders into the array slice, frame 1 into the MSAA target.
         ID3D11RenderTargetView* frame_target =
-            (frame == 0 && array_rtv != nullptr) ? array_rtv : rtv;
+            (frame == 0 && array_rtv != nullptr)
+                ? array_rtv
+                : (frame == 1 && msaa_rtv != nullptr ? msaa_rtv : rtv);
         context->ClearRenderTargetView(frame_target, clear);
         context->RSSetViewports(1, &viewport);
         context->RSSetState(rasterizer);
@@ -1386,6 +1405,8 @@ int main(int argc, char** argv) {
         if (view_srvs[i] != nullptr) view_srvs[i]->Release();
     }
     if (view_sampler != nullptr) view_sampler->Release();
+    if (msaa_rtv != nullptr) msaa_rtv->Release();
+    if (msaa_target != nullptr) msaa_target->Release();
     if (array_rtv != nullptr) array_rtv->Release();
     if (array_target != nullptr) array_target->Release();
     if (rtv) rtv->Release();

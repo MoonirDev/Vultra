@@ -1413,8 +1413,13 @@
   metadata disagreement was fixed by T-421 (it skipped the legacy texture
   agreement when `texture_ok=0`), and T-421 also captured single slices of
   array RTVs, so Lethal Company draw_828 (cube-face R16G16B16A16_FLOAT target)
-  replays exactly. Neighboring cube-face draws 829/830 do not match (recorded,
-  cause not investigated); multisampled and multiple-slice RTVs are rejected. Re-capturing
+  replays exactly. T-422 made MSAA targets replayable (they are resolved before
+  readback; a 4x MSAA app draw replays exactly) and accepted TEXTURE2DMS views.
+  Neighboring cube-face draws 829/830 still do not match: draws 828-830 have
+  identical captured SRVs and shaders but distinct PS constant buffers and
+  D3D11 outputs, and replaying 829 reproduces 828's output exactly - recorded,
+  not fixed (next step: record sampled-texture resource IDs and RTV slices to
+  detect render-target feedback). Multiple-slice RTVs remain unsupported. Re-capturing
   needs a headset or SteamVR's null driver, a configuration change that
   requires the owner's approval. The old Racket capture still has `ok=0` for
   its cube and 3D slots, so draw_1 lacks its cube texture. draw_2 had one
