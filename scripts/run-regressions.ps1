@@ -8,6 +8,9 @@ param(
     [string]$GlCapture = "$env:TEMP\vultra-gl-x86-4units",
     [string]$GlApp = ".\build\bin\vultra_opengl_app.exe",
     [string]$OpenGlShim = ".\build\bin\vultra_opengl32_proxy.dll",
+    [string]$GlCapture86 = "$env:TEMP\vultra-gl-x86-regression",
+    [string]$GlApp86 = ".\build32\bin\Release\vultra_opengl_app.exe",
+    [string]$OpenGlShim86 = ".\build32\bin\Release\vultra_opengl32_proxy.dll",
     [int]$SecondGpu = 1,
     [string]$SdkChain = ".\build\bin\vultra_sdk_chain.exe"
 )
@@ -151,6 +154,39 @@ if ((Test-Path $SdkChain) -and (Test-Path (Join-Path $Chain "draw_2598"))) {
     if ($LASTEXITCODE -ne 0) { $failures += "sdk chain : not validated" }
 } else {
     $known += "sdk chain : example or captures not available - skipped"
+}
+
+# 32-bit GL shim capture: the same shim built for x86, exact replay expected.
+if (-not (Test-Path $GlApp86) -or -not (Test-Path $OpenGlShim86)) {
+    $known += "gl shim x86 : 32-bit build not available - skipped"
+} else {
+    $glDir86 = Split-Path -Parent (Resolve-Path $GlApp86)
+    $stagedShim86 = Join-Path $glDir86 "opengl32.dll"
+    $stagedReal86 = Join-Path $glDir86 "opengl32_real.dll"
+    try {
+        Copy-Item $OpenGlShim86 $stagedShim86 -Force
+        Copy-Item (Join-Path $env:WINDIR "SysWOW64\opengl32.dll") $stagedReal86 -Force
+        if (Test-Path $GlCapture86) { Remove-Item $GlCapture86 -Recurse -Force }
+        $env:VULTRA_GL_CAPTURE_DIR = $GlCapture86
+        $env:VULTRA_GL_APP_CAPTURE = "0"
+        $env:VULTRA_GL_NEAREST = "1"
+        & $GlApp86 2>&1 | Out-Null
+    } finally {
+        Remove-Item $stagedShim86, $stagedReal86 -Force -ErrorAction SilentlyContinue
+        Remove-Item Env:VULTRA_GL_CAPTURE_DIR, Env:VULTRA_GL_APP_CAPTURE, Env:VULTRA_GL_NEAREST -ErrorAction SilentlyContinue
+    }
+    if (-not (Test-Path (Join-Path $GlCapture86 "manifest.txt"))) {
+        $failures += "gl shim x86 : capture was not produced"
+    } else {
+        $result = Run-Bench -Name "gl-shim-x86" -Arguments @(
+            "--translation-draw-replay", "--draw-capture-dir", $GlCapture86,
+            "--draw-replay-external-backend", "--draw-replay-shader-dir", (Join-Path $GlCapture86 "shaders"),
+            "--validation")
+        if ($null -eq $result -or -not $result.pixels_match -or
+            -not $result.depth_match) {
+            $failures += "gl shim x86 : mismatch"
+        }
+    }
 }
 
 # D3D9 proxy draws (documented 32-pixel tolerance).
