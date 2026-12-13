@@ -539,6 +539,9 @@ target_link_libraries(vultra_sdk_replay PRIVATE vultra_core)
 
 add_executable(vultra_sdk_sequence examples/sdk/sdk_sequence.cpp)
 target_link_libraries(vultra_sdk_sequence PRIVATE vultra_core)
+
+add_executable(vultra_sdk_chain examples/sdk/sdk_chain.cpp)
+target_link_libraries(vultra_sdk_chain PRIVATE vultra_core)
 set_target_properties(vultra_addon_host PROPERTIES
   MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 target_compile_options(vultra_addon_host PRIVATE /W4 /permissive- /utf-8 /EHsc)
