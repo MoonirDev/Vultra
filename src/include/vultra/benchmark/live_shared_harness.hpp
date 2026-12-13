@@ -92,6 +92,10 @@ struct LiveSharedHarnessResult {
     bool cross_chain3_ran = false;
     bool cross_chain3_match = false;
     uint32_t cross_chain3_flag_value = 0;
+    // Fourth hop on the second device.
+    bool cross_chain4_ran = false;
+    bool cross_chain4_match = false;
+    uint32_t cross_chain4_flag_value = 0;
     uint64_t chain_host_mismatched_bytes = 0;
     uint32_t chain_host_matching_rows = 0;
     uint64_t chain_source_mismatched_bytes = 0;

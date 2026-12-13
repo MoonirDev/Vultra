@@ -1,0 +1,10 @@
+Five draws across two GPUs (T-558).
+Combined run 2598 -> 2599 -> 2600 -> 2601 -> 2602, primary GPU 0 (AMD RX 6500 XT), second GPU 1 (RTX 5060), external shaders, validation on:
+  primary: hop1=True hop2=True hop3=True hop4=True
+  second:  cross=True cross_hop2=True cross_hop3=True cross_hop4_ran=True
+           cross_hop4=True
+  outcome=validated success=True
+Both devices now run the same four hops. Standard regression set:
+  196 unit tests, 0 failures
+  Racket draws 0/2/3 exact (draw_1 needs an HMD re-capture)
+  20MTD 2602 exact, chain 2593-2602 10/10, D3D9 proxy tolerated=32
