@@ -1,0 +1,13 @@
+x86 game candidates (T-506).
+  Black Mesa  (bms.exe x86, Source/D3D9): direct launch exits or stays
+    alive without loading d3d9/shaderapidx9; Steam URL and -applaunch
+    start no process in this session.
+  Terraria    (x86, FNA): exits immediately with the 32-bit d3d9 proxy.
+  Auto Clicker (AutoClicker.exe x86, 32-bit d3d11/dxgi proxies): exits
+    immediately.
+  Cookie Clicker and Doom 64 are x64; Portal/HL2/L4D2/TF2 are no longer
+  installed.
+No x86 game draw could be captured. The 32-bit proxies are validated with
+our own apps (vultra_d3d9_app captures and replays, T-502). Capturing an
+x86 game needs an interactive Steam session where these titles start.
+195 unit tests, 0 failures.
