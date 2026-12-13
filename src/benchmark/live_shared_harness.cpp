@@ -401,7 +401,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              bool depth_reference,
                                               const std::string& chain_capture_dir,
                                               int second_gpu_index,
-                                              const std::string& chain2_capture_dir) {
+                                              const std::string& chain2_capture_dir,
+                                              const std::string& chain3_capture_dir) {
     LiveSharedHarnessResult result;
     result.capture_dir = capture_dir;
     result.gpu_index = gpu_index;
@@ -1619,6 +1620,60 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                     } else {
                         result.chain2_match = result.chain2_flag_value == 1;
                     }
+                    // Third hop, continuing from hop 2's output.
+                    if (result.chain2_match && !chain3_capture_dir.empty()) {
+                        std::vector<uint8_t> chain3_reference;
+                        if (!ReadBinary(std::filesystem::path(chain3_capture_dir) /
+                                            "rtv_after.bin",
+                                        &chain3_reference, &error) ||
+                            chain3_reference.size() != chain_reference.size()) {
+                            result.outcome = "setup-failed";
+                            result.error = "chain3 rtv_after.bin size mismatch";
+                            return result;
+                        }
+                        const auto chain3_expected =
+                            vultra::translate::ComputeGpuChecksum(
+                                chain3_reference.data(), chain3_reference.size());
+                        D3D11_TEXTURE2D_DESC hop3_desc = chain_desc;
+                        ComPtr<ID3D11Texture2D> hop3_texture;
+                        hr = device->CreateTexture2D(&hop3_desc, nullptr,
+                                                     hop3_texture.GetAddressOf());
+                        if (!Check(hr, "CreateTexture2D (chain3 output)", &error)) {
+                            result.outcome = "setup-failed";
+                            result.error = error;
+                            return result;
+                        }
+                        ComPtr<IDXGIResource1> hop3_resource;
+                        hr = hop3_texture.As(&hop3_resource);
+                        HANDLE hop3_handle = nullptr;
+                        if (SUCCEEDED(hr) && hop3_resource != nullptr) {
+                            hop3_resource->CreateSharedHandle(
+                                nullptr,
+                                DXGI_SHARED_RESOURCE_READ |
+                                    DXGI_SHARED_RESOURCE_WRITE,
+                                nullptr, &hop3_handle);
+                        }
+                        if (hop3_handle == nullptr) {
+                            result.outcome = "setup-failed";
+                            result.error = "CreateSharedHandle (chain3 output) failed";
+                            return result;
+                        }
+                        HandleGuard hop3_guard{hop3_handle};
+                        result.chain3_ran = true;
+                        const int hop3_status = helper.live_before(
+                            chain3_capture_dir.c_str(), hop3_handle,
+                            chain_flag_handle, hop2_handle, result.width,
+                            result.height, result.dxgi_format, luid, 1, 1,
+                            chain3_expected.values, flag_message,
+                            sizeof(flag_message));
+                        if (hop3_status == 0) {
+                            result.chain_error = flag_message;
+                        } else if (!read_chain_flag(&result.chain3_flag_value)) {
+                            result.chain_error = "could not read the chain3 flag";
+                        } else {
+                            result.chain3_match = result.chain3_flag_value == 1;
+                        }
+                    }
                 }
                 // Read the chain output back to measure the delta against the
                 // next draw's captured reference.
@@ -2172,6 +2227,7 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         (!result.live_before_ran || result.live_before_match) &&
         (!result.chain_ran || result.chain_match) &&
         (!result.chain2_ran || result.chain2_match) &&
+        (!result.chain3_ran || result.chain3_match) &&
         (!result.cross_chain2_ran || result.cross_chain2_match));
     result.outcome = result.success ? "validated" : "failed";
     if (!result.success && result.error.empty()) {
@@ -2255,6 +2311,9 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("chain2_ran", result.chain2_ran);
     root.Set("chain2_match", result.chain2_match);
     root.Set("chain2_flag_value", result.chain2_flag_value);
+    root.Set("chain3_ran", result.chain3_ran);
+    root.Set("chain3_match", result.chain3_match);
+    root.Set("chain3_flag_value", result.chain3_flag_value);
     root.Set("chain_max_delta", result.chain_max_delta);
     root.Set("chain_mismatched_bytes", result.chain_mismatched_bytes);
     root.Set("chain_matching_rows", result.chain_matching_rows);
