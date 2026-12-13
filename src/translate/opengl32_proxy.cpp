@@ -318,12 +318,12 @@ DrawBaseVertexFn RealDrawElementsBaseVertex() {
     return fn;
 }
 
-void ForwardDrawElements(unsigned int mode, int count, unsigned int type,
+void WINAPI ForwardDrawElements(unsigned int mode, int count, unsigned int type,
                          const void* indices, int /*base_vertex*/) {
     if (const auto fn = RealDrawElements()) fn(mode, count, type, indices);
 }
 
-void ForwardDrawElementsBaseVertex(unsigned int mode, int count,
+void WINAPI ForwardDrawElementsBaseVertex(unsigned int mode, int count,
                                    unsigned int type, const void* indices,
                                    int base_vertex) {
     if (const auto fn = RealDrawElementsBaseVertex()) {

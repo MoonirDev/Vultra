@@ -1,0 +1,9 @@
+Both GL regression items now assert MRT (T-614).
+They require pixels_match, depth_match, stencil_compare_ran AND
+mrt_slot_count=2 with mrt_match0/mrt_match1.
+The Win32 build of the shim failed first with
+  C2664: cannot convert argument 6 from void(__cdecl*)(...) to
+  void(__stdcall*)(...)
+because the two draw forwarders were declared without WINAPI - a bug the
+x64 build cannot show. They now use WINAPI.
+Full run afterwards: regressions: ok (exit 0).
