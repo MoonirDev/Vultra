@@ -96,7 +96,10 @@ if (-not (Test-Path $GlApp) -or -not (Test-Path $OpenGlShim)) {
             "--translation-draw-replay", "--draw-capture-dir", $GlCapture,
             "--draw-replay-external-backend", "--draw-replay-shader-dir", (Join-Path $GlCapture "shaders"),
             "--validation")
-        if ($null -eq $result -or -not $result.pixels_match) { $failures += "gl shim : mismatch" }
+        if ($null -eq $result -or -not $result.pixels_match -or
+            -not $result.depth_match) {
+            $failures += "gl shim : mismatch"
+        }
     }
 }
 
