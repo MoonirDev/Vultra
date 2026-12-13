@@ -1,0 +1,14 @@
+Opcode-level comparison of the x86 and x64 PS (T-510).
+Instruction counts: x86 137, x64 132.
+The only x86-only instructions of substance are two GLSL.std.450 calls:
+  %65 = OpExtInst %float %66 Fma %38 %float_2 %float_n1
+  %67 = OpExtInst %float %66 Fma %40 %float_2 %float_n1
+i.e. Fma(x, 2, -1) = 2x - 1, which the x64 compiler emits as separate
+multiply/add instructions. The remaining differences are ordering and an
+extra constant.
+So the PS difference is semantically equivalent on paper and does not
+obviously explain a max_delta of 255 over 4096 samples. The VS has not
+been compared yet, and it also comes from the bitness-specific d3dcompiler.
+Next: translate and diff the VS pair, and reduce the app HLSL to a minimal
+reproducer if the mismatch persists.
+195 unit tests, 0 failures.
