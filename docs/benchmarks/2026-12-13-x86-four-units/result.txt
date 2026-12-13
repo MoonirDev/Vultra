@@ -1,0 +1,7 @@
+Four texture units on the 32-bit GL path (T-562).
+build32 rebuilt vultra_opengl32_proxy.dll and vultra_opengl_app.exe with the four-unit shader. With the 32-bit shim staged (SysWOW64 opengl32.dll as opengl32_real.dll) and VULTRA_GL_APP_CAPTURE=0, the x86 app captured slots 0-3 (2x2 on slot 2).
+Replay with NEAREST filtering on the x64 bench:
+  game-draw-replayed match=True val=0 max_delta=0
+So the 32-bit GL shim captures and the replay translates four texture units exactly.
+No bench code changed; the T-558 standard regression set remains valid.
+196 unit tests, 0 failures.
