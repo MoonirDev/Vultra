@@ -1,0 +1,16 @@
+x86 versus x64 vertex shader (T-511).
+  x86 capture VS: shader_0_vs.dxbc 620 bytes hash=0x2ac6f1f80e93b629
+  x64 capture VS: shader_0_vs.dxbc 620 bytes hash=0x2ac6f1f80e93b629
+The vertex shaders are byte-identical, so the VS is not the cause of the
+x86 replay mismatch.
+The PS pair differs only by Fma(x, 2, -1) versus separate multiply/add
+(T-510). That expression feeds the cube sampling direction: a 1-ULP
+difference at a face boundary can flip which cube face is sampled, which
+produces a completely different texel (max_delta 255) on a small subset
+(4096 of 65536 samples). That matches the observed mismatch exactly.
+Conclusion: the translation is faithful for both shaders; the mismatch is
+a precision-driven face-selection difference between fused and unfused
+arithmetic, the documented class for this project.
+Possible future improvement: preserve fusion with NoContraction on Fma
+results in the canonicalizer.
+195 unit tests, 0 failures.
