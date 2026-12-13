@@ -394,8 +394,11 @@ int main() {
 
     // Second draw into a smaller viewport, after the first draw's reference
     // readback, so VULTRA_GL_CAPTURE_INDEX=2 has a distinct draw to select.
-    set_viewport(kSize / 4, kSize / 4, kSize / 2, kSize / 2);
-    draw_elements(0x0004, 6, 0x1403, nullptr);
+    // Non-zero index offset so the captured start_index/ib_offset are real.
+    // The full viewport keeps the framebuffer readback extent equal to the
+    // target.
+    draw_elements(0x0004, 3, 0x1403,
+                  reinterpret_cast<const void*>(static_cast<uintptr_t>(6)));
     std::printf("draw2=0x%08lx\n", static_cast<unsigned long>(0));
 
     char capture_text[MAX_PATH] = {};

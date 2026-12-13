@@ -733,14 +733,19 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
     WriteCaptureBytes("ps_cb0.bin", uniform_registers.data(), 16);
 
     const unsigned ib_format = type == 0x1405 /* UNSIGNED_INT */ ? 42u : 57u;
+    const unsigned index_size = ib_format == 42u ? 4u : 2u;
+    const unsigned start_index =
+        indices != nullptr
+            ? static_cast<unsigned>(reinterpret_cast<uintptr_t>(indices) / index_size)
+            : 0u;
     const unsigned topology = mode == 0x0005 /* TRIANGLE_STRIP */ ? 5u : 4u;
     char manifest[2048] = {};
     std::snprintf(
         manifest, sizeof(manifest),
-        "api=opengl draw_index=0 type=DrawIndexed index_count=%d start_index=0 "
+        "api=opengl draw_index=0 type=DrawIndexed index_count=%d start_index=%u "
         "base_vertex=0 vertex_count=0 start_vertex=0 instances=1 start_instance=0 "
         "indirect=0 indirect_bytes=0 stride=%d vb_offset=0 vb_bytes=%u "
-        "ib_format=%u ib_offset=0 ib_bytes=%u input_elements=%u "
+        "ib_format=%u ib_offset=%u ib_bytes=%u input_elements=%u "
         "viewport=%d,%d,%dx%d topology=%u rtv_format=28 rtv_width=%d "
         "rtv_height=%d rtv_samples=1 rtv_ok=1 rtv_id=1 rtv_resource_id=1 "
         "rtv_count=1 rtv1_format=0 rtv1_width=0 rtv1_height=0 rtv1_samples=0 "
@@ -760,9 +765,9 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
         "front_pass=%u front_fail=%u front_zfail=%u back_func=%u back_pass=%u "
         "back_fail=%u back_zfail=%u "
         "vs=0x%016llx ps=0x%016llx scissor_rect=%d,%d,%d,%d",
-        count, geometry.stride,
+        count, start_index, geometry.stride,
         geometry_ok ? static_cast<unsigned>(geometry.vb.size()) : 0u, ib_format,
-        geometry_ok ? static_cast<unsigned>(geometry.ib.size()) : 0u,
+        start_index, geometry_ok ? static_cast<unsigned>(geometry.ib.size()) : 0u,
         geometry.elements, viewport[0], viewport[1], viewport[2], viewport[3],
         topology, width, height, blend_enabled, MapBlendFactor(blend_src),
         MapBlendFactor(blend_dst), MapBlendFactor(blend_src_alpha),

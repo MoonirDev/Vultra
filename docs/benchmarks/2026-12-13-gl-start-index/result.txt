@@ -1,0 +1,13 @@
+start_index captured from the GL index pointer (T-595).
+The shim manifest derived start_index and ib_offset from the indices
+pointer divided by the index element size instead of hardcoding 0.
+The app's second draw now uses a 6-byte index offset (the second triangle).
+Captured with VULTRA_GL_CAPTURE_INDEX=2:
+  index_count=3 start_index=3 ib_format=57 ib_bytes=12 viewport=0,0,64x64
+  rtv 64x64
+Replay: game-draw-replayed pixels=True depth=True stencil=True val=0.
+Known limit recorded: when the viewport is smaller than the target the
+shim readback extent (taken from the viewport) does not cover the whole
+target; the full-viewport draw avoids it.
+Regression script: regressions: ok.
+196 unit tests, 0 failures.
