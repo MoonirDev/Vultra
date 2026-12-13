@@ -1,0 +1,9 @@
+Correction (T-606).
+The same triangle drawn with U16 indices also mismatches (max_delta 64),
+so the 32-bit index format is exonerated: the difference follows the
+triangle/UV region, not the index type. The captured indices and the
+VK_INDEX_TYPE_UINT32 binding were verified correct.
+The likely class is cube-face selection at direction boundaries (the six
+cube faces have very different colors) or another sampling convention
+difference - the same class as the open GL sampler discrepancy, which needs
+RenderDoc to inspect.

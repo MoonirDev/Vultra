@@ -421,7 +421,8 @@ int main() {
     bind_buffer(0x8893 /* ELEMENT_ARRAY_BUFFER */, ibo32);
     const unsigned int indices32[4] = {0, 1, 2, 3};
     buffer_data(0x8893, sizeof(indices32), indices32, 0x88E4);
-    draw_elements(0x0004 /* TRIANGLES */, 3, 0x1405 /* UNSIGNED_INT */,
+    bind_buffer(0x8893 /* ELEMENT_ARRAY_BUFFER */, ibo);
+    draw_elements(0x0004 /* TRIANGLES */, 3, 0x1403 /* UNSIGNED_SHORT */,
                   nullptr);
     std::printf("draw2=0x%08lx\n", static_cast<unsigned long>(0));
 
