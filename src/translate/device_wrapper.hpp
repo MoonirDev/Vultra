@@ -330,6 +330,9 @@ struct FullDrawState {
     // D3D can skip a draw when predication is active and false.
     uint32_t predication = 0;
     uint32_t predication_value = 1;
+    // Occlusion samples that passed while the captured draw executed; the
+    // sentinel means the optional measurement was not requested.
+    uint64_t occlusion_samples = 0xFFFFFFFFFFFFFFFFull;
     bool blend_enable = false;
     uint32_t blend_write_mask = D3D11_COLOR_WRITE_ENABLE_ALL;
     D3D11_BLEND src_blend = D3D11_BLEND_ONE;
@@ -1371,6 +1374,12 @@ inline void AppendFrameCaptureLine(uint32_t ordinal) {
     CloseHandle(file);
 }
 
+inline bool DrawOcclusionRequested() {
+    wchar_t text[8] = {};
+    const DWORD length = GetEnvironmentVariableW(L"VULTRA_DRAW_OCCLUSION", text, 8);
+    return length > 0 && length < 8 && text[0] == L'1';
+}
+
 inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal, bool indexed,
                                  UINT count, UINT start, INT base_vertex,
                                  UINT instance_count = 1, UINT start_instance = 0,
@@ -2015,7 +2024,7 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
     std::snprintf(
         text, sizeof(text),
         "draw_index=%u type=%s index_count=%u start_index=%u base_vertex=%d vertex_count=%u "
-        "start_vertex=%u instances=%u start_instance=%u predication=%u predication_value=%u indirect=%d indirect_bytes=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
+        "start_vertex=%u instances=%u start_instance=%u predication=%u predication_value=%u occlusion=%llu indirect=%d indirect_bytes=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
         "ib_bytes=%llu input_elements=%u viewport=%.0f,%.0f,%.0fx%.0f topology=%u "
         "rtv_format=%u rtv_width=%u rtv_height=%u rtv_samples=%u rtv_layers=%u rtv_ok=%d "
         "rtv_id=%u rtv_resource_id=%u "
@@ -2049,7 +2058,9 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         g_full_draw.base_vertex, g_full_draw.vertex_count,
         g_full_draw.start_vertex, g_full_draw.instance_count,
         g_full_draw.start_instance, g_full_draw.predication,
-        g_full_draw.predication_value, g_full_draw.indirect ? 1 : 0,
+        g_full_draw.predication_value,
+        static_cast<unsigned long long>(g_full_draw.occlusion_samples),
+        g_full_draw.indirect ? 1 : 0,
         g_full_draw.indirect_bytes, g_full_draw.stride,
         g_full_draw.vb_offset, static_cast<unsigned long long>(g_full_draw.vb_bytes),
         static_cast<unsigned>(g_full_draw.ib_format), g_full_draw.ib_offset,
@@ -3653,10 +3664,32 @@ inline void STDMETHODCALLTYPE HookDraw(ID3D11DeviceContext* context, UINT vertex
                  : BeginFullDrawCapture(context, ordinal, false, vertex_count,
                                         start_vertex, 0);
     ContextHookOriginals* originals = OriginalsForContext(context);
+    ID3D11Query* occlusion = nullptr;
+    if (full && !deferred && DrawOcclusionRequested()) {
+        ID3D11Device* device = nullptr;
+        context->GetDevice(&device);
+        if (device != nullptr) {
+            D3D11_QUERY_DESC query_desc{D3D11_QUERY_OCCLUSION, 0};
+            if (SUCCEEDED(device->CreateQuery(&query_desc, &occlusion))) {
+                context->Begin(occlusion);
+            } else {
+                occlusion = nullptr;
+            }
+            device->Release();
+        }
+    }
     if (originals != nullptr && originals->draw != nullptr) {
         originals->draw(context, vertex_count, start_vertex);
     } else {
         ReportMissingHook("Draw");
+    }
+    if (occlusion != nullptr) {
+        context->End(occlusion);
+        UINT64 samples = 0;
+        while (context->GetData(occlusion, &samples, sizeof(samples), 0) == S_FALSE) {
+        }
+        g_full_draw.occlusion_samples = samples;
+        occlusion->Release();
     }
     if (full) {
         if (deferred) {

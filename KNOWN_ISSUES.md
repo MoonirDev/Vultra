@@ -1508,4 +1508,9 @@
   mismatch either. T-446 added a viewport control: slice 0 matches with the
   full captured viewport but mismatches when restricted to rows 44-127, so the
   viewport is accurate and slice 0 is fully covered; slice 1 is therefore a
-  genuine D3D-side no-op with identical capturable state. Recorded, not fixed.
+  genuine D3D-side no-op with identical capturable state. T-448 then measured
+  occlusion: every cube-face draw has a nonzero count equal to the target area
+  (mip 0: 65536, mip 1: 16384, mip 2: 4096), so D3D does execute them with full
+  coverage and the no-op explanation is falsified - the after image equalling
+  before means the written values equal the pre-existing content. The residual
+  is a shader-result difference. Recorded, not fixed.

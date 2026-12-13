@@ -1,0 +1,17 @@
+Occlusion query around cube-face draws (T-448).
+With VULTRA_DRAW_OCCLUSION=1 the proxy wraps a captured non-indexed Draw in
+an ID3D11Query of type OCCLUSION (Begin before the original draw, End after,
+GetData before the manifest is written) and records occlusion=<samples>
+in the manifest (sentinel 0xFFFFFFFFFFFFFFFF when not measured).
+Fresh Lethal Company capture (500-900, 640x360): 42 cube-face draws, every
+one with a nonzero count equal to the target area:
+  mip 0 (256x256): occlusion=65536
+  mip 1 (128x128): occlusion=16384
+  mip 2 (64x64):   occlusion=4096
+So D3D11 executes the draws with full rasterization coverage; the
+'skipped draw' explanation is falsified. The captured after image being
+equal to before therefore means the shader output equals the pre-existing
+content, not that nothing was written.
+Our replay of slice 1 writes different values, so the remaining difference
+is in the shader result (sampled value or arithmetic), not in execution.
+193 unit tests, 0 failures.
