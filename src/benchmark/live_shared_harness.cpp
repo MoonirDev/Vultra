@@ -1229,16 +1229,74 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                 const vultra::translate::GpuChecksum chain_expected =
                     vultra::translate::ComputeGpuChecksum(chain_reference.data(),
                                                          chain_reference.size());
-                // The before texture now acts as an output: hand it to the
-                // helper at key 0 (it was left at key 1 as an input).
-                if (before_mutex->AcquireSync(1, 5000) == S_OK) {
-                    before_mutex->ReleaseSync(0);
+                // Dedicated chain output so no texture changes role.
+                D3D11_TEXTURE2D_DESC chain_desc = desc;
+                ComPtr<ID3D11Texture2D> chain_texture;
+                hr = device->CreateTexture2D(&chain_desc, nullptr,
+                                             chain_texture.GetAddressOf());
+                if (!Check(hr, "CreateTexture2D (chain output)", &error)) {
+                    result.outcome = "setup-failed";
+                    result.error = error;
+                    return result;
                 }
+                ComPtr<IDXGIResource1> chain_resource;
+                hr = chain_texture.As(&chain_resource);
+                if (!Check(hr, "IDXGIResource1 query (chain output)", &error)) {
+                    result.outcome = "setup-failed";
+                    result.error = error;
+                    return result;
+                }
+                HANDLE chain_handle = nullptr;
+                hr = chain_resource->CreateSharedHandle(
+                    nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+                    nullptr, &chain_handle);
+                if (!Check(hr, "CreateSharedHandle (chain output)", &error) ||
+                    chain_handle == nullptr) {
+                    result.outcome = "setup-failed";
+                    result.error = error.empty()
+                                       ? "CreateSharedHandle (chain output) failed"
+                                       : error;
+                    return result;
+                }
+                HandleGuard chain_guard{chain_handle};
+                // The chain input is a fresh copy of the previous output, so it
+                // has never been used as a color attachment.
+                D3D11_TEXTURE2D_DESC chain_before_desc = desc;
+                ComPtr<ID3D11Texture2D> chain_before_texture;
+                hr = device->CreateTexture2D(&chain_before_desc, nullptr,
+                                             chain_before_texture.GetAddressOf());
+                if (!Check(hr, "CreateTexture2D (chain input)", &error)) {
+                    result.outcome = "setup-failed";
+                    result.error = error;
+                    return result;
+                }
+                context->CopyResource(chain_before_texture.Get(), shared_texture.Get());
+                ComPtr<IDXGIResource1> chain_before_resource;
+                hr = chain_before_texture.As(&chain_before_resource);
+                if (!Check(hr, "IDXGIResource1 query (chain input)", &error)) {
+                    result.outcome = "setup-failed";
+                    result.error = error;
+                    return result;
+                }
+                HANDLE chain_before_handle = nullptr;
+                hr = chain_before_resource->CreateSharedHandle(
+                    nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+                    nullptr, &chain_before_handle);
+                if (!Check(hr, "CreateSharedHandle (chain input)", &error) ||
+                    chain_before_handle == nullptr) {
+                    result.outcome = "setup-failed";
+                    result.error = error.empty()
+                                       ? "CreateSharedHandle (chain input) failed"
+                                       : error;
+                    return result;
+                }
+                HandleGuard chain_before_guard{chain_before_handle};
                 result.chain_ran = true;
                 const int chain_status = helper.live_before(
-                    chain_capture_dir.c_str(), before_handle, flag_guard.handle,
-                    handle, result.width, result.height, result.dxgi_format, luid, 1,
-                    1, chain_expected.values, flag_message, sizeof(flag_message));
+                    chain_capture_dir.c_str(), chain_handle, flag_guard.handle,
+                    chain_before_handle, result.width, result.height,
+                    result.dxgi_format, luid, 1, 1, chain_expected.values,
+                    flag_message, sizeof(flag_message));
                 if (chain_status == 0) {
                     result.chain_error = flag_message;
                 } else if (!read_flag(&result.chain_flag_value)) {

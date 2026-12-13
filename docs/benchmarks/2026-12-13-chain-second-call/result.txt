@@ -1,0 +1,19 @@
+The chain fails on the second live_before call (T-485).
+Variants tried for the chained live-before call (20MTD draw_2601 ->
+draw_2602, GPU 0, validation on):
+  before input = texture A (first call's output), output = before texture:
+    Vulkan submit failed (2)
+  dedicated third shared texture as output:
+    Vulkan submit failed (2)
+  dedicated output + fresh copy of A as before input (never a color
+  attachment):
+    Vulkan submit failed (2)
+  self-chain (same capture both sides): Vulkan submit failed (2)
+The single live_before call validates (flag 1, live_before_match=True).
+So the rejection is not caused by a texture changing role, by the second
+draw's data, or by reusing A as an input. The remaining shared object in the
+chain call is the flag texture (imported in both calls), plus process-level
+state in the live renderer.
+Next: give the chain a fresh flag texture, or inspect the live renderer's
+static state for one-call assumptions.
+195 unit tests, 0 failures.
