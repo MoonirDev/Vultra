@@ -1,0 +1,19 @@
+Locating the 32-bit fail-fast (T-500).
+Marker writes were added to the D3D9 proxy capture path (appended to
+<capture>\present_markers.txt when VULTRA_D3D9_CAPTURE_DIR is set).
+The 32-bit app under the 32-bit proxy, capture enabled, writes:
+  draw-enter
+  draw-original-done
+  draw-after-readback
+  draw-line-built
+  draw-appended
+  draw-capture-address
+and then fails with 0xC0000409. The next statement is the capture block's
+std::lock_guard<std::mutex> on Capture::mutex; the marker inside the block is
+never written. AppendLine locked and released the same mutex moments before,
+so the suspects are that mutex acquisition (e.g. a recursive lock throwing
+std::system_error -> terminate) or a stack-cookie failure detected at that
+point.
+The markers are committed as diagnostics and only activate with a capture
+directory set.
+195 unit tests, 0 failures.

@@ -773,9 +773,12 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
                        : "capture-format=write-failed");
 }
 
+void PresentMarker(const char* text);
+
 HRESULT STDMETHODCALLTYPE HookDrawIndexedPrimitive(
     IDirect3DDevice9* device, D3DPRIMITIVETYPE type, INT base_vertex,
     UINT min_index, UINT vertices, UINT start_index, UINT primitive_count) {
+    PresentMarker("draw-enter\n");
     DeviceState* state = FindDevice(device);
     if (state == nullptr) return E_FAIL;
     using Fn = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRIMITIVETYPE,
@@ -794,9 +797,11 @@ HRESULT STDMETHODCALLTYPE HookDrawIndexedPrimitive(
         OriginalEntry(state, kDeviceDrawIndexedPrimitive))(
         device, type, base_vertex, min_index, vertices, start_index,
         primitive_count);
+    PresentMarker("draw-original-done\n");
     if (target != nullptr) {
         after = ChecksumSurface(device, target, &after_pixels);
     }
+    PresentMarker("draw-after-readback\n");
     char line[512] = {};
     const uint32_t draw_ordinal = state->draw_count++;
     std::snprintf(
@@ -813,9 +818,12 @@ HRESULT STDMETHODCALLTYPE HookDrawIndexedPrimitive(
         static_cast<unsigned long long>(before),
         static_cast<unsigned long long>(after), state->vertex_shader_hash.c_str(),
         state->pixel_shader_hash.c_str(), static_cast<unsigned long>(hr));
+    PresentMarker("draw-line-built\n");
     AppendLine(line);
+    PresentMarker("draw-appended\n");
     // Save the render target before/after for the first draw.
     Capture& capture = GetCapture();
+    PresentMarker("draw-capture-address\n");
     // The capture index is 1-based; draw_ordinal is the 0-based draw number.
     if (capture.enabled && draw_ordinal + 1 == capture.target_index &&
         !before_pixels.empty() && before_pixels.size() == after_pixels.size()) {
@@ -827,6 +835,7 @@ HRESULT STDMETHODCALLTYPE HookDrawIndexedPrimitive(
         WriteCaptureFormat(state, target_desc, before_pixels, after_pixels,
                            primitive_count * 3, start_index,
                            static_cast<int32_t>(base_vertex));
+        PresentMarker("draw-capture-block-enter\n");
         char header[256] = {};
         std::snprintf(header, sizeof(header),
                       "rtv_width=%u rtv_height=%u rtv_format=%u",
@@ -845,7 +854,9 @@ HRESULT STDMETHODCALLTYPE HookDrawIndexedPrimitive(
             CloseHandle(file);
         }
     }
+    PresentMarker("draw-capture-block-exit\n");
     if (target != nullptr) target->Release();
+    PresentMarker("draw-exit\n");
     return hr;
 }
 
@@ -898,9 +909,27 @@ HRESULT STDMETHODCALLTYPE HookEndScene(IDirect3DDevice9* device) {
     return hr;
 }
 
+// Temporary diagnostic markers for the 32-bit fail-fast investigation.
+void PresentMarker(const char* text) {
+    wchar_t directory[MAX_PATH] = {};
+    const DWORD length = GetEnvironmentVariableW(L"VULTRA_D3D9_CAPTURE_DIR",
+                                                 directory, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) return;
+    const std::wstring path =
+        std::wstring(directory) + L"\\present_markers.txt";
+    HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                              OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    WriteFile(file, text, static_cast<DWORD>(std::strlen(text)), &written, nullptr);
+    CloseHandle(file);
+}
+
 HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* device, const RECT* source,
                                      const RECT* destination, HWND window,
                                      const RGNDATA* dirty_region) {
+    PresentMarker("present-enter\n");
     DeviceState* state = FindDevice(device);
     if (state == nullptr) return E_FAIL;
     using Fn = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, const RECT*,
@@ -908,6 +937,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* device, const RECT* sour
     const HRESULT hr = reinterpret_cast<Fn>(
         OriginalEntry(state, kDevicePresent))(device, source, destination,
                                               window, dirty_region);
+    PresentMarker("present-exit\n");
     return hr;
 }
 
