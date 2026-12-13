@@ -1,0 +1,17 @@
+Ping-pong chain constraint (T-480).
+The chain design is: draw N writes shared texture A; draw N+1 reads A as
+its before texture and writes B.
+A shared D3D11 NT handle is only importable on the adapter that created it:
+the cross-adapter-luid negative case (T-478) is rejected on both AMD
+  vkGetMemoryWin32HandlePropertiesKHR failed
+and NVIDIA
+  vkAllocateMemory failed for the shared texture
+So the ping-pong chain over shared textures can only run on one GPU. A
+cross-GPU chain must move the intermediate through host memory, which the
+SDK's host-memory bridge path already supports for a single draw.
+Feasible next increments, in order of cost:
+  1. same-GPU ping-pong chain (validates the chaining logic),
+  2. cross-GPU chain through the host-memory bridge.
+No chain code was committed; the prerequisite live_before entry is in place
+(T-479) and validates on GPUs 0 and 1.
+195 unit tests, 0 failures.
