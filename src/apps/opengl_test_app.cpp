@@ -288,6 +288,12 @@ int main() {
     std::vector<unsigned char> after(kSize * kSize * 4);
     read_pixels(0, 0, kSize, kSize, 0x1908, 0x1401, after.data());
 
+    // Second draw into a smaller viewport, after the first draw's reference
+    // readback, so VULTRA_GL_CAPTURE_INDEX=2 has a distinct draw to select.
+    set_viewport(kSize / 4, kSize / 4, kSize / 2, kSize / 2);
+    draw_elements(0x0004, 6, 0x1403, nullptr);
+    std::printf("draw2=0x%08lx\n", static_cast<unsigned long>(0));
+
     char capture_text[MAX_PATH] = {};
     const DWORD capture_length =
         GetEnvironmentVariableA("VULTRA_GL_CAPTURE_DIR", capture_text, MAX_PATH);

@@ -1,0 +1,13 @@
+Capturing the second GL draw (T-531).
+vultra_opengl_app now issues a second glDrawElements into a quarter-size
+viewport after the first draw's reference readback.
+With VULTRA_GL_CAPTURE_INDEX=2 the shim logs ordinals 0 and 1 and captures
+draw 2:
+  viewport=16,16,32x32 rtv 32x32 stride=16 index_count=6
+  capture width=32 height=32 bytes=4096 changed=0
+Replaying the shim-only capture (glslc, validation):
+  game-draw-replayed match=True val=0 max_delta=0
+So VULTRA_GL_CAPTURE_INDEX > 1 is validated: the shim selects and captures
+the requested draw and it replays exactly. changed=0 because both draws
+write the same constant color.
+196 unit tests, 0 failures.
