@@ -1482,5 +1482,9 @@
   computation at all. The captured after image is (0,0,0,0) in rows 0-43 and
   (0,0,0,1) below and equals before, i.e. D3D11 left rows 0-43 unwritten while
   the replay rasterizes the full target - a coverage/write difference that the
-  draw-only capture cannot distinguish from a skipped draw. Recorded, not
-  fixed.
+  draw-only capture cannot distinguish from a skipped draw. T-438 compared the
+  full draw_813/draw_814 manifests: only draw_index and rtv_id differ (same
+  viewport, scissor off, fill, cull, front-CCW, shaders, CBs, sampler and depth
+  state), and the VS writes all four SV_POSITION components. The residual is
+  therefore a D3D-side write/skip difference invisible to draw-only capture.
+  Recorded, not fixed.

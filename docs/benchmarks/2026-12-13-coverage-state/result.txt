@@ -1,0 +1,13 @@
+draw_814 coverage-state comparison (T-438).
+Full manifest diff of draw_813 vs draw_814: only draw_index and rtv_id
+differ. All rasterizer state is identical:
+  viewport=0,0,128x128 scissor=0 rect=0,0,0,0
+  fill=3 (solid) cull=1 front_ccw=1
+  same VS/PS hashes, same CBs, same sampler, same depth state
+The VS writes all four SV_POSITION components (OpAccessChain to
+%uint_0..%uint_3), so the position is fully defined.
+Since the captured state is identical and the after image equals before,
+the coverage residual is a D3D-side write/skip difference that draw-only
+capture cannot observe (e.g. a skipped draw or a write that didn't reach
+the captured subresource). Recorded.
+193 unit tests, 0 failures.
