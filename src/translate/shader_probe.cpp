@@ -770,6 +770,7 @@ struct CapturedDrawTexture {
     uint32_t width = 0;
     uint32_t height = 0;
     uint32_t mips = 1;
+    uint32_t array = 1;
     std::vector<uint8_t> data;
 };
 
@@ -2232,13 +2233,14 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                 }
                 texture_file = chain->second;
             }
-            if (dim != 4 || array != 1 || samples != 1 || mips == 0 ||
-                srv_mips == 0 || srv_most + srv_mips > mips) {
-                *error = "only 2D non-array textures with a valid SRV range are supported";
+            if (dim != 4 || array == 0 || samples != 1 || mips == 0 ||
+                srv_mips == 0 || srv_most + srv_mips > mips ||
+                (array > 1 && mips != 1)) {
+                *error = "only single-mip 2D or array textures with a valid SRV range are supported";
                 return false;
             }
             const uint32_t texture_data_size =
-                MipChainSize(format, width, height, mips);
+                MipChainSize(format, width, height, mips) * array;
             if (texture_data_size == 0) {
                 *error = "captured texture format is not supported";
                 return false;
@@ -2252,6 +2254,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             texture.width = width;
             texture.height = height;
             texture.mips = mips;
+            texture.array = array;
             if (!ReadFile(root / platform::WideFromUtf8(texture_file),
                           &texture.data) ||
                 texture.data.size() != texture_data_size) {
@@ -4584,7 +4587,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             draw.textures[i].width, draw.textures[i].height,
             texture_vk_formats[i],
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-            VK_IMAGE_ASPECT_COLOR_BIT, &error, true, draw.textures[i].mips);
+            VK_IMAGE_ASPECT_COLOR_BIT, &error, true, draw.textures[i].mips,
+            draw.textures[i].array);
     }
     std::vector<uint8_t> depth_data;
     std::vector<uint8_t> stencil_data;
@@ -6179,14 +6183,15 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             texture_copy.bufferOffset = texture_offset;
             texture_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
             texture_copy.imageSubresource.mipLevel = mip;
-            texture_copy.imageSubresource.layerCount = 1;
+            texture_copy.imageSubresource.layerCount = draw.textures[t].array;
             texture_copy.imageExtent = {mip_width, mip_height, 1};
             fn.vkCmdCopyBufferToImage(command_buffer, texture_uploads[t].buffer,
                                       texture_images[t].image,
                                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
                                       &texture_copy);
             texture_offset += TextureDataSize(draw.textures[t].format,
-                                              mip_width, mip_height);
+                                              mip_width, mip_height) *
+                              draw.textures[t].array;
         }
         barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;

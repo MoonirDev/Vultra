@@ -646,11 +646,11 @@ bool ParseExternalStageBindings(
             const auto ms = image_ms.find(pointer->second);
             if (sampled == image_sampled.end() || sampled->second != 1 ||
                 dim == image_dim.end() || dim->second != 1 ||
-                arrayed == image_arrayed.end() || arrayed->second != 0 ||
+                arrayed == image_arrayed.end() || arrayed->second > 1 ||
                 ms == image_ms.end() || ms->second != 0) {
                 if (error) {
                     *error =
-                        "only 2D non-array single-sample sampled images are supported";
+                        "only 2D single-sample sampled images are supported";
                 }
                 return false;
             }
