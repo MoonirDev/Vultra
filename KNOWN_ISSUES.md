@@ -1477,5 +1477,10 @@
   the report (draw_814 rgb=0 alpha=1) and showed the captured after image is
   (0,0,0,0) in rows 0-43 and (0,0,0,1) below - identical to its before image -
   while the replay writes alpha 1. Zeroing the sampled cube's alpha or the LUT's
-  alpha does not change the replayed alpha, so it is shader arithmetic. Recorded,
-  not fixed.
+  alpha does not change the replayed alpha. T-437 disassembled the PS: it stores
+  `SV_Target.w = float_1`, a constant, so the residual is not an alpha
+  computation at all. The captured after image is (0,0,0,0) in rows 0-43 and
+  (0,0,0,1) below and equals before, i.e. D3D11 left rows 0-43 unwritten while
+  the replay rasterizes the full target - a coverage/write difference that the
+  draw-only capture cannot distinguish from a skipped draw. Recorded, not
+  fixed.

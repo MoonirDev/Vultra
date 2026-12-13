@@ -1,0 +1,16 @@
+The draw_814 PS alpha is a constant (T-437).
+shader_31_ps.dxbc (hash 0x935f3abf5fa42407) disassembled:
+  %198 = OpAccessChain %_ptr_Output_float %SV_Target %uint_3
+  OpStore %198 %float_1
+so SV_Target.w is always 1.0; the alpha is not computed from textures or
+the constant buffer.
+Captured draw_814 after image (half floats):
+  rows 0-43: (0,0,0,0)
+  rows 44+:  (0,0,0,1)
+and after == before byte for byte. The mismatch is therefore a coverage or
+write difference - D3D11 left rows 0-43 unwritten - not an alpha computation
+difference. RGB matches because both sides are black.
+The draw-only capture cannot distinguish 'the draw was skipped' from
+'the draw covered fewer rows', so the cause is recorded rather than fixed.
+Re-verified draws 813/815/816 replay exactly; 814 does not.
+193 unit tests, 0 failures.
