@@ -1,0 +1,19 @@
+ATLYSS fresh capture and replay (T-467).
+A 180 s run through the staged proxies finally reached rendering and
+captured 31 draws (range 0-30); earlier 75-150 s runs stalled before the
+first draw.
+Replays through the external backend with validation:
+  draw_0: match=True val=0
+  draw_1: failed, max_delta=1, 22 samples, box 141,70-494,191
+  draw_2: match=True val=0
+  draw_3: match=True val=0
+  draw_4: failed, max_delta=1, 63608 samples, box 140,56-500,304
+draws 1 and 4: single sampled view BC7 800x600 mip 1, bilinear (filter=20),
+max_delta=1 - the documented implementation-defined filtering precision
+difference, recorded.
+Standard regression set afterwards:
+  195 unit tests, 0 failures
+  racket draw_0/2/3 match=True val=0 (draw_1 needs an HMD re-capture)
+  20MTD 2602 match=True val=0
+  chain 2593-2602 matched=10 val=0
+  D3D9 proxy tolerated=32 val=0
