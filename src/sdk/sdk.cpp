@@ -628,4 +628,61 @@ int vultra_sdk_replay_frame_sequence(const char* capture_dir,
     return 0;
 }
 
+
+int vultra_sdk_replay_chain(const char* first_capture_dir,
+                            const char* second_capture_dir, const char* shader_dir,
+                            const VultraSdkChainOptions* options,
+                            VultraSdkChainResult* result) {
+    if (first_capture_dir == nullptr || second_capture_dir == nullptr ||
+        result == nullptr) {
+        SetLastError("chain arguments are null");
+        return -1;
+    }
+    if (result->struct_size != sizeof(VultraSdkChainResult)) {
+        SetLastError("result struct_size does not match this SDK version");
+        return -1;
+    }
+    VultraSdkChainOptions defaults{};
+    defaults.struct_size = sizeof(defaults);
+    defaults.first_gpu_index = 0;
+    defaults.second_gpu_index = 1;
+    const VultraSdkChainOptions& chain = options != nullptr ? *options : defaults;
+    if (chain.struct_size != sizeof(VultraSdkChainOptions)) {
+        SetLastError("options struct_size does not match this SDK version");
+        return -1;
+    }
+    if (chain.first_gpu_index < 0 || chain.second_gpu_index < 0 ||
+        chain.first_gpu_index == chain.second_gpu_index) {
+        SetLastError("chain needs two distinct GPU indices");
+        return -1;
+    }
+    const bool external = (chain.flags & VULTRA_SDK_CHAIN_EXTERNAL_BACKEND) != 0;
+    if (external && (shader_dir == nullptr || shader_dir[0] == '\0')) {
+        SetLastError("the external backend needs a shader directory");
+        return -1;
+    }
+    const auto harness = vultra::bench::RunLiveSharedHarness(
+        first_capture_dir, static_cast<uint32_t>(chain.first_gpu_index), false,
+        shader_dir != nullptr ? shader_dir : std::string(), external,
+        /*flag_test=*/true, /*depth_live=*/false, /*poison_before=*/false,
+        /*depth_reference=*/false, second_capture_dir,
+        static_cast<int>(chain.second_gpu_index));
+    result->chain_match = harness.chain_match ? 1 : 0;
+    result->cross_match = harness.cross_match ? 1 : 0;
+    result->host_round_trip_match =
+        harness.chain_host_matching_rows > 0 &&
+                harness.chain_host_mismatched_bytes == 0
+            ? 1
+            : 0;
+    result->first_flag_value = harness.chain_flag_value;
+    result->cross_flag_value = harness.cross_flag_value;
+    std::snprintf(result->error, sizeof(result->error), "%s",
+                  harness.error.c_str());
+    if (!harness.success) {
+        SetLastError(harness.error.c_str());
+        return -1;
+    }
+    SetLastError("");
+    return 0;
+}
 } // extern "C"

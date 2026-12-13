@@ -107,9 +107,23 @@ vultra_bench --translation-live-shared --draw-capture-dir <draw N>
 Draw N renders on the primary adapter, its output is read through host memory,
 and draw N+1 renders on a second D3D11 device. Both directions (AMD -> NVIDIA
 and NVIDIA -> AMD) validate exactly. Shared NT handles cannot cross adapters,
-so the host-memory hop is required. Until the chain has an ABI entry point it
-is not reported as an SDK capability, and `live_multi_gpu_game_rendering`
-stays `false`.
+so the host-memory hop is required.
+
+The chain is exposed through the C ABI as:
+
+```c
+VultraSdkChainOptions options = { sizeof(options), first_gpu, second_gpu,
+                                  VULTRA_SDK_CHAIN_EXTERNAL_BACKEND, {0}, {0} };
+VultraSdkChainResult result = { sizeof(result) };
+vultra_sdk_replay_chain(first_capture, second_capture, shader_dir,
+                        &options, &result);
+```
+
+`result.chain_match` is the first draw's exact match, `result.cross_match`
+the second draw's match on the other GPU, and `result.host_round_trip_match`
+records that the intermediate survived the host-memory hop exactly. It is
+still an experimental capability (`live_multi_gpu_game_rendering` stays
+`false`) because it validates chained draws, not a whole game frame.
 
 ## Sample
 

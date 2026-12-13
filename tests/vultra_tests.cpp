@@ -5674,6 +5674,44 @@ VULTRA_TEST(sdk_sequence_entry_point) {
     CHECK(result.error[0] != '\0');
 }
 
+VULTRA_TEST(sdk_chain_entry_point) {
+    VultraSdkChainResult result{};
+    result.struct_size = sizeof(VultraSdkChainResult);
+    CHECK_EQ(vultra_sdk_replay_chain(nullptr, "C:/capture", nullptr, nullptr,
+                                     &result),
+             -1);
+    CHECK(std::string(vultra_sdk_last_error()).find("null") !=
+          std::string::npos);
+    CHECK_EQ(vultra_sdk_replay_chain("C:/capture", nullptr, nullptr, nullptr,
+                                     &result),
+             -1);
+    CHECK_EQ(vultra_sdk_replay_chain("C:/capture", "C:/capture", nullptr, nullptr,
+                                     nullptr),
+             -1);
+    VultraSdkChainResult bad_result{};
+    CHECK_EQ(vultra_sdk_replay_chain("C:/capture", "C:/capture", nullptr, nullptr,
+                                     &bad_result),
+             -1);
+    CHECK(std::string(vultra_sdk_last_error()).find("struct_size") !=
+          std::string::npos);
+    VultraSdkChainOptions options{};
+    options.struct_size = sizeof(VultraSdkChainOptions);
+    options.first_gpu_index = 1;
+    options.second_gpu_index = 1;
+    CHECK_EQ(vultra_sdk_replay_chain("C:/capture", "C:/capture", nullptr,
+                                     &options, &result),
+             -1);
+    CHECK(std::string(vultra_sdk_last_error()).find("distinct") !=
+          std::string::npos);
+    options.second_gpu_index = 2;
+    options.flags = VULTRA_SDK_CHAIN_EXTERNAL_BACKEND;
+    CHECK_EQ(vultra_sdk_replay_chain("C:/capture", "C:/capture", nullptr,
+                                     &options, &result),
+             -1);
+    CHECK(std::string(vultra_sdk_last_error()).find("shader") !=
+          std::string::npos);
+}
+
 VULTRA_TEST(sdk_gpu_enumeration) {
     // The count pointer is required.
     CHECK_EQ(vultra_sdk_enumerate_gpus(nullptr, 0, nullptr), -1);

@@ -209,6 +209,55 @@ VULTRA_SDK_API int vultra_sdk_replay_frame_sequence(
     const char* capture_dir, const char* shader_dir, const char* image_path,
     const VultraSdkSequenceOptions* options, VultraSdkSequenceResult* result);
 
+// Flags for VultraSdkChainOptions::flags.
+enum VultraSdkChainFlag {
+    // Translate the captured DXBC through the configured external backend.
+    VULTRA_SDK_CHAIN_EXTERNAL_BACKEND = 1u << 0
+};
+
+typedef struct VultraSdkChainOptions {
+    // Must be set by the caller to sizeof(VultraSdkChainOptions).
+    uint32_t struct_size;
+    // GPU that renders the first draw.
+    int32_t first_gpu_index;
+    // GPU that renders the second draw from the host-memory intermediate.
+    int32_t second_gpu_index;
+    uint32_t flags;
+    uint32_t reserved[4];
+} VultraSdkChainOptions;
+
+typedef struct VultraSdkChainResult {
+    // Must be set by the caller to sizeof(VultraSdkChainResult).
+    uint32_t struct_size;
+    // First draw rendered and matched its captured reference.
+    int32_t chain_match;
+    // Second draw, rendered on the other GPU, matched its captured reference.
+    int32_t cross_match;
+    // The intermediate survived the host-memory round trip exactly.
+    int32_t host_round_trip_match;
+    uint32_t first_flag_value;
+    uint32_t cross_flag_value;
+    uint32_t reserved[4];
+    char error[256];
+} VultraSdkChainResult;
+
+// Chained cross-GPU replay: renders `first_capture_dir` on
+// options->first_gpu_index, reads the result to host memory, uploads it to a
+// second D3D11 device on options->second_gpu_index and renders
+// `second_capture_dir` there against its captured reference.
+//
+// `shader_dir` is required when VULTRA_SDK_CHAIN_EXTERNAL_BACKEND is set.
+// `options` may be NULL (GPUs 0 and 1, external backend off).
+// `result->struct_size` must be set by the caller. Returns 0 when the chain
+// ran (inspect chain_match/cross_match) and -1 for invalid arguments or an
+// internal failure (see vultra_sdk_last_error). Experimental: the chain is
+// validated on this machine only and shared handles cannot cross adapters, so
+// the intermediate moves through host memory.
+VULTRA_SDK_API int vultra_sdk_replay_chain(
+    const char* first_capture_dir, const char* second_capture_dir,
+    const char* shader_dir, const VultraSdkChainOptions* options,
+    VultraSdkChainResult* result);
+
 typedef struct VultraSdkGpuInfo {
     // Must be set by the caller to sizeof(VultraSdkGpuInfo).
     uint32_t struct_size;
