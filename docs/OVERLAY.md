@@ -78,3 +78,35 @@ values:
     rows with busy/VRAM/weight, render/distributed/validated status and live
     CPU/RAM.
 - 128 unit tests; CTest 2/2 (unit + launcher UI smoke).
+
+## In-game Present-time overlay (DXGI proxy)
+
+A second, separate overlay lives in the staged DXGI proxy
+(`src/translate/overlay.hpp`) and draws inside the presenting process immediately
+before `Present`/`Present1`. It is opt-in and off by default.
+
+Environment:
+
+| Variable | Meaning |
+|---|---|
+| `VULTRA_OVERLAY=1` | Enables the in-game overlay |
+| `VULTRA_OVERLAY_POSITION` | `top-left` (default), `top-right`, `bottom-left`, `bottom-right` |
+| `VULTRA_OVERLAY_SCALE` | HUD scale, `1` (default) or `2` |
+| `VULTRA_OVERLAY_DUMP=<path>` | Writes the post-overlay backbuffer as raw RGBA rows (8-bit targets only) |
+| `VULTRA_OVERLAY_LOG=<path>` | Appends status lines (draw extent/format, dump status) |
+
+What it draws: an alpha-blended dark panel behind four text lines - FPS with the
+smoothed frame time in milliseconds, the DXGI adapter name, the DXGI adapter
+count, the target resolution and format - plus a text sparkline of the recent
+frame times. The glyph atlas holds all printable ASCII.
+
+It compiles its HLSL at runtime from the system `d3dcompiler_47.dll` (nothing is
+bundled), saves and restores every D3D11 state it touches (render targets,
+blend, depth-stencil, input layout, topology, vertex buffer, shaders,
+rasterizer state, viewport, constant buffers, PS SRV/sampler), and releases its
+cached RTV on `ResizeBuffers`.
+
+Limits: it is a text HUD (no widgets or interaction), the dump path only
+supports 8-bit BGRA/RGBA backbuffers, it renders on whichever adapter presents
+the swapchain (there is no multi-GPU aspect), and it has been exercised on one
+title plus the present probes.
