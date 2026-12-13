@@ -1460,5 +1460,8 @@
   and mip selection are ruled out. T-430 gave the test app's array, cube and 3D
   views distinct per-slice colors and replayed them exactly, which refutes the
   cube-direction convention as the cause. The residual is still unexplained;
-  it may be derivative/LOD precision for this specific shader. Recorded, not
-  fixed.
+  it may be derivative/LOD precision for this specific shader. T-432 added
+  spatial diagnostics: the 5616 mismatching samples form a contiguous full-width
+  band (top 44 of 128 rows) and differ from both the before and after images,
+  which is consistent with a face-selection/direction difference in that region.
+  Recorded, not fixed.

@@ -8304,6 +8304,43 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     }
     result.max_delta = comparison.max_delta;
     result.mismatched_pixels = comparison.mismatched_pixels;
+    if (draw.width > 0 && draw.height > 0 && !draw.after.empty() &&
+        render.pixels.size() == draw.after.size()) {
+        const size_t groups_per_row = draw.after.size() / draw.height / 4;
+        const size_t groups_per_pixel =
+            groups_per_row == 0 ? 1 : (std::max)(size_t{1}, groups_per_row / draw.width);
+        uint32_t min_x = 0xFFFFFFFFu;
+        uint32_t min_y = 0xFFFFFFFFu;
+        uint32_t max_x = 0;
+        uint32_t max_y = 0;
+        bool any = false;
+        for (size_t group = 0; group < draw.after.size() / 4; ++group) {
+            const size_t offset = group * 4;
+            if (std::memcmp(render.pixels.data() + offset, draw.before.data() + offset,
+                            4) != 0) {
+                ++result.mismatched_before_samples;
+            }
+            if (std::memcmp(render.pixels.data() + offset, draw.after.data() + offset,
+                            4) == 0) {
+                continue;
+            }
+            const uint32_t x =
+                static_cast<uint32_t>((group % groups_per_row) / groups_per_pixel);
+            const uint32_t y = static_cast<uint32_t>(group / groups_per_row);
+            min_x = (std::min)(min_x, x);
+            min_y = (std::min)(min_y, y);
+            max_x = (std::max)(max_x, x);
+            max_y = (std::max)(max_y, y);
+            any = true;
+        }
+        result.mismatch_box_valid = any;
+        if (any) {
+            result.mismatch_min_x = min_x;
+            result.mismatch_min_y = min_y;
+            result.mismatch_max_x = max_x;
+            result.mismatch_max_y = max_y;
+        }
+    }
     result.pixels_match = comparison.exact;
     if (!comparison.exact && result.error_detail.empty() &&
         draw.before == draw.after) {
@@ -17382,6 +17419,12 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("validation_enabled", result.validation_enabled);
     root.Set("validation_clean", result.validation_clean);
     root.Set("validation_error_count", result.validation_error_count);
+    root.Set("mismatched_before_samples", result.mismatched_before_samples);
+    root.Set("mismatch_box_valid", result.mismatch_box_valid);
+    root.Set("mismatch_min_x", result.mismatch_min_x);
+    root.Set("mismatch_min_y", result.mismatch_min_y);
+    root.Set("mismatch_max_x", result.mismatch_max_x);
+    root.Set("mismatch_max_y", result.mismatch_max_y);
     root.Set("validation_note", result.validation_note);
     root.Set("denorm_flush_fallback", result.denorm_fallback);
     root.Set("pipeline_created", result.pipeline_created);

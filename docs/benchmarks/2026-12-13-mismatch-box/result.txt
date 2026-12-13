@@ -1,0 +1,12 @@
+Spatial mismatch diagnostics (T-432).
+The draw replay JSON now reports mismatched_before_samples (4-byte groups
+that differ from the captured before image) and the pixel-space bounding
+box of the mismatches against after (mismatch_min_x/y, mismatch_max_x/y).
+Lethal Company draw_814 (128x128):
+  max_delta=60 mismatched=5616 vs_before=5616
+  box=0,0-127,43 (full width, top 44 rows)
+draw_813/815/816: match=True, box empty.
+The mismatch is a contiguous top band, not scattered precision noise, and
+the same 5616 samples differ from both before and after. That is consistent
+with a sampled-direction/face-selection difference in that region.
+193 unit tests, 0 failures.

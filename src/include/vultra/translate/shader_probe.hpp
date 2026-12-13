@@ -198,6 +198,14 @@ struct CapturedDrawReplayResult {
     bool rtv_changed = false;
     uint32_t max_delta = 0;
     uint32_t mismatched_pixels = 0;
+    // Diagnostic: samples that differ from the captured before image, and the
+    // pixel-space bounding box of the mismatches against the after image.
+    uint32_t mismatched_before_samples = 0;
+    bool mismatch_box_valid = false;
+    uint32_t mismatch_min_x = 0;
+    uint32_t mismatch_min_y = 0;
+    uint32_t mismatch_max_x = 0;
+    uint32_t mismatch_max_y = 0;
     uint64_t reference_checksum = 0;
     uint64_t rendered_checksum = 0;
     bool control = false;
