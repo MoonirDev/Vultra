@@ -400,7 +400,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              bool poison_before,
                                              bool depth_reference,
                                               const std::string& chain_capture_dir,
-                                              int second_gpu_index) {
+                                              int second_gpu_index,
+                                              const std::string& chain2_capture_dir) {
     LiveSharedHarnessResult result;
     result.capture_dir = capture_dir;
     result.gpu_index = gpu_index;
@@ -1566,6 +1567,59 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                 } else {
                     result.chain_match = result.chain_flag_value == 1;
                 }
+                // Second hop: the first hop's output texture is the before
+                // input of the next draw, so the chain is N -> N+1 -> N+2.
+                if (!chain2_capture_dir.empty() && result.chain_match) {
+                    std::vector<uint8_t> chain2_reference;
+                    if (!ReadBinary(std::filesystem::path(chain2_capture_dir) /
+                                        "rtv_after.bin",
+                                    &chain2_reference, &error) ||
+                        chain2_reference.size() != chain_reference.size()) {
+                        result.outcome = "setup-failed";
+                        result.error = "chain2 rtv_after.bin size mismatch";
+                        return result;
+                    }
+                    const vultra::translate::GpuChecksum chain2_expected =
+                        vultra::translate::ComputeGpuChecksum(
+                            chain2_reference.data(), chain2_reference.size());
+                    D3D11_TEXTURE2D_DESC hop2_desc = chain_desc;
+                    ComPtr<ID3D11Texture2D> hop2_texture;
+                    hr = device->CreateTexture2D(&hop2_desc, nullptr,
+                                                 hop2_texture.GetAddressOf());
+                    if (!Check(hr, "CreateTexture2D (chain2 output)", &error)) {
+                        result.outcome = "setup-failed";
+                        result.error = error;
+                        return result;
+                    }
+                    ComPtr<IDXGIResource1> hop2_resource;
+                    hr = hop2_texture.As(&hop2_resource);
+                    HANDLE hop2_handle = nullptr;
+                    if (SUCCEEDED(hr) && hop2_resource != nullptr) {
+                        hop2_resource->CreateSharedHandle(
+                            nullptr,
+                            DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+                            nullptr, &hop2_handle);
+                    }
+                    if (hop2_handle == nullptr) {
+                        result.outcome = "setup-failed";
+                        result.error = "CreateSharedHandle (chain2 output) failed";
+                        return result;
+                    }
+                    HandleGuard hop2_guard{hop2_handle};
+                    result.chain2_ran = true;
+                    const int hop2_status = helper.live_before(
+                        chain2_capture_dir.c_str(), hop2_handle, chain_flag_handle,
+                        chain_handle, result.width, result.height,
+                        result.dxgi_format, luid, 1, 1, chain2_expected.values,
+                        flag_message, sizeof(flag_message));
+                    if (hop2_status == 0) {
+                        result.chain_error = flag_message;
+                    } else if (!read_chain_flag(&result.chain2_flag_value)) {
+                        result.chain_error = "could not read the chain2 flag";
+                    } else {
+                        result.chain2_match = result.chain2_flag_value == 1;
+                    }
+                }
                 // Read the chain output back to measure the delta against the
                 // next draw's captured reference.
                 ComPtr<IDXGIKeyedMutex> chain_mutex;
@@ -2013,7 +2067,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                      (!flag_test ||
                       (result.flag_match && result.flag_mismatch_detected) &&
         (!result.live_before_ran || result.live_before_match) &&
-        (!result.chain_ran || result.chain_match));
+        (!result.chain_ran || result.chain_match) &&
+        (!result.chain2_ran || result.chain2_match));
     result.outcome = result.success ? "validated" : "failed";
     if (!result.success && result.error.empty()) {
         if (!result.checksum_match) {
@@ -2093,6 +2148,9 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("chain_ran", result.chain_ran);
     root.Set("chain_match", result.chain_match);
     root.Set("chain_flag_value", result.chain_flag_value);
+    root.Set("chain2_ran", result.chain2_ran);
+    root.Set("chain2_match", result.chain2_match);
+    root.Set("chain2_flag_value", result.chain2_flag_value);
     root.Set("chain_max_delta", result.chain_max_delta);
     root.Set("chain_mismatched_bytes", result.chain_mismatched_bytes);
     root.Set("chain_matching_rows", result.chain_matching_rows);

@@ -1,0 +1,16 @@
+Three-draw ping-pong chain (T-519).
+New --live-shared-chain-dir2 adds a second hop: the first hop output
+texture is the before input of the next draw, so the sequence is
+N -> N+1 -> N+2.
+Run: draws 2600 -> 2601 -> 2602, external shaders, GPU 0, validation on
+  outcome=validated success=True
+  hop 1 (2600->2601): ran=True match=True flag=1
+  hop 2 (2601->2602): ran=True match=True flag=1
+Both hops match their captured references, so the shared intermediate is
+consumed correctly across two chained draws.
+Standard regression set afterwards:
+  Racket draws 0/2/3 exact (draw_1 needs an HMD re-capture)
+  20MTD 2602 exact
+  chain 2593-2602 10/10
+  D3D9 proxy tolerated=32
+196 unit tests, 0 failures.

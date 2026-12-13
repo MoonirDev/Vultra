@@ -57,6 +57,10 @@ struct LiveSharedHarnessResult {
     bool chain_ran = false;
     bool chain_match = false;
     uint32_t chain_flag_value = 0;
+    // Second hop: the first hop's output feeds the next draw.
+    bool chain2_ran = false;
+    bool chain2_match = false;
+    uint32_t chain2_flag_value = 0;
     uint32_t chain_max_delta = 0;
     uint64_t chain_mismatched_bytes = 0;
     // Row-level shape of the chained output: exact rows, rows matching the
@@ -120,7 +124,9 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              bool depth_reference = false,
                                              const std::string& chain_capture_dir =
                                                  std::string(),
-                                             int second_gpu_index = -1);
+                                             int second_gpu_index = -1,
+                                             const std::string& chain2_capture_dir =
+                                                 std::string());
 
 json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
                                     const std::string& build,
