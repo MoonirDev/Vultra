@@ -1,0 +1,13 @@
+ENA Dream BBQ re-capture with the current proxy (T-465).
+Fresh capture (640x360, range 0-100, 101 draws) through the staged proxies.
+Replays:
+  draw_0: game-draw-replayed match=True val=0  (old capture: vs hash 0x0 gap)
+  draw_1: game-draw-replayed match=True val=0
+  draw_2: failed - Vulkan replay did not match the captured D3D11 RTV (recorded)
+  draw_3: game-draw-replayed match=True val=0
+So the VS-hash capture gap was an old-capture artifact, resolved by the
+current proxy.
+Cleanup: run-with-proxies reported FAILED because the game process was still
+running and held the staged DLLs. The process tree was terminated and the
+staged d3d11.dll/dxgi.dll removed; scripts/verify-cleanup.ps1 then reported
+cleanup-check=ok with staged-proxies=0 and game-processes=0.
