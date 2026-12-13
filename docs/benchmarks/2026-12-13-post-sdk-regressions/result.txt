@@ -1,0 +1,8 @@
+Regressions after the SDK capability change (T-555).
+Standard set:
+  196 unit tests, 0 failures
+  Racket draws 0/2/3 exact (draw_1 needs an HMD re-capture)
+  20MTD 2602 exact, chain 2593-2602 10/10, D3D9 proxy tolerated=32
+Multi-GPU four-draw chain 2599 -> 2600 -> 2601 -> 2602, GPU 0 + GPU 1:
+  hop1/hop2/hop3 True and cross/cross-hop2/cross-hop3 True,
+  outcome=validated
