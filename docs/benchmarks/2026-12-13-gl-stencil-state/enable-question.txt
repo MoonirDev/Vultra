@@ -1,0 +1,10 @@
+Why stencil=0 (T-581).
+In the same captured manifest:
+  blend=1 depth=1  - the shim's glIsEnabled sees enables that the app made;
+  front_func=8 (ALWAYS) front_pass/fail/zfail=1 (KEEP)
+                   - the app's glStencilFunc/glStencilOp did reach the context;
+  stencil=0        - but glIsEnabled(GL_STENCIL_TEST) reads false.
+So the enable specifically is not observed even though the app calls
+glEnable(GL_STENCIL_TEST) in the same block that enables blending. This is
+recorded as an open question; the stencil mapping stays unexercised and the
+replay remains exact.
