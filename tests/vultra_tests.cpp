@@ -8335,6 +8335,164 @@ VULTRA_TEST(aperture_sprite_blit_rejects_non_slot_zero_states) {
     FreeLibrary(d3d11);
 }
 
+VULTRA_TEST(read_texture_data_captures_array_cube_and_3d_views) {
+    HMODULE d3d11 = LoadLibraryW(L"d3d11.dll");
+    CHECK(d3d11 != nullptr);
+    if (d3d11 == nullptr) return;
+    using CreateDeviceFn = HRESULT(WINAPI*)(
+        IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT,
+        const D3D_FEATURE_LEVEL*, UINT, UINT, ID3D11Device**,
+        D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
+    const auto create_device = reinterpret_cast<CreateDeviceFn>(
+        GetProcAddress(d3d11, "D3D11CreateDevice"));
+    CHECK(create_device != nullptr);
+    if (create_device == nullptr) {
+        FreeLibrary(d3d11);
+        return;
+    }
+    ID3D11Device* device = nullptr;
+    ID3D11DeviceContext* context = nullptr;
+    D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
+    const D3D_FEATURE_LEVEL requested_levels[] = {D3D_FEATURE_LEVEL_11_0};
+    CHECK(SUCCEEDED(create_device(
+        nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, requested_levels,
+        ARRAYSIZE(requested_levels), D3D11_SDK_VERSION, &device, &level,
+        &context)));
+    if (device == nullptr || context == nullptr) {
+        if (context != nullptr) context->Release();
+        if (device != nullptr) device->Release();
+        FreeLibrary(d3d11);
+        return;
+    }
+    const auto solid_slice = [](std::vector<uint8_t>* bytes, uint8_t value) {
+        bytes->assign(4 * 4 * 4, value);
+    };
+    // 2D array: two slices, captured slice-major.
+    {
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = 4;
+        desc.Height = 4;
+        desc.MipLevels = 1;
+        desc.ArraySize = 2;
+        desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.Usage = D3D11_USAGE_DEFAULT;
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        std::vector<uint8_t> slice0;
+        std::vector<uint8_t> slice1;
+        solid_slice(&slice0, 0x11);
+        solid_slice(&slice1, 0x22);
+        const D3D11_SUBRESOURCE_DATA initial[2] = {
+            {slice0.data(), 16, 0}, {slice1.data(), 16, 0}};
+        ID3D11Texture2D* texture = nullptr;
+        CHECK(SUCCEEDED(device->CreateTexture2D(&desc, initial, &texture)));
+        ID3D11ShaderResourceView* srv = nullptr;
+        if (texture != nullptr) {
+            D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc{};
+            srv_desc.Format = desc.Format;
+            srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
+            srv_desc.Texture2DArray.MostDetailedMip = 0;
+            srv_desc.Texture2DArray.MipLevels = 1;
+            srv_desc.Texture2DArray.ArraySize = 2;
+            CHECK(SUCCEEDED(device->CreateShaderResourceView(texture, &srv_desc, &srv)));
+        }
+        if (srv != nullptr) {
+            vultra::translate::detail::CapturedTextureData data;
+            CHECK(vultra::translate::detail::ReadTextureData(context, srv, &data));
+            CHECK_EQ(data.width, 4u);
+            CHECK_EQ(data.height, 4u);
+            CHECK_EQ(data.mips, 1u);
+            CHECK_EQ(data.pixels.size(), static_cast<size_t>(2 * 4 * 4 * 4));
+            CHECK_EQ(data.chain.size(), static_cast<size_t>(2 * 4 * 4 * 4));
+            CHECK(data.chain[0] == 0x11);
+            CHECK(data.chain[4 * 4 * 4] == 0x22);
+        }
+        if (srv != nullptr) srv->Release();
+        if (texture != nullptr) texture->Release();
+    }
+    // Cube: six faces, captured face-major.
+    {
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = 4;
+        desc.Height = 4;
+        desc.MipLevels = 1;
+        desc.ArraySize = 6;
+        desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.Usage = D3D11_USAGE_DEFAULT;
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        desc.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE;
+        std::vector<std::vector<uint8_t>> faces(6);
+        D3D11_SUBRESOURCE_DATA initial[6] = {};
+        for (size_t face = 0; face < faces.size(); ++face) {
+            solid_slice(&faces[face], static_cast<uint8_t>(0x30 + face));
+            initial[face] = {faces[face].data(), 16, 0};
+        }
+        ID3D11Texture2D* texture = nullptr;
+        CHECK(SUCCEEDED(device->CreateTexture2D(&desc, initial, &texture)));
+        ID3D11ShaderResourceView* srv = nullptr;
+        if (texture != nullptr) {
+            D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc{};
+            srv_desc.Format = desc.Format;
+            srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
+            srv_desc.TextureCube.MostDetailedMip = 0;
+            srv_desc.TextureCube.MipLevels = 1;
+            CHECK(SUCCEEDED(device->CreateShaderResourceView(texture, &srv_desc, &srv)));
+        }
+        if (srv != nullptr) {
+            vultra::translate::detail::CapturedTextureData data;
+            CHECK(vultra::translate::detail::ReadTextureData(context, srv, &data));
+            CHECK_EQ(data.chain.size(), static_cast<size_t>(6 * 4 * 4 * 4));
+            for (size_t face = 0; face < 6; ++face) {
+                CHECK(data.chain[face * 4 * 4 * 4] == static_cast<uint8_t>(0x30 + face));
+            }
+        }
+        if (srv != nullptr) srv->Release();
+        if (texture != nullptr) texture->Release();
+    }
+    // 3D: two depth slices, captured slice-major.
+    {
+        D3D11_TEXTURE3D_DESC desc{};
+        desc.Width = 4;
+        desc.Height = 4;
+        desc.Depth = 2;
+        desc.MipLevels = 1;
+        desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.Usage = D3D11_USAGE_DEFAULT;
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        std::vector<uint8_t> slice0;
+        std::vector<uint8_t> slice1;
+        solid_slice(&slice0, 0x33);
+        solid_slice(&slice1, 0x44);
+        std::vector<uint8_t> volume = slice0;
+        volume.insert(volume.end(), slice1.begin(), slice1.end());
+        const D3D11_SUBRESOURCE_DATA initial = {volume.data(), 16, 64};
+        ID3D11Texture3D* texture = nullptr;
+        CHECK(SUCCEEDED(device->CreateTexture3D(&desc, &initial, &texture)));
+        ID3D11ShaderResourceView* srv = nullptr;
+        if (texture != nullptr) {
+            D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc{};
+            srv_desc.Format = desc.Format;
+            srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE3D;
+            srv_desc.Texture3D.MostDetailedMip = 0;
+            srv_desc.Texture3D.MipLevels = 1;
+            CHECK(SUCCEEDED(device->CreateShaderResourceView(texture, &srv_desc, &srv)));
+        }
+        if (srv != nullptr) {
+            vultra::translate::detail::CapturedTextureData data;
+            CHECK(vultra::translate::detail::ReadTextureData(context, srv, &data));
+            CHECK_EQ(data.chain.size(), static_cast<size_t>(2 * 4 * 4 * 4));
+            CHECK(data.chain[0] == 0x33);
+            CHECK(data.chain[4 * 4 * 4] == 0x44);
+        }
+        if (srv != nullptr) srv->Release();
+        if (texture != nullptr) texture->Release();
+    }
+    context->Release();
+    device->Release();
+    FreeLibrary(d3d11);
+}
+
 VULTRA_TEST(depth_background_replay_requires_captured_streams) {
     namespace fs = std::filesystem;
     const auto directory =

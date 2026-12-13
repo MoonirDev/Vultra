@@ -1394,9 +1394,13 @@
 - **K-118** T-413 texture-view capture is implemented but not yet exercised
   end-to-end. The proxy now captures 2D array, cube and 3D SRVs slice by slice
   and records a `Texture3D`'s depth; the capture loader maps the raw
-  `D3D11_SRV_DIMENSION` and is unit-tested. No real capture with a non-empty
-  array/cube/3D slot exists yet: Racket Nx cannot be re-captured on this machine
-  because SteamVR reports `HmdNotFound` (no headset attached). Re-capturing
+  `D3D11_SRV_DIMENSION` and is unit-tested (T-415: a WARP device with a 2-slice
+  2D array, a six-face cube and a 2-slice 3D texture checks the `[mip][slice][row]`
+  layout). No live capture with a non-empty array/cube/3D slot exists yet: a
+  110 s 20 Minutes Till Dawn run through the staged proxies captured no draw in
+  range 0-30 (a separate 90 s run captured 17 shaders), and Racket Nx cannot be
+  re-captured on this machine because SteamVR reports `HmdNotFound` (no headset
+  attached). Re-capturing
   needs a headset or SteamVR's null driver, a configuration change that
   requires the owner's approval. The old Racket capture still has `ok=0` for
   its cube and 3D slots, so draw_1 lacks its cube texture. draw_2 had one
