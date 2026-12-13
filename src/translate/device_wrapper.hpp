@@ -627,7 +627,7 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
         char probe[256] = {};
         std::snprintf(probe, sizeof(probe),
                       "texture_format=%u rtv_format=%u width=%u height=%u samples=%u "
-                      "bind=0x%x misc=0x%x view=%u slice=%u\n",
+                      "bind=0x%x misc=0x%x view=%u slice=%u mip=%u\n",
                       static_cast<unsigned>(desc.Format),
                       static_cast<unsigned>(format), desc.Width, desc.Height,
                       desc.SampleDesc.Count, static_cast<unsigned>(desc.BindFlags),
@@ -636,7 +636,13 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
                       static_cast<unsigned>(
                           rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2DARRAY
                               ? rtv_desc.Texture2DArray.FirstArraySlice
-                              : 0u));
+                              : 0u),
+                      static_cast<unsigned>(
+                          rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2DARRAY
+                              ? rtv_desc.Texture2DArray.MipSlice
+                              : (rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D
+                                     ? rtv_desc.Texture2D.MipSlice
+                                     : 0u)));
         WriteRawFile(probe_path, probe, std::strlen(probe));
     }
     const bool supported =
@@ -649,6 +655,21 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
     uint32_t bytes_per_pixel = 4;
     if (format == DXGI_FORMAT_R16G16B16A16_FLOAT) bytes_per_pixel = 8;
     uint32_t slice = 0;
+    // A render target can address a single mip; the captured image must be
+    // that mip's extent, not mip 0.
+    uint32_t mip = 0;
+    if (rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2DARRAY) {
+        mip = rtv_desc.Texture2DArray.MipSlice;
+    } else if (rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D) {
+        mip = rtv_desc.Texture2D.MipSlice;
+    }
+    if (mip >= desc.MipLevels) {
+        texture->Release();
+        resource->Release();
+        return false;
+    }
+    const uint32_t mip_width = (std::max)(1u, desc.Width >> mip);
+    const uint32_t mip_height = (std::max)(1u, desc.Height >> mip);
     if (rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2DARRAY) {
         // One face of a cube (or one array slice): the replay targets it as a
         // plain 2D image.
@@ -717,23 +738,23 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
     if (ok) {
         context->CopyResource(staging, source);
         D3D11_MAPPED_SUBRESOURCE mapped{};
-        ok = SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped));
+        ok = SUCCEEDED(context->Map(staging, mip, D3D11_MAP_READ, 0, &mapped));
         if (ok) {
-            const size_t row_bytes = static_cast<size_t>(desc.Width) * bytes_per_pixel;
-            std::vector<uint8_t> pixels(static_cast<size_t>(desc.Width) * desc.Height *
+            const size_t row_bytes = static_cast<size_t>(mip_width) * bytes_per_pixel;
+            std::vector<uint8_t> pixels(static_cast<size_t>(mip_width) * mip_height *
                                        bytes_per_pixel);
             const auto* slice_data = static_cast<const uint8_t*>(mapped.pData) +
                                      static_cast<size_t>(slice) * mapped.DepthPitch;
-            for (UINT y = 0; y < desc.Height; ++y) {
+            for (UINT y = 0; y < mip_height; ++y) {
                 const auto* row = slice_data + static_cast<size_t>(y) * mapped.RowPitch;
                 std::memcpy(pixels.data() + static_cast<size_t>(y) * row_bytes, row,
                             row_bytes);
             }
             ok = WriteRawFile(path, pixels.data(), pixels.size());
-            context->Unmap(staging, 0);
+            context->Unmap(staging, mip);
             out->format = format;
-            out->width = desc.Width;
-            out->height = desc.Height;
+            out->width = mip_width;
+            out->height = mip_height;
             // The staging copy is single-sample: an MSAA target is resolved
             // before it is read, so replay sees the resolved image.
             out->samples = 1;

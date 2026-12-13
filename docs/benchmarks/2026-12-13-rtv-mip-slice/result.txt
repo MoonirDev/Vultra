@@ -1,0 +1,15 @@
+RTV mip slice capture (T-425).
+rtv_probe.txt records slice and mip; CaptureRTVView maps the RTV's MipSlice
+and records the mip extent as the replay target size (previously mip 0 was
+always read and the base extent recorded).
+Lethal Company capture 500-900: cube-face RTVs cover mip 0 (faces 0-5),
+mip 1 (faces 0-5), mip 2, ... e.g. draw_813..818 all mip=1 rtv_ok=1.
+Replaying mip>0 cube faces (128x128 target):
+  draw_813: game-draw-replayed match=True val=0
+  draw_815: game-draw-replayed match=True val=0
+  draw_816: game-draw-replayed match=True val=0
+  draw_814: failed, Vulkan replay did not match the captured D3D11 RTV
+Before this change every mip>0 draw compared mip 0 data and mismatched.
+Regressions: Racket draws 0/2/3 exact, 20MTD 2602 exact, chain 10/10,
+D3D9 tolerated=32.
+193 unit tests, 0 failures.

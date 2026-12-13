@@ -1419,7 +1419,11 @@
   identical captured SRVs and shaders but distinct PS constant buffers and
   D3D11 outputs, and replaying 829 reproduces 828's output exactly - recorded,
   not fixed (next step: record sampled-texture resource IDs and RTV slices to
-  detect render-target feedback). Multiple-slice RTVs remain unsupported. Re-capturing
+  detect render-target feedback). T-425 found the main cube-face cause: the
+  capture always read mip 0 while later draws render mip 1, 2, ...; it now
+  maps the RTV's actual mip slice and records the mip extent, and mip>0 faces
+  replay exactly (813/815/816) with one still mismatching (814). Multiple-slice
+  RTVs remain unsupported. Re-capturing
   needs a headset or SteamVR's null driver, a configuration change that
   requires the owner's approval. The old Racket capture still has `ok=0` for
   its cube and 3D slots, so draw_1 lacks its cube texture. draw_2 had one
