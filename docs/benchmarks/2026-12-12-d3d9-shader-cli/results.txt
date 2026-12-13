@@ -30,3 +30,4 @@ corpus ps_3_sw (software reference compiler output): 26 instructions, 5932 SPIR-
 corpus ps_3_0 compiled with /Gfa (avoid flow control): 26 instructions, module valid
 corpus ps_3_0 compiled with /O1 (minimize size): 26 instructions, module valid
 corpus ps_3_0 compiled with /Gfa (predication forced on a texture-dependent if in a loop): 13 instructions, module valid
+corpus vs_3_0 (cube LOD sampling in a loop, vertex texture fetch): 14 instructions, module valid
