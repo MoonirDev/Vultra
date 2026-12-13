@@ -1,0 +1,8 @@
+Six-draw chain (T-588).
+New --live-shared-chain-dir5 adds a fifth hop: draws 2597 -> 2598 -> 2599 ->
+2600 -> 2601 -> 2602 on GPU 0, external shaders, validation on:
+  hop1..hop5 all True
+  outcome=validated success=True
+Each hop matches its captured reference.
+Regression script afterwards: regressions: ok.
+196 unit tests, 0 failures.
