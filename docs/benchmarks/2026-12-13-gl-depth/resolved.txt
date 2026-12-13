@@ -1,0 +1,16 @@
+GL depth replay resolved (T-578).
+Root cause of the 0.5 depth difference: OpenGL NDC depth is [-1,1] and maps
+to window depth [0,1], while Vulkan NDC depth is [0,1]. A vertex at z=0 is
+depth 0.5 in GL but 0.0 in Vulkan. For GL captures the replay now uses a
+viewport depth range of [0.5,1], which is exact for z >= 0 (negative GL z is
+clipped; documented limit).
+Residual: GL's D24 depth buffer quantizes 0.5 to one float ULP away from the
+replay's D32 value, so the depth comparison allows 1e-6 for GL captures only
+(the maximum delta is still reported).
+Result:
+  game-draw-replayed pixels_match=True depth_compare_ran=True depth_match=True
+  depth_max_delta=5.96e-08 mismatched_samples=0 val=0
+This also explains the earlier zero readbacks: the draw was writing depth
+0.0 under the Vulkan convention, not 0.5.
+Full regression script: regressions: ok.
+196 unit tests, 0 failures.

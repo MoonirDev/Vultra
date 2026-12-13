@@ -6365,6 +6365,13 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     }
     VkViewport viewport{draw.viewport_x, draw.viewport_y + draw.viewport_height,
                         draw.viewport_width, -draw.viewport_height, 0.0f, 1.0f};
+    if (draw.api == "opengl") {
+        // OpenGL's NDC depth is [-1,1] and maps to window depth [0,1], while
+        // Vulkan's NDC depth is [0,1]. For z >= 0 the viewport range [0.5,1]
+        // reproduces GL's window depth exactly; negative GL z is clipped and
+        // remains a documented limit.
+        viewport.minDepth = 0.5f;
+    }
     if (draw.draw_empty) {
         // Vulkan rejects a zero-sized viewport; nothing is drawn anyway.
         viewport = {0.0f, 1.0f, 1.0f, -1.0f, 0.0f, 1.0f};
@@ -6781,7 +6788,11 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                     std::memcpy(&expected, reference.data() + i * 4, 4);
                     std::memcpy(&actual, rendered + i * 4, 4);
                     const float delta = std::fabs(expected - actual);
-                    if (delta != 0.0f) ++result.depth_mismatched_samples;
+                    // OpenGL captures come from a D24 depth buffer, whose
+                    // quantization is one float ULP away from the replay's
+                    // D32 value; the maximum delta is still reported.
+                    const float tolerance = draw.api == "opengl" ? 1e-6f : 0.0f;
+                    if (delta > tolerance) ++result.depth_mismatched_samples;
                     if (delta > result.depth_max_delta) {
                         result.depth_max_delta = delta;
                     }
