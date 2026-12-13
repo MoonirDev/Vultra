@@ -1,0 +1,20 @@
+Live proxy capture and replay of array/cube/3D SRVs (T-417).
+vultra_d3d11_app --texture-views binds a 2D SRV at t0, a 2-slice 2D array at
+t1, a six-face cube at t2 and a 2-slice 3D texture at t3, then draws.
+Staged proxies, VULTRA_DRAW_FULL_RANGE=0-0, base directory absent beforehand:
+  slot=0 ok=1 dim=4 array=1 depth=1 srv_mips=1 file=texture_slot0.bin (64 B)
+  slot=1 ok=1 dim=5 array=2 depth=1 srv_mips=1 file=texture_slot1.bin (128 B)
+  slot=2 ok=1 dim=9 array=6 depth=1 srv_mips=1 file=texture_slot2.bin (384 B)
+  slot=3 ok=1 dim=8 array=1 depth=2 srv_mips=1 file=texture_slot3.bin (128 B)
+Replay (external DXBC backend, validation):
+  outcome=game-draw-replayed success=True match=True val=0
+  gpu=AMD Radeon RX 6500 XT
+The 3D slot upload barrier now covers every array layer, which removed six
+VUID-vkCmdDraw-None-09600 layout errors for the cube faces and array slice.
+Nested capture directories are created component by component, so a shader
+capture under a not-yet-existing base directory is no longer lost.
+Regressions: racket draws 0/2/3 exact (draw_1 still lacks its old cube),
+20MTD 2602 exact, chain 2593-2602 10/10, D3D9 tolerated=32.
+193 unit tests, 0 failures.
+Limits: the test app is not a game; no title has yet bound such a view in PS
+slots 0-3 during a live run.

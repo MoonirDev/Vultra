@@ -139,15 +139,27 @@ inline void WriteCaptureMarker(const wchar_t* directory, const wchar_t* name, co
     CloseHandle(file);
 }
 
+// CreateDirectoryW does not create intermediate components, and capture
+// directories are often nested under a base that does not exist yet.
+inline bool EnsureDirectoryExists(const wchar_t* path) {
+    if (path == nullptr || path[0] == 0) return false;
+    const std::wstring full(path);
+    for (size_t i = 1; i <= full.size(); ++i) {
+        if (i != full.size() && full[i] != L'\\' && full[i] != L'/') continue;
+        const std::wstring prefix = full.substr(0, i);
+        if (prefix.size() == 2 && prefix[1] == L':') continue;
+        CreateDirectoryW(prefix.c_str(), nullptr);
+    }
+    return GetFileAttributesW(full.c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
 inline uint64_t CaptureDxbc(const char* stage, const void* data, SIZE_T size) {
     if (data == nullptr || size == 0) return 0;
     wchar_t directory[MAX_PATH] = {};
     const DWORD length =
         GetEnvironmentVariableW(L"VULTRA_DXBC_CAPTURE_DIR", directory, MAX_PATH);
     if (length == 0 || length >= MAX_PATH) return 0;
-    if (!CreateDirectoryW(directory, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
-        return 0;
-    }
+    if (!EnsureDirectoryExists(directory)) return 0;
     static std::atomic<uint32_t> counter{0};
     static std::mutex mutex;
     const uint32_t index = counter.fetch_add(1, std::memory_order_relaxed);
@@ -1120,9 +1132,25 @@ inline void CaptureTextureSlots(ID3D11DeviceContext* context, const std::wstring
         }
         uint32_t srv_most = 0;
         uint32_t srv_mips = 0;
-        if (srv_desc.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D) {
+        switch (srv_desc.ViewDimension) {
+        case D3D11_SRV_DIMENSION_TEXTURE2D:
             srv_most = srv_desc.Texture2D.MostDetailedMip;
             srv_mips = srv_desc.Texture2D.MipLevels;
+            break;
+        case D3D11_SRV_DIMENSION_TEXTURE2DARRAY:
+            srv_most = srv_desc.Texture2DArray.MostDetailedMip;
+            srv_mips = srv_desc.Texture2DArray.MipLevels;
+            break;
+        case D3D11_SRV_DIMENSION_TEXTURECUBE:
+            srv_most = srv_desc.TextureCube.MostDetailedMip;
+            srv_mips = srv_desc.TextureCube.MipLevels;
+            break;
+        case D3D11_SRV_DIMENSION_TEXTURE3D:
+            srv_most = srv_desc.Texture3D.MostDetailedMip;
+            srv_mips = srv_desc.Texture3D.MipLevels;
+            break;
+        default:
+            break;
         }
         CapturedTextureData data;
         const bool ok = ReadTextureData(context, srv, &data);
@@ -1298,7 +1326,7 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
         }
         // The per-draw subdirectories are created below; the base directory
         // must exist first or every CreateDirectoryW would fail silently.
-        CreateDirectoryW(directory, nullptr);
+        EnsureDirectoryExists(directory);
         const std::wstring subdirectory =
             std::wstring(directory) + L"\\draw_" + std::to_wstring(ordinal);
         CreateDirectoryW(subdirectory.c_str(), nullptr);

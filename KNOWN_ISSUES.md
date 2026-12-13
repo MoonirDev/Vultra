@@ -1396,11 +1396,12 @@
   and records a `Texture3D`'s depth; the capture loader maps the raw
   `D3D11_SRV_DIMENSION` and is unit-tested (T-415: a WARP device with a 2-slice
   2D array, a six-face cube and a 2-slice 3D texture checks the `[mip][slice][row]`
-  layout). No live capture with a non-empty array/cube/3D slot exists yet: a
-  110 s 20 Minutes Till Dawn run through the staged proxies captured no draw in
-  range 0-30 (a separate 90 s run captured 17 shaders), and Racket Nx cannot be
-  re-captured on this machine because SteamVR reports `HmdNotFound` (no headset
-  attached). Re-capturing
+  layout). T-417 captured all four view types live from `vultra_d3d11_app
+  --texture-views` through the staged proxies and replayed the draw exactly with
+  validation clean. No game has yet bound such a view in PS slots 0-3 during a
+  live run (20 Minutes Till Dawn, Lethal Company and ENA Dream BBQ captures were
+  all `dim=4`), and Racket Nx cannot be re-captured on this machine because
+  SteamVR reports `HmdNotFound` (no headset attached). Re-capturing
   needs a headset or SteamVR's null driver, a configuration change that
   requires the owner's approval. The old Racket capture still has `ok=0` for
   its cube and 3D slots, so draw_1 lacks its cube texture. draw_2 had one

@@ -803,6 +803,70 @@ bool RunInstancedProbe(D3DCompileFn compile, ID3D11Device* device,
 
 } // namespace
 
+// Binds one 2D, one 2D-array, one cube and one 3D SRV so the staged proxy's
+// texture-slot capture sees every supported view dimension.
+bool CreateTextureViewSrvs(ID3D11Device* device, ID3D11ShaderResourceView* srvs[4]) {
+    const uint8_t texels[6 * 4 * 4 * 4] = {};
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = 4;
+    desc.Height = 4;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA data{};
+    data.pSysMem = texels;
+    data.SysMemPitch = 16;
+    ID3D11Texture2D* texture = nullptr;
+    bool ok = SUCCEEDED(device->CreateTexture2D(&desc, &data, &texture)) &&
+              SUCCEEDED(device->CreateShaderResourceView(texture, nullptr, &srvs[0]));
+    if (texture != nullptr) texture->Release();
+    texture = nullptr;
+    // 2D array, two slices.
+    desc.ArraySize = 2;
+    D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc{};
+    srv_desc.Format = desc.Format;
+    srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
+    srv_desc.Texture2DArray.ArraySize = 2;
+    srv_desc.Texture2DArray.MipLevels = 1;
+    ok = ok && SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture)) &&
+         SUCCEEDED(device->CreateShaderResourceView(texture, &srv_desc, &srvs[1]));
+    if (texture != nullptr) texture->Release();
+    texture = nullptr;
+    // Cube, six faces.
+    desc.ArraySize = 6;
+    desc.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE;
+    srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
+    srv_desc.TextureCube.MipLevels = 1;
+    ok = ok && SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture)) &&
+         SUCCEEDED(device->CreateShaderResourceView(texture, &srv_desc, &srvs[2]));
+    if (texture != nullptr) texture->Release();
+    // 3D, two depth slices.
+    D3D11_TEXTURE3D_DESC desc3d{};
+    desc3d.Width = 4;
+    desc3d.Height = 4;
+    desc3d.Depth = 2;
+    desc3d.MipLevels = 1;
+    desc3d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc3d.Usage = D3D11_USAGE_DEFAULT;
+    desc3d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    ID3D11Texture3D* texture3d = nullptr;
+    ok = ok && SUCCEEDED(device->CreateTexture3D(&desc3d, nullptr, &texture3d)) &&
+         SUCCEEDED(device->CreateShaderResourceView(texture3d, nullptr, &srvs[3]));
+    if (texture3d != nullptr) texture3d->Release();
+    if (!ok) {
+        for (int i = 0; i < 4; ++i) {
+            if (srvs[i] != nullptr) {
+                srvs[i]->Release();
+                srvs[i] = nullptr;
+            }
+        }
+    }
+    return ok;
+}
+
 int main(int argc, char** argv) {
     int window_x = CW_USEDEFAULT;
     int window_y = CW_USEDEFAULT;
@@ -818,6 +882,7 @@ int main(int argc, char** argv) {
     std::string instanced_output_dir;
     bool deferred_mode = false;
     std::string deferred_output_dir;
+    bool texture_views_mode = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--mrt") == 0) {
             mrt_mode = true;
@@ -855,6 +920,8 @@ int main(int argc, char** argv) {
         } else if (std::strcmp(argv[i], "--deferred-output-dir") == 0 &&
                    i + 1 < argc) {
             deferred_output_dir = argv[++i];
+        } else if (std::strcmp(argv[i], "--texture-views") == 0) {
+            texture_views_mode = true;
         }
     }
     for (int i = 1; i + 1 < argc; ++i) {
@@ -1188,7 +1255,12 @@ int main(int argc, char** argv) {
     D3D11_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(kWidth), static_cast<float>(kHeight),
                             0.0f, 1.0f};
     int exit_code = 0;
-    for (UINT frame = 0; frame < kFrames; ++frame) {
+    ID3D11ShaderResourceView* view_srvs[4] = {};
+    if (texture_views_mode && !CreateTextureViewSrvs(device, view_srvs)) {
+        std::fprintf(stderr, "texture view creation failed\n");
+        exit_code = 1;
+    }
+    for (UINT frame = 0; frame < kFrames && exit_code == 0; ++frame) {
         context->ClearRenderTargetView(rtv, clear);
         context->RSSetViewports(1, &viewport);
         context->RSSetState(rasterizer);
@@ -1203,6 +1275,7 @@ int main(int argc, char** argv) {
         if (constant_buffer_b1) context->VSSetConstantBuffers(1, 1, &constant_buffer_b1);
         context->PSSetConstantBuffers(0, 1, &constant_buffer);
         context->PSSetShader(ps, nullptr, 0);
+        if (view_srvs[0] != nullptr) context->PSSetShaderResources(0, 4, view_srvs);
         context->Draw(3, 0);
         if (!raw_output_path.empty() && frame == 0) {
             if (!WriteRawBackbuffer(device, context, swapchain, raw_output_path)) {
@@ -1223,6 +1296,9 @@ int main(int argc, char** argv) {
         Sleep(10);
     }
 
+    for (int i = 0; i < 4; ++i) {
+        if (view_srvs[i] != nullptr) view_srvs[i]->Release();
+    }
     if (rtv) rtv->Release();
     if (backbuffer) backbuffer->Release();
     if (rasterizer) rasterizer->Release();

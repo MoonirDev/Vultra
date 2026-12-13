@@ -6191,6 +6191,9 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     for (size_t t = 0; t < draw.textures.size(); ++t) {
         barrier.image = texture_images[t].image;
         barrier.subresourceRange.levelCount = draw.textures[t].mips;
+        // Every array layer / cube face is uploaded, so the layout
+        // transitions must cover them all, not just layer 0.
+        barrier.subresourceRange.layerCount = draw.textures[t].array;
         barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         barrier.srcAccessMask = 0;
