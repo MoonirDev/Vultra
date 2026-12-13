@@ -1988,8 +1988,27 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     return true;
 }
 
+// Block until the GPU has finished the captured draw so the after readback
+// cannot observe stale content.
+inline void WaitForDrawCompletion(ID3D11DeviceContext* context) {
+    if (context == nullptr) return;
+    ID3D11Device* device = nullptr;
+    context->GetDevice(&device);
+    if (device == nullptr) return;
+    D3D11_QUERY_DESC desc{D3D11_QUERY_EVENT, 0};
+    ID3D11Query* query = nullptr;
+    if (SUCCEEDED(device->CreateQuery(&desc, &query)) && query != nullptr) {
+        context->End(query);
+        while (context->GetData(query, nullptr, 0, 0) == S_FALSE) {
+        }
+        query->Release();
+    }
+    device->Release();
+}
+
 inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
     if (!g_full_draw.active) return;
+    WaitForDrawCompletion(context);
     CaptureRTVs(context, &g_full_draw, false);
     CaptureDepthStencil(context, g_full_draw.directory + L"\\depth_after.bin",
                         &g_full_draw, false);

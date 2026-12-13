@@ -1,0 +1,16 @@
+Event-query sync before the after readback (T-456).
+EndFullDrawCapture now issues an ID3D11Query of type EVENT after the draw
+and blocks on GetData before capturing the RTV-after, so the readback is
+guaranteed to observe the completed draw.
+Fresh Lethal Company capture (500-900): 42 cube-face draws,
+  changed targets: 9 (mip 0: 3/6, mips 1-6: 1/6 each)
+Replaying the six mip-1 faces:
+  draw_842 slice 0: match=True  changed=True
+  draw_843 slice 1: match=False changed=False
+  draw_844..847:    match=True  changed=False
+  all render 0x0915a96230222325
+The pattern is unchanged from the pre-sync captures, so the after readback
+was not stale. The slice-1 after image still equals before even though the
+occlusion query proves full coverage and the PS stores a constant alpha 1 -
+an unresolved D3D11/capture inconsistency, recorded not fixed.
+194 unit tests, 0 failures.
