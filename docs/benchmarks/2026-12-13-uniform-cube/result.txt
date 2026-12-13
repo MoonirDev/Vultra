@@ -1,0 +1,17 @@
+Uniform sampled cube (T-449).
+draw_813 replayed with every texel of the sampled cube set to (1,0,0,1):
+  rendered=0x629c802299462325 reference=0x6042467fe9a81925 match=False
+  baseline rendered (real cube) = 0x0915a96230222325
+So the sampled cube does drive the PS output (the checksum changes), but
+the replay still does not reproduce the captured after image.
+This conflicts with T-448's occlusion evidence: the draw executes with full
+coverage (16384 samples for 128x128) and the PS stores SV_Target.w = 1, so
+the true after image should carry alpha 1 everywhere. The captured after
+image instead has alpha 0 in rows 0-43 and equals the before image. Both
+cannot describe the same subresource.
+Conclusion: the slice-1 residual is now more likely a capture-side artifact
+(readback timing or subresource selection) than a shader-result difference.
+Next step: verify the readback ordering for draws captured on the deferred
+path (whether the after CopyResource is recorded after the draw in the same
+command list).
+193 unit tests, 0 failures.
