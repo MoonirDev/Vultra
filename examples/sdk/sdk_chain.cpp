@@ -25,6 +25,7 @@ int main(int argc, char** argv) {
     options.first_gpu_index = argc > 4 ? std::atoi(argv[4]) : 0;
     options.second_gpu_index = argc > 5 ? std::atoi(argv[5]) : 1;
     options.chain2_capture_dir = argc > 6 ? argv[6] : nullptr;
+    options.chain3_capture_dir = argc > 7 ? argv[7] : nullptr;
     if (shader_dir != nullptr) {
         options.flags |= VULTRA_SDK_CHAIN_EXTERNAL_BACKEND;
     }
@@ -34,17 +35,20 @@ int main(int argc, char** argv) {
         vultra_sdk_replay_chain(argv[1], argv[2], shader_dir, &options, &result);
     std::printf(
         "status=%d chain_match=%d cross_match=%d chain2_match=%d "
-        "host_round_trip_match=%d chain_flag=%u cross_flag=%u error=%s\n",
+        "chain3_match=%d host_round_trip_match=%d chain_flag=%u cross_flag=%u "
+        "error=%s\n",
         status, result.chain_match, result.cross_match, result.chain2_match,
-        result.host_round_trip_match, result.first_flag_value,
-        result.cross_flag_value, result.error);
+        result.chain3_match, result.host_round_trip_match,
+        result.first_flag_value, result.cross_flag_value, result.error);
     if (status != 0) {
         std::printf("last_error=%s\n", vultra_sdk_last_error());
         return 1;
     }
     const bool cross_ok =
         options.second_gpu_index < 0 || result.cross_match != 0;
-    const bool chain_ok = result.chain_match != 0 && cross_ok &&
-                          (argc <= 6 || result.chain2_match != 0);
+    const bool chain_ok =
+        result.chain_match != 0 && cross_ok &&
+        (argc <= 6 || result.chain2_match != 0) &&
+        (argc <= 7 || result.chain3_match != 0);
     return chain_ok ? 0 : 1;
 }

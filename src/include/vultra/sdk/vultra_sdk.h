@@ -226,6 +226,8 @@ typedef struct VultraSdkChainOptions {
     int32_t second_gpu_index;
     // Optional third draw: the second draw's output becomes its before image.
     const char* chain2_capture_dir;
+    // Optional fourth draw, continuing from the third draw's output.
+    const char* chain3_capture_dir;
     uint32_t flags;
     uint32_t reserved[4];
 } VultraSdkChainOptions;
@@ -241,6 +243,8 @@ typedef struct VultraSdkChainResult {
     int32_t host_round_trip_match;
     // Second hop matched its captured reference (0 when not requested).
     int32_t chain2_match;
+    // Third hop matched its captured reference (0 when not requested).
+    int32_t chain3_match;
     uint32_t first_flag_value;
     uint32_t cross_flag_value;
     uint32_t reserved[4];
