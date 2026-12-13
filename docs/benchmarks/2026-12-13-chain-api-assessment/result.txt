@@ -1,0 +1,17 @@
+SDK ABI surface for the chain - design assessment (T-514).
+The validated chain lives in vultra::bench::RunLiveSharedHarness
+(src/benchmark/live_shared_harness.cpp). The SDK (src/sdk/sdk.cpp) is part
+of vultra_core, and the SDK examples link vultra_core only, so the SDK
+cannot call the benchmark harness without an architecture change.
+More importantly, the chain owns D3D11 devices, keyed-mutex shared
+textures and a second adapter, while the SDK currently exposes Vulkan-side
+helpers that take caller-owned resources. An ABI entry point therefore
+needs a decision on ownership:
+  A) a bench-level C API that owns the D3D devices (simplest, but the SDK
+     would link the benchmark library);
+  B) a core chain function that takes caller-owned D3D textures and a
+     second adapter LUID (cleanest, but the chain must move out of the
+     harness into core).
+No code was changed: the API surface is documented in docs/SDK.md (T-507),
+and the ownership decision needs the user.
+195 unit tests, 0 failures.
