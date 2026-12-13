@@ -1408,7 +1408,9 @@
   draw_895 (array views at t1/t2) replayed exactly with validation clean, while
   the cube draws (825-839) render into multisampled or non-2D RTVs that the
   replay path does not support yet, and draw_894 fails on missing captured
-  binaries. Re-capturing
+  binaries. T-420 replayed Lethal Company draws 873-875 with cube SRVs and
+  R11G11B10 targets exactly (val=0); draw_871 still fails on a manifest/slot
+  metadata disagreement and the cube-face RTV draws are not captured. Re-capturing
   needs a headset or SteamVR's null driver, a configuration change that
   requires the owner's approval. The old Racket capture still has `ok=0` for
   its cube and 3D slots, so draw_1 lacks its cube texture. draw_2 had one

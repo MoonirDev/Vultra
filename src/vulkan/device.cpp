@@ -122,6 +122,10 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
     VkPhysicalDeviceVulkan13Features enabled_vulkan13{
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+    // Translated vertex shaders that use SV_VertexID declare the SPIR-V
+    // DrawParameters capability.
+    VkPhysicalDeviceShaderDrawParametersFeatures enabled_draw_parameters{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES};
     bool translation_features_enabled = false;
     if (enable_translation_features) {
         if (info.api_version < VK_API_VERSION_1_3) {
@@ -137,10 +141,13 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
         VkPhysicalDeviceVulkan13Features supported13{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+        VkPhysicalDeviceShaderDrawParametersFeatures supported_draw_parameters{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES};
         supported12.pNext = &supported13;
+        supported_draw_parameters.pNext = &supported12;
         VkPhysicalDeviceFeatures2 features2{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-        features2.pNext = &supported12;
+        features2.pNext = &supported_draw_parameters;
         // Vulkan 1.1+ feature/property queries return void; unsupported
         // features remain zero in the output structures.
         loader.functions().vkGetPhysicalDeviceFeatures2(info.physical_device, &features2);
@@ -194,6 +201,9 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
                        "GPU lacks shaderDemoteToHelperInvocation; shaders using "
                        "discard may fail to create");
         }
+        enabled_draw_parameters.shaderDrawParameters =
+            supported_draw_parameters.shaderDrawParameters;
+        enabled_draw_parameters.pNext = &enabled_vulkan12;
         enabled_vulkan12.pNext = &enabled_vulkan13;
         translation_features_enabled = true;
     }
@@ -204,7 +214,7 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
     create_info.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
     create_info.ppEnabledExtensionNames = extensions.empty() ? nullptr : extensions.data();
     create_info.pEnabledFeatures = &features;
-    if (translation_features_enabled) create_info.pNext = &enabled_vulkan12;
+    if (translation_features_enabled) create_info.pNext = &enabled_draw_parameters;
     (void)enable_validation;
 
     VkResult vk = loader.functions().vkCreateDevice(info.physical_device, &create_info, nullptr, &result->device_);
@@ -399,7 +409,7 @@ ImageAllocation Device::CreateImage2D(uint32_t width, uint32_t height, VkFormat 
                                       VkImageAspectFlags aspect, std::string* error,
                                       bool create_view, uint32_t mip_levels,
                                       uint32_t array_layers, bool cube,
-                                      uint32_t depth) {
+                                      uint32_t depth, bool arrayed) {
     ImageAllocation result;
     if (width == 0 || height == 0) {
         if (error) *error = "image dimensions must be non-zero";
@@ -458,8 +468,9 @@ ImageAllocation Device::CreateImage2D(uint32_t width, uint32_t height, VkFormat 
         view_info.viewType =
             is_3d ? VK_IMAGE_VIEW_TYPE_3D
                   : (cube ? VK_IMAGE_VIEW_TYPE_CUBE
-                          : (array_layers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
-                                              : VK_IMAGE_VIEW_TYPE_2D));
+                          : (arrayed || array_layers > 1
+                                 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
+                                 : VK_IMAGE_VIEW_TYPE_2D));
         view_info.format = format;
         view_info.subresourceRange.aspectMask = aspect;
         view_info.subresourceRange.baseMipLevel = 0;

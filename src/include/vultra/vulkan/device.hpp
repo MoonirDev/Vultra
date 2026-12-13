@@ -69,7 +69,7 @@ public:
                                   VkImageAspectFlags aspect, std::string* error,
                                   bool create_view = true, uint32_t mip_levels = 1,
                                   uint32_t array_layers = 1, bool cube = false,
-                                  uint32_t depth = 1);
+                                  uint32_t depth = 1, bool arrayed = false);
     void DestroyImage(ImageAllocation& image);
     VkShaderModule CreateShaderModule(const void* data, size_t size, std::string* error);
     VkCommandBuffer AllocateCommandBuffer(std::string* error);

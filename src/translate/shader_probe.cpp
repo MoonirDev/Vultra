@@ -773,6 +773,7 @@ struct CapturedDrawTexture {
     uint32_t array = 1;
     uint32_t depth = 1;
     bool cube = false;
+    bool arrayed = false;
     std::vector<uint8_t> data;
 };
 
@@ -1226,6 +1227,9 @@ bool ParseF32(const std::unordered_map<std::string, std::string>& values,
 
 VkFormat ToVkFormat(uint32_t dxgi_format, bool* srgb) {
     switch (dxgi_format) {
+    case 26:
+        *srgb = false;
+        return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
     case 28:
         *srgb = false;
         return VK_FORMAT_R8G8B8A8_UNORM;
@@ -1277,8 +1281,8 @@ VkFormat ToVkFormat(uint32_t dxgi_format, bool* srgb) {
 }
 
 bool IsColorRenderTargetFormat(uint32_t dxgi_format) {
-    return dxgi_format == 28 || dxgi_format == 29 || dxgi_format == 87 ||
-           dxgi_format == 91;
+    return dxgi_format == 26 || dxgi_format == 28 || dxgi_format == 29 ||
+           dxgi_format == 87 || dxgi_format == 91;
 }
 
 // Size in bytes of one tight texture plane for a supported format.
@@ -1287,6 +1291,7 @@ uint32_t TextureDataSize(uint32_t dxgi_format, uint32_t width,
     if (width == 0 || height == 0) return 0;
     uint32_t block_bytes = 0;
     switch (dxgi_format) {
+    case 26:
     case 28:
     case 29:
     case 87:
@@ -1897,8 +1902,10 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         return false;
     }
 
-    if (!ReadFile(root / "vb.bin", &draw->vertex_data) ||
-        !ReadFile(root / "rtv_before.bin", &draw->before) ||
+    // A draw whose vertex shader generates vertices (SV_VertexID) has no
+    // vertex buffer, so vb.bin is optional.
+    ReadFile(root / "vb.bin", &draw->vertex_data);
+    if (!ReadFile(root / "rtv_before.bin", &draw->before) ||
         !ReadFile(root / "rtv_after.bin", &draw->after)) {
         *error = "captured draw binaries are missing";
         return false;
@@ -2000,8 +2007,11 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         }
         draw->targets.push_back(std::move(target));
     }
-    if (draw->index_count == 0 || draw->stride == 0 ||
-        draw->vertex_data.size() < static_cast<size_t>(draw->stride)) {
+    const bool has_vertex_buffer = !draw->vertex_data.empty();
+    if (draw->index_count == 0 ||
+        (has_vertex_buffer &&
+         (draw->stride == 0 ||
+          draw->vertex_data.size() < static_cast<size_t>(draw->stride)))) {
         *error = "captured geometry is incomplete";
         return false;
     }
@@ -2091,11 +2101,12 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                      const CapturedVertexBinding& b) {
                       return a.slot < b.slot;
                   });
-        if (draw->vertex_bindings.empty()) {
+        if (draw->vertex_bindings.empty() && has_vertex_buffer) {
             *error = "vb_slots.txt lists no usable slots";
             return false;
         }
-        if (draw->vertex_bindings[0].slot == 0 &&
+        if (!draw->vertex_bindings.empty() &&
+            draw->vertex_bindings[0].slot == 0 &&
             draw->vertex_bindings[0].stride != draw->stride) {
             *error = "vb_slots.txt disagrees with the manifest stride";
             return false;
@@ -2110,12 +2121,16 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                 return false;
             }
         }
-    } else {
+    } else if (has_vertex_buffer) {
         CapturedVertexBinding binding;
         binding.slot = 0;
         binding.stride = draw->stride;
         binding.data = draw->vertex_data;
         draw->vertex_bindings.push_back(std::move(binding));
+    }
+    if (draw->vertex_bindings.empty() && !draw->input_elements.empty()) {
+        *error = "input layout references a vertex slot without data";
+        return false;
     }
     bool srgb = false;
     if (!IsColorRenderTargetFormat(draw->rtv_format) ||
@@ -2279,6 +2294,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             texture.array = layers;
             texture.cube = cube;
             texture.depth = volume_depth;
+            texture.arrayed = is_array || cube;
             if (!ReadFile(root / platform::WideFromUtf8(texture_file),
                           &texture.data) ||
                 texture.data.size() != texture_data_size) {
@@ -4613,7 +4629,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
             VK_IMAGE_ASPECT_COLOR_BIT, &error, true, draw.textures[i].mips,
             draw.textures[i].array, draw.textures[i].cube,
-            draw.textures[i].depth);
+            draw.textures[i].depth, draw.textures[i].arrayed);
     }
     std::vector<uint8_t> depth_data;
     std::vector<uint8_t> stencil_data;
@@ -6289,20 +6305,22 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                                0, 1, &sets[0], 0, nullptr);
     fn.vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout,
                                1, 1, &sets[1], 0, nullptr);
-    const VkBuffer vertex_bind_buffer =
-        use_live_resources ? live_bundle.buffer : vertex_buffers[0].buffer;
-    const VkDeviceSize vertex_offset = use_live_resources
-                                           ? live_offsets->vb_offset
-                                           : static_cast<VkDeviceSize>(0);
-    fn.vkCmdBindVertexBuffers(command_buffer, 0, 1, &vertex_bind_buffer,
-                              &vertex_offset);
-    if (!use_live_resources) {
-        for (size_t i = 1; i < mapped_bindings.size(); ++i) {
-            const VkBuffer slot_buffer = vertex_buffers[i].buffer;
-            const VkDeviceSize slot_offset = 0;
-            fn.vkCmdBindVertexBuffers(
-                command_buffer, mapped_bindings[i].slot, 1, &slot_buffer,
-                &slot_offset);
+    if (!mapped_bindings.empty()) {
+        const VkBuffer vertex_bind_buffer =
+            use_live_resources ? live_bundle.buffer : vertex_buffers[0].buffer;
+        const VkDeviceSize vertex_offset = use_live_resources
+                                               ? live_offsets->vb_offset
+                                               : static_cast<VkDeviceSize>(0);
+        fn.vkCmdBindVertexBuffers(command_buffer, 0, 1, &vertex_bind_buffer,
+                                  &vertex_offset);
+        if (!use_live_resources) {
+            for (size_t i = 1; i < mapped_bindings.size(); ++i) {
+                const VkBuffer slot_buffer = vertex_buffers[i].buffer;
+                const VkDeviceSize slot_offset = 0;
+                fn.vkCmdBindVertexBuffers(
+                    command_buffer, mapped_bindings[i].slot, 1, &slot_buffer,
+                    &slot_offset);
+            }
         }
     }
     const VkBuffer index_bind_buffer =

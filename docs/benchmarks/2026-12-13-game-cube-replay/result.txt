@@ -1,0 +1,20 @@
+Live game draws with cube views and R11G11B10 targets (T-420).
+Lethal Company capture 500-900 (staged proxies, 640x360), draws 873-875:
+  slot=1 ok=1 format=72 width=256 height=256 mips=9 dim=9 array=6 (cube SRV)
+  rtv_format=26 (R11G11B10_FLOAT), single sample, no vertex buffer (SV_VertexID)
+Replay (external DXBC backend, validation), AMD Radeon RX 6500 XT:
+  draw_873: game-draw-replayed match=True val=0
+  draw_874: game-draw-replayed match=True val=0
+  draw_875: game-draw-replayed match=True val=0
+Fixes that made this replayable:
+  - R11G11B10_FLOAT accepted by RTV capture and mapped in ToVkFormat,
+    TextureDataSize and IsColorRenderTargetFormat.
+  - Draws without a vertex buffer load and bind no vertex buffer.
+  - The empty vertex-binding check no longer dereferences vertex_bindings[0].
+  - One-layer 2D-array SRVs keep a 2D_ARRAY view (arrayed flag).
+  - The translation device enables shaderDrawParameters (SV_VertexID).
+Regressions: Racket draws 0/2/3 exact (draw_1 unchanged), 20MTD 2602 exact,
+chain 2593-2602 10/10, D3D9 tolerated=32.
+193 unit tests, 0 failures.
+Limits: draw_871 still fails with a manifest/slot metadata disagreement; the
+cube draws 826-840 render into cube-face RTVs that are not captured.

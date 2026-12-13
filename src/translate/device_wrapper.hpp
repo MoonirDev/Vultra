@@ -638,7 +638,8 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
         format == DXGI_FORMAT_R8G8B8A8_UNORM ||
         format == DXGI_FORMAT_B8G8R8A8_UNORM ||
         format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ||
-        format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+        format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB ||
+        format == DXGI_FORMAT_R11G11B10_FLOAT;
     if (!supported) {
         texture->Release();
         resource->Release();
