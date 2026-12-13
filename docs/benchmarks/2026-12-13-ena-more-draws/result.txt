@@ -1,0 +1,11 @@
+More ENA draws (T-516).
+Draws 4-15 of the fresh ENA capture replayed through the external backend:
+  8 exact, 4 mismatched, 0 named unsupported errors
+  draw_5 max_delta=1 mismatched=335
+  draw_8 max_delta=1 mismatched=277
+  draw_11 max_delta=2 mismatched=347
+  draw_14 max_delta=2 mismatched=359
+Cumulative ENA draws 0-15: 11 exact, 5 mismatched (all max_delta <= 2),
+0 named unsupported errors. No code changed this turn; the last standard
+regression run (T-515) remains valid.
+196 unit tests, 0 failures.
