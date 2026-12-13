@@ -1,0 +1,18 @@
+Exact-subresource RTV readback (T-459).
+CaptureRTVView now copies the exact subresource into staging 0 with
+CopySubresourceRegion (source subresource = mip + slice * MipLevels, or 0
+for a resolved MSAA source) and maps staging mip 0, instead of CopyResource
+of the whole texture and manual slice offsets.
+Fresh Lethal Company capture (500-900), 42 cube-face draws:
+  changed targets: 42/42 (previous CopyResource captures: 9/42)
+  replay matched:   32/42
+  mip 0: 6/6 matched (previous: 1/6)
+  mip 1-6: slice 1 now matches (previous: failed at every mip)
+  remaining failures: slice 3 at mips 1-6, mip 1 slices 4-5, mip 2 slices 0-1
+So the earlier after-image contradiction was largely a capture artifact of
+CopyResource + slice offset. For the remaining failures, mip 3 is
+representative: all six faces have identical before (0829F717) and after
+(6AB9F26E) images and an identical sampled cube (F121F7EE) but different
+ps_cb0; four faces replay exactly and slice 3 does not. That is the K-120
+CB-sensitivity residual, not a capture-size error.
+194 unit tests, 0 failures.

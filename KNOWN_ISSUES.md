@@ -1526,3 +1526,11 @@
   slice and it also crashed, so a deferred draw into any non-zero subresource of
   the target crashes in the driver on both vendors; the probe is back to a
   mip-0 2D target.
+
+- **K-122** T-459: the RTV-after capture used `CopyResource` of the whole
+  texture plus a manual slice offset, which read the wrong subresource for most
+  cube faces (only 9/42 targets appeared changed). Copying the exact
+  subresource with `CopySubresourceRegion` fixes that: 42/42 targets change and
+  32/42 faces replay exactly (mip 0 6/6, slice 1 fixed). The remaining failures
+  correlate with different `ps_cb0` values across faces that D3D11 renders
+  identically - the K-120 constant-buffer sensitivity residual.

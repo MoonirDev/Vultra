@@ -747,17 +747,21 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
              staging != nullptr;
     }
     if (ok) {
-        context->CopyResource(staging, source);
+        // Copy the exact subresource into staging 0 instead of copying the
+        // whole resource, so the readback cannot pick up another slice.
+        const UINT source_subresource =
+            resolved != nullptr ? 0u : mip + slice * desc.MipLevels;
+        context->CopySubresourceRegion(staging, 0, 0, 0, 0, source,
+                                       source_subresource, nullptr);
         D3D11_MAPPED_SUBRESOURCE mapped{};
-        ok = SUCCEEDED(context->Map(staging, mip, D3D11_MAP_READ, 0, &mapped));
+        ok = SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped));
         if (ok) {
             const size_t row_bytes = static_cast<size_t>(mip_width) * bytes_per_pixel;
             const size_t layer_bytes = static_cast<size_t>(mip_height) * row_bytes;
             std::vector<uint8_t> pixels(layer_bytes * layer_count);
             for (uint32_t layer = 0; layer < layer_count; ++layer) {
                 const auto* slice_data = static_cast<const uint8_t*>(mapped.pData) +
-                                         static_cast<size_t>(slice + layer) *
-                                             mapped.DepthPitch;
+                                         static_cast<size_t>(layer) * mapped.DepthPitch;
                 for (UINT y = 0; y < mip_height; ++y) {
                     const auto* row = slice_data + static_cast<size_t>(y) * mapped.RowPitch;
                     std::memcpy(pixels.data() + layer * layer_bytes +
