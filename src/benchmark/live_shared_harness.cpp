@@ -1340,6 +1340,19 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                     return result;
                 }
                 context->CopyResource(chain_before_texture.Get(), shared_texture.Get());
+                // The helper reads the shared allocation from another API, so the
+                // D3D copy must be complete before the keyed mutex is handed over.
+                {
+                    D3D11_QUERY_DESC event_desc{D3D11_QUERY_EVENT, 0};
+                    ComPtr<ID3D11Query> event_query;
+                    if (SUCCEEDED(device->CreateQuery(&event_desc,
+                                                     event_query.GetAddressOf()))) {
+                        context->End(event_query.Get());
+                        while (context->GetData(event_query.Get(), nullptr, 0, 0) ==
+                               S_FALSE) {
+                        }
+                    }
+                }
                 ComPtr<IDXGIResource1> chain_before_resource;
                 hr = chain_before_texture.As(&chain_before_resource);
                 if (!Check(hr, "IDXGIResource1 query (chain input)", &error)) {

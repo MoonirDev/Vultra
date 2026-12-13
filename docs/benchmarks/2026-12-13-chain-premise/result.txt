@@ -1,0 +1,16 @@
+Chain premise and output (T-490).
+Premise verified byte-exactly:
+  draw_2601 rtv_after.bin == draw_2602 rtv_before.bin (5760000 bytes, 1920x750)
+  and the harness's shared-texture readback of the single live-before call
+  matches draw_2601 rtv_after.bin (reference_match=True, mismatched_bytes=0,
+  max_delta=0).
+Correction to T-489: the target is 1920x750 (5760000 bytes), not 1920x1080,
+so the chained output differs from draw_2602 rtv_after.bin in ALL 5760000
+bytes (max_delta 255), and the helper's own GPU flag is 0.
+So the second render is wrong even though its before input is byte-exact.
+The copy into the chain input is now also synchronized with an event query
+before the keyed mutex is handed over (no change to the result).
+Next: inspect the chain output's first rows against the reference to tell a
+layout/orientation problem from an uninitialized or unwritten output, and
+verify the output mutex key the helper leaves behind.
+195 unit tests, 0 failures.
