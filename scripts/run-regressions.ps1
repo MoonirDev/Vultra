@@ -100,7 +100,7 @@ if (-not (Test-Path $GlApp) -or -not (Test-Path $OpenGlShim)) {
             "--draw-replay-external-backend", "--draw-replay-shader-dir", (Join-Path $GlCapture "shaders"),
             "--validation")
         if ($null -eq $result -or -not $result.pixels_match -or
-            -not $result.depth_match) {
+            -not $result.depth_match -or -not $result.stencil_compare_ran) {
             $failures += "gl shim : mismatch"
         }
     }
@@ -184,7 +184,7 @@ if (-not (Test-Path $GlApp86) -or -not (Test-Path $OpenGlShim86)) {
             "--draw-replay-external-backend", "--draw-replay-shader-dir", (Join-Path $GlCapture86 "shaders"),
             "--validation")
         if ($null -eq $result -or -not $result.pixels_match -or
-            -not $result.depth_match) {
+            -not $result.depth_match -or -not $result.stencil_compare_ran) {
             $failures += "gl shim x86 : mismatch"
         }
     }
