@@ -1,0 +1,7 @@
+All eight texture slots through the GL shim (T-620).
+The app now binds textures at units 6 and 7 as well, so the PS samples s0 through s7 and the whole eight-slot descriptor layout (combined bindings 20-27) is exercised.
+  slot=6 unit=6 ok=1 1x1 RGBA8
+  slot=7 unit=7 ok=1 1x1 RGBA8
+  replay: game-draw-replayed pixels=True depth=True val=0
+Regression script: regressions: ok.
+196 unit tests, 0 failures.

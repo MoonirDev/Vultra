@@ -183,10 +183,12 @@ int main() {
         "layout(binding = 3) uniform sampler2D s3;\n"
         "layout(binding = 4) uniform samplerCube s4;\n"
         "layout(binding = 5) uniform sampler2D s5;\n"
+        "layout(binding = 6) uniform sampler2D s6;\n"
+        "layout(binding = 7) uniform sampler2D s7;\n"
         "layout(location = 0) in vec2 vUv;\n"
         "layout(location = 0) out vec4 color;\n"
         "layout(location = 1) out vec4 color1;\n"
-        "void main() { color = tintBlock.tint * (texture(s0, vUv) + texture(s1, vUv) + texture(s2, vUv) + texture(s3, vUv) + texture(s4, vec3(vUv, 1.0)) + texture(s5, vUv)); color1 = vec4(1.0, 0.0, 0.0, 1.0); }\n";
+        "void main() { color = tintBlock.tint * (texture(s0, vUv) + texture(s1, vUv) + texture(s2, vUv) + texture(s3, vUv) + texture(s4, vec3(vUv, 1.0)) + texture(s5, vUv) + texture(s6, vUv) + texture(s7, vUv)); color1 = vec4(1.0, 0.0, 0.0, 1.0); }\n";
     const auto compile = [&](unsigned int type, const char* source) -> unsigned int {
         const unsigned int shader = create_shader(type);
         if (shader == 0) return 0;
@@ -314,6 +316,17 @@ int main() {
         bind_texture(0x0DE1, fifth_texture);
         const unsigned char fifth_texel[4] = {255, 0, 255, 255};
         tex_image_2d(0x0DE1, 0, 0x8058, 1, 1, 0, 0x1908, 0x1401, fifth_texel);
+        for (unsigned unit = 6; unit <= 7; ++unit) {
+            active_texture(0x84C0 + unit);
+            unsigned int extra_texture = 0;
+            gen_textures(1, &extra_texture);
+            bind_texture(0x0DE1, extra_texture);
+            const unsigned char extra_texel[4] = {
+                static_cast<unsigned char>(unit * 30), 40,
+                static_cast<unsigned char>(255 - unit * 20), 255};
+            tex_image_2d(0x0DE1, 0, 0x8058, 1, 1, 0, 0x1908, 0x1401,
+                         extra_texel);
+        }
         active_texture(0x84C0 /* TEXTURE0 */);
     }
     gen_framebuffers(1, &fbo);
