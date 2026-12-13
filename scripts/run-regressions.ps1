@@ -7,7 +7,8 @@ param(
     [string]$D3d9Draw2 = "$env:TEMP\vultra-d3d9-draw2",
     [string]$GlCapture = "$env:TEMP\vultra-gl-x86-4units",
     [string]$GlApp = ".\build\bin\vultra_opengl_app.exe",
-    [string]$OpenGlShim = ".\build\bin\vultra_opengl32_proxy.dll"
+    [string]$OpenGlShim = ".\build\bin\vultra_opengl32_proxy.dll",
+    [int]$SecondGpu = 1
 )
 
 # Standard regression set: unit tests, game draw replays, the live frame
@@ -115,6 +116,27 @@ if (Test-Path (Join-Path $Chain "draw_2598")) {
     }
 } else {
     $known += "live chain : draws 2598-2602 not captured - skipped"
+}
+
+# Cross-GPU chain: five draws with the cross-device hops included must
+# validate on both devices.
+if ((Test-Path (Join-Path $Chain "draw_2598")) -and $SecondGpu -ge 0) {
+    $result = Run-Bench -Name "cross-chain" -Arguments @(
+        "--translation-live-shared", "--draw-capture-dir", (Join-Path $Chain "draw_2598"),
+        "--draw-replay-external-backend", "--draw-replay-shader-dir", (Join-Path $Chain "shaders"),
+        "--translation-live-shared-flag",
+        "--live-shared-chain-dir", (Join-Path $Chain "draw_2599"),
+        "--live-shared-chain-dir2", (Join-Path $Chain "draw_2600"),
+        "--live-shared-chain-dir3", (Join-Path $Chain "draw_2601"),
+        "--live-shared-chain-dir4", (Join-Path $Chain "draw_2602"),
+        "--live-shared-second-gpu", "$SecondGpu",
+        "--validation", "--gpus", "0")
+    if ($null -eq $result -or $result.outcome -ne "validated" -or
+        -not $result.cross_match) {
+        $failures += "cross chain : not validated"
+    }
+} else {
+    $known += "cross chain : draws not captured or second GPU disabled - skipped"
 }
 
 # D3D9 proxy draws (documented 32-pixel tolerance).
