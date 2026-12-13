@@ -438,19 +438,33 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
                     static_cast<size_t>(unit_width) * unit_height * 4);
                 get_tex_image(0x0DE1, 0, 0x1908 /* RGBA */, 0x1401 /* UBYTE */,
                               pixels.data());
+                // OpenGL textures are bottom-up; Vulkan images are top-down,
+                // so flip the rows for the replay.
+                std::vector<unsigned char> flipped(pixels.size());
+                const size_t row_bytes =
+                    static_cast<size_t>(unit_width) * 4;
+                for (int row = 0; row < unit_height; ++row) {
+                    std::memcpy(
+                        flipped.data() + static_cast<size_t>(row) * row_bytes,
+                        pixels.data() +
+                            static_cast<size_t>(unit_height - 1 - row) *
+                                row_bytes,
+                        row_bytes);
+                }
                 const std::string base = "texture_slot" +
                                          std::to_string(unit);
-                WriteCaptureBytes(base + ".bin", pixels.data(), pixels.size());
-                WriteCaptureBytes(base + "_chain.bin", pixels.data(),
-                                  pixels.size());
+                WriteCaptureBytes(base + ".bin", flipped.data(),
+                                  flipped.size());
+                WriteCaptureBytes(base + "_chain.bin", flipped.data(),
+                                  flipped.size());
                 if (unit == 0) {
                     texture_ok = 1;
                     texture_width = unit_width;
                     texture_height = unit_height;
-                    WriteCaptureBytes("texture.bin", pixels.data(),
-                                      pixels.size());
-                    WriteCaptureBytes("texture_chain.bin", pixels.data(),
-                                      pixels.size());
+                    WriteCaptureBytes("texture.bin", flipped.data(),
+                                      flipped.size());
+                    WriteCaptureBytes("texture_chain.bin", flipped.data(),
+                                      flipped.size());
                 }
                 slots += "slot=" + std::to_string(unit) +
                          " ok=1 format=28 width=" + std::to_string(unit_width) +

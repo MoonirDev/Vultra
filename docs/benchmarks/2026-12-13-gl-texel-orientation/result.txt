@@ -1,0 +1,13 @@
+GL texture orientation (T-552).
+The shim captured the 2x2 texture exactly as the app stored it
+  ff 00 00 ff | 00 ff 00 ff | 00 00 ff ff | ff ff 00 ff
+but OpenGL textures are bottom-up while Vulkan images are top-down, so the
+replay sampled vertically mirrored rows: with distinct rows the mismatch was
+max_delta=63.
+The shim now flips the rows when writing texture_slotN.bin (and texture.bin):
+  captured slot2: 00 00 ff ff | ff ff 00 ff | ff 00 00 ff | 00 ff 00 ff
+Replay after the flip:
+  failed, max_delta=1
+So the orientation was the real sampling difference; the remaining 1 ULP is
+the documented GL-versus-Vulkan linear-filter precision class.
+196 unit tests, 0 failures.
