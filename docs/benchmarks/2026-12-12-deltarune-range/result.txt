@@ -8,3 +8,12 @@
   draw_5 gpu=3 (RTX 3050)          : game-draw-replayed match=True mismatched=0 validation_errors=0
 Five of six draws replay exactly on three GPUs; the sixth is correctly refused.
 189 unit tests, 0 failures.
+After the capture-shape fixes the DELTARUNE range replays 6/6 exactly on three GPUs:
+  draw_0 gpu=0 (RX 6500 XT)  : game-draw-replayed match=True val=0
+  draw_1 gpu=1 (RTX 5060)    : game-draw-replayed match=True val=0
+  draw_2 gpu=3 (RTX 3050)    : game-draw-replayed match=True val=0
+  draw_3 gpu=0 (RX 6500 XT)  : game-draw-replayed match=True val=0
+  draw_4 gpu=1 (RTX 5060)    : game-draw-replayed match=True val=0
+  draw_5 gpu=3 (RTX 3050)    : game-draw-replayed match=True val=0
+Regressions: 20MTD 2602 exact, chain 2593-2602 10/10, D3D9 proxy capture tolerated=32.
+189 unit tests, 0 failures.

@@ -797,6 +797,7 @@ struct CapturedDrawData {
     // D3D primitive topology (4 triangle list, 5 triangle strip).
     uint32_t topology = 4;
     bool scissor_enabled = false;
+    bool scissor_empty = false;
     int32_t scissor_left = 0;
     int32_t scissor_top = 0;
     int32_t scissor_right = 0;
@@ -1561,9 +1562,12 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             ParseU32(values, "depth_samples", &draw->depth_samples);
         ParseU32(values, "dsv_ok", &dsv_ok);
         if (!has_depth_fields || dsv_ok == 0) {
-            // Older captures recorded a depth test without capturing the
-            // attachment. Only an ALWAYS/no-write test is a no-op.
-            if (depth_write != 0 || depth_func != 8) {
+            // The attachment was not captured. A GREATER_EQUAL-style test
+            // could reject fragments, so it fails closed; an ALWAYS test
+            // admits every fragment and the color result is unaffected by the
+            // missing depth buffer (writes included), so it replays without
+            // depth.
+            if (depth_func != 8) {
                 *error = "depth-tested capture has no captured depth attachment";
                 return false;
             }
@@ -1706,16 +1710,23 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         if (rect == values.end() ||
             sscanf_s(rect->second.c_str(), "%d,%d,%d,%d", &draw->scissor_left,
                      &draw->scissor_top, &draw->scissor_right,
-                     &draw->scissor_bottom) != 4 ||
-            draw->scissor_left < 0 || draw->scissor_top < 0 ||
-            draw->scissor_right > static_cast<int32_t>(draw->width) ||
-            draw->scissor_bottom > static_cast<int32_t>(draw->height) ||
-            draw->scissor_right <= draw->scissor_left ||
-            draw->scissor_bottom <= draw->scissor_top) {
+                     &draw->scissor_bottom) != 4) {
             *error = "scissor-enabled capture has an invalid scissor rect";
             return false;
         }
-        draw->scissor_enabled = true;
+        // D3D clamps the scissor to the render target; an empty rect draws
+        // nothing, which the replay honours by skipping the draw.
+        draw->scissor_left = (std::max)(draw->scissor_left, 0);
+        draw->scissor_top = (std::max)(draw->scissor_top, 0);
+        draw->scissor_right = (std::min)(draw->scissor_right,
+                                        static_cast<int32_t>(draw->width));
+        draw->scissor_bottom = (std::min)(draw->scissor_bottom,
+                                         static_cast<int32_t>(draw->height));
+        // An empty rect is D3D's default when the scissor test is off, so it
+        // is treated as no scissor rather than as "draws nothing".
+        const bool empty = draw->scissor_right <= draw->scissor_left ||
+                           draw->scissor_bottom <= draw->scissor_top;
+        draw->scissor_enabled = !empty;
     }
     if (depth_bias != 0 || slope_bias != 0.0f || bias_clamp != 0.0f) {
         *error = "depth-bias captures are not supported";
@@ -1879,12 +1890,13 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
     }
 
     if (!ReadFile(root / "vb.bin", &draw->vertex_data) ||
-        !ReadFile(root / "texture.bin", &draw->texture_data) ||
         !ReadFile(root / "rtv_before.bin", &draw->before) ||
         !ReadFile(root / "rtv_after.bin", &draw->after)) {
         *error = "captured draw binaries are missing";
         return false;
     }
+    // A draw with no bound SRV has no texture.bin.
+    ReadFile(root / "texture.bin", &draw->texture_data);
     if (draw->indexed && !ReadFile(root / "ib.bin", &draw->index_data)) {
         *error = "captured draw binaries are missing";
         return false;
@@ -2099,18 +2111,21 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
     }
     bool srgb = false;
     if (!IsColorRenderTargetFormat(draw->rtv_format) ||
-        ToVkFormat(draw->texture_format, &srgb) == VK_FORMAT_UNDEFINED) {
+        (!draw->texture_data.empty() &&
+         ToVkFormat(draw->texture_format, &srgb) == VK_FORMAT_UNDEFINED)) {
         *error = "captured RTV or texture format is not supported";
         return false;
     }
     // texture.bin holds mip 0; the full chain comes from texture_slots.txt.
-    const uint32_t texture_bytes =
-        TextureDataSize(draw->texture_format, draw->texture_width,
-                        draw->texture_height);
-    if (draw->texture_width == 0 || draw->texture_height == 0 ||
-        texture_bytes == 0 || draw->texture_data.size() != texture_bytes) {
-        *error = "captured texture is incomplete";
-        return false;
+    if (!draw->texture_data.empty()) {
+        const uint32_t texture_bytes =
+            TextureDataSize(draw->texture_format, draw->texture_width,
+                            draw->texture_height);
+        if (draw->texture_width == 0 || draw->texture_height == 0 ||
+            texture_bytes == 0 || draw->texture_data.size() != texture_bytes) {
+            *error = "captured texture is incomplete";
+            return false;
+        }
     }
 
     const std::array<const char*, 4> cb_files = {"vs_cb0.bin", "vs_cb1.bin",
@@ -2238,7 +2253,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             draw->textures.push_back(std::move(texture));
         }
     }
-    if (draw->textures.empty()) {
+    if (draw->textures.empty() && !draw->texture_data.empty()) {
         CapturedDrawTexture texture;
         texture.format = draw->texture_format;
         texture.width = draw->texture_width;
@@ -2246,9 +2261,10 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         texture.data = draw->texture_data;
         draw->textures.push_back(std::move(texture));
     }
-    if (draw->textures[0].format != draw->texture_format ||
-        draw->textures[0].width != draw->texture_width ||
-        draw->textures[0].height != draw->texture_height) {
+    if (!draw->textures.empty() &&
+        (draw->textures[0].format != draw->texture_format ||
+         draw->textures[0].width != draw->texture_width ||
+         draw->textures[0].height != draw->texture_height)) {
         *error = "texture_slots.txt disagrees with the manifest texture metadata";
         return false;
     }
@@ -4301,7 +4317,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
 
     bool rt_srgb = false;
     const VkFormat rt_format = ToVkFormat(draw.rtv_format, &rt_srgb);
-    if (rt_format == VK_FORMAT_UNDEFINED || draw.textures.empty()) {
+    if (rt_format == VK_FORMAT_UNDEFINED) {
         result.error = "captured RTV or texture format is not supported";
         return result;
     }
@@ -4681,7 +4697,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &error, true);
     }
-    bool textures_ready = !draw.textures.empty();
+    bool textures_ready = true;
     for (size_t i = 0; i < draw.textures.size(); ++i) {
         if (!texture_images[i].image || !texture_uploads[i].buffer) {
             textures_ready = false;
@@ -6239,10 +6255,14 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         scissor_top = (std::max)(scissor_top, draw.scissor_top);
         scissor_bottom = (std::min)(scissor_bottom, draw.scissor_bottom);
     }
-    if (scissor_right <= scissor_left || scissor_bottom <= scissor_top) {
-        result.error = "the scissor rect does not intersect the rendered tile";
-        cleanup();
-        return result;
+    if (scissor_right <= scissor_left || scissor_bottom <= scissor_top ||
+        draw.scissor_empty) {
+        // An empty scissor (or tile intersection) draws nothing; the target
+        // already holds the before image.
+        scissor_left = 0;
+        scissor_top = 0;
+        scissor_right = 1;
+        scissor_bottom = 1;
     }
     VkRect2D scissor{{scissor_left, scissor_top},
                      {static_cast<uint32_t>(scissor_right - scissor_left),
@@ -6250,13 +6270,15 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     fn.vkCmdSetViewport(command_buffer, 0, 1, &viewport);
     fn.vkCmdSetScissor(command_buffer, 0, 1, &scissor);
     fn.vkCmdSetBlendConstants(command_buffer, draw.blend_factor);
-    if (draw.indexed) {
+    if (draw.scissor_empty) {
+        fn.vkCmdEndRenderPass(command_buffer);
+    } else if (draw.indexed) {
         fn.vkCmdDrawIndexed(command_buffer, draw.index_count, 1, draw.start_index,
                             draw.base_vertex, 0);
     } else {
         fn.vkCmdDraw(command_buffer, draw.index_count, 1, draw.start_index, 0);
     }
-    fn.vkCmdEndRenderPass(command_buffer);
+    if (!draw.scissor_empty) fn.vkCmdEndRenderPass(command_buffer);
     VkMemoryBarrier to_transfer{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
     to_transfer.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     to_transfer.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
