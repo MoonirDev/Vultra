@@ -2229,6 +2229,55 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                                                                                     }
                                                                                                 }
                                                                                                 hop4_flag_mutex->ReleaseSync(0);
+                                                                            if (result.cross_chain4_match &&
+                                                                                !chain5_capture_dir.empty()) {
+                                                                                std::vector<uint8_t> chain5_cross_reference;
+                                                                                if (ReadBinary(std::filesystem::path(chain5_capture_dir) / "rtv_after.bin", &chain5_cross_reference, &error) &&
+                                                                                    chain5_cross_reference.size() == static_cast<size_t>(result.width) * result.height * 4) {
+                                                                                    const auto chain5_cross_expected = vultra::translate::ComputeGpuChecksum(chain5_cross_reference.data(), chain5_cross_reference.size());
+                                                                                    ComPtr<ID3D11Texture2D> hop5_color;
+                                                                                    ComPtr<ID3D11Texture2D> hop5_flag;
+                                                                                    HANDLE hop5_color_handle = nullptr;
+                                                                                    HANDLE hop5_flag_handle = nullptr;
+                                                                                    if (SUCCEEDED(second_device->CreateTexture2D(&second_desc_texture, nullptr, hop5_color.GetAddressOf())) &&
+                                                                                        SUCCEEDED(second_device->CreateTexture2D(&second_flag_desc, nullptr, hop5_flag.GetAddressOf()))) {
+                                                                                        ComPtr<IDXGIResource1> hop5_color_resource;
+                                                                                        ComPtr<IDXGIResource1> hop5_flag_resource;
+                                                                                        hop5_color.As(&hop5_color_resource);
+                                                                                        hop5_flag.As(&hop5_flag_resource);
+                                                                                        hop5_color_resource->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, &hop5_color_handle);
+                                                                                        hop5_flag_resource->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, nullptr, &hop5_flag_handle);
+                                                                                        HandleGuard hop5_color_guard{hop5_color_handle};
+                                                                                        HandleGuard hop5_flag_guard{hop5_flag_handle};
+                                                                                        result.cross_chain5_ran = true;
+                                                                                        const int hop5_status = helper.live_before(chain5_capture_dir.c_str(), hop5_color_handle, hop5_flag_handle, hop4_color_handle, result.width, result.height, result.dxgi_format, second_luid, 1, 1, chain5_cross_expected.values, flag_message, sizeof(flag_message));
+                                                                                        if (hop5_status == 0) {
+                                                                                            result.cross_error = flag_message;
+                                                                                        } else {
+                                                                                            ComPtr<IDXGIKeyedMutex> hop5_flag_mutex;
+                                                                                            hop5_flag.As(&hop5_flag_mutex);
+                                                                                            if (hop5_flag_mutex != nullptr && hop5_flag_mutex->AcquireSync(1, 5000) == S_OK) {
+                                                                                                D3D11_TEXTURE2D_DESC hop5_staging_desc = flag_desc;
+                                                                                                hop5_staging_desc.Usage = D3D11_USAGE_STAGING;
+                                                                                                hop5_staging_desc.BindFlags = 0;
+                                                                                                hop5_staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                                                                                                hop5_staging_desc.MiscFlags = 0;
+                                                                                                ComPtr<ID3D11Texture2D> hop5_staging;
+                                                                                                if (SUCCEEDED(second_device->CreateTexture2D(&hop5_staging_desc, nullptr, hop5_staging.GetAddressOf()))) {
+                                                                                                    second_context->CopyResource(hop5_staging.Get(), hop5_flag.Get());
+                                                                                                    D3D11_MAPPED_SUBRESOURCE mapped{};
+                                                                                                    if (SUCCEEDED(second_context->Map(hop5_staging.Get(), 0, D3D11_MAP_READ, 0, &mapped))) {
+                                                                                                        result.cross_chain5_flag_value = *static_cast<const uint8_t*>(mapped.pData);
+                                                                                                        result.cross_chain5_match = result.cross_chain5_flag_value == 1;
+                                                                                                        second_context->Unmap(hop5_staging.Get(), 0);
+                                                                                                    }
+                                                                                                }
+                                                                                                hop5_flag_mutex->ReleaseSync(0);
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
                                                                                             }
                                                                                         }
                                                                                     }
@@ -2500,7 +2549,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
         (!result.chain5_ran || result.chain5_match) &&
         (!result.cross_chain2_ran || result.cross_chain2_match) &&
         (!result.cross_chain3_ran || result.cross_chain3_match) &&
-        (!result.cross_chain4_ran || result.cross_chain4_match));
+        (!result.cross_chain4_ran || result.cross_chain4_match) &&
+        (!result.cross_chain5_ran || result.cross_chain5_match));
     result.outcome = result.success ? "validated" : "failed";
     if (!result.success && result.error.empty()) {
         if (!result.checksum_match) {
@@ -2608,6 +2658,9 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("cross_chain4_ran", result.cross_chain4_ran);
     root.Set("cross_chain4_match", result.cross_chain4_match);
     root.Set("cross_chain4_flag_value", result.cross_chain4_flag_value);
+    root.Set("cross_chain5_ran", result.cross_chain5_ran);
+    root.Set("cross_chain5_match", result.cross_chain5_match);
+    root.Set("cross_chain5_flag_value", result.cross_chain5_flag_value);
     root.Set("cross_error", result.cross_error);
     root.Set("cross_gpu_name", result.cross_gpu_name);
     root.Set("chain_host_mismatched_bytes", result.chain_host_mismatched_bytes);

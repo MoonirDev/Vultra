@@ -1,0 +1,9 @@
+Six draws on both GPUs (T-592).
+Combined run 2597 -> 2602, primary GPU 0 (AMD RX 6500 XT), second GPU 1
+(RTX 5060), external shaders, validation on:
+  primary: hop1-hop5 all True
+  second:  cross, cross-hop2, cross-hop3, cross-hop4, cross-hop5 all True
+  outcome=validated success=True
+Both devices run the full six-draw sequence.
+Regression script afterwards: regressions: ok.
+196 unit tests, 0 failures.
