@@ -1,0 +1,9 @@
+GL blend state captured and replayed (T-573).
+The app enables GL_BLEND with glBlendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)
+before the draw. The shim maps the GL factors to D3D11 and the manifest has
+  blend=1 src_blend=5 dest_blend=6 blend_op=1
+(SRC_ALPHA / INV_SRC_ALPHA / ADD). Replaying the shim-only capture is exact:
+  game-draw-replayed match=True val=0 max_delta=0
+so the blend-state mapping is validated end to end.
+Full regression script afterwards: regressions: ok (exit 0).
+196 unit tests, 0 failures.

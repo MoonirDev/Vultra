@@ -347,6 +347,17 @@ int main() {
     buffer_data(0x8A11, sizeof(tint), tint, 0x88E4);
     if (bind_buffer_base != nullptr) bind_buffer_base(0x8A11, 0, ubo);
 
+    // Alpha blending so the captured blend state is exercised.
+    using EnableFn = void(WINAPI*)(unsigned);
+    using BlendFuncFn = void(WINAPI*)(unsigned, unsigned);
+    const auto gl_enable = reinterpret_cast<EnableFn>(
+        GetProcAddress(g_opengl, "glEnable"));
+    const auto blend_func = reinterpret_cast<BlendFuncFn>(
+        GetProcAddress(g_opengl, "glBlendFunc"));
+    if (gl_enable != nullptr && blend_func != nullptr) {
+        gl_enable(0x0BE2 /* BLEND */);
+        blend_func(0x0302 /* SRC_ALPHA */, 0x0303 /* ONE_MINUS_SRC_ALPHA */);
+    }
     set_viewport(0, 0, kSize, kSize);
     clear_color(0.0f, 0.0f, 0.0f, 1.0f);
     clear(0x4000);
