@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-12, after the live multi-GPU handoff work (the in-game alt-GPU handoff matches the live reference on every reached draw), the D3D9 proxy and subset translator (validated against real fxc SM2/SM3 corpora with spirv-val), the SDK surface (capability report, GPU enumeration, draw/sequence/live-shared replay, capture description, BMP export) and repeated fresh-range D3D11 replays across the RX 6500 XT, RTX 5060 and RTX 3050. 189 unit tests pass. Compatibility is still one title/adapter range with documented AMD edge-pixel precision differences, and the SDK report still marks general translation, live multi-GPU rendering, a production overlay and a stable API as not implemented.
+Last updated: 2026-12-13, after the cross-GPU chained handoff validation (draw N on one GPU, host-memory intermediate, draw N+1 on another GPU, both directions exact), the cube-face readback fix (42/42 faces exact), the eight-slot / array / cube / 3D / MSAA / mip-slice texture view support, and the 32-bit proxy build.
 Goal.md status matrix: `docs/GOAL_STATUS.md`.
 
 ## Summary
@@ -69,7 +69,8 @@ recorded without adjustment in `BENCHMARKS.md`.
 |---|---|---|
 | Release build | Pass | MSVC 19.52 `/W4 /WX`, `scripts/build.ps1` |
 | CI pipeline | Configuration added, not run | Hosted Windows build/test + manual-dispatch self-hosted `vultra-gpu` validation job; see `docs/CI.md`; T-020 |
-| Unit tests | 169 tests; 169 pass | `vultra_tests.exe`; the full suite passed 169/0 with Smart App Control disabled by the machine owner. CTest's addon-host smoke remains vulnerable to the same unsigned-DLL policy |
+| Unit tests | 195 tests; 195 pass | `vultra_tests.exe`; the full suite passed 195/0 with Smart App Control disabled by the machine owner. CTest's addon-host smoke remains vulnerable to the same unsigned-DLL policy |
+| Live cross-GPU chained handoff | Validated on this machine (experimental product path) | `vultra_bench --translation-live-shared --live-shared-chain-dir <next draw> --live-shared-second-gpu <n>` renders draw N on the primary adapter, moves the intermediate through host memory, and renders draw N+1 on a second D3D11 device. AMD RX 6500 XT -> RTX 5060 and reverse both report `chain_match=True cross_match=True outcome=validated`. Shared NT handles cannot cross adapters, so the host-memory hop is required. The SDK capability flag stays false until the product path adopts it | `docs/benchmarks/2026-12-13-cross-gpu-chain/`; T-496 |
 | GPU enumeration | 3 devices, 3 usable, queue/feature details serialized | `docs/benchmarks/2026-12-06-gpu-enumeration-post-review.json` |
 | Device groups | Separate (`group 0 of 2`, `group 1 of 2`) | Enumeration report |
 | Graphics/compute queue split | T-027: `Device::Create` creates a second queue and command pool when `compute_family` differs from graphics and has timestamps; compute benchmarks submit to the compute queue and use compute-family timestamp bits. The selector prefers a dedicated compute-only timestamp-valid family. Unit tests cover selection, split/fallback and graphics-only rejection; NVIDIA GPUs use compute family 2 and the AMD iGPU family 1. A validation-enabled quick compute run is byte-exact (`0x81c061fa84190959`, 0 mismatches); the timestamp-less split fallback remains code-inspected. 126 tests | `docs/benchmarks/2026-12-09-t027-compute-queue-quick.json`; T-027 |
