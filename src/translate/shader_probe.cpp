@@ -2182,8 +2182,8 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
     draw->textures.clear();
     // Slots are kept at their real register index; a hole below the highest
     // bound slot becomes a 1x1 black placeholder so tN maps to slot N.
-    std::array<CapturedDrawTexture, 4> slot_textures{};
-    std::array<bool, 4> slot_present{};
+    std::array<CapturedDrawTexture, 8> slot_textures{};
+    std::array<bool, 8> slot_present{};
     std::string texture_slots;
     if (ReadText(root / "texture_slots.txt", &texture_slots)) {
         std::istringstream texture_stream(texture_slots);
@@ -2203,7 +2203,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             uint32_t dim = 0;
             uint32_t array = 0;
             uint32_t samples = 0;
-            if (!ParseU32(tokens, "slot", &slot_index) || slot_index > 3 ||
+            if (!ParseU32(tokens, "slot", &slot_index) || slot_index > 7 ||
                 !ParseU32(tokens, "ok", &ok)) {
                 *error = "texture_slots.txt has a malformed slot line";
                 return false;
@@ -2289,7 +2289,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             slot_present[slot_index] = true;
         }
         uint32_t highest = 0;
-        for (uint32_t slot = 0; slot < 4; ++slot) {
+        for (uint32_t slot = 0; slot < 8; ++slot) {
             if (slot_present[slot]) highest = slot;
         }
         for (uint32_t slot = 0; slot <= highest; ++slot) {
@@ -4178,11 +4178,11 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     VkShaderModule ps = VK_NULL_HANDLE;
     vk::ImageAllocation color_image;
     std::array<vk::ImageAllocation, 3> extra_color_images;
-    std::array<vk::ImageAllocation, 4> texture_images;
+    std::array<vk::ImageAllocation, 8> texture_images;
     vk::ImageAllocation depth_image;
     vk::BufferAllocation color_upload;
     std::array<vk::BufferAllocation, 3> extra_color_uploads;
-    std::array<vk::BufferAllocation, 4> texture_uploads;
+    std::array<vk::BufferAllocation, 8> texture_uploads;
     vk::BufferAllocation depth_upload;
     vk::BufferAllocation depth_readback;
     vk::BufferAllocation stencil_upload;
@@ -4586,8 +4586,8 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     }
     // A8_UNORM requires VK_KHR_maintenance5 in Vulkan; expand the captured
     // alpha-only texels to RGBA8 with (0,0,0,A) so sampling matches D3D11.
-    std::array<VkFormat, 4> texture_vk_formats{};
-    std::array<std::vector<uint8_t>, 4> texture_upload_data;
+    std::array<VkFormat, 8> texture_vk_formats{};
+    std::array<std::vector<uint8_t>, 8> texture_upload_data;
     for (size_t i = 0; i < draw.textures.size(); ++i) {
         if (draw.textures[i].format == 65 && draw.textures[i].mips == 1) {
             texture_vk_formats[i] = VK_FORMAT_R8G8B8A8_UNORM;
@@ -4846,7 +4846,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     }
 
     // One sampler per captured PS sampler slot; sN binds sampler slot N.
-    std::array<int, 4> sampler_slot_index = {-1, -1, -1, -1};
+    std::array<int, 8> sampler_slot_index = {-1, -1, -1, -1, -1, -1, -1, -1};
     for (size_t s = 0; s < draw.samplers.size(); ++s) {
         const CapturedDrawSampler& captured = draw.samplers[s];
         sampler_slot_index[captured.slot] = static_cast<int>(s);
@@ -5594,38 +5594,39 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         cleanup();
         return result;
     }
-    VkDescriptorSetLayoutBinding ps_bindings[16]{};
+    VkDescriptorSetLayoutBinding ps_bindings[28]{};
     uint32_t ps_binding_count = 1;
     if (external_backend_shaders) {
-        // Set 1 is the external pixel-stage set: uniform buffer 0 (the only
-        // captured PS CB), samplers 4..7 and sampled images 8..11. The SPIR-V
-        // is rewritten to these bindings before module creation.
+        // Set 1 is the external pixel-stage set: uniform buffers 0-3,
+        // samplers 4-11, sampled images 12-19 and combined image samplers
+        // 20-27 for t0-t7. The SPIR-V is rewritten to these bindings before
+        // module creation.
         for (uint32_t i = 0; i < 4; ++i) {
             ps_bindings[i].binding = i;
             ps_bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
             ps_bindings[i].descriptorCount = 1;
             ps_bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
         }
-        for (uint32_t i = 0; i < 4; ++i) {
+        for (uint32_t i = 0; i < 8; ++i) {
             ps_bindings[4 + i].binding = 4 + i;
             ps_bindings[4 + i].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
             ps_bindings[4 + i].descriptorCount = 1;
             ps_bindings[4 + i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
         }
-        for (uint32_t i = 0; i < 4; ++i) {
-            ps_bindings[8 + i].binding = 8 + i;
-            ps_bindings[8 + i].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            ps_bindings[8 + i].descriptorCount = 1;
-            ps_bindings[8 + i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-        }
-        for (uint32_t i = 0; i < 4; ++i) {
+        for (uint32_t i = 0; i < 8; ++i) {
             ps_bindings[12 + i].binding = 12 + i;
-            ps_bindings[12 + i].descriptorType =
-                VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            ps_bindings[12 + i].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
             ps_bindings[12 + i].descriptorCount = 1;
             ps_bindings[12 + i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
         }
-        ps_binding_count = 16;
+        for (uint32_t i = 0; i < 8; ++i) {
+            ps_bindings[20 + i].binding = 20 + i;
+            ps_bindings[20 + i].descriptorType =
+                VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            ps_bindings[20 + i].descriptorCount = 1;
+            ps_bindings[20 + i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        }
+        ps_binding_count = 28;
     } else {
         ps_bindings[0].binding = 0;
         ps_bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -5660,11 +5661,11 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     uint32_t pool_size_count = 2;
     if (external_backend_shaders) {
         pool_sizes[1].type = VK_DESCRIPTOR_TYPE_SAMPLER;
-        pool_sizes[1].descriptorCount = 4;
+        pool_sizes[1].descriptorCount = 8;
         pool_sizes[2].type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        pool_sizes[2].descriptorCount = 4;
+        pool_sizes[2].descriptorCount = 8;
         pool_sizes[3].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        pool_sizes[3].descriptorCount = 4;
+        pool_sizes[3].descriptorCount = 8;
         pool_size_count = 4;
     } else {
         pool_sizes[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -5707,7 +5708,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         live_offsets != nullptr ? live_offsets->cb2_size : 0,
     };
     VkDescriptorBufferInfo buffer_infos[4] = {};
-    VkWriteDescriptorSet writes[20] = {};
+    VkWriteDescriptorSet writes[32] = {};
     uint32_t write_count = 0;
     for (uint32_t i = 0; i < vs_ubo_count; ++i) {
         if (draw.constant_buffers[i].empty()) continue;
@@ -5728,9 +5729,9 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         ++write_count;
     }
     std::array<VkDescriptorBufferInfo, 4> ps_cb_infos{};
-    std::array<VkDescriptorImageInfo, 4> sampler_infos{};
-    std::array<VkDescriptorImageInfo, 4> image_infos{};
-    std::array<VkDescriptorImageInfo, 4> combined_infos{};
+    std::array<VkDescriptorImageInfo, 8> sampler_infos{};
+    std::array<VkDescriptorImageInfo, 8> image_infos{};
+    std::array<VkDescriptorImageInfo, 8> combined_infos{};
     if (external_backend_shaders) {
         for (uint32_t reg = 0; reg < 4; ++reg) {
             if (draw.ps_constant_buffers[reg].empty()) continue;
@@ -5745,7 +5746,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             writes[write_count].pBufferInfo = &ps_cb_infos[reg];
             ++write_count;
         }
-        for (uint32_t reg = 0; reg < 4; ++reg) {
+        for (uint32_t reg = 0; reg < 8; ++reg) {
             if ((ps_resource_counts.sampler_mask & (1u << reg)) == 0) continue;
             int index = sampler_slot_index[reg];
             if (index < 0 && draw.legacy_sampler_slot0) index = 0;
@@ -5765,7 +5766,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             writes[write_count].pImageInfo = &sampler_infos[reg];
             ++write_count;
         }
-        for (uint32_t reg = 0; reg < 4; ++reg) {
+        for (uint32_t reg = 0; reg < 8; ++reg) {
             if ((ps_resource_counts.image_mask & (1u << reg)) == 0) continue;
             if (reg >= draw.textures.size()) {
                 result.error =
@@ -5778,13 +5779,13 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             writes[write_count].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             writes[write_count].dstSet = sets[1];
-            writes[write_count].dstBinding = 8 + reg;
+            writes[write_count].dstBinding = 12 + reg;
             writes[write_count].descriptorCount = 1;
             writes[write_count].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
             writes[write_count].pImageInfo = &image_infos[reg];
             ++write_count;
         }
-        for (uint32_t reg = 0; reg < 4; ++reg) {
+        for (uint32_t reg = 0; reg < 8; ++reg) {
             if ((ps_resource_counts.combined_mask & (1u << reg)) == 0) continue;
             if (reg >= draw.textures.size()) {
                 result.error =

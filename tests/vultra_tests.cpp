@@ -2017,8 +2017,8 @@ VULTRA_TEST(dxbc_spirv_canonicalizes_pixel_bindings) {
     CHECK_EQ(decoration_value(remapped, 21, kDecorationDescriptorSet), 1u);
     CHECK_EQ(decoration_value(remapped, 21, kDecorationBinding), 4u);
     CHECK_EQ(decoration_value(remapped, 23, kDecorationBinding), 5u);
-    CHECK_EQ(decoration_value(remapped, 22, kDecorationBinding), 8u);
-    CHECK_EQ(decoration_value(remapped, 24, kDecorationBinding), 9u);
+    CHECK_EQ(decoration_value(remapped, 22, kDecorationBinding), 12u);
+    CHECK_EQ(decoration_value(remapped, 24, kDecorationBinding), 13u);
 
     // A second pass must be idempotent.
     changed = true;
@@ -5558,7 +5558,7 @@ VULTRA_TEST(sdk_capability_report) {
     CHECK((capabilities.flags & VULTRA_SDK_CAP_CROSS_GPU_HANDOFF) != 0);
     CHECK((capabilities.flags & VULTRA_SDK_CAP_LIVE_DEPTH_REPLACEMENT) != 0);
     CHECK_EQ(capabilities.max_render_targets, 4u);
-    CHECK_EQ(capabilities.max_texture_slots, 4u);
+    CHECK_EQ(capabilities.max_texture_slots, 8u);
     CHECK_EQ(capabilities.max_sampler_slots, 4u);
     CHECK_EQ(capabilities.max_vs_constant_buffers, 4u);
     CHECK_EQ(capabilities.max_ps_constant_buffers, 1u);

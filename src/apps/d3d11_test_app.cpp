@@ -805,7 +805,7 @@ bool RunInstancedProbe(D3DCompileFn compile, ID3D11Device* device,
 
 // Binds one 2D, one 2D-array, one cube and one 3D SRV so the staged proxy's
 // texture-slot capture sees every supported view dimension.
-bool CreateTextureViewSrvs(ID3D11Device* device, ID3D11ShaderResourceView* srvs[4]) {
+bool CreateTextureViewSrvs(ID3D11Device* device, ID3D11ShaderResourceView* srvs[8]) {
     const uint8_t texels[6 * 4 * 4 * 4] = {};
     D3D11_TEXTURE2D_DESC desc{};
     desc.Width = 4;
@@ -856,8 +856,17 @@ bool CreateTextureViewSrvs(ID3D11Device* device, ID3D11ShaderResourceView* srvs[
     ok = ok && SUCCEEDED(device->CreateTexture3D(&desc3d, nullptr, &texture3d)) &&
          SUCCEEDED(device->CreateShaderResourceView(texture3d, nullptr, &srvs[3]));
     if (texture3d != nullptr) texture3d->Release();
+    // A cube beyond slot 3 proves the capture covers registers above t3; the
+    // two slots before it stay empty and become placeholders.
+    desc.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE;
+    srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
+    srv_desc.TextureCube.MipLevels = 1;
+    texture = nullptr;
+    ok = ok && SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture)) &&
+         SUCCEEDED(device->CreateShaderResourceView(texture, &srv_desc, &srvs[6]));
+    if (texture != nullptr) texture->Release();
     if (!ok) {
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < 8; ++i) {
             if (srvs[i] != nullptr) {
                 srvs[i]->Release();
                 srvs[i] = nullptr;
@@ -1255,7 +1264,7 @@ int main(int argc, char** argv) {
     D3D11_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(kWidth), static_cast<float>(kHeight),
                             0.0f, 1.0f};
     int exit_code = 0;
-    ID3D11ShaderResourceView* view_srvs[4] = {};
+    ID3D11ShaderResourceView* view_srvs[8] = {};
     if (texture_views_mode && !CreateTextureViewSrvs(device, view_srvs)) {
         std::fprintf(stderr, "texture view creation failed\n");
         exit_code = 1;
@@ -1275,7 +1284,7 @@ int main(int argc, char** argv) {
         if (constant_buffer_b1) context->VSSetConstantBuffers(1, 1, &constant_buffer_b1);
         context->PSSetConstantBuffers(0, 1, &constant_buffer);
         context->PSSetShader(ps, nullptr, 0);
-        if (view_srvs[0] != nullptr) context->PSSetShaderResources(0, 4, view_srvs);
+        if (view_srvs[0] != nullptr) context->PSSetShaderResources(0, 8, view_srvs);
         context->Draw(3, 0);
         if (!raw_output_path.empty() && frame == 0) {
             if (!WriteRawBackbuffer(device, context, swapchain, raw_output_path)) {
@@ -1296,7 +1305,7 @@ int main(int argc, char** argv) {
         Sleep(10);
     }
 
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 8; ++i) {
         if (view_srvs[i] != nullptr) view_srvs[i]->Release();
     }
     if (rtv) rtv->Release();

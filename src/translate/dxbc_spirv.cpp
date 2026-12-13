@@ -59,8 +59,8 @@ constexpr uint32_t kStorageClassUniform = 2u;
 constexpr uint32_t kExternalPixelSet = 1u;
 constexpr uint32_t kExternalPixelUniformBinding = 0u;
 constexpr uint32_t kExternalPixelSamplerBinding = 4u;
-constexpr uint32_t kExternalPixelImageBinding = 8u;
-constexpr uint32_t kExternalPixelCombinedBinding = 12u;
+constexpr uint32_t kExternalPixelImageBinding = 12u;
+constexpr uint32_t kExternalPixelCombinedBinding = 20u;
 
 // Process-wide cache of translated shader modules. The backend is an external
 // process, so translating the same DXBC once per draw dominates replay time.
@@ -584,8 +584,8 @@ bool ParseExternalStageBindings(
                 if (error) *error = "sampler variable name is not sN";
                 return false;
             }
-            if (reg > 3) {
-                if (error) *error = "sampler register exceeds s3";
+            if (reg > 7) {
+                if (error) *error = "sampler register exceeds s7";
                 return false;
             }
             const uint32_t bit = 1u << reg;
@@ -615,8 +615,8 @@ bool ParseExternalStageBindings(
                 if (error) *error = "combined sampler name is not sN";
                 return false;
             }
-            if (reg > 3) {
-                if (error) *error = "combined sampler register exceeds s3";
+            if (reg > 7) {
+                if (error) *error = "combined sampler register exceeds s7";
                 return false;
             }
             const uint32_t bit = 1u << reg;
@@ -671,8 +671,8 @@ bool ParseExternalStageBindings(
                 if (error) *error = "image variable name is not tN";
                 return false;
             }
-            if (reg > 3) {
-                if (error) *error = "image register exceeds t3";
+            if (reg > 7) {
+                if (error) *error = "image register exceeds t7";
                 return false;
             }
             const uint32_t bit = 1u << reg;

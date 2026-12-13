@@ -84,7 +84,7 @@ depth_stencil_readback, present_overlay
 Explicitly reported as not implemented: general D3D8-12/OpenGL translation,
 live multi-GPU game rendering, a production overlay and a stable API.
 
-Limits reported by the ABI: 4 render targets, 4 texture slots, 4 sampler slots,
+Limits reported by the ABI: 4 render targets, 8 texture slots, 4 sampler slots,
 16 vertex bindings, 4 external VS input locations, 4 VS and 1 PS constant
 buffers.
 

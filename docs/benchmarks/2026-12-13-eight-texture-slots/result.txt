@@ -1,0 +1,19 @@
+Eight PS texture slots (T-418).
+Proxy: PSGetShaderResources(0, 8) is captured; slot lines keep their real register.
+Loader: slots 0-7 with holes as placeholders.
+Renderer and canonicalizer: samplers at bindings 4-11, sampled images 12-19,
+combined image samplers 20-27; texture image/upload arrays sized for eight.
+SDK capability: max_texture_slots is 8.
+Live capture of vultra_d3d11_app --texture-views (staged proxies, range 0-0):
+  slot=0 dim=4 array=1 depth=1
+  slot=1 dim=5 array=2 depth=1
+  slot=2 dim=9 array=6 depth=1
+  slot=3 dim=8 array=1 depth=2
+  slot=6 dim=9 array=6 depth=1 (slots 4-5 empty)
+Replay: outcome=game-draw-replayed success=True match=True val=0 (AMD RX 6500 XT).
+Regressions: Racket draws 0/2/3 exact, draw_1 unchanged, 20MTD 2602 exact,
+chain 2593-2602 10/10, D3D9 tolerated=32.
+193 unit tests, 0 failures.
+Limits: a 20 Minutes Till Dawn live capture of 81 draws still bound only dim=4
+slots, so no game has yet exercised a non-2D view; Racket draw_1 still needs its
+old cube texture re-captured (needs an HMD).

@@ -1400,8 +1400,11 @@
   --texture-views` through the staged proxies and replayed the draw exactly with
   validation clean. No game has yet bound such a view in PS slots 0-3 during a
   live run (20 Minutes Till Dawn, Lethal Company and ENA Dream BBQ captures were
-  all `dim=4`), and Racket Nx cannot be re-captured on this machine because
-  SteamVR reports `HmdNotFound` (no headset attached). Re-capturing
+  all `dim=4`, and a 20MTD capture after the T-418 eight-slot extension still
+  showed only `dim=4`), and Racket Nx cannot be re-captured on this machine
+  because SteamVR reports `HmdNotFound` (no headset attached). T-418 extended
+  capture and replay to PS slots 0-7; a cube at slot 6 from the test app
+  replayed exactly. Re-capturing
   needs a headset or SteamVR's null driver, a configuration change that
   requires the owner's approval. The old Racket capture still has `ok=0` for
   its cube and 3D slots, so draw_1 lacks its cube texture. draw_2 had one

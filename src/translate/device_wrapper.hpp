@@ -1097,10 +1097,10 @@ inline bool CaptureTexture(ID3D11DeviceContext* context, ID3D11ShaderResourceVie
 
 inline void CaptureTextureSlots(ID3D11DeviceContext* context, const std::wstring& directory) {
     if (context == nullptr) return;
-    ID3D11ShaderResourceView* srvs[4] = {};
-    context->PSGetShaderResources(0, 4, srvs);
+    ID3D11ShaderResourceView* srvs[8] = {};
+    context->PSGetShaderResources(0, 8, srvs);
     std::string text;
-    for (uint32_t slot = 0; slot < 4; ++slot) {
+    for (uint32_t slot = 0; slot < 8; ++slot) {
         ID3D11ShaderResourceView* srv = srvs[slot];
         if (srv == nullptr) continue;
         D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc{};

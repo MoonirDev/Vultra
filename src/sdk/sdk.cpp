@@ -61,7 +61,7 @@ int vultra_sdk_capabilities(VultraSdkCapabilities* out) {
     capabilities.struct_size = sizeof(VultraSdkCapabilities);
     capabilities.flags = kFlags;
     capabilities.max_render_targets = 4;
-    capabilities.max_texture_slots = 4;
+    capabilities.max_texture_slots = 8;
     capabilities.max_sampler_slots = 4;
     capabilities.max_vertex_bindings = 16;
     capabilities.max_external_input_locations = 4;
