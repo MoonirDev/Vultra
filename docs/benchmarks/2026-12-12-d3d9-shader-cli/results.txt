@@ -50,3 +50,4 @@ corpus vs_3_0 (tex3Dlod - vertex texture fetch of a volume with LOD): 3 instruct
 corpus ps_3_0 (texture t0 sampled with sampler state from s1): 1 instruction, module valid
 corpus vs_3_0 (rep loop with cube LOD sample and matrix multiply): 18 instructions, module valid (loop/endloop still not emitted by fxc)
 corpus ps_3_0 (sin/cos/exp2/log2/pow: emits sincos x2, exp, log): 12 instructions, module valid
+corpus ps_3_0 (dot + add fused by fxc into a real dp2add): 2 instructions, module valid
