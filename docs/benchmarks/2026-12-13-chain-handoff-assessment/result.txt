@@ -1,0 +1,20 @@
+Chained cross-GPU handoff assessment (T-475).
+Prerequisites checked in src/benchmark/live_shared_harness.cpp:
+  - a shared before texture is created and optionally poisoned, but its
+    handle is never passed to a render entry point;
+  - the helper table exposes shared_flagged, shared_gpu, live_depth and
+    live_depth_reference - there is no live_before entry.
+So RenderCapturedDrawToSharedFlaggedLiveBefore is not exercised by the
+harness, and a chained harness also needs ping-pong shared textures (draw N
+writes A; draw N+1 reads A as before and writes B).
+Attempt to use the existing live-shared flag harness on GPUs 0 and 1 with
+20MTD draw_2602 and the external backend:
+  gpu 0 and gpu 1: outcome=failed
+  error=no translated shader pair for the captured VS/PS hashes
+The live render DLL did not pick up the external shader directory for this
+draw, so even the single-draw live handoff could not be re-validated on
+this capture.
+No code was committed for the chain: it needs the live_before entry, the
+ping-pong textures and the shader-dir plumbing fixed first, and it should
+not be claimed before it validates.
+195 unit tests, 0 failures.
