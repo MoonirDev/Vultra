@@ -12,6 +12,17 @@
 | OpenGL | Partial: probe + probe-driven capture + GLSL translation boundary (experimental) | The probe renders offscreen (verified CPU reference), captures one draw, and `api=opengl` captures replay exactly through an external `glslc` boundary including a uniform block and combined image sampler. A same-name `opengl32` proxy forwards the full export surface but is blocked at `wglCreateContext` (ICD-aware design needed), so no GL application has been captured |
 | DXGI | Runtime detected | `dxgi.dll` 10.0.26100.9818 and `CreateDXGIFactory1` available; no proxy or interception |
 
+## Game capture coverage (D3D11 staged proxy, one title range each)
+
+| Title | Result | Notes |
+|---|---|---|
+| 20 Minutes Till Dawn | Captured and replayed | Most ranges replayed exactly on all three GPUs; some draws differ on the AMD RX 6500 XT by 1-3 ULP on edge pixels |
+| DELTARUNE | Captured and replayed | Non-indexed draws, triangle strips and scissor state were added for it; 6/6 draws exact on three GPUs |
+| ATLYSS | Captured and replayed | Unity shader pairs; exact on NVIDIA, one draw 1 ULP off on AMD |
+| ENA Dream BBQ | Captured and replayed | Empty viewport, finite LOD ranges, unbound samplers and missing CBs handled; anisotropic draw renders but is not exact (implementation-defined filtering) |
+| Cookie Clicker | No capture | x64, but no D3D11 draws were observed in 10-20 s runs |
+| Terraria | Out of scope | x86 executable; the proxies are x64 only |
+
 ## Hardware validation status
 
 | Configuration | Status | Notes |
