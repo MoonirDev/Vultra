@@ -407,6 +407,14 @@ int main() {
         GetProcAddress(g_opengl, "glEnable"));
     const auto blend_func = reinterpret_cast<BlendFuncFn>(
         GetProcAddress(g_opengl, "glBlendFunc"));
+    if (srgb_target && gl_enable != nullptr) {
+        char framebuffer_srgb[8] = {};
+        if (GetEnvironmentVariableA("VULTRA_GL_FRAMEBUFFER_SRGB", framebuffer_srgb,
+                                    8) > 0 &&
+            framebuffer_srgb[0] == '1') {
+            gl_enable(0x8DB9 /* FRAMEBUFFER_SRGB */);
+        }
+    }
     if (gl_enable != nullptr && blend_func != nullptr) {
         gl_enable(0x0BE2 /* BLEND */);
         gl_enable(0x0B90 /* STENCIL_TEST */);

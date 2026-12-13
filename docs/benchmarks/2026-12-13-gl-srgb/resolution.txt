@@ -1,0 +1,12 @@
+sRGB resolved (T-617).
+GL only encodes to sRGB while GL_FRAMEBUFFER_SRGB is enabled, whereas a
+Vulkan SRGB image always encodes. The shim therefore records 29 only when
+that GL enable is active at draw time, and 28 otherwise (the stored bytes
+are linear).
+  sRGB target, FRAMEBUFFER_SRGB off: rtv_format=28, replay exact
+    (pixels, depth, MRT both, max_delta 0)
+  sRGB target, FRAMEBUFFER_SRGB on:  rtv_format=29, replay exact
+So the earlier max_delta 62 was a double/missing-encode convention, now
+fixed.
+Regression script: regressions: ok.
+196 unit tests, 0 failures.

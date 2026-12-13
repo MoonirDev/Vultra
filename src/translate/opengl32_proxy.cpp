@@ -421,7 +421,16 @@ void DrawElementsCapture(unsigned int mode, int count, unsigned int type,
                                        &internal_format);
                         bind_texture2(0x0DE1, static_cast<unsigned>(previous));
                         if (internal_format == 0x8C43 /* SRGB8_ALPHA8 */) {
-                            rtv_format_value = 29;
+                            // GL only encodes to sRGB while FRAMEBUFFER_SRGB is
+                            // enabled; a Vulkan SRGB image always encodes, so
+                            // the stored bytes are linear unless GL encoded.
+                            using IsEnabledLocalFn = unsigned char(WINAPI*)(unsigned);
+                            const auto is_enabled_local = reinterpret_cast<IsEnabledLocalFn>(
+                                GetProcAddress(RealModule(), "glIsEnabled"));
+                            const bool srgb_write =
+                                is_enabled_local != nullptr &&
+                                is_enabled_local(0x8DB9 /* FRAMEBUFFER_SRGB */) != 0;
+                            rtv_format_value = srgb_write ? 29 : 28;
                         } else if (internal_format == 0x881A /* RGBA16F */) {
                             rtv_format_value = 10;
                         }
