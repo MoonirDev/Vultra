@@ -181,9 +181,10 @@ int main() {
         "layout(binding = 1) uniform sampler2D s1;\n"
         "layout(binding = 2) uniform sampler2D s2;\n"
         "layout(binding = 3) uniform sampler2D s3;\n"
+        "layout(binding = 4) uniform samplerCube s4;\n"
         "layout(location = 0) in vec2 vUv;\n"
         "layout(location = 0) out vec4 color;\n"
-        "void main() { color = tintBlock.tint * (texture(s0, vUv) + texture(s1, vUv) + texture(s2, vUv) + texture(s3, vUv)); }\n";
+        "void main() { color = tintBlock.tint * (texture(s0, vUv) + texture(s1, vUv) + texture(s2, vUv) + texture(s3, vUv) + texture(s4, vec3(vUv, 1.0))); }\n";
     const auto compile = [&](unsigned int type, const char* source) -> unsigned int {
         const unsigned int shader = create_shader(type);
         if (shader == 0) return 0;
@@ -280,6 +281,24 @@ int main() {
             texture_parameter(0x0DE1, 0x2801, 0x2700 /* NEAREST_MIPMAP_NEAREST */);
             texture_parameter(0x0DE1, 0x2800, 0x2600 /* NEAREST */);
         }
+        active_texture(0x84C4 /* TEXTURE4 */);
+        unsigned int cube_texture = 0;
+        gen_textures(1, &cube_texture);
+        bind_texture(0x8513 /* TEXTURE_CUBE_MAP */, cube_texture);
+        for (unsigned face = 0; face < 6; ++face) {
+            unsigned char face_texels[2 * 2 * 4];
+            for (int texel = 0; texel < 4; ++texel) {
+                face_texels[texel * 4 + 0] = static_cast<unsigned char>(face * 40);
+                face_texels[texel * 4 + 1] =
+                    static_cast<unsigned char>(255 - face * 40);
+                face_texels[texel * 4 + 2] = 128;
+                face_texels[texel * 4 + 3] = 255;
+            }
+            tex_image_2d(0x8515 /* CUBE_MAP_POSITIVE_X */ + face, 0, 0x8058, 2, 2,
+                         0, 0x1908, 0x1401, face_texels);
+        }
+        texture_parameter(0x8513, 0x2801, 0x2600 /* NEAREST */);
+        texture_parameter(0x8513, 0x2800, 0x2600 /* NEAREST */);
         active_texture(0x84C0 /* TEXTURE0 */);
     }
     gen_framebuffers(1, &fbo);

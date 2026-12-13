@@ -1,0 +1,14 @@
+Cube-map sampling through the GL shim (T-604).
+The shim captures texture units 0-7 and, for a bound cube map, reads all
+six faces (one mip) with glGetTexImage, flips the rows and writes the
+[face][row] chain; the slot line is dim=9 array=6. The cube's sampler state
+is captured too.
+The GL app binds a 2x2 six-face cube at unit 4 and its PS samples it with
+samplerCube s4.
+  slot=4 unit=4 ok=1 width=2 height=2 dim=9 array=6 samples=1
+  sampler slot=4 ok=1 filter=0 address_u=1
+The sampler-slot loader was extended from 4 to 8 slots to accept it.
+Replay: game-draw-replayed pixels=True depth=True val=0.
+So a cube view is captured and translated through the GL shim exactly.
+Regression script: regressions: ok.
+196 unit tests, 0 failures.

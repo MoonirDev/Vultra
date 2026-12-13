@@ -544,7 +544,7 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
             const auto get_uniform_iv = GlProc<GetUniformivFn>("glGetUniformiv");
             int program = 0;
             get_integer(0x8B8D /* CURRENT_PROGRAM */, &program);
-            for (unsigned unit = 0; unit < 4; ++unit) {
+            for (unsigned unit = 0; unit < 8; ++unit) {
                 unsigned sampler_unit = unit;
                 if (program != 0 && get_uniform_location != nullptr &&
                     get_uniform_iv != nullptr) {
@@ -563,8 +563,91 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
                     }
                 }
                 active_texture(0x84C0 /* TEXTURE0 */ + sampler_unit);
+                // Texture parameters are texture-object state: read them
+                // with glGetTexParameteriv (glGetIntegerv is invalid here).
+                using GetTexParameterivFn = void(WINAPI*)(unsigned, unsigned, int*);
+                const auto get_tex_parameter_unit =
+                    reinterpret_cast<GetTexParameterivFn>(
+                        GetProcAddress(RealModule(), "glGetTexParameteriv"));
                 int bound_texture = 0;
                 get_integer(0x8069 /* TEXTURE_BINDING_2D */, &bound_texture);
+                int bound_cube = 0;
+                get_integer(0x8514 /* TEXTURE_BINDING_CUBE_MAP */, &bound_cube);
+                if (bound_cube != 0 && get_tex_level != nullptr &&
+                    get_tex_image != nullptr) {
+                    // Cube map: one mip level, six faces.
+                    int face_width = 0;
+                    int face_height = 0;
+                    get_tex_level(0x8515 /* CUBE_MAP_POSITIVE_X */, 0, 0x1000,
+                                  &face_width);
+                    get_tex_level(0x8515, 0, 0x1001, &face_height);
+                    if (face_width > 0 && face_height > 0 &&
+                        face_width <= 4096 && face_height <= 4096) {
+                        const size_t face_row = static_cast<size_t>(face_width) * 4;
+                        std::vector<unsigned char> cube_chain(
+                            face_row * face_height * 6);
+                        for (unsigned face = 0; face < 6; ++face) {
+                            std::vector<unsigned char> face_pixels(
+                                face_row * face_height);
+                            get_tex_image(0x8515 + face, 0, 0x1908, 0x1401,
+                                          face_pixels.data());
+                            for (int row = 0; row < face_height; ++row) {
+                                std::memcpy(
+                                    cube_chain.data() +
+                                        (static_cast<size_t>(face) * face_height +
+                                         row) *
+                                            face_row,
+                                    face_pixels.data() +
+                                        static_cast<size_t>(face_height - 1 - row) *
+                                            face_row,
+                                    face_row);
+                            }
+                        }
+                        const std::string cube_base =
+                            "texture_slot" + std::to_string(unit);
+                        WriteCaptureBytes(cube_base + ".bin", cube_chain.data(),
+                                          cube_chain.size());
+                        WriteCaptureBytes(cube_base + "_chain.bin",
+                                          cube_chain.data(), cube_chain.size());
+                        slots += "slot=" + std::to_string(unit) +
+                                 " unit=" + std::to_string(sampler_unit) +
+                                 " ok=1 format=28 width=" +
+                                 std::to_string(face_width) + " height=" +
+                                 std::to_string(face_height) +
+                                 " mips=1 srv_most=0 srv_mips=1 dim=9 array=6 "
+                                 "samples=1 file=" + cube_base + ".bin chain=" +
+                                 cube_base + "_chain.bin\n";
+                        int cube_min = 0x2600;
+                        int cube_mag = 0x2600;
+                        int cube_wrap_s = 0x2901;
+                        int cube_wrap_t = 0x2901;
+                        if (get_tex_parameter_unit != nullptr) {
+                            get_tex_parameter_unit(0x8513, 0x2801, &cube_min);
+                            get_tex_parameter_unit(0x8513, 0x2800, &cube_mag);
+                            get_tex_parameter_unit(0x8513, 0x2802, &cube_wrap_s);
+                            get_tex_parameter_unit(0x8513, 0x2803, &cube_wrap_t);
+                        }
+                        const auto cube_address = [](int gl_wrap) -> int {
+                            switch (gl_wrap) {
+                            case 0x2901: return 1;
+                            case 0x8370: return 2;
+                            case 0x812F: return 3;
+                            default: return 1;
+                            }
+                        };
+                        samplers += "slot=" + std::to_string(unit) +
+                                    " ok=1 filter=" +
+                                    std::to_string(MapSamplerFilter(cube_min,
+                                                                    cube_mag)) +
+                                    " address_u=" +
+                                    std::to_string(cube_address(cube_wrap_s)) +
+                                    " address_v=" +
+                                    std::to_string(cube_address(cube_wrap_t)) +
+                                    " address_w=1 max_aniso=0 min_lod=-1000.000000 "
+                                    "max_lod=1000.000000 comparison=0 border=0\n";
+                        continue;
+                    }
+                }
                 if (bound_texture == 0) continue;
                 int unit_width = 0;
                 int unit_height = 0;
@@ -635,12 +718,6 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
                          " dim=4 array=1 samples=1 file=texture_slot" +
                          std::to_string(unit) + ".bin chain=texture_slot" +
                          std::to_string(unit) + "_chain.bin\n";
-                // Texture parameters are texture-object state: read them
-                // with glGetTexParameteriv (glGetIntegerv is invalid here).
-                using GetTexParameterivFn = void(WINAPI*)(unsigned, unsigned, int*);
-                const auto get_tex_parameter_unit =
-                    reinterpret_cast<GetTexParameterivFn>(
-                        GetProcAddress(RealModule(), "glGetTexParameteriv"));
                 int unit_min = 0x2600;
                 int unit_mag = 0x2600;
                 int unit_wrap_s = 0x2901;

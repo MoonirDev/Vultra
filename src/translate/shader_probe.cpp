@@ -1813,7 +1813,7 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             uint32_t slot = 0;
             uint32_t ok = 0;
             if (!ParseU32(tokens, "slot", &slot) ||
-                !ParseU32(tokens, "ok", &ok) || slot > 3) {
+                !ParseU32(tokens, "ok", &ok) || slot > 7) {
                 *error = "sampler_slots.txt has a malformed slot line";
                 return false;
             }
@@ -4230,7 +4230,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
     vk::BufferAllocation uniform2;
     vk::BufferAllocation uniform3;
     std::array<vk::BufferAllocation, 4> uniform_ps;
-    std::array<VkSampler, 4> samplers{};
+    std::array<VkSampler, 8> samplers{};
     VkDescriptorSetLayout ubo_layout = VK_NULL_HANDLE;
     VkDescriptorSetLayout texture_layout = VK_NULL_HANDLE;
     VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
