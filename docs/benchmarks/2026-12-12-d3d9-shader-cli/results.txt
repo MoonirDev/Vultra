@@ -54,3 +54,4 @@ corpus ps_3_0 (dot + add fused by fxc into a real dp2add): 2 instructions, modul
 corpus vs_3_0 (indexed texture LOD accumulation loop): 12 instructions, module valid; fxc emitted rep again
 corpus ps_3_0 (tex2Dbias + tex2Dproj): 5 instructions, module valid; fxc emitted plain texld (no BIAS/DW modifiers), so those modifiers remain synthetic-only coverage
 corpus ps_3_0 (nested [loop] inside if, /Gfp): 20 instructions, module valid
+corpus ps_3_0 (eight constant registers read individually): 8 instructions, module valid
