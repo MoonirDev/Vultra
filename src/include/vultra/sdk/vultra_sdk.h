@@ -233,6 +233,8 @@ typedef struct VultraSdkChainOptions {
     const char* chain3_capture_dir;
     // Optional fifth draw, continuing from the fourth draw's output.
     const char* chain4_capture_dir;
+    // Optional sixth draw, continuing from the fifth draw's output.
+    const char* chain5_capture_dir;
     uint32_t flags;
     uint32_t reserved[4];
 } VultraSdkChainOptions;
@@ -254,6 +256,8 @@ typedef struct VultraSdkChainResult {
     int32_t chain3_match;
     // Fourth hop matched its captured reference (0 when not requested).
     int32_t chain4_match;
+    // Fifth hop matched its captured reference (0 when not requested).
+    int32_t chain5_match;
     uint32_t first_flag_value;
     uint32_t cross_flag_value;
     uint32_t reserved[4];
