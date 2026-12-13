@@ -4,13 +4,15 @@ param(
     [string]$Racket = "$env:TEMP\vultra-racket",
     [string]$Chain = "$env:TEMP\vultra-20mtd-2593b",
     [string]$D3d9Draw1 = "$env:TEMP\vultra-d3d9-index-1",
-    [string]$D3d9Draw2 = "$env:TEMP\vultra-d3d9-draw2"
+    [string]$D3d9Draw2 = "$env:TEMP\vultra-d3d9-draw2",
+    [string]$GlCapture = "$env:TEMP\vultra-gl-x86-4units"
 )
 
 # Standard regression set: unit tests, game draw replays, the live frame
 # chain, and the D3D9 proxy draws. Exits non-zero when an expected result
 # changes, so it can gate future changes.
-# Requires the captures above in %TEMP% and VULTRA_DXBC_SPIRV_BACKEND.
+# Requires the captures above in %TEMP%, VULTRA_DXBC_SPIRV_BACKEND and (for
+# the GL item) VULTRA_GLSL_SPIRV_BACKEND.
 
 $ErrorActionPreference = "Stop"
 $failures = @()
@@ -61,6 +63,18 @@ $result = Run-Bench -Name "chain" -Arguments @(
     "--validation", "--gpus", "0,1,3")
 if ($null -eq $result -or $result.outcome -ne "frame-sequence-replayed") {
     $failures += "chain 2593-2602 : not replayed"
+}
+
+# OpenGL shim capture: four texture units with NEAREST filtering replay
+# exactly.
+if (-not (Test-Path $GlCapture)) {
+    $failures += "gl shim : capture missing"
+} else {
+    $result = Run-Bench -Name "gl-shim" -Arguments @(
+        "--translation-draw-replay", "--draw-capture-dir", $GlCapture,
+        "--draw-replay-external-backend", "--draw-replay-shader-dir", (Join-Path $GlCapture "shaders"),
+        "--validation")
+    if ($null -eq $result -or -not $result.pixels_match) { $failures += "gl shim : mismatch" }
 }
 
 # D3D9 proxy draws (documented 32-pixel tolerance).

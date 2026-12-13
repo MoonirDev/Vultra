@@ -1,0 +1,12 @@
+GL shim item added to the regression script (T-565).
+scripts/run-regressions.ps1 now also replays the OpenGL shim capture
+(four texture units, NEAREST filtering) and requires an exact match:
+  --translation-draw-replay --draw-capture-dir <gl capture>
+  --draw-replay-external-backend --draw-replay-shader-dir <capture>\shaders
+  --validation
+The GL capture path is the -GlCapture parameter (default
+%TEMP%\vultra-gl-x86-4units) and VULTRA_GLSL_SPIRV_BACKEND is required.
+Full run after the change:
+  196 test(s), 0 failure(s)
+  known: racket draw_1 : known mismatch (missing cube texture)
+  regressions: ok (exit 0)
