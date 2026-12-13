@@ -1,0 +1,7 @@
+D3D9 capture index on a second draw (T-563).
+With VULTRA_D3D9_CAPTURE_INDEX=2 the D3D9 app's second DrawIndexedPrimitive is captured (before=0xc758ee925e622325 after=0xe3cdd0e2f34a6a95, 64x64 A8R8G8B8, VS/PS captured). The x64 app exits 0 with the capture enabled (the recursive-lock fix applies to both bitnesses).
+Replay through the subset translator:
+  game-draw-replayed-tolerated tolerated=32 val=0
+the same documented edge/interpolation tolerance as the first draw.
+No bench code changed; the T-558 standard regression set remains valid.
+196 unit tests, 0 failures.
