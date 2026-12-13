@@ -184,7 +184,8 @@ int main() {
         "layout(binding = 4) uniform samplerCube s4;\n"
         "layout(location = 0) in vec2 vUv;\n"
         "layout(location = 0) out vec4 color;\n"
-        "void main() { color = tintBlock.tint * (texture(s0, vUv) + texture(s1, vUv) + texture(s2, vUv) + texture(s3, vUv) + texture(s4, vec3(vUv, 1.0))); }\n";
+        "layout(location = 1) out vec4 color1;\n"
+        "void main() { color = tintBlock.tint * (texture(s0, vUv) + texture(s1, vUv) + texture(s2, vUv) + texture(s3, vUv) + texture(s4, vec3(vUv, 1.0))); color1 = vec4(vUv, 0.0, 1.0); }\n";
     const auto compile = [&](unsigned int type, const char* source) -> unsigned int {
         const unsigned int shader = create_shader(type);
         if (shader == 0) return 0;
@@ -304,6 +305,13 @@ int main() {
     gen_framebuffers(1, &fbo);
     bind_framebuffer(0x8D40, fbo);
     framebuffer_texture_2d(0x8D40, 0x8CE0, 0x0DE1, color_texture, 0);
+    // Second render target for the MRT path.
+    unsigned int color_texture1 = 0;
+    gen_textures(1, &color_texture1);
+    bind_texture(0x0DE1, color_texture1);
+    tex_image_2d(0x0DE1, 0, 0x8058, kSize, kSize, 0, 0x1908, 0x1401, nullptr);
+    framebuffer_texture_2d(0x8D40, 0x8CE1 /* COLOR_ATTACHMENT1 */, 0x0DE1,
+                          color_texture1, 0);
     // Depth-stencil attachment so the depth test path is exercised too.
     unsigned int depth_texture = 0;
     gen_textures(1, &depth_texture);

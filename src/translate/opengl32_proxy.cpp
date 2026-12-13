@@ -362,6 +362,9 @@ void DrawElementsCapture(unsigned int mode, int count, unsigned int type,
     int width = 0;
     int height = 0;
     std::vector<unsigned char> before;
+    std::vector<unsigned char> before1;
+    std::vector<unsigned char> after1;
+    bool has_second_target = false;
     std::vector<float> depth_before;
     std::vector<float> depth_after;
     ReadPixelsFn read_pixels = nullptr;
@@ -416,6 +419,27 @@ void DrawElementsCapture(unsigned int mode, int count, unsigned int type,
                 before.resize(static_cast<size_t>(width) * height * 4);
                 read_pixels(0, 0, width, height, 0x1908 /* RGBA */,
                             0x1401 /* UNSIGNED_BYTE */, before.data());
+                // Second render target, if the framebuffer has one.
+                using GetFbAttachFn = void(WINAPI*)(unsigned, unsigned, unsigned,
+                                                    int*);
+                using ReadBufferFn = void(WINAPI*)(unsigned);
+                const auto get_fb_attach =
+                    GlProc<GetFbAttachFn>("glGetFramebufferAttachmentParameteriv");
+                const auto read_buffer = reinterpret_cast<ReadBufferFn>(
+                    GetProcAddress(RealModule(), "glReadBuffer"));
+                if (get_fb_attach != nullptr && read_buffer != nullptr) {
+                    int object_type = 0;
+                    get_fb_attach(0x8D40 /* FRAMEBUFFER */, 0x8CE1 /* ATTACH 1 */,
+                                  0x8CD0 /* OBJECT_TYPE */, &object_type);
+                    if (object_type != 0) {
+                        has_second_target = true;
+                        read_buffer(0x8CE1);
+                        before1.resize(before.size());
+                        read_pixels(0, 0, width, height, 0x1908, 0x1401,
+                                    before1.data());
+                        read_buffer(0x8CE0);
+                    }
+                }
                 int depth_bits = 0;
                 get_integer(0x0D56 /* DEPTH_BITS */, &depth_bits);
                 if (depth_bits > 0) {
@@ -432,6 +456,17 @@ void DrawElementsCapture(unsigned int mode, int count, unsigned int type,
     if (before.empty() || read_pixels == nullptr) return;
     std::vector<unsigned char> after(before.size());
     read_pixels(0, 0, width, height, 0x1908, 0x1401, after.data());
+    if (has_second_target) {
+        using ReadBufferFn = void(WINAPI*)(unsigned);
+        const auto read_buffer = reinterpret_cast<ReadBufferFn>(
+            GetProcAddress(RealModule(), "glReadBuffer"));
+        if (read_buffer != nullptr) {
+            read_buffer(0x8CE1);
+            after1.resize(before.size());
+            read_pixels(0, 0, width, height, 0x1908, 0x1401, after1.data());
+            read_buffer(0x8CE0);
+        }
+    }
     if (!depth_before.empty()) {
         depth_after.resize(depth_before.size());
         read_pixels(0, 0, width, height, 0x1902 /* DEPTH_COMPONENT */,
@@ -439,6 +474,10 @@ void DrawElementsCapture(unsigned int mode, int count, unsigned int type,
     }
     WriteCaptureBytes("rtv_before.bin", before.data(), before.size());
     WriteCaptureBytes("rtv_after.bin", after.data(), after.size());
+    if (has_second_target) {
+        WriteCaptureBytes("rtv1_before.bin", before1.data(), before1.size());
+        WriteCaptureBytes("rtv1_after.bin", after1.data(), after1.size());
+    }
     const bool has_depth_plane = !depth_before.empty();
     if (has_depth_plane) {
         // The replay expects the D32_FLOAT_S8X24 plane: 4 depth bytes plus
@@ -927,8 +966,9 @@ void DrawElementsCapture(unsigned int mode, int count, unsigned int type,
         "ib_format=%u ib_offset=%u ib_bytes=%u input_elements=%u "
         "viewport=%d,%d,%dx%d topology=%u rtv_format=28 rtv_width=%d "
         "rtv_height=%d rtv_samples=1 rtv_ok=1 rtv_id=1 rtv_resource_id=1 "
-        "rtv_count=1 rtv1_format=0 rtv1_width=0 rtv1_height=0 rtv1_samples=0 "
-        "rtv1_ok=0 blend=%d write_mask=15 src_blend=%u dest_blend=%u blend_op=1 "
+        "rtv_count=%u rtv1_format=%u rtv1_width=%u rtv1_height=%u "
+        "rtv1_samples=%u "
+        "rtv1_ok=%d blend=%d write_mask=15 src_blend=%u dest_blend=%u blend_op=1 "
         "src_blend_alpha=%u dest_blend_alpha=%u blend_op_alpha=1 "
         "independent_blend=0 blend1=0 write_mask1=15 src_blend1=2 dest_blend1=1 "
         "blend_op1=1 src_blend_alpha1=2 dest_blend_alpha1=1 blend_op_alpha1=1 "
@@ -948,7 +988,12 @@ void DrawElementsCapture(unsigned int mode, int count, unsigned int type,
         geometry_ok ? static_cast<unsigned>(geometry.vb.size()) : 0u, ib_format,
         start_index, geometry_ok ? static_cast<unsigned>(geometry.ib.size()) : 0u,
         geometry.elements, viewport[0], viewport[1], viewport[2], viewport[3],
-        topology, width, height, blend_enabled, MapBlendFactor(blend_src),
+        topology, width, height, has_second_target ? 2u : 1u,
+        has_second_target ? 28u : 0u,
+        has_second_target ? static_cast<unsigned>(width) : 0u,
+        has_second_target ? static_cast<unsigned>(height) : 0u,
+        has_second_target ? 1u : 0u, has_second_target ? 1 : 0,
+        blend_enabled, MapBlendFactor(blend_src),
         MapBlendFactor(blend_dst), MapBlendFactor(blend_src_alpha),
         MapBlendFactor(blend_dst_alpha), depth_enabled ? 1 : 0,
         depth_write ? 1 : 0, MapDepthFunc(depth_func),

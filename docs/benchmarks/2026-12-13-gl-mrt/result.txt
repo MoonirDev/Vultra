@@ -1,0 +1,17 @@
+Multiple render targets through the GL shim (T-612).
+The app attaches a second color target and its PS writes color and color1
+(vec4(vUv, 0, 1)). The shim captures the second target before/after by
+switching glReadBuffer (restoring attachment 0) and writes rtv1_format/
+width/height/samples/ok plus rtv1_before/after.bin; rtv_count follows the
+captured slots.
+Captured:
+  rtv_count=2 rtv1_format=28 rtv1_width=64 rtv1_height=64 rtv1_samples=1
+  rtv1_ok=1, rtv1_before/after.bin 16384 bytes each
+Replay: failed, mrt_slot_count=2, mrt_match0=True, mrt_match1=False.
+Target 0 matches exactly. Target 1 stores the raw interpolated vUv, which
+exposes the GL bottom-up versus Vulkan top-down orientation - the same
+convention the texture row flip compensates for sampled textures. A general
+fix would need a decision on whether to flip TEXCOORD interpolation for GL
+captures instead of flipping textures.
+Regression script: regressions: ok.
+196 unit tests, 0 failures.
