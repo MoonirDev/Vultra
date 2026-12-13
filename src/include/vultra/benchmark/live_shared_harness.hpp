@@ -53,6 +53,11 @@ struct LiveSharedHarnessResult {
     bool live_before_ran = false;
     bool live_before_match = false;
     uint32_t live_before_flag_value = 0;
+    // Chained replay: the previous draw's shared output feeds the next draw.
+    bool chain_ran = false;
+    bool chain_match = false;
+    uint32_t chain_flag_value = 0;
+    std::string chain_error;
     uint32_t flag_match_value = 0;
     uint32_t flag_mismatch_value = 0;
     std::vector<LiveSharedCase> negative_cases;
@@ -88,7 +93,9 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              bool flag_test = false,
                                              bool depth_live = false,
                                              bool poison_before = false,
-                                             bool depth_reference = false);
+                                             bool depth_reference = false,
+                                             const std::string& chain_capture_dir =
+                                                 std::string());
 
 json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
                                     const std::string& build,

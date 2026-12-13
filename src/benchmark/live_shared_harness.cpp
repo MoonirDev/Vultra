@@ -398,7 +398,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              bool flag_test,
                                              bool depth_live,
                                              bool poison_before,
-                                             bool depth_reference) {
+                                             bool depth_reference,
+                                              const std::string& chain_capture_dir) {
     LiveSharedHarnessResult result;
     result.capture_dir = capture_dir;
     result.gpu_index = gpu_index;
@@ -1209,6 +1210,43 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                 return result;
             }
             result.live_before_match = result.live_before_flag_value == 1;
+
+            // Ping-pong chain: the shared color texture now holds this draw's
+            // output, so use it as the before image of the next captured draw
+            // and render that into the (free) before texture.
+            if (!chain_capture_dir.empty()) {
+                std::vector<uint8_t> chain_reference;
+                if (!ReadBinary(std::filesystem::path(chain_capture_dir) /
+                                    "rtv_after.bin",
+                                &chain_reference, &error) ||
+                    chain_reference.size() != static_cast<size_t>(result.width) *
+                                                 result.height * 4) {
+                    result.outcome = "setup-failed";
+                    result.error = error.empty() ? "chain rtv_after.bin size mismatch"
+                                                 : error;
+                    return result;
+                }
+                const vultra::translate::GpuChecksum chain_expected =
+                    vultra::translate::ComputeGpuChecksum(chain_reference.data(),
+                                                         chain_reference.size());
+                // The before texture now acts as an output: hand it to the
+                // helper at key 0 (it was left at key 1 as an input).
+                if (before_mutex->AcquireSync(1, 5000) == S_OK) {
+                    before_mutex->ReleaseSync(0);
+                }
+                result.chain_ran = true;
+                const int chain_status = helper.live_before(
+                    chain_capture_dir.c_str(), before_handle, flag_guard.handle,
+                    handle, result.width, result.height, result.dxgi_format, luid, 1,
+                    1, chain_expected.values, flag_message, sizeof(flag_message));
+                if (chain_status == 0) {
+                    result.chain_error = flag_message;
+                } else if (!read_flag(&result.chain_flag_value)) {
+                    result.chain_error = "could not read the chain flag";
+                } else {
+                    result.chain_match = result.chain_flag_value == 1;
+                }
+            }
         }
     }
 
@@ -1451,7 +1489,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                      result.external_verified &&
                      (!flag_test ||
                       (result.flag_match && result.flag_mismatch_detected) &&
-        (!result.live_before_ran || result.live_before_match));
+        (!result.live_before_ran || result.live_before_match) &&
+        (!result.chain_ran || result.chain_match));
     result.outcome = result.success ? "validated" : "failed";
     if (!result.success && result.error.empty()) {
         if (!result.checksum_match) {
@@ -1525,6 +1564,10 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("live_before_ran", result.live_before_ran);
     root.Set("live_before_match", result.live_before_match);
     root.Set("live_before_flag_value", result.live_before_flag_value);
+    root.Set("chain_ran", result.chain_ran);
+    root.Set("chain_match", result.chain_match);
+    root.Set("chain_flag_value", result.chain_flag_value);
+    root.Set("chain_error", result.chain_error);
     root.Set("flag_match_value", result.flag_match_value);
     root.Set("flag_mismatch_value", result.flag_mismatch_value);
     root.Set("denorm_flush_fallback", result.denorm_fallback);

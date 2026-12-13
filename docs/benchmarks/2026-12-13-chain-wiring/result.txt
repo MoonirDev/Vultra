@@ -1,0 +1,17 @@
+Experimental ping-pong chain wiring (T-481) - NOT VALIDATED.
+Added --live-shared-chain-dir: after the live-before case, the shared
+color texture (draw N's output) is passed as the before image of the next
+captured draw, whose expected GPU checksum comes from its rtv_after.bin;
+the next draw renders into the (free) before texture. The JSON reports
+chain_ran/chain_match/chain_flag_value/chain_error.
+Attempted on GPUs 0 and 1 with 20MTD draw_2601 -> draw_2602:
+  chain_ran=True chain_match=False chain_flag=0
+  chain_error=Vulkan submit failed
+Adjusting the before texture's keyed-mutex key from 1 to 0 before the
+chain call did not change the result. The failure is inside the helper's
+Vulkan submit for the chained call, most likely the keyed-mutex/import
+protocol between two helper calls on overlapping shared textures.
+Without --live-shared-chain-dir the harness is unchanged and all checks
+pass on GPUs 0, 1 and 3. The chain is marked experimental and does not
+validate.
+195 unit tests, 0 failures.
