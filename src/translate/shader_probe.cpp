@@ -8265,6 +8265,13 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     result.max_delta = comparison.max_delta;
     result.mismatched_pixels = comparison.mismatched_pixels;
     result.pixels_match = comparison.exact;
+    if (!comparison.exact && result.error_detail.empty() &&
+        draw.before == draw.after) {
+        // The reference proves the draw changed nothing; a replay that writes
+        // pixels differs in a shader branch, discard or sampled mip.
+        result.error_detail =
+            "the captured draw left its target unchanged but the replay wrote pixels";
+    }
     result.edge_tolerance = edge_tolerance;
     result.interpolation_tolerance = interpolation_tolerance;
     if ((edge_tolerance || interpolation_tolerance) && !comparison.exact &&

@@ -1,0 +1,18 @@
+draw_814 diagnosis and mismatch classification (T-427).
+draw_814 (Lethal Company, mip 1 face 1): D3D11 before=after=51228C60, so the
+draw changed nothing, while the replay writes pixels.
+Variants replayed (all with validation):
+  814 baseline:        rendered=0x0915a96230222325 ref=0x6042467fe9a81925
+  814 with 815's CB:   rendered=0x0915a96230222325
+  814 with mip 0 forced (max_lod=0): rendered=0x0915a96230222325
+  814 with 815's CB and mip 0 forced: rendered=0x0915a96230222325
+0x0915a96230222325 is draw_813's exact output, i.e. the shader's constant
+write. Neither the constant buffer nor the sampled mip changes the replay
+result, so the residual is a shader branch/discard evaluated differently at
+a threshold (the same class as documented filtering/precision differences).
+The replay JSON now classifies this case: error_detail is
+  "the captured draw left its target unchanged but the replay wrote pixels"
+when the reference before equals after but the replay differs.
+Regressions: Racket draws 0/2/3 exact, 20MTD 2602 exact, chain 10/10,
+D3D9 tolerated=32.
+193 unit tests, 0 failures.
