@@ -9008,6 +9008,81 @@ VULTRA_TEST(frame_capture_validation_checks_rtv_chain) {
     fs::remove_all(directory, ec);
 }
 
+VULTRA_TEST(frame_validation_explains_chain_breaks_from_events) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-frame-events-" + std::to_string(GetCurrentProcessId()));
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+    for (int draw = 0; draw < 3; ++draw) {
+        fs::create_directories(directory / ("draw_" + std::to_string(draw)), ec);
+    }
+    CHECK(!ec);
+    const auto manifest = [](int draw) {
+        return "draw_index=" + std::to_string(draw) +
+               " type=DrawIndexed index_count=6 start_index=0 base_vertex=0 "
+               "rtv_format=28 rtv_width=4 rtv_height=4 rtv_samples=1 rtv_ok=1 "
+               "rtv_id=7 rtv_resource_id=5 vs=0x0000000000000011 "
+               "ps=0x0000000000000022\n";
+    };
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "frame.txt",
+        "range=0-2\ndraw=0 dir=draw_0\ndraw=1 dir=draw_1\ndraw=2 dir=draw_2\n"));
+    for (int draw = 0; draw < 3; ++draw) {
+        CHECK(vultra::platform::WriteTextFile(
+            directory / ("draw_" + std::to_string(draw)) / "manifest.txt",
+            manifest(draw)));
+    }
+    // draw 0 -> draw 1 chains; draw 1 -> draw 2 breaks.
+    CHECK(vultra::platform::WriteTextFile(directory / "draw_0" / "rtv_before.bin",
+                                          std::string(64, '\0')));
+    CHECK(vultra::platform::WriteTextFile(directory / "draw_0" / "rtv_after.bin",
+                                          std::string(64, '\x11')));
+    CHECK(vultra::platform::WriteTextFile(directory / "draw_1" / "rtv_before.bin",
+                                          std::string(64, '\x11')));
+    CHECK(vultra::platform::WriteTextFile(directory / "draw_1" / "rtv_after.bin",
+                                          std::string(64, '\x22')));
+    CHECK(vultra::platform::WriteTextFile(directory / "draw_2" / "rtv_before.bin",
+                                          std::string(64, '\x33')));
+    CHECK(vultra::platform::WriteTextFile(directory / "draw_2" / "rtv_after.bin",
+                                          std::string(64, '\x44')));
+
+    auto result = vultra::translate::ValidateCapturedFrame(directory.string());
+    CHECK(!result.valid);
+    CHECK_EQ(result.chained_pairs, 1u);
+    CHECK_EQ(result.chain_mismatches, 1u);
+    CHECK_EQ(result.explained_breaks, 0u);
+
+    // A copy into the target between the draws explains the break.
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "frame_events.txt",
+        "at_draw=2 event=copy_resource dst_id=5 src_id=4\n"));
+    result = vultra::translate::ValidateCapturedFrame(directory.string());
+    CHECK(result.valid);
+    CHECK_EQ(result.chained_pairs, 1u);
+    CHECK_EQ(result.chain_mismatches, 0u);
+    CHECK_EQ(result.explained_breaks, 1u);
+
+    // A copy into another resource does not.
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "frame_events.txt",
+        "at_draw=2 event=copy_resource dst_id=9 src_id=4\n"));
+    result = vultra::translate::ValidateCapturedFrame(directory.string());
+    CHECK(!result.valid);
+    CHECK_EQ(result.chain_mismatches, 1u);
+    CHECK_EQ(result.explained_breaks, 0u);
+
+    // A clear of the same RTV explains it too.
+    CHECK(vultra::platform::WriteTextFile(
+        directory / "frame_events.txt",
+        "at_draw=2 event=clear rtv_id=7 color=0.000000,0.000000,0.000000,1.000000\n"));
+    result = vultra::translate::ValidateCapturedFrame(directory.string());
+    CHECK(result.valid);
+    CHECK_EQ(result.explained_breaks, 1u);
+    fs::remove_all(directory, ec);
+}
+
 VULTRA_TEST(frame_capture_groups_by_resource_id) {
     namespace fs = std::filesystem;
     const auto directory =

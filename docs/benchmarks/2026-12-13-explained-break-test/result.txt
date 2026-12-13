@@ -1,0 +1,10 @@
+Unit test for explained chain breaks (T-463).
+frame_validation_explains_chain_breaks_from_events builds a three-draw
+synthetic capture on one target (resource 5, RTV 7) where draw 0 -> 1
+chains and draw 1 -> 2 breaks, then checks:
+  no frame_events.txt:            invalid, chained=1, mismatches=1, explained=0
+  copy_resource dst_id=5 at draw 2: valid,   chained=1, mismatches=0, explained=1
+  copy_resource dst_id=9 at draw 2: invalid, mismatches=1, explained=0
+  clear rtv_id=7 at draw 2:         valid,   explained=1
+[ PASS ] frame_validation_explains_chain_breaks_from_events
+195 unit tests, 0 failures.
