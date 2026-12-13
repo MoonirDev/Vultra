@@ -1,0 +1,10 @@
+Five-draw chain (T-556).
+New --live-shared-chain-dir4 adds a fourth hop: draws 2598 -> 2599 ->
+2600 -> 2601 -> 2602 on GPU 0, external shaders, validation on:
+  hop1=True hop2=True hop3=True hop4=True
+  outcome=validated success=True
+Each hop matches its captured reference.
+Standard regression set afterwards:
+  Racket draws 0/2/3 exact (draw_1 needs an HMD re-capture)
+  20MTD 2602 exact, chain 2593-2602 10/10, D3D9 proxy tolerated=32
+196 unit tests, 0 failures.
