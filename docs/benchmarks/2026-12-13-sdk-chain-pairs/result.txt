@@ -1,0 +1,13 @@
+SDK chain across several draw pairs (T-518).
+vultra_sdk_chain on the 20MTD chained captures, external shaders,
+GPU 0 -> GPU 1 (RTX 5060):
+  2593 -> 2594: status=0 chain_match=1 cross_match=1 host_round_trip_match=1
+                chain_flag=1 cross_flag=1 exit=0
+  2595 -> 2596: same
+  2599 -> 2600: same
+  2601 -> 2602: same (previously, also GPU 1 -> GPU 0)
+So the chained cross-GPU handoff is not specific to one draw pair: four
+consecutive pairs of the 10-draw frame validate, and one pair in both GPU
+directions.
+No code changed this turn; the last standard regression run remains valid.
+196 unit tests, 0 failures.
