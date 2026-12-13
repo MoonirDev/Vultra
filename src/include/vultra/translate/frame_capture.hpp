@@ -44,6 +44,8 @@ struct FrameCaptureValidation {
     uint32_t target_groups = 0;
     uint32_t chained_pairs = 0;
     uint32_t chain_mismatches = 0;
+    // Breaks explained by an intervening copy into or clear of the target.
+    uint32_t explained_breaks = 0;
     uint64_t first_before_checksum = 0;
     uint64_t last_after_checksum = 0;
     std::vector<FrameDrawSummary> draws;

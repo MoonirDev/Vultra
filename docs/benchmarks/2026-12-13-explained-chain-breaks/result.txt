@@ -1,0 +1,14 @@
+Explained chain breaks in frame validation (T-462).
+ValidateCapturedFrame now reads frame_events.txt and, when a consecutive
+pair on the same target does not chain, classifies the break as
+explained_breaks if a copy writes into the target resource (dst_id) or a
+clear targets the same RTV in the window between the two draw ordinals.
+DELTARUNE range capture (6 draws):
+  before: valid=False chain_mismatches=1 error=draw chain mismatch
+  after:  valid=True draws=6 chained_pairs=3 chain_mismatches=0 explained_breaks=1
+  the explained break is at_draw=1 copy_resource dst_id=5 src_id=4 between
+  draw 1 after=0x742a0703fa4da325 and draw 2 before=0x2169118e77699d85.
+The frame sequence still rejects the capture: it has two target groups
+(resource 1 for draw 0, resource 5 for draws 1-5) and the sequence model
+requires one target group - a separate, correct constraint.
+194 unit tests, 0 failures.

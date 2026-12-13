@@ -68,6 +68,36 @@ std::string FieldOrEmpty(const std::map<std::string, std::string>& fields,
     return it == fields.end() ? std::string() : it->second;
 }
 
+struct FrameEventRecord {
+    uint32_t at_draw = 0;
+    std::string event;
+    uint32_t dst_id = 0;
+    uint32_t src_id = 0;
+    uint32_t rtv_id = 0;
+};
+
+// Inter-draw traffic recorded by the proxy. Missing or oversized logs simply
+// explain nothing.
+std::vector<FrameEventRecord> ReadFrameEvents(const std::filesystem::path& path) {
+    std::vector<FrameEventRecord> events;
+    const std::string text = ReadText(path);
+    std::istringstream lines(text);
+    std::string line;
+    while (std::getline(lines, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const auto fields = ParseManifest(line);
+        FrameEventRecord record;
+        record.event = FieldOrEmpty(fields, "event");
+        if (record.event.empty()) continue;
+        ParseU32(fields, "at_draw", &record.at_draw);
+        ParseU32(fields, "dst_id", &record.dst_id);
+        ParseU32(fields, "src_id", &record.src_id);
+        ParseU32(fields, "rtv_id", &record.rtv_id);
+        events.push_back(std::move(record));
+    }
+    return events;
+}
+
 bool ParseRange(const std::string& text, uint32_t* start, uint32_t* end) {
     const size_t dash = text.find('-');
     if (dash == std::string::npos || dash == 0 || dash + 1 >= text.size()) {
@@ -169,8 +199,12 @@ FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
         }
     }
 
+    const std::vector<FrameEventRecord> frame_events =
+        ReadFrameEvents(base / "frame_events.txt");
     struct GroupState {
         std::vector<uint8_t> last_after;
+        uint32_t last_ordinal = 0;
+        bool has_last = false;
     };
     std::map<std::string, GroupState> groups;
     bool saw_before = false;
@@ -260,10 +294,33 @@ FrameCaptureValidation ValidateCapturedFrame(const std::string& capture_dir) {
                             before.size()) == 0) {
                 ++result.chained_pairs;
             } else {
-                ++result.chain_mismatches;
+                bool explained = false;
+                for (const auto& event : frame_events) {
+                    if (!group.has_last || event.at_draw < group.last_ordinal ||
+                        event.at_draw > summary.ordinal) {
+                        continue;
+                    }
+                    const bool writes_target =
+                        event.event.rfind("copy", 0) == 0 &&
+                        summary.rtv_resource_id != 0 &&
+                        event.dst_id == summary.rtv_resource_id;
+                    const bool clears_target =
+                        event.event == "clear" && event.rtv_id == summary.rtv_id;
+                    if (writes_target || clears_target) {
+                        explained = true;
+                        break;
+                    }
+                }
+                if (explained) {
+                    ++result.explained_breaks;
+                } else {
+                    ++result.chain_mismatches;
+                }
             }
         }
         group.last_after = after;
+        group.last_ordinal = summary.ordinal;
+        group.has_last = true;
     }
     result.draw_count = static_cast<uint32_t>(result.draws.size());
     result.target_groups = static_cast<uint32_t>(groups.size());
@@ -300,6 +357,7 @@ json::Value FrameValidationToJson(const FrameCaptureValidation& result,
     root.Set("target_groups", result.target_groups);
     root.Set("chained_pairs", result.chained_pairs);
     root.Set("chain_mismatches", result.chain_mismatches);
+    root.Set("explained_breaks", result.explained_breaks);
     root.Set("first_before_checksum",
              json::HexU64(result.first_before_checksum));
     root.Set("last_after_checksum", json::HexU64(result.last_after_checksum));
