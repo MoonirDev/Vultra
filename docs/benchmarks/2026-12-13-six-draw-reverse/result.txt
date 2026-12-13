@@ -1,0 +1,10 @@
+Six draws on both GPUs, reverse direction (T-594).
+Combined run 2597 -> 2602, primary GPU 1 (RTX 5060), second GPU 0
+(AMD RX 6500 XT):
+  primary: hop1-hop5 all True
+  second:  cross through cross-hop5 all True
+  outcome=validated success=True
+Together with T-592 (AMD primary) the six-draw two-GPU chain validates in
+both directions.
+No code changed; the T-593 regression run remains valid.
+196 unit tests, 0 failures.
