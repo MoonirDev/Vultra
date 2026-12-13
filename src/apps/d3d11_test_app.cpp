@@ -46,6 +46,34 @@ float4 PSMain(VSOutput input) : SV_TARGET {
 }
 )";
 
+// Samples the four bound view types so the replay's descriptor writes for
+// array, cube and 3D views are exercised, not just their uploads.
+const char* kTextureViewsHlsl = R"(
+struct VSInput { float3 position : POSITION; };
+struct VSOutput {
+    float4 position : SV_POSITION;
+    float2 uv : TEXCOORD0;
+};
+VSOutput VSMain(VSInput input) {
+    VSOutput output;
+    output.position = float4(input.position, 1.0);
+    output.uv = input.position.xy * 0.5 + 0.5;
+    return output;
+}
+Texture2D tex0 : register(t0);
+Texture2DArray tex1 : register(t1);
+TextureCube tex2 : register(t2);
+Texture3D tex3 : register(t3);
+SamplerState samp : register(s0);
+float4 PSMain(VSOutput input) : SV_TARGET {
+    float4 color = tex0.Sample(samp, input.uv);
+    color += tex1.Sample(samp, float3(input.uv, 0.0));
+    color += tex2.Sample(samp, float3(input.uv, 0.5));
+    color += tex3.Sample(samp, float3(input.uv, 0.5));
+    return color;
+}
+)";
+
 const char* kMrtHlsl = R"(
 struct VSOutput {
     float4 position : SV_POSITION;
@@ -207,8 +235,10 @@ bool CompileSource(const D3DCompileFn compile, const char* source,
     return SUCCEEDED(hr) && blob != nullptr && *blob != nullptr;
 }
 
-bool Compile(const D3DCompileFn compile, const char* entry, const char* target, ID3DBlob** blob) {
-    return CompileSource(compile, kHlsl, "standalone_app.hlsl", entry, target, blob);
+bool Compile(const D3DCompileFn compile, const char* entry, const char* target, ID3DBlob** blob,
+              const char* source = nullptr) {
+    return CompileSource(compile, source != nullptr ? source : kHlsl, "standalone_app.hlsl",
+                         entry, target, blob);
 }
 
 bool ReadFileBytes(const std::string& path, std::vector<uint8_t>* bytes) {
@@ -1092,7 +1122,8 @@ int main(int argc, char** argv) {
             FreeLibrary(compiler_module);
             return 1;
         }
-    } else if (!Compile(compile, "VSMain", "vs_5_0", &vs_blob)) {
+    } else if (!Compile(compile, "VSMain", "vs_5_0", &vs_blob,
+                        texture_views_mode ? kTextureViewsHlsl : nullptr)) {
         if (vs_blob) vs_blob->Release();
         swapchain->Release();
         factory->Release();
@@ -1113,7 +1144,8 @@ int main(int argc, char** argv) {
             FreeLibrary(compiler_module);
             return 1;
         }
-    } else if (!Compile(compile, "PSMain", "ps_5_0", &ps_blob)) {
+    } else if (!Compile(compile, "PSMain", "ps_5_0", &ps_blob,
+                        texture_views_mode ? kTextureViewsHlsl : nullptr)) {
         if (ps_blob) ps_blob->Release();
         if (vs_blob) vs_blob->Release();
         swapchain->Release();
@@ -1265,9 +1297,22 @@ int main(int argc, char** argv) {
                             0.0f, 1.0f};
     int exit_code = 0;
     ID3D11ShaderResourceView* view_srvs[8] = {};
+    ID3D11SamplerState* view_sampler = nullptr;
     if (texture_views_mode && !CreateTextureViewSrvs(device, view_srvs)) {
         std::fprintf(stderr, "texture view creation failed\n");
         exit_code = 1;
+    }
+    if (texture_views_mode && exit_code == 0) {
+        D3D11_SAMPLER_DESC sampler_desc{};
+        sampler_desc.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
+        sampler_desc.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sampler_desc.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sampler_desc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sampler_desc.MaxLOD = D3D11_FLOAT32_MAX;
+        if (FAILED(device->CreateSamplerState(&sampler_desc, &view_sampler))) {
+            std::fprintf(stderr, "texture view sampler creation failed\n");
+            exit_code = 1;
+        }
     }
     for (UINT frame = 0; frame < kFrames && exit_code == 0; ++frame) {
         context->ClearRenderTargetView(rtv, clear);
@@ -1285,6 +1330,7 @@ int main(int argc, char** argv) {
         context->PSSetConstantBuffers(0, 1, &constant_buffer);
         context->PSSetShader(ps, nullptr, 0);
         if (view_srvs[0] != nullptr) context->PSSetShaderResources(0, 8, view_srvs);
+        if (view_sampler != nullptr) context->PSSetSamplers(0, 1, &view_sampler);
         context->Draw(3, 0);
         if (!raw_output_path.empty() && frame == 0) {
             if (!WriteRawBackbuffer(device, context, swapchain, raw_output_path)) {
@@ -1308,6 +1354,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 8; ++i) {
         if (view_srvs[i] != nullptr) view_srvs[i]->Release();
     }
+    if (view_sampler != nullptr) view_sampler->Release();
     if (rtv) rtv->Release();
     if (backbuffer) backbuffer->Release();
     if (rasterizer) rasterizer->Release();

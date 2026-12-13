@@ -1,0 +1,17 @@
+Live game texture views and sampled view replay (T-419).
+Lethal Company captured through the staged proxies (640x360, range 501-900,
+eight-slot proxy). 76 draws bound a non-2D view, e.g.:
+  draw_825..830: slot=0 dim=9 array=6 256x256 mips=9 (BC), RTV samples=0
+  draw_831..839: slot=0 dim=9 array=6 256x256 mips=9 (R16G16B16A16_FLOAT)
+  draw_894: slot0-2 dim=5 array=1, single-sample RTV
+  draw_895: slot1-2 dim=5 array=1, single-sample RTV
+draw_895 replay (external backend, validation):
+  outcome=game-draw-replayed success=True match=True val=0
+draw_894 fails closed: captured draw binaries are missing.
+Most cube draws (825-839) render into a non-2D or multisampled RTV, which
+the replay path does not support yet.
+Test app --texture-views now uses HLSL that samples t0 (2D), t1 (array),
+t2 (cube) and t3 (3D) with s0. Capture range 0-0 through the staged proxies,
+replay: outcome=game-draw-replayed success=True match=True val=0 - the
+array/cube/3D descriptor writes are exercised, not just the uploads.
+193 unit tests, 0 failures.

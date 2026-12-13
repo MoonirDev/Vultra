@@ -1404,7 +1404,11 @@
   showed only `dim=4`), and Racket Nx cannot be re-captured on this machine
   because SteamVR reports `HmdNotFound` (no headset attached). T-418 extended
   capture and replay to PS slots 0-7; a cube at slot 6 from the test app
-  replayed exactly. Re-capturing
+  replayed exactly. T-419 captured array and cube views from Lethal Company:
+  draw_895 (array views at t1/t2) replayed exactly with validation clean, while
+  the cube draws (825-839) render into multisampled or non-2D RTVs that the
+  replay path does not support yet, and draw_894 fails on missing captured
+  binaries. Re-capturing
   needs a headset or SteamVR's null driver, a configuration change that
   requires the owner's approval. The old Racket capture still has `ok=0` for
   its cube and 3D slots, so draw_1 lacks its cube texture. draw_2 had one
