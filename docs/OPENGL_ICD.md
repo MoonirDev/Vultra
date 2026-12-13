@@ -16,14 +16,15 @@ exists, what was observed, and the options with a recommendation.
   context, draws into an FBO, reads the pixels back and replays them through
   Vulkan exactly. That is probe evidence, not a game path.
 
-## Observed failure (2026-12-13)
+## Observed state (2026-12-13, corrected)
 
-- `vultra_opengl_app.exe` with the shim staged as `opengl32.dll` reports
-  `context creation failed`.
-- The same app **without** the shim also reports `context creation failed` in
-  this session, so the failure cannot be attributed to the shim alone: this
-  environment does not provide a usable WGL context for the app's hidden
-  window. The probe's offscreen path is the one that works.
+- An earlier run reported `context creation failed` for `vultra_opengl_app.exe`
+  with and without the shim. That binary was stale: after rebuilding, the app
+  creates a GL context, renders and prints the center pixel
+  (`64,102,191,255`), both **without** the shim and **with** the shim staged as
+  `opengl32.dll` (plus `opengl32_real.dll`).
+- So context creation through the app-local shim works; the OpenGL decision is
+  about how much to capture/redirect, not about a broken context.
 
 ## Options
 

@@ -84,9 +84,16 @@ int main() {
         std::printf("pixel format selection failed\n");
         return 1;
     }
+    SetLastError(0);
     HGLRC context = wgl_create(dc);
-    if (context == nullptr || !wgl_make_current(dc, context)) {
-        std::printf("context creation failed\n");
+    if (context == nullptr) {
+        std::printf("wglCreateContext failed (GetLastError=%lu)\n",
+                    static_cast<unsigned long>(GetLastError()));
+        return 1;
+    }
+    if (!wgl_make_current(dc, context)) {
+        std::printf("wglMakeCurrent failed (GetLastError=%lu)\n",
+                    static_cast<unsigned long>(GetLastError()));
         return 1;
     }
 
