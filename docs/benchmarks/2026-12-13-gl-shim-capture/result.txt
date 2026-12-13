@@ -1,0 +1,17 @@
+GL capture through the app-local shim (T-524).
+The opengl32 shim records the framebuffer around the first glDrawElements
+when VULTRA_GL_CAPTURE_DIR is set (rtv_before.bin / rtv_after.bin plus a
+capture.txt summary with the draw parameters and changed=<0|1>).
+Running vultra_opengl_app with the shim staged and VULTRA_GL_CAPTURE_DIR set:
+  app: capture=written center=64,102,191,255 exit=0
+  the capture dir contains the full Vultra GL format written by the app:
+  manifest.txt, shaders/manifest.txt + shader_0_vs.glsl + shader_1_ps.glsl,
+  vb.bin, ib.bin, input_layout.txt, rtv_before/after.bin, texture slots,
+  vs_cb0-2.bin.
+Replaying it with the GLSL-to-SPIR-V boundary (glslc) and validation:
+  outcome=failed match=False val=2
+  error=Vulkan replay did not match the captured D3D11 RTV
+  gpu=AMD Radeon RX 6500 XT
+So the GL draw now reaches Vulkan, and the remaining work is the two
+validation errors and the pixel mismatch.
+196 unit tests, 0 failures.
