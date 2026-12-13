@@ -1,0 +1,14 @@
+Correction: the cube-face residual is resolved (T-460).
+The T-459 tally reported 32/42 but its script reused per-draw JSON
+results from a previous capture (same draw file names), mixing stale
+matches with fresh capture data. The script now always re-runs and keys
+its JSON by capture name.
+Correct tally on the exact-subresource capture (views16, 500-900), all 42
+cube faces replayed fresh:
+  matched 42 of 42
+  mip 0-6: 6/6 each
+So with CopySubresourceRegion of the exact subresource, every cube face at
+every captured mip replays exactly. The slice-1/draw_814 contradiction and
+the apparent CB-sensitivity residual were artifacts of the CopyResource
+readback, not shader differences.
+194 unit tests, 0 failures.

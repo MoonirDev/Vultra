@@ -1530,7 +1530,8 @@
 - **K-122** T-459: the RTV-after capture used `CopyResource` of the whole
   texture plus a manual slice offset, which read the wrong subresource for most
   cube faces (only 9/42 targets appeared changed). Copying the exact
-  subresource with `CopySubresourceRegion` fixes that: 42/42 targets change and
-  32/42 faces replay exactly (mip 0 6/6, slice 1 fixed). The remaining failures
-  correlate with different `ps_cb0` values across faces that D3D11 renders
-  identically - the K-120 constant-buffer sensitivity residual.
+  subresource with `CopySubresourceRegion` fixes that. T-460 corrected the
+  tally: the earlier 32/42 figure reused stale per-draw JSONs, and the fresh
+  tally is 42/42 (mips 0-6 all 6/6). The slice-1/draw_814 contradiction and the
+  apparent CB-sensitivity residual were readback artifacts, not shader
+  differences.
