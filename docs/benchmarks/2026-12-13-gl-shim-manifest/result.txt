@@ -1,0 +1,21 @@
+A shim-only GL capture replays exactly (T-529).
+The opengl32 shim now writes, for the first draw, everything the replay
+needs into <capture>\shim:
+  manifest.txt (derived from live state: index count, stride, VB/IB bytes,
+    layout count, viewport, topology, RTV extent, blend/depth/scissor/cull,
+    sampler filter, VS/PS source hashes)
+  shaders\manifest.txt + shader_0_vs.glsl + shader_1_ps.glsl
+  vb.bin, ib.bin, input_layout.txt (ATTRIB/location semantics)
+  texture_slot0.bin/chain, texture.bin/chain, texture_slots.txt
+  vs_cb0-2.bin, ps_cb0.bin (default uniforms plus the cb0 uniform block
+    read from the bound UBO)
+  rtv_before.bin, rtv_after.bin
+Copying shim\* to a clean directory (no application-written files) and
+replaying it with glslc and validation:
+  game-draw-replayed match=True val=0 max_delta=0
+  ps_cb0 = 0000803ecdcccc3e0000403f0000803f (0.25,0.4,0.75,1.0), exactly
+  the application's values
+So a GL draw can be captured and replayed without the application writing
+the capture itself. The shim writes under shim\ for development isolation;
+a production run would write to the capture root.
+196 unit tests, 0 failures.

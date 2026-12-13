@@ -4,10 +4,10 @@
 // to `opengl32_real.dll` (a copy of the system DLL staged beside the
 // application), so GDI's pixel-format path and the ICD keep working. Only
 // glDrawElements is implemented here: it forwards to the real function, logs
-// the draw and, when VULTRA_GL_CAPTURE_DIR is set, records the framebuffer
-// around the first draw plus the bound program's GLSL sources. It is staged
-// beside an application as opengl32.dll and never installed over the system
-// DLL.
+// the draw and, when VULTRA_GL_CAPTURE_DIR is set, records the framebuffer, the
+// bound program's GLSL sources, the vertex/index buffers, the attribute layout
+// and a Vultra-format manifest for the first draw. It is staged beside an
+// application as opengl32.dll and never installed over the system DLL.
 
 #include <windows.h>
 
@@ -74,31 +74,49 @@ uint64_t Fnv1a(const std::string& text) {
 }
 
 using GetIntegervFn = void(WINAPI*)(unsigned, int*);
-using GetBufferParameterivFn = void(WINAPI*)(unsigned, unsigned, int*);
-using GetBufferSubDataFn = void(WINAPI*)(unsigned, int, int, void*);
-using GetVertexAttribivFn = void(WINAPI*)(unsigned, unsigned, int*);
-using GetVertexAttribPointervFn = void(WINAPI*)(unsigned, unsigned, void**);
+using ReadPixelsFn = void(WINAPI*)(int, int, int, int, unsigned, unsigned, void*);
+using GetProgramivFn = void(WINAPI*)(unsigned, unsigned, int*);
+using GetAttachedShadersFn = void(WINAPI*)(unsigned, unsigned, int*, unsigned*);
+using GetShaderivFn = void(WINAPI*)(unsigned, unsigned, int*);
+using GetShaderSourceFn = void(WINAPI*)(unsigned, int, int*, char*);
+using WglGetProcAddressFn = PROC(WINAPI*)(LPCSTR);
 
-// Captures the bound vertex/index buffers and the enabled attribute layout.
-// Returns false when the buffers cannot be read.
-bool CaptureGeometry(void* real_wgl, std::string* layout_text) {
-    using WglGetProcAddressFn = PROC(WINAPI*)(LPCSTR);
-    const auto real_wgl_address =
-        reinterpret_cast<WglGetProcAddressFn>(real_wgl);
-    if (real_wgl_address == nullptr) return false;
-    const auto get_buffer_parameteriv =
-        reinterpret_cast<GetBufferParameterivFn>(
-            real_wgl_address("glGetBufferParameteriv"));
-    const auto get_buffer_sub_data = reinterpret_cast<GetBufferSubDataFn>(
-        real_wgl_address("glGetBufferSubData"));
-    const auto get_attrib_iv =
-        reinterpret_cast<GetVertexAttribivFn>(real_wgl_address("glGetVertexAttribiv"));
-    const auto get_attrib_pointer = reinterpret_cast<GetVertexAttribPointervFn>(
-        real_wgl_address("glGetVertexAttribPointerv"));
+struct GeometryCapture {
+    std::string layout;
+    std::vector<unsigned char> vb;
+    std::vector<unsigned char> ib;
+    int stride = 0;
+    unsigned elements = 0;
+};
+
+// GL 2.0+ entry points are not exports of opengl32.dll; resolve them through
+// the real wglGetProcAddress.
+template <typename T>
+T GlProc(const char* name) {
+    static const auto real = RealModule() != nullptr
+                                ? reinterpret_cast<WglGetProcAddressFn>(
+                                      GetProcAddress(RealModule(),
+                                                     "wglGetProcAddress"))
+                                : nullptr;
+    return real != nullptr ? reinterpret_cast<T>(real(name)) : T{};
+}
+
+bool CaptureGeometry(GeometryCapture* out) {
+    using GetBufferParameterivFn = void(WINAPI*)(unsigned, unsigned, int*);
+    using GetBufferSubDataFn = void(WINAPI*)(unsigned, int, int, void*);
+    using GetVertexAttribivFn = void(WINAPI*)(unsigned, unsigned, int*);
+    using GetVertexAttribPointervFn = void(WINAPI*)(unsigned, unsigned, void**);
     const auto get_integer = reinterpret_cast<GetIntegervFn>(
         GetProcAddress(RealModule(), "glGetIntegerv"));
-    if (!get_buffer_parameteriv || !get_buffer_sub_data || !get_attrib_iv ||
-        !get_attrib_pointer || !get_integer) {
+    const auto get_buffer_parameteriv =
+        GlProc<GetBufferParameterivFn>("glGetBufferParameteriv");
+    const auto get_buffer_sub_data =
+        GlProc<GetBufferSubDataFn>("glGetBufferSubData");
+    const auto get_attrib_iv = GlProc<GetVertexAttribivFn>("glGetVertexAttribiv");
+    const auto get_attrib_pointer =
+        GlProc<GetVertexAttribPointervFn>("glGetVertexAttribPointerv");
+    if (!get_integer || !get_buffer_parameteriv || !get_buffer_sub_data ||
+        !get_attrib_iv || !get_attrib_pointer) {
         return false;
     }
     int array_buffer = 0;
@@ -108,18 +126,17 @@ bool CaptureGeometry(void* real_wgl, std::string* layout_text) {
     if (array_buffer == 0 || element_buffer == 0) return false;
     int vb_size = 0;
     int ib_size = 0;
-    get_buffer_parameteriv(0x8892 /* ARRAY_BUFFER */, 0x8764 /* BUFFER_SIZE */, &vb_size);
+    get_buffer_parameteriv(0x8892 /* ARRAY_BUFFER */, 0x8764 /* BUFFER_SIZE */,
+                           &vb_size);
     get_buffer_parameteriv(0x8893 /* ELEMENT_ARRAY_BUFFER */, 0x8764, &ib_size);
     if (vb_size <= 0 || ib_size <= 0 || vb_size > 16 * 1024 * 1024 ||
         ib_size > 16 * 1024 * 1024) {
         return false;
     }
-    std::vector<unsigned char> vb(static_cast<size_t>(vb_size));
-    std::vector<unsigned char> ib(static_cast<size_t>(ib_size));
-    get_buffer_sub_data(0x8892, 0, vb_size, vb.data());
-    get_buffer_sub_data(0x8893, 0, ib_size, ib.data());
-    WriteCaptureBytes("shim\\vb.bin", vb.data(), vb.size());
-    WriteCaptureBytes("shim\\ib.bin", ib.data(), ib.size());
+    out->vb.resize(static_cast<size_t>(vb_size));
+    out->ib.resize(static_cast<size_t>(ib_size));
+    get_buffer_sub_data(0x8892, 0, vb_size, out->vb.data());
+    get_buffer_sub_data(0x8893, 0, ib_size, out->ib.data());
     const auto format_for = [](int type, int size) -> int {
         if (type == 0x1406 /* FLOAT */) {
             if (size == 1) return 41;
@@ -129,7 +146,6 @@ bool CaptureGeometry(void* real_wgl, std::string* layout_text) {
         }
         return 0;
     };
-    layout_text->clear();
     for (unsigned location = 0; location < 8; ++location) {
         int enabled = 0;
         int size = 0;
@@ -144,52 +160,36 @@ bool CaptureGeometry(void* real_wgl, std::string* layout_text) {
         get_attrib_pointer(location, 0x8645 /* POINTER */, &pointer);
         const int format = format_for(type, size);
         if (format == 0) continue;
-        *layout_text += "semantic=ATTRIB semantic_index=" + std::to_string(location) +
-                        " format=" + std::to_string(format) + " slot=0 offset=" +
-                        std::to_string(reinterpret_cast<uintptr_t>(pointer)) +
-                        " classification=0 step=0\n";
+        if (out->elements == 0) out->stride = stride;
+        ++out->elements;
+        out->layout +=
+            "semantic=ATTRIB semantic_index=" + std::to_string(location) +
+            " format=" + std::to_string(format) + " slot=0 offset=" +
+            std::to_string(reinterpret_cast<uintptr_t>(pointer)) +
+            " classification=0 step=0\n";
     }
-    return !layout_text->empty();
+    return out->elements != 0;
 }
 
-using ReadPixelsFn = void(WINAPI*)(int, int, int, int, unsigned, unsigned, void*);
-using GetProgramivFn = void(WINAPI*)(unsigned, unsigned, int*);
-using GetAttachedShadersFn = void(WINAPI*)(unsigned, unsigned, int*, unsigned*);
-using GetShaderivFn = void(WINAPI*)(unsigned, unsigned, int*);
-using GetShaderSourceFn = void(WINAPI*)(unsigned, int, int*, char*);
-
-// Writes the bound program's GLSL sources as shaders/manifest.txt plus
-// shader_<n>_<stage>.glsl. OpenGL has no DXBC container, so the sources are
-// stored as text (same as the probe capture).
-void CaptureShaders(HMODULE real) {
-    if (real == nullptr) return;
-    const auto get_integer =
-        reinterpret_cast<GetIntegervFn>(GetProcAddress(real, "glGetIntegerv"));
-    // GL 2.0 entry points are not exports of opengl32.dll; the real
-    // wglGetProcAddress resolves them.
-    using WglGetProcAddressFn = PROC(WINAPI*)(LPCSTR);
-    const auto real_wgl = reinterpret_cast<WglGetProcAddressFn>(
-        GetProcAddress(real, "wglGetProcAddress"));
-    const auto resolve = [real_wgl](const char* name) -> PROC {
-        return real_wgl != nullptr ? real_wgl(name) : nullptr;
-    };
-    const auto get_programiv =
-        reinterpret_cast<GetProgramivFn>(resolve("glGetProgramiv"));
-    const auto get_attached =
-        reinterpret_cast<GetAttachedShadersFn>(resolve("glGetAttachedShaders"));
-    const auto get_shaderiv =
-        reinterpret_cast<GetShaderivFn>(resolve("glGetShaderiv"));
+// Writes shaders/manifest.txt plus shader_<n>_<stage>.glsl and returns the
+// source hashes. OpenGL has no DXBC container, so sources are stored as text.
+void CaptureShaders(uint64_t* vs_hash, uint64_t* ps_hash) {
+    const auto get_integer = reinterpret_cast<GetIntegervFn>(
+        GetProcAddress(RealModule(), "glGetIntegerv"));
+    const auto get_programiv = GlProc<GetProgramivFn>("glGetProgramiv");
+    const auto get_attached = GlProc<GetAttachedShadersFn>("glGetAttachedShaders");
+    const auto get_shaderiv = GlProc<GetShaderivFn>("glGetShaderiv");
     const auto get_shader_source =
-        reinterpret_cast<GetShaderSourceFn>(resolve("glGetShaderSource"));
+        GlProc<GetShaderSourceFn>("glGetShaderSource");
     if (!get_integer || !get_programiv || !get_attached || !get_shaderiv ||
         !get_shader_source) {
         return;
     }
     int program = 0;
-    get_integer(0x8B8D /* GL_CURRENT_PROGRAM */, &program);
+    get_integer(0x8B8D /* CURRENT_PROGRAM */, &program);
     if (program == 0) return;
     int attached = 0;
-    get_programiv(static_cast<unsigned>(program), 0x8B86 /* ATTACHED_SHADERS */,
+    get_programiv(static_cast<unsigned>(program), 0x8B85 /* ATTACHED_SHADERS */,
                   &attached);
     if (attached <= 0 || attached > 8) return;
     unsigned shaders[8] = {};
@@ -200,14 +200,14 @@ void CaptureShaders(HMODULE real) {
     int index = 0;
     for (int i = 0; i < returned; ++i) {
         int type = 0;
-        get_shaderiv(shaders[i], 0x8B4F /* GL_SHADER_TYPE */, &type);
+        get_shaderiv(shaders[i], 0x8B4F /* SHADER_TYPE */, &type);
         const char* stage = type == 0x8B31 /* VERTEX_SHADER */
                                 ? "vs"
                                 : (type == 0x8B30 /* FRAGMENT_SHADER */ ? "ps"
                                                                       : nullptr);
         if (stage == nullptr) continue;
         int length = 0;
-        get_shaderiv(shaders[i], 0x8B88 /* GL_SHADER_SOURCE_LENGTH */, &length);
+        get_shaderiv(shaders[i], 0x8B88 /* SHADER_SOURCE_LENGTH */, &length);
         if (length <= 0 || length > 64 * 1024) continue;
         std::vector<char> source(static_cast<size_t>(length) + 1, 0);
         int written = 0;
@@ -215,7 +215,8 @@ void CaptureShaders(HMODULE real) {
         const std::string text(source.data(),
                                written > 0 ? static_cast<size_t>(written) : 0);
         char name[64] = {};
-        std::snprintf(name, sizeof(name), "shim\\shaders\\shader_%d_%s.glsl", index, stage);
+        std::snprintf(name, sizeof(name), "shim\\shaders\\shader_%d_%s.glsl",
+                      index, stage);
         WriteCaptureBytes(name, text.data(), text.size());
         char line[256] = {};
         std::snprintf(line, sizeof(line),
@@ -223,12 +224,55 @@ void CaptureShaders(HMODULE real) {
                       stage, index, stage, static_cast<unsigned>(text.size()),
                       static_cast<unsigned long long>(Fnv1a(text)));
         manifest += line;
+        if (stage[0] == 'v') {
+            *vs_hash = Fnv1a(text);
+        } else {
+            *ps_hash = Fnv1a(text);
+        }
         ++index;
     }
     if (!manifest.empty()) {
         WriteCaptureBytes("shim\\shaders\\manifest.txt", manifest.data(),
                           manifest.size());
     }
+}
+
+uint32_t MapBlendFactor(int gl_factor) {
+    switch (gl_factor) {
+    case 0x0000: return 1;   // ZERO
+    case 0x0001: return 2;   // ONE
+    case 0x0300: return 4;   // SRC_COLOR
+    case 0x0301: return 3;   // ONE_MINUS_SRC_COLOR
+    case 0x0302: return 5;   // SRC_ALPHA
+    case 0x0303: return 6;   // ONE_MINUS_SRC_ALPHA
+    case 0x0304: return 8;   // DST_ALPHA
+    case 0x0305: return 7;   // ONE_MINUS_DST_ALPHA
+    case 0x0306: return 10;  // DST_COLOR
+    case 0x0307: return 9;   // ONE_MINUS_DST_COLOR
+    default: return 2;      // ONE
+    }
+}
+
+uint32_t MapDepthFunc(int gl_func) {
+    switch (gl_func) {
+    case 0x0200: return 1;  // NEVER
+    case 0x0201: return 2;  // LESS
+    case 0x0202: return 3;  // EQUAL
+    case 0x0203: return 4;  // LEQUAL
+    case 0x0204: return 5;  // GREATER
+    case 0x0205: return 6;  // NOTEQUAL
+    case 0x0206: return 7;  // GEQUAL
+    default: return 8;     // ALWAYS
+    }
+}
+
+uint32_t MapSamplerFilter(int gl_min, int gl_mag) {
+    const bool min_linear = gl_min == 0x2601 || gl_min == 0x2701 ||
+                            gl_min == 0x2703;
+    const bool mag_linear = gl_mag == 0x2601;
+    if (min_linear && mag_linear) return 21;  // MIN_MAG_MIP_LINEAR
+    if (mag_linear) return 20;                // MIN_MAG_LINEAR_MIP_POINT
+    return 0;                                // MIN_MAG_MIP_POINT
 }
 
 } // namespace
@@ -247,11 +291,8 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
                   count, type, indices);
     LogLine(line);
 
-    // Record the framebuffer around the first draw when a capture directory is
-    // set. The pixels are the same bottom-up RGBA8 readback the probe uses.
     char capture_path[MAX_PATH] = {};
-    const bool capture =
-        !captured && CaptureDirectory(capture_path, MAX_PATH);
+    const bool capture = !captured && CaptureDirectory(capture_path, MAX_PATH);
     int width = 0;
     int height = 0;
     std::vector<unsigned char> before;
@@ -263,7 +304,7 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
             GetProcAddress(RealModule(), "glGetIntegerv"));
         if (read_pixels != nullptr && get_integer != nullptr) {
             int viewport[4] = {};
-            get_integer(0x0BA2 /* GL_VIEWPORT */, viewport);
+            get_integer(0x0BA2 /* VIEWPORT */, viewport);
             width = viewport[2];
             height = viewport[3];
             if (width > 0 && height > 0 && width <= 4096 && height <= 4096) {
@@ -276,33 +317,270 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
 
     if (fn != nullptr) fn(mode, count, type, indices);
 
-    if (!before.empty() && read_pixels != nullptr) {
-        std::vector<unsigned char> after(before.size());
-        read_pixels(0, 0, width, height, 0x1908, 0x1401, after.data());
-        WriteCaptureBytes("shim\\rtv_before.bin", before.data(), before.size());
-        WriteCaptureBytes("shim\\rtv_after.bin", after.data(), after.size());
-        const bool changed = std::memcmp(before.data(), after.data(),
-                                         before.size()) != 0;
-        char summary[256] = {};
-        std::snprintf(summary, sizeof(summary),
-                      "capture width=%d height=%d bytes=%zu changed=%d", width,
-                      height, before.size(), changed ? 1 : 0);
-        LogLine(summary);
-        captured = true;
-        CaptureShaders(RealModule());
-        std::string layout_text;
-        if (CaptureGeometry(
-                reinterpret_cast<void*>(GetProcAddress(RealModule(),
-                                                      "wglGetProcAddress")),
-                &layout_text)) {
-            WriteCaptureBytes("shim\\input_layout.txt", layout_text.data(),
-                              layout_text.size());
-            LogLine("geometry captured: " + std::to_string(layout_text.size()) +
-                    " layout bytes");
-        } else {
-            LogLine("geometry capture failed");
+    if (before.empty() || read_pixels == nullptr) return;
+    std::vector<unsigned char> after(before.size());
+    read_pixels(0, 0, width, height, 0x1908, 0x1401, after.data());
+    WriteCaptureBytes("shim\\rtv_before.bin", before.data(), before.size());
+    WriteCaptureBytes("shim\\rtv_after.bin", after.data(), after.size());
+    const bool changed =
+        std::memcmp(before.data(), after.data(), before.size()) != 0;
+    char summary[256] = {};
+    std::snprintf(summary, sizeof(summary),
+                  "capture width=%d height=%d bytes=%zu changed=%d", width,
+                  height, before.size(), changed ? 1 : 0);
+    LogLine(summary);
+    captured = true;
+
+    uint64_t vs_hash = 0;
+    uint64_t ps_hash = 0;
+    CaptureShaders(&vs_hash, &ps_hash);
+
+    GeometryCapture geometry;
+    const bool geometry_ok = CaptureGeometry(&geometry);
+    if (geometry_ok) {
+        WriteCaptureBytes("shim\\vb.bin", geometry.vb.data(), geometry.vb.size());
+        WriteCaptureBytes("shim\\ib.bin", geometry.ib.data(), geometry.ib.size());
+        WriteCaptureBytes("shim\\input_layout.txt", geometry.layout.data(),
+                          geometry.layout.size());
+    }
+
+    const auto get_integer = reinterpret_cast<GetIntegervFn>(
+        GetProcAddress(RealModule(), "glGetIntegerv"));
+    using IsEnabledFn = unsigned char(WINAPI*)(unsigned);
+    const auto is_enabled = reinterpret_cast<IsEnabledFn>(
+        GetProcAddress(RealModule(), "glIsEnabled"));
+    int viewport[4] = {};
+    get_integer(0x0BA2 /* VIEWPORT */, viewport);
+    int blend_enabled = 0;
+    int depth_enabled = 0;
+    int scissor_enabled = 0;
+    int cull_enabled = 0;
+    int depth_func = 0x0201;
+    int depth_write = 1;
+    int blend_src = 1;
+    int blend_dst = 0;
+    int blend_src_alpha = 1;
+    int blend_dst_alpha = 0;
+    int scissor_box[4] = {0, 0, width, height};
+    int min_filter = 0x2600;
+    int mag_filter = 0x2600;
+    if (is_enabled != nullptr) {
+        blend_enabled = is_enabled(0x0BE2 /* BLEND */) ? 1 : 0;
+        depth_enabled = is_enabled(0x0B71 /* DEPTH_TEST */) ? 1 : 0;
+        scissor_enabled = is_enabled(0x0C11 /* SCISSOR_TEST */) ? 1 : 0;
+        cull_enabled = is_enabled(0x0B44 /* CULL_FACE */) ? 1 : 0;
+    }
+    get_integer(0x0B72 /* DEPTH_WRITEMASK */, &depth_write);
+    get_integer(0x0B74 /* DEPTH_FUNC */, &depth_func);
+    if (scissor_enabled) get_integer(0x0C10 /* SCISSOR_BOX */, scissor_box);
+    if (blend_enabled) {
+        get_integer(0x80C9 /* BLEND_SRC_RGB */, &blend_src);
+        get_integer(0x80C8 /* BLEND_DST_RGB */, &blend_dst);
+        get_integer(0x80CB /* BLEND_SRC_ALPHA */, &blend_src_alpha);
+        get_integer(0x80CA /* BLEND_DST_ALPHA */, &blend_dst_alpha);
+    }
+    get_integer(0x2801 /* TEXTURE_MIN_FILTER */, &min_filter);
+    get_integer(0x2800 /* TEXTURE_MAG_FILTER */, &mag_filter);
+
+    // Texture unit 0 when a 2D texture is bound.
+    int texture_width = 0;
+    int texture_height = 0;
+    int texture_ok = 0;
+    int bound_texture = 0;
+    get_integer(0x8069 /* TEXTURE_BINDING_2D */, &bound_texture);
+    if (bound_texture != 0) {
+        using GetTexLevelParameterivFn = void(WINAPI*)(unsigned, int, unsigned, int*);
+        using GetTexImageFn = void(WINAPI*)(unsigned, int, unsigned, unsigned, void*);
+        // GL 1.1 core function: a direct opengl32 export, not a wgl one.
+        const auto get_tex_level = reinterpret_cast<GetTexLevelParameterivFn>(
+            GetProcAddress(RealModule(), "glGetTexLevelParameteriv"));
+        const auto get_tex_image = reinterpret_cast<GetTexImageFn>(
+            GetProcAddress(RealModule(), "glGetTexImage"));
+        if (get_tex_level != nullptr && get_tex_image != nullptr) {
+            get_tex_level(0x0DE1 /* TEXTURE_2D */, 0, 0x1000 /* WIDTH */,
+                          &texture_width);
+            get_tex_level(0x0DE1, 0, 0x1001 /* HEIGHT */, &texture_height);
+            if (texture_width > 0 && texture_height > 0 && texture_width <= 4096 &&
+                texture_height <= 4096) {
+                std::vector<unsigned char> pixels(
+                    static_cast<size_t>(texture_width) * texture_height * 4);
+                get_tex_image(0x0DE1, 0, 0x1908 /* RGBA */, 0x1401 /* UBYTE */,
+                              pixels.data());
+                texture_ok = 1;
+                WriteCaptureBytes("shim\\texture_slot0.bin", pixels.data(),
+                                  pixels.size());
+                WriteCaptureBytes("shim\\texture_slot0_chain.bin", pixels.data(),
+                                  pixels.size());
+                WriteCaptureBytes("shim\\texture.bin", pixels.data(),
+                                  pixels.size());
+                WriteCaptureBytes("shim\\texture_chain.bin", pixels.data(),
+                                  pixels.size());
+                const std::string slots =
+                    "slot=0 ok=1 format=28 width=" + std::to_string(texture_width) +
+                    " height=" + std::to_string(texture_height) +
+                    " mips=1 srv_most=0 srv_mips=1 dim=4 array=1 samples=1 "
+                    "file=texture_slot0.bin chain=texture_slot0_chain.bin\n";
+                WriteCaptureBytes("shim\\texture_slots.txt", slots.data(),
+                                  slots.size());
+            }
         }
     }
+    // Active default-block uniforms, packed into vec4 registers in the order
+    // the program reports them. The same registers are written to both stages,
+    // so a uniform used by either shader finds its values (simple shaders; a
+    // per-stage packing would be needed for complex ones).
+    std::vector<unsigned char> uniform_registers(64, 0);
+    {
+        using GetActiveUniformFn = void(WINAPI*)(unsigned, unsigned, int, int*, int*,
+                                                 unsigned*, char*);
+        using GetUniformLocationFn = int(WINAPI*)(unsigned, const char*);
+        using GetUniformfvFn = void(WINAPI*)(unsigned, int, float*);
+        const auto get_programiv2 = GlProc<GetProgramivFn>("glGetProgramiv");
+        const auto get_active_uniform =
+            GlProc<GetActiveUniformFn>("glGetActiveUniform");
+        const auto get_uniform_location =
+            GlProc<GetUniformLocationFn>("glGetUniformLocation");
+        const auto get_uniform_fv = GlProc<GetUniformfvFn>("glGetUniformfv");
+        int program = 0;
+        get_integer(0x8B8D /* CURRENT_PROGRAM */, &program);
+        LogLine("uniforms: program=" + std::to_string(program) +
+                " entries=" + std::to_string(get_programiv2 != nullptr) +
+                std::to_string(get_active_uniform != nullptr) +
+                std::to_string(get_uniform_location != nullptr) +
+                std::to_string(get_uniform_fv != nullptr));
+        if (program != 0 && get_programiv2 && get_active_uniform &&
+            get_uniform_location && get_uniform_fv) {
+            int uniform_count = 0;
+            get_programiv2(static_cast<unsigned>(program), 0x8B86 /* ACTIVE_UNIFORMS */,
+                           &uniform_count);
+            LogLine("uniforms: count=" + std::to_string(uniform_count));
+            size_t register_offset = 0;
+            for (int i = 0; i < uniform_count && i < 16; ++i) {
+                char name[256] = {};
+                int name_length = 0;
+                int size = 0;
+                unsigned type_value = 0;
+                get_active_uniform(static_cast<unsigned>(program),
+                                   static_cast<unsigned>(i), sizeof(name),
+                                   &name_length, &size, &type_value, name);
+                const int location =
+                    get_uniform_location(static_cast<unsigned>(program), name);
+                LogLine("uniform " + std::to_string(i) + " name=" + name +
+                        " type=" + std::to_string(type_value) +
+                        " size=" + std::to_string(size) +
+                        " location=" + std::to_string(location));
+                if (location < 0) continue;
+                float values[16] = {};
+                get_uniform_fv(static_cast<unsigned>(program), location, values);
+                LogLine("uniform value " + std::to_string(values[0]) + "," +
+                        std::to_string(values[1]) + "," + std::to_string(values[2]) +
+                        "," + std::to_string(values[3]));
+                if (register_offset + 16 > uniform_registers.size()) break;
+                std::memcpy(uniform_registers.data() + register_offset, values, 16);
+                register_offset += 16;
+            }
+        }
+    }
+    // Uniform block cb0 (the D3D cb0 convention): read the buffer bound to its
+    // binding point so block members are captured, not just loose uniforms.
+    {
+        using GetUniformBlockIndexFn = unsigned(WINAPI*)(unsigned, const char*);
+        using GetActiveUniformBlockivFn = void(WINAPI*)(unsigned, unsigned, unsigned,
+                                                        int*);
+        using GetIntegeri_vFn = void(WINAPI*)(unsigned, unsigned, int*);
+        using BindBufferFn = void(WINAPI*)(unsigned, unsigned);
+        using GetBufferParameterivFn = void(WINAPI*)(unsigned, unsigned, int*);
+        using GetBufferSubDataFn = void(WINAPI*)(unsigned, int, int, void*);
+        const auto get_block_index =
+            GlProc<GetUniformBlockIndexFn>("glGetUniformBlockIndex");
+        const auto get_block_iv =
+            GlProc<GetActiveUniformBlockivFn>("glGetActiveUniformBlockiv");
+        const auto get_integer_i_v = GlProc<GetIntegeri_vFn>("glGetIntegeri_v");
+        const auto bind_buffer = GlProc<BindBufferFn>("glBindBuffer");
+        const auto get_buffer_parameteriv =
+            GlProc<GetBufferParameterivFn>("glGetBufferParameteriv");
+        const auto get_buffer_sub_data =
+            GlProc<GetBufferSubDataFn>("glGetBufferSubData");
+        int program = 0;
+        get_integer(0x8B8D /* CURRENT_PROGRAM */, &program);
+        if (program != 0 && get_block_index && get_block_iv && get_integer_i_v &&
+            bind_buffer && get_buffer_parameteriv && get_buffer_sub_data) {
+            const unsigned block =
+                get_block_index(static_cast<unsigned>(program), "cb0");
+            if (block != 0xFFFFFFFFu) {
+                int binding = 0;
+                get_block_iv(static_cast<unsigned>(program), block,
+                             0x8A3F /* UNIFORM_BLOCK_BINDING */, &binding);
+                int buffer = 0;
+                get_integer_i_v(0x8A28 /* UNIFORM_BUFFER_BINDING */,
+                                static_cast<unsigned>(binding), &buffer);
+                if (buffer != 0) {
+                    int previous = 0;
+                    get_integer(0x8A11 /* UNIFORM_BUFFER */, &previous);
+                    bind_buffer(0x8A11, static_cast<unsigned>(buffer));
+                    int size = 0;
+                    get_buffer_parameteriv(0x8A11, 0x8764 /* BUFFER_SIZE */, &size);
+                    if (size > 0 && size <= 1024) {
+                        std::vector<unsigned char> data(static_cast<size_t>(size));
+                        get_buffer_sub_data(0x8A11, 0, size, data.data());
+                        const size_t copy = (std::min)(data.size(), size_t{16});
+                        std::memcpy(uniform_registers.data(), data.data(), copy);
+                        if (data.size() > 16) {
+                            std::memcpy(uniform_registers.data() + 16,
+                                        data.data() + 16,
+                                        (std::min)(data.size() - 16, size_t{16}));
+                        }
+                        LogLine("uniform block cb0 size=" + std::to_string(size));
+                    }
+                    bind_buffer(0x8A11, static_cast<unsigned>(previous));
+                }
+            }
+        }
+    }
+    WriteCaptureBytes("shim\\vs_cb0.bin", uniform_registers.data(), 16);
+    WriteCaptureBytes("shim\\vs_cb1.bin", uniform_registers.data() + 16, 16);
+    WriteCaptureBytes("shim\\vs_cb2.bin", uniform_registers.data() + 32, 16);
+    WriteCaptureBytes("shim\\ps_cb0.bin", uniform_registers.data(), 16);
+
+    const unsigned ib_format = type == 0x1405 /* UNSIGNED_INT */ ? 42u : 57u;
+    const unsigned topology = mode == 0x0005 /* TRIANGLE_STRIP */ ? 5u : 4u;
+    char manifest[2048] = {};
+    std::snprintf(
+        manifest, sizeof(manifest),
+        "api=opengl draw_index=0 type=DrawIndexed index_count=%d start_index=0 "
+        "base_vertex=0 vertex_count=0 start_vertex=0 instances=1 start_instance=0 "
+        "indirect=0 indirect_bytes=0 stride=%d vb_offset=0 vb_bytes=%u "
+        "ib_format=%u ib_offset=0 ib_bytes=%u input_elements=%u "
+        "viewport=%d,%d,%dx%d topology=%u rtv_format=28 rtv_width=%d "
+        "rtv_height=%d rtv_samples=1 rtv_ok=1 rtv_id=1 rtv_resource_id=1 "
+        "rtv_count=1 rtv1_format=0 rtv1_width=0 rtv1_height=0 rtv1_samples=0 "
+        "rtv1_ok=0 blend=%d write_mask=15 src_blend=%u dest_blend=%u blend_op=1 "
+        "src_blend_alpha=%u dest_blend_alpha=%u blend_op_alpha=1 "
+        "independent_blend=0 blend1=0 write_mask1=15 src_blend1=2 dest_blend1=1 "
+        "blend_op1=1 src_blend_alpha1=2 dest_blend_alpha1=1 blend_op_alpha1=1 "
+        "blend_factor=1.000,1.000,1.000,1.000 depth=%d depth_write=%d "
+        "depth_func=%u dsv_ok=0 depth_format=0 depth_width=0 depth_height=0 "
+        "depth_samples=0 depth_read_only=0 depth_mip_slice=0 stencil=0 fill=3 "
+        "cull=%u front_ccw=1 depth_bias=0 slope_bias=0.000000 bias_clamp=0.000000 "
+        "scissor=%d sample_mask=4294967295 texture_ok=%d texture_format=28 "
+        "texture_width=%u texture_height=%u texture_mips=1 texture_srv_most=0 "
+        "texture_srv_mips=1 sampler_ok=1 sampler_filter=%u address_u=1 "
+        "address_v=1 address_w=1 max_aniso=0 min_lod=0.000 max_lod=16.000 "
+        "vs=0x%016llx ps=0x%016llx scissor_rect=%d,%d,%d,%d",
+        count, geometry.stride,
+        geometry_ok ? static_cast<unsigned>(geometry.vb.size()) : 0u, ib_format,
+        geometry_ok ? static_cast<unsigned>(geometry.ib.size()) : 0u,
+        geometry.elements, viewport[0], viewport[1], viewport[2], viewport[3],
+        topology, width, height, blend_enabled, MapBlendFactor(blend_src),
+        MapBlendFactor(blend_dst), MapBlendFactor(blend_src_alpha),
+        MapBlendFactor(blend_dst_alpha), depth_enabled ? 1 : 0,
+        depth_write ? 1 : 0, MapDepthFunc(depth_func), cull_enabled ? 3u : 1u,
+        scissor_enabled ? 1 : 0, texture_ok, texture_width, texture_height,
+        MapSamplerFilter(min_filter, mag_filter),
+        static_cast<unsigned long long>(vs_hash),
+        static_cast<unsigned long long>(ps_hash), scissor_box[0],
+        scissor_box[1], scissor_box[2], scissor_box[3]);
+    WriteCaptureBytes("shim\\manifest.txt", manifest, std::strlen(manifest));
 }
 
 // The application resolves GL functions through wglGetProcAddress, which the
