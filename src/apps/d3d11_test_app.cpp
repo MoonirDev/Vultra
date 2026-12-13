@@ -1302,6 +1302,34 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "texture view creation failed\n");
         exit_code = 1;
     }
+    ID3D11Texture2D* array_target = nullptr;
+    ID3D11RenderTargetView* array_rtv = nullptr;
+    if (texture_views_mode && exit_code == 0) {
+        D3D11_TEXTURE2D_DESC array_desc{};
+        array_desc.Width = kWidth;
+        array_desc.Height = kHeight;
+        array_desc.MipLevels = 1;
+        array_desc.ArraySize = 2;
+        array_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        array_desc.SampleDesc.Count = 1;
+        array_desc.Usage = D3D11_USAGE_DEFAULT;
+        array_desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+        if (FAILED(device->CreateTexture2D(&array_desc, nullptr, &array_target))) {
+            exit_code = 1;
+        }
+        if (exit_code == 0) {
+            // Slice 1 of a 2D array: the replay treats it as a plain 2D target.
+            D3D11_RENDER_TARGET_VIEW_DESC view_desc{};
+            view_desc.Format = array_desc.Format;
+            view_desc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DARRAY;
+            view_desc.Texture2DArray.FirstArraySlice = 1;
+            view_desc.Texture2DArray.ArraySize = 1;
+            if (FAILED(device->CreateRenderTargetView(array_target, &view_desc,
+                                                     &array_rtv))) {
+                exit_code = 1;
+            }
+        }
+    }
     if (texture_views_mode && exit_code == 0) {
         D3D11_SAMPLER_DESC sampler_desc{};
         sampler_desc.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
@@ -1315,10 +1343,13 @@ int main(int argc, char** argv) {
         }
     }
     for (UINT frame = 0; frame < kFrames && exit_code == 0; ++frame) {
-        context->ClearRenderTargetView(rtv, clear);
+        // The first frame renders into the array slice when requested.
+        ID3D11RenderTargetView* frame_target =
+            (frame == 0 && array_rtv != nullptr) ? array_rtv : rtv;
+        context->ClearRenderTargetView(frame_target, clear);
         context->RSSetViewports(1, &viewport);
         context->RSSetState(rasterizer);
-        context->OMSetRenderTargets(1, &rtv, nullptr);
+        context->OMSetRenderTargets(1, &frame_target, nullptr);
         const UINT stride = game_vertex_shader ? sizeof(float) * 7 : sizeof(float) * 3;
         const UINT offset = 0;
         context->IASetInputLayout(input_layout);
@@ -1355,6 +1386,8 @@ int main(int argc, char** argv) {
         if (view_srvs[i] != nullptr) view_srvs[i]->Release();
     }
     if (view_sampler != nullptr) view_sampler->Release();
+    if (array_rtv != nullptr) array_rtv->Release();
+    if (array_target != nullptr) array_target->Release();
     if (rtv) rtv->Release();
     if (backbuffer) backbuffer->Release();
     if (rasterizer) rasterizer->Release();

@@ -1,0 +1,20 @@
+Array-slice RTV capture and format-aware RTV replay (T-421).
+CaptureRTVView accepts a single slice of a TEXTURE2DARRAY RTV
+(FirstArraySlice, ArraySize=1, single sample) and is format-aware:
+RGBA8/BGRA8 families are 4 bytes and R16G16B16A16_FLOAT is 8 bytes.
+The loader's RTV size check uses the same bytes per pixel.
+  draw_871 (Lethal Company, R11G11B10 RTV, legacy texture_ok=0):
+    game-draw-replayed match=True val=0
+  vultra_d3d11_app --texture-views frame 0 rendered into slice 1 of a
+  2D-array RTV: rtv_probe texture_format=28 rtv_format=28 256x256 samples=1,
+  rtv_ok=1; replay game-draw-replayed match=True val=0
+  Lethal Company draw_828 (cube-face RTV, R16G16B16A16_FLOAT 256x256):
+    game-draw-replayed match=True val=0
+Also fixed: the depth barrier no longer inherits a multi-layer array count
+from the texture upload loop, and the legacy texture.bin check accepts whole
+slices (a cube capture holds six).
+Regressions: Racket draws 0/2/3 exact (draw_1 unchanged), 20MTD 2602 exact,
+chain 2593-2602 10/10, D3D9 tolerated=32.
+193 unit tests, 0 failures.
+Limits: neighboring cube-face draws 829/830 do not match (recorded, cause not
+investigated), and multisampled or multiple-slice RTVs are still rejected.

@@ -639,7 +639,31 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
         format == DXGI_FORMAT_B8G8R8A8_UNORM ||
         format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ||
         format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB ||
-        format == DXGI_FORMAT_R11G11B10_FLOAT;
+        format == DXGI_FORMAT_R11G11B10_FLOAT ||
+        format == DXGI_FORMAT_R16G16B16A16_FLOAT;
+    uint32_t bytes_per_pixel = 4;
+    if (format == DXGI_FORMAT_R16G16B16A16_FLOAT) bytes_per_pixel = 8;
+    uint32_t slice = 0;
+    if (rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2DARRAY) {
+        // One face of a cube (or one array slice): the replay targets it as a
+        // plain 2D image.
+        if (rtv_desc.Texture2DArray.ArraySize != 1 ||
+            desc.SampleDesc.Count != 1) {
+            texture->Release();
+            resource->Release();
+            return false;
+        }
+        slice = rtv_desc.Texture2DArray.FirstArraySlice;
+        if (slice >= desc.ArraySize) {
+            texture->Release();
+            resource->Release();
+            return false;
+        }
+    } else if (rtv_desc.ViewDimension != D3D11_RTV_DIMENSION_TEXTURE2D) {
+        texture->Release();
+        resource->Release();
+        return false;
+    }
     if (!supported) {
         texture->Release();
         resource->Release();
@@ -689,12 +713,15 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
         D3D11_MAPPED_SUBRESOURCE mapped{};
         ok = SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped));
         if (ok) {
-            std::vector<uint8_t> pixels(static_cast<size_t>(desc.Width) * desc.Height * 4);
+            const size_t row_bytes = static_cast<size_t>(desc.Width) * bytes_per_pixel;
+            std::vector<uint8_t> pixels(static_cast<size_t>(desc.Width) * desc.Height *
+                                       bytes_per_pixel);
+            const auto* slice_data = static_cast<const uint8_t*>(mapped.pData) +
+                                     static_cast<size_t>(slice) * mapped.DepthPitch;
             for (UINT y = 0; y < desc.Height; ++y) {
-                const auto* row = static_cast<const uint8_t*>(mapped.pData) +
-                                  static_cast<size_t>(y) * mapped.RowPitch;
-                std::memcpy(pixels.data() + static_cast<size_t>(y) * desc.Width * 4, row,
-                            static_cast<size_t>(desc.Width) * 4);
+                const auto* row = slice_data + static_cast<size_t>(y) * mapped.RowPitch;
+                std::memcpy(pixels.data() + static_cast<size_t>(y) * row_bytes, row,
+                            row_bytes);
             }
             ok = WriteRawFile(path, pixels.data(), pixels.size());
             context->Unmap(staging, 0);

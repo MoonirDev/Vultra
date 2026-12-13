@@ -1227,6 +1227,9 @@ bool ParseF32(const std::unordered_map<std::string, std::string>& values,
 
 VkFormat ToVkFormat(uint32_t dxgi_format, bool* srgb) {
     switch (dxgi_format) {
+    case 10:
+        *srgb = false;
+        return VK_FORMAT_R16G16B16A16_SFLOAT;
     case 26:
         *srgb = false;
         return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
@@ -1281,8 +1284,8 @@ VkFormat ToVkFormat(uint32_t dxgi_format, bool* srgb) {
 }
 
 bool IsColorRenderTargetFormat(uint32_t dxgi_format) {
-    return dxgi_format == 26 || dxgi_format == 28 || dxgi_format == 29 ||
-           dxgi_format == 87 || dxgi_format == 91;
+    return dxgi_format == 10 || dxgi_format == 26 || dxgi_format == 28 ||
+           dxgi_format == 29 || dxgi_format == 87 || dxgi_format == 91;
 }
 
 // Size in bytes of one tight texture plane for a supported format.
@@ -1916,8 +1919,10 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         *error = "captured draw binaries are missing";
         return false;
     }
+    const uint32_t rtv_bytes_per_pixel = draw->rtv_format == 10 ? 8u : 4u;
     if (draw->width == 0 || draw->height == 0 ||
-        draw->before.size() != static_cast<size_t>(draw->width) * draw->height * 4 ||
+        draw->before.size() != static_cast<size_t>(draw->width) * draw->height *
+                                     rtv_bytes_per_pixel ||
         draw->after.size() != draw->before.size()) {
         *error = "RTV dimensions do not match the captured buffers";
         return false;
@@ -2144,8 +2149,11 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         const uint32_t texture_bytes =
             TextureDataSize(draw->texture_format, draw->texture_width,
                             draw->texture_height);
+        // A cube or array legacy capture holds whole slices; the slot files
+        // carry the per-view description.
         if (draw->texture_width == 0 || draw->texture_height == 0 ||
-            texture_bytes == 0 || draw->texture_data.size() != texture_bytes) {
+            texture_bytes == 0 || draw->texture_data.size() < texture_bytes ||
+            draw->texture_data.size() % texture_bytes != 0) {
             *error = "captured texture is incomplete";
             return false;
         }
@@ -2329,7 +2337,9 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
         texture.data = draw->texture_data;
         draw->textures.push_back(std::move(texture));
     }
-    if (!draw->textures.empty() &&
+    // texture_ok=0 means the legacy single-texture metadata was not captured;
+    // texture_slots.txt is then the only description of the bound SRVs.
+    if (!draw->textures.empty() && draw->texture_width != 0 &&
         (draw->textures[0].format != draw->texture_format ||
          draw->textures[0].width != draw->texture_width ||
          draw->textures[0].height != draw->texture_height)) {
@@ -6255,6 +6265,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
         barrier.subresourceRange.aspectMask =
             VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
         barrier.subresourceRange.levelCount = 1;
+        barrier.subresourceRange.layerCount = 1;
         barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         barrier.srcAccessMask = 0;
