@@ -1,0 +1,14 @@
+32-bit D3D9 capture and replay (T-498).
+Note: the D3D9 proxy captures through VULTRA_D3D9_CAPTURE_DIR (not the
+D3D11 VULTRA_DRAW_FULL_DIR), which is why the first invocation produced
+nothing.
+vultra_d3d9_app.exe (32-bit) under the 32-bit proxy captured draw 0:
+  api=d3d9 type=DrawIndexed index_count=3 stride=20 ib R16_UINT
+  rtv 64x64 R8G8B8A8_UNORM, vs/ps captured
+  the app then exited with 0xC0000409 (fail-fast) after the capture.
+Replaying the capture through the subset translator (x64 vultra_bench):
+  outcome=game-draw-replayed-tolerated tolerated=32 val=0
+which matches the documented x64 D3D9 proxy result.
+Staging the three 32-bit proxies into Terraria (x86): the game exits
+immediately and captures nothing (running=False).
+195 unit tests, 0 failures.
