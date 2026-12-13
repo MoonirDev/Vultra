@@ -1445,6 +1445,10 @@
   to set 1 binding 0 and validation is clean. T-424 confirmed the canonicalized
   SPIR-V has cb0 at set 1 binding 0, that the descriptor write uses
   VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER with range 176 and that the mapped buffer
-  holds the captured bytes - so the binding path itself is correct and the
-  cause is something else (draw/capture association or shader-level behavior).
-  Recorded, not fixed.
+  holds the captured bytes. T-426 corrected the earlier conclusion: zeroing
+  draw_813's `ps_cb0` does change its rendered checksum (exact value ->
+  0xcb9a459c55e22325, matching neither before nor after), so the PS constant
+  buffer reaches the shader. The no-effect observation on draw_832 was
+  entangled with the mip-slice bug fixed in T-425. draw_814 still mismatches
+  (D3D11's draw changes nothing while the replay writes); likely a shader
+  branch/discard or mip-selection difference. Recorded, not fixed.

@@ -1,0 +1,17 @@
+Residual cube-face mismatch and K-120 correction (T-426).
+Lethal Company capture 500-900 (views10): draws 810-820 show the mip walk
+  draw_810..812 mip 0 slices 3-5, draw_813..818 mip 1 slices 0-5,
+  draw_819.. mip 2. Sampled cube chain is identical (F121F7EE) for 813-818;
+  the sampled cube resource differs from the RTV resource in every draw.
+draw_814 is the only mip-1 face that still mismatches:
+  before=51228C60 after=51228C60 (the D3D11 draw changes nothing)
+  while the replay writes pixels (rendered != reference).
+  Its six neighbours have the same sampled cube; only ps_cb0 differs.
+K-120 correction: the PS constant buffer does reach the shader. Zeroing
+draw_813's ps_cb0 changes the rendered checksum from 0x0915a96230222325
+(exact) to 0xcb9a459c55e22325, which matches neither before nor after -
+so the shader output genuinely depends on the CB. The earlier no-effect
+observation on draw_832 is entangled with the mip-slice capture bug fixed
+in T-425. The draw_814 residual is likely a shader branch/discard or mip
+selection difference and stays recorded.
+193 unit tests, 0 failures.
