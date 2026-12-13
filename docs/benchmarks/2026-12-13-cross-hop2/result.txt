@@ -1,0 +1,15 @@
+Second hop on the second device (T-533).
+Implemented: after the cross-GPU render of draw N+1 on the second device,
+a further live_before call renders draw N+2 there from that output (new
+output/flag textures on the second device, same LUID).
+Combined run 2600 -> 2601 -> 2602, second GPU 1, first GPU 0:
+  outcome=validated success=True
+  hop1=True local_hop2=True
+  cross=False cross_hop2_ran=False
+So the same-GPU hops validate, but the cross-GPU half does not match in this
+configuration, and the second hop on the second device is skipped because it
+requires cross_match. The cross pair case alone still validates (T-532).
+Next: compare the cross render's inputs in the combined run (A holds draw N
+after, expected is draw N+1 after) - the pairing is right, so the failure is
+in the cross call's state, e.g. mutex keys after the local second hop.
+196 unit tests, 0 failures.

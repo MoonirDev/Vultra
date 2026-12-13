@@ -76,6 +76,10 @@ struct LiveSharedHarnessResult {
     uint32_t cross_flag_value = 0;
     std::string cross_error;
     std::string cross_gpu_name;
+    // Second hop on the second device, starting from the cross output.
+    bool cross_chain2_ran = false;
+    bool cross_chain2_match = false;
+    uint32_t cross_chain2_flag_value = 0;
     uint64_t chain_host_mismatched_bytes = 0;
     uint32_t chain_host_matching_rows = 0;
     uint64_t chain_source_mismatched_bytes = 0;
