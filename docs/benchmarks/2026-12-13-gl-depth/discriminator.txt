@@ -1,0 +1,12 @@
+Depth discriminator (T-575).
+With glDepthFunc(GL_ALWAYS) the color still matches but the depth still
+mismatches:
+  depth_compare_ran=True depth_match=False
+  depth_max_delta=0.5 over all 4096 samples
+Since ALWAYS removes the dependence on the uploaded before plane and on the
+test direction, the discrepancy is in the replayed depth attachment itself
+(the write or the readback), not in the captured plane.
+The app was restored to GL_LESS. The next check is to log the rendered
+depth values or verify that the framebuffer depth view is the uploaded
+image.
+196 unit tests, 0 failures.
