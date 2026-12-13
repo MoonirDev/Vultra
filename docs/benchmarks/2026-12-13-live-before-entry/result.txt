@@ -1,0 +1,13 @@
+live_before helper entry in the harness (T-479).
+The harness now loads VultraLiveRenderSharedFlaggedLiveBefore from the live
+render DLL, creates a shared D3D11 before texture seeded with rtv_before.bin
+(keyed mutex), and calls the entry after the flagged checks:
+  gpu 0 (AMD RX 6500 XT): outcome=validated success=True flag_match=True
+    live_before_ran=True live_before_match=True live_before_flag=1
+  gpu 1 (RTX 5060): outcome=validated success=True flag_match=True
+    live_before_ran=True live_before_match=True live_before_flag=1
+So the pre-draw image can be supplied as a shared texture instead of an
+upload from disk - the primitive needed for the ping-pong chain.
+Still to do: use one draw's shared color output as the next draw's before
+texture and validate the chained result across GPUs.
+195 unit tests, 0 failures.

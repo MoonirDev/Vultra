@@ -187,6 +187,10 @@ struct LiveHelper {
     VersionFn version = nullptr;
     SharedGpuFn shared_gpu = nullptr;
     SharedFlaggedFn shared_flagged = nullptr;
+    using LiveBeforeFn = int (*)(const char*, void*, void*, void*, unsigned,
+                                 unsigned, unsigned, unsigned long long, int, int,
+                                 const unsigned*, char*, size_t);
+    LiveBeforeFn live_before = nullptr;
     using LiveDepthFn = int (*)(const char*, void*, void*, void*, void*, unsigned,
                                 unsigned, unsigned, unsigned long long, int,
                                 const unsigned*, char*, size_t);
@@ -258,6 +262,8 @@ struct LiveHelper {
             GetProcAddress(module, "VultraLiveRenderSharedGpu"));
         shared_flagged = reinterpret_cast<SharedFlaggedFn>(
             GetProcAddress(module, "VultraLiveRenderSharedFlagged"));
+        live_before = reinterpret_cast<LiveBeforeFn>(
+            GetProcAddress(module, "VultraLiveRenderSharedFlaggedLiveBefore"));
         live_depth = reinterpret_cast<LiveDepthFn>(
             GetProcAddress(module, "VultraLiveRenderSharedFlaggedLiveDepth"));
         live_depth_reference = reinterpret_cast<LiveDepthReferenceFn>(
@@ -1130,6 +1136,80 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
             return result;
         }
         result.flag_mismatch_detected = result.flag_mismatch_value == 0;
+
+        // Same draw, but the pre-draw image comes from a shared before
+        // texture instead of rtv_before.bin.
+        if (helper.live_before != nullptr) {
+            result.live_before_ran = true;
+            std::vector<uint8_t> before_pixels;
+            if (!ReadBinary(capture / "rtv_before.bin", &before_pixels, &error) ||
+                before_pixels.size() != static_cast<size_t>(result.width) *
+                                            result.height * 4) {
+                result.outcome = "setup-failed";
+                result.error = error.empty() ? "rtv_before.bin size mismatch" : error;
+                return result;
+            }
+            D3D11_TEXTURE2D_DESC before_desc = desc;
+            ComPtr<ID3D11Texture2D> before_texture;
+            hr = device->CreateTexture2D(&before_desc, nullptr,
+                                         before_texture.GetAddressOf());
+            if (!Check(hr, "CreateTexture2D (live before)", &error)) {
+                result.outcome = "setup-failed";
+                result.error = error;
+                return result;
+            }
+            ComPtr<IDXGIResource1> before_resource;
+            hr = before_texture.As(&before_resource);
+            if (!Check(hr, "IDXGIResource1 query (live before)", &error)) {
+                result.outcome = "setup-failed";
+                result.error = error;
+                return result;
+            }
+            HANDLE before_handle = nullptr;
+            hr = before_resource->CreateSharedHandle(
+                nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+                nullptr, &before_handle);
+            if (!Check(hr, "CreateSharedHandle (live before)", &error) ||
+                before_handle == nullptr) {
+                result.outcome = "setup-failed";
+                result.error = error.empty()
+                                   ? "CreateSharedHandle (live before) failed"
+                                   : error;
+                return result;
+            }
+            HandleGuard before_guard{before_handle};
+            ComPtr<IDXGIKeyedMutex> before_mutex;
+            hr = before_texture.As(&before_mutex);
+            if (!Check(hr, "IDXGIKeyedMutex query (live before)", &error) ||
+                before_mutex->AcquireSync(0, 5000) != S_OK) {
+                result.outcome = "failed";
+                result.error = "before AcquireSync failed";
+                return result;
+            }
+            context->UpdateSubresource(before_texture.Get(), 0, nullptr,
+                                       before_pixels.data(), result.width * 4, 0);
+            if (FAILED(before_mutex->ReleaseSync(1))) {
+                result.outcome = "failed";
+                result.error = "before ReleaseSync failed";
+                return result;
+            }
+            const int live_before_status = helper.live_before(
+                capture_dir.c_str(), handle, flag_guard.handle, before_handle,
+                result.width, result.height, result.dxgi_format, luid, 1, 1,
+                expected.values, flag_message, sizeof(flag_message));
+            if (live_before_status == 0) {
+                result.outcome = "failed";
+                result.error = flag_message[0] != '\0'
+                                   ? flag_message
+                                   : "live-before helper render failed";
+                return result;
+            }
+            if (!release_color() || !read_flag(&result.live_before_flag_value)) {
+                result.outcome = "failed";
+                return result;
+            }
+            result.live_before_match = result.live_before_flag_value == 1;
+        }
     }
 
     unsigned checksum[4] = {};
@@ -1370,7 +1450,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                      negatives_ok && case_count_ok && result.validation_clean &&
                      result.external_verified &&
                      (!flag_test ||
-                      (result.flag_match && result.flag_mismatch_detected));
+                      (result.flag_match && result.flag_mismatch_detected) &&
+        (!result.live_before_ran || result.live_before_match));
     result.outcome = result.success ? "validated" : "failed";
     if (!result.success && result.error.empty()) {
         if (!result.checksum_match) {
@@ -1441,6 +1522,9 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("flag_test", result.flag_test);
     root.Set("flag_match", result.flag_match);
     root.Set("flag_mismatch_detected", result.flag_mismatch_detected);
+    root.Set("live_before_ran", result.live_before_ran);
+    root.Set("live_before_match", result.live_before_match);
+    root.Set("live_before_flag_value", result.live_before_flag_value);
     root.Set("flag_match_value", result.flag_match_value);
     root.Set("flag_mismatch_value", result.flag_mismatch_value);
     root.Set("denorm_flush_fallback", result.denorm_fallback);

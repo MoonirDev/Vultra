@@ -49,6 +49,10 @@ struct LiveSharedHarnessResult {
     bool flag_test = false;
     bool flag_match = false;
     bool flag_mismatch_detected = false;
+    // The live-before ABI reads the pre-draw image from a shared texture.
+    bool live_before_ran = false;
+    bool live_before_match = false;
+    uint32_t live_before_flag_value = 0;
     uint32_t flag_match_value = 0;
     uint32_t flag_mismatch_value = 0;
     std::vector<LiveSharedCase> negative_cases;
