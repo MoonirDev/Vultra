@@ -1,0 +1,15 @@
+Isolating the chained live-before rejection (T-484).
+Ran the chain with the SAME capture on both sides (draw_2601 -> draw_2601):
+  chain_ran=True chain_match=False
+  chain_error=Vulkan submit failed (2) (VK_ERROR_VALIDATION_FAILED_EXT)
+So the failure is mechanical, not related to the second draw's data or
+checksum.
+Facts gathered:
+  - the single live-before call validates (live_before_match=True, flag 1);
+  - the chain reuses texture A (first an output, then the before input) and
+    texture B (first the before input, then the output);
+  - the validation layer returns the failure without recording a message.
+Next: give the chain a dedicated third shared texture as its output so no
+texture changes role, and re-check; if it then validates, the role reversal
+(and its mutex/layout state) is the cause.
+195 unit tests, 0 failures.
