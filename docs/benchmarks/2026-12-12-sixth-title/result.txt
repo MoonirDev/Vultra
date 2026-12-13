@@ -1,0 +1,5 @@
+﻿Sixth title captured and replayed (Bronzebeard's Tavern, Unreal Engine, D3D11 via the staged proxies):
+  the first captured draws (0-3, 20-21) are shadow/depth passes with no color RTV
+  draw_22 and draw_23 (1920x1080 BGRA8, non-indexed triangle strips) replay exactly:
+    game-draw-replayed success=True match=True mismatched=0 max_delta=0 validation_errors=0
+This is the second engine family (Unreal after Unity) handled by the generic path.
