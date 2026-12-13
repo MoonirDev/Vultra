@@ -1,0 +1,21 @@
+Sampled-texture resource IDs, RTV slices and a PS constant-buffer finding (T-423).
+The proxy slot line now ends with res=<resource id> and rtv_probe.txt ends with
+slice=<FirstArraySlice>; the capture loader ignores both tokens.
+Live Lethal Company capture (range 500-900, 640x360):
+  draw_831..836 RTV resource 205 slices 0..5, sampled cube resource 204
+  draw_837..842 RTV resource 186 slices 0..5, sampled cube resource 205
+  => the sampled cube is not the bound RTV (no direct feedback), but some
+     draws sample a cube written by earlier draws in the same sequence.
+Replaying the six faces: draw_831 game-draw-replayed match=True val=0;
+draw_832 and draw_833 fail with max_delta up to 60 (22,000 4-byte groups).
+Diagnostics for 831/832/833:
+  before  5907159009 5907159009 84440B1FFB
+  after   63B40933A6 558ACF025B 11D5B9894C
+  cube    F188F5167E (identical)
+  ps_cb0  A8D3733415 5F39A70220 DF968AC6C6 (3 differing bytes: signs)
+  rendered for all three: 0x571f0edb34222325 (831's exact output)
+Replacing 832's ps_cb0 with 831's, or zeroing it entirely, leaves the rendered
+checksum unchanged, while D3D11's captured outputs differ. The PS SPIR-V reads
+cb0 members 0,1,2,4,5,6, so the PS constant buffer is not reaching the shader
+in the replay - recorded as an open bug, not fixed.
+193 unit tests, 0 failures.

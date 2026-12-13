@@ -627,12 +627,16 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
         char probe[256] = {};
         std::snprintf(probe, sizeof(probe),
                       "texture_format=%u rtv_format=%u width=%u height=%u samples=%u "
-                      "bind=0x%x misc=0x%x view=%u\n",
+                      "bind=0x%x misc=0x%x view=%u slice=%u\n",
                       static_cast<unsigned>(desc.Format),
                       static_cast<unsigned>(format), desc.Width, desc.Height,
                       desc.SampleDesc.Count, static_cast<unsigned>(desc.BindFlags),
                       static_cast<unsigned>(desc.MiscFlags),
-                      static_cast<unsigned>(rtv_desc.ViewDimension));
+                      static_cast<unsigned>(rtv_desc.ViewDimension),
+                      static_cast<unsigned>(
+                          rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2DARRAY
+                              ? rtv_desc.Texture2DArray.FirstArraySlice
+                              : 0u));
         WriteRawFile(probe_path, probe, std::strlen(probe));
     }
     const bool supported =
@@ -1190,11 +1194,12 @@ inline void CaptureTextureSlots(ID3D11DeviceContext* context, const std::wstring
         std::snprintf(
             line, sizeof(line),
             "slot=%u ok=%d format=%u width=%u height=%u mips=%u srv_most=%u srv_mips=%u "
-            "dim=%u array=%u samples=%u depth=%u",
+            "dim=%u array=%u samples=%u depth=%u res=%llu",
             slot, ok ? 1 : 0, static_cast<unsigned>(srv_desc.Format), desc.Width,
             desc.Height, desc.MipLevels, srv_most, srv_mips,
             static_cast<unsigned>(srv_desc.ViewDimension), desc.ArraySize,
-            desc.SampleDesc.Count, volume_depth);
+            desc.SampleDesc.Count, volume_depth,
+            static_cast<unsigned long long>(resource != nullptr ? ResourceId(resource) : 0));
         text += line;
         if (ok) {
             wchar_t name[64] = {};

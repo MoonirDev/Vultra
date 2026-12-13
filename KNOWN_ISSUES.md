@@ -1431,3 +1431,12 @@
   texture slot the capture lacks" (the cube SRV at slot 3 was not captured),
   and draw_2 matches pixels but keeps one validation error. The draw_3 3D slot
   is empty in the capture, so its exact replay does not prove 3D sampling.
+
+- **K-120** T-423: the PS constant buffer does not affect the replay output.
+  Draws 831/832/833 of a Lethal Company capture have an identical sampled cube
+  chain but distinct `ps_cb0` data (3 bytes) and distinct D3D11 outputs.
+  Replaying all three produces the same rendered checksum (831's exact output);
+  swapping 832's `ps_cb0` for 831's, or zeroing it, changes nothing. The PS
+  SPIR-V does read `cb0` members 0, 1, 2, 4, 5 and 6. The descriptor is written
+  to set 1 binding 0 and validation is clean, so the cause is not yet
+  identified. Recorded, not fixed.
