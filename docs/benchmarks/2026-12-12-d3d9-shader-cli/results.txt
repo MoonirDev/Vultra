@@ -32,3 +32,4 @@ corpus ps_3_0 compiled with /O1 (minimize size): 26 instructions, module valid
 corpus ps_3_0 compiled with /Gfa (predication forced on a texture-dependent if in a loop): 13 instructions, module valid
 corpus vs_3_0 (cube LOD sampling in a loop, vertex texture fetch): 14 instructions, module valid
 corpus vs_2_0 (matrix multiply + 2-iteration loop): 7 instructions, module valid
+corpus ps_3_0 (tex3D with explicit gradients): 3 instructions, module valid
