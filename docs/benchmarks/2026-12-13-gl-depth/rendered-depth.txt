@@ -1,0 +1,15 @@
+Rendered depth values (T-576).
+A one-shot debug print in the replay depth comparison gave
+  rendered0=0.000000 reference0=0.500000
+for the GL depth capture, while the color image matches exactly.
+Checked and found correct: the framebuffer binds depth_image.view as the
+depth attachment, the depth image has VK_IMAGE_USAGE_DEPTH_STENCIL_
+ATTACHMENT_BIT, the pipeline enables depth test and write, and the render
+pass loads (not clears) the depth attachment. The captured before plane is
+1.0 and packs correctly (PackDepthAspect copies bytes 0-3 of each 8-byte
+pixel).
+So the depth attachment seen at draw time holds 0.0 rather than the
+uploaded 1.0, or the depth write is discarded. The next checks are the
+upload barrier/copy execution and the depth readback offset.
+The debug print was removed after the measurement.
+196 unit tests, 0 failures.
