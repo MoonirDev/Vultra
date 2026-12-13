@@ -1360,6 +1360,17 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                     return result;
                 }
                 HandleGuard chain_before_guard{chain_before_handle};
+                ComPtr<IDXGIKeyedMutex> chain_before_mutex;
+                hr = chain_before_texture.As(&chain_before_mutex);
+                if (!Check(hr, "IDXGIKeyedMutex query (chain input)", &error)) {
+                    result.outcome = "setup-failed";
+                    result.error = error;
+                    return result;
+                }
+                // Inputs are handed to the helper at key 1, as in the single case.
+                if (chain_before_mutex->AcquireSync(0, 5000) == S_OK) {
+                    chain_before_mutex->ReleaseSync(1);
+                }
                 result.chain_ran = true;
                 const int chain_status = helper.live_before(
                     chain_capture_dir.c_str(), chain_handle, chain_flag_handle,
@@ -1640,6 +1651,9 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
             result.error = "GPU flag did not report a match for the expected checksum";
         } else if (flag_test && !result.flag_mismatch_detected) {
             result.error = "GPU flag did not report a mismatch for the wrong checksum";
+        } else if (result.chain_ran && !result.chain_match) {
+            result.error =
+                "chained live-before replay did not match the next draw's reference";
         } else {
             result.error = "negative-case count was unexpected";
         }

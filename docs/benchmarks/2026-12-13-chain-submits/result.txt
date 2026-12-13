@@ -1,0 +1,15 @@
+The chained live-before call now submits (T-488).
+Root cause of the VK_ERROR_VALIDATION_FAILED_EXT: the chain input texture
+was handed to the helper at key 0, while the working single case hands its
+before input at key 1. Handing the chain input at key 1
+  (AcquireSync(0) then ReleaseSync(1)) removes the rejection.
+Result on GPUs 0 and 1 (20MTD draw_2601 -> draw_2602, validation on):
+  chain_ran=True chain_match=False chain_flag=0 chain_error=<empty>
+  error=chained live-before replay did not match the next draw reference
+So the chain executes without validation errors; only the GPU checksum
+comparison fails. The error message now names the chain instead of the
+misleading fallback.
+Next: read the chain output texture back and compare it with draw_2602's
+rtv_after.bin to measure the delta (the GPU checksum is exact, so any 1-ULP
+filtering difference fails it).
+195 unit tests, 0 failures.
