@@ -2239,15 +2239,18 @@ inline bool PrepareTextureReadback(ID3D11DeviceContext* context, ID3D11Texture2D
     if (context == nullptr || texture == nullptr || readback == nullptr) return false;
     D3D11_TEXTURE2D_DESC desc{};
     texture->GetDesc(&desc);
+    // The requested mip's extent, not the base level.
+    const uint32_t mip_width = (std::max)(1u, desc.Width >> mip);
+    const uint32_t mip_height = (std::max)(1u, desc.Height >> mip);
     uint32_t rows = 0;
-    const uint32_t row_bytes = TextureRowBytes(format, desc.Width, desc.Height, &rows);
+    const uint32_t row_bytes = TextureRowBytes(format, mip_width, mip_height, &rows);
     if (row_bytes == 0 || desc.Width > 8192 || desc.Height > 8192) return false;
     ID3D11Device* device = nullptr;
     context->GetDevice(&device);
     if (device == nullptr) return false;
     TextureReadback result;
-    result.width = desc.Width;
-    result.height = desc.Height;
+    result.width = mip_width;
+    result.height = mip_height;
     result.row_bytes = row_bytes;
     result.rows = rows;
     result.mip = mip;

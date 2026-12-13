@@ -1,0 +1,14 @@
+Subresource-aware readback unit test (T-452).
+texture_readback_reads_the_requested_subresource creates a WARP 8x8
+two-mip, two-slice R8G8B8A8 texture with distinct contents:
+  mip 0 slice 0 = 0x11, mip 0 slice 1 = 0x22,
+  mip 1 slice 0 = 0x44, mip 1 slice 1 = 0x33
+and checks PrepareTextureReadback + ReadTextureReadback for
+  (mip 0, slice 0) -> 0x11
+  (mip 0, slice 1) -> 0x22
+  (mip 1, slice 1) -> 0x33
+The first run exposed that the mip extent was still the base extent
+(mip 1 read 8x8 instead of 4x4); PrepareTextureReadback now uses the
+requested mip's width/height as well as its subresource and slice offset.
+  [ PASS ] texture_readback_reads_the_requested_subresource
+  194 test(s), 0 failure(s)

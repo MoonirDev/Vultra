@@ -8335,6 +8335,91 @@ VULTRA_TEST(aperture_sprite_blit_rejects_non_slot_zero_states) {
     FreeLibrary(d3d11);
 }
 
+VULTRA_TEST(texture_readback_reads_the_requested_subresource) {
+    HMODULE d3d11 = LoadLibraryW(L"d3d11.dll");
+    CHECK(d3d11 != nullptr);
+    if (d3d11 == nullptr) return;
+    using CreateDeviceFn = HRESULT(WINAPI*)(
+        IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT,
+        const D3D_FEATURE_LEVEL*, UINT, UINT, ID3D11Device**,
+        D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
+    const auto create_device = reinterpret_cast<CreateDeviceFn>(
+        GetProcAddress(d3d11, "D3D11CreateDevice"));
+    CHECK(create_device != nullptr);
+    if (create_device == nullptr) {
+        FreeLibrary(d3d11);
+        return;
+    }
+    ID3D11Device* device = nullptr;
+    ID3D11DeviceContext* context = nullptr;
+    D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
+    const D3D_FEATURE_LEVEL requested_levels[] = {D3D_FEATURE_LEVEL_11_0};
+    CHECK(SUCCEEDED(create_device(
+        nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, requested_levels,
+        ARRAYSIZE(requested_levels), D3D11_SDK_VERSION, &device, &level,
+        &context)));
+    if (device == nullptr || context == nullptr) {
+        if (context != nullptr) context->Release();
+        if (device != nullptr) device->Release();
+        FreeLibrary(d3d11);
+        return;
+    }
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = 8;
+    desc.Height = 8;
+    desc.MipLevels = 2;
+    desc.ArraySize = 2;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    // Subresource order is mip + slice * MipLevels.
+    std::vector<uint8_t> slice0(8 * 8 * 4, 0x11);
+    std::vector<uint8_t> slice1(8 * 8 * 4, 0x22);
+    std::vector<uint8_t> mip1_slice0(4 * 4 * 4, 0x44);
+    std::vector<uint8_t> mip1_slice1(4 * 4 * 4, 0x33);
+    const D3D11_SUBRESOURCE_DATA initial[4] = {
+        {slice0.data(), 8 * 4, 0},
+        {mip1_slice0.data(), 4 * 4, 0},
+        {slice1.data(), 8 * 4, 0},
+        {mip1_slice1.data(), 4 * 4, 0}};
+    ID3D11Texture2D* texture = nullptr;
+    CHECK(SUCCEEDED(device->CreateTexture2D(&desc, initial, &texture)));
+    if (texture != nullptr) {
+        const auto check_readback = [&context, texture](uint32_t mip, uint32_t slice,
+                                                        uint8_t expected) {
+            vultra::translate::detail::TextureReadback readback;
+            if (!vultra::translate::detail::PrepareTextureReadback(
+                    context, texture, DXGI_FORMAT_R8G8B8A8_UNORM, &readback, mip,
+                    slice)) {
+                return false;
+            }
+            const auto directory =
+                std::filesystem::temp_directory_path() /
+                ("vultra-readback-" + std::to_string(GetCurrentProcessId()) + "-" +
+                 std::to_string(mip) + "-" + std::to_string(slice) + ".bin");
+            const bool written = vultra::translate::detail::ReadTextureReadback(
+                context, &readback, directory.wstring());
+            vultra::translate::detail::ReleaseTextureReadback(&readback);
+            if (!written) return false;
+            std::ifstream input(directory, std::ios::binary);
+            std::vector<uint8_t> bytes(std::istreambuf_iterator<char>(input), {});
+            std::error_code ec;
+            std::filesystem::remove(directory, ec);
+            return !bytes.empty() &&
+                   std::all_of(bytes.begin(), bytes.end(),
+                               [expected](uint8_t value) { return value == expected; });
+        };
+        CHECK(check_readback(0, 0, 0x11));
+        CHECK(check_readback(0, 1, 0x22));
+        CHECK(check_readback(1, 1, 0x33));
+    }
+    if (texture != nullptr) texture->Release();
+    context->Release();
+    device->Release();
+    FreeLibrary(d3d11);
+}
+
 VULTRA_TEST(read_texture_data_captures_array_cube_and_3d_views) {
     HMODULE d3d11 = LoadLibraryW(L"d3d11.dll");
     CHECK(d3d11 != nullptr);
