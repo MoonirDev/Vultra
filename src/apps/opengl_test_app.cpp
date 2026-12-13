@@ -217,9 +217,13 @@ int main() {
     tex_image_2d(0x0DE1, 0, 0x8058, kSize, kSize, 0, 0x1908, 0x1401, nullptr);
     // Second texture unit so the capture and translation cover more than s0.
     using ActiveTextureFn = void(WINAPI*)(unsigned);
+    using TextureParameterFn = void(WINAPI*)(unsigned, unsigned, int);
     const auto active_texture = reinterpret_cast<ActiveTextureFn>(
         GlProc("glActiveTexture"));
-    if (active_texture != nullptr) {
+    // GL 1.1 core export, not a wgl extension function.
+    const auto texture_parameter = reinterpret_cast<TextureParameterFn>(
+        GetProcAddress(g_opengl, "glTexParameteri"));
+    if (active_texture != nullptr && texture_parameter != nullptr) {
         active_texture(0x84C1 /* TEXTURE1 */);
         unsigned int second_texture = 0;
         gen_textures(1, &second_texture);
@@ -230,8 +234,19 @@ int main() {
         unsigned int third_texture = 0;
         gen_textures(1, &third_texture);
         bind_texture(0x0DE1, third_texture);
-        const unsigned char third_texel[4] = {255, 32, 32, 255};
-        tex_image_2d(0x0DE1, 0, 0x8058, 1, 1, 0, 0x1908, 0x1401, third_texel);
+        // 2x2 with distinct texels plus linear filtering and clamp addressing,
+        // so the captured sampler state changes the result.
+        const unsigned char third_texels[4][4] = {{255, 0, 0, 255},
+                                                  {0, 255, 0, 255},
+                                                  {0, 0, 255, 255},
+                                                  {255, 255, 0, 255}};
+        tex_image_2d(0x0DE1, 0, 0x8058, 2, 2, 0, 0x1908, 0x1401,
+                     third_texels);
+        texture_parameter(0x0DE1, 0x2801, 0x2601 /* MIN LINEAR */);
+        texture_parameter(0x0DE1, 0x2800, 0x2601 /* MAG LINEAR */);
+        texture_parameter(0x0DE1, 0x2802, 0x812F /* WRAP_S CLAMP_TO_EDGE */);
+        texture_parameter(0x0DE1, 0x2803, 0x812F /* WRAP_T CLAMP_TO_EDGE */);
+
         active_texture(0x84C0 /* TEXTURE0 */);
     }
     gen_framebuffers(1, &fbo);

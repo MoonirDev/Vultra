@@ -1,0 +1,7 @@
+Sampler state in the GL shim (T-549).
+The shim captures per-unit sampler state into sampler_slots.txt: filter (mapped from GL min/mag), address modes (REPEAT -> WRAP, CLAMP_TO_EDGE -> CLAMP), max_aniso, LOD range and comparison/border fields.
+Observed for the GL app:
+  slot 0-2: filter=0 address_u/v/w=1 (point filtering, repeat)
+The app was extended with a 2x2 texture (four distinct texels), linear filtering and clamp addressing at unit 2, but the captured state is still point/repeat and the slot remains 1x1: the tex_image_2D/glTexParameteri calls in that block did not take effect (glTexParameteri was resolved directly from opengl32.dll, and a read-back of GL_TEXTURE_MIN_FILTER returned 0).
+The replay of that capture mismatches (max_delta 63), which is consistent with an incomplete texture: GL returns black while the replay samples the texel.
+Next: fix the app texture setup (why the 2x2 tex_image_2D and parameters do not apply) so the sampler mapping is actually exercised.

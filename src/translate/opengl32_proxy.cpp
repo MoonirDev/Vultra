@@ -414,6 +414,7 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
             int previous_unit = 0x84C0;
             get_integer(0x84E0 /* ACTIVE_TEXTURE */, &previous_unit);
             std::string slots;
+            std::string samplers;
             for (unsigned unit = 0; unit < 4; ++unit) {
                 active_texture(0x84C0 /* TEXTURE0 */ + unit);
                 int bound_texture = 0;
@@ -453,11 +454,39 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
                          "file=texture_slot" +
                          std::to_string(unit) + ".bin chain=texture_slot" +
                          std::to_string(unit) + "_chain.bin\n";
+                int unit_min = 0x2600;
+                int unit_mag = 0x2600;
+                int unit_wrap_s = 0x2901;
+                int unit_wrap_t = 0x2901;
+                get_integer(0x2801 /* MIN_FILTER */, &unit_min);
+                get_integer(0x2800 /* MAG_FILTER */, &unit_mag);
+                get_integer(0x2802 /* WRAP_S */, &unit_wrap_s);
+                get_integer(0x2803 /* WRAP_T */, &unit_wrap_t);
+                const auto address_for = [](int gl_wrap) -> int {
+                    switch (gl_wrap) {
+                    case 0x2901: return 1;  // REPEAT -> WRAP
+                    case 0x8370: return 2;  // MIRRORED_REPEAT -> MIRROR
+                    case 0x812F: return 3;  // CLAMP_TO_EDGE -> CLAMP
+                    case 0x2900: return 3;  // CLAMP -> CLAMP
+                    default: return 1;
+                    }
+                };
+                samplers += "slot=" + std::to_string(unit) +
+                            " ok=1 filter=" +
+                            std::to_string(MapSamplerFilter(unit_min, unit_mag)) +
+                            " address_u=" + std::to_string(address_for(unit_wrap_s)) +
+                            " address_v=" + std::to_string(address_for(unit_wrap_t)) +
+                            " address_w=1 max_aniso=0 min_lod=-1000.000000 "
+                            "max_lod=1000.000000 comparison=0 border=0\n";
             }
             active_texture(static_cast<unsigned>(previous_unit));
             if (!slots.empty()) {
                 WriteCaptureBytes("texture_slots.txt", slots.data(),
                                   slots.size());
+            }
+            if (!samplers.empty()) {
+                WriteCaptureBytes("sampler_slots.txt", samplers.data(),
+                                  samplers.size());
             }
         }
     }
