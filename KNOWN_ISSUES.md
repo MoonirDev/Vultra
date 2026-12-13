@@ -1500,4 +1500,9 @@
   after and found inter-draw copy traffic on the cube resource in
   frame_events.txt (faces copied in from another resource and copied out again,
   no clears). Those copies are outside the draw-only capture model, so a
-  frame-level replay including them is the next step. Recorded, not fixed.
+  frame-level replay including them is the next step. T-444 correlated the
+  events with the draw's resources: the sampled cube (199) is only ever a copy
+  source, the RTV cube (203) receives mip-0 copies at 812 and is copied out at
+  813/814, and none touch draw 813's mip-1 slice-1 target - so an event-applying
+  replay would leave its inputs unchanged. The copies do not explain the
+  mismatch either. Recorded, not fixed.

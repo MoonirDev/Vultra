@@ -1,0 +1,21 @@
+Frame-event resource correlation for the slice-1 cube-face draw (T-444).
+New tool: scripts/analyze-frame-events.ps1 -Capture <dir> -Draw draw_N
+It collects the draw's rtv_resource_id and sampled resource ids from the
+manifest and texture_slots.txt and reports frame_events.txt entries within a
+window of draw ordinals that name those ids as src_id or dst_id.
+draw_813 ordinal=813 resources=139,199,203
+events touching these resources in draws 811-815: 25, e.g.
+  at_draw=812 copy_subresource dst=203 src=199 (dst_sub 0,9,18,27,36,45:
+              mip 0 of all six faces)
+  at_draw=813 copy_resource dst=187 src=203; dst=189 src=203;
+              dst=191 src=139; dst=188 src=199; dst=197 src=199
+  at_draw=814 copy_resource dst=177 src=203; dst=191 src=203 ...
+Readings:
+  - resource 199 (sampled cube) is only ever a copy SOURCE in the window;
+  - resource 203 (RTV cube) receives mip-0 copies at draw 812 and is copied
+    out at 813/814;
+  - draw_813 targets mip 1 slice 1, which none of these events touch.
+A prototype event-applying replay would therefore leave draw_813's inputs
+unchanged: the inter-draw copies do not explain the unchanged-target
+mismatch.
+193 unit tests, 0 failures.
