@@ -1,0 +1,10 @@
+Second correction (T-583).
+T-582 said the stencil-enabled replay showed a stencil-handling difference.
+The numbers do not support that: the stencil-enabled replay mismatches 720
+samples with max_delta 1, which is exactly the documented linear-filter
+residual (the capture was made without the NEAREST control). The stencil
+test is ALWAYS/KEEP, a no-op, and is not implicated.
+Forcing the sampler to point in a copy of the capture was invalid (it changes
+the reference image, giving max_delta 50) and was discarded.
+A clean proof would be a stencil-enabled capture with NEAREST filtering; the
+app's stencil enable stays reverted so the GL regression remains exact.
