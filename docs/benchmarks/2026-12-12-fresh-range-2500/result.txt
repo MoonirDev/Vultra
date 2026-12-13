@@ -1,0 +1,6 @@
+﻿Fresh range 2500-2505, multi-group replay on the RX 6500 XT / RTX 5060 / RTX 3050:
+  2500, 2501 matched on AMD
+  2502 mismatched on AMD (sequence stops, so 2503 was not replayed)
+  2504, 2505 matched
+  draw 2502 replayed alone on the RTX 5060 and RTX 3050: game-draw-replayed, 0 mismatched
+So the failure is the documented AMD-only precision difference, not a translation defect.
