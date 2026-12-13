@@ -327,6 +327,9 @@ struct FullDrawState {
     uint32_t rtv_resource_id = 0;
     uint32_t rtv_count = 0;
     std::vector<CapturedRTVSlot> rtv_slots;
+    // D3D can skip a draw when predication is active and false.
+    uint32_t predication = 0;
+    uint32_t predication_value = 1;
     bool blend_enable = false;
     uint32_t blend_write_mask = D3D11_COLOR_WRITE_ENABLE_ALL;
     D3D11_BLEND src_blend = D3D11_BLEND_ONE;
@@ -1768,6 +1771,14 @@ inline bool BeginFullDrawCapture(ID3D11DeviceContext* context, uint32_t ordinal,
     g_full_draw.instance_count = instance_count;
     g_full_draw.start_instance = start_instance;
     g_full_draw.instanced = instanced;
+    {
+        ID3D11Predicate* predicate = nullptr;
+        BOOL predicate_value = TRUE;
+        context->GetPredication(&predicate, &predicate_value);
+        g_full_draw.predication = predicate != nullptr ? 1 : 0;
+        g_full_draw.predication_value = predicate_value ? 1 : 0;
+        if (predicate != nullptr) predicate->Release();
+    }
     std::vector<uint8_t> captured_args;
     if (indirect_buffer != nullptr) {
         const UINT args_size = indexed ? 20u : 16u;
@@ -2004,7 +2015,7 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
     std::snprintf(
         text, sizeof(text),
         "draw_index=%u type=%s index_count=%u start_index=%u base_vertex=%d vertex_count=%u "
-        "start_vertex=%u instances=%u start_instance=%u indirect=%d indirect_bytes=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
+        "start_vertex=%u instances=%u start_instance=%u predication=%u predication_value=%u indirect=%d indirect_bytes=%u stride=%u vb_offset=%u vb_bytes=%llu ib_format=%u ib_offset=%u "
         "ib_bytes=%llu input_elements=%u viewport=%.0f,%.0f,%.0fx%.0f topology=%u "
         "rtv_format=%u rtv_width=%u rtv_height=%u rtv_samples=%u rtv_layers=%u rtv_ok=%d "
         "rtv_id=%u rtv_resource_id=%u "
@@ -2037,7 +2048,8 @@ inline void EndFullDrawCapture(ID3D11DeviceContext* context) {
         g_full_draw.index_count, g_full_draw.start_index,
         g_full_draw.base_vertex, g_full_draw.vertex_count,
         g_full_draw.start_vertex, g_full_draw.instance_count,
-        g_full_draw.start_instance, g_full_draw.indirect ? 1 : 0,
+        g_full_draw.start_instance, g_full_draw.predication,
+        g_full_draw.predication_value, g_full_draw.indirect ? 1 : 0,
         g_full_draw.indirect_bytes, g_full_draw.stride,
         g_full_draw.vb_offset, static_cast<unsigned long long>(g_full_draw.vb_bytes),
         static_cast<unsigned>(g_full_draw.ib_format), g_full_draw.ib_offset,

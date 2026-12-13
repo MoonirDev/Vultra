@@ -1,0 +1,19 @@
+Draw predication capture and the cube-face pattern (T-442).
+The full-draw manifest now records predication=<0|1> predication_value=<0|1>
+from ID3D11DeviceContext::GetPredication.
+Fresh Lethal Company capture (500-900, 640x360):
+  42 cube-face draws (mips 0-6 x slices 0-5), predicated draws: 0
+  so D3D11 did not skip them through predication.
+The replay pattern reproduces:
+  draw_812 slice=0: match=True  changed=True   rendered=0x0915a96230222325
+  draw_813 slice=1: match=False changed=False  rendered=0x0915a96230222325
+  draw_814 slice=2: match=True  changed=False  rendered=0x0915a96230222325
+Face/mip-coded cube (each face/mip a unique color) decoded from the exported
+images:
+  slice-0 draw: samples mostly face 0 mip 2 (943 px)
+  slice-1 draw: samples mostly face 1 mip 2 (988 px)
+So the per-face transform does change the sampled face in the replay; the
+identical rendered checksums come from the sampled cube faces producing the
+same result after the LUT-weighted math. D3D11's slice-1 reference differs
+and its target is unchanged, which predication does not explain.
+193 unit tests, 0 failures.

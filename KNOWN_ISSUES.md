@@ -1490,5 +1490,10 @@
   T-439 replayed all 42 cube-face draws of a fresh capture: 31 match, and the
   failures follow a face pattern - slice 0 (the only face whose draw changes
   the target) matches at every mip, slice 1 mismatches at every mip, and mip 0
-  also fails slices 2-5. The residual is the unchanged-target case. Recorded,
-  not fixed.
+  also fails slices 2-5. The residual is the unchanged-target case. T-442
+  captured predication: none of the 42 cube-face draws is predicated, and a
+  face/mip-coded cube shows the sampled face does follow the destination face
+  (slice-0 draw -> face 0, slice-1 draw -> face 1), so the identical replay
+  checksums come from similar face content after the LUT-weighted math, not
+  from an ignored transform. D3D11's differing slice-1 reference remains
+  unexplained. Recorded, not fixed.
