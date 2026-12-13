@@ -1,0 +1,12 @@
+General translation coverage on other captured titles (T-458).
+DELTARUNE range capture:
+  draw_0..draw_3: game-draw-replayed match=True val=0 (4/4)
+  no unsupported error was exposed.
+Aperture Desk Job frame capture (old):
+  draw_0: the only named loader error was multisampled render targets
+  (the manifest records rtv_samples=4 from before T-422). Accepting
+  resolved MSAA manifests was tried, but the capture has no shader
+  manifest either (shader manifest was not created), so it cannot replay
+  regardless, and the change broke the expected-rejection unit test; it
+  was reverted. A re-capture would be needed, and the game is uninstalled.
+194 unit tests, 0 failures.
