@@ -68,7 +68,7 @@ public:
     ImageAllocation CreateImage2D(uint32_t width, uint32_t height, VkFormat format, VkImageUsageFlags usage,
                                   VkImageAspectFlags aspect, std::string* error,
                                   bool create_view = true, uint32_t mip_levels = 1,
-                                  uint32_t array_layers = 1);
+                                  uint32_t array_layers = 1, bool cube = false);
     void DestroyImage(ImageAllocation& image);
     VkShaderModule CreateShaderModule(const void* data, size_t size, std::string* error);
     VkCommandBuffer AllocateCommandBuffer(std::string* error);

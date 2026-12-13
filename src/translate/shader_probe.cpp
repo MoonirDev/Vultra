@@ -771,6 +771,7 @@ struct CapturedDrawTexture {
     uint32_t height = 0;
     uint32_t mips = 1;
     uint32_t array = 1;
+    bool cube = false;
     std::vector<uint8_t> data;
 };
 
@@ -2233,14 +2234,16 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
                 }
                 texture_file = chain->second;
             }
-            if (dim != 4 || array == 0 || samples != 1 || mips == 0 ||
-                srv_mips == 0 || srv_most + srv_mips > mips ||
-                (array > 1 && mips != 1)) {
-                *error = "only single-mip 2D or array textures with a valid SRV range are supported";
+            const bool cube = dim == 3;
+            if ((dim != 4 && dim != 3) || array == 0 || samples != 1 ||
+                mips == 0 || srv_mips == 0 || srv_most + srv_mips > mips ||
+                (!cube && array > 1 && mips != 1)) {
+                *error = "only 2D, array or cube textures with a valid SRV range are supported";
                 return false;
             }
+            const uint32_t layers = cube ? 6u : array;
             const uint32_t texture_data_size =
-                MipChainSize(format, width, height, mips) * array;
+                MipChainSize(format, width, height, mips) * layers;
             if (texture_data_size == 0) {
                 *error = "captured texture format is not supported";
                 return false;
@@ -2254,7 +2257,8 @@ bool LoadCapturedDraw(const std::string& directory, CapturedDrawData* draw, std:
             texture.width = width;
             texture.height = height;
             texture.mips = mips;
-            texture.array = array;
+            texture.array = layers;
+            texture.cube = cube;
             if (!ReadFile(root / platform::WideFromUtf8(texture_file),
                           &texture.data) ||
                 texture.data.size() != texture_data_size) {
@@ -4588,7 +4592,7 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
             texture_vk_formats[i],
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
             VK_IMAGE_ASPECT_COLOR_BIT, &error, true, draw.textures[i].mips,
-            draw.textures[i].array);
+            draw.textures[i].array, draw.textures[i].cube);
     }
     std::vector<uint8_t> depth_data;
     std::vector<uint8_t> stencil_data;

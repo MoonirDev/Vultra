@@ -644,13 +644,24 @@ bool ParseExternalStageBindings(
             const auto dim = image_dim.find(pointer->second);
             const auto arrayed = image_arrayed.find(pointer->second);
             const auto ms = image_ms.find(pointer->second);
+            const bool supported_dim =
+                dim != image_dim.end() && (dim->second == 1 || dim->second == 3);
             if (sampled == image_sampled.end() || sampled->second != 1 ||
-                dim == image_dim.end() || dim->second != 1 ||
-                arrayed == image_arrayed.end() || arrayed->second > 1 ||
+                !supported_dim ||
+                arrayed == image_arrayed.end() ||
+                (dim->second == 1 && arrayed->second > 1) ||
+                (dim->second == 3 && arrayed->second > 0) ||
                 ms == image_ms.end() || ms->second != 0) {
                 if (error) {
-                    *error =
-                        "only 2D single-sample sampled images are supported";
+                    *error = "only 2D single-sample sampled images are supported"
+                             " (sampled=" +
+                             std::to_string(sampled == image_sampled.end() ? 99 : sampled->second) +
+                             " dim=" +
+                             std::to_string(dim == image_dim.end() ? 99 : dim->second) +
+                             " arrayed=" +
+                             std::to_string(arrayed == image_arrayed.end() ? 99 : arrayed->second) +
+                             " ms=" +
+                             std::to_string(ms == image_ms.end() ? 99 : ms->second) + ")";
                 }
                 return false;
             }
