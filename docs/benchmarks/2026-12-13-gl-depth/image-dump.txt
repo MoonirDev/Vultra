@@ -1,0 +1,19 @@
+Depth image dump (T-577).
+Instrumentation: after the depth upload and before the render pass, the image is
+copied to a host buffer (barrier to TRANSFER_SRC, vkCmdCopyImageToBuffer, barrier
+back); after the render, the existing depth readback was printed at offsets 0
+and 4.
+  depth debug: upload=1.000000 readback[0]=0.000000 readback[4]=0.000000
+So the upload reaches the depth image (1.0, the captured before), while the
+post-render readback is zero at both offsets even though the color image matches
+exactly. Neither the packed source nor the aspect-specific copy is at fault
+(the pre-render dump used the same copy).
+Either the render pass zeroes the depth attachment or the post-render copy does
+not land. Next: the same image dump right after the render pass. The debug code
+was reverted after the measurement.
+
+Follow-up: a second run against a freshly regenerated capture printed
+  depth debug: upload=0.000000 readback[0]=0.000000 readback[4]=0.000000
+so the pre-render upload value is capture-dependent (1.0 for the earlier
+capture, 0.0 for the regenerated one), while the post-render readback is
+zero in both. The post-render path is the consistent suspect.
