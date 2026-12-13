@@ -1403,18 +1403,28 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                         return result;
                     }
                     D3D11_TEXTURE2D_DESC input_staging_desc = chain_before_desc;
+                    input_staging_desc.Format =
+                        result.dxgi_format == 29 ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
+                                                 : DXGI_FORMAT_R8G8B8A8_UNORM;
                     input_staging_desc.Usage = D3D11_USAGE_STAGING;
                     input_staging_desc.BindFlags = 0;
                     input_staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
                     input_staging_desc.MiscFlags = 0;
-                    ComPtr<ID3D11Texture2D> input_staging;
-                    if (SUCCEEDED(device->CreateTexture2D(
-                            &input_staging_desc, nullptr, input_staging.GetAddressOf()))) {
-                        context->CopyResource(input_staging.Get(),
-                                              chain_before_texture.Get());
-                        D3D11_MAPPED_SUBRESOURCE mapped{};
-                        if (SUCCEEDED(context->Map(input_staging.Get(), 0,
-                                                   D3D11_MAP_READ, 0, &mapped))) {
+                    const auto read_and_compare =
+                        [&](ID3D11Texture2D* source, uint64_t* mismatches_out,
+                            uint32_t* matching_out) {
+                            ComPtr<ID3D11Texture2D> input_staging;
+                            if (FAILED(device->CreateTexture2D(
+                                    &input_staging_desc, nullptr,
+                                    input_staging.GetAddressOf()))) {
+                                return;
+                            }
+                            context->CopyResource(input_staging.Get(), source);
+                            D3D11_MAPPED_SUBRESOURCE mapped{};
+                            if (FAILED(context->Map(input_staging.Get(), 0,
+                                                    D3D11_MAP_READ, 0, &mapped))) {
+                                return;
+                            }
                             const size_t row_bytes = static_cast<size_t>(result.width) * 4;
                             uint32_t matching = 0;
                             uint64_t mismatches = 0;
@@ -1433,10 +1443,15 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                 }
                             }
                             context->Unmap(input_staging.Get(), 0);
-                            result.chain_input_mismatched_bytes = mismatches;
-                            result.chain_input_matching_rows = matching;
-                        }
-                    }
+                            *mismatches_out = mismatches;
+                            *matching_out = matching;
+                        };
+                    read_and_compare(shared_texture.Get(),
+                                     &result.chain_source_mismatched_bytes,
+                                     &result.chain_source_matching_rows);
+                    read_and_compare(chain_before_texture.Get(),
+                                     &result.chain_input_mismatched_bytes,
+                                     &result.chain_input_matching_rows);
                 }
                 ComPtr<IDXGIKeyedMutex> chain_before_mutex;
                 hr = chain_before_texture.As(&chain_before_mutex);
@@ -1853,6 +1868,8 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("chain_mismatched_bytes", result.chain_mismatched_bytes);
     root.Set("chain_matching_rows", result.chain_matching_rows);
     root.Set("chain_acquired_key", result.chain_acquired_key);
+    root.Set("chain_source_mismatched_bytes", result.chain_source_mismatched_bytes);
+    root.Set("chain_source_matching_rows", result.chain_source_matching_rows);
     root.Set("chain_input_mismatched_bytes", result.chain_input_mismatched_bytes);
     root.Set("chain_input_matching_rows", result.chain_input_matching_rows);
     root.Set("chain_flipped_rows", result.chain_flipped_rows);

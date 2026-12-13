@@ -1,0 +1,18 @@
+Readback contradiction in the chain diagnosis (T-492).
+In one pass, after the single live-before call and before the chained
+call, the same staging readback was applied to
+  A = shared color texture (the single call's output)
+  D = D3D CopyResource(A)
+and both compared with draw_2602 rtv_before.bin (5760000 bytes):
+  source A: mismatched=5760000 matching_rows=0
+  copy D:   mismatched=5760000 matching_rows=0
+using a concrete R8G8B8A8_UNORM staging format.
+This contradicts the harness's own report for A:
+  reference_match=True (A vs draw_2601 rtv_after.bin)
+and draw_2601 rtv_after.bin == draw_2602 rtv_before.bin (verified).
+The contradiction must be resolved before the copy can be judged:
+candidates are the readback timing/keyed-mutex state at that point, or
+reference_match being set on a different path (the depth readback uses the
+same field name).
+No chain fix this turn; the chain stays experimental.
+195 unit tests, 0 failures.

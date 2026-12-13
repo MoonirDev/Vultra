@@ -62,6 +62,10 @@ struct LiveSharedHarnessResult {
     // Row-level shape of the chained output: exact rows, rows matching the
     // vertically flipped reference, and non-zero rows.
     uint32_t chain_acquired_key = 0xFFFFFFFFu;
+    // The same staging readback applied to the source texture A and to its
+    // D3D copy D, both compared with the next draw's before image.
+    uint64_t chain_source_mismatched_bytes = 0;
+    uint32_t chain_source_matching_rows = 0;
     uint64_t chain_input_mismatched_bytes = 0;
     uint32_t chain_input_matching_rows = 0;
     uint32_t chain_matching_rows = 0;
