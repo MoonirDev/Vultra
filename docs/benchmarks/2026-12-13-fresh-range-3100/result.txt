@@ -1,0 +1,5 @@
+﻿Fresh range 3100-3105 (single chain, replayed as a sequence on RX 6500 XT / RTX 5060 / RTX 3050):
+  3100-3102 matched
+  3103 mismatched on AMD (28444 px, max delta 1) -> the sequence stops (replay-failed matched=3/6)
+  draw 3103 alone on the RTX 5060: game-draw-replayed, 0 mismatched
+So the failure is the documented AMD-only precision difference, not a translation defect.
