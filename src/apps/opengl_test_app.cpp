@@ -185,7 +185,7 @@ int main() {
         "layout(location = 0) in vec2 vUv;\n"
         "layout(location = 0) out vec4 color;\n"
         "layout(location = 1) out vec4 color1;\n"
-        "void main() { color = tintBlock.tint * (texture(s0, vUv) + texture(s1, vUv) + texture(s2, vUv) + texture(s3, vUv) + texture(s4, vec3(vUv, 1.0))); color1 = vec4(vUv, 0.0, 1.0); }\n";
+        "void main() { color = tintBlock.tint * (texture(s0, vUv) + texture(s1, vUv) + texture(s2, vUv) + texture(s3, vUv) + texture(s4, vec3(vUv, 1.0))); color1 = vec4(1.0, 0.0, 0.0, 1.0); }\n";
     const auto compile = [&](unsigned int type, const char* source) -> unsigned int {
         const unsigned int shader = create_shader(type);
         if (shader == 0) return 0;
@@ -312,6 +312,16 @@ int main() {
     tex_image_2d(0x0DE1, 0, 0x8058, kSize, kSize, 0, 0x1908, 0x1401, nullptr);
     framebuffer_texture_2d(0x8D40, 0x8CE1 /* COLOR_ATTACHMENT1 */, 0x0DE1,
                           color_texture1, 0);
+    {
+        // Without draw buffers for both attachments the second output is
+        // discarded.
+        using DrawBuffersFn = void(WINAPI*)(int, const unsigned*);
+        const auto draw_buffers = reinterpret_cast<DrawBuffersFn>(
+            GlProc("glDrawBuffers"));
+        const unsigned attachments[2] = {0x8CE0 /* COLOR_ATTACHMENT0 */,
+                                         0x8CE1 /* COLOR_ATTACHMENT1 */};
+        if (draw_buffers != nullptr) draw_buffers(2, attachments);
+    }
     // Depth-stencil attachment so the depth test path is exercised too.
     unsigned int depth_texture = 0;
     gen_textures(1, &depth_texture);

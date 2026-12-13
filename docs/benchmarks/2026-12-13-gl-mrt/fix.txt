@@ -1,0 +1,13 @@
+Second target validated (T-613).
+The app attached COLOR_ATTACHMENT1 but never set the FBO draw buffers, so
+the second PS output was discarded (rtv1_after was all zeros). After
+glDrawBuffers(2, {COLOR_ATTACHMENT0, COLOR_ATTACHMENT1}):
+  rtv1_after = (255,0,0,255) for all 4096 pixels (the constant color1)
+  replay: game-draw-replayed pixels=True mrt_slot_count=2
+          mrt_match0=True mrt_match1=True val=0
+So MRT is captured and translated through the GL shim exactly for both
+targets.
+The earlier raw-vUv variant also mismatched on target 1, which the draw-buffer
+bug explains; the GL bottom-up versus Vulkan top-down orientation question for
+raw coordinate outputs remains open and separate.
+Regression script: regressions: ok.
