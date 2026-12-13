@@ -355,7 +355,7 @@ EXPORTS
     wglGetDefaultProcAddress=opengl32_real.wglGetDefaultProcAddress
     wglGetLayerPaletteEntries=opengl32_real.wglGetLayerPaletteEntries
     wglGetPixelFormat=opengl32_real.wglGetPixelFormat
-    wglGetProcAddress=opengl32_real.wglGetProcAddress
+    wglGetProcAddress=VultraWglGetProcAddress
     wglMakeCurrent=opengl32_real.wglMakeCurrent
     wglRealizeLayerPalette=opengl32_real.wglRealizeLayerPalette
     wglSetLayerPaletteEntries=opengl32_real.wglSetLayerPaletteEntries

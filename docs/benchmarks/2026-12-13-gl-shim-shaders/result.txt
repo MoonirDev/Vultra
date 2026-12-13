@@ -1,0 +1,20 @@
+The GL shim captures shader sources (T-526).
+The shim previously never saw the draw: applications resolve GL entry
+points through wglGetProcAddress, which the .def forwarded to the real DLL.
+Now VultraWglGetProcAddress returns the shim's glDrawElements (forwarding
+everything else), and the shim resolves the GL 2.0 functions it needs
+(glGetProgramiv, glGetAttachedShaders, glGetShaderiv, glGetShaderSource)
+through the real wglGetProcAddress, since opengl32.dll only exports GL 1.1.
+Run of vultra_opengl_app with the shim staged and VULTRA_GL_CAPTURE_DIR set:
+  app: capture=written center=64,102,191,255 exit=0
+  shim output: shim\rtv_before.bin, shim\rtv_after.bin (16384 bytes each),
+               shim\shaders\manifest.txt, shader_0_vs.glsl, shader_1_ps.glsl
+  shim manifest:
+    stage=vs file=shader_0_vs.glsl size=198 hash=0x0e4774ea2c0b6441
+    stage=ps file=shader_1_ps.glsl size=251 hash=0xda756d9a3074beca
+  app manifest: identical (same sources and hashes).
+So the shim now intercepts draws and captures the framebuffer halves plus
+the bound program's GLSL sources exactly as the application's own writer
+does. The remaining port is the full manifest with the live VB/IB, input
+layout and state, so a game draw can be captured without the game writing
+anything itself.
