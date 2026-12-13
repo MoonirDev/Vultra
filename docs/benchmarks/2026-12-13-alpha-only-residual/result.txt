@@ -1,0 +1,17 @@
+Alpha-only residual of draw_814 (T-435).
+The draw replay JSON now compares R16G16B16A16_FLOAT targets by value:
+float_comparison_ran, float_max_relative_error (scale = max(1, |ref|, |rendered|))
+and float_tolerance_match (1e-3). A byte-wise comparison flags harmless
+1-ULP half-float differences, so this reports what actually differs.
+Results:
+  draw_813: match=True  max_rel=0  within=True
+  draw_814: match=False max_rel=1  within=False
+  draw_815: match=True  max_rel=0  within=True
+Per-pixel analysis of draw_814's exported image against the captured after:
+  visible RGB mismatches: 0
+  alpha mismatches: 5616 (exactly the byte-level mismatch count)
+  worst sample: rendered alpha = 255, D3D11 after alpha = 0
+So the residual is confined to the alpha channel of the region rows 0-43;
+RGB reproduces D3D11 exactly. This rules out direction, mip, filtering and
+transform errors and leaves a PS alpha output difference to investigate.
+193 unit tests, 0 failures.

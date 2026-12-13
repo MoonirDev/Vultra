@@ -1469,4 +1469,8 @@
   ranges too. T-434 decoded a face/mip-coded cube: the whole target samples
   face 1 mip 2, so the band is not a face or mip boundary, and forcing mip 0
   was shown to be effective. The residual is within one face/mip - sampled
-  texel content or shader arithmetic. Recorded, not fixed.
+  texel content or shader arithmetic. T-435 added a value-based half-float
+  comparison: draw_813/815 report zero relative error while draw_814 reports
+  max_rel=1, and per-pixel analysis shows zero visible RGB mismatches with all
+  5616 mismatches in alpha (rendered 255 vs D3D11 0). The residual is
+  alpha-only, so RGB reproduces D3D11 exactly. Recorded, not fixed.

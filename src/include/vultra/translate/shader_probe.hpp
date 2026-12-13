@@ -201,6 +201,11 @@ struct CapturedDrawReplayResult {
     // Diagnostic: samples that differ from the captured before image, and the
     // pixel-space bounding box of the mismatches against the after image.
     uint32_t mismatched_before_samples = 0;
+    // Half-float targets are additionally compared by value: a byte-wise
+    // comparison flags harmless 1-ULP differences.
+    bool float_comparison_ran = false;
+    float float_max_relative_error = 0.0f;
+    bool float_tolerance_match = false;
     bool mismatch_box_valid = false;
     uint32_t mismatch_min_x = 0;
     uint32_t mismatch_min_y = 0;

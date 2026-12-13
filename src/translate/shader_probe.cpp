@@ -7534,6 +7534,23 @@ json::Value GameShaderProbeToJson(const GameShaderProbeResult& result, const std
     return root;
 }
 
+float HalfToFloat(uint16_t half) {
+    const int exponent = (half >> 10) & 0x1F;
+    const int mantissa = half & 0x3FF;
+    float value = 0.0f;
+    if (exponent == 0) {
+        value = std::ldexp(static_cast<float>(mantissa), -24);
+    } else if (exponent != 31) {
+        value = std::ldexp(static_cast<float>(mantissa | 0x400), exponent - 25);
+    }
+    return (half & 0x8000u) != 0 ? -value : value;
+}
+
+uint32_t HalfAt(const std::vector<uint8_t>& bytes, size_t offset) {
+    return static_cast<uint32_t>(bytes[offset]) |
+           (static_cast<uint32_t>(bytes[offset + 1]) << 8);
+}
+
 CapturedDrawPixelComparison CompareCapturedDrawPixels(
     const std::vector<uint8_t>& reference, const std::vector<uint8_t>& rendered) {
     CapturedDrawPixelComparison comparison;
@@ -8340,6 +8357,28 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
             result.mismatch_max_x = max_x;
             result.mismatch_max_y = max_y;
         }
+    }
+    if (draw.rtv_format == 10 &&
+        render.pixels.size() == draw.after.size()) {
+        float max_relative = 0.0f;
+        bool within = true;
+        for (size_t i = 0; i + 7 < draw.after.size(); i += 8) {
+            for (int channel = 0; channel < 4; ++channel) {
+                const float reference =
+                    HalfToFloat(static_cast<uint16_t>(HalfAt(draw.after, i + channel * 2)));
+                const float rendered = HalfToFloat(
+                    static_cast<uint16_t>(HalfAt(render.pixels, i + channel * 2)));
+                const float scale =
+                    (std::max)(1.0f, (std::max)(std::fabs(reference), std::fabs(rendered)));
+                const float relative_error =
+                    std::fabs(reference - rendered) / scale;
+                max_relative = (std::max)(max_relative, relative_error);
+                if (relative_error > 1e-3f) within = false;
+            }
+        }
+        result.float_comparison_ran = true;
+        result.float_max_relative_error = max_relative;
+        result.float_tolerance_match = within;
     }
     result.pixels_match = comparison.exact;
     if (!comparison.exact && result.error_detail.empty() &&
@@ -17420,6 +17459,9 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("validation_clean", result.validation_clean);
     root.Set("validation_error_count", result.validation_error_count);
     root.Set("mismatched_before_samples", result.mismatched_before_samples);
+    root.Set("float_comparison_ran", result.float_comparison_ran);
+    root.Set("float_max_relative_error", result.float_max_relative_error);
+    root.Set("float_tolerance_match", result.float_tolerance_match);
     root.Set("mismatch_box_valid", result.mismatch_box_valid);
     root.Set("mismatch_min_x", result.mismatch_min_x);
     root.Set("mismatch_min_y", result.mismatch_min_y);
