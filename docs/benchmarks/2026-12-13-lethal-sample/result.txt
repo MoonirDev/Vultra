@@ -1,0 +1,16 @@
+Sampled Lethal Company draws (T-470).
+Twelve draws across the 500-900 capture (500, 520, 540, 560, 580, 600,
+620, 640, 660, 680, 700, 720):
+  8 exact, 4 mismatched, 0 named unsupported errors
+  draw_520 max_delta=1 mismatched=1103 box 211,150-425,244
+  draw_580 max_delta=1 mismatched=1831 box 214,125-425,228
+  draw_640 max_delta=4 mismatched=1316 box 134,160-505,190
+  draw_700 max_delta=4 mismatched=1508 box 134,160-505,190
+All mismatches are small 1-4 ULP differences in bounded regions - the
+documented filtering precision class. No named unsupported error appeared.
+Standard regression set afterwards:
+  195 unit tests, 0 failures
+  racket draw_0/2/3 match=True (draw_1 needs an HMD re-capture)
+  20MTD 2602 match=True
+  chain 2593-2602 matched=10
+  D3D9 proxy tolerated=32
