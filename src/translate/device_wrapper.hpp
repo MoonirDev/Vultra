@@ -2218,6 +2218,10 @@ struct TextureReadback {
     uint32_t height = 0;
     uint32_t row_bytes = 0;
     uint32_t rows = 0;
+    // Subresource that was requested; the staging texture holds the whole
+    // resource, so the reader offsets by mip/slice.
+    uint32_t mip = 0;
+    uint32_t slice = 0;
     DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
     bool ok = false;
 };
@@ -2230,7 +2234,8 @@ inline void ReleaseTextureReadback(TextureReadback* readback) {
 }
 
 inline bool PrepareTextureReadback(ID3D11DeviceContext* context, ID3D11Texture2D* texture,
-                                   DXGI_FORMAT format, TextureReadback* readback) {
+                                   DXGI_FORMAT format, TextureReadback* readback,
+                                   uint32_t mip = 0, uint32_t slice = 0) {
     if (context == nullptr || texture == nullptr || readback == nullptr) return false;
     D3D11_TEXTURE2D_DESC desc{};
     texture->GetDesc(&desc);
@@ -2245,6 +2250,8 @@ inline bool PrepareTextureReadback(ID3D11DeviceContext* context, ID3D11Texture2D
     result.height = desc.Height;
     result.row_bytes = row_bytes;
     result.rows = rows;
+    result.mip = mip;
+    result.slice = slice;
     result.format = format;
     bool ok = true;
     ID3D11Texture2D* source = texture;
@@ -2260,7 +2267,10 @@ inline bool PrepareTextureReadback(ID3D11DeviceContext* context, ID3D11Texture2D
         ok = SUCCEEDED(device->CreateTexture2D(&resolve_desc, nullptr, &result.resolve)) &&
              result.resolve != nullptr;
         if (ok) {
-            context->ResolveSubresource(result.resolve, 0, texture, 0, format);
+            // Resolve the RTV's actual subresource, not always mip 0 slice 0.
+            const UINT subresource = mip + slice * desc.MipLevels;
+            context->ResolveSubresource(result.resolve, 0, texture, subresource,
+                                        format);
             source = result.resolve;
         }
     }
@@ -2296,12 +2306,15 @@ inline bool ReadTextureReadback(ID3D11DeviceContext* context, TextureReadback* r
         return false;
     }
     D3D11_MAPPED_SUBRESOURCE mapped{};
-    if (FAILED(context->Map(readback->staging, 0, D3D11_MAP_READ, 0, &mapped))) {
+    if (FAILED(context->Map(readback->staging, readback->mip, D3D11_MAP_READ, 0,
+                            &mapped))) {
         return false;
     }
     std::vector<uint8_t> pixels(static_cast<size_t>(readback->row_bytes) * readback->rows);
+    const auto* slice_data = static_cast<const uint8_t*>(mapped.pData) +
+                             static_cast<size_t>(readback->slice) * mapped.DepthPitch;
     for (uint32_t y = 0; y < readback->rows; ++y) {
-        const auto* row = static_cast<const uint8_t*>(mapped.pData) +
+        const auto* row = slice_data +
                           static_cast<size_t>(y) * mapped.RowPitch;
         std::memcpy(pixels.data() + static_cast<size_t>(y) * readback->row_bytes, row,
                     readback->row_bytes);
@@ -2871,7 +2884,18 @@ inline void EndDeferredDrawCapture(ID3D11DeviceContext* context) {
         ID3D11Texture2D* texture = nullptr;
         if (resource != nullptr) resource->QueryInterface(IID_PPV_ARGS(&texture));
         if (texture != nullptr) {
-            PrepareTextureReadback(context, texture, rtv_desc.Format, &capture.after);
+            const uint32_t mip =
+                rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2DARRAY
+                    ? rtv_desc.Texture2DArray.MipSlice
+                    : (rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D
+                           ? rtv_desc.Texture2D.MipSlice
+                           : 0u);
+            const uint32_t slice =
+                rtv_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2DARRAY
+                    ? rtv_desc.Texture2DArray.FirstArraySlice
+                    : 0u;
+            PrepareTextureReadback(context, texture, rtv_desc.Format, &capture.after,
+                                   mip, slice);
             texture->Release();
         }
         if (resource != nullptr) resource->Release();

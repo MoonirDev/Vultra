@@ -1,0 +1,13 @@
+Subresource-aware deferred readback (T-451).
+TextureReadback carries mip/slice; PrepareTextureReadback takes them and
+  - resolves the RTV's actual subresource (mip + slice * MipLevels)
+    instead of always subresource 0,
+  - maps the staging texture at that mip and offsets the row copy by
+    slice * DepthPitch.
+EndDeferredDrawCapture passes the bound RTV's MipSlice/FirstArraySlice.
+The 2D case (mip 0, slice 0) is unchanged. 193 unit tests pass.
+Limits: the deferred probe did not produce a draw capture in this
+environment (only shaders and frame_events), so the slice-aware deferred
+readback is validated by build and unit tests only; the immediate-context
+array-RTV path from T-421 is unaffected. A deferred-context array-RTV
+capture is still needed to confirm the fix end to end.
