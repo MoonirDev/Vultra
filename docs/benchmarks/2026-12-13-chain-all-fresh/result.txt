@@ -1,0 +1,13 @@
+The chain fails with every shared object fresh (T-487).
+The chained live_before call now uses
+  - a dedicated shared color output,
+  - a fresh copy of the previous output as the before input,
+  - a fresh shared flag texture.
+Result on GPUs 0 and 1 (20MTD draw_2601 -> draw_2602, validation on):
+  chain_ran=True chain_match=False chain_flag=0
+  chain_error=Vulkan submit failed (2) (VK_ERROR_VALIDATION_FAILED_EXT)
+So no shared texture reuse explains the rejection: it follows the second
+live_before call in the process. The next discriminator is an order swap
+(chain before the single case) to see whether the failure follows call
+position rather than the specific textures.
+195 unit tests, 0 failures.

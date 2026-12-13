@@ -1259,6 +1259,75 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                     return result;
                 }
                 HandleGuard chain_guard{chain_handle};
+                // Fresh flag texture: the flag is the only shared object the
+                // two live_before calls would otherwise share.
+                ComPtr<ID3D11Texture2D> chain_flag_texture;
+                hr = device->CreateTexture2D(&flag_desc, nullptr,
+                                             chain_flag_texture.GetAddressOf());
+                if (!Check(hr, "CreateTexture2D (chain flag)", &error)) {
+                    result.outcome = "setup-failed";
+                    result.error = error;
+                    return result;
+                }
+                ComPtr<IDXGIResource1> chain_flag_resource;
+                hr = chain_flag_texture.As(&chain_flag_resource);
+                if (!Check(hr, "IDXGIResource1 query (chain flag)", &error)) {
+                    result.outcome = "setup-failed";
+                    result.error = error;
+                    return result;
+                }
+                HANDLE chain_flag_handle = nullptr;
+                hr = chain_flag_resource->CreateSharedHandle(
+                    nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
+                    nullptr, &chain_flag_handle);
+                if (!Check(hr, "CreateSharedHandle (chain flag)", &error) ||
+                    chain_flag_handle == nullptr) {
+                    result.outcome = "setup-failed";
+                    result.error = error.empty() ? "CreateSharedHandle (chain flag) failed"
+                                                 : error;
+                    return result;
+                }
+                HandleGuard chain_flag_guard{chain_flag_handle};
+                ComPtr<IDXGIKeyedMutex> chain_flag_mutex;
+                hr = chain_flag_texture.As(&chain_flag_mutex);
+                if (!Check(hr, "IDXGIKeyedMutex query (chain flag)", &error)) {
+                    result.outcome = "setup-failed";
+                    result.error = error;
+                    return result;
+                }
+                const auto read_chain_flag = [&](uint32_t* value) -> bool {
+                    const HRESULT acquire = chain_flag_mutex->AcquireSync(1, 5000);
+                    if (acquire != S_OK && acquire != WAIT_ABANDONED) {
+                        result.error = "chain flag AcquireSync failed";
+                        return false;
+                    }
+                    D3D11_TEXTURE2D_DESC staging_desc = flag_desc;
+                    staging_desc.Usage = D3D11_USAGE_STAGING;
+                    staging_desc.BindFlags = 0;
+                    staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                    staging_desc.MiscFlags = 0;
+                    ComPtr<ID3D11Texture2D> staging;
+                    bool ok = Check(device->CreateTexture2D(
+                                        &staging_desc, nullptr, staging.GetAddressOf()),
+                                    "CreateTexture2D (chain flag staging)", &result.error);
+                    if (ok) {
+                        context->CopyResource(staging.Get(), chain_flag_texture.Get());
+                        context->Flush();
+                        D3D11_MAPPED_SUBRESOURCE mapped{};
+                        ok = Check(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0,
+                                                &mapped),
+                                   "Map chain flag staging", &result.error);
+                        if (ok) {
+                            *value = *static_cast<const uint8_t*>(mapped.pData);
+                            context->Unmap(staging.Get(), 0);
+                        }
+                    }
+                    if (FAILED(chain_flag_mutex->ReleaseSync(0))) {
+                        result.error = "chain flag ReleaseSync failed";
+                        return false;
+                    }
+                    return ok;
+                };
                 // The chain input is a fresh copy of the previous output, so it
                 // has never been used as a color attachment.
                 D3D11_TEXTURE2D_DESC chain_before_desc = desc;
@@ -1293,13 +1362,13 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                 HandleGuard chain_before_guard{chain_before_handle};
                 result.chain_ran = true;
                 const int chain_status = helper.live_before(
-                    chain_capture_dir.c_str(), chain_handle, flag_guard.handle,
+                    chain_capture_dir.c_str(), chain_handle, chain_flag_handle,
                     chain_before_handle, result.width, result.height,
                     result.dxgi_format, luid, 1, 1, chain_expected.values,
                     flag_message, sizeof(flag_message));
                 if (chain_status == 0) {
                     result.chain_error = flag_message;
-                } else if (!read_flag(&result.chain_flag_value)) {
+                } else if (!read_chain_flag(&result.chain_flag_value)) {
                     result.chain_error = "could not read the chain flag";
                 } else {
                     result.chain_match = result.chain_flag_value == 1;
