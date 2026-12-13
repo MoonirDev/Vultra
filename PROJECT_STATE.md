@@ -1,6 +1,6 @@
 # Vultra — Current Implementation Status
 
-Last updated: 2026-12-12, after the live multi-GPU handoff work (the in-game alt-GPU handoff matches the live reference on every reached draw), the D3D9 proxy and subset translator (validated against real fxc SM2/SM3 corpora with spirv-val), the SDK surface (capability report, GPU enumeration, draw/sequence/live-shared replay, capture description, BMP export) and repeated fresh-range D3D11 replays across the RX 6500 XT, RTX 5060 and RTX 3050. 187 unit tests pass. Compatibility is still one title/adapter range with documented AMD edge-pixel precision differences, and the SDK report still marks general translation, live multi-GPU rendering, a production overlay and a stable API as not implemented.
+Last updated: 2026-12-12, after the live multi-GPU handoff work (the in-game alt-GPU handoff matches the live reference on every reached draw), the D3D9 proxy and subset translator (validated against real fxc SM2/SM3 corpora with spirv-val), the SDK surface (capability report, GPU enumeration, draw/sequence/live-shared replay, capture description, BMP export) and repeated fresh-range D3D11 replays across the RX 6500 XT, RTX 5060 and RTX 3050. 189 unit tests pass. Compatibility is still one title/adapter range with documented AMD edge-pixel precision differences, and the SDK report still marks general translation, live multi-GPU rendering, a production overlay and a stable API as not implemented.
 Goal.md status matrix: `docs/GOAL_STATUS.md`.
 
 ## Summary
