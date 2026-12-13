@@ -1,6 +1,7 @@
 // Chained cross-GPU replay through the SDK C ABI.
 //
-// vultra_sdk_chain <first-capture> <second-capture> [shader-dir] [first-gpu] [second-gpu]
+// vultra_sdk_chain <first-capture> <second-capture> [shader-dir] [first-gpu]
+//                 [second-gpu] [third-capture]
 //
 // Renders the first capture on the first GPU, moves the result through host
 // memory, renders the second capture on the second GPU and reports whether both
@@ -15,7 +16,7 @@ int main(int argc, char** argv) {
     if (argc < 3) {
         std::printf(
             "vultra_sdk_chain <first-capture> <second-capture> [shader-dir] "
-            "[first-gpu] [second-gpu]\n");
+            "[first-gpu] [second-gpu] [third-capture]\n");
         return 2;
     }
     const char* shader_dir = argc > 3 ? argv[3] : nullptr;
@@ -23,6 +24,7 @@ int main(int argc, char** argv) {
     options.struct_size = sizeof(options);
     options.first_gpu_index = argc > 4 ? std::atoi(argv[4]) : 0;
     options.second_gpu_index = argc > 5 ? std::atoi(argv[5]) : 1;
+    options.chain2_capture_dir = argc > 6 ? argv[6] : nullptr;
     if (shader_dir != nullptr) {
         options.flags |= VULTRA_SDK_CHAIN_EXTERNAL_BACKEND;
     }
@@ -31,14 +33,17 @@ int main(int argc, char** argv) {
     const int status =
         vultra_sdk_replay_chain(argv[1], argv[2], shader_dir, &options, &result);
     std::printf(
-        "status=%d chain_match=%d cross_match=%d host_round_trip_match=%d "
-        "chain_flag=%u cross_flag=%u error=%s\n",
-        status, result.chain_match, result.cross_match,
+        "status=%d chain_match=%d cross_match=%d chain2_match=%d "
+        "host_round_trip_match=%d chain_flag=%u cross_flag=%u error=%s\n",
+        status, result.chain_match, result.cross_match, result.chain2_match,
         result.host_round_trip_match, result.first_flag_value,
         result.cross_flag_value, result.error);
     if (status != 0) {
         std::printf("last_error=%s\n", vultra_sdk_last_error());
         return 1;
     }
-    return result.chain_match != 0 && result.cross_match != 0 ? 0 : 1;
+    const bool cross_ok = options.second_gpu_index < 0 || result.cross_match != 0;
+    const bool chain_ok = result.chain_match != 0 && cross_ok &&
+                          (argc <= 6 || result.chain2_match != 0);
+    return chain_ok ? 0 : 1;
 }

@@ -1,0 +1,15 @@
+Three-draw chain through the SDK (T-520).
+VultraSdkChainOptions gained chain2_capture_dir (third draw) and
+VultraSdkChainResult gained chain2_match; second_gpu_index = -1 skips the
+cross-GPU half so a same-GPU multi-hop chain can run.
+vultra_sdk_chain runs:
+  2600 -> 2601 -> 2602, GPU 0, second GPU -1:
+    status=0 chain_match=1 cross_match=0 chain2_match=1
+    host_round_trip_match=1 chain_flag=1 exit=0
+  2601 -> 2602, GPU 0 -> 1 (cross-GPU pair):
+    status=0 chain_match=1 cross_match=1
+    host_round_trip_match=1 chain_flag=1 cross_flag=1 exit=0
+Standard regression set afterwards:
+  Racket draws 0/2/3 exact (draw_1 needs an HMD re-capture)
+  20MTD 2602 exact, chain 2593-2602 10/10, D3D9 proxy tolerated=32
+196 unit tests, 0 failures.
