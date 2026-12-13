@@ -1,0 +1,6 @@
+Correction to T-581 (T-582).
+The earlier stencil=0 reading came from a capture made BEFORE the manifest argument-order fix. In the latest capture the shim logs stencil=1 and the manifest has stencil=1 - the app's glEnable(GL_STENCIL_TEST) is observed normally, and there was no GL state mystery.
+However, replaying the stencil-enabled capture mismatches the color image:
+  pixels=False depth=True stencil_compare_ran=True val=0
+So the replay's stencil attachment/state handling differs from GL even for an ALWAYS/KEEP no-op. The app's stencil enable was reverted so the GL regression stays exact; the stencil mapping remains unexercised and is recorded for a separate investigation.
+196 unit tests, 0 failures.

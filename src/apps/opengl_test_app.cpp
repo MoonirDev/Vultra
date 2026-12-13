@@ -364,7 +364,6 @@ int main() {
         GetProcAddress(g_opengl, "glBlendFunc"));
     if (gl_enable != nullptr && blend_func != nullptr) {
         gl_enable(0x0BE2 /* BLEND */);
-        gl_enable(0x0B90 /* STENCIL_TEST */);
         using StencilFuncFn = void(WINAPI*)(unsigned, int, unsigned);
         using StencilOpFn = void(WINAPI*)(unsigned, unsigned, unsigned);
         const auto stencil_func = reinterpret_cast<StencilFuncFn>(
