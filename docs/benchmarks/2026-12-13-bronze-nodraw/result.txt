@@ -1,0 +1,9 @@
+Bronzebeard's Tavern capture attempt (T-472).
+180 s run through the staged proxies with -windowed -ResX=640 -ResY=360
+-d3d11: no draw was captured (draws=0). The UE game did not reach an
+immediate-context draw in the window, so there is nothing to replay.
+Coverage status: every installed title that renders in this environment
+has now been replayed (Racket, 20MTD, DELTARUNE, Lethal Company, ATLYSS,
+ENA). Remaining mismatches are documented 1-4 ULP filtering differences;
+no named unsupported error is left to fix from the current captures.
+195 unit tests, 0 failures.
