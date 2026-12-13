@@ -965,6 +965,7 @@ int main(int argc, char** argv) {
     bool deferred_mode = false;
     std::string deferred_output_dir;
     bool texture_views_mode = false;
+    int adapter_index = -1;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--mrt") == 0) {
             mrt_mode = true;
@@ -1004,6 +1005,8 @@ int main(int argc, char** argv) {
             deferred_output_dir = argv[++i];
         } else if (std::strcmp(argv[i], "--texture-views") == 0) {
             texture_views_mode = true;
+        } else if (std::strcmp(argv[i], "--adapter-index") == 0 && i + 1 < argc) {
+            adapter_index = std::atoi(argv[++i]);
         }
     }
     for (int i = 1; i + 1 < argc; ++i) {
@@ -1053,9 +1056,31 @@ int main(int argc, char** argv) {
     ID3D11Device* device = nullptr;
     ID3D11DeviceContext* context = nullptr;
     D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
-    HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, levels,
+    IDXGIAdapter1* chosen_adapter = nullptr;
+    if (adapter_index >= 0) {
+        IDXGIFactory1* adapter_factory = nullptr;
+        if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&adapter_factory))) &&
+            adapter_factory != nullptr) {
+            IDXGIAdapter1* candidate = nullptr;
+            if (adapter_factory->EnumAdapters1(static_cast<UINT>(adapter_index),
+                                               &candidate) == S_OK &&
+                candidate != nullptr) {
+                DXGI_ADAPTER_DESC1 adapter_desc{};
+                candidate->GetDesc1(&adapter_desc);
+                std::printf("adapter_index=%d name=%ls\n", adapter_index,
+                            adapter_desc.Description);
+                chosen_adapter = candidate;
+            }
+            adapter_factory->Release();
+        }
+    }
+    // A caller-supplied adapter requires D3D_DRIVER_TYPE_UNKNOWN.
+    const D3D_DRIVER_TYPE driver_type =
+        chosen_adapter != nullptr ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE;
+    HRESULT hr = D3D11CreateDevice(chosen_adapter, driver_type, nullptr, 0, levels,
                                    static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &device,
                                    &level, &context);
+    if (chosen_adapter != nullptr) chosen_adapter->Release();
     if (FAILED(hr)) {
         hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, levels,
                                static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &device,

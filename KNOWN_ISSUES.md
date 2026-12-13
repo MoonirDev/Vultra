@@ -1519,4 +1519,7 @@
   driver (`amdxx64.dll`, 0xc0000005) when captured, so the subresource-aware
   deferred readback cannot be validated end to end on this machine. The
   deferred 2D capture works and replays exactly, and the subresource math has
-  a WARP unit test (T-452).
+  a WARP unit test (T-452). T-454 retried on an RTX 5060: it still crashes
+  (now in `nvwgf2umx.dll`), including with the proxy capture disabled, so the
+  fault is the probe's deferred array-RTV usage pattern rather than a vendor
+  driver or the readback.

@@ -1,0 +1,15 @@
+Adapter selection and the deferred array-RTV retry (T-454).
+vultra_d3d11_app --adapter-index N enumerates DXGI adapters and passes the
+chosen one to D3D11CreateDevice with D3D_DRIVER_TYPE_UNKNOWN. Validated:
+  adapter_index=0 AMD Radeon RX 6500 XT
+  adapter_index=1 NVIDIA GeForce RTX 5060
+  adapter_index=2 AMD Radeon(TM) Graphics
+  adapter_index=3 NVIDIA GeForce RTX 3050
+The deferred array-RTV slice-1 probe was retried on the RTX 5060
+(--adapter-index 1): it still crashed with an access violation, now in
+nvwgf2umx.dll (0xc0000005) instead of amdxx64.dll. It also crashes with the
+proxy capture disabled (no VULTRA_DRAW_FULL_DEFERRED), so the fault is in the
+probe's deferred array-RTV usage pattern, not in the vendor driver and not in
+the proxy readback. The probe was restored to a 2D target.
+The subresource-aware readback stays validated by the T-452 WARP unit test.
+194 unit tests, 0 failures.
