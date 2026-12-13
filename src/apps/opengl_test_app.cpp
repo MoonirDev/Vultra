@@ -180,9 +180,10 @@ int main() {
         "layout(binding = 0) uniform sampler2D s0;\n"
         "layout(binding = 1) uniform sampler2D s1;\n"
         "layout(binding = 2) uniform sampler2D s2;\n"
+        "layout(binding = 3) uniform sampler2D s3;\n"
         "layout(location = 0) in vec2 vUv;\n"
         "layout(location = 0) out vec4 color;\n"
-        "void main() { color = tintBlock.tint * (texture(s0, vUv) + texture(s1, vUv) + texture(s2, vUv)); }\n";
+        "void main() { color = tintBlock.tint * (texture(s0, vUv) + texture(s1, vUv) + texture(s2, vUv) + texture(s3, vUv)); }\n";
     const auto compile = [&](unsigned int type, const char* source) -> unsigned int {
         const unsigned int shader = create_shader(type);
         if (shader == 0) return 0;
@@ -251,6 +252,12 @@ int main() {
         texture_parameter(0x0DE1, 0x2802, 0x812F /* WRAP_S CLAMP_TO_EDGE */);
         texture_parameter(0x0DE1, 0x2803, 0x812F /* WRAP_T CLAMP_TO_EDGE */);
 
+        active_texture(0x84C3 /* TEXTURE3 */);
+        unsigned int fourth_texture = 0;
+        gen_textures(1, &fourth_texture);
+        bind_texture(0x0DE1, fourth_texture);
+        const unsigned char fourth_texel[4] = {255, 255, 0, 255};
+        tex_image_2d(0x0DE1, 0, 0x8058, 1, 1, 0, 0x1908, 0x1401, fourth_texel);
         active_texture(0x84C0 /* TEXTURE0 */);
     }
     gen_framebuffers(1, &fbo);

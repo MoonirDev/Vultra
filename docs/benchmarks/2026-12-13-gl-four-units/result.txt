@@ -1,0 +1,8 @@
+Four texture units through the GL shim (T-561).
+The app binds a fourth 1x1 texture at unit 3 and samples s0-s3 (center pixel 175,255,255,255; 207,255,255,255 with nearest filtering). The shim captured slots 0-3.
+Replay:
+  LINEAR:  failed, max_delta=1 (the documented filter rounding from slot 2)
+  NEAREST: game-draw-replayed match=True val=0 max_delta=0
+So all four texture units translate correctly; the only residual is the implementation-defined linear-filter arithmetic.
+No code changed in the bench; the T-558 standard regression set remains valid.
+196 unit tests, 0 failures.
