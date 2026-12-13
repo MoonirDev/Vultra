@@ -1,0 +1,8 @@
+Stencil no-op validated (T-584).
+With GL_STENCIL_TEST enabled (ALWAYS/KEEP) and NEAREST filtering:
+  stencil=1 front_func=8
+  game-draw-replayed pixels=True depth=True max_delta=0 mismatched=0
+  stencil_compare_ran=True val=0
+So the stencil manifest mapping and the replay stencil path are exact for the no-op state; the earlier mismatch was the linear-filter residual (T-583). The app keeps the stencil enable because the regression script runs with NEAREST and now exercises it every time.
+Earlier duplicate stencil declarations in the app were removed.
+196 unit tests, 0 failures.
