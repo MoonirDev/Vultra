@@ -1,0 +1,14 @@
+Sampled texel versus D3D11 after color for a slice-1 cube face (T-445).
+draw_813 (mip 1 slice 1) replayed with the face/mip-coded cube; sampled
+face/mip decoded from the exported image on a 16x16 grid:
+  face 1 mip 2: 56 samples, face 3 mip 2: 8 samples
+D3D11 captured after colors on the same grid:
+  (0,0,0,1): 40 samples, (0,0,0,0): 24 samples
+The after image contains only the two constant colors - rows 0-43 are
+(0,0,0,0) and rows 44+ are (0,0,0,1), identical to before. There is no
+cube-derived color in it at all, so 'what D3D11 must have sampled' cannot
+be inferred, and no first differing sampled texel can be located.
+This is consistent with the earlier findings: the PS stores a constant
+alpha of 1 and its RGB is black for these directions, while D3D11 wrote
+only rows 44+ (where the target already held the same values).
+193 unit tests, 0 failures.
