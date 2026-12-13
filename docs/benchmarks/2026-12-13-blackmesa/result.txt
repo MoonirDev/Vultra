@@ -1,0 +1,18 @@
+Black Mesa x86 capture attempts (T-503).
+Black Mesa bms.exe is x86 (PE machine 0x14C), Steam is running.
+  direct launch, 32-bit d3d9 proxy in the game root:
+    game process stayed alive 75 s, but d3d9/shadxapidx9 were not among
+    its loaded modules and no capture file appeared.
+  direct launch, proxy in root and bin:
+    game exited early, no capture.
+  direct launch, proxy in root only, module check after 15 s:
+    no d3d9/shaderapidx9 module in any process under the game directory.
+  Steam URL launch (steam://rungameid/362890), proxy in root:
+    no game process started within 45 s in this session.
+Cleanup: all staged proxies removed; scripts/verify-cleanup.ps1 reports
+cleanup-check=ok (staged-proxies=0, game-processes=0).
+No x86 game draw has been captured. The 32-bit proxy itself is validated
+with vultra_d3d9_app (T-502).
+Next: determine how Black Mesa reaches D3D9 (shaderapidx9.dll load path,
+launch options, or a different x86 title such as Terraria/Portal).
+195 unit tests, 0 failures.
