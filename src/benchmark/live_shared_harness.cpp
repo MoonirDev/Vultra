@@ -1352,9 +1352,18 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                 }
                 result.chain_acquired_key = acquired_key;
                 if (acquired_key != 0xFFFFFFFFu) {
-                    context->CopyResource(chain_before_texture.Get(),
-                                          shared_texture.Get());
-                    context->Flush();
+                    // The destination mutex must be held by the copy's owner too.
+                    ComPtr<IDXGIKeyedMutex> chain_copy_mutex;
+                    hr = chain_before_texture.As(&chain_copy_mutex);
+                    const bool destination_acquired =
+                        SUCCEEDED(hr) && chain_copy_mutex != nullptr &&
+                        chain_copy_mutex->AcquireSync(0, 5000) == S_OK;
+                    if (destination_acquired) {
+                        context->CopyResource(chain_before_texture.Get(),
+                                              shared_texture.Get());
+                        context->Flush();
+                        chain_copy_mutex->ReleaseSync(0);
+                    }
                     color_mutex->ReleaseSync(acquired_key);
                 }
                 // The helper reads the shared allocation from another API, so the
@@ -1408,6 +1417,15 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                         result.outcome = "setup-failed";
                         result.error = "chain rtv_before.bin size mismatch";
                         return result;
+                    }
+                    if (chain_before_reference.size() !=
+                        static_cast<size_t>(result.width) * result.height * 4) {
+                        result.chain_error = "reference extent does not match " +
+                                             std::to_string(result.width) + "x" +
+                                             std::to_string(result.height) +
+                                             " (reference bytes=" +
+                                             std::to_string(chain_before_reference.size()) +
+                                             ")";
                     }
                     D3D11_TEXTURE2D_DESC input_staging_desc = chain_before_desc;
                     input_staging_desc.Format =

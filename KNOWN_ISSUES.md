@@ -1544,3 +1544,9 @@
   on NVIDIA too, just at a later API step (memory allocation instead of handle
   properties), so it now accepts any rejection; the harness validates on GPUs
   0, 1 and 3.
+
+- **K-124** T-494: the ping-pong chain validates on one GPU (draw N's shared
+  output as draw N+1's before, exact reference match on AMD and NVIDIA). The
+  copy required holding both keyed mutexes. A cross-GPU chain is still not
+  possible over shared NT handles (K-119/T-480); it must move the intermediate
+  through host memory.

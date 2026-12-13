@@ -1,0 +1,17 @@
+Ping-pong chain validated (T-494).
+Root cause of the copy mismatch: ID3D11 CopyResource between keyed-mutex
+shared textures requires holding BOTH the source and the destination
+mutex, not just the source. Acquiring the destination at key 0 around the
+copy makes it exact (900/900 rows).
+Chained live-before replay, 20MTD draw_2601 -> draw_2602, external shaders,
+validation on:
+  gpu 0 (AMD RX 6500 XT): outcome=validated success=True
+    chain_ran=True chain_match=True chain_flag=1
+    live_before_match=True validation_clean=True
+  gpu 1 (RTX 5060):      outcome=validated success=True (same checks)
+So draw N's shared output is now consumed as draw N+1's before image and
+the chained render matches the next draw's captured reference exactly.
+Remaining limit (T-480): a shared NT handle cannot be imported across
+adapters, so the chain runs on one GPU; a cross-GPU chain must move the
+intermediate through host memory.
+195 unit tests, 0 failures.
