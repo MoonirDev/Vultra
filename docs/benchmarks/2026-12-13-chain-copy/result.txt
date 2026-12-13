@@ -1,0 +1,16 @@
+Chain input copy content (T-491).
+Facts in one run (20MTD draw_2601 -> draw_2602, GPU 0):
+  - the harness readback of the shared color texture A after the single
+    live-before call matches draw_2601 rtv_after.bin
+    (reference_match=True, mismatched_bytes=0);
+  - draw_2601 rtv_after.bin equals draw_2602 rtv_before.bin byte-exactly;
+  - AcquireSync(0) on A succeeds, the D3D CopyResource(A -> D) runs and is
+    event-synchronized, yet reading D back gives 0 matching rows of 750
+    against draw_2602 rtv_before.bin (all 5760000 bytes differ).
+So the staging readback of A sees the helper output, but the D3D copy of A
+into a second shared texture does not preserve it. The chain premise cannot
+yet be carried through a D3D copy.
+Next: read A and D back through the same staging method in the same pass and
+compare them directly, to separate a copy problem from a readback/key
+problem on D.
+195 unit tests, 0 failures.

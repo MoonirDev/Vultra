@@ -1339,7 +1339,24 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                     result.error = error;
                     return result;
                 }
-                context->CopyResource(chain_before_texture.Get(), shared_texture.Get());
+                // A keyed-mutex resource must be acquired before D3D touches it.
+                // The helper may leave the mutex at key 0 or 1; take whichever
+                // is available and record it.
+                UINT acquired_key = 0xFFFFFFFFu;
+                HRESULT acquire = color_mutex->AcquireSync(0, 5000);
+                if (acquire == S_OK) {
+                    acquired_key = 0;
+                } else {
+                    acquire = color_mutex->AcquireSync(1, 5000);
+                    if (acquire == S_OK) acquired_key = 1;
+                }
+                result.chain_acquired_key = acquired_key;
+                if (acquired_key != 0xFFFFFFFFu) {
+                    context->CopyResource(chain_before_texture.Get(),
+                                          shared_texture.Get());
+                    context->Flush();
+                    color_mutex->ReleaseSync(acquired_key);
+                }
                 // The helper reads the shared allocation from another API, so the
                 // D3D copy must be complete before the keyed mutex is handed over.
                 {
@@ -1373,6 +1390,54 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                     return result;
                 }
                 HandleGuard chain_before_guard{chain_before_handle};
+                {
+                    // The copied before image must equal the next draw's
+                    // captured before image (not its after).
+                    std::vector<uint8_t> chain_before_reference;
+                    if (!ReadBinary(std::filesystem::path(chain_capture_dir) /
+                                        "rtv_before.bin",
+                                    &chain_before_reference, &error) ||
+                        chain_before_reference.size() != chain_reference.size()) {
+                        result.outcome = "setup-failed";
+                        result.error = "chain rtv_before.bin size mismatch";
+                        return result;
+                    }
+                    D3D11_TEXTURE2D_DESC input_staging_desc = chain_before_desc;
+                    input_staging_desc.Usage = D3D11_USAGE_STAGING;
+                    input_staging_desc.BindFlags = 0;
+                    input_staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                    input_staging_desc.MiscFlags = 0;
+                    ComPtr<ID3D11Texture2D> input_staging;
+                    if (SUCCEEDED(device->CreateTexture2D(
+                            &input_staging_desc, nullptr, input_staging.GetAddressOf()))) {
+                        context->CopyResource(input_staging.Get(),
+                                              chain_before_texture.Get());
+                        D3D11_MAPPED_SUBRESOURCE mapped{};
+                        if (SUCCEEDED(context->Map(input_staging.Get(), 0,
+                                                   D3D11_MAP_READ, 0, &mapped))) {
+                            const size_t row_bytes = static_cast<size_t>(result.width) * 4;
+                            uint32_t matching = 0;
+                            uint64_t mismatches = 0;
+                            for (uint32_t y = 0; y < result.height; ++y) {
+                                const auto* row =
+                                    static_cast<const uint8_t*>(mapped.pData) +
+                                    static_cast<size_t>(y) * mapped.RowPitch;
+                                const auto* expected_row =
+                                    chain_before_reference.data() +
+                                    static_cast<size_t>(y) * row_bytes;
+                                if (std::memcmp(row, expected_row, row_bytes) == 0) {
+                                    ++matching;
+                                }
+                                for (size_t x = 0; x < row_bytes; ++x) {
+                                    if (row[x] != expected_row[x]) ++mismatches;
+                                }
+                            }
+                            context->Unmap(input_staging.Get(), 0);
+                            result.chain_input_mismatched_bytes = mismatches;
+                            result.chain_input_matching_rows = matching;
+                        }
+                    }
+                }
                 ComPtr<IDXGIKeyedMutex> chain_before_mutex;
                 hr = chain_before_texture.As(&chain_before_mutex);
                 if (!Check(hr, "IDXGIKeyedMutex query (chain input)", &error)) {
@@ -1417,24 +1482,45 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                                    D3D11_MAP_READ, 0, &mapped))) {
                             uint32_t max_delta = 0;
                             uint64_t mismatches = 0;
+                            uint32_t matching_rows = 0;
+                            uint32_t flipped_rows = 0;
+                            uint32_t nonzero_rows = 0;
+                            const size_t row_bytes =
+                                static_cast<size_t>(result.width) * 4;
                             for (uint32_t y = 0; y < result.height; ++y) {
                                 const auto* row =
                                     static_cast<const uint8_t*>(mapped.pData) +
                                     static_cast<size_t>(y) * mapped.RowPitch;
                                 const auto* expected_row =
                                     chain_reference.data() +
-                                    static_cast<size_t>(y) * result.width * 4;
-                                for (uint32_t x = 0; x < result.width * 4; ++x) {
+                                    static_cast<size_t>(y) * row_bytes;
+                                const auto* flipped_row =
+                                    chain_reference.data() +
+                                    static_cast<size_t>(result.height - 1 - y) *
+                                        row_bytes;
+                                if (std::memcmp(row, expected_row, row_bytes) == 0) {
+                                    ++matching_rows;
+                                }
+                                if (std::memcmp(row, flipped_row, row_bytes) == 0) {
+                                    ++flipped_rows;
+                                }
+                                bool nonzero = false;
+                                for (size_t x = 0; x < row_bytes; ++x) {
                                     const uint32_t difference = static_cast<uint32_t>(
                                         std::abs(static_cast<int>(row[x]) -
                                                  static_cast<int>(expected_row[x])));
                                     max_delta = (std::max)(max_delta, difference);
                                     if (row[x] != expected_row[x]) ++mismatches;
+                                    if (row[x] != 0) nonzero = true;
                                 }
+                                if (nonzero) ++nonzero_rows;
                             }
                             context->Unmap(chain_staging.Get(), 0);
                             result.chain_max_delta = max_delta;
                             result.chain_mismatched_bytes = mismatches;
+                            result.chain_matching_rows = matching_rows;
+                            result.chain_flipped_rows = flipped_rows;
+                            result.chain_nonzero_rows = nonzero_rows;
                         }
                     }
                     chain_mutex->ReleaseSync(0);
@@ -1765,6 +1851,12 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("chain_flag_value", result.chain_flag_value);
     root.Set("chain_max_delta", result.chain_max_delta);
     root.Set("chain_mismatched_bytes", result.chain_mismatched_bytes);
+    root.Set("chain_matching_rows", result.chain_matching_rows);
+    root.Set("chain_acquired_key", result.chain_acquired_key);
+    root.Set("chain_input_mismatched_bytes", result.chain_input_mismatched_bytes);
+    root.Set("chain_input_matching_rows", result.chain_input_matching_rows);
+    root.Set("chain_flipped_rows", result.chain_flipped_rows);
+    root.Set("chain_nonzero_rows", result.chain_nonzero_rows);
     root.Set("chain_error", result.chain_error);
     root.Set("flag_match_value", result.flag_match_value);
     root.Set("flag_mismatch_value", result.flag_mismatch_value);

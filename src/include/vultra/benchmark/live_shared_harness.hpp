@@ -59,6 +59,14 @@ struct LiveSharedHarnessResult {
     uint32_t chain_flag_value = 0;
     uint32_t chain_max_delta = 0;
     uint64_t chain_mismatched_bytes = 0;
+    // Row-level shape of the chained output: exact rows, rows matching the
+    // vertically flipped reference, and non-zero rows.
+    uint32_t chain_acquired_key = 0xFFFFFFFFu;
+    uint64_t chain_input_mismatched_bytes = 0;
+    uint32_t chain_input_matching_rows = 0;
+    uint32_t chain_matching_rows = 0;
+    uint32_t chain_flipped_rows = 0;
+    uint32_t chain_nonzero_rows = 0;
     std::string chain_error;
     uint32_t flag_match_value = 0;
     uint32_t flag_mismatch_value = 0;
