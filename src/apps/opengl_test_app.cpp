@@ -178,9 +178,10 @@ int main() {
         "#version 450\n"
         "layout(binding = 0, std140) uniform cb0 { vec4 tint; } tintBlock;\n"
         "layout(binding = 0) uniform sampler2D s0;\n"
+        "layout(binding = 1) uniform sampler2D s1;\n"
         "layout(location = 0) in vec2 vUv;\n"
         "layout(location = 0) out vec4 color;\n"
-        "void main() { color = tintBlock.tint * texture(s0, vUv); }\n";
+        "void main() { color = tintBlock.tint * (texture(s0, vUv) + texture(s1, vUv)); }\n";
     const auto compile = [&](unsigned int type, const char* source) -> unsigned int {
         const unsigned int shader = create_shader(type);
         if (shader == 0) return 0;
@@ -213,6 +214,19 @@ int main() {
     gen_textures(1, &color_texture);
     bind_texture(0x0DE1, color_texture);
     tex_image_2d(0x0DE1, 0, 0x8058, kSize, kSize, 0, 0x1908, 0x1401, nullptr);
+    // Second texture unit so the capture and translation cover more than s0.
+    using ActiveTextureFn = void(WINAPI*)(unsigned);
+    const auto active_texture = reinterpret_cast<ActiveTextureFn>(
+        GlProc("glActiveTexture"));
+    if (active_texture != nullptr) {
+        active_texture(0x84C1 /* TEXTURE1 */);
+        unsigned int second_texture = 0;
+        gen_textures(1, &second_texture);
+        bind_texture(0x0DE1, second_texture);
+        const unsigned char second_texel[4] = {64, 128, 255, 255};
+        tex_image_2d(0x0DE1, 0, 0x8058, 1, 1, 0, 0x1908, 0x1401, second_texel);
+        active_texture(0x84C0 /* TEXTURE0 */);
+    }
     gen_framebuffers(1, &fbo);
     bind_framebuffer(0x8D40, fbo);
     framebuffer_texture_2d(0x8D40, 0x8CE0, 0x0DE1, color_texture, 0);

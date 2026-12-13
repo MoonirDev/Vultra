@@ -1,0 +1,12 @@
+Multi-texture GL capture and replay (T-546).
+The shim now captures texture units 0-3: for each unit it activates it
+(glActiveTexture), queries GL_TEXTURE_BINDING_2D, reads the 2D texture
+extent and image, writes texture_slot<unit>.bin/_chain.bin, and restores the
+previous active unit. texture_slots.txt has one line per bound unit; unit 0
+also fills the legacy texture.bin/chain and manifest fields.
+The GL app binds a second 1x1 texture at unit 1 and its PS samples both
+s0 and s1 (center pixel changed from 64,102,191,255 to 80,153,255,255).
+Shim-only capture (units 0 and 1) replayed through glslc and Vulkan:
+  game-draw-replayed match=True val=0 max_delta=0
+So multi-texture GL translation is validated through the shim.
+196 unit tests, 0 failures.

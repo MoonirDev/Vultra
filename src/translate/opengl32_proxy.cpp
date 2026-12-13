@@ -395,44 +395,67 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
     get_integer(0x2801 /* TEXTURE_MIN_FILTER */, &min_filter);
     get_integer(0x2800 /* TEXTURE_MAG_FILTER */, &mag_filter);
 
-    // Texture unit 0 when a 2D texture is bound.
+    // Texture units 0-3 when 2D textures are bound.
     int texture_width = 0;
     int texture_height = 0;
     int texture_ok = 0;
-    int bound_texture = 0;
-    get_integer(0x8069 /* TEXTURE_BINDING_2D */, &bound_texture);
-    if (bound_texture != 0) {
+    {
         using GetTexLevelParameterivFn = void(WINAPI*)(unsigned, int, unsigned, int*);
         using GetTexImageFn = void(WINAPI*)(unsigned, int, unsigned, unsigned, void*);
-        // GL 1.1 core function: a direct opengl32 export, not a wgl one.
+        using ActiveTextureFn = void(WINAPI*)(unsigned);
+        // GL 1.1 core functions: direct opengl32 exports, not wgl ones.
         const auto get_tex_level = reinterpret_cast<GetTexLevelParameterivFn>(
             GetProcAddress(RealModule(), "glGetTexLevelParameteriv"));
         const auto get_tex_image = reinterpret_cast<GetTexImageFn>(
             GetProcAddress(RealModule(), "glGetTexImage"));
-        if (get_tex_level != nullptr && get_tex_image != nullptr) {
-            get_tex_level(0x0DE1 /* TEXTURE_2D */, 0, 0x1000 /* WIDTH */,
-                          &texture_width);
-            get_tex_level(0x0DE1, 0, 0x1001 /* HEIGHT */, &texture_height);
-            if (texture_width > 0 && texture_height > 0 && texture_width <= 4096 &&
-                texture_height <= 4096) {
+        const auto active_texture = GlProc<ActiveTextureFn>("glActiveTexture");
+        if (get_tex_level != nullptr && get_tex_image != nullptr &&
+            active_texture != nullptr) {
+            int previous_unit = 0x84C0;
+            get_integer(0x84E0 /* ACTIVE_TEXTURE */, &previous_unit);
+            std::string slots;
+            for (unsigned unit = 0; unit < 4; ++unit) {
+                active_texture(0x84C0 /* TEXTURE0 */ + unit);
+                int bound_texture = 0;
+                get_integer(0x8069 /* TEXTURE_BINDING_2D */, &bound_texture);
+                if (bound_texture == 0) continue;
+                int unit_width = 0;
+                int unit_height = 0;
+                get_tex_level(0x0DE1 /* TEXTURE_2D */, 0, 0x1000 /* WIDTH */,
+                              &unit_width);
+                get_tex_level(0x0DE1, 0, 0x1001 /* HEIGHT */, &unit_height);
+                if (unit_width <= 0 || unit_height <= 0 || unit_width > 4096 ||
+                    unit_height > 4096) {
+                    continue;
+                }
                 std::vector<unsigned char> pixels(
-                    static_cast<size_t>(texture_width) * texture_height * 4);
+                    static_cast<size_t>(unit_width) * unit_height * 4);
                 get_tex_image(0x0DE1, 0, 0x1908 /* RGBA */, 0x1401 /* UBYTE */,
                               pixels.data());
-                texture_ok = 1;
-                WriteCaptureBytes("shim\\texture_slot0.bin", pixels.data(),
+                const std::string base = "shim\\texture_slot" +
+                                         std::to_string(unit);
+                WriteCaptureBytes(base + ".bin", pixels.data(), pixels.size());
+                WriteCaptureBytes(base + "_chain.bin", pixels.data(),
                                   pixels.size());
-                WriteCaptureBytes("shim\\texture_slot0_chain.bin", pixels.data(),
-                                  pixels.size());
-                WriteCaptureBytes("shim\\texture.bin", pixels.data(),
-                                  pixels.size());
-                WriteCaptureBytes("shim\\texture_chain.bin", pixels.data(),
-                                  pixels.size());
-                const std::string slots =
-                    "slot=0 ok=1 format=28 width=" + std::to_string(texture_width) +
-                    " height=" + std::to_string(texture_height) +
-                    " mips=1 srv_most=0 srv_mips=1 dim=4 array=1 samples=1 "
-                    "file=texture_slot0.bin chain=texture_slot0_chain.bin\n";
+                if (unit == 0) {
+                    texture_ok = 1;
+                    texture_width = unit_width;
+                    texture_height = unit_height;
+                    WriteCaptureBytes("shim\\texture.bin", pixels.data(),
+                                      pixels.size());
+                    WriteCaptureBytes("shim\\texture_chain.bin", pixels.data(),
+                                      pixels.size());
+                }
+                slots += "slot=" + std::to_string(unit) +
+                         " ok=1 format=28 width=" + std::to_string(unit_width) +
+                         " height=" + std::to_string(unit_height) +
+                         " mips=1 srv_most=0 srv_mips=1 dim=4 array=1 samples=1 "
+                         "file=texture_slot" +
+                         std::to_string(unit) + ".bin chain=texture_slot" +
+                         std::to_string(unit) + "_chain.bin\n";
+            }
+            active_texture(static_cast<unsigned>(previous_unit));
+            if (!slots.empty()) {
                 WriteCaptureBytes("shim\\texture_slots.txt", slots.data(),
                                   slots.size());
             }
