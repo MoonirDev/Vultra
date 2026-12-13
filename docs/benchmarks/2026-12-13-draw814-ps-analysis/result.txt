@@ -1,0 +1,17 @@
+draw_814 PS analysis (T-428).
+shader_31_ps.dxbc (hash 0x935f3abf5fa42407) translated through the external
+backend and disassembled:
+  - no OpDemoteToHelperInvocation, OpTerminateInvocation or OpKill:
+    the residual is not a discard difference.
+  - cb0 accesses: members 1, 3 and 5 as vec3 (a per-face transform) and
+    member 0 components x and y.
+  - the sampled cube chain is identical for draws 813-818 (MD5 F121F7EE).
+  - ps_cb0 differs per face only in a few transform signs (e.g. member 3:
+    813 = (0.015625, 0, -1), 814 = (-0.015625, 0, 1), 815 = (0, -0.015625, 1)).
+  - extreme CB values do change the replay output (814 with all-0x7F gives
+    0xcb9a459c55e22325), so the CB is applied; 815's CB leaves 814's output
+    at 813's value, meaning the two near-identical transforms sample the same
+    result in the replay but not in D3D11.
+Conclusion: the draw_814 residual is a sampled-value precision difference
+(transform/sampling), not a missing binding or discard. Recorded.
+193 unit tests, 0 failures.

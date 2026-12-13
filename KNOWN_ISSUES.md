@@ -1450,5 +1450,7 @@
   0xcb9a459c55e22325, matching neither before nor after), so the PS constant
   buffer reaches the shader. The no-effect observation on draw_832 was
   entangled with the mip-slice bug fixed in T-425. draw_814 still mismatches
-  (D3D11's draw changes nothing while the replay writes); likely a shader
-  branch/discard or mip-selection difference. Recorded, not fixed.
+  (D3D11's draw changes nothing while the replay writes). T-428 disassembled the
+  PS: it has no discard/terminate ops and the CB is applied, but near-identical
+  per-face transforms sample the same result in the replay and not in D3D11 -
+  a sampled-value precision difference. Recorded, not fixed.
