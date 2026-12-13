@@ -1,0 +1,12 @@
+Tiled cross-GPU frame sequence (T-473).
+GPUs 0,1,3 = AMD RX 6500 XT, RTX 5060, RTX 3050.
+Single draw (20MTD draw_2602) split into 4 row bands across the three GPUs:
+  game-draw-replayed success=True match=True mismatched=0 val=0
+Frame sequence (10 chained draws 2593-2602) with --draw-replay-tiles 4
+across the same three GPUs:
+  frame-sequence-replayed matched=10 val=0
+So a whole captured frame replays with every draw split across three GPUs
+and composed exactly. This exercises the multi-GPU composition path at the
+frame level; it is CPU-composed tiled rendering, not yet a live in-game
+cross-GPU frame handoff.
+195 unit tests, 0 failures.
