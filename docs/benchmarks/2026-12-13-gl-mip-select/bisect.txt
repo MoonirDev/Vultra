@@ -1,0 +1,12 @@
+Bisect of the second-draw GL color mismatch (T-607).
+Each variant was captured with VULTRA_GL_CAPTURE_INDEX=2 and replayed:
+  identical cube faces        : mismatch persists (max_delta 64)
+                                -> cube-face selection ruled out
+  third texture single mip    : mismatch persists (max_delta 127)
+                                -> mip selection ruled out as the cause
+  third texture 1x1 uniform   : replay failed earlier with
+                                "the external PS uses a sampler the capture lacks"
+  same triangle with U16      : mismatch persists (max_delta 64, T-606)
+  U32 vs U16 indices          : identical behavior (T-606)
+No single sampled input explains it, and the remaining suspects are the sampler/unit conventions that the shim reports differently from what the driver samples. Further progress needs a GPU frame debugger (RenderDoc), which the user must install or approve.
+The app was reverted to the committed state; 196 unit tests pass.
