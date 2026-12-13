@@ -1,0 +1,5 @@
+Three texture units through the GL shim (T-548).
+The GL app binds a third 1x1 texture at unit 2 and its PS samples s0, s1 and s2 (center pixel 143,166,255,255). The shim captures units 0-3.
+Capture slots: slot=0, slot=1 and slot=2, all ok=1 1x1 RGBA8.
+Replay (glslc, validation): game-draw-replayed match=True val=0 max_delta=0.
+So multi-texture GL translation is validated with three sampled units.
