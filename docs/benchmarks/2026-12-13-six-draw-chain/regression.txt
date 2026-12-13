@@ -1,0 +1,6 @@
+The six-draw chain is the live-chain regression item (T-589).
+run-regressions.ps1 now runs draws 2597 -> 2602 with five hops on GPU 0 and requires outcome=validated (known skip when the draws are not captured).
+Full run:
+  196 test(s), 0 failure(s)
+  known: racket draw_1 : known mismatch (missing cube texture)
+  regressions: ok (exit 0)

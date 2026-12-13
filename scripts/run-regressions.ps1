@@ -108,21 +108,22 @@ if (-not (Test-Path $GlApp) -or -not (Test-Path $OpenGlShim)) {
 
 # Live chained replay through the in-process renderer: five draws on one GPU
 # must validate (draw 2598 is the start of the captured range).
-if (Test-Path (Join-Path $Chain "draw_2598")) {
+if (Test-Path (Join-Path $Chain "draw_2597")) {
     $result = Run-Bench -Name "live-chain" -Arguments @(
-        "--translation-live-shared", "--draw-capture-dir", (Join-Path $Chain "draw_2598"),
+        "--translation-live-shared", "--draw-capture-dir", (Join-Path $Chain "draw_2597"),
         "--draw-replay-external-backend", "--draw-replay-shader-dir", (Join-Path $Chain "shaders"),
         "--translation-live-shared-flag",
-        "--live-shared-chain-dir", (Join-Path $Chain "draw_2599"),
-        "--live-shared-chain-dir2", (Join-Path $Chain "draw_2600"),
-        "--live-shared-chain-dir3", (Join-Path $Chain "draw_2601"),
-        "--live-shared-chain-dir4", (Join-Path $Chain "draw_2602"),
+        "--live-shared-chain-dir", (Join-Path $Chain "draw_2598"),
+        "--live-shared-chain-dir2", (Join-Path $Chain "draw_2599"),
+        "--live-shared-chain-dir3", (Join-Path $Chain "draw_2600"),
+        "--live-shared-chain-dir4", (Join-Path $Chain "draw_2601"),
+        "--live-shared-chain-dir5", (Join-Path $Chain "draw_2602"),
         "--validation", "--gpus", "0")
     if ($null -eq $result -or $result.outcome -ne "validated") {
         $failures += "live chain : not validated"
     }
 } else {
-    $known += "live chain : draws 2598-2602 not captured - skipped"
+    $known += "live chain : draws 2597-2602 not captured - skipped"
 }
 
 # Cross-GPU chain: five draws with the cross-device hops included must
