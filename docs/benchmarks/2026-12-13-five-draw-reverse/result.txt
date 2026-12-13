@@ -1,0 +1,8 @@
+Five draws across two GPUs, reverse direction (T-560).
+Combined run 2598 -> 2602, primary GPU 1 (RTX 5060), second GPU 0 (AMD RX 6500 XT):
+  primary: hop1=True hop2=True hop3=True hop4=True
+  second:  cross=True cross_hop2=True cross_hop3=True cross_hop4=True
+  outcome=validated success=True
+Together with T-558 (AMD primary) the five-draw two-GPU chain validates in both directions.
+No code changed; the T-558 standard regression set remains valid.
+196 unit tests, 0 failures.
