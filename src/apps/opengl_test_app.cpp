@@ -216,8 +216,15 @@ int main() {
     unsigned int fbo = 0;
     unsigned int color_texture = 0;
     gen_textures(1, &color_texture);
+    char srgb_text[8] = {};
+    const bool srgb_target =
+        GetEnvironmentVariableA("VULTRA_GL_SRGB", srgb_text, 8) > 0 &&
+        srgb_text[0] == '1';
+    const unsigned color_internal_format =
+        srgb_target ? 0x8C43 /* SRGB8_ALPHA8 */ : 0x8058 /* RGBA8 */;
     bind_texture(0x0DE1, color_texture);
-    tex_image_2d(0x0DE1, 0, 0x8058, kSize, kSize, 0, 0x1908, 0x1401, nullptr);
+    tex_image_2d(0x0DE1, 0, color_internal_format, kSize, kSize, 0, 0x1908,
+                 0x1401, nullptr);
     // Second texture unit so the capture and translation cover more than s0.
     using ActiveTextureFn = void(WINAPI*)(unsigned);
     using TextureParameterFn = void(WINAPI*)(unsigned, unsigned, int);
@@ -309,7 +316,8 @@ int main() {
     unsigned int color_texture1 = 0;
     gen_textures(1, &color_texture1);
     bind_texture(0x0DE1, color_texture1);
-    tex_image_2d(0x0DE1, 0, 0x8058, kSize, kSize, 0, 0x1908, 0x1401, nullptr);
+    tex_image_2d(0x0DE1, 0, color_internal_format, kSize, kSize, 0, 0x1908,
+                 0x1401, nullptr);
     framebuffer_texture_2d(0x8D40, 0x8CE1 /* COLOR_ATTACHMENT1 */, 0x0DE1,
                           color_texture1, 0);
     {

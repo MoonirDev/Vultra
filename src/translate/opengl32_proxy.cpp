@@ -361,6 +361,7 @@ void DrawElementsCapture(unsigned int mode, int count, unsigned int type,
                          CaptureDirectory(capture_path, MAX_PATH);
     int width = 0;
     int height = 0;
+    unsigned rtv_format_value = 28;
     std::vector<unsigned char> before;
     std::vector<unsigned char> before1;
     std::vector<unsigned char> after1;
@@ -411,6 +412,18 @@ void DrawElementsCapture(unsigned int mode, int count, unsigned int type,
                         if (attachment_width > 0 && attachment_height > 0) {
                             width = attachment_width;
                             height = attachment_height;
+                        }
+                        // The render-target format follows the attachment's
+                        // internal format (sRGB targets are 29).
+                        int internal_format = 0;
+                        bind_texture2(0x0DE1, static_cast<unsigned>(object_name));
+                        get_tex_level2(0x0DE1, 0, 0x1003 /* INTERNAL_FORMAT */,
+                                       &internal_format);
+                        bind_texture2(0x0DE1, static_cast<unsigned>(previous));
+                        if (internal_format == 0x8C43 /* SRGB8_ALPHA8 */) {
+                            rtv_format_value = 29;
+                        } else if (internal_format == 0x881A /* RGBA16F */) {
+                            rtv_format_value = 10;
                         }
                     }
                 }
@@ -964,7 +977,7 @@ void DrawElementsCapture(unsigned int mode, int count, unsigned int type,
         "base_vertex=%d vertex_count=0 start_vertex=0 instances=1 start_instance=0 "
         "indirect=0 indirect_bytes=0 stride=%d vb_offset=0 vb_bytes=%u "
         "ib_format=%u ib_offset=%u ib_bytes=%u input_elements=%u "
-        "viewport=%d,%d,%dx%d topology=%u rtv_format=28 rtv_width=%d "
+        "viewport=%d,%d,%dx%d topology=%u rtv_format=%u rtv_width=%d "
         "rtv_height=%d rtv_samples=1 rtv_ok=1 rtv_id=1 rtv_resource_id=1 "
         "rtv_count=%u rtv1_format=%u rtv1_width=%u rtv1_height=%u "
         "rtv1_samples=%u "
@@ -988,8 +1001,9 @@ void DrawElementsCapture(unsigned int mode, int count, unsigned int type,
         geometry_ok ? static_cast<unsigned>(geometry.vb.size()) : 0u, ib_format,
         start_index, geometry_ok ? static_cast<unsigned>(geometry.ib.size()) : 0u,
         geometry.elements, viewport[0], viewport[1], viewport[2], viewport[3],
-        topology, width, height, has_second_target ? 2u : 1u,
-        has_second_target ? 28u : 0u,
+        topology, rtv_format_value, width, height,
+        has_second_target ? 2u : 1u,
+        has_second_target ? rtv_format_value : 0u,
         has_second_target ? static_cast<unsigned>(width) : 0u,
         has_second_target ? static_cast<unsigned>(height) : 0u,
         has_second_target ? 1u : 0u, has_second_target ? 1 : 0,

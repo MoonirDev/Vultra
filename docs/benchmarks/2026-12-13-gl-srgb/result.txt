@@ -1,0 +1,13 @@
+sRGB targets through the GL shim (T-616).
+The shim hardcoded rtv_format=28. It now queries the FBO attachment's
+internal format (saving/restoring TEXTURE_BINDING_2D) and maps
+SRGB8_ALPHA8 -> 29, RGBA16F -> 10, otherwise 28; the second target uses the
+same value. An argument-order slip (rtv_format placed after width/height)
+was caught and fixed.
+  UNORM target: rtv_format=28, replay exact (pixels, depth, MRT both)
+  sRGB target (VULTRA_GL_SRGB=1): rtv_format=29 captured for both targets,
+    replay runs but target 0 differs by max_delta 62 over all pixels while
+    depth matches - an sRGB encode/decode convention difference to
+    investigate (the reference is GL's encoded image).
+Regression script: regressions: ok.
+196 unit tests, 0 failures.
