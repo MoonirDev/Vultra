@@ -1,0 +1,18 @@
+ENA draw_2 mismatch analysis (T-466).
+Fresh ENA capture, draw_2 (640x360, RGBA8):
+  outcome=failed match=False changed=True val=0
+  mismatched=185 4-byte samples of 230400, max_delta=1
+  box=255,165-383,194 (129x30), mismatched_vs_before=1727
+  one sampled view: slot0 BC7 (format 78) 2048x1024, 12 mips, 2D
+  sampler: filter=85 (16x anisotropic), wrap addressing, max_aniso=16
+  no PS constant buffers are bound (only VS cb0-3).
+A one-ULP difference confined to a small region with 16x anisotropic
+filtering on a BC7 texture is the documented implementation-defined
+filtering/mip precision difference, not a structural replay error.
+Recorded; no fix is possible without matching the vendor filter exactly.
+Standard regression set re-run:
+  195 unit tests, 0 failures
+  racket draw_0/2/3 match=True val=0 (draw_1 needs an HMD re-capture)
+  20MTD 2602 match=True val=0
+  chain 2593-2602 matched=10 val=0
+  D3D9 proxy tolerated=32 val=0
