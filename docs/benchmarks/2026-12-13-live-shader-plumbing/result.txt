@@ -1,0 +1,13 @@
+Live shader-dir plumbing inspection (T-476).
+LoadLiveShaderPair (shader_probe.cpp:7731) does read
+  VULTRA_LIVE_RENDER_EXTERNAL   (live external backend flag)
+  VULTRA_LIVE_RENDER_SHADER_DIR (shader inventory)
+and translates the captured VS/PS through the external backend. The harness
+sets both variables (live_shared_harness.cpp:411-414).
+Therefore the observed failure
+  no translated shader pair for the captured VS/PS hashes
+comes from a live path that does NOT go through LoadLiveShaderPair (the
+message is RunCapturedDrawReplay's non-external error), not from missing
+environment plumbing. Identifying which ABI export the harness reaches
+first is the next step; no code was changed.
+195 unit tests, 0 failures.
