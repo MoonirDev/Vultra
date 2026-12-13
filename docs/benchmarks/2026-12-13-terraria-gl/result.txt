@@ -1,0 +1,8 @@
+Terraria as an x86 OpenGL application (T-545).
+The 32-bit opengl32 shim (plus SysWOW64 opengl32.dll as opengl32_real.dll) was staged into Terraria with VULTRA_GL_CAPTURE_DIR set - no D3D proxies this time.
+  running=False after 30 s, capture files: 0
+So Terraria does not start in this environment regardless of which proxy is staged; it cannot serve as the real x86 GL application. The 32-bit GL shim remains validated with vultra_opengl_app (exact capture, exit 0).
+Standard regression set re-run after the latest proxy changes:
+  196 unit tests, 0 failures
+  Racket draws 0/2/3 exact (draw_1 needs an HMD re-capture)
+  20MTD 2602 exact, chain 2593-2602 10/10, D3D9 proxy tolerated=32
