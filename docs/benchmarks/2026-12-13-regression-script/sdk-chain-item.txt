@@ -1,0 +1,6 @@
+The SDK chain example is in the regression script (T-585).
+scripts/run-regressions.ps1 runs vultra_sdk_chain with five draws and the cross-GPU hops (2598 -> 2602, GPUs 0 and 1) and fails when its exit code is non-zero. -SdkChain is a parameter; missing example or captures are a known skip.
+Full run:
+  196 test(s), 0 failure(s)
+  known: racket draw_1 : known mismatch (missing cube texture)
+  regressions: ok (exit 0)

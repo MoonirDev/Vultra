@@ -8,7 +8,8 @@ param(
     [string]$GlCapture = "$env:TEMP\vultra-gl-x86-4units",
     [string]$GlApp = ".\build\bin\vultra_opengl_app.exe",
     [string]$OpenGlShim = ".\build\bin\vultra_opengl32_proxy.dll",
-    [int]$SecondGpu = 1
+    [int]$SecondGpu = 1,
+    [string]$SdkChain = ".\build\bin\vultra_sdk_chain.exe"
 )
 
 # Standard regression set: unit tests, game draw replays, the live frame
@@ -137,6 +138,16 @@ if ((Test-Path (Join-Path $Chain "draw_2598")) -and $SecondGpu -ge 0) {
     }
 } else {
     $known += "cross chain : draws not captured or second GPU disabled - skipped"
+}
+
+# SDK chain example: five draws with the cross-GPU hops through the C ABI.
+if ((Test-Path $SdkChain) -and (Test-Path (Join-Path $Chain "draw_2598"))) {
+    & $SdkChain (Join-Path $Chain "draw_2598") (Join-Path $Chain "draw_2599") `
+        (Join-Path $Chain "shaders") 0 1 (Join-Path $Chain "draw_2600") `
+        (Join-Path $Chain "draw_2601") (Join-Path $Chain "draw_2602") 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { $failures += "sdk chain : not validated" }
+} else {
+    $known += "sdk chain : example or captures not available - skipped"
 }
 
 # D3D9 proxy draws (documented 32-pixel tolerance).
