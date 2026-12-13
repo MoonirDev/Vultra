@@ -399,7 +399,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              bool depth_live,
                                              bool poison_before,
                                              bool depth_reference,
-                                              const std::string& chain_capture_dir) {
+                                              const std::string& chain_capture_dir,
+                                              int second_gpu_index) {
     LiveSharedHarnessResult result;
     result.capture_dir = capture_dir;
     result.gpu_index = gpu_index;
@@ -1259,6 +1260,7 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                     return result;
                 }
                 HandleGuard chain_guard{chain_handle};
+                std::vector<uint8_t> chain_host_image;
                 // Fresh flag texture: the flag is the only shared object the
                 // two live_before calls would otherwise share.
                 ComPtr<ID3D11Texture2D> chain_flag_texture;
@@ -1485,7 +1487,7 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                     // Host-memory intermediate: read A to the CPU, upload it into
                     // a fresh texture E and compare E with the same reference.
                     {
-                        std::vector<uint8_t> host_image;
+                        std::vector<uint8_t>& host_image = chain_host_image;
                         if (color_mutex->AcquireSync(0, 5000) == S_OK) {
                             D3D11_TEXTURE2D_DESC host_staging_desc = chain_before_desc;
                             host_staging_desc.Format =
@@ -1626,7 +1628,147 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                         }
                     }
                     chain_mutex->ReleaseSync(0);
-                }
+
+
+                // Cross-GPU half: the host intermediate goes to a second
+                // D3D11 device on another adapter, which the helper then
+                // renders on.
+                if (second_gpu_index >= 0 && !chain_host_image.empty()) {
+                    ComPtr<IDXGIAdapter1> second_adapter;
+                    if (SUCCEEDED(factory->EnumAdapters1(
+                            static_cast<UINT>(second_gpu_index), &second_adapter)) &&
+                        second_adapter != nullptr) {
+                        DXGI_ADAPTER_DESC1 second_desc{};
+                        second_adapter->GetDesc1(&second_desc);
+                        result.cross_gpu_name =
+                            platform::Utf8FromWide(second_desc.Description);
+                        uint64_t second_luid = 0;
+                        std::memcpy(&second_luid, &second_desc.AdapterLuid,
+                                    sizeof(second_luid));
+                        ComPtr<ID3D11Device> second_device;
+                        ComPtr<ID3D11DeviceContext> second_context;
+                        D3D_FEATURE_LEVEL second_level = D3D_FEATURE_LEVEL_11_0;
+                        if (SUCCEEDED(d3d11.create(
+                                second_adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN,
+                                nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels,
+                                static_cast<UINT>(std::size(levels)),
+                                D3D11_SDK_VERSION, second_device.GetAddressOf(),
+                                &second_level, second_context.GetAddressOf()))) {
+                            result.cross_ran = true;
+                            D3D11_TEXTURE2D_DESC second_desc_texture =
+                                chain_before_desc;
+                            ComPtr<ID3D11Texture2D> second_before;
+                            HRESULT second_hr = second_device->CreateTexture2D(
+                                &second_desc_texture, nullptr,
+                                second_before.GetAddressOf());
+                            if (FAILED(second_hr)) {
+                                result.cross_error = "second before texture";
+                            } else {
+                                ComPtr<IDXGIKeyedMutex> second_before_mutex;
+                                second_before.As(&second_before_mutex);
+                                // Keyed-mutex textures must be held while D3D
+                                // writes them (see T-495).
+                                if (second_before_mutex != nullptr &&
+                                    second_before_mutex->AcquireSync(0, 5000) == S_OK) {
+                                    second_context->UpdateSubresource(
+                                        second_before.Get(), 0, nullptr,
+                                        chain_host_image.data(), result.width * 4, 0);
+                                    second_context->Flush();
+                                    second_before_mutex->ReleaseSync(1);
+                                }
+                                ComPtr<IDXGIResource1> second_before_resource;
+                                second_before.As(&second_before_resource);
+                                HANDLE second_before_handle = nullptr;
+                                second_before_resource->CreateSharedHandle(
+                                    nullptr,
+                                    DXGI_SHARED_RESOURCE_READ |
+                                        DXGI_SHARED_RESOURCE_WRITE,
+                                    nullptr, &second_before_handle);
+                                HandleGuard second_before_guard{
+                                    second_before_handle};
+                                ComPtr<ID3D11Texture2D> second_color;
+                                ComPtr<ID3D11Texture2D> second_flag;
+                                HANDLE second_color_handle = nullptr;
+                                HANDLE second_flag_handle = nullptr;
+                                second_device->CreateTexture2D(
+                                    &second_desc_texture, nullptr,
+                                    second_color.GetAddressOf());
+                                D3D11_TEXTURE2D_DESC second_flag_desc = flag_desc;
+                                second_device->CreateTexture2D(
+                                    &second_flag_desc, nullptr,
+                                    second_flag.GetAddressOf());
+                                ComPtr<IDXGIResource1> second_color_resource;
+                                ComPtr<IDXGIResource1> second_flag_resource;
+                                second_color.As(&second_color_resource);
+                                second_flag.As(&second_flag_resource);
+                                second_color_resource->CreateSharedHandle(
+                                    nullptr,
+                                    DXGI_SHARED_RESOURCE_READ |
+                                        DXGI_SHARED_RESOURCE_WRITE,
+                                    nullptr, &second_color_handle);
+                                second_flag_resource->CreateSharedHandle(
+                                    nullptr,
+                                    DXGI_SHARED_RESOURCE_READ |
+                                        DXGI_SHARED_RESOURCE_WRITE,
+                                    nullptr, &second_flag_handle);
+                                HandleGuard second_color_guard{second_color_handle};
+                                HandleGuard second_flag_guard{second_flag_handle};
+                                if (second_before_handle != nullptr &&
+                                    second_color_handle != nullptr &&
+                                    second_flag_handle != nullptr) {
+                                    const int cross_status = helper.live_before(
+                                        chain_capture_dir.c_str(),
+                                        second_color_handle, second_flag_handle,
+                                        second_before_handle, result.width,
+                                        result.height, result.dxgi_format,
+                                        second_luid, 1, 1,
+                                        chain_expected.values, flag_message,
+                                        sizeof(flag_message));
+                                    if (cross_status == 0) {
+                                        result.cross_error = flag_message;
+                                    } else {
+                                        ComPtr<IDXGIKeyedMutex> second_flag_mutex;
+                                        second_flag.As(&second_flag_mutex);
+                                        if (second_flag_mutex != nullptr &&
+                                            second_flag_mutex->AcquireSync(1, 5000) ==
+                                                S_OK) {
+                                            D3D11_TEXTURE2D_DESC flag_staging_desc =
+                                                flag_desc;
+                                            flag_staging_desc.Usage =
+                                                D3D11_USAGE_STAGING;
+                                            flag_staging_desc.BindFlags = 0;
+                                            flag_staging_desc.CPUAccessFlags =
+                                                D3D11_CPU_ACCESS_READ;
+                                            flag_staging_desc.MiscFlags = 0;
+                                            ComPtr<ID3D11Texture2D> flag_staging;
+                                            if (SUCCEEDED(second_device->CreateTexture2D(
+                                                    &flag_staging_desc, nullptr,
+                                                    flag_staging.GetAddressOf()))) {
+                                                second_context->CopyResource(
+                                                    flag_staging.Get(),
+                                                    second_flag.Get());
+                                                D3D11_MAPPED_SUBRESOURCE mapped{};
+                                                if (SUCCEEDED(second_context->Map(
+                                                        flag_staging.Get(), 0,
+                                                        D3D11_MAP_READ, 0,
+                                                        &mapped))) {
+                                                    result.cross_flag_value =
+                                                        *static_cast<const uint8_t*>(
+                                                            mapped.pData);
+                                                    result.cross_match =
+                                                        result.cross_flag_value == 1;
+                                                    second_context->Unmap(
+                                                        flag_staging.Get(), 0);
+                                                }
+                                            }
+                                            second_flag_mutex->ReleaseSync(0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }                }
             }
         }
     }
@@ -1955,6 +2097,11 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("chain_mismatched_bytes", result.chain_mismatched_bytes);
     root.Set("chain_matching_rows", result.chain_matching_rows);
     root.Set("chain_acquired_key", result.chain_acquired_key);
+    root.Set("cross_ran", result.cross_ran);
+    root.Set("cross_match", result.cross_match);
+    root.Set("cross_flag_value", result.cross_flag_value);
+    root.Set("cross_error", result.cross_error);
+    root.Set("cross_gpu_name", result.cross_gpu_name);
     root.Set("chain_host_mismatched_bytes", result.chain_host_mismatched_bytes);
     root.Set("chain_host_matching_rows", result.chain_host_matching_rows);
     root.Set("chain_source_mismatched_bytes", result.chain_source_mismatched_bytes);

@@ -826,6 +826,7 @@ int wmain(int argc, wchar_t** argv) {
     bool translation_frame_sequence = false;
     bool translation_live_shared = false;
     std::string live_shared_chain_dir;
+    int live_shared_second_gpu = -1;
     bool translation_live_shared_flag = false;
     bool translation_live_shared_depth = false;
     bool translation_live_shared_poison_before = false;
@@ -1179,6 +1180,13 @@ int wmain(int argc, wchar_t** argv) {
             frame_sequence_multi_group = true;
         } else if (arg == "--translation-live-shared") {
             translation_live_shared = true;
+        } else if (arg == "--live-shared-second-gpu") {
+            const auto v = value("live-shared-second-gpu");
+            if (!v) {
+                std::cerr << "--live-shared-second-gpu requires an adapter index\n";
+                return 2;
+            }
+            live_shared_second_gpu = std::atoi(v->c_str());
         } else if (arg == "--live-shared-chain-dir") {
             const auto v = value("live-shared-chain-dir");
             if (!v) {
@@ -2247,7 +2255,8 @@ int wmain(int argc, wchar_t** argv) {
                                                 translation_live_shared_depth,
                                                 translation_live_shared_poison_before,
                                                 translation_live_shared_reference,
-                                                live_shared_chain_dir);
+                                                live_shared_chain_dir,
+                                                live_shared_second_gpu);
         const std::string serialized = vultra::json::Serialize(
             vultra::bench::LiveSharedHarnessToJson(result, vultra::BuildInfoSummary(),
                                                   vultra::bench::UtcTimestamp()),

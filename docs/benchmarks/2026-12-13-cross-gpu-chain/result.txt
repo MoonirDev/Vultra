@@ -1,0 +1,16 @@
+Cross-GPU chained handoff validated (T-496).
+Flow: draw 2601 renders on the primary adapter's device; its output is read
+to host memory; a second D3D11 device on another adapter receives the image
+and draw 2602 renders there against the next draw's reference.
+  forward (primary AMD RX 6500 XT, second RTX 5060):
+    chain_match=True chain_flag=1
+    cross_ran=True cross_match=True cross_flag=1 cross_gpu=NVIDIA RTX 5060
+    outcome=validated success=True
+  reverse (primary RTX 5060, second AMD RX 6500 XT):
+    chain_match=True cross_ran=True cross_match=True cross_flag=1
+    outcome=validated success=True
+Both halves of the handoff are exact in both directions. The intermediate
+moves through host memory because shared NT handles cannot cross adapters.
+Key detail: every keyed-mutex texture must be held while D3D writes it
+(UpdateSubresource silently fails otherwise).
+195 unit tests, 0 failures.

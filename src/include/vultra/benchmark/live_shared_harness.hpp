@@ -66,6 +66,12 @@ struct LiveSharedHarnessResult {
     // D3D copy D, both compared with the next draw's before image.
     // Host-memory intermediate: A read to the CPU and uploaded into a fresh
     // texture E, compared with the next draw's before image.
+    // Cross-GPU chained handoff: the host intermediate feeds a second device.
+    bool cross_ran = false;
+    bool cross_match = false;
+    uint32_t cross_flag_value = 0;
+    std::string cross_error;
+    std::string cross_gpu_name;
     uint64_t chain_host_mismatched_bytes = 0;
     uint32_t chain_host_matching_rows = 0;
     uint64_t chain_source_mismatched_bytes = 0;
@@ -113,7 +119,8 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                              bool poison_before = false,
                                              bool depth_reference = false,
                                              const std::string& chain_capture_dir =
-                                                 std::string());
+                                                 std::string(),
+                                             int second_gpu_index = -1);
 
 json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
                                     const std::string& build,

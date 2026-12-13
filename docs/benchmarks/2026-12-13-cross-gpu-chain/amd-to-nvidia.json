@@ -1,0 +1,131 @@
+{
+  "build": "Vultra 0.1.0 (Release, build 2026-12-13T09:21:04Z 2eef6b7a55d1-dirty)",
+  "capture_dir": "C:\\Users\\LOCALA~1\\AppData\\Local\\Temp\\vultra-20mtd-2593b\\draw_2601",
+  "chain_acquired_key": 0,
+  "chain_error": "",
+  "chain_flag_value": 1,
+  "chain_flipped_rows": 56,
+  "chain_host_matching_rows": 900,
+  "chain_host_mismatched_bytes": 0,
+  "chain_input_matching_rows": 900,
+  "chain_input_mismatched_bytes": 0,
+  "chain_match": true,
+  "chain_matching_rows": 900,
+  "chain_max_delta": 0,
+  "chain_mismatched_bytes": 0,
+  "chain_nonzero_rows": 900,
+  "chain_ran": true,
+  "chain_source_matching_rows": 900,
+  "chain_source_mismatched_bytes": 0,
+  "checksum_match": true,
+  "cpu_checksum": "867a037c3f67de1a9e5637e53ee90a21",
+  "cross_error": "",
+  "cross_flag_value": 1,
+  "cross_gpu_name": "NVIDIA GeForce RTX 5060",
+  "cross_match": true,
+  "cross_ran": true,
+  "denorm_flush_fallback": false,
+  "dxgi_format": 28,
+  "error": "",
+  "external_verified": true,
+  "flag_match": true,
+  "flag_match_value": 1,
+  "flag_mismatch_detected": true,
+  "flag_mismatch_value": 0,
+  "flag_test": true,
+  "gpu_index": 0,
+  "gpu_name": "AMD Radeon RX 6500 XT",
+  "height": 900,
+  "helper_abi": 10,
+  "helper_checksum": "867a037c3f67de1a9e5637e53ee90a21",
+  "helper_duration_ms": 175.1228,
+  "keyed_mutex": true,
+  "keyed_mutex_release_ok": true,
+  "live_before_flag_value": 1,
+  "live_before_match": true,
+  "live_before_ran": true,
+  "luid": "000000000001C59A",
+  "max_delta": 0,
+  "mismatched_bytes": 0,
+  "negative_cases": [
+    {
+      "error": "invalid live GPU-checksum arguments",
+      "name": "null-capture",
+      "passed": true
+    },
+    {
+      "error": "manifest.txt is missing",
+      "name": "missing-capture",
+      "passed": true
+    },
+    {
+      "error": "the shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM/SRGB",
+      "name": "bad-format",
+      "passed": true
+    },
+    {
+      "error": "the shared texture extent does not match the captured draw",
+      "name": "bad-extent",
+      "passed": true
+    },
+    {
+      "error": "invalid live GPU-checksum arguments",
+      "name": "null-handle",
+      "passed": true
+    },
+    {
+      "error": "no usable Vulkan GPU matches the D3D11 adapter LUID",
+      "name": "wrong-luid",
+      "passed": true
+    },
+    {
+      "error": "invalid live flagged-render arguments",
+      "name": "flag-null-handle",
+      "passed": true
+    },
+    {
+      "error": "the shared path currently supports DXGI_FORMAT_R8G8B8A8_UNORM/SRGB",
+      "name": "flag-bad-format",
+      "passed": true
+    },
+    {
+      "error": "the shared texture extent does not match the captured draw",
+      "name": "flag-bad-extent",
+      "passed": true
+    },
+    {
+      "error": "no usable Vulkan GPU matches the D3D11 adapter LUID",
+      "name": "flag-wrong-luid",
+      "passed": true
+    },
+    {
+      "error": "captured vertex format is not supported",
+      "name": "unsupported-vertex-format-cleanup",
+      "passed": true
+    },
+    {
+      "error": "Vulkan submit failed (2)",
+      "name": "keyed-mutex-timeout",
+      "passed": true
+    },
+    {
+      "error": "vkGetMemoryWin32HandlePropertiesKHR failed (VkResult -3)",
+      "name": "cross-adapter-luid",
+      "passed": true
+    }
+  ],
+  "note": "Out-of-game ABI-3/4+ round trip. The shared texture readback is compared byte-for-byte with rtv_after.bin and the helper GPU checksum is compared with the CPU reduction. This does not replace the in-game evidence and does not remove the 16-byte gate readback or captured-resource host uploads (T-107).",
+  "outcome": "validated",
+  "reference_match": true,
+  "schema": 1,
+  "success": true,
+  "timestamp": "2026-12-13T14:42:52Z",
+  "tool": "vultra_live_shared_harness",
+  "translator": "external-backend",
+  "validation_clean": true,
+  "validation_enabled": true,
+  "validation_error_count": 0,
+  "validation_requested": true,
+  "vulkan_gpu": "AMD Radeon RX 6500 XT",
+  "width": 1600
+}

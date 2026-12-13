@@ -1549,4 +1549,7 @@
   output as draw N+1's before, exact reference match on AMD and NVIDIA). The
   copy required holding both keyed mutexes. A cross-GPU chain is still not
   possible over shared NT handles (K-119/T-480); it must move the intermediate
-  through host memory.
+  through host memory. T-496 implemented that: a second D3D11 device on another
+  adapter receives the host intermediate and renders the next draw, validating
+  the cross-GPU chained handoff in both directions (AMD -> NVIDIA and
+  NVIDIA -> AMD).
