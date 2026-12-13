@@ -1,0 +1,13 @@
+Four draws across two GPUs (T-540).
+Combined run 2599 -> 2600 -> 2601 -> 2602, primary GPU 0 (AMD RX 6500 XT),
+second GPU 1 (RTX 5060), external shaders, validation on:
+  hop1=True hop2=True hop3=True
+  cross_ran=True cross=True
+  cross_hop2_ran=True cross_hop2=True
+  outcome=validated success=True
+The primary device runs the three local hops and the second device runs its
+own two hops starting from the host-memory intermediate. A third hop on the
+second device is not implemented (recorded).
+No code changed this turn, so the T-539 standard regression run remains
+valid.
+196 unit tests, 0 failures.
