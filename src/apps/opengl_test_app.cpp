@@ -422,8 +422,17 @@ int main() {
     const unsigned int indices32[4] = {0, 1, 2, 3};
     buffer_data(0x8893, sizeof(indices32), indices32, 0x88E4);
     bind_buffer(0x8893 /* ELEMENT_ARRAY_BUFFER */, ibo);
-    draw_elements(0x0004 /* TRIANGLES */, 3, 0x1403 /* UNSIGNED_SHORT */,
-                  nullptr);
+    using DrawBaseVertexFn = void(WINAPI*)(unsigned, int, unsigned,
+                                          const void*, int);
+    const auto draw_base_vertex = reinterpret_cast<DrawBaseVertexFn>(
+        GlProc("glDrawElementsBaseVertex"));
+    if (draw_base_vertex != nullptr) {
+        // base_vertex 1 shifts the triangle to vertices 1,2,3.
+        draw_base_vertex(0x0004 /* TRIANGLES */, 3, 0x1403 /* UNSIGNED_SHORT */,
+                         nullptr, 1);
+    } else {
+        draw_elements(0x0004, 3, 0x1403, nullptr);
+    }
     std::printf("draw2=0x%08lx\n", static_cast<unsigned long>(0));
 
     char capture_text[MAX_PATH] = {};

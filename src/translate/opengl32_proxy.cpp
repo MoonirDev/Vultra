@@ -292,13 +292,51 @@ uint32_t MapSamplerFilter(int gl_min, int gl_mag) {
 
 } // namespace
 
-extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
-                               const void* indices) {
-    using Fn = void(WINAPI*)(unsigned int, int, unsigned int, const void*);
+using DrawFn = void(WINAPI*)(unsigned int, int, unsigned int, const void*);
+using DrawBaseVertexFn = void(WINAPI*)(unsigned int, int, unsigned int,
+                                       const void*, int);
+
+DrawFn RealDrawElements() {
     static const auto fn = RealModule() != nullptr
-                               ? reinterpret_cast<Fn>(
+                               ? reinterpret_cast<DrawFn>(
                                      GetProcAddress(RealModule(), "glDrawElements"))
                                : nullptr;
+    return fn;
+}
+
+DrawBaseVertexFn RealDrawElementsBaseVertex() {
+    static const auto real = RealModule() != nullptr
+                                 ? reinterpret_cast<WglGetProcAddressFn>(
+                                       GetProcAddress(RealModule(),
+                                                      "wglGetProcAddress"))
+                                 : nullptr;
+    static const auto fn =
+        real != nullptr
+            ? reinterpret_cast<DrawBaseVertexFn>(
+                  real("glDrawElementsBaseVertex"))
+            : nullptr;
+    return fn;
+}
+
+void ForwardDrawElements(unsigned int mode, int count, unsigned int type,
+                         const void* indices, int /*base_vertex*/) {
+    if (const auto fn = RealDrawElements()) fn(mode, count, type, indices);
+}
+
+void ForwardDrawElementsBaseVertex(unsigned int mode, int count,
+                                   unsigned int type, const void* indices,
+                                   int base_vertex) {
+    if (const auto fn = RealDrawElementsBaseVertex()) {
+        fn(mode, count, type, indices, base_vertex);
+    }
+}
+
+// Shared capture path; `forward` performs the real draw for the calling entry
+// point and `base_vertex` is recorded in the manifest.
+void DrawElementsCapture(unsigned int mode, int count, unsigned int type,
+                         const void* indices, int base_vertex,
+                         void (WINAPI* forward)(unsigned int, int, unsigned int,
+                                                const void*, int)) {
     static unsigned draw_ordinal = 0;
     static bool captured = false;
     const unsigned this_draw = draw_ordinal++;
@@ -389,7 +427,7 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
         }
     }
 
-    if (fn != nullptr) fn(mode, count, type, indices);
+    if (forward != nullptr) forward(mode, count, type, indices, base_vertex);
 
     if (before.empty() || read_pixels == nullptr) return;
     std::vector<unsigned char> after(before.size());
@@ -884,7 +922,7 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
     std::snprintf(
         manifest, sizeof(manifest),
         "api=opengl draw_index=0 type=DrawIndexed index_count=%d start_index=%u "
-        "base_vertex=0 vertex_count=0 start_vertex=0 instances=1 start_instance=0 "
+        "base_vertex=%d vertex_count=0 start_vertex=0 instances=1 start_instance=0 "
         "indirect=0 indirect_bytes=0 stride=%d vb_offset=0 vb_bytes=%u "
         "ib_format=%u ib_offset=%u ib_bytes=%u input_elements=%u "
         "viewport=%d,%d,%dx%d topology=%u rtv_format=28 rtv_width=%d "
@@ -906,7 +944,7 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
         "front_pass=%u front_fail=%u front_zfail=%u back_func=%u back_pass=%u "
         "back_fail=%u back_zfail=%u "
         "vs=0x%016llx ps=0x%016llx scissor_rect=%d,%d,%d,%d",
-        count, start_index, geometry.stride,
+        count, start_index, base_vertex, geometry.stride,
         geometry_ok ? static_cast<unsigned>(geometry.vb.size()) : 0u, ib_format,
         start_index, geometry_ok ? static_cast<unsigned>(geometry.ib.size()) : 0u,
         geometry.elements, viewport[0], viewport[1], viewport[2], viewport[3],
@@ -935,12 +973,27 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
     WriteCaptureBytes("manifest.txt", manifest, std::strlen(manifest));
 }
 
+extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
+                               const void* indices) {
+    DrawElementsCapture(mode, count, type, indices, 0, ForwardDrawElements);
+}
+
+extern "C" void glDrawElementsBaseVertex(unsigned int mode, int count,
+                                        unsigned int type, const void* indices,
+                                        int base_vertex) {
+    DrawElementsCapture(mode, count, type, indices, base_vertex,
+                        ForwardDrawElementsBaseVertex);
+}
+
 // The application resolves GL functions through wglGetProcAddress, which the
 // real DLL would answer with its own pointers. Return our intercepted entry
 // points so draws pass through the shim, and forward everything else.
 extern "C" PROC WINAPI VultraWglGetProcAddress(LPCSTR name) {
     if (name != nullptr && std::strcmp(name, "glDrawElements") == 0) {
         return reinterpret_cast<PROC>(&glDrawElements);
+    }
+    if (name != nullptr && std::strcmp(name, "glDrawElementsBaseVertex") == 0) {
+        return reinterpret_cast<PROC>(&glDrawElementsBaseVertex);
     }
     using Fn = PROC(WINAPI*)(LPCSTR);
     static const auto real = RealModule() != nullptr

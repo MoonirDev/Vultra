@@ -1,0 +1,12 @@
+glDrawElementsBaseVertex through the GL shim (T-609).
+The shim now intercepts glDrawElementsBaseVertex (via wglGetProcAddress) and
+records the base vertex in the manifest instead of hardcoding 0. The app's
+second draw uses it with base_vertex=1.
+Captured manifest:
+  index_count=3 base_vertex=1 ib_format=57 topology=4
+Replay: no named error and depth/stencil pass, but the pixel comparison
+still fails from the unresolved sampling mismatch of this draw class.
+So base_vertex is captured and consumed, but cannot be independently
+confirmed by pixels yet.
+Regression script: regressions: ok.
+196 unit tests, 0 failures.
