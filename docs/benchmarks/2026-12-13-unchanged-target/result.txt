@@ -1,0 +1,20 @@
+Unchanged-target write difference (T-443).
+Slice-1 cube-face draw (draw_813 of the 500-900 Lethal Company capture):
+  rtv_before FNV = 0x6042467fe9a81925
+  rtv_after  FNV = 0x6042467fe9a81925  (D3D11 changed nothing)
+  replay rendered = 0x0915a96230222325 (slice-0's D3D11 output)
+so the replay writes pixels D3D11 did not write, and matches neither the
+before nor the after image.
+Intervening operations from the proxy's frame_events.txt (range capture,
+same run, cube resource id 203):
+  at_draw=812: copy_subresource dst=203 src=199 for dst_sub 0,9,18,27,36,45
+               (mip 0 of all six faces copied into the cube)
+  at_draw=813: copy_resource dst=187 src=203; dst=189 src=203
+  at_draw=814: copy_resource dst=177 src=203; dst=191 src=203
+  no clear events on the cube in draws 810-814
+The game therefore copies into and out of the cube between draws. Those
+copies are outside the draw-only capture model: each draw's before/after
+snapshot already includes them, but they show the frame has resource traffic
+the single-draw replay does not represent, which is the likely reason a
+draw in isolation cannot reproduce D3D11's unchanged target.
+193 unit tests, 0 failures.

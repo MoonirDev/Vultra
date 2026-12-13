@@ -1496,4 +1496,8 @@
   (slice-0 draw -> face 0, slice-1 draw -> face 1), so the identical replay
   checksums come from similar face content after the LUT-weighted math, not
   from an ignored transform. D3D11's differing slice-1 reference remains
-  unexplained. Recorded, not fixed.
+  unexplained. T-443 showed the replay of that draw matches neither before nor
+  after and found inter-draw copy traffic on the cube resource in
+  frame_events.txt (faces copied in from another resource and copied out again,
+  no clears). Those copies are outside the draw-only capture model, so a
+  frame-level replay including them is the next step. Recorded, not fixed.
