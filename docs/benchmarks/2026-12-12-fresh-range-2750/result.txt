@@ -1,0 +1,8 @@
+﻿Fresh range 2750-2755 (interleaved, replayed per draw):
+  2750 gpu=0 AMD: failed mismatched=2556 max_delta=1
+  2751 gpu=1 NV : game-draw-replayed match=True
+  2752 gpu=3 NV : game-draw-replayed match=True
+  2753 gpu=0 AMD: failed mismatched=6598 max_delta=1
+  2754 gpu=1 NV : game-draw-replayed match=True
+  2755 gpu=3 NV : game-draw-replayed match=True
+The two AMD-assigned draws show the documented 1-ULP vendor precision difference.
