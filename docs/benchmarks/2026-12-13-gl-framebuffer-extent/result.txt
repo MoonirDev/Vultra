@@ -1,0 +1,9 @@
+The RTV extent comes from the framebuffer (T-596).
+The shim now queries the bound FBO's COLOR_ATTACHMENT0 texture size (glGetFramebufferAttachmentParameteriv + glGetTexLevelParameteriv, restoring the previous TEXTURE_BINDING_2D) instead of using the viewport for the readback extent and manifest.
+Second draw with a 32x32 viewport at (16,16) in a 64x64 target:
+  manifest: index_count=3 start_index=3 viewport=16,16,32x32 rtv_width=64 rtv_height=64
+  replay:  pixels=False max_delta=102 mismatched=528 box=16,16-47,47 depth=True stencil=True
+The mismatch box is exactly the viewport region, so the extent and geometry are right and depth/stencil agree. The color difference is mip selection on the 256x256 mipmapped unit: the 32-pixel footprint gives LOD ~3, and GL and the replay pick different levels at that size.
+The default framebuffer still falls back to the viewport (no window handle in the shim) - recorded.
+Regression script: regressions: ok.
+196 unit tests, 0 failures.

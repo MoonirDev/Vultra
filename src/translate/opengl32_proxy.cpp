@@ -74,6 +74,7 @@ uint64_t Fnv1a(const std::string& text) {
 }
 
 using GetIntegervFn = void(WINAPI*)(unsigned, int*);
+using GetTexLevelParameterivFn = void(WINAPI*)(unsigned, int, unsigned, int*);
 using ReadPixelsFn = void(WINAPI*)(int, int, int, int, unsigned, unsigned, void*);
 using GetProgramivFn = void(WINAPI*)(unsigned, unsigned, int*);
 using GetAttachedShadersFn = void(WINAPI*)(unsigned, unsigned, int*, unsigned*);
@@ -336,6 +337,43 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
             get_integer(0x0BA2 /* VIEWPORT */, viewport);
             width = viewport[2];
             height = viewport[3];
+            // The render target extent, not the viewport, defines the image.
+            // For an FBO, query the color attachment's texture size; for the
+            // default framebuffer fall back to the viewport.
+            int fbo = 0;
+            get_integer(0x8CA6 /* DRAW_FRAMEBUFFER_BINDING */, &fbo);
+            if (fbo != 0) {
+                using GetFbAttachmentFn = void(WINAPI*)(unsigned, unsigned,
+                                                       unsigned, int*);
+                const auto get_fb_attachment = GlProc<GetFbAttachmentFn>(
+                    "glGetFramebufferAttachmentParameteriv");
+                const auto get_tex_level2 = reinterpret_cast<GetTexLevelParameterivFn>(
+                    GetProcAddress(RealModule(), "glGetTexLevelParameteriv"));
+                using BindTextureFn = void(WINAPI*)(unsigned, unsigned);
+                const auto bind_texture2 = reinterpret_cast<BindTextureFn>(
+                    GetProcAddress(RealModule(), "glBindTexture"));
+                if (get_fb_attachment != nullptr && get_tex_level2 != nullptr &&
+                    bind_texture2 != nullptr) {
+                    int object_name = 0;
+                    get_fb_attachment(0x8D40 /* FRAMEBUFFER */,
+                                      0x8CE0 /* COLOR_ATTACHMENT0 */,
+                                      0x8CD1 /* OBJECT_NAME */, &object_name);
+                    if (object_name != 0) {
+                        int previous = 0;
+                        get_integer(0x8069 /* TEXTURE_BINDING_2D */, &previous);
+                        bind_texture2(0x0DE1, static_cast<unsigned>(object_name));
+                        int attachment_width = 0;
+                        int attachment_height = 0;
+                        get_tex_level2(0x0DE1, 0, 0x1000, &attachment_width);
+                        get_tex_level2(0x0DE1, 0, 0x1001, &attachment_height);
+                        bind_texture2(0x0DE1, static_cast<unsigned>(previous));
+                        if (attachment_width > 0 && attachment_height > 0) {
+                            width = attachment_width;
+                            height = attachment_height;
+                        }
+                    }
+                }
+            }
             if (width > 0 && height > 0 && width <= 4096 && height <= 4096) {
                 before.resize(static_cast<size_t>(width) * height * 4);
                 read_pixels(0, 0, width, height, 0x1908 /* RGBA */,
@@ -483,7 +521,6 @@ extern "C" void glDrawElements(unsigned int mode, int count, unsigned int type,
     int texture_height = 0;
     int texture_ok = 0;
     {
-        using GetTexLevelParameterivFn = void(WINAPI*)(unsigned, int, unsigned, int*);
         using GetTexImageFn = void(WINAPI*)(unsigned, int, unsigned, unsigned, void*);
         using ActiveTextureFn = void(WINAPI*)(unsigned);
         // GL 1.1 core functions: direct opengl32 exports, not wgl ones.
