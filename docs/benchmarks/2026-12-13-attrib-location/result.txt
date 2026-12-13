@@ -1,0 +1,14 @@
+Location-based attribute convention (T-528).
+The external VS input mapping now falls back to matching an input by
+location when its name does not parse as a semantic: a captured element
+with semantic=ATTRIB and semantic_index=<location> matches the VS input at
+that location. This is the convention the GL shim writes.
+Validated by replaying the app's GL capture with input_layout.txt rewritten
+from POSITION/TEXCOORD to
+  semantic=ATTRIB semantic_index=0 format=16 slot=0 offset=0 ...
+  semantic=ATTRIB semantic_index=1 format=16 slot=0 offset=8 ...
+Result: game-draw-replayed match=True val=0 - the same exact image, so the
+location convention is equivalent for the GL path.
+Remaining for shim-only captures: the manifest fields (derived counts,
+blend/depth/scissor state) and texture capture.
+196 unit tests, 0 failures.

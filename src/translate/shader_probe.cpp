@@ -4472,6 +4472,17 @@ CapturedDrawRenderResult RenderCapturedDrawVulkan(
                 }
             }
             if (match == nullptr) {
+                // OpenGL attributes have locations, not semantics; a layout
+                // written as ATTRIB/<location> is matched by location.
+                for (const auto& element : draw.input_elements) {
+                    if (SemanticIs(element.semantic, "ATTRIB") &&
+                        element.semantic_index == input.location) {
+                        match = &element;
+                        break;
+                    }
+                }
+            }
+            if (match == nullptr) {
                 result.error =
                     "the external VS input has no captured element: " +
                     input.name;
