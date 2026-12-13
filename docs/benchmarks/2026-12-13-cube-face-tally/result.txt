@@ -1,0 +1,13 @@
+Full cube-face tally on the completion-synced capture (T-457).
+Lethal Company 500-900, event-query-synced after readback, 42 faces
+(mips 0-6 x slices 0-5):
+  matched 31 of 42
+  mip 0: 1/6 (failed slices 1,2,3,4,5)
+  mip 1-6: 5/6 each (failed slice 1)
+The same pattern holds as before the completion sync, so it is not a stale
+readback. It is recorded as a capture/API inconsistency: the captured after
+image for slice 1 equals before while occlusion proves full coverage and the
+PS stores a constant alpha 1.
+The increment loop moves to another subsystem (general translation coverage
+on another captured title) for the next step.
+194 unit tests, 0 failures.
