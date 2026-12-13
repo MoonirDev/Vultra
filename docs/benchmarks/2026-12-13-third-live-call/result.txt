@@ -1,0 +1,16 @@
+Cross-GPU failure in the combined run is call-count related (T-534).
+Isolated pair runs both validate the cross-GPU half:
+  2600 -> 2601, GPU 0 -> 1: hop1=True cross=True cross_flag=1
+  2601 -> 2602, GPU 0 -> 1: hop1=True cross=True cross_flag=1
+But in the combined run (hop1 -> hop2 -> cross) the cross call fails:
+  hop1=True local_hop2=True cross=False
+and it fails the same way whether chain2 is draw_2601 or draw_2602.
+So the cross-GPU call itself is correct in isolation; it fails when it is
+the THIRD live_before call in the process. This matches the earlier
+observation (T-486) that the second live_before was the one that failed
+validation before the key fix - the failure follows call count, not the
+textures, the LUID pairing or the capture.
+Next: reset or isolate the live renderer state between calls (e.g. reload
+the helper module) or audit it for per-call allocations that are never
+released.
+196 unit tests, 0 failures.
