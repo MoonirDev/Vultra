@@ -195,6 +195,43 @@ if (-not (Test-Path $GlApp86) -or -not (Test-Path $OpenGlShim86)) {
     }
 }
 
+# sRGB target with FRAMEBUFFER_SRGB enabled (rtv_format 29) must replay exactly.
+$GlCaptureSrgb = "$env:TEMP\vultra-gl-regression-srgb"
+if (Test-Path $GlApp) {
+    $glDir3 = Split-Path -Parent (Resolve-Path $GlApp)
+    $stagedShim3 = Join-Path $glDir3 "opengl32.dll"
+    $stagedReal3 = Join-Path $glDir3 "opengl32_real.dll"
+    try {
+        Copy-Item $OpenGlShim $stagedShim3 -Force
+        Copy-Item (Join-Path $env:WINDIR "system32\opengl32.dll") $stagedReal3 -Force
+        if (Test-Path $GlCaptureSrgb) { Remove-Item $GlCaptureSrgb -Recurse -Force }
+        $env:VULTRA_GL_CAPTURE_DIR = $GlCaptureSrgb
+        $env:VULTRA_GL_APP_CAPTURE = "0"
+        $env:VULTRA_GL_NEAREST = "1"
+        $env:VULTRA_GL_SRGB = "1"
+        $env:VULTRA_GL_FRAMEBUFFER_SRGB = "1"
+        & $GlApp 2>&1 | Out-Null
+    } finally {
+        Remove-Item $stagedShim3, $stagedReal3 -Force -ErrorAction SilentlyContinue
+        Remove-Item Env:VULTRA_GL_CAPTURE_DIR, Env:VULTRA_GL_APP_CAPTURE,
+            Env:VULTRA_GL_NEAREST, Env:VULTRA_GL_SRGB,
+            Env:VULTRA_GL_FRAMEBUFFER_SRGB -ErrorAction SilentlyContinue
+    }
+    if (-not (Test-Path (Join-Path $GlCaptureSrgb "manifest.txt"))) {
+        $failures += "gl srgb : capture was not produced"
+    } else {
+        $result = Run-Bench -Name "gl-srgb" -Arguments @(
+            "--translation-draw-replay", "--draw-capture-dir", $GlCaptureSrgb,
+            "--draw-replay-external-backend", "--draw-replay-shader-dir", (Join-Path $GlCaptureSrgb "shaders"),
+            "--validation")
+        if ($null -eq $result -or -not $result.pixels_match -or
+            -not $result.depth_match -or $result.mrt_slot_count -ne 2 -or
+            -not $result.mrt_match1) {
+            $failures += "gl srgb : mismatch"
+        }
+    }
+}
+
 # The GL app's second draw (base-vertex path) is a known colour mismatch:
 # track it without failing, and warn when it changes.
 $GlCaptureSecond = "$env:TEMP\vultra-gl-regression-second"
