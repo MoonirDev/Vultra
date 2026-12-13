@@ -4,6 +4,7 @@ C:/Users/LocalAcnt/Documents/Claude Projects/Vultra/build32/CMakeFiles/vultra_ad
 C:/Users/LocalAcnt/Documents/Claude Projects/Vultra/build32/CMakeFiles/vultra_sdk_info.dir
 C:/Users/LocalAcnt/Documents/Claude Projects/Vultra/build32/CMakeFiles/vultra_sdk_replay.dir
 C:/Users/LocalAcnt/Documents/Claude Projects/Vultra/build32/CMakeFiles/vultra_sdk_sequence.dir
+C:/Users/LocalAcnt/Documents/Claude Projects/Vultra/build32/CMakeFiles/vultra_sdk_chain.dir
 C:/Users/LocalAcnt/Documents/Claude Projects/Vultra/build32/CMakeFiles/vultra_example_addon.dir
 C:/Users/LocalAcnt/Documents/Claude Projects/Vultra/build32/CMakeFiles/vultra_live_render.dir
 C:/Users/LocalAcnt/Documents/Claude Projects/Vultra/build32/CMakeFiles/vultra_d3d11_proxy.dir

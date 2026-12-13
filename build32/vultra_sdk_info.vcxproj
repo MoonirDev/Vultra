@@ -105,12 +105,12 @@
       <SupportJustMyCode></SupportJustMyCode>
       <TreatWChar_tAsBuiltInType></TreatWChar_tAsBuiltInType>
       <UseFullPaths>false</UseFullPaths>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION="0.1.0";VULTRA_BUILD_ID="2026-12-13T14:48:13Z 58ea59c6e6d9-dirty";CMAKE_INTDIR="Debug"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION="0.1.0";VULTRA_BUILD_ID="2026-12-13T17:52:55Z 4d914f275cd4";CMAKE_INTDIR="Debug"</PreprocessorDefinitions>
       <ObjectFileName>$(IntDir)</ObjectFileName>
       <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
     </ClCompile>
     <ResourceCompile>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_DEBUG;_WINDOWS;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION=\"0.1.0\";VULTRA_BUILD_ID=\"2026-12-13T14:48:13Z 58ea59c6e6d9-dirty\";CMAKE_INTDIR=\"Debug\"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_DEBUG;_WINDOWS;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION=\"0.1.0\";VULTRA_BUILD_ID=\"2026-12-13T17:52:55Z 4d914f275cd4\";CMAKE_INTDIR=\"Debug\"</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\include;C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src;C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\generated;C:\VulkanSDK\1.4.363.0\Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
     <Midl>
@@ -159,14 +159,14 @@
       <SupportJustMyCode></SupportJustMyCode>
       <TreatWChar_tAsBuiltInType></TreatWChar_tAsBuiltInType>
       <UseFullPaths>false</UseFullPaths>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION="0.1.0";VULTRA_BUILD_ID="2026-12-13T14:48:13Z 58ea59c6e6d9-dirty";CMAKE_INTDIR="Release"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION="0.1.0";VULTRA_BUILD_ID="2026-12-13T17:52:55Z 4d914f275cd4";CMAKE_INTDIR="Release"</PreprocessorDefinitions>
       <ObjectFileName>$(IntDir)</ObjectFileName>
       <DebugInformationFormat>
       </DebugInformationFormat>
       <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
     </ClCompile>
     <ResourceCompile>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION=\"0.1.0\";VULTRA_BUILD_ID=\"2026-12-13T14:48:13Z 58ea59c6e6d9-dirty\";CMAKE_INTDIR=\"Release\"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION=\"0.1.0\";VULTRA_BUILD_ID=\"2026-12-13T17:52:55Z 4d914f275cd4\";CMAKE_INTDIR=\"Release\"</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\include;C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src;C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\generated;C:\VulkanSDK\1.4.363.0\Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
     <Midl>
@@ -215,14 +215,14 @@
       <SupportJustMyCode></SupportJustMyCode>
       <TreatWChar_tAsBuiltInType></TreatWChar_tAsBuiltInType>
       <UseFullPaths>false</UseFullPaths>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION="0.1.0";VULTRA_BUILD_ID="2026-12-13T14:48:13Z 58ea59c6e6d9-dirty";CMAKE_INTDIR="MinSizeRel"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION="0.1.0";VULTRA_BUILD_ID="2026-12-13T17:52:55Z 4d914f275cd4";CMAKE_INTDIR="MinSizeRel"</PreprocessorDefinitions>
       <ObjectFileName>$(IntDir)</ObjectFileName>
       <DebugInformationFormat>
       </DebugInformationFormat>
       <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
     </ClCompile>
     <ResourceCompile>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION=\"0.1.0\";VULTRA_BUILD_ID=\"2026-12-13T14:48:13Z 58ea59c6e6d9-dirty\";CMAKE_INTDIR=\"MinSizeRel\"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION=\"0.1.0\";VULTRA_BUILD_ID=\"2026-12-13T17:52:55Z 4d914f275cd4\";CMAKE_INTDIR=\"MinSizeRel\"</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\include;C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src;C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\generated;C:\VulkanSDK\1.4.363.0\Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
     <Midl>
@@ -272,12 +272,12 @@
       <SupportJustMyCode></SupportJustMyCode>
       <TreatWChar_tAsBuiltInType></TreatWChar_tAsBuiltInType>
       <UseFullPaths>false</UseFullPaths>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION="0.1.0";VULTRA_BUILD_ID="2026-12-13T14:48:13Z 58ea59c6e6d9-dirty";CMAKE_INTDIR="RelWithDebInfo"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION="0.1.0";VULTRA_BUILD_ID="2026-12-13T17:52:55Z 4d914f275cd4";CMAKE_INTDIR="RelWithDebInfo"</PreprocessorDefinitions>
       <ObjectFileName>$(IntDir)</ObjectFileName>
       <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
     </ClCompile>
     <ResourceCompile>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION=\"0.1.0\";VULTRA_BUILD_ID=\"2026-12-13T14:48:13Z 58ea59c6e6d9-dirty\";CMAKE_INTDIR=\"RelWithDebInfo\"</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;VK_USE_PLATFORM_WIN32_KHR;UNICODE;_UNICODE;NOMINMAX;WIN32_LEAN_AND_MEAN;VULTRA_VERSION=\"0.1.0\";VULTRA_BUILD_ID=\"2026-12-13T17:52:55Z 4d914f275cd4\";CMAKE_INTDIR=\"RelWithDebInfo\"</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\include;C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src;C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\generated;C:\VulkanSDK\1.4.363.0\Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
     <Midl>

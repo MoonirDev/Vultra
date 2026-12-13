@@ -28,6 +28,7 @@
 		<BuildDependency Project="tests/vultra_mock_live_render_stale_abi3.vcxproj"/>
 		<BuildDependency Project="vultra_opengl32_proxy.vcxproj"/>
 		<BuildDependency Project="vultra_opengl_app.vcxproj"/>
+		<BuildDependency Project="vultra_sdk_chain.vcxproj"/>
 		<BuildDependency Project="vultra_sdk_info.vcxproj"/>
 		<BuildDependency Project="vultra_sdk_replay.vcxproj"/>
 		<BuildDependency Project="vultra_sdk_sequence.vcxproj"/>
@@ -116,6 +117,10 @@
 	</Project>
 	<Project Path="vultra_opengl_app.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="84a31365-6072-3a04-b5ef-bc2b05677e80">
 		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="vultra_sdk_chain.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="8ec72fe7-243d-3e36-8a1a-773b699a2063">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="vultra_core.vcxproj"/>
 	</Project>
 	<Project Path="vultra_sdk_info.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="cc0574f4-54c9-35cc-93e4-6ea65926e631">
 		<BuildDependency Project="ZERO_CHECK.vcxproj"/>

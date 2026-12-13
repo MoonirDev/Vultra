@@ -250,6 +250,10 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <Project>{84A31365-6072-3A04-B5EF-BC2B05677E80}</Project>
       <Name>vultra_opengl_app</Name>
     </ProjectReference>
+    <ProjectReference Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\vultra_sdk_chain.vcxproj">
+      <Project>{8EC72FE7-243D-3E36-8A1A-773B699A2063}</Project>
+      <Name>vultra_sdk_chain</Name>
+    </ProjectReference>
     <ProjectReference Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\vultra_sdk_info.vcxproj">
       <Project>{CC0574F4-54C9-35CC-93E4-6EA65926E631}</Project>
       <Name>vultra_sdk_info</Name>

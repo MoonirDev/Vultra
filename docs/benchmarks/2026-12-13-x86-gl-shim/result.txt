@@ -1,0 +1,18 @@
+32-bit GL shim captures and replays (T-542).
+The 32-bit opengl32 proxy and GL app build in the Win32 configuration once
+the import library is generated for x86:
+  lib /def:build32\opengl32_real.def /machine:x86 /out:build32\opengl32_real.lib
+(the .def already exists in the x64 build).
+Running the x86 GL app with the 32-bit shim staged (opengl32.dll = proxy,
+opengl32_real.dll = SysWOW64 opengl32.dll) and VULTRA_GL_CAPTURE_DIR set:
+  capture=written center=64,102,191,255
+  shim\ contains the manifest, GLSL sources, VB/IB, layout, texture,
+  CBs and the framebuffer halves
+Replaying the shim-only capture with the x64 bench (glslc, validation):
+  game-draw-replayed match=True val=0 max_delta=0
+So an x86 OpenGL application draw is captured by the 32-bit shim and
+replays exactly. The x86 app exits 1 after its second draw (recorded).
+The reverse four-draw combined chain also validates in this turn:
+  primary RTX 5060, second AMD RX 6500 XT:
+  hop1/2/3 True and cross/cross-hop2/cross-hop3 True, outcome=validated.
+196 unit tests, 0 failures.
