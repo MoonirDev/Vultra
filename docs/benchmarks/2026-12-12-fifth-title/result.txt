@@ -1,0 +1,11 @@
+﻿Fifth title captured and replayed (Lethal Company, Unity D3D11 via the staged proxies):
+  4 draws at 1280x720, RGBA8_SRGB, 104 shaders captured, Unity shader pairs
+  draw_0 gpu=0 (RX 6500 XT) : game-draw-replayed match=True  val=0
+  draw_1 gpu=1 (RTX 5060)   : failed mismatched=2753 max_delta=2
+  draw_2 gpu=3 (RTX 3050)   : game-draw-replayed match=True  val=0
+  draw_3 gpu=0 (RX 6500 XT) : game-draw-replayed match=True  val=0
+  draw_1 alone: AMD 192 px max delta 1; RTX 3050 2753 px max delta 2
+So draw_1 is close but not exact on every vendor - unlike the AMD-only cases this is a
+general small difference (likely the implementation-defined texture filtering/mip
+precision for its BC3 chain).
+190 unit tests, 0 failures.
