@@ -205,6 +205,8 @@ struct CapturedDrawReplayResult {
     // comparison flags harmless 1-ULP differences.
     bool float_comparison_ran = false;
     float float_max_relative_error = 0.0f;
+    float float_rgb_max_relative_error = 0.0f;
+    float float_alpha_max_relative_error = 0.0f;
     bool float_tolerance_match = false;
     bool mismatch_box_valid = false;
     uint32_t mismatch_min_x = 0;

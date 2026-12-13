@@ -1473,4 +1473,9 @@
   comparison: draw_813/815 report zero relative error while draw_814 reports
   max_rel=1, and per-pixel analysis shows zero visible RGB mismatches with all
   5616 mismatches in alpha (rendered 255 vs D3D11 0). The residual is
-  alpha-only, so RGB reproduces D3D11 exactly. Recorded, not fixed.
+  alpha-only, so RGB reproduces D3D11 exactly. T-436 separated the channels in
+  the report (draw_814 rgb=0 alpha=1) and showed the captured after image is
+  (0,0,0,0) in rows 0-43 and (0,0,0,1) below - identical to its before image -
+  while the replay writes alpha 1. Zeroing the sampled cube's alpha or the LUT's
+  alpha does not change the replayed alpha, so it is shader arithmetic. Recorded,
+  not fixed.

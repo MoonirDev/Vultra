@@ -8361,6 +8361,8 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
     if (draw.rtv_format == 10 &&
         render.pixels.size() == draw.after.size()) {
         float max_relative = 0.0f;
+        float rgb_relative = 0.0f;
+        float alpha_relative = 0.0f;
         bool within = true;
         for (size_t i = 0; i + 7 < draw.after.size(); i += 8) {
             for (int channel = 0; channel < 4; ++channel) {
@@ -8373,11 +8375,18 @@ CapturedDrawReplayResult RunCapturedDrawReplay(const std::string& capture_dir, b
                 const float relative_error =
                     std::fabs(reference - rendered) / scale;
                 max_relative = (std::max)(max_relative, relative_error);
+                if (channel == 3) {
+                    alpha_relative = (std::max)(alpha_relative, relative_error);
+                } else {
+                    rgb_relative = (std::max)(rgb_relative, relative_error);
+                }
                 if (relative_error > 1e-3f) within = false;
             }
         }
         result.float_comparison_ran = true;
         result.float_max_relative_error = max_relative;
+        result.float_rgb_max_relative_error = rgb_relative;
+        result.float_alpha_max_relative_error = alpha_relative;
         result.float_tolerance_match = within;
     }
     result.pixels_match = comparison.exact;
@@ -17461,6 +17470,8 @@ json::Value CapturedDrawReplayToJson(const CapturedDrawReplayResult& result,
     root.Set("mismatched_before_samples", result.mismatched_before_samples);
     root.Set("float_comparison_ran", result.float_comparison_ran);
     root.Set("float_max_relative_error", result.float_max_relative_error);
+    root.Set("float_rgb_max_relative_error", result.float_rgb_max_relative_error);
+    root.Set("float_alpha_max_relative_error", result.float_alpha_max_relative_error);
     root.Set("float_tolerance_match", result.float_tolerance_match);
     root.Set("mismatch_box_valid", result.mismatch_box_valid);
     root.Set("mismatch_min_x", result.mismatch_min_x);

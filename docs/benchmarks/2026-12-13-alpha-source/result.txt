@@ -1,0 +1,18 @@
+Alpha source of draw_814 (T-436).
+The half-float comparison now reports RGB and alpha separately:
+  draw_813: match=True  rgb=0 alpha=0
+  draw_814: match=False rgb=0 alpha=1
+  draw_815: match=True  rgb=0 alpha=0
+Captured after image of draw_814 by region (half floats):
+  rows 0-43: (0,0,0,0) for 5616 px, (0,0,0,1) for 16 px
+  rows 44+:  (0,0,0,1) for 10752 px
+and after == before byte for byte, so D3D11's draw changed nothing.
+Our replay writes (0,0,0,1) everywhere (alpha 1).
+Alpha-source experiments (replay with a modified capture):
+  zero the sampled cube's alpha (all faces/mips): rendered alpha stays 255
+  zero the LUT texture's alpha: rendered alpha stays 255
+So the PS alpha does not come from the sampled texture alpha; it is shader
+arithmetic (or a constant). The captured D3D11 draw leaving the target
+unchanged while the replay writes alpha 1 remains unexplained, but the
+residual is now isolated to the alpha output channel.
+193 unit tests, 0 failures.
