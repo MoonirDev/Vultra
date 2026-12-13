@@ -1,0 +1,15 @@
+Small-viewport mip investigation (T-597).
+To isolate the mipmapped unit the app bound black textures to units 0-2 and
+disabled blending for the second draw, so the output should be tint * s3.
+Decoding the viewport centre against the four coded mip colors:
+  GL after  : [80,255,255] -> nearest mip 3 (white)
+  replay    : [64,102,191] -> nearest mip 3 (white)
+So both sides select the same mip at this footprint: mip selection is NOT
+the cause of the max_delta 102 mismatch.
+It also exposed a separate discrepancy: the shim captured black at units
+0-2, yet the GL render stayed bright ([80,255,255] rather than
+tint*white = [64,102,191]), so GL sampling did not use those bindings as
+the shim observed them. That is recorded as open.
+The isolation scaffolding was removed afterwards; the regression script
+stays green.
+196 unit tests, 0 failures.
