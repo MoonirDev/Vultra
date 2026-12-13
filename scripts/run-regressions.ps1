@@ -191,6 +191,44 @@ if (-not (Test-Path $GlApp86) -or -not (Test-Path $OpenGlShim86)) {
     }
 }
 
+# The GL app's second draw (base-vertex path) is a known colour mismatch:
+# track it without failing, and warn when it changes.
+$GlCaptureSecond = "$env:TEMP\vultra-gl-regression-second"
+if (Test-Path $GlApp) {
+    $glDir2 = Split-Path -Parent (Resolve-Path $GlApp)
+    $stagedShim2 = Join-Path $glDir2 "opengl32.dll"
+    $stagedReal2 = Join-Path $glDir2 "opengl32_real.dll"
+    try {
+        Copy-Item $OpenGlShim $stagedShim2 -Force
+        Copy-Item (Join-Path $env:WINDIR "system32\opengl32.dll") $stagedReal2 -Force
+        if (Test-Path $GlCaptureSecond) { Remove-Item $GlCaptureSecond -Recurse -Force }
+        $env:VULTRA_GL_CAPTURE_DIR = $GlCaptureSecond
+        $env:VULTRA_GL_APP_CAPTURE = "0"
+        $env:VULTRA_GL_NEAREST = "1"
+        $env:VULTRA_GL_CAPTURE_INDEX = "2"
+        & $GlApp 2>&1 | Out-Null
+    } finally {
+        Remove-Item $stagedShim2, $stagedReal2 -Force -ErrorAction SilentlyContinue
+        Remove-Item Env:VULTRA_GL_CAPTURE_DIR, Env:VULTRA_GL_APP_CAPTURE,
+            Env:VULTRA_GL_NEAREST, Env:VULTRA_GL_CAPTURE_INDEX -ErrorAction SilentlyContinue
+    }
+    if (-not (Test-Path (Join-Path $GlCaptureSecond "manifest.txt"))) {
+        $failures += "gl second draw : capture was not produced"
+    } else {
+        $result = Run-Bench -Name "gl-second" -Arguments @(
+            "--translation-draw-replay", "--draw-capture-dir", $GlCaptureSecond,
+            "--draw-replay-external-backend", "--draw-replay-shader-dir", (Join-Path $GlCaptureSecond "shaders"),
+            "--validation")
+        if ($null -eq $result) {
+            $failures += "gl second draw : no report"
+        } elseif ($result.pixels_match) {
+            $known += "gl second draw now matches - update the expectation"
+        } else {
+            $known += "gl second draw : known colour mismatch"
+        }
+    }
+}
+
 # D3D9 proxy draws (documented 32-pixel tolerance).
 foreach ($case in @(@("d3d9-draw1", $D3d9Draw1), @("d3d9-draw2", $D3d9Draw2))) {
     if (-not (Test-Path $case[1])) { $failures += "$($case[0]) : capture missing"; continue }

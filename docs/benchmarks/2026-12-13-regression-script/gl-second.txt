@@ -1,0 +1,13 @@
+The GL second draw is a tracked known mismatch (T-611).
+run-regressions.ps1 captures the app's second draw (VULTRA_GL_CAPTURE_INDEX=2,
+the base-vertex path) and replays it. It does not fail on the colour
+mismatch; it records `known: gl second draw : known colour mismatch` and
+warns if the draw ever starts matching (so the expectation gets updated).
+A missing capture is a failure.
+The four-draw cross-GPU chain is already covered by the six-draw cross item
+(T-608), so no separate item was added for it.
+Full run:
+  196 test(s), 0 failure(s)
+  known: racket draw_1 : known mismatch (missing cube texture)
+  known: gl second draw : known colour mismatch
+  regressions: ok (exit 0)
