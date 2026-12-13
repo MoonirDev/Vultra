@@ -1439,7 +1439,7 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                         [&](ID3D11Texture2D* source, IDXGIKeyedMutex* source_mutex,
                             UINT source_key, uint64_t* mismatches_out,
                             uint32_t* matching_out) {
-                            if (source_mutex == nullptr ||
+                            if (source_mutex != nullptr &&
                                 source_mutex->AcquireSync(source_key, 5000) != S_OK) {
                                 return;
                             }
@@ -1473,13 +1473,75 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
                                 }
                             }
                             context->Unmap(input_staging.Get(), 0);
-                            source_mutex->ReleaseSync(source_key);
+                            if (source_mutex != nullptr) {
+                                source_mutex->ReleaseSync(source_key);
+                            }
                             *mismatches_out = mismatches;
                             *matching_out = matching;
                         };
                     read_and_compare(shared_texture.Get(), color_mutex.Get(), 0,
                                      &result.chain_source_mismatched_bytes,
                                      &result.chain_source_matching_rows);
+                    // Host-memory intermediate: read A to the CPU, upload it into
+                    // a fresh texture E and compare E with the same reference.
+                    {
+                        std::vector<uint8_t> host_image;
+                        if (color_mutex->AcquireSync(0, 5000) == S_OK) {
+                            D3D11_TEXTURE2D_DESC host_staging_desc = chain_before_desc;
+                            host_staging_desc.Format =
+                                result.dxgi_format == 29
+                                    ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
+                                    : DXGI_FORMAT_R8G8B8A8_UNORM;
+                            host_staging_desc.Usage = D3D11_USAGE_STAGING;
+                            host_staging_desc.BindFlags = 0;
+                            host_staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                            host_staging_desc.MiscFlags = 0;
+                            ComPtr<ID3D11Texture2D> host_staging;
+                            if (SUCCEEDED(device->CreateTexture2D(
+                                    &host_staging_desc, nullptr,
+                                    host_staging.GetAddressOf()))) {
+                                context->CopyResource(host_staging.Get(),
+                                                      shared_texture.Get());
+                                D3D11_MAPPED_SUBRESOURCE mapped{};
+                                if (SUCCEEDED(context->Map(host_staging.Get(), 0,
+                                                           D3D11_MAP_READ, 0,
+                                                           &mapped))) {
+                                    const size_t row_bytes =
+                                        static_cast<size_t>(result.width) * 4;
+                                    host_image.resize(row_bytes * result.height);
+                                    for (uint32_t y = 0; y < result.height; ++y) {
+                                        std::memcpy(
+                                            host_image.data() + y * row_bytes,
+                                            static_cast<const uint8_t*>(mapped.pData) +
+                                                static_cast<size_t>(y) *
+                                                    mapped.RowPitch,
+                                            row_bytes);
+                                    }
+                                    context->Unmap(host_staging.Get(), 0);
+                                }
+                            }
+                            color_mutex->ReleaseSync(0);
+                        }
+                        if (!host_image.empty()) {
+                            D3D11_TEXTURE2D_DESC host_desc = chain_before_desc;
+                            // No shared/keyed-mutex flags: UpdateSubresource
+                            // would otherwise silently fail without the mutex.
+                            host_desc.MiscFlags = 0;
+                            host_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+                            ComPtr<ID3D11Texture2D> host_texture;
+                            if (SUCCEEDED(device->CreateTexture2D(
+                                    &host_desc, nullptr,
+                                    host_texture.GetAddressOf()))) {
+                                context->UpdateSubresource(
+                                    host_texture.Get(), 0, nullptr,
+                                    host_image.data(), result.width * 4, 0);
+                                context->Flush();
+                                read_and_compare(host_texture.Get(), nullptr, 0,
+                                                 &result.chain_host_mismatched_bytes,
+                                                 &result.chain_host_matching_rows);
+                            }
+                        }
+                    }
                     read_and_compare(chain_before_texture.Get(),
                                      chain_before_mutex.Get(), 0,
                                      &result.chain_input_mismatched_bytes,
@@ -1893,6 +1955,8 @@ json::Value LiveSharedHarnessToJson(const LiveSharedHarnessResult& result,
     root.Set("chain_mismatched_bytes", result.chain_mismatched_bytes);
     root.Set("chain_matching_rows", result.chain_matching_rows);
     root.Set("chain_acquired_key", result.chain_acquired_key);
+    root.Set("chain_host_mismatched_bytes", result.chain_host_mismatched_bytes);
+    root.Set("chain_host_matching_rows", result.chain_host_matching_rows);
     root.Set("chain_source_mismatched_bytes", result.chain_source_mismatched_bytes);
     root.Set("chain_source_matching_rows", result.chain_source_matching_rows);
     root.Set("chain_input_mismatched_bytes", result.chain_input_mismatched_bytes);

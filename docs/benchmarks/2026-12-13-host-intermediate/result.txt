@@ -1,0 +1,15 @@
+Host-memory intermediate (T-495).
+The chain intermediate is read from the shared color texture A to the CPU
+(staging map, keyed mutex held) and uploaded into a fresh plain texture E,
+then E is compared with draw_2602's captured before image:
+  host round trip: mismatched=0 matching_rows=900
+  source A:        mismatched=0
+  chain output:    chain_match=True chain_flag=1 outcome=validated
+A first attempt compared all bytes as different because E was created with
+the shared/keyed-mutex flags: UpdateSubresource on a keyed-mutex texture
+silently fails when the mutex is not held. A plain texture fixed it.
+So the cross-GPU bridge's host half is validated: the intermediate can leave
+the GPU, round-trip through host memory, and reproduce the reference
+exactly. The remaining half is a second D3D11 device on another adapter to
+receive the host image and render the next draw there.
+195 unit tests, 0 failures.

@@ -64,6 +64,10 @@ struct LiveSharedHarnessResult {
     uint32_t chain_acquired_key = 0xFFFFFFFFu;
     // The same staging readback applied to the source texture A and to its
     // D3D copy D, both compared with the next draw's before image.
+    // Host-memory intermediate: A read to the CPU and uploaded into a fresh
+    // texture E, compared with the next draw's before image.
+    uint64_t chain_host_mismatched_bytes = 0;
+    uint32_t chain_host_matching_rows = 0;
     uint64_t chain_source_mismatched_bytes = 0;
     uint32_t chain_source_matching_rows = 0;
     uint64_t chain_input_mismatched_bytes = 0;
