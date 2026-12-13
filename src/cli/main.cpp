@@ -2781,10 +2781,39 @@ int wmain(int argc, wchar_t** argv) {
         std::cout << serialized << "\n";
         if (!draw_replay_image.empty()) {
             std::string image_error;
-            if (result.rendered_pixels.empty() ||
+            std::vector<uint8_t> image_pixels = result.rendered_pixels;
+            // 16-bit float targets are tone-mapped to RGBA8 for the BMP.
+            if (image_pixels.size() ==
+                static_cast<size_t>(result.width) * result.height * 8) {
+                std::vector<uint8_t> converted;
+                converted.reserve(image_pixels.size() / 2);
+                for (size_t i = 0; i + 7 < image_pixels.size(); i += 8) {
+                    for (int channel = 0; channel < 4; ++channel) {
+                        const uint16_t half =
+                            static_cast<uint16_t>(image_pixels[i + channel * 2]) |
+                            static_cast<uint16_t>(
+                                image_pixels[i + channel * 2 + 1]) << 8;
+                        const int exponent = (half >> 10) & 0x1F;
+                        const int mantissa = half & 0x3FF;
+                        float value = 0.0f;
+                        if (exponent == 0) {
+                            value = std::ldexp(static_cast<float>(mantissa), -24);
+                        } else if (exponent != 31) {
+                            value = std::ldexp(static_cast<float>(mantissa | 0x400),
+                                               exponent - 25);
+                        }
+                        if ((half & 0x8000u) != 0) value = -value;
+                        value = (std::min)((std::max)(value, 0.0f), 1.0f);
+                        converted.push_back(
+                            static_cast<uint8_t>(value * 255.0f + 0.5f));
+                    }
+                }
+                image_pixels = std::move(converted);
+            }
+            if (image_pixels.empty() ||
                 !vultra::translate::WriteBmp32(
                     std::filesystem::path(vultra::platform::WideFromUtf8(draw_replay_image)),
-                    result.width, result.height, result.rendered_pixels,
+                    result.width, result.height, image_pixels,
                     &image_error)) {
                 std::cerr << "Draw replay image export failed: "
                           << (image_error.empty() ? "no rendered image" : image_error)

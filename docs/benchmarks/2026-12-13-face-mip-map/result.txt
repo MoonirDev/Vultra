@@ -1,0 +1,19 @@
+Face/mip map of draw_814 (T-434).
+--draw-replay-image now exports 16-bit float targets: the half-float
+R16G16B16A16 values are clamped and converted to RGBA8 for the 32-bit BMP
+  draw_814: Draw replay image exported, 65590 bytes (128x128).
+The sampled cube's mip chain was rewritten so each (face, mip) pair is a
+unique solid half-float color, then the draw was replayed and the exported
+image decoded to the nearest code:
+  rows 0-43 (mismatch band): face 1 mip 2 dominant (5387 px), then face 2
+  rows 44-127: face 1 mip 2 dominant (10073 px)
+  every 8-row band is face=1 mip=2
+So the mismatch band is not a cube-face or mip boundary: the whole target
+samples one face and one mip.
+Forcing max_lod=0 on the coded capture decodes as mip 0 - the earlier mip
+forcing did take effect, so draw_814's output is genuinely insensitive to
+the sampled mip (the cube mips are similar), and filtering/mip selection are
+correctly ruled out.
+The residual is therefore within one face/mip: sampled texel content or
+shader arithmetic for that region.
+193 unit tests, 0 failures.

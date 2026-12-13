@@ -1466,4 +1466,7 @@
   which is consistent with a face-selection/direction difference in that region.
   T-433 then replayed face-crossing cube directions (all quadrants), array
   slice 1 and a varying 3D z exactly, so face selection is validated for those
-  ranges too. Recorded, not fixed.
+  ranges too. T-434 decoded a face/mip-coded cube: the whole target samples
+  face 1 mip 2, so the band is not a face or mip boundary, and forcing mip 0
+  was shown to be effective. The residual is within one face/mip - sampled
+  texel content or shader arithmetic. Recorded, not fixed.
