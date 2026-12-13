@@ -1,0 +1,17 @@
+Multi-layer RTV readback fix (T-513).
+Root cause of the 32-bit D3D11 replay mismatch: the T-459 change copied
+only ONE subresource with CopySubresourceRegion into staging 0, but the
+readback then walked layer_count layers. For multi-slice RTVs (the test
+app binds a two-slice array RTV) layers 1+ were uninitialized.
+Comparing the x86 and x64 captures showed every sampled input identical
+(textures, samplers, constant buffers) with only the RTV images differing,
+which pointed at the readback rather than the shaders.
+Fix: copy each layer's subresource into the matching staging layer
+  source = mip + (slice + layer) * MipLevels
+then read the layers as before.
+Evidence:
+  x86 capture replay after the fix: match=True max_delta=0 mismatched=0 val=0
+  x64 multi-slice capture replay:   match=True max_delta=0 mismatched=0 val=0
+The earlier Fma/NoContraction observations were a red herring: the shaders
+were faithful translations and the mismatch was capture-side.
+195 unit tests, 0 failures.

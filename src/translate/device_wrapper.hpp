@@ -747,12 +747,15 @@ inline bool CaptureRTVView(ID3D11DeviceContext* context,
              staging != nullptr;
     }
     if (ok) {
-        // Copy the exact subresource into staging 0 instead of copying the
-        // whole resource, so the readback cannot pick up another slice.
-        const UINT source_subresource =
-            resolved != nullptr ? 0u : mip + slice * desc.MipLevels;
-        context->CopySubresourceRegion(staging, 0, 0, 0, 0, source,
-                                       source_subresource, nullptr);
+        // Copy the exact subresources into staging, one layer at a time, so
+        // the readback cannot pick up another slice and every captured layer
+        // is filled.
+        for (uint32_t layer = 0; layer < layer_count; ++layer) {
+            const UINT source_subresource =
+                resolved != nullptr ? 0u : mip + (slice + layer) * desc.MipLevels;
+            context->CopySubresourceRegion(staging, layer, 0, 0, 0, source,
+                                           source_subresource, nullptr);
+        }
         D3D11_MAPPED_SUBRESOURCE mapped{};
         ok = SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped));
         if (ok) {
