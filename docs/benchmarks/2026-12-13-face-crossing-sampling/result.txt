@@ -1,0 +1,14 @@
+Face-crossing cube and slice sampling (T-433).
+The --texture-views HLSL now samples:
+  t1 2D array at slice 1 (was slice 0)
+  t2 cube with direction float3(uv * 2 - 1, 1): negative and positive
+     axes in every quadrant
+  t3 3D with float3(uv, uv.x): z varies across the screen
+Live capture through the staged proxies (range 0-0), replay with the
+external DXBC backend and validation:
+  game-draw-replayed success=True match=True mismatched=0 max_delta=0 val=0
+  gpu=AMD Radeon RX 6500 XT
+So cube face selection across all quadrants and 2D-array slice selection
+match D3D11, further constraining the draw_814 residual (its mismatch band
+is not a face-selection difference for these direction ranges).
+193 unit tests, 0 failures.

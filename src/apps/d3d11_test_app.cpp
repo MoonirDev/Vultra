@@ -67,9 +67,10 @@ Texture3D tex3 : register(t3);
 SamplerState samp : register(s0);
 float4 PSMain(VSOutput input) : SV_TARGET {
     float4 color = tex0.Sample(samp, input.uv);
-    color += tex1.Sample(samp, float3(input.uv, 0.0));
-    color += tex2.Sample(samp, float3(input.uv, 0.5));
-    color += tex3.Sample(samp, float3(input.uv, 0.5));
+    // Slice 1, and directions that cross cube faces in every quadrant.
+    color += tex1.Sample(samp, float3(input.uv, 1.0));
+    color += tex2.Sample(samp, float3(input.uv * 2.0 - 1.0, 1.0));
+    color += tex3.Sample(samp, float3(input.uv, input.uv.x));
     return color;
 }
 )";

@@ -1464,4 +1464,6 @@
   spatial diagnostics: the 5616 mismatching samples form a contiguous full-width
   band (top 44 of 128 rows) and differ from both the before and after images,
   which is consistent with a face-selection/direction difference in that region.
-  Recorded, not fixed.
+  T-433 then replayed face-crossing cube directions (all quadrants), array
+  slice 1 and a varying 3D z exactly, so face selection is validated for those
+  ranges too. Recorded, not fixed.
