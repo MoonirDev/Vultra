@@ -45,3 +45,4 @@ corpus ps_3_0 /Gfa (two conditional assignments): module valid
 corpus vs_3_0 (short if on a color comparison, opcodes def/dcl/sge/add/mov - no setp): 4 instructions, module valid
 corpus ps_3_0 ([branch] if on a texture/color comparison - opcodes include ifc/else/endif): 7 instructions, module valid
 corpus ps_3_0 compiled with /Gpp (partial precision): 27 instructions, module valid
+corpus ps_3_0 (sampler bound at s3): 1 instruction, module valid
