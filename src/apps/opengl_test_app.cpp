@@ -259,8 +259,27 @@ int main() {
         unsigned int fourth_texture = 0;
         gen_textures(1, &fourth_texture);
         bind_texture(0x0DE1, fourth_texture);
-        const unsigned char fourth_texel[4] = {255, 255, 0, 255};
-        tex_image_2d(0x0DE1, 0, 0x8058, 1, 1, 0, 0x1908, 0x1401, fourth_texel);
+        // 256x256 with four mips, each a distinct color, so the selected mip
+        // is visible in the output: the 64-pixel quad gives LOD ~ 2.
+        {
+            const int level_sizes[4] = {256, 128, 64, 32};
+            const unsigned char level_colors[4][4] = {
+                {255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255},
+                {255, 255, 255, 255}};
+            for (int level = 0; level < 4; ++level) {
+                const size_t texels = static_cast<size_t>(level_sizes[level]) *
+                                      level_sizes[level];
+                std::vector<unsigned char> pixels(texels * 4);
+                for (size_t texel = 0; texel < texels; ++texel) {
+                    std::memcpy(pixels.data() + texel * 4, level_colors[level], 4);
+                }
+                tex_image_2d(0x0DE1, level, 0x8058, level_sizes[level],
+                             level_sizes[level], 0, 0x1908, 0x1401,
+                             pixels.data());
+            }
+            texture_parameter(0x0DE1, 0x2801, 0x2700 /* NEAREST_MIPMAP_NEAREST */);
+            texture_parameter(0x0DE1, 0x2800, 0x2600 /* NEAREST */);
+        }
         active_texture(0x84C0 /* TEXTURE0 */);
     }
     gen_framebuffers(1, &fbo);

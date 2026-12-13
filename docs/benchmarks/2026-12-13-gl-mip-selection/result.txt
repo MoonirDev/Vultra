@@ -1,0 +1,9 @@
+Mip selection exercised through the GL shim (T-570).
+The fourth texture unit now samples a 256x256 texture with four mip levels, each a distinct solid color (red, green, blue, white), with NEAREST_MIPMAP_NEAREST minification. Over the 64-pixel quad the footprint is four texels per pixel, so LOD ~ 2 and mip 2 (blue) is selected.
+  slot=3 ... width=256 height=256 mips=4 srv_mips=4
+  center pixel 143,255,255,255 (was 207,255,255,255 with mip 0 yellow),
+  i.e. the blue mip is sampled
+  replay: game-draw-replayed match=True val=0 max_delta=0
+The exact match means GL and the replay selected the same non-zero mip.
+Full regression script afterwards: regressions: ok (exit 0).
+196 unit tests, 0 failures.
