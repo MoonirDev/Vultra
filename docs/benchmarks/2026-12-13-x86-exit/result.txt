@@ -1,0 +1,15 @@
+The 32-bit D3D9 exit code (T-499).
+  app without the proxy:                     exit 0
+  app with the 32-bit proxy, no capture env: exit 0
+  app with the proxy and VULTRA_D3D9_CAPTURE_DIR: exit -1073740791
+    (0xC0000409, fail-fast)
+The capture files are complete (manifest, rtv before/after, shaders, VB/IB),
+capture.txt ends at the draw line, and the app's post-Present counters are
+never printed. So the fail-fast happens after the draw capture and before
+the printf that follows Present - in the Present path or the capture
+finalization, only when capture is enabled.
+The captured draw itself is valid: it replays through the subset translator
+as game-draw-replayed-tolerated tolerated=32 val=0 (T-498).
+Next: marker writes at Present entry/exit in the 32-bit proxy to locate the
+failing call.
+195 unit tests, 0 failures.
