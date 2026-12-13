@@ -72,6 +72,22 @@ Capture& GetCapture() {
     return capture;
 }
 
+// Appends to capture.txt without taking Capture::mutex; callers must hold it.
+void AppendLineUnlocked(const std::string& line) {
+    Capture& capture = GetCapture();
+    if (!capture.enabled) return;
+    const std::wstring path = capture.directory + L"\\capture.txt";
+    HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ,
+                              nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL,
+                              nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    const std::string text = line + "\n";
+    DWORD written = 0;
+    WriteFile(file, text.data(), static_cast<DWORD>(text.size()), &written,
+              nullptr);
+    CloseHandle(file);
+}
+
 void AppendLine(const std::string& line) {
     Capture& capture = GetCapture();
     std::lock_guard<std::mutex> lock(capture.mutex);
@@ -461,11 +477,15 @@ std::string CaptureFormatManifest(DeviceState* state, const D3DSURFACE_DESC& tar
                                   uint32_t texture_width, uint32_t texture_height,
                                   uint32_t texture_mips,
                                   uint64_t before_hash, uint64_t after_hash) {
+    PresentMarker("cm-enter\n");
     D3DVIEWPORT9 viewport{};
     state->device->GetViewport(&viewport);
+    PresentMarker("cm-viewport\n");
     const auto token = [&](D3DRENDERSTATETYPE render_state, const char* name) {
+        PresentMarker((std::string("cm-token-") + name + "\n").c_str());
         DWORD value = 0;
         state->device->GetRenderState(render_state, &value);
+        PresentMarker("cm-token-done\n");
         return std::string(name) + "=" + std::to_string(value);
     };
     (void)before_hash;
@@ -488,8 +508,10 @@ std::string CaptureFormatManifest(DeviceState* state, const D3DSURFACE_DESC& tar
         "rtv1_format=0 rtv1_width=0 rtv1_height=0 rtv1_samples=0 rtv1_ok=0 "
         "rtv2_ok=0 rtv3_ok=0 d3d9_rtv_format=" + std::to_string(static_cast<unsigned>(target.Format)) +
         " blend=" + std::to_string([&] {
+            PresentMarker("cm-blend\n");
             DWORD value = 0;
             state->device->GetRenderState(D3DRS_ALPHABLENDENABLE, &value);
+            PresentMarker("cm-blend-done\n");
             return value != 0 ? 1 : 0;
         }()) + " write_mask=15 " +
         token(D3DRS_SRCBLEND, "src_blend") + " " +
@@ -654,14 +676,14 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
     uint32_t ib_format = 57;
     if (!ReadVertexBuffer(state->stream, &vb) ||
         !ReadIndexBuffer(state->indices, &ib, &ib_format)) {
-        AppendLine("capture-format=skipped (buffer readback failed)");
+        AppendLineUnlocked("capture-format=skipped (buffer readback failed)");
         return;
     }
     PresentMarker("wf-buffers\n");
     const std::string layout = CaptureFormatLayout(state->declaration);
     PresentMarker("wf-layout\n");
     if (layout.empty()) {
-        AppendLine("capture-format=skipped (vertex declaration unsupported)");
+        AppendLineUnlocked("capture-format=skipped (vertex declaration unsupported)");
         return;
     }
     struct CapturedTexture {
@@ -738,12 +760,15 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
     // registers each) and c0-c3 of the pixel shader to ps_cb0.
     std::array<float, 16 * 4> vs_constants{};
     std::array<float, 4 * 4> ps_constants{};
+    PresentMarker("wf-vsconst\n");
     if (state->vertex_shader != nullptr) {
         state->device->GetVertexShaderConstantF(0, vs_constants.data(), 16);
     }
+    PresentMarker("wf-vsconst-done\n");
     if (state->pixel_shader != nullptr) {
         state->device->GetPixelShaderConstantF(0, ps_constants.data(), 4);
     }
+    PresentMarker("wf-psconst-done\n");
     const std::vector<uint8_t> zero_cb(16, 0);
     const bool written =
         WriteFileBytes(capture.directory + L"\\manifest.txt", manifest_bytes.data(),
@@ -776,7 +801,7 @@ void WriteCaptureFormat(DeviceState* state, const D3DSURFACE_DESC& target,
                        before_rgba.size()) &&
         WriteFileBytes(capture.directory + L"\\rtv_after.bin", after_rgba.data(),
                        after_rgba.size());
-    AppendLine(written ? "capture-format=written"
+    AppendLineUnlocked(written ? "capture-format=written"
                        : "capture-format=write-failed");
 }
 

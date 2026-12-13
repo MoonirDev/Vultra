@@ -1,0 +1,16 @@
+The 32-bit fail-fast was a recursive capture lock (T-502).
+WriteCaptureFormat runs while HookDrawIndexedPrimitive holds
+Capture::mutex, and it ended with AppendLine, which locks the same
+non-recursive std::mutex again. On x86 that raises std::system_error in the
+lock, which terminates the process with 0xC0000409 (fail-fast).
+Fix: AppendLineUnlocked appends to capture.txt without taking the mutex,
+and the three AppendLine calls inside WriteCaptureFormat use it.
+Evidence: the 32-bit app under the 32-bit proxy with
+VULTRA_D3D9_CAPTURE_DIR set now prints its counters and exits 0, and
+capture.txt ends with
+  capture-format=written
+  rtv_width=64 rtv_height=64 rtv_format=21
+  draw=1 ... before=0xc758ee925e622325 after=0xe3cdd0e2f34a6a95
+The capture still replays through the subset translator as
+  game-draw-replayed-tolerated tolerated=32 val=0
+195 unit tests, 0 failures.
