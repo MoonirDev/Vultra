@@ -6300,6 +6300,48 @@ VULTRA_TEST(sdk_read_capture_pixels) {
     CHECK_EQ(vultra_sdk_read_capture_pixels(capture.c_str(), 3, nullptr, 0), -1);
 }
 
+VULTRA_TEST(captured_draw_accepts_non_indexed_strips) {
+    namespace fs = std::filesystem;
+    const auto directory =
+        fs::temp_directory_path() /
+        ("vultra-strip-gate-" + std::to_string(GetCurrentProcessId()) + "-" +
+         vultra::paths::TimestampForFilename());
+    std::error_code ec;
+    fs::create_directories(directory, ec);
+    CHECK(!ec);
+    const std::string manifest =
+        "draw_index=1 type=Draw vertex_count=3 start_vertex=0 stride=16 "
+        "rtv_format=28 rtv_width=4 rtv_height=4 texture_ok=1 texture_format=28 "
+        "texture_width=4 texture_height=4 sampler_ok=1 sampler_filter=20 "
+        "address_u=1 address_v=1 address_w=1 write_mask=15 topology=5 "
+        "ib_format=0 fill=3 blend=0 src_blend=2 dest_blend=1 blend_op=1 "
+        "src_blend_alpha=2 dest_blend_alpha=1 blend_op_alpha=1 cull=1 "
+        "depth=0 depth_write=0 depth_func=8 viewport=0,0,4x4 "
+        "vs=0x0000000000000001 ps=0x0000000000000002";
+    CHECK(vultra::platform::WriteTextFile(directory / "manifest.txt", manifest));
+    const std::vector<uint8_t> vertex_bytes(64, 1);
+    const std::vector<uint8_t> texture_bytes(64, 255);
+    const std::vector<uint8_t> target_bytes(4 * 4 * 4, 0);
+    std::ofstream(directory / "vb.bin", std::ios::binary)
+        .write(reinterpret_cast<const char*>(vertex_bytes.data()),
+               static_cast<std::streamsize>(vertex_bytes.size()));
+    std::ofstream(directory / "texture.bin", std::ios::binary)
+        .write(reinterpret_cast<const char*>(texture_bytes.data()),
+               static_cast<std::streamsize>(texture_bytes.size()));
+    std::ofstream(directory / "rtv_before.bin", std::ios::binary)
+        .write(reinterpret_cast<const char*>(target_bytes.data()),
+               static_cast<std::streamsize>(target_bytes.size()));
+    std::ofstream(directory / "rtv_after.bin", std::ios::binary)
+        .write(reinterpret_cast<const char*>(target_bytes.data()),
+               static_cast<std::streamsize>(target_bytes.size()));
+    const auto result =
+        vultra::translate::RunCapturedDrawReplay(directory.string(), false);
+    // Non-indexed triangle strips must get past the old type/topology gates.
+    CHECK(result.error.find("only DrawIndexed") == std::string::npos);
+    CHECK(result.error.find("triangle-list") == std::string::npos);
+    fs::remove_all(directory, ec);
+}
+
 VULTRA_TEST(captured_draw_pixel_comparison) {
     const std::vector<uint8_t> reference = {1, 2, 3, 4, 10, 20, 30, 40};
     const auto same = vultra::translate::CompareCapturedDrawPixels(reference, reference);
