@@ -1,0 +1,168 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\addon\manifest.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\core\json.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\core\logging.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\core\paths.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\core\platform.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\core\config.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\core\checksum.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\scheduler\partition.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\scheduler\cost_model.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\vulkan\loader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\vulkan\instance.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\vulkan\device.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\gpu\gpu_info.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\benchmark\compute_bench.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\benchmark\render_bench.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\benchmark\captured_afr.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\benchmark\harness.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\benchmark\report.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\benchmark\bridge_probe.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\benchmark\bridge_transfer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\benchmark\host_bridge.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\benchmark\host_memory_bridge.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\benchmark\d3d12_peer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\benchmark\d3d11_texture_share.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\benchmark\live_shared_harness.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\benchmark\peer_vram.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\benchmark\translation_probe.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\passthrough.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\present_probe.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\dxgi_probe.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\proxy_staging.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\feature_probe.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\sample_probe.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\swapchain_probe.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\app_capture.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\game_capture.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\shader_probe.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\frame_capture.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\frame_sequence.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\image_export.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\dxbc_spirv.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\glsl_spirv.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\d3d9_shader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\translate\vgir.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\sdk\sdk.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\present\presenter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\present\present_loop.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\src\core\version.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\generated\vultra_shaders_embedded.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{0396B380-7E73-3723-9AAF-C5967ABEDD74}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{3814A6BC-7C16-39ED-B21E-F879A96BD39C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{A039F687-BC75-3B1A-842B-D2EE84CBA8CF}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

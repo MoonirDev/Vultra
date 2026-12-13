@@ -1,0 +1,16 @@
+32-bit proxy build (T-497).
+The x64-only proxy set blocked every x86 game, which is most of the D3D9
+library (Terraria, Portal, Black Mesa).
+A Win32 configuration of the same CMake project (Visual Studio 18 2026,
+Win32, Release) now builds:
+  vultra_d3d9_proxy.dll   189440 bytes
+  vultra_d3d11_proxy.dll  510464 bytes
+  vultra_dxgi_proxy.dll  193536 bytes
+  vultra_d3d9_app.exe    120320 bytes
+The script scripts/build32.ps1 reproduces it (configure -A Win32, then build
+the proxy targets). The main build stays x64.
+A first run of the 32-bit D3D9 app with the 32-bit proxy staged exits 0 but
+reports draw=0 present=0; the x64 app reports the same with the same
+invocation, so the app's draw mode still needs to be invoked correctly
+before the two bitnesses can be compared.
+195 unit tests, 0 failures.

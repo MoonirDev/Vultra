@@ -1,0 +1,8 @@
+{
+	"InstallScripts" : 
+	[
+		"C:/Users/LocalAcnt/Documents/Claude Projects/Vultra/build32/cmake_install.cmake",
+		"C:/Users/LocalAcnt/Documents/Claude Projects/Vultra/build32/tests/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

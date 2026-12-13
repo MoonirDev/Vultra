@@ -1,0 +1,10 @@
+^C:\USERS\LOCALACNT\DOCUMENTS\CLAUDE PROJECTS\VULTRA\BUILD32\CMAKEFILES\F741E03B4AFD6CC42EB40DA37F574B95\GENERATE.STAMP.RULE
+setlocal
+"C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" "-SC:/Users/LocalAcnt/Documents/Claude Projects/Vultra" "-BC:/Users/LocalAcnt/Documents/Claude Projects/Vultra/build32" --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file "C:/Users/LocalAcnt/Documents/Claude Projects/Vultra/build32/Vultra.slnx"
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd

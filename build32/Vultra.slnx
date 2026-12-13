@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Solution>
+	<Configurations>
+		<BuildType Name="Debug"/>
+		<BuildType Name="Release"/>
+		<BuildType Name="MinSizeRel"/>
+		<BuildType Name="RelWithDebInfo"/>
+		<Platform Name="Win32"/>
+	</Configurations>
+	<Project Path="ALL_BUILD.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="1fb5d1ca-14ae-31c0-8f8c-5edd7af5aac0" DefaultStartup="true">
+		<BuildDependency Project="Vultra.vcxproj"/>
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="vultra_addon_host.vcxproj"/>
+		<BuildDependency Project="tests/vultra_bad_abi_addon.vcxproj"/>
+		<BuildDependency Project="vultra_bench.vcxproj"/>
+		<BuildDependency Project="vultra_core.vcxproj"/>
+		<BuildDependency Project="vultra_d3d11_app.vcxproj"/>
+		<BuildDependency Project="vultra_d3d11_proxy.vcxproj"/>
+		<BuildDependency Project="vultra_d3d9_app.vcxproj"/>
+		<BuildDependency Project="vultra_d3d9_proxy.vcxproj"/>
+		<BuildDependency Project="vultra_d3dcompiler_proxy.vcxproj"/>
+		<BuildDependency Project="vultra_dxbc_spirv.vcxproj"/>
+		<BuildDependency Project="vultra_dxgi_proxy.vcxproj"/>
+		<BuildDependency Project="vultra_example_addon.vcxproj"/>
+		<BuildDependency Project="vultra_live_render.vcxproj"/>
+		<BuildDependency Project="tests/vultra_mock_dxbc_backend.vcxproj"/>
+		<BuildDependency Project="tests/vultra_mock_live_render_bad_abi.vcxproj"/>
+		<BuildDependency Project="tests/vultra_mock_live_render_stale_abi3.vcxproj"/>
+		<BuildDependency Project="vultra_opengl32_proxy.vcxproj"/>
+		<BuildDependency Project="vultra_opengl_app.vcxproj"/>
+		<BuildDependency Project="vultra_sdk_info.vcxproj"/>
+		<BuildDependency Project="vultra_sdk_replay.vcxproj"/>
+		<BuildDependency Project="vultra_sdk_sequence.vcxproj"/>
+		<BuildDependency Project="tests/vultra_tests.vcxproj"/>
+	</Project>
+	<Project Path="INSTALL.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="5eae6887-d07f-3795-b3f6-dec4ff7bdeff">
+		<BuildDependency Project="ALL_BUILD.vcxproj"/>
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<Build Solution="Debug|*" Project="false"/>
+		<Build Solution="Release|*" Project="false"/>
+		<Build Solution="MinSizeRel|*" Project="false"/>
+		<Build Solution="RelWithDebInfo|*" Project="false"/>
+	</Project>
+	<Project Path="RUN_TESTS.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="cd54f9f9-2705-3de6-b9cf-2b0bf5a07b49">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<Build Solution="Debug|*" Project="false"/>
+		<Build Solution="Release|*" Project="false"/>
+		<Build Solution="MinSizeRel|*" Project="false"/>
+		<Build Solution="RelWithDebInfo|*" Project="false"/>
+	</Project>
+	<Project Path="Vultra.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="88f20f21-e007-322f-9783-05b269f7202b">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="vultra_core.vcxproj"/>
+	</Project>
+	<Project Path="ZERO_CHECK.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="7a29040a-78f4-3007-bcd4-bb27ca16baf5"/>
+	<Project Path="vultra_addon_host.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="4f3b19d6-bc96-3a93-9b40-421c18c2a000">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="vultra_core.vcxproj"/>
+	</Project>
+	<Project Path="tests/vultra_bad_abi_addon.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="b96d3088-6d01-3650-b9d0-063b12af4a56">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="vultra_bench.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="2ab77e87-345d-3e7d-9e40-cfedb807212a">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="vultra_core.vcxproj"/>
+		<BuildDependency Project="vultra_d3d11_app.vcxproj"/>
+		<BuildDependency Project="vultra_d3d11_proxy.vcxproj"/>
+		<BuildDependency Project="vultra_d3dcompiler_proxy.vcxproj"/>
+		<BuildDependency Project="vultra_dxgi_proxy.vcxproj"/>
+	</Project>
+	<Project Path="vultra_core.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="8aff664b-5e84-3cea-98f2-a483eb6ef1e8">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="vultra_shaders.vcxproj"/>
+	</Project>
+	<Project Path="vultra_d3d11_app.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="c3ec3c7c-c434-3900-800b-b9848767470f">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="vultra_d3d11_proxy.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="959a1f32-d7e9-3761-8410-8d3d29977ef5">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="vultra_d3d9_app.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="0c3ae327-d109-3dde-9837-e8c72479f79b">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="vultra_d3d9_proxy.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="258ae613-2619-3029-8575-e8ae5aface6f">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="vultra_d3dcompiler_proxy.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="d20bcabc-6968-3042-84a6-a86291e3cd3c">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="vultra_dxbc_spirv.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="db8edc75-4b18-3d79-87b0-7db042a04082">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="vultra_core.vcxproj"/>
+	</Project>
+	<Project Path="vultra_dxgi_proxy.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="a7460bb2-d274-3a41-87ee-ab00dd0e6c1e">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="vultra_example_addon.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="bf57552d-7fce-39e8-9b75-78763b0c4cb2">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="vultra_live_render.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="ff318233-106f-394f-8b3e-90d004e09730">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="vultra_core.vcxproj"/>
+		<BuildDependency Project="vultra_shaders.vcxproj"/>
+	</Project>
+	<Project Path="tests/vultra_mock_dxbc_backend.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="3e38236e-e4c2-3137-9b4d-29b13d5e954e">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="tests/vultra_mock_live_render_bad_abi.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="fd0c659f-f7f3-31f8-b6df-a80b7d8c191f">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="tests/vultra_mock_live_render_stale_abi3.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="dcfeaf49-5f28-3957-9972-af03d40b7dea">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="vultra_opengl32_proxy.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="6b571cc4-fbea-37b4-8861-160067d292a2">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="vultra_opengl_app.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="84a31365-6072-3a04-b5ef-bc2b05677e80">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="vultra_sdk_info.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="cc0574f4-54c9-35cc-93e4-6ea65926e631">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="vultra_core.vcxproj"/>
+	</Project>
+	<Project Path="vultra_sdk_replay.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="0ebbce32-0400-399d-8c0c-8c912c74d4d7">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="vultra_core.vcxproj"/>
+	</Project>
+	<Project Path="vultra_sdk_sequence.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="e0cc26dc-d7c5-38b0-bec9-7e5200c32e24">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="vultra_core.vcxproj"/>
+	</Project>
+	<Project Path="vultra_shaders.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="bfdada5a-ca78-3147-b1ab-1a7f06a0c049">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="tests/vultra_tests.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="ef8da168-7d86-3f9c-adf6-50a6eff50bef">
+		<BuildDependency Project="Vultra.vcxproj"/>
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="vultra_addon_host.vcxproj"/>
+		<BuildDependency Project="tests/vultra_bad_abi_addon.vcxproj"/>
+		<BuildDependency Project="vultra_core.vcxproj"/>
+		<BuildDependency Project="vultra_d3d11_proxy.vcxproj"/>
+		<BuildDependency Project="vultra_d3dcompiler_proxy.vcxproj"/>
+		<BuildDependency Project="vultra_dxgi_proxy.vcxproj"/>
+		<BuildDependency Project="vultra_example_addon.vcxproj"/>
+		<BuildDependency Project="vultra_live_render.vcxproj"/>
+		<BuildDependency Project="tests/vultra_mock_dxbc_backend.vcxproj"/>
+		<BuildDependency Project="tests/vultra_mock_live_render_bad_abi.vcxproj"/>
+		<BuildDependency Project="tests/vultra_mock_live_render_stale_abi3.vcxproj"/>
+	</Project>
+</Solution>

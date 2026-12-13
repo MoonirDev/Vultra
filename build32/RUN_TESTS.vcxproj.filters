@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\f741e03b4afd6cc42eb40da37f574b95\RUN_TESTS_force.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{0396B380-7E73-3723-9AAF-C5967ABEDD74}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

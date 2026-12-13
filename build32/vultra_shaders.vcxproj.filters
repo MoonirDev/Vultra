@@ -1,0 +1,122 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\aperture_sprite.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\aperture_sprite.vert.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\atlyss_preview.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\atlyss_preview.vert.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\atlyss_preview_control.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\compute_bench.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\d3d9_probe.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\d3d9_probe.vert.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\depth_background.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\depth_background.vert.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\game_color.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\game_color.vert.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\game_matrix.vert.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\game_passthrough.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\game_passthrough.vert.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\image_checksum.comp.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\image_flag.comp.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\image_flag_compare.comp.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\instanced_probe.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\instanced_probe.vert.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\mrt_probe.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\mrt_probe.vert.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\mrt_probe_control.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\mrt_probe_multi.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\render_bench.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\render_bench.vert.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\stencil_empty.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\stencil_fullscreen.vert.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\ui_atlas.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\ui_atlas.vert.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\ui_atlas_control.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\unity_sprite.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\unity_sprite.vert.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\unity_sprite_control.frag.spv.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\8f1efdb3641cfce73b4ce475e531ca20\vultra_shaders_embedded.hpp.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\f741e03b4afd6cc42eb40da37f574b95\vultra_shaders.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="C:\Users\LocalAcnt\Documents\Claude Projects\Vultra\build32\CMakeFiles\vultra_shaders" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{0396B380-7E73-3723-9AAF-C5967ABEDD74}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>
