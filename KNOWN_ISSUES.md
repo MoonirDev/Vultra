@@ -1399,8 +1399,9 @@
   because SteamVR reports `HmdNotFound` (no headset attached). Re-capturing
   needs a headset or SteamVR's null driver, a configuration change that
   requires the owner's approval. The old Racket capture still has `ok=0` for
-  its cube and 3D slots, so draw_1 lacks its cube texture and draw_2 keeps one
-  validation error.
+  its cube and 3D slots, so draw_1 lacks its cube texture. draw_2 had one
+  validation error (`VUID-RuntimeSpirv-maintenance4-06817`) that T-414 fixed by
+  enabling Vulkan 1.3 maintenance4 on the translation device.
 
 - **K-119** Racket Nx replay status after T-413: draw_0 and draw_3 replay
   exactly (validation clean), draw_1 fails with "the external PS samples a

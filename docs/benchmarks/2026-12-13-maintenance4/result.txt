@@ -1,0 +1,9 @@
+maintenance4 for translated shader interfaces (T-414).
+The translation device enables Vulkan 1.3 maintenance4 when supported, so a VS
+output with more components than the matching PS input no longer triggers
+VUID-RuntimeSpirv-maintenance4-06817 at pipeline creation.
+Racket Nx draw_2: before val=1, after game-draw-replayed match=True val=0
+(AMD Radeon RX 6500 XT). Pixels already matched before the change.
+Regressions: racket draws 0/3 exact, draw_1 unchanged (missing cube texture),
+20MTD 2602 exact, chain 2593-2602 10/10, D3D9 tolerated=32.
+192 unit tests, 0 failures.

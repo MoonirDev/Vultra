@@ -178,6 +178,13 @@ std::unique_ptr<Device> Device::Create(Loader& loader, const gpu::GpuInfo& info,
         enabled_vulkan12.bufferDeviceAddress = VK_TRUE;
         enabled_vulkan12.vulkanMemoryModel = VK_TRUE;
         enabled_vulkan12.vulkanMemoryModelDeviceScope = VK_TRUE;
+        // Translated D3D shaders can pair a VS output with a smaller PS input
+        // at the same location. Without maintenance4 the Vulkan interface
+        // matching rule rejects that (VUID-RuntimeSpirv-maintenance4-06817),
+        // even though the extra VS components are unused.
+        if (supported13.maintenance4) {
+            enabled_vulkan13.maintenance4 = VK_TRUE;
+        }
         // GLSL discard compiles to OpDemoteToHelperInvocation, which needs
         // this feature when it is available.
         if (supported13.shaderDemoteToHelperInvocation) {
