@@ -1,0 +1,5 @@
+Correction to T-543 (T-544).
+The -1 exit code was a PowerShell $LASTEXITCODE artifact of the compound command, not a process result. Measured with cmd and the capture enabled:
+  .\vultra_opengl_app.exe & echo errorlevel=%errorlevel%
+  -> errorlevel=0
+So the x86 GL app with the 32-bit shim exits 0; there is no x86 teardown bug. The 32-bit GL shim path is fully validated: the shim-only capture replays exactly and the process exits 0.
