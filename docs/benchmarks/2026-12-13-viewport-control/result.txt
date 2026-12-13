@@ -1,0 +1,14 @@
+Viewport control for the slice-1 no-op (T-446).
+draw_812 (mip 1 slice 0) replayed:
+  full captured viewport 0,0,128x128: match=True  mismatched=0
+  viewport restricted to 0,44,128x84:  match=False mismatched=5632 max_delta=60
+So the captured viewport is accurate and D3D11 did cover rows 0-43 for slice 0.
+draw_813 (mip 1 slice 1) has the same captured state (only rtv_id differs) but
+its before and after images are identical, with rows 0-43 left unwritten:
+  restricted to rows 44-127: match=True (trivially - the target already held
+  those values), which is consistent with a no-op but does not prove coverage.
+Because slice 0 is fully covered with the same viewport, the slice-1 draw is a
+genuine D3D-side no-op rather than a viewport or coverage-setting difference.
+Every capturable state is identical between the two draws, so the cause lies
+outside what draw-level capture observes.
+193 unit tests, 0 failures.

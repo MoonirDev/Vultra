@@ -1505,4 +1505,7 @@
   source, the RTV cube (203) receives mip-0 copies at 812 and is copied out at
   813/814, and none touch draw 813's mip-1 slice-1 target - so an event-applying
   replay would leave its inputs unchanged. The copies do not explain the
-  mismatch either. Recorded, not fixed.
+  mismatch either. T-446 added a viewport control: slice 0 matches with the
+  full captured viewport but mismatches when restricted to rows 44-127, so the
+  viewport is accurate and slice 0 is fully covered; slice 1 is therefore a
+  genuine D3D-side no-op with identical capturable state. Recorded, not fixed.
