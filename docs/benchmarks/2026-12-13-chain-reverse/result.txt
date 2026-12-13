@@ -1,0 +1,14 @@
+The three-draw, two-GPU chain in the reverse direction (T-537).
+Bench combined run 2600 -> 2601 -> 2602, primary GPU 1 (RTX 5060),
+second GPU 0 (AMD RX 6500 XT):
+  hop1=True hop2=True
+  cross_ran=True cross=True
+  cross_hop2_ran=True cross_hop2=True
+  outcome=validated
+SDK product path (vultra_sdk_chain, first GPU 1, second GPU 0, third
+capture 2602):
+  status=0 chain_match=1 cross_match=1 chain2_match=1
+  host_round_trip_match=1 chain_flag=1 cross_flag=1 exit=0
+Together with T-536 (AMD first, NVIDIA second) the multi-draw multi-GPU chain validates in both directions, through the bench and the SDK.
+No code changed this turn, so the T-536 standard regression run remains valid.
+196 unit tests, 0 failures.
