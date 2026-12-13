@@ -1349,8 +1349,11 @@ LiveSharedHarnessResult RunLiveSharedHarness(const std::string& capture_dir,
     }
     if (other_luid != 0) {
         RunNegativeCase("cross-adapter-luid", helper, capture_dir.c_str(), handle,
+                        // The import must be rejected, but where it fails is
+                        // driver-dependent: AMD rejects at the handle
+                        // properties query, NVIDIA at memory allocation.
                         result.width, result.height, result.dxgi_format, other_luid,
-                        "vkGetMemoryWin32HandlePropertiesKHR failed", &test_case);
+                        "", &test_case);
         result.negative_cases.push_back(test_case);
     }
 

@@ -1540,5 +1540,7 @@
   shader pairs (the entry points previously rejected anything but the Unity
   sprite pair before translation). Racket Nx draw_0 validates on GPU 0; on
   GPUs 1 and 3 the checksum, flag, external and validation checks all pass but
-  one negative helper case is not rejected, so the harness outcome is still
-  `failed`. Recorded, not fixed.
+  one negative helper case was not rejected. T-478 found the case was rejected
+  on NVIDIA too, just at a later API step (memory allocation instead of handle
+  properties), so it now accepts any rejection; the harness validates on GPUs
+  0, 1 and 3.

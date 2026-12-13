@@ -1,0 +1,14 @@
+Cross-adapter negative case on NVIDIA (T-478).
+The cross-adapter-luid negative case expected the substring
+  vkGetMemoryWin32HandlePropertiesKHR failed
+AMD rejects the foreign shared handle there, but NVIDIA rejects it later:
+  vkAllocateMemory failed for the shared texture
+so the case was rejected on both vendors but its message check failed on
+NVIDIA. The case now accepts any rejection (the property under test is that
+the import fails, not where).
+Racket Nx draw_0 live-shared with external shaders after the fix:
+  gpu 0 (AMD RX 6500 XT):  outcome=validated success=True checksum_match=True
+    flag_match=True external_verified=True validation_clean=True
+  gpu 1 (RTX 5060):       outcome=validated success=True (same checks)
+  gpu 3 (RTX 3050):       outcome=validated success=True (same checks)
+195 unit tests, 0 failures.
