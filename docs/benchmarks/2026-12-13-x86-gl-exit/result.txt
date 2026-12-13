@@ -1,0 +1,13 @@
+The x86 GL app exit code with the shim (T-543).
+  x86 app without the shim:                 errorlevel=0
+  x86 app with the 32-bit shim staged:      exit -1 (0xFFFFFFFF)
+  x64 app with the x64 shim staged:         exit 0
+In the shim run the app still prints everything
+  draw2=0x00000000
+  capture=written
+  center=64,102,191,255
+and the shim-only capture replays exactly (match=True val=0 max_delta=0).
+So the -1 comes from the process teardown path (shim/real-DLL unload or a
+static destructor), not from the app or the capture. It is x86-specific.
+Next: audit the shim teardown (DllMain, RealModule lifetime) in the Win32 build.
+196 unit tests, 0 failures.
