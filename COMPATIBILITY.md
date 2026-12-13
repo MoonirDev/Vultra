@@ -7,7 +7,7 @@
 | Native Vulkan | Supported (1.3+ recommended; validated on 1.4.357) | GPU management + compute/render benchmarks |
 | Direct3D 11 | Partial: staged proxy capture + draw replay (experimental) | `d3d11.dll`/`dxgi.dll` proxies staged per run; captured draws replay exactly through Vulkan on the 20MTD, DELTARUNE and ATLYSS captures (documented AMD edge-pixel precision differences on some content). Multi-GPU replay is host-memory handoff. No general translation of arbitrary D3D11 to Vulkan: unsupported features fail closed |
 | Direct3D 12 | Runtime detected / translation not integrated | `d3d12.dll` 10.0.26100.9818 and `D3D12CreateDevice` available; VKD3D-Proton is feasibility only |
-| Direct3D 9 | Partial: probe + staged proxy + subset bytecode translator (experimental) | The probe captures one draw in the Vultra format, the staged proxy intercepts `IDirect3DDevice9`, and a subset translator emits SPIR-V from vs/ps 2_0/3_0 token streams (validated against real fxc corpora with `spirv-val`). Replay needs the documented edge/interpolation tolerances. No D3D9 game has been captured on this machine |
+| Direct3D 9 | Partial: probe + staged proxy + subset bytecode translator (experimental) | The probe captures one draw in the Vultra format, the staged proxy intercepts `IDirect3DDevice9`, and a subset translator emits SPIR-V from vs/ps 2_0/3_0 token streams (validated against real fxc corpora with `spirv-val`). Replay needs the documented edge/interpolation tolerances. No D3D9 game has been captured: the D3D9-era titles available here (Black Mesa `bms.exe`) are x86, and the staged proxies are x64-only, so an x86 proxy build would be needed |
 | Direct3D 10 | Research / not integrated | D8VK/DXVK considerations |
 | OpenGL | Partial: probe + probe-driven capture + GLSL translation boundary (experimental) | The probe renders offscreen (verified CPU reference), captures one draw, and `api=opengl` captures replay exactly through an external `glslc` boundary including a uniform block and combined image sampler. A same-name `opengl32` proxy forwards the full export surface but is blocked at `wglCreateContext` (ICD-aware design needed), so no GL application has been captured |
 | DXGI | Runtime detected | `dxgi.dll` 10.0.26100.9818 and `CreateDXGIFactory1` available; no proxy or interception |
@@ -22,6 +22,7 @@
 | ENA Dream BBQ | Captured and replayed | Empty viewport, finite LOD ranges, unbound samplers and missing CBs handled; anisotropic draw renders but is not exact (implementation-defined filtering) |
 | Cookie Clicker | No capture | x64, but no D3D11 draws were observed in 10-20 s runs |
 | Terraria | Out of scope | x86 executable; the proxies are x64 only |
+| Black Mesa | Out of scope for capture | x86 executable (Source 2013, D3D9); the proxies are x64 only, which is also why no D3D9 game has been captured |
 
 ## Hardware validation status
 
