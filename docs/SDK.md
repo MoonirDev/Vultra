@@ -88,6 +88,29 @@ Limits reported by the ABI: 4 render targets, 8 texture slots, 4 sampler slots,
 16 vertex bindings, 4 external VS input locations, 4 VS and 1 PS constant
 buffers.
 
+## Cross-GPU handoff
+
+The per-draw cross-GPU handoff is an ABI capability (`cross_gpu_handoff`): a
+captured draw renders on one GPU into a shared texture that another adapter can
+consume.
+
+A *chained* cross-GPU handoff was validated experimentally in the benchmark
+harness, not (yet) through a C ABI entry point:
+
+```text
+vultra_bench --translation-live-shared --draw-capture-dir <draw N>
+  --draw-replay-external-backend --draw-replay-shader-dir <shaders>
+  --translation-live-shared-flag
+  --live-shared-chain-dir <draw N+1> --live-shared-second-gpu <adapter>
+```
+
+Draw N renders on the primary adapter, its output is read through host memory,
+and draw N+1 renders on a second D3D11 device. Both directions (AMD -> NVIDIA
+and NVIDIA -> AMD) validate exactly. Shared NT handles cannot cross adapters,
+so the host-memory hop is required. Until the chain has an ABI entry point it
+is not reported as an SDK capability, and `live_multi_gpu_game_rendering`
+stays `false`.
+
 ## Sample
 
 `examples/sdk/sdk_info.cpp` builds as `vultra_sdk_info`:
