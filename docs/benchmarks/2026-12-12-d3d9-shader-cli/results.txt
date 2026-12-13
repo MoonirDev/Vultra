@@ -37,3 +37,4 @@ corpus ps_2_a variant: 28 instructions, module valid
 corpus ps_2_b variant: 33 instructions, module valid
 corpus vs_2_sw (software vertex reference compiler): 7 instructions, module valid
 corpus ps_3_0 (texCUBEproj - cube sampling with the DW modifier): 1 instruction, module valid
+corpus ps_3_0 with /O3 /Gfp: 28 instructions, module valid
