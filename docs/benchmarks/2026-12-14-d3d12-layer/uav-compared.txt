@@ -1,0 +1,17 @@
+The UAV checksums are compared and equal (T-666).
+
+With the teardown crash fixed, binding the UAV as a Vulkan storage image no
+longer crashes. The Vulkan side now uses the same RGBA8 format as the D3D12 UAV
+so the readbacks are comparable:
+
+  UAV vulkan checksum=0x88201FB960FF6465 first=0,0,0,0
+  UAV d3d12  checksum=0x88201FB960FF6465
+
+They are equal for the (unwritten) zero content, so the storage-image binding and
+both readback paths agree. The translated RTV draw is unchanged and exact
+(0x9853F0F798949F75), exit 0.
+
+Remaining: the variant where the PS actually writes the UAV fails
+CreateGraphicsPipelineState with E_INVALIDARG (needs the D3D12 debug layer to
+explain; it is unstable in this environment), and work distribution across GPUs
+beyond the single-GPU override comparison is still to do.

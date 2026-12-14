@@ -449,7 +449,17 @@ void STDMETHODCALLTYPE OverrideSetGraphicsRootDescriptorTable(
         // The UAV is written by the draw, so it is read back after execution.
         const auto uav =
             g_uav_descriptors.find(cpu_base2 + (base_descriptor.ptr - gpu_base2));
-        if (uav != g_uav_descriptors.end()) g_last_uav_resource = uav->second;
+        if (uav != g_uav_descriptors.end()) {
+            g_last_uav_resource = uav->second;
+            const D3D12_RESOURCE_DESC uav_resource_desc = uav->second->GetDesc();
+            using SetUavFn = void (*)(unsigned, unsigned);
+            const auto set_uav = HelperProc<SetUavFn>("vultra_d3d12_set_uav");
+            if (set_uav != nullptr) {
+                set_uav(static_cast<unsigned>(uav_resource_desc.Width),
+                        uav_resource_desc.Height);
+                LogLine("UAV bound to the helper");
+            }
+        }
         return;
     }
     if (root_parameter_index != 0) return;

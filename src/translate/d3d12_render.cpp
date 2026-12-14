@@ -134,6 +134,9 @@ std::vector<unsigned char> g_constant_buffer;
 std::vector<unsigned char> g_texture_data;
 uint32_t g_texture_width = 0;
 uint32_t g_texture_height = 0;
+bool g_has_uav = false;
+uint32_t g_uav_width = 0;
+uint32_t g_uav_height = 0;
 float g_clear_color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 unsigned long long g_next_mirror = 1;
 
@@ -425,6 +428,14 @@ extern "C" __declspec(dllexport) int vultra_d3d12_set_texture(
     return 0;
 }
 
+// Records the UAV the next translated draw binds as a storage image.
+extern "C" __declspec(dllexport) void vultra_d3d12_set_uav(unsigned width,
+                                                           unsigned height) {
+    g_has_uav = width != 0 && height != 0;
+    g_uav_width = width;
+    g_uav_height = height;
+}
+
 // Keeps the captured render-target clear colour for the translated pass.
 extern "C" __declspec(dllexport) void vultra_d3d12_set_clear_color(float red,
                                                                   float green,
@@ -459,6 +470,7 @@ extern "C" __declspec(dllexport) int vultra_d3d12_set_constant_buffer(
 // pipeline and returns the FNV-1a checksum of the readback (0 on failure).
 extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     unsigned long long id, char* error, size_t error_size) {
+    LogLine("draw: entered");
     std::lock_guard<std::mutex> lock(g_state.mutex);
     const auto found = g_mirrors.find(id);
     if (found == g_mirrors.end() || found->second.is_buffer ||
@@ -565,7 +577,8 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     const bool has_texture = !g_texture_data.empty();
     // The canonical PS set uses separate sampler (4 + reg) and sampled image
     // (12 + reg) bindings, plus the combined form (20 + reg).
-    VkDescriptorSetLayoutBinding sampler_bindings[3]{};
+    LogLine("draw: before set layout");
+    VkDescriptorSetLayoutBinding sampler_bindings[4]{};
     sampler_bindings[0].binding = 4;  // s0
     sampler_bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
     sampler_bindings[0].descriptorCount = 1;
@@ -579,15 +592,23 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
         VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     sampler_bindings[2].descriptorCount = 1;
     sampler_bindings[2].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    const bool has_uav = g_has_uav;
+    sampler_bindings[3].binding = 29;
+    sampler_bindings[3].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+    sampler_bindings[3].descriptorCount = 1;
+    sampler_bindings[3].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutCreateInfo sampler_layout_info{
         VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    sampler_layout_info.bindingCount = has_texture ? 3u : 0u;
-    sampler_layout_info.pBindings = has_texture ? sampler_bindings : nullptr;
+    sampler_layout_info.bindingCount =
+        has_texture ? (has_uav ? 4u : 3u) : (has_uav ? 1u : 0u);
+    sampler_layout_info.pBindings =
+        has_texture ? sampler_bindings : &sampler_bindings[3];
     VkDescriptorSetLayout sampler_set_layout = VK_NULL_HANDLE;
     if (fn.vkCreateDescriptorSetLayout(device, &sampler_layout_info, nullptr,
                                       &sampler_set_layout) != VK_SUCCESS) {
         return fail("vkCreateDescriptorSetLayout (sampler) failed");
     }
+    LogLine("draw: set layout done");
     const VkDescriptorSetLayout set_layouts[2] = {set_layout, sampler_set_layout};
     VkPipelineLayoutCreateInfo layout_info{
         VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -722,7 +743,8 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     VkSampler texture_sampler = VK_NULL_HANDLE;
     VkDescriptorPool sampler_pool = VK_NULL_HANDLE;
     VkDescriptorSet sampler_set = VK_NULL_HANDLE;
-    if (has_texture) {
+    vk::ImageAllocation uav_image;
+    if (has_texture || has_uav) {
         texture_image = g_state.device->CreateImage2D(
             g_texture_width, g_texture_height, VK_FORMAT_R8G8B8A8_UNORM,
             VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
@@ -747,14 +769,15 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
             VK_SUCCESS) {
             return fail("vkCreateSampler failed");
         }
-        VkDescriptorPoolSize pool_sizes[3] = {
+        VkDescriptorPoolSize pool_sizes[4] = {
             {VK_DESCRIPTOR_TYPE_SAMPLER, 1},
             {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1},
-            {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1}};
+            {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1},
+            {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1}};
         VkDescriptorPoolCreateInfo pool_info{
             VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         pool_info.maxSets = 1;
-        pool_info.poolSizeCount = 3;
+        pool_info.poolSizeCount = has_uav ? 4u : 3u;
         pool_info.pPoolSizes = pool_sizes;
         if (fn.vkCreateDescriptorPool(device, &pool_info, nullptr,
                                      &sampler_pool) != VK_SUCCESS) {
@@ -768,6 +791,17 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
         if (fn.vkAllocateDescriptorSets(device, &sampler_set_info, &sampler_set) !=
             VK_SUCCESS) {
             return fail("vkAllocateDescriptorSets (sampler) failed");
+        }
+        LogLine("draw: descriptor set allocated");
+        if (has_uav) {
+            LogLine("uav: create image start");
+            uav_image = g_state.device->CreateImage2D(
+                g_uav_width, g_uav_height, VK_FORMAT_R8G8B8A8_UNORM,
+                VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                    VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                VK_IMAGE_ASPECT_COLOR_BIT, &message, true);
+            if (!uav_image.image) return fail("UAV image creation failed");
+            LogLine("uav: create image done");
         }
     }
     VkCommandBuffer command_buffer = g_state.device->AllocateCommandBuffer(&message);
@@ -821,7 +855,7 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
         sampler_image.sampler = texture_sampler;
         sampler_image.imageView = texture_image.view;
         sampler_image.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        VkWriteDescriptorSet sampler_writes[3]{};
+        VkWriteDescriptorSet sampler_writes[4]{};
         sampler_writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         sampler_writes[0].dstSet = sampler_set;
         sampler_writes[0].dstBinding = 4;
@@ -841,7 +875,36 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
         sampler_writes[2].descriptorType =
             VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         sampler_writes[2].pImageInfo = &sampler_image;
-        fn.vkUpdateDescriptorSets(device, 3, sampler_writes, 0, nullptr);
+        if (has_uav) {
+            VkImageMemoryBarrier uav_barrier{
+                VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+            uav_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            uav_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            uav_barrier.image = uav_image.image;
+            uav_barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            uav_barrier.subresourceRange.levelCount = 1;
+            uav_barrier.subresourceRange.layerCount = 1;
+            uav_barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            uav_barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+            uav_barrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+            fn.vkCmdPipelineBarrier(command_buffer,
+                                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0,
+                                    nullptr, 0, nullptr, 1, &uav_barrier);
+            VkDescriptorImageInfo uav_info{};
+            uav_info.imageView = uav_image.view;
+            uav_info.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+            sampler_writes[3].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            sampler_writes[3].dstSet = sampler_set;
+            sampler_writes[3].dstBinding = 29;
+            sampler_writes[3].descriptorCount = 1;
+            sampler_writes[3].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+            sampler_writes[3].pImageInfo = &uav_info;
+        }
+        LogLine("draw: before descriptor update");
+        fn.vkUpdateDescriptorSets(device, has_uav ? 4 : 3, sampler_writes, 0,
+                                  nullptr);
+        LogLine("draw: descriptor update done");
         fn.vkCmdBindDescriptorSets(command_buffer,
                                   VK_PIPELINE_BIND_POINT_GRAPHICS,
                                   pipeline_layout, 1, 1, &sampler_set, 0,
@@ -934,6 +997,69 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
                           v0[2]);
         }
     }
+    if (has_uav && submit_result == VK_SUCCESS) {
+        auto uav_readback = g_state.device->CreateBuffer(
+            static_cast<size_t>(g_uav_width) * g_uav_height * 4,
+            VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &message, true);
+        if (uav_readback.buffer) {
+            const auto& record_fn = g_state.device->fn();
+            VkCommandBuffer readback_buffer =
+                g_state.device->AllocateCommandBuffer(&message);
+            VkCommandBufferBeginInfo readback_begin{
+                VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            record_fn.vkBeginCommandBuffer(readback_buffer, &readback_begin);
+            VkImageMemoryBarrier uav_to_src{
+                VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+            uav_to_src.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            uav_to_src.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            uav_to_src.image = uav_image.image;
+            uav_to_src.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            uav_to_src.subresourceRange.levelCount = 1;
+            uav_to_src.subresourceRange.layerCount = 1;
+            uav_to_src.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+            uav_to_src.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            uav_to_src.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+            uav_to_src.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            record_fn.vkCmdPipelineBarrier(
+                readback_buffer, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                &uav_to_src);
+            VkBufferImageCopy uav_copy{};
+            uav_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            uav_copy.imageSubresource.layerCount = 1;
+            uav_copy.imageExtent = {g_uav_width, g_uav_height, 1};
+            record_fn.vkCmdCopyImageToBuffer(
+                readback_buffer, uav_image.image,
+                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, uav_readback.buffer, 1,
+                &uav_copy);
+            record_fn.vkEndCommandBuffer(readback_buffer);
+            VkSubmitInfo uav_submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+            uav_submit.commandBufferCount = 1;
+            uav_submit.pCommandBuffers = &readback_buffer;
+            record_fn.vkQueueSubmit(g_state.device->queue(), 1, &uav_submit,
+                                    VK_NULL_HANDLE);
+            g_state.device->WaitIdle();
+            g_state.device->FreeCommandBuffer(readback_buffer);
+            const auto* uav_bytes =
+                static_cast<const unsigned char*>(uav_readback.mapped);
+            unsigned long long uav_checksum = 0xcbf29ce484222325ull;
+            for (size_t i = 0;
+                 i < static_cast<size_t>(g_uav_width) * g_uav_height * 4; ++i) {
+                uav_checksum ^= uav_bytes[i];
+                uav_checksum *= 0x100000001b3ull;
+            }
+            char uav_line[160] = {};
+            std::snprintf(uav_line, sizeof(uav_line),
+                          "UAV vulkan checksum=0x%016llX first=%u,%u,%u,%u",
+                          uav_checksum, uav_bytes[0], uav_bytes[1], uav_bytes[2],
+                          uav_bytes[3]);
+            LogLine(uav_line);
+            g_state.device->DestroyBuffer(uav_readback);
+        }
+    }
     g_state.device->FreeCommandBuffer(command_buffer);
     g_state.device->DestroyBuffer(readback);
     if (vertex_buffer.buffer != VK_NULL_HANDLE) {
@@ -958,6 +1084,9 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     }
     if (texture_image.image != VK_NULL_HANDLE) {
         g_state.device->DestroyImage(texture_image);
+    }
+    if (uav_image.image != VK_NULL_HANDLE) {
+        g_state.device->DestroyImage(uav_image);
     }
     if (descriptor_pool != VK_NULL_HANDLE) {
         fn.vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
