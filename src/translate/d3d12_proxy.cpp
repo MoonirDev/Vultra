@@ -97,6 +97,93 @@ HRESULT ProcNotFound() {
 
 namespace {
 
+// Generic COM forwarder: the wrapper's vtable entries are x64 thunks that put
+// the real object in rcx and jump to its method, preserving every other
+// argument register. Selected slots are overridden with real implementations.
+struct ForwardedObject {
+    void** vtable = nullptr;
+    IUnknown* real = nullptr;
+    void* thunk_memory = nullptr;
+    std::atomic<ULONG> references{1};
+};
+
+HRESULT STDMETHODCALLTYPE ForwardedQueryInterface(IUnknown* self, REFIID riid,
+                                                  void** out) {
+    if (out == nullptr) return E_POINTER;
+    if (riid == __uuidof(IUnknown) || riid == __uuidof(ID3D12Device)) {
+        *out = self;
+        ++reinterpret_cast<ForwardedObject*>(self)->references;
+        return S_OK;
+    }
+    return reinterpret_cast<ForwardedObject*>(self)->real->QueryInterface(riid,
+                                                                          out);
+}
+
+ULONG STDMETHODCALLTYPE ForwardedAddRef(IUnknown* self) {
+    return ++reinterpret_cast<ForwardedObject*>(self)->references;
+}
+
+ULONG STDMETHODCALLTYPE ForwardedRelease(IUnknown* self) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    const ULONG remaining = --object->references;
+    if (remaining == 0) {
+        object->real->Release();
+        VirtualFree(object->thunk_memory, 0, MEM_RELEASE);
+        delete[] object->vtable;
+        delete object;
+    }
+    return remaining;
+}
+
+// Builds a vtable of forwarding thunks for `slots` methods of `real`.
+bool BuildForwardingVTable(IUnknown* real, uint32_t slots, void*** vtable_out,
+                           void** thunk_memory_out) {
+    constexpr size_t kThunkSize = 24;
+    auto* code = static_cast<uint8_t*>(
+        VirtualAlloc(nullptr, kThunkSize * slots, MEM_COMMIT | MEM_RESERVE,
+                     PAGE_EXECUTE_READWRITE));
+    if (code == nullptr) return false;
+    auto** vtable = new void*[slots];
+    void** real_vtable = *reinterpret_cast<void***>(real);
+    for (uint32_t index = 0; index < slots; ++index) {
+        uint8_t* thunk = code + index * kThunkSize;
+        size_t offset = 0;
+        thunk[offset++] = 0x48;  // mov rcx, imm64
+        thunk[offset++] = 0xB9;
+        std::memcpy(thunk + offset, &real, 8);
+        offset += 8;
+        thunk[offset++] = 0x48;  // mov rax, imm64
+        thunk[offset++] = 0xB8;
+        void* target = real_vtable[index];
+        std::memcpy(thunk + offset, &target, 8);
+        offset += 8;
+        thunk[offset++] = 0xFF;  // jmp rax
+        thunk[offset++] = 0xE0;
+        vtable[index] = thunk;
+    }
+    *vtable_out = vtable;
+    *thunk_memory_out = code;
+    return true;
+}
+
+constexpr uint32_t kDeviceSlots = 64;
+
+ID3D12Device* WrapDevice(ID3D12Device* real) {
+    if (real == nullptr) return nullptr;
+    auto* object = new ForwardedObject();
+    object->real = real;
+    if (!BuildForwardingVTable(real, kDeviceSlots, &object->vtable,
+                              &object->thunk_memory)) {
+        delete object;
+        return real;
+    }
+    object->vtable[0] = reinterpret_cast<void*>(&ForwardedQueryInterface);
+    object->vtable[1] = reinterpret_cast<void*>(&ForwardedAddRef);
+    object->vtable[2] = reinterpret_cast<void*>(&ForwardedRelease);
+    LogLine("ID3D12Device wrapped (slots=" + std::to_string(kDeviceSlots) + ")");
+    return reinterpret_cast<ID3D12Device*>(object);
+}
+
 // First wrapped D3D12 interface of the layer: ID3D12Debug is public and small.
 class DebugWrapper final : public ID3D12Debug {
   public:
@@ -182,6 +269,11 @@ extern "C" HRESULT WINAPI D3D12CreateDevice(IUnknown* adapter,
         }
     }
     LogLine(line);
+    if (SUCCEEDED(hr) && device != nullptr && *device != nullptr &&
+        riid == __uuidof(ID3D12Device)) {
+        auto* real = static_cast<ID3D12Device*>(*device);
+        *device = WrapDevice(real);
+    }
     return hr;
 }
 

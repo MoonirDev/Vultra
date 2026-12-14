@@ -1,0 +1,7 @@
+A generic COM forwarder for the D3D12 layer (T-633).
+Instead of hand-writing hundreds of ID3D12Device methods, the wrapper's vtable entries are x64 thunks:
+  mov rcx, <real this> ; mov rax, <real slot> ; jmp rax
+which preserve every other argument register. Selected slots (0-2: QueryInterface/AddRef/Release) are overridden with real implementations.
+  ID3D12Device wrapped (slots=64)
+  device hr=0x0 queue hr=0x0 allocator hr=0x0 exit=0
+So the layer wraps the device transparently and any single method can now be overridden to start translating D3D12 objects to Vulkan.
