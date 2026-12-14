@@ -1,0 +1,16 @@
+Why the D3D12 proxy is not transparent (T-622).
+Control runs, Cyberpunk2077.exe launched directly from bin\x64:
+  no d3d12.dll staged                : running=True
+  plain copy of System32 d3d12.dll   : running=False
+  Vultra proxy + d3d12_real.dll      : running=False
+  Vultra proxy + real + D3D12Core    : running=False
+So it is not the proxy: ANY app-local d3d12.dll breaks the game. The Agility
+SDK loader pairing expects the app-local d3d12.dll to be the matching loader
+stub for the shipped D3D12Core.dll, and the system d3d12.dll (or a renamed
+copy) does not satisfy it.
+D3D12CreateDevice's S_FALSE (0x1) for every adapter is therefore likely the
+normal probe answer, not the failure itself.
+Implication: intercepting D3D12 by staging d3d12.dll does not work for
+Agility-SDK titles. The viable routes are a D3D12 layer (debug/validation
+interface) or interception at the DXGI path. Both are architectural
+decisions, and in-memory hooking remains excluded by the project guardrails.
