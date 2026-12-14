@@ -65,7 +65,15 @@ int main() {
             ID3D12RootSignature* root_signature = nullptr;
             ID3D12PipelineState* pipeline = nullptr;
             {
+                D3D12_ROOT_PARAMETER root_parameter{};
+                root_parameter.ParameterType =
+                    D3D12_ROOT_PARAMETER_TYPE_CBV;
+                root_parameter.Descriptor.ShaderRegister = 0;
+                root_parameter.Descriptor.RegisterSpace = 0;
+                root_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
                 D3D12_ROOT_SIGNATURE_DESC root_desc{};
+                root_desc.NumParameters = 1;
+                root_desc.pParameters = &root_parameter;
                 root_desc.Flags =
                     D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
                 ID3DBlob* signature_blob = nullptr;
@@ -80,11 +88,12 @@ int main() {
                     signature_blob->Release();
                 }
                 const char* hlsl =
+                    "cbuffer cb0 : register(b0) { float4 offset; };\n"
                     "struct VSIn { float3 pos : POSITION; float4 color : COLOR; };\n"
                     "struct VSOut { float4 pos : SV_POSITION; float4 color : COLOR; };\n"
                     "VSOut VSMain(VSIn input) {\n"
                     "  VSOut output;\n"
-                    "  output.pos = float4(input.pos, 1.0);\n"
+                    "  output.pos = float4(input.pos + offset.xyz, 1.0);\n"
                     "  output.color = input.color;\n"
                     "  return output;\n"
                     "}\n"
@@ -219,6 +228,31 @@ int main() {
                     vertex_view.StrideInBytes = sizeof(Vertex);
                 }
             }
+            // Constant buffer bound through a root CBV.
+            ID3D12Resource* constant_buffer = nullptr;
+            {
+                D3D12_HEAP_PROPERTIES cb_heap{};
+                cb_heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+                D3D12_RESOURCE_DESC cb_desc{};
+                cb_desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+                cb_desc.Width = 256;
+                cb_desc.Height = 1;
+                cb_desc.DepthOrArraySize = 1;
+                cb_desc.MipLevels = 1;
+                cb_desc.SampleDesc.Count = 1;
+                cb_desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+                if (SUCCEEDED(device->CreateCommittedResource(
+                        &cb_heap, D3D12_HEAP_FLAG_NONE, &cb_desc,
+                        D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                        IID_PPV_ARGS(&constant_buffer)))) {
+                    const float offset[4] = {0.5f, 0.5f, 0.0f, 0.0f};
+                    void* mapped = nullptr;
+                    if (SUCCEEDED(constant_buffer->Map(0, nullptr, &mapped))) {
+                        std::memcpy(mapped, offset, sizeof(offset));
+                        constant_buffer->Unmap(0, nullptr);
+                    }
+                }
+            }
             ID3D12GraphicsCommandList* command_list = nullptr;
             const HRESULT list_hr = device->CreateCommandList(
                 0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator, nullptr,
@@ -245,6 +279,12 @@ int main() {
                             D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                         if (vertex_buffer != nullptr) {
                             command_list->IASetVertexBuffers(0, 1, &vertex_view);
+                            if (constant_buffer != nullptr) {
+                                command_list->SetGraphicsRootSignature(
+                                    root_signature);
+                                command_list->SetGraphicsRootConstantBufferView(
+                                    0, constant_buffer->GetGPUVirtualAddress());
+                            }
                         }
                         command_list->DrawInstanced(3, 1, 0, 0);
                     }
@@ -354,6 +394,7 @@ int main() {
             if (target != nullptr) target->Release();
             if (pipeline != nullptr) pipeline->Release();
             if (vertex_buffer != nullptr) vertex_buffer->Release();
+            if (constant_buffer != nullptr) constant_buffer->Release();
             if (root_signature != nullptr) root_signature->Release();
             allocator->Release();
         }

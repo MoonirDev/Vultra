@@ -1,0 +1,18 @@
+Root CBV translated; corners still differ (T-650).
+
+The app binds a root CBV (offset 0.5,0.5) that the VS adds to the position, and
+the layer captures it:
+  SetGraphicsRootConstantBufferView (slot 38) -> resource via the VA map ->
+  mapped bytes -> helper vultra_d3d12_set_constant_buffer
+  log: constant buffer status=0 kept 256 bytes
+The helper creates a UBO, a descriptor set (binding 0, VERTEX stage) and binds
+it before the draw.
+
+Sample pixels:
+  D3D12 readback : checksum 0x03FB47902AE451C5 first=64,128,191,255 center=191,33,31,255
+  translated     : checksum 0x827AD769156A14C5 first=0,0,0,255 center=191,33,31,255 last=0,0,0,255
+
+The centre matches exactly, so the CBV value and interpolation agree there, but
+both corners are the clear colour in the translated image while D3D12 has
+shader output at the first pixel; neither first nor last matches, so it is not a
+simple y-flip. Next: compare the two images row by row to localise it.

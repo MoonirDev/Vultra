@@ -247,6 +247,38 @@ ID3D12GraphicsCommandList* WrapCommandList(ID3D12GraphicsCommandList* real);
 
 void* WrapObject(IUnknown* real, uint32_t slots, REFIID primary_iid);
 
+void STDMETHODCALLTYPE OverrideSetGraphicsRootConstantBufferView(
+    ID3D12GraphicsCommandList* self, UINT root_parameter_index,
+    D3D12_GPU_VIRTUAL_ADDRESS address) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    static_cast<ID3D12GraphicsCommandList*>(object->real)
+        ->SetGraphicsRootConstantBufferView(root_parameter_index, address);
+    g_shadow_stream.push_back("SetGraphicsRootConstantBufferView index=" +
+                              std::to_string(root_parameter_index));
+    ID3D12Resource* resource = nullptr;
+    UINT64 base = 0;
+    for (const auto& entry : g_va_resources) {
+        if (address >= entry.address && address < entry.address + entry.size) {
+            resource = entry.resource;
+            base = entry.address;
+            break;
+        }
+    }
+    if (resource == nullptr) return;
+    void* mapped = nullptr;
+    if (FAILED(resource->Map(0, nullptr, &mapped)) || mapped == nullptr) return;
+    const auto* bytes = static_cast<const unsigned char*>(mapped) + (address - base);
+    using SetCbFn = int (*)(const void*, size_t, char*, size_t);
+    const auto set_cb = HelperProc<SetCbFn>("vultra_d3d12_set_constant_buffer");
+    if (set_cb != nullptr) {
+        char cb_error[256] = {};
+        const int status = set_cb(bytes, 256, cb_error, sizeof(cb_error));
+        LogLine(std::string("constant buffer status=") + std::to_string(status) +
+                " " + cb_error);
+    }
+    resource->Unmap(0, nullptr);
+}
+
 void STDMETHODCALLTYPE OverrideIASetVertexBuffers(
     ID3D12GraphicsCommandList* self, UINT start_slot, UINT count,
     const D3D12_VERTEX_BUFFER_VIEW* views) {
@@ -586,6 +618,8 @@ ID3D12GraphicsCommandList* WrapCommandList(ID3D12GraphicsCommandList* real) {
         reinterpret_cast<void*>(&OverrideDrawInstanced);
     object->vtable[44 /* IASetVertexBuffers */] =
         reinterpret_cast<void*>(&OverrideIASetVertexBuffers);
+    object->vtable[38 /* SetGraphicsRootConstantBufferView */] =
+        reinterpret_cast<void*>(&OverrideSetGraphicsRootConstantBufferView);
     LogLine("ID3D12GraphicsCommandList wrapped (slots=" +
             std::to_string(kCommandListSlots) + ")");
     return reinterpret_cast<ID3D12GraphicsCommandList*>(object);

@@ -51,6 +51,7 @@ std::vector<unsigned char> g_vs_spirv;
 std::vector<unsigned char> g_ps_spirv;
 std::vector<unsigned char> g_vertex_data;
 unsigned g_vertex_stride = 0;
+std::vector<unsigned char> g_constant_buffer;
 unsigned long long g_next_mirror = 1;
 
 void CleanupMirror() {
@@ -248,6 +249,24 @@ extern "C" __declspec(dllexport) int vultra_d3d12_set_vertex_data(
     return 0;
 }
 
+// Keeps the root CBV contents for the next translated draw.
+extern "C" __declspec(dllexport) int vultra_d3d12_set_constant_buffer(
+    const void* data, size_t size, char* error, size_t error_size) {
+    std::lock_guard<std::mutex> lock(g_state.mutex);
+    if (data == nullptr || size == 0 || size > 4096) {
+        if (error != nullptr && error_size > 0) {
+            std::snprintf(error, error_size, "invalid constant buffer");
+        }
+        return -1;
+    }
+    const auto* bytes = static_cast<const unsigned char*>(data);
+    g_constant_buffer.assign(bytes, bytes + size);
+    if (error != nullptr && error_size > 0) {
+        std::snprintf(error, error_size, "kept %u bytes", static_cast<unsigned>(size));
+    }
+    return 0;
+}
+
 // Renders a full-screen triangle into a mirrored image with a Vulkan graphics
 // pipeline and returns the FNV-1a checksum of the readback (0 on failure).
 extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
@@ -340,8 +359,25 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
         VK_SUCCESS) {
         return fail("vkCreateFramebuffer failed");
     }
+    const bool has_constants = !g_constant_buffer.empty();
+    VkDescriptorSetLayoutBinding ubo_binding{};
+    ubo_binding.binding = 0;
+    ubo_binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    ubo_binding.descriptorCount = 1;
+    ubo_binding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    VkDescriptorSetLayoutCreateInfo set_layout_info{
+        VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    set_layout_info.bindingCount = has_constants ? 1u : 0u;
+    set_layout_info.pBindings = has_constants ? &ubo_binding : nullptr;
+    VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
+    if (fn.vkCreateDescriptorSetLayout(device, &set_layout_info, nullptr,
+                                      &set_layout) != VK_SUCCESS) {
+        return fail("vkCreateDescriptorSetLayout failed");
+    }
     VkPipelineLayoutCreateInfo layout_info{
         VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    layout_info.setLayoutCount = has_constants ? 1u : 0u;
+    layout_info.pSetLayouts = has_constants ? &set_layout : nullptr;
     VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
     if (fn.vkCreatePipelineLayout(device, &layout_info, nullptr, &pipeline_layout) !=
         VK_SUCCESS) {
@@ -423,6 +459,48 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
             VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
         &message, true);
     if (!readback.buffer) return fail("readback buffer creation failed");
+    // Uniform buffer and descriptor set for the root CBV.
+    vk::BufferAllocation constant_buffer;
+    VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
+    VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
+    if (has_constants) {
+        constant_buffer = g_state.device->CreateBuffer(
+            g_constant_buffer.size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &message, true);
+        if (!constant_buffer.buffer) return fail("uniform buffer creation failed");
+        std::memcpy(constant_buffer.mapped, g_constant_buffer.data(),
+                    g_constant_buffer.size());
+        VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1};
+        VkDescriptorPoolCreateInfo pool_info{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        pool_info.maxSets = 1;
+        pool_info.poolSizeCount = 1;
+        pool_info.pPoolSizes = &pool_size;
+        if (fn.vkCreateDescriptorPool(device, &pool_info, nullptr,
+                                     &descriptor_pool) != VK_SUCCESS) {
+            return fail("vkCreateDescriptorPool failed");
+        }
+        VkDescriptorSetAllocateInfo set_info{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        set_info.descriptorPool = descriptor_pool;
+        set_info.descriptorSetCount = 1;
+        set_info.pSetLayouts = &set_layout;
+        if (fn.vkAllocateDescriptorSets(device, &set_info, &descriptor_set) !=
+            VK_SUCCESS) {
+            return fail("vkAllocateDescriptorSets failed");
+        }
+        VkDescriptorBufferInfo buffer_info{constant_buffer.buffer, 0,
+                                           g_constant_buffer.size()};
+        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.dstSet = descriptor_set;
+        write.dstBinding = 0;
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        write.pBufferInfo = &buffer_info;
+        fn.vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    }
     VkCommandBuffer command_buffer = g_state.device->AllocateCommandBuffer(&message);
     if (command_buffer == VK_NULL_HANDLE) return fail("command buffer allocation failed");
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -439,6 +517,12 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
                             VK_SUBPASS_CONTENTS_INLINE);
     fn.vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                           pipeline);
+    if (descriptor_set != VK_NULL_HANDLE) {
+        fn.vkCmdBindDescriptorSets(command_buffer,
+                                  VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                  pipeline_layout, 0, 1, &descriptor_set, 0,
+                                  nullptr);
+    }
     vk::BufferAllocation vertex_buffer;
     bool vertex_bound = false;
     if (has_vertices) {
@@ -484,17 +568,21 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
         const size_t center = (static_cast<size_t>(mirror.height) / 2 *
                                    mirror.width +
                                mirror.width / 2) * 4;
+        const size_t last = static_cast<size_t>(mirror.height - 1) *
+                                mirror.width * 4 +
+                            static_cast<size_t>(mirror.width - 1) * 4;
         float v0[3] = {0.0f, 0.0f, 0.0f};
         if (g_vertex_data.size() >= 12) {
             std::memcpy(v0, g_vertex_data.data(), sizeof(v0));
         }
         if (error != nullptr && error_size > 0) {
             std::snprintf(error, error_size,
-                          "first=%u,%u,%u,%u center=%u,%u,%u,%u vb=%d stride=%u "
-                          "v0=%.2f,%.2f,%.2f",
+                          "first=%u,%u,%u,%u center=%u,%u,%u,%u last=%u,%u,%u,%u "
+                          "vb=%d stride=%u v0=%.2f,%.2f,%.2f",
                           bytes[0], bytes[1], bytes[2], bytes[3],
                           bytes[center + 0], bytes[center + 1],
-                          bytes[center + 2], bytes[center + 3],
+                          bytes[center + 2], bytes[center + 3], bytes[last + 0],
+                          bytes[last + 1], bytes[last + 2], bytes[last + 3],
                           vertex_bound ? 1 : 0, g_vertex_stride, v0[0], v0[1],
                           v0[2]);
         }
@@ -509,6 +597,15 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     fn.vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
     fn.vkDestroyFramebuffer(device, framebuffer, nullptr);
     fn.vkDestroyRenderPass(device, render_pass, nullptr);
+    if (descriptor_pool != VK_NULL_HANDLE) {
+        fn.vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
+    }
+    if (constant_buffer.buffer != VK_NULL_HANDLE) {
+        g_state.device->DestroyBuffer(constant_buffer);
+    }
+    if (set_layout != VK_NULL_HANDLE) {
+        fn.vkDestroyDescriptorSetLayout(device, set_layout, nullptr);
+    }
     fn.vkDestroyShaderModule(device, vs, nullptr);
     fn.vkDestroyShaderModule(device, ps, nullptr);
     return checksum;
