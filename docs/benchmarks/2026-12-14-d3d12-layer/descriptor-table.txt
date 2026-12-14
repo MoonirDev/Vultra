@@ -1,0 +1,27 @@
+Descriptor heaps and tables translate exactly (T-652).
+
+The app now binds its constant buffer through a descriptor heap: a
+D3D12_DESCRIPTOR_RANGE CBV root parameter, CreateDescriptorHeap (CBV_SRV_UAV,
+shader-visible), CreateConstantBufferView and SetGraphicsRootDescriptorTable.
+
+The layer captures the heap (CreateDescriptorHeap), the CBV descriptor
+(CreateConstantBufferView maps the GPU VA to its resource) and the table
+binding (SetGraphicsRootDescriptorTable resolves the GPU handle to the CPU
+descriptor, maps the resource and passes the bytes to the helper), which binds
+it as the vertex-stage UBO.
+
+Log:
+  SetGraphicsRootDescriptorTable override index=0 gpu=4296343552
+  descriptor table CB status=0 kept 256 bytes
+  shadow: OMSetRenderTargets targets=1
+  shadow: SetPipelineState
+  shadow: IASetVertexBuffers slots=1
+  shadow: SetGraphicsRootDescriptorTable index=0
+  shadow: DrawInstanced vertices=3
+
+With the constant-buffer offset changed to (0.25,-0.75):
+  d3d12 readback checksum  = 0xB0C7C570CE85F29D  center 96,49,111
+  translated draw checksum = 0xB0C7C570CE85F29D  center 96,49,111
+
+Both sides follow the offset together, so the descriptor-table path is really
+translated, not coincidental.

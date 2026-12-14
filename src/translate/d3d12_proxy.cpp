@@ -149,6 +149,9 @@ struct VaResource {
     ID3D12Resource* resource = nullptr;
 };
 std::vector<VaResource> g_va_resources;
+// Descriptor heap and the CBV descriptors written into it.
+ID3D12DescriptorHeap* g_descriptor_heap = nullptr;
+std::map<SIZE_T, ID3D12Resource*> g_cbv_descriptors;
 
 // Render-target view handle -> resource, and resource -> Vulkan mirror id.
 std::map<SIZE_T, ID3D12Resource*> g_rtv_resources;
@@ -246,6 +249,70 @@ constexpr uint32_t kCreateCommittedResourceSlot = 27;
 ID3D12GraphicsCommandList* WrapCommandList(ID3D12GraphicsCommandList* real);
 
 void* WrapObject(IUnknown* real, uint32_t slots, REFIID primary_iid);
+
+HRESULT STDMETHODCALLTYPE OverrideCreateDescriptorHeap(
+    ID3D12Device* self, const D3D12_DESCRIPTOR_HEAP_DESC* desc, REFIID riid,
+    void** heap) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    auto* real = static_cast<ID3D12Device*>(object->real);
+    const HRESULT hr = real->CreateDescriptorHeap(desc, riid, heap);
+    if (SUCCEEDED(hr) && heap != nullptr && *heap != nullptr && desc != nullptr &&
+        desc->Type == D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV) {
+        g_descriptor_heap = static_cast<ID3D12DescriptorHeap*>(*heap);
+    }
+    return hr;
+}
+
+void STDMETHODCALLTYPE OverrideCreateConstantBufferView(
+    ID3D12Device* self, const D3D12_CONSTANT_BUFFER_VIEW_DESC* desc,
+    D3D12_CPU_DESCRIPTOR_HANDLE handle) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    static_cast<ID3D12Device*>(object->real)->CreateConstantBufferView(desc,
+                                                                      handle);
+    if (desc == nullptr) return;
+    for (const auto& entry : g_va_resources) {
+        if (desc->BufferLocation >= entry.address &&
+            desc->BufferLocation < entry.address + entry.size) {
+            g_cbv_descriptors[handle.ptr] = entry.resource;
+            break;
+        }
+    }
+}
+
+void STDMETHODCALLTYPE OverrideSetGraphicsRootDescriptorTable(
+    ID3D12GraphicsCommandList* self, UINT root_parameter_index,
+    D3D12_GPU_DESCRIPTOR_HANDLE base_descriptor) {
+    LogLine("SetGraphicsRootDescriptorTable override index=" +
+            std::to_string(root_parameter_index) + " gpu=" +
+            std::to_string(base_descriptor.ptr));
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    static_cast<ID3D12GraphicsCommandList*>(object->real)
+        ->SetGraphicsRootDescriptorTable(root_parameter_index, base_descriptor);
+    g_shadow_stream.push_back("SetGraphicsRootDescriptorTable index=" +
+                              std::to_string(root_parameter_index));
+    if (root_parameter_index != 0 || g_descriptor_heap == nullptr ||
+        base_descriptor.ptr == 0) {
+        return;
+    }
+    const SIZE_T gpu_base =
+        g_descriptor_heap->GetGPUDescriptorHandleForHeapStart().ptr;
+    const SIZE_T cpu_base =
+        g_descriptor_heap->GetCPUDescriptorHandleForHeapStart().ptr;
+    const auto found = g_cbv_descriptors.find(cpu_base + (base_descriptor.ptr - gpu_base));
+    if (found == g_cbv_descriptors.end()) return;
+    ID3D12Resource* resource = found->second;
+    void* mapped = nullptr;
+    if (FAILED(resource->Map(0, nullptr, &mapped)) || mapped == nullptr) return;
+    using SetCbFn = int (*)(const void*, size_t, char*, size_t);
+    const auto set_cb = HelperProc<SetCbFn>("vultra_d3d12_set_constant_buffer");
+    if (set_cb != nullptr) {
+        char cb_error[256] = {};
+        const int status = set_cb(mapped, 256, cb_error, sizeof(cb_error));
+        LogLine(std::string("descriptor table CB status=") + std::to_string(status) +
+                " " + cb_error);
+    }
+    resource->Unmap(0, nullptr);
+}
 
 void STDMETHODCALLTYPE OverrideSetGraphicsRootConstantBufferView(
     ID3D12GraphicsCommandList* self, UINT root_parameter_index,
@@ -607,6 +674,10 @@ ID3D12Device* WrapDevice(ID3D12Device* real) {
         reinterpret_cast<void*>(&OverrideCreateGraphicsPipelineState);
     object->vtable[8 /* CreateCommandQueue */] =
         reinterpret_cast<void*>(&OverrideCreateCommandQueue);
+    object->vtable[14 /* CreateDescriptorHeap */] =
+        reinterpret_cast<void*>(&OverrideCreateDescriptorHeap);
+    object->vtable[17 /* CreateConstantBufferView */] =
+        reinterpret_cast<void*>(&OverrideCreateConstantBufferView);
     LogLine("ID3D12Device wrapped (slots=" + std::to_string(kDeviceSlots) + ")");
     return reinterpret_cast<ID3D12Device*>(object);
 }
@@ -627,6 +698,8 @@ ID3D12GraphicsCommandList* WrapCommandList(ID3D12GraphicsCommandList* real) {
         reinterpret_cast<void*>(&OverrideIASetVertexBuffers);
     object->vtable[38 /* SetGraphicsRootConstantBufferView */] =
         reinterpret_cast<void*>(&OverrideSetGraphicsRootConstantBufferView);
+    object->vtable[32 /* SetGraphicsRootDescriptorTable */] =
+        reinterpret_cast<void*>(&OverrideSetGraphicsRootDescriptorTable);
     LogLine("ID3D12GraphicsCommandList wrapped (slots=" +
             std::to_string(kCommandListSlots) + ")");
     return reinterpret_cast<ID3D12GraphicsCommandList*>(object);

@@ -65,11 +65,19 @@ int main() {
             ID3D12RootSignature* root_signature = nullptr;
             ID3D12PipelineState* pipeline = nullptr;
             {
+                D3D12_DESCRIPTOR_RANGE descriptor_range{};
+                descriptor_range.RangeType =
+                    D3D12_DESCRIPTOR_RANGE_TYPE_CBV;
+                descriptor_range.NumDescriptors = 1;
+                descriptor_range.BaseShaderRegister = 0;
+                descriptor_range.RegisterSpace = 0;
+                descriptor_range.OffsetInDescriptorsFromTableStart = 0;
                 D3D12_ROOT_PARAMETER root_parameter{};
                 root_parameter.ParameterType =
-                    D3D12_ROOT_PARAMETER_TYPE_CBV;
-                root_parameter.Descriptor.ShaderRegister = 0;
-                root_parameter.Descriptor.RegisterSpace = 0;
+                    D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+                root_parameter.DescriptorTable.NumDescriptorRanges = 1;
+                root_parameter.DescriptorTable.pDescriptorRanges =
+                    &descriptor_range;
                 root_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
                 D3D12_ROOT_SIGNATURE_DESC root_desc{};
                 root_desc.NumParameters = 1;
@@ -228,6 +236,16 @@ int main() {
                     vertex_view.StrideInBytes = sizeof(Vertex);
                 }
             }
+            // Constant buffer bound through a descriptor table.
+            ID3D12DescriptorHeap* descriptor_heap = nullptr;
+            {
+                D3D12_DESCRIPTOR_HEAP_DESC heap_desc{};
+                heap_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+                heap_desc.NumDescriptors = 1;
+                heap_desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+                device->CreateDescriptorHeap(&heap_desc,
+                                             IID_PPV_ARGS(&descriptor_heap));
+            }
             // Constant buffer bound through a root CBV.
             ID3D12Resource* constant_buffer = nullptr;
             {
@@ -245,13 +263,22 @@ int main() {
                         &cb_heap, D3D12_HEAP_FLAG_NONE, &cb_desc,
                         D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
                         IID_PPV_ARGS(&constant_buffer)))) {
-                    const float offset[4] = {0.5f, 0.5f, 0.0f, 0.0f};
+                    const float offset[4] = {0.25f, -0.75f, 0.0f, 0.0f};
                     void* mapped = nullptr;
                     if (SUCCEEDED(constant_buffer->Map(0, nullptr, &mapped))) {
                         std::memcpy(mapped, offset, sizeof(offset));
                         constant_buffer->Unmap(0, nullptr);
                     }
                 }
+            }
+            if (constant_buffer != nullptr && descriptor_heap != nullptr) {
+                D3D12_CONSTANT_BUFFER_VIEW_DESC cbv_desc{};
+                cbv_desc.BufferLocation =
+                    constant_buffer->GetGPUVirtualAddress();
+                cbv_desc.SizeInBytes = 256;
+                device->CreateConstantBufferView(
+                    &cbv_desc,
+                    descriptor_heap->GetCPUDescriptorHandleForHeapStart());
             }
             ID3D12GraphicsCommandList* command_list = nullptr;
             const HRESULT list_hr = device->CreateCommandList(
@@ -279,11 +306,13 @@ int main() {
                             D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                         if (vertex_buffer != nullptr) {
                             command_list->IASetVertexBuffers(0, 1, &vertex_view);
-                            if (constant_buffer != nullptr) {
+                            if (constant_buffer != nullptr &&
+                                descriptor_heap != nullptr) {
                                 command_list->SetGraphicsRootSignature(
                                     root_signature);
-                                command_list->SetGraphicsRootConstantBufferView(
-                                    0, constant_buffer->GetGPUVirtualAddress());
+                                command_list->SetGraphicsRootDescriptorTable(
+                                    0, descriptor_heap
+                                           ->GetGPUDescriptorHandleForHeapStart());
                             }
                         }
                         command_list->DrawInstanced(3, 1, 0, 0);
@@ -401,6 +430,7 @@ int main() {
             if (pipeline != nullptr) pipeline->Release();
             if (vertex_buffer != nullptr) vertex_buffer->Release();
             if (constant_buffer != nullptr) constant_buffer->Release();
+            if (descriptor_heap != nullptr) descriptor_heap->Release();
             if (root_signature != nullptr) root_signature->Release();
             allocator->Release();
         }
