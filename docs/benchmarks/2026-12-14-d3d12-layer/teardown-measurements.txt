@@ -1,0 +1,18 @@
+Vulkan teardown crash measurements (T-663).
+
+Eight-run counts of vultra_d3d12_app in the layer test directory:
+
+  committed state (device destroyed in Release)        8/8 crashes
+  variant B (Vulkan objects kept alive)                 8/8 crashes
+  Vulkan GPU forced to the RTX 5060 (index 1)           4/4 crashes
+  Vulkan GPU forced to the RX 6500 XT (index 0)         4/4 crashes
+  Vulkan loader pinned by function address              8/8 crashes
+
+The fault is 0xC0000005 inside the Vulkan ICD (amdvlk64.dll at 0x20308C on AMD;
+the same failure occurs on the NVIDIA Vulkan driver). It is independent of the
+UAV storage image, of whether the device is explicitly destroyed, of the GPU and
+of loader pinning.
+
+So our helper's Vulkan teardown sequence is at fault in a way that needs a stack
+trace to identify; guessing further is unproductive. The tree is restored to the
+committed state (196 unit tests pass).
