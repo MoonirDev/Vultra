@@ -1,0 +1,12 @@
+What the installed SDK offers for D3D12 interception (T-627).
+d3d12.h (Windows SDK 10.0.26100.0) documents D3D12EnableExperimentalFeatures
+with only a few public feature GUIDs - D3D12ExperimentalShaderModels,
+D3D12TiledResourceTier4 and D3D12GPUUploadHeapsOnUnsupportedOS - and no
+third-party layer registration. Microsoft's own layers (PIX, validation) use
+undocumented registration; there is no supported public layer API in this
+SDK to build against.
+Combined with T-622/T-624/T-626 (no app-local interception point) the only
+remaining route is a system-level change, which the project guardrails forbid without the owner's explicit approval.
+Decision needed from the user: approve a system-level D3D12 interception
+route, or accept that Cyberpunk cannot run through Vultra with the current
+constraints.
