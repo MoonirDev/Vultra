@@ -94,8 +94,23 @@ int main() {
                     const float clear_color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
                     command_list->ClearRenderTargetView(rtv_handle, clear_color, 0,
                                                         nullptr);
+                    command_list->OMSetRenderTargets(1, &rtv_handle, FALSE,
+                                                     nullptr);
                 }
                 command_list->Close();
+                ID3D12CommandList* executed[] = {command_list};
+                queue->ExecuteCommandLists(1, executed);
+                ID3D12Fence* done_fence = nullptr;
+                device->CreateFence(0, D3D12_FENCE_FLAG_NONE,
+                                    IID_PPV_ARGS(&done_fence));
+                HANDLE done_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+                if (done_fence != nullptr && done_event != nullptr) {
+                    queue->Signal(done_fence, 1);
+                    done_fence->SetEventOnCompletion(1, done_event);
+                    WaitForSingleObject(done_event, 5000);
+                    CloseHandle(done_event);
+                }
+                if (done_fence != nullptr) done_fence->Release();
                 command_list->Release();
             }
             if (rtv_heap != nullptr) rtv_heap->Release();

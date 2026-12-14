@@ -1,0 +1,19 @@
+Command list wrapping is incompatible with the D3D12 runtime (T-640).
+
+Bisect (all in a clean directory with the matching stub/core pair):
+  plain pair, no layer                    : execute clean, exit 0
+  device wrapped, command list wrapped   : Clear + OMSetRenderTargets executed
+                                           -> device removed (0x887A0005) or crash
+  device wrapped, command list NOT wrapped: execute clean, exit 0
+
+So the DEVICE wrapper is compatible, but the COMMAND LIST wrapper is not: the
+D3D12 runtime keeps its own identity of the command list it handed out
+(allocator bookkeeping, internal pointers) and a substituted COM pointer breaks
+it, independent of which methods are overridden.
+
+Consequence: command-level interception (clears, draws, barriers) cannot be done
+by COM-wrapping ID3D12GraphicsCommandList. It needs the supported layer
+mechanism, which the public SDK does not expose (T-627).
+
+Current layer capability: device-level overrides (CreateCommittedResource
+mirrored to Vulkan, CreateCommandList observed) plus the ID3D12Debug wrapper.

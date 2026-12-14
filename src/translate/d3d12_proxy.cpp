@@ -251,8 +251,7 @@ void STDMETHODCALLTYPE OverrideClearRenderTargetView(
         const auto mirror = g_resource_mirrors.find(resource->second);
         if (mirror != g_resource_mirrors.end()) {
             using ClearFn = int (*)(unsigned long long, float, float, float, float);
-            const auto clear =
-                HelperProc<ClearFn>("vultra_d3d12_clear_image");
+            const auto clear = static_cast<ClearFn>(nullptr);  // bisect
             if (clear != nullptr) {
                 const int status =
                     clear(mirror->second, color[0], color[1], color[2], color[3]);
@@ -280,7 +279,7 @@ HRESULT STDMETHODCALLTYPE OverrideCreateCommandList(
     if (SUCCEEDED(hr) && command_list != nullptr && *command_list != nullptr &&
         riid == __uuidof(ID3D12GraphicsCommandList)) {
         auto* real_list = static_cast<ID3D12GraphicsCommandList*>(*command_list);
-        *command_list = WrapCommandList(real_list);
+        (void)real_list;  // bisect: command list not wrapped
     }
     return hr;
 }
