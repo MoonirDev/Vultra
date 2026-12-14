@@ -11,8 +11,22 @@
 
 #include <cstdio>
 #include <cstring>
+#include <iterator>
+#include <vector>
 
 int main() {
+    char debug_text[8] = {};
+    if (GetEnvironmentVariableA("VULTRA_D3D12_DEBUG", debug_text, 8) > 0 &&
+        debug_text[0] == '1') {
+        ID3D12Debug* debug = nullptr;
+        if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&debug))) && debug != nullptr) {
+            debug->EnableDebugLayer();
+            debug->Release();
+            std::printf("debug layer enabled\n");
+        } else {
+            std::printf("debug layer unavailable\n");
+        }
+    }
     IDXGIFactory4* factory = nullptr;
     if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
         std::printf("CreateDXGIFactory1 failed\n");
@@ -52,6 +66,8 @@ int main() {
             ID3D12PipelineState* pipeline = nullptr;
             {
                 D3D12_ROOT_SIGNATURE_DESC root_desc{};
+                root_desc.Flags =
+                    D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
                 ID3DBlob* signature_blob = nullptr;
                 ID3DBlob* signature_error = nullptr;
                 D3D12SerializeRootSignature(&root_desc, D3D_ROOT_SIGNATURE_VERSION_1,
@@ -64,11 +80,15 @@ int main() {
                     signature_blob->Release();
                 }
                 const char* hlsl =
-                    "float4 VSMain(uint id : SV_VertexID) : SV_POSITION {\n"
-                    "  float2 p = float2((id << 1) & 2, id & 2);\n"
-                    "  return float4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+                    "struct VSIn { float3 pos : POSITION; float4 color : COLOR; };\n"
+                    "struct VSOut { float4 pos : SV_POSITION; float4 color : COLOR; };\n"
+                    "VSOut VSMain(VSIn input) {\n"
+                    "  VSOut output;\n"
+                    "  output.pos = float4(input.pos, 1.0);\n"
+                    "  output.color = input.color;\n"
+                    "  return output;\n"
                     "}\n"
-                    "float4 PSMain() : SV_TARGET { return float4(1.0, 0.0, 0.0, 1.0); }\n";
+                    "float4 PSMain(VSOut input) : SV_TARGET { return input.color; }\n";
                 ID3DBlob* vs_blob = nullptr;
                 ID3DBlob* ps_blob = nullptr;
                 D3DCompile(hlsl, std::strlen(hlsl), "draw.hlsl", nullptr, nullptr,
@@ -83,6 +103,13 @@ int main() {
                                    vs_blob->GetBufferSize()};
                     pso_desc.PS = {ps_blob->GetBufferPointer(),
                                    ps_blob->GetBufferSize()};
+                    const D3D12_INPUT_ELEMENT_DESC input_elements[] = {
+                        {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,
+                         D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+                        {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 12,
+                         D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0}};
+                    pso_desc.InputLayout = {input_elements,
+                                            static_cast<UINT>(std::size(input_elements))};
                     pso_desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
                     pso_desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
                     pso_desc.RasterizerState.DepthClipEnable = TRUE;
@@ -99,6 +126,24 @@ int main() {
                     std::printf("pipeline hr=0x%08X pipeline=%p\n",
                                 static_cast<unsigned>(pso_hr),
                                 static_cast<void*>(pipeline));
+                    if (FAILED(pso_hr)) {
+                        ID3D12InfoQueue* info_queue = nullptr;
+                        if (SUCCEEDED(device->QueryInterface(
+                                IID_PPV_ARGS(&info_queue))) &&
+                            info_queue != nullptr) {
+                            const UINT64 stored = info_queue->GetNumStoredMessages();
+                            for (UINT64 i = 0; i < stored && i < 8; ++i) {
+                                SIZE_T length = 0;
+                                info_queue->GetMessage(i, nullptr, &length);
+                                std::vector<char> buffer(length);
+                                auto* message = reinterpret_cast<D3D12_MESSAGE*>(buffer.data());
+                                if (SUCCEEDED(info_queue->GetMessage(i, message, &length))) {
+                                    std::printf("d3d12: %s\n", message->pDescription);
+                                }
+                            }
+                            info_queue->Release();
+                        }
+                    }
                 }
                 if (vs_blob != nullptr) vs_blob->Release();
                 if (ps_blob != nullptr) ps_blob->Release();
@@ -140,6 +185,40 @@ int main() {
                 rtv_handle = rtv_heap->GetCPUDescriptorHandleForHeapStart();
                 device->CreateRenderTargetView(target, nullptr, rtv_handle);
             }
+            // Vertex buffer: a full-screen triangle with per-vertex colors.
+            ID3D12Resource* vertex_buffer = nullptr;
+            D3D12_VERTEX_BUFFER_VIEW vertex_view{};
+            {
+                struct Vertex { float position[3]; float color[4]; };
+                const Vertex vertices[3] = {
+                    {{-1.0f, -1.0f, 0.0f}, {1.0f, 0.0f, 0.0f, 1.0f}},
+                    {{3.0f, -1.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 1.0f}},
+                    {{-1.0f, 3.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 1.0f}}};
+                D3D12_HEAP_PROPERTIES vb_heap{};
+                vb_heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+                D3D12_RESOURCE_DESC vb_desc{};
+                vb_desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+                vb_desc.Width = sizeof(vertices);
+                vb_desc.Height = 1;
+                vb_desc.DepthOrArraySize = 1;
+                vb_desc.MipLevels = 1;
+                vb_desc.SampleDesc.Count = 1;
+                vb_desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+                if (SUCCEEDED(device->CreateCommittedResource(
+                        &vb_heap, D3D12_HEAP_FLAG_NONE, &vb_desc,
+                        D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                        IID_PPV_ARGS(&vertex_buffer)))) {
+                    void* mapped = nullptr;
+                    if (SUCCEEDED(vertex_buffer->Map(0, nullptr, &mapped))) {
+                        std::memcpy(mapped, vertices, sizeof(vertices));
+                        vertex_buffer->Unmap(0, nullptr);
+                    }
+                    vertex_view.BufferLocation =
+                        vertex_buffer->GetGPUVirtualAddress();
+                    vertex_view.SizeInBytes = sizeof(vertices);
+                    vertex_view.StrideInBytes = sizeof(Vertex);
+                }
+            }
             ID3D12GraphicsCommandList* command_list = nullptr;
             const HRESULT list_hr = device->CreateCommandList(
                 0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator, nullptr,
@@ -164,6 +243,9 @@ int main() {
                         command_list->RSSetScissorRects(1, &scissor);
                         command_list->IASetPrimitiveTopology(
                             D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                        if (vertex_buffer != nullptr) {
+                            command_list->IASetVertexBuffers(0, 1, &vertex_view);
+                        }
                         command_list->DrawInstanced(3, 1, 0, 0);
                     }
                 }
@@ -267,6 +349,7 @@ int main() {
             if (rtv_heap != nullptr) rtv_heap->Release();
             if (target != nullptr) target->Release();
             if (pipeline != nullptr) pipeline->Release();
+            if (vertex_buffer != nullptr) vertex_buffer->Release();
             if (root_signature != nullptr) root_signature->Release();
             allocator->Release();
         }

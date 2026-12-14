@@ -1,0 +1,21 @@
+Vertex-input translation progress (T-647).
+
+Fixed: CreateGraphicsPipelineState returned E_INVALIDARG because the root
+signature lacked D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT.
+The reason came from the D3D12 info queue read from the device (the debug layer
+can be enabled in the plain pair; it is opt-in with VULTRA_D3D12_DEBUG=1 and
+crashes through the Vultra wrapper).
+
+The app now draws a full-screen triangle with per-vertex colors from a real
+vertex buffer:
+  plain D3D12 readback checksum = 0xD6AFAB49448D94E5  first = 128,1,127,255
+
+Through the layer:
+  vertex data status=0 bytes=84 stride=28 (captured and passed to the helper)
+  translated draw checksum = 0x6927FAC75E74A325
+
+They do not match yet. Flipping the helper viewport to D3D conventions did not
+change the checksum, which suggests the translated draw is not rendering the
+triangle as expected (a constant image would be viewport-insensitive). The next
+step is to read back the translated image first pixel and compare with the D3D12
+one to see whether the draw is empty, offset or merely color-mismatched.

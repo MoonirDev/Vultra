@@ -357,8 +357,10 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     VkPipelineInputAssemblyStateCreateInfo input_assembly{
         VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
     input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    VkViewport viewport{0.0f, 0.0f, static_cast<float>(mirror.width),
-                        static_cast<float>(mirror.height), 0.0f, 1.0f};
+    // D3D NDC is y-up while Vulkan NDC is y-down: flip the viewport.
+    VkViewport viewport{0.0f, static_cast<float>(mirror.height),
+                        static_cast<float>(mirror.width),
+                        -static_cast<float>(mirror.height), 0.0f, 1.0f};
     VkRect2D scissor{{0, 0}, {mirror.width, mirror.height}};
     VkPipelineViewportStateCreateInfo viewport_state{
         VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
