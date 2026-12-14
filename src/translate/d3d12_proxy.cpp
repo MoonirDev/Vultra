@@ -236,6 +236,25 @@ HRESULT STDMETHODCALLTYPE OverrideCreateRenderTargetView(
     const HRESULT hr = S_OK;
     if (resource != nullptr) {
         g_rtv_resources[handle.ptr] = resource;
+        // Device-level entry point for the Vulkan half: render a full-screen
+        // triangle into the mirrored image and report its checksum.
+        const auto mirror = g_resource_mirrors.find(resource);
+        if (mirror != g_resource_mirrors.end()) {
+            using DrawTestFn = unsigned long long (*)(unsigned long long, char*,
+                                                      size_t);
+            const auto draw_test =
+                HelperProc<DrawTestFn>("vultra_d3d12_draw_test");
+            if (draw_test != nullptr) {
+                char draw_error[256] = {};
+                const unsigned long long checksum =
+                    draw_test(mirror->second, draw_error, sizeof(draw_error));
+                char line[320] = {};
+                std::snprintf(line, sizeof(line),
+                              "Vulkan draw checksum=0x%016llX %s",
+                              checksum, draw_error);
+                LogLine(line);
+            }
+        }
     }
     return hr;
 }

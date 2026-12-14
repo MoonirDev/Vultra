@@ -1,0 +1,24 @@
+The Vulkan half of the translation path renders into the mirrored RTV (T-641).
+
+The helper gains vultra_d3d12_draw_test(id): it compiles a full-screen-triangle
+VS and a constant-color PS with the project GLSL-to-SPIR-V boundary at runtime,
+builds a render pass over the mirrored image (which is now created with
+COLOR_ATTACHMENT and TRANSFER_SRC usage and a view), a graphics pipeline, a
+framebuffer, records the draw into a command buffer, copies the result to a
+host-visible buffer and returns its FNV-1a checksum.
+
+It is wired to a device-level entry point: the CreateRenderTargetView override
+looks up the Vulkan mirror of the RTV resource and calls it.
+
+Run of vultra_d3d12_app (exit 0):
+  layer log:
+    Vulkan mirror status=0 Vulkan image mirrored (64x64)
+    ID3D12Device::CreateCommittedResource dimension=3 64x64x1 format=28 hr=0x0
+    Vulkan draw checksum=0xDF48CF684E74C325
+    ID3D12Device::CreateCommandList type=0 hr=0x0
+    Vulkan mirror status=0 Vulkan buffer mirrored (256 bytes)
+
+So the Vulkan half - pipeline, render pass, draw and readback into the mirrored
+D3D12 render target - is validated independently of the (incompatible)
+command-list wrapping. The next step is translating the application's own
+shaders and pipeline state instead of the test shader.

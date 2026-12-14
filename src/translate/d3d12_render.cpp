@@ -7,6 +7,7 @@
 // RGBA8 image), then releases it - proving the translation boundary.
 
 #include "vultra/gpu/gpu_info.hpp"
+#include "vultra/translate/glsl_spirv.hpp"
 #include "vultra/vulkan/device.hpp"
 #include "vultra/vulkan/instance.hpp"
 #include "vultra/vulkan/loader.hpp"
@@ -40,6 +41,8 @@ struct Mirror {
     bool is_buffer = false;
     vk::BufferAllocation buffer;
     vk::ImageAllocation image;
+    uint32_t width = 0;
+    uint32_t height = 0;
 };
 
 std::map<unsigned long long, Mirror> g_mirrors;
@@ -134,8 +137,10 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_mirror_resource
             auto image = g_state.device->CreateImage2D(
                 static_cast<uint32_t>(width), static_cast<uint32_t>(height),
                 vk_format, VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-                               VK_IMAGE_USAGE_SAMPLED_BIT,
-                VK_IMAGE_ASPECT_COLOR_BIT, &message, false, mips == 0 ? 1 : mips,
+                               VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                               VK_IMAGE_USAGE_SAMPLED_BIT |
+                               VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+                VK_IMAGE_ASPECT_COLOR_BIT, &message, true, mips == 0 ? 1 : mips,
                 depth_or_array == 0 ? 1 : depth_or_array);
             if (!image.image) {
                 status = -1;
@@ -146,6 +151,8 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_mirror_resource
                               static_cast<unsigned long long>(width), height);
                 Mirror mirror;
                 mirror.image = image;
+                mirror.width = static_cast<uint32_t>(width);
+                mirror.height = static_cast<uint32_t>(height);
                 g_mirrors[g_next_mirror] = mirror;
                 return g_next_mirror++;
             }
@@ -158,6 +165,214 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_mirror_resource
         std::snprintf(error, error_size, "%s", message.c_str());
     }
     return 0;
+}
+
+// Renders a full-screen triangle into a mirrored image with a Vulkan graphics
+// pipeline and returns the FNV-1a checksum of the readback (0 on failure).
+extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
+    unsigned long long id, char* error, size_t error_size) {
+    std::lock_guard<std::mutex> lock(g_state.mutex);
+    const auto found = g_mirrors.find(id);
+    if (found == g_mirrors.end() || found->second.is_buffer ||
+        g_state.device == nullptr) {
+        return 0;
+    }
+    Mirror& mirror = found->second;
+    const VkDevice device = g_state.device->handle();
+    const auto& fn = g_state.device->fn();
+    const auto fail = [error, error_size](const std::string& message) {
+        if (error != nullptr && error_size > 0) {
+            std::snprintf(error, error_size, "%s", message.c_str());
+        }
+        return 0ull;
+    };
+    const char* vs_source =
+        "#version 450\n"
+        "void main() {\n"
+        "  vec2 p = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);\n"
+        "  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+        "}\n";
+    const char* ps_source =
+        "#version 450\n"
+        "layout(location = 0) out vec4 color;\n"
+        "void main() { color = vec4(0.25, 0.5, 0.75, 1.0); }\n";
+    vultra::translate::GlslSpirvRequest vs_request;
+    vs_request.source = vs_source;
+    vs_request.pixel_stage = false;
+    const auto vs_result = vultra::translate::TranslateGlslToSpirv(vs_request);
+    if (!vs_result.success) return fail("VS GLSL translation failed: " + vs_result.error);
+    vultra::translate::GlslSpirvRequest ps_request;
+    ps_request.source = ps_source;
+    ps_request.pixel_stage = true;
+    const auto ps_result = vultra::translate::TranslateGlslToSpirv(ps_request);
+    if (!ps_result.success) return fail("PS GLSL translation failed: " + ps_result.error);
+
+    std::string message;
+    VkShaderModule vs = g_state.device->CreateShaderModule(
+        vs_result.spirv.data(), vs_result.spirv.size(), &message);
+    VkShaderModule ps = g_state.device->CreateShaderModule(
+        ps_result.spirv.data(), ps_result.spirv.size(), &message);
+    if (vs == VK_NULL_HANDLE || ps == VK_NULL_HANDLE) {
+        return fail("shader module creation failed: " + message);
+    }
+
+    VkAttachmentDescription attachment{};
+    attachment.format = VK_FORMAT_R8G8B8A8_UNORM;
+    attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    attachment.finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    VkAttachmentReference reference{0,
+                                    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    VkSubpassDescription subpass{};
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1;
+    subpass.pColorAttachments = &reference;
+    VkRenderPassCreateInfo pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+    pass_info.attachmentCount = 1;
+    pass_info.pAttachments = &attachment;
+    pass_info.subpassCount = 1;
+    pass_info.pSubpasses = &subpass;
+    VkRenderPass render_pass = VK_NULL_HANDLE;
+    if (fn.vkCreateRenderPass(device, &pass_info, nullptr, &render_pass) != VK_SUCCESS) {
+        return fail("vkCreateRenderPass failed");
+    }
+    VkFramebufferCreateInfo framebuffer_info{
+        VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+    framebuffer_info.renderPass = render_pass;
+    framebuffer_info.attachmentCount = 1;
+    framebuffer_info.pAttachments = &mirror.image.view;
+    framebuffer_info.width = mirror.width;
+    framebuffer_info.height = mirror.height;
+    framebuffer_info.layers = 1;
+    VkFramebuffer framebuffer = VK_NULL_HANDLE;
+    if (fn.vkCreateFramebuffer(device, &framebuffer_info, nullptr, &framebuffer) !=
+        VK_SUCCESS) {
+        return fail("vkCreateFramebuffer failed");
+    }
+    VkPipelineLayoutCreateInfo layout_info{
+        VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
+    if (fn.vkCreatePipelineLayout(device, &layout_info, nullptr, &pipeline_layout) !=
+        VK_SUCCESS) {
+        return fail("vkCreatePipelineLayout failed");
+    }
+    VkPipelineShaderStageCreateInfo stages[2]{};
+    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vs;
+    stages[0].pName = "main";
+    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = ps;
+    stages[1].pName = "main";
+    VkPipelineVertexInputStateCreateInfo vertex_input{
+        VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    VkPipelineInputAssemblyStateCreateInfo input_assembly{
+        VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkViewport viewport{0.0f, 0.0f, static_cast<float>(mirror.width),
+                        static_cast<float>(mirror.height), 0.0f, 1.0f};
+    VkRect2D scissor{{0, 0}, {mirror.width, mirror.height}};
+    VkPipelineViewportStateCreateInfo viewport_state{
+        VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewport_state.viewportCount = 1;
+    viewport_state.pViewports = &viewport;
+    viewport_state.scissorCount = 1;
+    viewport_state.pScissors = &scissor;
+    VkPipelineRasterizationStateCreateInfo rasterizer{
+        VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterizer.cullMode = VK_CULL_MODE_NONE;
+    rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    rasterizer.lineWidth = 1.0f;
+    VkPipelineMultisampleStateCreateInfo multisample{
+        VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineColorBlendAttachmentState blend_attachment{};
+    blend_attachment.colorWriteMask = 0xF;
+    VkPipelineColorBlendStateCreateInfo blend{
+        VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    blend.attachmentCount = 1;
+    blend.pAttachments = &blend_attachment;
+    VkGraphicsPipelineCreateInfo pipeline_info{
+        VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    pipeline_info.stageCount = 2;
+    pipeline_info.pStages = stages;
+    pipeline_info.pVertexInputState = &vertex_input;
+    pipeline_info.pInputAssemblyState = &input_assembly;
+    pipeline_info.pViewportState = &viewport_state;
+    pipeline_info.pRasterizationState = &rasterizer;
+    pipeline_info.pMultisampleState = &multisample;
+    pipeline_info.pColorBlendState = &blend;
+    pipeline_info.layout = pipeline_layout;
+    pipeline_info.renderPass = render_pass;
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    if (fn.vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pipeline_info,
+                                    nullptr, &pipeline) != VK_SUCCESS) {
+        return fail("vkCreateGraphicsPipelines failed");
+    }
+    auto readback = g_state.device->CreateBuffer(
+        static_cast<size_t>(mirror.width) * mirror.height * 4,
+        VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        &message, true);
+    if (!readback.buffer) return fail("readback buffer creation failed");
+    VkCommandBuffer command_buffer = g_state.device->AllocateCommandBuffer(&message);
+    if (command_buffer == VK_NULL_HANDLE) return fail("command buffer allocation failed");
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    fn.vkBeginCommandBuffer(command_buffer, &begin);
+    VkClearValue clear{};
+    clear.color = {{0.0f, 0.0f, 0.0f, 1.0f}};
+    VkRenderPassBeginInfo render_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+    render_begin.renderPass = render_pass;
+    render_begin.framebuffer = framebuffer;
+    render_begin.renderArea.extent = {mirror.width, mirror.height};
+    render_begin.clearValueCount = 1;
+    render_begin.pClearValues = &clear;
+    fn.vkCmdBeginRenderPass(command_buffer, &render_begin,
+                            VK_SUBPASS_CONTENTS_INLINE);
+    fn.vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                          pipeline);
+    fn.vkCmdDraw(command_buffer, 3, 1, 0, 0);
+    fn.vkCmdEndRenderPass(command_buffer);
+    VkBufferImageCopy copy{};
+    copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    copy.imageSubresource.layerCount = 1;
+    copy.imageExtent = {mirror.width, mirror.height, 1};
+    fn.vkCmdCopyImageToBuffer(command_buffer, mirror.image.image,
+                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                              readback.buffer, 1, &copy);
+    fn.vkEndCommandBuffer(command_buffer);
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &command_buffer;
+    const VkResult submit_result =
+        fn.vkQueueSubmit(g_state.device->queue(), 1, &submit, VK_NULL_HANDLE);
+    g_state.device->WaitIdle();
+    unsigned long long checksum = 0;
+    if (submit_result == VK_SUCCESS && readback.mapped != nullptr) {
+        const auto* bytes = static_cast<const unsigned char*>(readback.mapped);
+        checksum = 0xcbf29ce484222325ull;
+        for (size_t i = 0;
+             i < static_cast<size_t>(mirror.width) * mirror.height * 4; ++i) {
+            checksum ^= bytes[i];
+            checksum *= 0x100000001b3ull;
+        }
+    }
+    g_state.device->FreeCommandBuffer(command_buffer);
+    g_state.device->DestroyBuffer(readback);
+    fn.vkDestroyPipeline(device, pipeline, nullptr);
+    fn.vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
+    fn.vkDestroyFramebuffer(device, framebuffer, nullptr);
+    fn.vkDestroyRenderPass(device, render_pass, nullptr);
+    fn.vkDestroyShaderModule(device, vs, nullptr);
+    fn.vkDestroyShaderModule(device, ps, nullptr);
+    return checksum;
 }
 
 // Clears a mirrored image to the given color, like a D3D12 render-target clear.
