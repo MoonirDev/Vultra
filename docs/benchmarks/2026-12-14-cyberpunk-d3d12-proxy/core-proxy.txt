@@ -1,0 +1,16 @@
+The D3D12Core proxy route (T-626).
+New: src/translate/d3d12core_proxy.cpp + d3d12core_proxy.def, built as
+D3D12Core.dll (target vultra_d3d12core_proxy). It logs every
+D3D12GetInterface call and forwards to the real core (preferring a
+D3D12Core_real.dll beside itself, then System32).
+Staged over the game's Agility core (bin\x64\D3D12\D3D12Core.dll renamed
+to D3D12Core_real.dll, proxy installed in its place), the game RUNS for
+30 s (running=True) - but the log is EMPTY: the game loaded System32's
+D3D12Core.dll, not the Agility copy in its own directory. The original core
+was restored afterwards.
+So app-local D3D12 interception is exhausted with evidence:
+  d3d12.dll app-local     : breaks the game (any copy, T-622)
+  dxgi.dll app-local      : transparent but does not see the swapchain (T-624)
+  D3D12Core.dll app-local : game runs, but the system core is used (T-626)
+The remaining routes are a supported D3D12 layer or a system-level change,
+both of which need the user decision (and a system change needs approval).
