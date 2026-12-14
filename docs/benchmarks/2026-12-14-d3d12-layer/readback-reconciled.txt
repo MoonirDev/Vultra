@@ -1,0 +1,12 @@
+The translated image matches the D3D12 readback (T-645).
+
+vultra_d3d12_app now returns its render target through a readback heap
+(transition to COPY_SOURCE, CopyTextureRegion, fence wait, map) and reports an
+FNV-1a checksum.
+
+  d3d12 readback checksum = 0x79D66447807A4325  first = 255,0,0,255
+  layer translated Vulkan checksum = 0x79D66447807A4325
+
+They are byte-identical: the recorded D3D12 draw, translated into a Vulkan
+pipeline and rendered into the mirrored LUID-matched image, reproduces exactly
+what D3D12 rendered.

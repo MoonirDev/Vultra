@@ -181,6 +181,87 @@ int main() {
                     CloseHandle(done_event);
                 }
                 if (done_fence != nullptr) done_fence->Release();
+
+                // Read the render target back and report its checksum so it
+                // can be compared with the layer translated Vulkan checksum.
+                D3D12_HEAP_PROPERTIES read_heap{};
+                read_heap.Type = D3D12_HEAP_TYPE_READBACK;
+                D3D12_RESOURCE_DESC read_desc{};
+                read_desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+                read_desc.Width = 64 * 64 * 4;
+                read_desc.Height = 1;
+                read_desc.DepthOrArraySize = 1;
+                read_desc.MipLevels = 1;
+                read_desc.SampleDesc.Count = 1;
+                read_desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+                ID3D12Resource* readback = nullptr;
+                if (SUCCEEDED(device->CreateCommittedResource(
+                        &read_heap, D3D12_HEAP_FLAG_NONE, &read_desc,
+                        D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                        IID_PPV_ARGS(&readback)))) {
+                    ID3D12CommandAllocator* copy_allocator = nullptr;
+                    ID3D12GraphicsCommandList* copy_list = nullptr;
+                    device->CreateCommandAllocator(
+                        D3D12_COMMAND_LIST_TYPE_DIRECT,
+                        IID_PPV_ARGS(&copy_allocator));
+                    device->CreateCommandList(
+                        0, D3D12_COMMAND_LIST_TYPE_DIRECT, copy_allocator, nullptr,
+                        IID_PPV_ARGS(&copy_list));
+                    D3D12_RESOURCE_BARRIER barrier{};
+                    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+                    barrier.Transition.pResource = target;
+                    barrier.Transition.StateBefore =
+                        D3D12_RESOURCE_STATE_RENDER_TARGET;
+                    barrier.Transition.StateAfter =
+                        D3D12_RESOURCE_STATE_COPY_SOURCE;
+                    barrier.Transition.Subresource =
+                        D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+                    copy_list->ResourceBarrier(1, &barrier);
+                    D3D12_TEXTURE_COPY_LOCATION source{};
+                    source.pResource = target;
+                    source.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                    D3D12_TEXTURE_COPY_LOCATION destination{};
+                    destination.pResource = readback;
+                    destination.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                    destination.PlacedFootprint.Footprint.Format =
+                        DXGI_FORMAT_R8G8B8A8_UNORM;
+                    destination.PlacedFootprint.Footprint.Width = 64;
+                    destination.PlacedFootprint.Footprint.Height = 64;
+                    destination.PlacedFootprint.Footprint.Depth = 1;
+                    destination.PlacedFootprint.Footprint.RowPitch = 64 * 4;
+                    copy_list->CopyTextureRegion(&destination, 0, 0, 0, &source,
+                                                 nullptr);
+                    copy_list->Close();
+                    ID3D12CommandList* copy_lists[] = {copy_list};
+                    queue->ExecuteCommandLists(1, copy_lists);
+                    ID3D12Fence* copy_fence = nullptr;
+                    device->CreateFence(0, D3D12_FENCE_FLAG_NONE,
+                                        IID_PPV_ARGS(&copy_fence));
+                    HANDLE copy_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+                    if (copy_fence != nullptr && copy_event != nullptr) {
+                        queue->Signal(copy_fence, 2);
+                        copy_fence->SetEventOnCompletion(2, copy_event);
+                        WaitForSingleObject(copy_event, 5000);
+                        void* mapped = nullptr;
+                        if (SUCCEEDED(readback->Map(0, nullptr, &mapped))) {
+                            const auto* bytes = static_cast<const unsigned char*>(mapped);
+                            unsigned long long hash = 0xcbf29ce484222325ull;
+                            for (size_t i = 0; i < 64 * 64 * 4; ++i) {
+                                hash ^= bytes[i];
+                                hash *= 0x100000001b3ull;
+                            }
+                            std::printf(
+                                "d3d12 readback checksum=0x%016llX first=%u,%u,%u,%u\n",
+                                hash, bytes[0], bytes[1], bytes[2], bytes[3]);
+                            readback->Unmap(0, nullptr);
+                        }
+                        CloseHandle(copy_event);
+                    }
+                    if (copy_fence != nullptr) copy_fence->Release();
+                    if (copy_list != nullptr) copy_list->Release();
+                    if (copy_allocator != nullptr) copy_allocator->Release();
+                    readback->Release();
+                }
                 command_list->Release();
             }
             if (rtv_heap != nullptr) rtv_heap->Release();
