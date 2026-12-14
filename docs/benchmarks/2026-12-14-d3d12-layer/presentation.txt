@@ -1,0 +1,17 @@
+Presentation interception status (T-653).
+
+The app now creates a window and a D3D12 swapchain and presents once:
+  swapchain hr=0x00000000 swapchain=...
+  present hr=0x00000000
+  exit=0
+(readback reconciliation unchanged at 0xB0C7C570CE85F29D)
+
+The DXGI proxy does NOT see it: even a log line at the proxy's
+CreateDXGIFactory entry (and at the swapchain wrapper Present) produced no
+output, and dxgi is not a KnownDLL. Module inspection of the short-lived app was
+inconclusive (Modules access failed repeatedly).
+
+So the D3D12 swapchain is created and presented successfully, but presentation
+has not been intercepted yet. Next: determine why the app binds to System32's
+dxgi instead of the staged proxy - e.g. by logging at proxy DllMain load time or
+by staging a debug-build app with a startup delay.

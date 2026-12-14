@@ -14,7 +14,29 @@
 #include <iterator>
 #include <vector>
 
+LRESULT CALLBACK TestWindowProc(HWND window, UINT message, WPARAM wparam,
+                                 LPARAM lparam) {
+    if (message == WM_DESTROY) {
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(window, message, wparam, lparam);
+}
+
 int main() {
+    WNDCLASSW window_class{};
+    window_class.lpfnWndProc = TestWindowProc;
+    window_class.hInstance = GetModuleHandleW(nullptr);
+    window_class.lpszClassName = L"VultraD3d12App";
+    RegisterClassW(&window_class);
+    HWND window = CreateWindowExW(0, window_class.lpszClassName,
+                                  L"Vultra D3D12", WS_OVERLAPPEDWINDOW, 0, 0,
+                                  256, 256, nullptr, nullptr,
+                                  window_class.hInstance, nullptr);
+    if (window == nullptr) {
+        std::printf("window creation failed\n");
+        return 1;
+    }
     char debug_text[8] = {};
     if (GetEnvironmentVariableA("VULTRA_D3D12_DEBUG", debug_text, 8) > 0 &&
         debug_text[0] == '1') {
@@ -454,6 +476,35 @@ int main() {
         if (resource != nullptr) resource->Release();
     } else {
         exit_code = 1;
+    }
+    // Swapchain presentation through the DXGI proxy when it is staged.
+    if (queue != nullptr && window != nullptr) {
+        IDXGISwapChain1* swapchain = nullptr;
+        DXGI_SWAP_CHAIN_DESC1 swap_desc{};
+        swap_desc.Width = 256;
+        swap_desc.Height = 256;
+        swap_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        swap_desc.SampleDesc.Count = 1;
+        swap_desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        swap_desc.BufferCount = 2;
+        swap_desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        swap_desc.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED;
+        IDXGIFactory2* factory2 = nullptr;
+        if (SUCCEEDED(factory->QueryInterface(IID_PPV_ARGS(&factory2))) &&
+            factory2 != nullptr) {
+            const HRESULT swap_hr = factory2->CreateSwapChainForHwnd(
+                queue, window, &swap_desc, nullptr, nullptr, &swapchain);
+            std::printf("swapchain hr=0x%08X swapchain=%p\n",
+                        static_cast<unsigned>(swap_hr),
+                        static_cast<void*>(swapchain));
+            if (swapchain != nullptr) {
+                const HRESULT present_hr = swapchain->Present(0, 0);
+                std::printf("present hr=0x%08X\n",
+                            static_cast<unsigned>(present_hr));
+                swapchain->Release();
+            }
+            factory2->Release();
+        }
     }
     if (queue != nullptr) queue->Release();
     if (device != nullptr) device->Release();

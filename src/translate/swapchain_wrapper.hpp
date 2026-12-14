@@ -111,6 +111,22 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE Present(UINT sync_interval, UINT flags) override {
+        {
+            wchar_t path[MAX_PATH] = {};
+            const DWORD length = GetEnvironmentVariableW(
+                L"VULTRA_DXGI_LOG", path, MAX_PATH);
+            if (length > 0 && length < MAX_PATH) {
+                HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ,
+                                          nullptr, OPEN_ALWAYS,
+                                          FILE_ATTRIBUTE_NORMAL, nullptr);
+                if (file != INVALID_HANDLE_VALUE) {
+                    const char line[] = "swapchain Present intercepted\n";
+                    DWORD written = 0;
+                    WriteFile(file, line, sizeof(line) - 1, &written, nullptr);
+                    CloseHandle(file);
+                }
+            }
+        }
         if (frame_reset_ != nullptr) frame_reset_();
         SignalFrameReset();
         CaptureBackBuffer();

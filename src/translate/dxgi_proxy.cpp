@@ -369,13 +369,30 @@ HRESULT WrapFactory(REFIID riid, void** factory) {
 
 } // namespace
 
+void ProxyLog(const char* line) {
+    wchar_t path[MAX_PATH] = {};
+    const DWORD length =
+        GetEnvironmentVariableW(L"VULTRA_DXGI_LOG", path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) return;
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
+                              OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    WriteFile(file, line, static_cast<DWORD>(std::strlen(line)), &written, nullptr);
+    const char newline[] = "\n";
+    WriteFile(file, newline, 1, &written, nullptr);
+    CloseHandle(file);
+}
+
 extern "C" HRESULT WINAPI CreateDXGIFactory(REFIID riid, void** factory) {
+    ProxyLog("CreateDXGIFactory entered");
     using Fn = HRESULT(WINAPI*)(REFIID, void**);
     const Fn fn = RealProc<Fn>("CreateDXGIFactory");
     if (fn == nullptr) return ProcNotFound();
     const HRESULT hr = fn(riid, factory);
     if (SUCCEEDED(hr)) {
         const HRESULT wrap = WrapFactory(riid, factory);
+        ProxyLog(wrap == S_OK ? "CreateDXGIFactory wrapped" : "CreateDXGIFactory wrap failed");
         if (FAILED(wrap)) return wrap;
     }
     return hr;
