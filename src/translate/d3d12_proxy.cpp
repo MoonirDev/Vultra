@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <vector>
 #include <cwchar>
 #include <string>
 
@@ -131,6 +132,12 @@ T HelperProc(const char* name) {
     return reinterpret_cast<T>(GetProcAddress(module, name));
 }
 
+// Command queue interception: the runtime must always receive the real
+// command-list pointers, so wrappers are translated back before executing.
+constexpr uint32_t kQueueSlots = 32;
+constexpr uint32_t kExecuteCommandListsSlot = 10;
+std::map<ID3D12CommandList*, ID3D12CommandList*> g_list_reals;
+
 // Render-target view handle -> resource, and resource -> Vulkan mirror id.
 std::map<SIZE_T, ID3D12Resource*> g_rtv_resources;
 std::map<ID3D12Resource*, unsigned long long> g_resource_mirrors;
@@ -225,6 +232,44 @@ constexpr uint32_t kCreateCommandListSlot = 12;
 constexpr uint32_t kCreateCommittedResourceSlot = 27;
 
 ID3D12GraphicsCommandList* WrapCommandList(ID3D12GraphicsCommandList* real);
+
+void* WrapObject(IUnknown* real, uint32_t slots, REFIID primary_iid);
+
+void STDMETHODCALLTYPE OverrideExecuteCommandLists(
+    ID3D12CommandQueue* self, UINT count, ID3D12CommandList* const* lists) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    auto* real = static_cast<ID3D12CommandQueue*>(object->real);
+    LogLine("ID3D12CommandQueue::ExecuteCommandLists count=" +
+            std::to_string(count));
+    std::vector<ID3D12CommandList*> translated(count);
+    for (UINT i = 0; i < count; ++i) {
+        const auto found = g_list_reals.find(lists[i]);
+        translated[i] = found != g_list_reals.end() ? found->second : lists[i];
+    }
+    real->ExecuteCommandLists(count, translated.data());
+}
+
+HRESULT STDMETHODCALLTYPE OverrideCreateCommandQueue(
+    ID3D12Device* self, const D3D12_COMMAND_QUEUE_DESC* desc, REFIID riid,
+    void** queue) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    auto* real = static_cast<ID3D12Device*>(object->real);
+    const HRESULT hr = real->CreateCommandQueue(desc, riid, queue);
+    if (SUCCEEDED(hr) && queue != nullptr && *queue != nullptr &&
+        riid == __uuidof(ID3D12CommandQueue)) {
+        auto* wrapped = static_cast<ForwardedObject*>(WrapObject(
+            static_cast<ID3D12CommandQueue*>(*queue), kQueueSlots,
+            __uuidof(ID3D12CommandQueue)));
+        if (wrapped != nullptr) {
+            wrapped->vtable[kExecuteCommandListsSlot] =
+                reinterpret_cast<void*>(&OverrideExecuteCommandLists);
+            *queue = static_cast<ID3D12CommandQueue*>(
+                reinterpret_cast<void*>(wrapped));
+            LogLine("ID3D12CommandQueue wrapped");
+        }
+    }
+    return hr;
+}
 
 HRESULT STDMETHODCALLTYPE OverrideCreateGraphicsPipelineState(
     ID3D12Device* self, const D3D12_GRAPHICS_PIPELINE_STATE_DESC* desc,
@@ -329,7 +374,12 @@ HRESULT STDMETHODCALLTYPE OverrideCreateCommandList(
     if (SUCCEEDED(hr) && command_list != nullptr && *command_list != nullptr &&
         riid == __uuidof(ID3D12GraphicsCommandList)) {
         auto* real_list = static_cast<ID3D12GraphicsCommandList*>(*command_list);
-        (void)real_list;  // bisect: command list not wrapped
+        ID3D12GraphicsCommandList* wrapped_list = WrapCommandList(real_list);
+        if (wrapped_list != nullptr) {
+            g_list_reals[reinterpret_cast<ID3D12CommandList*>(wrapped_list)] =
+                reinterpret_cast<ID3D12CommandList*>(real_list);
+            *command_list = wrapped_list;
+        }
     }
     return hr;
 }
@@ -416,6 +466,8 @@ ID3D12Device* WrapDevice(ID3D12Device* real) {
         reinterpret_cast<void*>(&OverrideCreateRenderTargetView);
     object->vtable[10 /* CreateGraphicsPipelineState */] =
         reinterpret_cast<void*>(&OverrideCreateGraphicsPipelineState);
+    object->vtable[8 /* CreateCommandQueue */] =
+        reinterpret_cast<void*>(&OverrideCreateCommandQueue);
     LogLine("ID3D12Device wrapped (slots=" + std::to_string(kDeviceSlots) + ")");
     return reinterpret_cast<ID3D12Device*>(object);
 }

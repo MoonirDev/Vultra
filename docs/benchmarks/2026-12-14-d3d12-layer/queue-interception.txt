@@ -1,0 +1,20 @@
+The command interception point (T-643).
+
+T-640 showed that the runtime rejects a wrapped command list at
+ExecuteCommandLists because it relies on the identity of the objects it
+created. The solution is to wrap the COMMAND QUEUE as well and substitute the
+real command-list pointers before calling the runtime:
+
+  - CreateCommandQueue returns a generic-forwarder wrapper (32 slots) with
+    ExecuteCommandLists (slot 10) overridden;
+  - CreateCommandList keeps a map from the wrapper to the real list;
+  - ExecuteCommandLists translates every pointer back and calls the real queue.
+
+Run of vultra_d3d12_app with the layer (exit 0):
+  layer log:
+    ID3D12CommandQueue wrapped
+    ID3D12CommandQueue::ExecuteCommandLists count=1
+
+So command-list wrapping is now safe (the runtime never receives the wrapper),
+which provides the interception point for translating the recorded command
+stream into Vulkan.
