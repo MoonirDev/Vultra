@@ -1,0 +1,15 @@
+Staged D3D12 pair crashes Cyberpunk (T-630).
+With d3d12.dll (Vultra proxy) + d3d12_real.dll + a matching D3D12Core.dll
+staged in bin\x64, Cyberpunk exits with -1073741819 (0xC0000005, access
+violation) within 20 s, and no game log file is written (searched the game
+directory, LOCALAPPDATA and APPDATA for files modified during the run).
+Together with the earlier evidence:
+  T-622 any app-local d3d12.dll breaks the game
+  T-624 the DXGI factory path is not ours
+  T-626 the D3D12Core proxy is not loaded (System32 core is)
+  T-627 no public third-party D3D12 layer API in the installed SDK
+  T-630 the staged pair crashes with 0xC0000005
+D3D12 interception for Cyberpunk is not achievable app-locally, and the
+user has ruled out system changes. Meeting the goal would need the user to
+allow a system-level route or provide a supported layer, on top of the
+still-missing D3D12-to-Vulkan translation and multi-GPU frame distribution.
