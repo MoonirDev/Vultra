@@ -1,0 +1,13 @@
+The Agility core as an interception point (T-625).
+D3D12Core.dll exports only:
+  D3D12GetInterface
+  D3D12SDKVersion
+for both the System32 copy and the game copy in bin\x64\D3D12.
+So proxying the core would only intercept the interface acquisition; the
+actual D3D12 objects come from the interface tables it returns, and wrapping
+those is a very large COM surface (ID3D12Device has hundreds of methods).
+Combined with T-622 (any app-local d3d12.dll breaks the Agility pairing) and
+T-624 (the DXGI factory path is not ours), there is no small interception
+step left: a D3D12 layer or interface-table wrapping is a major
+architecture effort, on top of the still-missing D3D12-to-Vulkan translation
+and multi-GPU frame distribution.
