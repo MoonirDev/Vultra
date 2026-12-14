@@ -1,0 +1,17 @@
+SRV capture and texture readback (T-657).
+
+The app creates a 2x2 RGBA8 texture (red, green, blue, yellow), binds it through
+a second descriptor-table root parameter, and the layer:
+  - captures CreateShaderResourceView (descriptor handle -> resource);
+  - resolves SetGraphicsRootDescriptorTable index 1 to that descriptor;
+  - reads the texture back through the real queue (CopyTextureRegion into a
+    READBACK buffer, fence wait, map) and logs its pixels.
+
+Log:
+  SetGraphicsRootDescriptorTable override index=0 ...
+  SetGraphicsRootDescriptorTable override index=1 ...
+  SRV texture readback 2x2 first=255,0,0,255 second=0,255,0,255
+  shadow: ... SetGraphicsRootDescriptorTable index=1 ... DrawInstanced vertices=3
+
+So a texture descriptor and its contents are captured. The next half is binding
+it as a combined image sampler in the helper Vulkan pipeline.

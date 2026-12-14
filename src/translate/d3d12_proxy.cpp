@@ -152,6 +152,10 @@ std::vector<VaResource> g_va_resources;
 // Descriptor heap and the CBV descriptors written into it.
 ID3D12DescriptorHeap* g_descriptor_heap = nullptr;
 std::map<SIZE_T, ID3D12Resource*> g_cbv_descriptors;
+std::map<SIZE_T, ID3D12Resource*> g_srv_descriptors;
+// The real queue and device, used for internal readbacks.
+ID3D12CommandQueue* g_real_queue = nullptr;
+ID3D12Device* g_real_device = nullptr;
 
 // Render-target view handle -> resource, and resource -> Vulkan mirror id.
 std::map<SIZE_T, ID3D12Resource*> g_rtv_resources;
@@ -279,6 +283,89 @@ void STDMETHODCALLTYPE OverrideCreateConstantBufferView(
     }
 }
 
+void STDMETHODCALLTYPE OverrideCreateShaderResourceView(
+    ID3D12Device* self, ID3D12Resource* resource,
+    const D3D12_SHADER_RESOURCE_VIEW_DESC* desc,
+    D3D12_CPU_DESCRIPTOR_HANDLE handle) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    static_cast<ID3D12Device*>(object->real)->CreateShaderResourceView(
+        resource, desc, handle);
+    if (resource != nullptr) g_srv_descriptors[handle.ptr] = resource;
+}
+
+// Reads a texture back through the real queue and logs its first pixels.
+void ReadBackTexture(ID3D12Resource* resource) {
+    if (resource == nullptr || g_real_device == nullptr || g_real_queue == nullptr) {
+        return;
+    }
+    const D3D12_RESOURCE_DESC desc = resource->GetDesc();
+    if (desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D) return;
+    const UINT width = static_cast<UINT>(desc.Width);
+    const UINT height = desc.Height;
+    const UINT64 bytes = static_cast<UINT64>(width) * height * 4;
+    D3D12_HEAP_PROPERTIES read_heap{};
+    read_heap.Type = D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC read_desc{};
+    read_desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    read_desc.Width = bytes;
+    read_desc.Height = 1;
+    read_desc.DepthOrArraySize = 1;
+    read_desc.MipLevels = 1;
+    read_desc.SampleDesc.Count = 1;
+    read_desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ID3D12Resource* readback = nullptr;
+    if (FAILED(g_real_device->CreateCommittedResource(
+            &read_heap, D3D12_HEAP_FLAG_NONE, &read_desc,
+            D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&readback)))) {
+        return;
+    }
+    ID3D12CommandAllocator* allocator = nullptr;
+    ID3D12GraphicsCommandList* list = nullptr;
+    g_real_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT,
+                                         IID_PPV_ARGS(&allocator));
+    g_real_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator,
+                                     nullptr, IID_PPV_ARGS(&list));
+    D3D12_TEXTURE_COPY_LOCATION source{};
+    source.pResource = resource;
+    source.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    D3D12_TEXTURE_COPY_LOCATION destination{};
+    destination.pResource = readback;
+    destination.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    destination.PlacedFootprint.Footprint.Format = desc.Format;
+    destination.PlacedFootprint.Footprint.Width = width;
+    destination.PlacedFootprint.Footprint.Height = height;
+    destination.PlacedFootprint.Footprint.Depth = 1;
+    destination.PlacedFootprint.Footprint.RowPitch = width * 4;
+    list->CopyTextureRegion(&destination, 0, 0, 0, &source, nullptr);
+    list->Close();
+    ID3D12CommandList* lists[] = {list};
+    g_real_queue->ExecuteCommandLists(1, lists);
+    ID3D12Fence* fence = nullptr;
+    g_real_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence));
+    HANDLE event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (fence != nullptr && event != nullptr) {
+        g_real_queue->Signal(fence, 5);
+        fence->SetEventOnCompletion(5, event);
+        WaitForSingleObject(event, 5000);
+        CloseHandle(event);
+    }
+    void* mapped = nullptr;
+    if (SUCCEEDED(readback->Map(0, nullptr, &mapped)) && mapped != nullptr) {
+        const auto* pixels = static_cast<const unsigned char*>(mapped);
+        char line[256] = {};
+        std::snprintf(line, sizeof(line),
+                      "SRV texture readback %ux%u first=%u,%u,%u,%u second=%u,%u,%u,%u",
+                      width, height, pixels[0], pixels[1], pixels[2], pixels[3],
+                      pixels[4], pixels[5], pixels[6], pixels[7]);
+        LogLine(line);
+        readback->Unmap(0, nullptr);
+    }
+    if (fence != nullptr) fence->Release();
+    if (list != nullptr) list->Release();
+    if (allocator != nullptr) allocator->Release();
+    readback->Release();
+}
+
 void STDMETHODCALLTYPE OverrideSetGraphicsRootDescriptorTable(
     ID3D12GraphicsCommandList* self, UINT root_parameter_index,
     D3D12_GPU_DESCRIPTOR_HANDLE base_descriptor) {
@@ -290,10 +377,18 @@ void STDMETHODCALLTYPE OverrideSetGraphicsRootDescriptorTable(
         ->SetGraphicsRootDescriptorTable(root_parameter_index, base_descriptor);
     g_shadow_stream.push_back("SetGraphicsRootDescriptorTable index=" +
                               std::to_string(root_parameter_index));
-    if (root_parameter_index != 0 || g_descriptor_heap == nullptr ||
-        base_descriptor.ptr == 0) {
+    if (g_descriptor_heap == nullptr || base_descriptor.ptr == 0) return;
+    const SIZE_T gpu_base2 =
+        g_descriptor_heap->GetGPUDescriptorHandleForHeapStart().ptr;
+    const SIZE_T cpu_base2 =
+        g_descriptor_heap->GetCPUDescriptorHandleForHeapStart().ptr;
+    if (root_parameter_index == 1) {
+        const auto srv =
+            g_srv_descriptors.find(cpu_base2 + (base_descriptor.ptr - gpu_base2));
+        if (srv != g_srv_descriptors.end()) ReadBackTexture(srv->second);
         return;
     }
+    if (root_parameter_index != 0) return;
     const SIZE_T gpu_base =
         g_descriptor_heap->GetGPUDescriptorHandleForHeapStart().ptr;
     const SIZE_T cpu_base =
@@ -471,6 +566,10 @@ HRESULT STDMETHODCALLTYPE OverrideCreateCommandQueue(
     auto* object = reinterpret_cast<ForwardedObject*>(self);
     auto* real = static_cast<ID3D12Device*>(object->real);
     const HRESULT hr = real->CreateCommandQueue(desc, riid, queue);
+    if (SUCCEEDED(hr) && queue != nullptr && *queue != nullptr) {
+        g_real_queue = static_cast<ID3D12CommandQueue*>(*queue);
+        g_real_device = real;
+    }
     if (SUCCEEDED(hr) && queue != nullptr && *queue != nullptr &&
         riid == __uuidof(ID3D12CommandQueue)) {
         auto* wrapped = static_cast<ForwardedObject*>(WrapObject(
@@ -678,6 +777,8 @@ ID3D12Device* WrapDevice(ID3D12Device* real) {
         reinterpret_cast<void*>(&OverrideCreateDescriptorHeap);
     object->vtable[17 /* CreateConstantBufferView */] =
         reinterpret_cast<void*>(&OverrideCreateConstantBufferView);
+    object->vtable[18 /* CreateShaderResourceView */] =
+        reinterpret_cast<void*>(&OverrideCreateShaderResourceView);
     LogLine("ID3D12Device wrapped (slots=" + std::to_string(kDeviceSlots) + ")");
     return reinterpret_cast<ID3D12Device*>(object);
 }

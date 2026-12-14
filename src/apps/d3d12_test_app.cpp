@@ -105,9 +105,22 @@ int main() {
                 root_parameter.DescriptorTable.pDescriptorRanges =
                     &descriptor_range;
                 root_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+                D3D12_DESCRIPTOR_RANGE srv_range{};
+                srv_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+                srv_range.NumDescriptors = 1;
+                srv_range.BaseShaderRegister = 0;
+                srv_range.OffsetInDescriptorsFromTableStart = 0;
+                D3D12_ROOT_PARAMETER srv_parameter{};
+                srv_parameter.ParameterType =
+                    D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+                srv_parameter.DescriptorTable.NumDescriptorRanges = 1;
+                srv_parameter.DescriptorTable.pDescriptorRanges = &srv_range;
+                srv_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
                 D3D12_ROOT_SIGNATURE_DESC root_desc{};
-                root_desc.NumParameters = 1;
-                root_desc.pParameters = &root_parameter;
+                D3D12_ROOT_PARAMETER root_parameters[2] = {root_parameter,
+                                                          srv_parameter};
+                root_desc.NumParameters = 2;
+                root_desc.pParameters = root_parameters;
                 root_desc.Flags =
                     D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
                 ID3DBlob* signature_blob = nullptr;
@@ -267,7 +280,7 @@ int main() {
             {
                 D3D12_DESCRIPTOR_HEAP_DESC heap_desc{};
                 heap_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-                heap_desc.NumDescriptors = 1;
+                heap_desc.NumDescriptors = 2;
                 heap_desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
                 device->CreateDescriptorHeap(&heap_desc,
                                              IID_PPV_ARGS(&descriptor_heap));
@@ -306,6 +319,91 @@ int main() {
                     &cbv_desc,
                     descriptor_heap->GetCPUDescriptorHandleForHeapStart());
             }
+            // A small texture with known contents, bound through an SRV.
+            ID3D12Resource* texture_resource = nullptr;
+            {
+                D3D12_HEAP_PROPERTIES texture_heap{};
+                texture_heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+                D3D12_RESOURCE_DESC texture_desc{};
+                texture_desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+                texture_desc.Width = 2;
+                texture_desc.Height = 2;
+                texture_desc.DepthOrArraySize = 1;
+                texture_desc.MipLevels = 1;
+                texture_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+                texture_desc.SampleDesc.Count = 1;
+                const HRESULT texture_hr = device->CreateCommittedResource(
+                    &texture_heap, D3D12_HEAP_FLAG_NONE, &texture_desc,
+                    D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                    IID_PPV_ARGS(&texture_resource));
+                std::printf("texture hr=0x%08X texture=%p\n",
+                            static_cast<unsigned>(texture_hr),
+                            static_cast<void*>(texture_resource));
+                D3D12_HEAP_PROPERTIES upload_heap{};
+                upload_heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+                D3D12_RESOURCE_DESC upload_desc{};
+                upload_desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+                upload_desc.Width = 16;
+                upload_desc.Height = 1;
+                upload_desc.DepthOrArraySize = 1;
+                upload_desc.MipLevels = 1;
+                upload_desc.SampleDesc.Count = 1;
+                upload_desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+                ID3D12Resource* upload = nullptr;
+                if (texture_resource != nullptr &&
+                    SUCCEEDED(device->CreateCommittedResource(
+                        &upload_heap, D3D12_HEAP_FLAG_NONE, &upload_desc,
+                        D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                        IID_PPV_ARGS(&upload)))) {
+                    const unsigned char texels[16] = {
+                        255, 0, 0, 255, 0, 255, 0, 255,
+                        0, 0, 255, 255, 255, 255, 0, 255};
+                    void* mapped = nullptr;
+                    if (SUCCEEDED(upload->Map(0, nullptr, &mapped))) {
+                        std::memcpy(mapped, texels, sizeof(texels));
+                        upload->Unmap(0, nullptr);
+                    }
+                    ID3D12CommandAllocator* copy_allocator = nullptr;
+                    ID3D12GraphicsCommandList* copy_list = nullptr;
+                    device->CreateCommandAllocator(
+                        D3D12_COMMAND_LIST_TYPE_DIRECT,
+                        IID_PPV_ARGS(&copy_allocator));
+                    device->CreateCommandList(
+                        0, D3D12_COMMAND_LIST_TYPE_DIRECT, copy_allocator,
+                        nullptr, IID_PPV_ARGS(&copy_list));
+                    D3D12_TEXTURE_COPY_LOCATION source{};
+                    source.pResource = upload;
+                    source.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                    source.PlacedFootprint.Footprint.Format =
+                        DXGI_FORMAT_R8G8B8A8_UNORM;
+                    source.PlacedFootprint.Footprint.Width = 2;
+                    source.PlacedFootprint.Footprint.Height = 2;
+                    source.PlacedFootprint.Footprint.Depth = 1;
+                    source.PlacedFootprint.Footprint.RowPitch = 8;
+                    D3D12_TEXTURE_COPY_LOCATION destination{};
+                    destination.pResource = texture_resource;
+                    destination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                    copy_list->CopyTextureRegion(&destination, 0, 0, 0, &source,
+                                                 nullptr);
+                    copy_list->Close();
+                    ID3D12CommandList* copy_lists[] = {copy_list};
+                    queue->ExecuteCommandLists(1, copy_lists);
+                    ID3D12Fence* copy_fence = nullptr;
+                    device->CreateFence(0, D3D12_FENCE_FLAG_NONE,
+                                        IID_PPV_ARGS(&copy_fence));
+                    HANDLE copy_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+                    if (copy_fence != nullptr && copy_event != nullptr) {
+                        queue->Signal(copy_fence, 3);
+                        copy_fence->SetEventOnCompletion(3, copy_event);
+                        WaitForSingleObject(copy_event, 5000);
+                        CloseHandle(copy_event);
+                    }
+                    if (copy_fence != nullptr) copy_fence->Release();
+                    copy_list->Release();
+                    copy_allocator->Release();
+                    upload->Release();
+                }
+            }
             ID3D12GraphicsCommandList* command_list = nullptr;
             const HRESULT list_hr = device->CreateCommandList(
                 0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator, nullptr,
@@ -339,6 +437,30 @@ int main() {
                                 command_list->SetGraphicsRootDescriptorTable(
                                     0, descriptor_heap
                                            ->GetGPUDescriptorHandleForHeapStart());
+                                if (texture_resource != nullptr) {
+                                    D3D12_SHADER_RESOURCE_VIEW_DESC srv_desc{};
+                                    srv_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+                                    srv_desc.ViewDimension =
+                                        D3D12_SRV_DIMENSION_TEXTURE2D;
+                                    srv_desc.Shader4ComponentMapping =
+                                        D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+                                    srv_desc.Texture2D.MipLevels = 1;
+                                    const UINT increment =
+                                        device->GetDescriptorHandleIncrementSize(
+                                            D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+                                    D3D12_CPU_DESCRIPTOR_HANDLE srv_handle =
+                                        descriptor_heap
+                                            ->GetCPUDescriptorHandleForHeapStart();
+                                    srv_handle.ptr += increment;
+                                    device->CreateShaderResourceView(
+                                        texture_resource, &srv_desc, srv_handle);
+                                    D3D12_GPU_DESCRIPTOR_HANDLE srv_gpu =
+                                        descriptor_heap
+                                            ->GetGPUDescriptorHandleForHeapStart();
+                                    srv_gpu.ptr += increment;
+                                    command_list->SetGraphicsRootDescriptorTable(
+                                        1, srv_gpu);
+                                }
                             }
                         }
                         command_list->DrawInstanced(3, 1, 0, 0);
@@ -457,6 +579,7 @@ int main() {
             if (vertex_buffer != nullptr) vertex_buffer->Release();
             if (constant_buffer != nullptr) constant_buffer->Release();
             if (descriptor_heap != nullptr) descriptor_heap->Release();
+            if (texture_resource != nullptr) texture_resource->Release();
             if (root_signature != nullptr) root_signature->Release();
             allocator->Release();
         }
