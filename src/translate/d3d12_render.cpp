@@ -28,6 +28,69 @@ namespace vk = vultra::vk;
 
 namespace {
 
+void LogLine(const std::string& line) {
+    wchar_t path[MAX_PATH] = {};
+    DWORD length = GetEnvironmentVariableW(L"VULTRA_D3D12_LOG", path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
+        length = GetTempPathW(MAX_PATH, path);
+        if (length == 0 || length + 16 >= MAX_PATH) return;
+        wcscat_s(path, L"vultra-d3d12.log");
+    }
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
+                              OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    const std::string text = line + "\n";
+    DWORD written = 0;
+    WriteFile(file, text.data(), static_cast<DWORD>(text.size()), &written,
+              nullptr);
+    CloseHandle(file);
+}
+
+// Logs the faulting address and a stack walk when the process crashes.
+LONG CALLBACK CrashHandler(EXCEPTION_POINTERS* info) {
+    if (info == nullptr || info->ExceptionRecord == nullptr) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    void* frames[32] = {};
+    const USHORT count = RtlCaptureStackBackTrace(0, 32, frames, nullptr);
+    std::string text = "crash code=0x";
+    char buffer[64] = {};
+    std::snprintf(buffer, sizeof(buffer), "%08X",
+                  static_cast<unsigned>(info->ExceptionRecord->ExceptionCode));
+    text += buffer;
+    text += " address=";
+    std::snprintf(buffer, sizeof(buffer), "%p",
+                  info->ExceptionRecord->ExceptionAddress);
+    text += buffer;
+    LogLine(text);
+    for (USHORT i = 0; i < count; ++i) {
+        MEMORY_BASIC_INFORMATION region{};
+        wchar_t module_path[MAX_PATH] = {};
+        const auto address = reinterpret_cast<uintptr_t>(frames[i]);
+        std::string frame = "frame " + std::to_string(i) + " ";
+        if (VirtualQuery(frames[i], &region, sizeof(region)) != 0 &&
+            region.AllocationBase != nullptr &&
+            GetModuleFileNameW(
+                static_cast<HMODULE>(region.AllocationBase),
+                module_path, MAX_PATH) != 0) {
+            const auto base =
+                reinterpret_cast<uintptr_t>(region.AllocationBase);
+            std::wstring name(module_path);
+            const size_t slash = name.find_last_of(L"\\");
+            if (slash != std::wstring::npos) name = name.substr(slash + 1);
+            std::string narrow(name.begin(), name.end());
+            std::snprintf(buffer, sizeof(buffer), "%s+0x%llX", narrow.c_str(),
+                          static_cast<unsigned long long>(address - base));
+            frame += buffer;
+        } else {
+            std::snprintf(buffer, sizeof(buffer), "%p", frames[i]);
+            frame += buffer;
+        }
+        LogLine(frame);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 struct MirrorState {
     vk::Loader loader;
     std::unique_ptr<vk::Instance> instance;
@@ -36,6 +99,15 @@ struct MirrorState {
     uint64_t luid = 0;
     bool initialized = false;
     std::mutex mutex;
+
+    ~MirrorState() {
+        // During process teardown the Vulkan loader may already be unloaded;
+        // calling into it from static destructors crashes (stack: our DLL
+        // calling a null function pointer from ntdll's init routine). Leak the
+        // handles deliberately - the OS reclaims them.
+        device.release();
+        instance.release();
+    }
 };
 
 // The last translated image, kept for the mirrored Present.
@@ -103,6 +175,11 @@ bool EnsureDevice(uint64_t luid, std::string* error) {
     g_state.gpu = *selected;
     g_state.luid = luid;
     g_state.initialized = true;
+    static bool handler_installed = false;
+    if (!handler_installed) {
+        AddVectoredExceptionHandler(1, CrashHandler);
+        handler_installed = true;
+    }
     return true;
 }
 

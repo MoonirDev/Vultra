@@ -1,0 +1,21 @@
+The Vulkan teardown crash is fixed (T-664).
+
+Stack obtained without a debugger by installing a vectored exception handler in
+the helper that logs the exception and a stack walk with module+offset:
+
+  crash code=0xC0000005 address=0000000000000000
+  frame 0 vultra_d3d12_render.dll+0x379E
+  frame 1 ntdll.dll+0xC6DF6
+  frame 2 ntdll.dll+0xC6595
+  frame 3 ntdll.dll+0x16A47E
+
+The ntdll frames are the loader's init-routine path, so a static destructor was
+calling a NULL function pointer from the Vulkan loader after it had been
+unloaded at process detach.
+
+Fix: MirrorState's destructor now releases ownership of the Vulkan device and
+instance (deliberate leak, reclaimed by the OS) instead of destroying them
+through the dead loader.
+
+Eight-run verification afterwards: 0 crashes in 8 runs (previously 8 of 8).
+The translated draw still reconciles.
