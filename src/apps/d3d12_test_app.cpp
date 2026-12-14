@@ -53,6 +53,24 @@ int main() {
         std::printf("allocator hr=0x%08X\n", static_cast<unsigned>(allocator_hr));
         if (FAILED(allocator_hr)) exit_code = 1;
         if (allocator != nullptr) allocator->Release();
+        D3D12_HEAP_PROPERTIES heap{};
+        heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+        D3D12_RESOURCE_DESC resource_desc{};
+        resource_desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        resource_desc.Width = 256;
+        resource_desc.Height = 1;
+        resource_desc.DepthOrArraySize = 1;
+        resource_desc.MipLevels = 1;
+        resource_desc.SampleDesc.Count = 1;
+        resource_desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        ID3D12Resource* resource = nullptr;
+        const HRESULT resource_hr = device->CreateCommittedResource(
+            &heap, D3D12_HEAP_FLAG_NONE, &resource_desc,
+            D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&resource));
+        std::printf("resource hr=0x%08X resource=%p\n",
+                    static_cast<unsigned>(resource_hr),
+                    static_cast<void*>(resource));
+        if (resource != nullptr) resource->Release();
     } else {
         exit_code = 1;
     }

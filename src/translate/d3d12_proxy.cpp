@@ -167,6 +167,35 @@ bool BuildForwardingVTable(IUnknown* real, uint32_t slots, void*** vtable_out,
 }
 
 constexpr uint32_t kDeviceSlots = 64;
+// ID3D12Device::CreateCommittedResource (IUnknown 3 + ID3D12Object 4 + 20).
+constexpr uint32_t kCreateCommittedResourceSlot = 27;
+
+HRESULT STDMETHODCALLTYPE OverrideCreateCommittedResource(
+    ID3D12Device* self, const D3D12_HEAP_PROPERTIES* heap_properties,
+    D3D12_HEAP_FLAGS heap_flags, const D3D12_RESOURCE_DESC* desc,
+    D3D12_RESOURCE_STATES initial_state,
+    const D3D12_CLEAR_VALUE* optimized_clear_value, REFIID riid,
+    void** resource) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    auto* real = static_cast<ID3D12Device*>(object->real);
+    const HRESULT hr = real->CreateCommittedResource(
+        heap_properties, heap_flags, desc, initial_state, optimized_clear_value,
+        riid, resource);
+    if (desc != nullptr) {
+        char line[256] = {};
+        std::snprintf(
+            line, sizeof(line),
+            "ID3D12Device::CreateCommittedResource dimension=%u %llux%ux%u "
+            "format=%u hr=0x%08X",
+            static_cast<unsigned>(desc->Dimension),
+            static_cast<unsigned long long>(desc->Width),
+            static_cast<unsigned>(desc->Height),
+            static_cast<unsigned>(desc->DepthOrArraySize),
+            static_cast<unsigned>(desc->Format), static_cast<unsigned>(hr));
+        LogLine(line);
+    }
+    return hr;
+}
 
 ID3D12Device* WrapDevice(ID3D12Device* real) {
     if (real == nullptr) return nullptr;
@@ -180,6 +209,8 @@ ID3D12Device* WrapDevice(ID3D12Device* real) {
     object->vtable[0] = reinterpret_cast<void*>(&ForwardedQueryInterface);
     object->vtable[1] = reinterpret_cast<void*>(&ForwardedAddRef);
     object->vtable[2] = reinterpret_cast<void*>(&ForwardedRelease);
+    object->vtable[kCreateCommittedResourceSlot] =
+        reinterpret_cast<void*>(&OverrideCreateCommittedResource);
     LogLine("ID3D12Device wrapped (slots=" + std::to_string(kDeviceSlots) + ")");
     return reinterpret_cast<ID3D12Device*>(object);
 }

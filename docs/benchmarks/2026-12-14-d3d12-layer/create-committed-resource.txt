@@ -1,0 +1,13 @@
+First method-level D3D12 override (T-634).
+Slot 27 of ID3D12Device (IUnknown 3 + ID3D12Object 4 + 20) is overridden
+with OverrideCreateCommittedResource, which forwards to the real device and
+logs the resource description.
+vultra_d3d12_app creates a 256-byte upload buffer:
+  resource hr=0x0 resource=... exit=0
+  layer log: ID3D12Device::CreateCommittedResource dimension=1 256x1x1
+             format=0 hr=0x0
+So the first D3D12 object is intercepted at method level, and the hook where
+a Vulkan mirror will be created is in place.
+Note: the proxy cannot link vultra_core (it would import d3d12.lib, i.e.
+itself), so the Vulkan side will live in a helper DLL loaded by the proxy,
+like vultra_live_render.dll on the D3D11 path.
