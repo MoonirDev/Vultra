@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -34,6 +35,15 @@ struct MirrorState {
 };
 
 MirrorState g_state;
+
+struct Mirror {
+    bool is_buffer = false;
+    vk::BufferAllocation buffer;
+    vk::ImageAllocation image;
+};
+
+std::map<unsigned long long, Mirror> g_mirrors;
+unsigned long long g_next_mirror = 1;
 
 void CleanupMirror() {
     std::lock_guard<std::mutex> lock(g_state.mutex);
@@ -79,7 +89,8 @@ extern "C" __declspec(dllexport) void vultra_d3d12_shutdown() {
     g_state.initialized = false;
 }
 
-extern "C" __declspec(dllexport) int vultra_d3d12_mirror_resource(
+// Mirrors a D3D12 resource and keeps it alive; returns its id (0 on failure).
+extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_mirror_resource(
     unsigned long long adapter_luid, unsigned dimension,
     unsigned long long width, unsigned height, unsigned depth_or_array,
     unsigned format, unsigned mips, char* error, size_t error_size) {
@@ -106,9 +117,13 @@ extern "C" __declspec(dllexport) int vultra_d3d12_mirror_resource(
                           error != nullptr ? error_size : 0,
                           "Vulkan buffer mirrored (%llu bytes)",
                           static_cast<unsigned long long>(buffer.allocation_size));
-            g_state.device->DestroyBuffer(buffer);
+            Mirror mirror;
+            mirror.is_buffer = true;
+            mirror.buffer = buffer;
+            g_mirrors[g_next_mirror] = mirror;
+            return g_next_mirror++;
         }
-    } else if (dimension == 2 /* TEXTURE2D */) {
+    } else if (dimension == 3 /* D3D12_RESOURCE_DIMENSION_TEXTURE2D */) {
         const VkFormat vk_format = format == 28 ? VK_FORMAT_R8G8B8A8_UNORM
                                   : format == 29 ? VK_FORMAT_R8G8B8A8_SRGB
                                                  : VK_FORMAT_UNDEFINED;
@@ -129,7 +144,10 @@ extern "C" __declspec(dllexport) int vultra_d3d12_mirror_resource(
                               error != nullptr ? error_size : 0,
                               "Vulkan image mirrored (%llux%u)",
                               static_cast<unsigned long long>(width), height);
-                g_state.device->DestroyImage(image);
+                Mirror mirror;
+                mirror.image = image;
+                g_mirrors[g_next_mirror] = mirror;
+                return g_next_mirror++;
             }
         }
     } else {
@@ -139,7 +157,56 @@ extern "C" __declspec(dllexport) int vultra_d3d12_mirror_resource(
     if (status != 0 && error != nullptr && error_size > 0) {
         std::snprintf(error, error_size, "%s", message.c_str());
     }
-    return status;
+    return 0;
+}
+
+// Clears a mirrored image to the given color, like a D3D12 render-target clear.
+extern "C" __declspec(dllexport) int vultra_d3d12_clear_image(
+    unsigned long long id, float red, float green, float blue, float alpha) {
+    std::lock_guard<std::mutex> lock(g_state.mutex);
+    const auto found = g_mirrors.find(id);
+    if (found == g_mirrors.end() || found->second.is_buffer ||
+        g_state.device == nullptr) {
+        return -1;
+    }
+    const auto& fn = g_state.device->fn();
+    std::string message;
+    VkCommandBuffer command_buffer =
+        g_state.device->AllocateCommandBuffer(&message);
+    if (command_buffer == VK_NULL_HANDLE) return -1;
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    fn.vkBeginCommandBuffer(command_buffer, &begin);
+    VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = found->second.image.image;
+    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.layerCount = 1;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                            nullptr, 1, &barrier);
+    VkClearColorValue color{};
+    color.float32[0] = red;
+    color.float32[1] = green;
+    color.float32[2] = blue;
+    color.float32[3] = alpha;
+    VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    fn.vkCmdClearColorImage(command_buffer, found->second.image.image,
+                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &color, 1,
+                            &range);
+    fn.vkEndCommandBuffer(command_buffer);
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &command_buffer;
+    const VkResult submit_result =
+        fn.vkQueueSubmit(g_state.device->queue(), 1, &submit, VK_NULL_HANDLE);
+    g_state.device->WaitIdle();
+    g_state.device->FreeCommandBuffer(command_buffer);
+    return submit_result == VK_SUCCESS ? 0 : -1;
 }
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {

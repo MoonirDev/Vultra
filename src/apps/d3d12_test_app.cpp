@@ -44,6 +44,43 @@ int main() {
         std::printf("allocator hr=0x%08X\n", static_cast<unsigned>(allocator_hr));
         if (FAILED(allocator_hr)) exit_code = 1;
         if (allocator != nullptr) {
+            // Render-target texture, RTV and a clear recorded on the list.
+            D3D12_HEAP_PROPERTIES target_heap{};
+            target_heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+            D3D12_RESOURCE_DESC target_desc{};
+            target_desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+            target_desc.Width = 64;
+            target_desc.Height = 64;
+            target_desc.DepthOrArraySize = 1;
+            target_desc.MipLevels = 1;
+            target_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            target_desc.SampleDesc.Count = 1;
+            target_desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+            D3D12_CLEAR_VALUE clear_value{};
+            clear_value.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            clear_value.Color[0] = 0.0f;
+            clear_value.Color[1] = 0.0f;
+            clear_value.Color[2] = 0.0f;
+            clear_value.Color[3] = 1.0f;
+            ID3D12Resource* target = nullptr;
+            const HRESULT target_hr = device->CreateCommittedResource(
+                &target_heap, D3D12_HEAP_FLAG_NONE, &target_desc,
+                D3D12_RESOURCE_STATE_RENDER_TARGET, &clear_value,
+                IID_PPV_ARGS(&target));
+            std::printf("target hr=0x%08X target=%p\n",
+                        static_cast<unsigned>(target_hr),
+                        static_cast<void*>(target));
+            if (FAILED(target_hr)) exit_code = 1;
+            D3D12_DESCRIPTOR_HEAP_DESC heap_desc{};
+            heap_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+            heap_desc.NumDescriptors = 1;
+            ID3D12DescriptorHeap* rtv_heap = nullptr;
+            device->CreateDescriptorHeap(&heap_desc, IID_PPV_ARGS(&rtv_heap));
+            D3D12_CPU_DESCRIPTOR_HANDLE rtv_handle{};
+            if (rtv_heap != nullptr && target != nullptr) {
+                rtv_handle = rtv_heap->GetCPUDescriptorHandleForHeapStart();
+                device->CreateRenderTargetView(target, nullptr, rtv_handle);
+            }
             ID3D12GraphicsCommandList* command_list = nullptr;
             const HRESULT list_hr = device->CreateCommandList(
                 0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator, nullptr,
@@ -53,9 +90,16 @@ int main() {
                         static_cast<void*>(command_list));
             if (FAILED(list_hr)) exit_code = 1;
             if (command_list != nullptr) {
+                if (rtv_heap != nullptr) {
+                    const float clear_color[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+                    command_list->ClearRenderTargetView(rtv_handle, clear_color, 0,
+                                                        nullptr);
+                }
                 command_list->Close();
                 command_list->Release();
             }
+            if (rtv_heap != nullptr) rtv_heap->Release();
+            if (target != nullptr) target->Release();
             allocator->Release();
         }
         D3D12_HEAP_PROPERTIES heap{};

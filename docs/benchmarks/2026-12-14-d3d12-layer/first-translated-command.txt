@@ -1,0 +1,24 @@
+The first translated D3D12 command (T-638).
+
+The layer tracks render-target views (CreateRenderTargetView -> handle/resource),
+stores the Vulkan mirror id per resource (CreateCommittedResource), and overrides
+ClearRenderTargetView (slot 48) on the wrapped command list: the call is
+forwarded to D3D12 and the matching mirrored Vulkan image is cleared with
+vkCmdClearColorImage.
+
+Fixed along the way: D3D12_RESOURCE_DIMENSION_TEXTURE2D is 3 (not 2), and a
+render-target resource needs D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET plus a clear
+value.
+
+Run of vultra_d3d12_app:
+  target hr=0x0  command list hr=0x0  resource hr=0x0  exit=0
+  layer log:
+    Vulkan mirror status=0 Vulkan image mirrored (64x64)
+    ID3D12Device::CreateCommittedResource dimension=3 64x64x1 format=28 hr=0x0
+    ID3D12Device::CreateCommandList type=0 hr=0x0
+    ID3D12GraphicsCommandList wrapped (slots=128)
+    Vulkan clear status=0 id=1
+    Vulkan mirror status=0 Vulkan buffer mirrored (256 bytes)
+
+So the D3D12-to-Vulkan path now translates a real command, not just resource
+creation.

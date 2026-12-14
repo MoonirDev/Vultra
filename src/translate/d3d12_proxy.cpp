@@ -16,6 +16,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <cwchar>
 #include <string>
 
@@ -100,6 +101,8 @@ namespace {
 // Generic COM forwarder: the wrapper's vtable entries are x64 thunks that put
 // the real object in rcx and jump to its method, preserving every other
 // argument register. Selected slots are overridden with real implementations.
+bool g_helper_loaded = false;
+
 HMODULE HelperModule() {
     static HMODULE module = [] {
         HMODULE self = nullptr;
@@ -114,7 +117,9 @@ HMODULE HelperModule() {
         const size_t slash = helper.find_last_of(L"\\");
         if (slash == std::wstring::npos) return static_cast<HMODULE>(nullptr);
         helper = helper.substr(0, slash + 1) + L"vultra_d3d12_render.dll";
-        return LoadLibraryW(helper.c_str());
+        HMODULE loaded = LoadLibraryW(helper.c_str());
+        if (loaded != nullptr) g_helper_loaded = true;
+        return loaded;
     }();
     return module;
 }
@@ -125,6 +130,10 @@ T HelperProc(const char* name) {
     if (module == nullptr) return nullptr;
     return reinterpret_cast<T>(GetProcAddress(module, name));
 }
+
+// Render-target view handle -> resource, and resource -> Vulkan mirror id.
+std::map<SIZE_T, ID3D12Resource*> g_rtv_resources;
+std::map<ID3D12Resource*, unsigned long long> g_resource_mirrors;
 
 struct ForwardedObject {
     void** vtable = nullptr;
@@ -155,7 +164,8 @@ ULONG STDMETHODCALLTYPE ForwardedRelease(IUnknown* self) {
     auto* object = reinterpret_cast<ForwardedObject*>(self);
     const ULONG remaining = --object->references;
     if (remaining == 0) {
-        if (IsEqualIID(object->primary_iid, __uuidof(ID3D12Device))) {
+        if (g_helper_loaded &&
+            IsEqualIID(object->primary_iid, __uuidof(ID3D12Device))) {
             // Last release of the device wrapper: destroy the Vulkan side from
             // the application thread, before any DLL unload.
             using ShutdownFn = void (*)();
@@ -216,6 +226,44 @@ constexpr uint32_t kCreateCommittedResourceSlot = 27;
 
 ID3D12GraphicsCommandList* WrapCommandList(ID3D12GraphicsCommandList* real);
 
+HRESULT STDMETHODCALLTYPE OverrideCreateRenderTargetView(
+    ID3D12Device* self, ID3D12Resource* resource,
+    const D3D12_RENDER_TARGET_VIEW_DESC* desc,
+    D3D12_CPU_DESCRIPTOR_HANDLE handle) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    auto* real = static_cast<ID3D12Device*>(object->real);
+    real->CreateRenderTargetView(resource, desc, handle);
+    const HRESULT hr = S_OK;
+    if (resource != nullptr) {
+        g_rtv_resources[handle.ptr] = resource;
+    }
+    return hr;
+}
+
+void STDMETHODCALLTYPE OverrideClearRenderTargetView(
+    ID3D12GraphicsCommandList* self, D3D12_CPU_DESCRIPTOR_HANDLE rtv,
+    const FLOAT color[4], UINT rect_count, const D3D12_RECT* rects) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    auto* real = static_cast<ID3D12GraphicsCommandList*>(object->real);
+    real->ClearRenderTargetView(rtv, color, rect_count, rects);
+    const auto resource = g_rtv_resources.find(rtv.ptr);
+    if (resource != g_rtv_resources.end()) {
+        const auto mirror = g_resource_mirrors.find(resource->second);
+        if (mirror != g_resource_mirrors.end()) {
+            using ClearFn = int (*)(unsigned long long, float, float, float, float);
+            const auto clear =
+                HelperProc<ClearFn>("vultra_d3d12_clear_image");
+            if (clear != nullptr) {
+                const int status =
+                    clear(mirror->second, color[0], color[1], color[2], color[3]);
+                LogLine(std::string("Vulkan clear status=") +
+                        std::to_string(status) + " id=" +
+                        std::to_string(mirror->second));
+            }
+        }
+    }
+}
+
 HRESULT STDMETHODCALLTYPE OverrideCreateCommandList(
     ID3D12Device* self, UINT node_mask, D3D12_COMMAND_LIST_TYPE type,
     ID3D12CommandAllocator* allocator, ID3D12PipelineState* initial_state,
@@ -251,9 +299,9 @@ HRESULT STDMETHODCALLTYPE OverrideCreateCommittedResource(
     if (SUCCEEDED(hr) && desc != nullptr) {
         // The Vulkan side lives in a helper DLL: this proxy is d3d12.dll and
         // cannot link vultra_core.
-        using MirrorFn = int (*)(unsigned long long, unsigned, unsigned long long,
-                                 unsigned, unsigned, unsigned, unsigned, char*,
-                                 size_t);
+        using MirrorFn = unsigned long long (*)(
+            unsigned long long, unsigned, unsigned long long, unsigned, unsigned,
+            unsigned, unsigned, char*, size_t);
         static const MirrorFn mirror =
             HelperProc<MirrorFn>("vultra_d3d12_mirror_resource");
         if (mirror != nullptr) {
@@ -261,11 +309,16 @@ HRESULT STDMETHODCALLTYPE OverrideCreateCommittedResource(
             unsigned long long luid_value = 0;
             std::memcpy(&luid_value, &adapter_luid, sizeof(luid_value));
             char mirror_error[256] = {};
-            const int status = mirror(
+            const unsigned long long mirror_id = mirror(
                 luid_value, static_cast<unsigned>(desc->Dimension), desc->Width,
                 desc->Height, desc->DepthOrArraySize,
                 static_cast<unsigned>(desc->Format), desc->MipLevels,
                 mirror_error, sizeof(mirror_error));
+            const int status = mirror_id != 0 ? 0 : -1;
+            if (mirror_id != 0 && resource != nullptr && *resource != nullptr) {
+                g_resource_mirrors[static_cast<ID3D12Resource*>(*resource)] =
+                    mirror_id;
+            }
             LogLine(std::string("Vulkan mirror status=") + std::to_string(status) +
                     " " + mirror_error);
         }
@@ -310,6 +363,8 @@ ID3D12Device* WrapDevice(ID3D12Device* real) {
         reinterpret_cast<void*>(&OverrideCreateCommittedResource);
     object->vtable[kCreateCommandListSlot] =
         reinterpret_cast<void*>(&OverrideCreateCommandList);
+    object->vtable[20 /* CreateRenderTargetView */] =
+        reinterpret_cast<void*>(&OverrideCreateRenderTargetView);
     LogLine("ID3D12Device wrapped (slots=" + std::to_string(kDeviceSlots) + ")");
     return reinterpret_cast<ID3D12Device*>(object);
 }
@@ -318,6 +373,8 @@ ID3D12GraphicsCommandList* WrapCommandList(ID3D12GraphicsCommandList* real) {
     auto* object = static_cast<ForwardedObject*>(WrapObject(
         real, kCommandListSlots, __uuidof(ID3D12GraphicsCommandList)));
     if (object == nullptr) return nullptr;
+    object->vtable[48 /* ClearRenderTargetView */] =
+        reinterpret_cast<void*>(&OverrideClearRenderTargetView);
     LogLine("ID3D12GraphicsCommandList wrapped (slots=" +
             std::to_string(kCommandListSlots) + ")");
     return reinterpret_cast<ID3D12GraphicsCommandList*>(object);
