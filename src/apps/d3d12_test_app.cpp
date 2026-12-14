@@ -119,8 +119,19 @@ int main() {
                 D3D12_ROOT_SIGNATURE_DESC root_desc{};
                 D3D12_ROOT_PARAMETER root_parameters[2] = {root_parameter,
                                                           srv_parameter};
+                D3D12_STATIC_SAMPLER_DESC static_sampler{};
+                static_sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_POINT;
+                static_sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+                static_sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+                static_sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+                static_sampler.ShaderRegister = 0;
+                static_sampler.RegisterSpace = 0;
+                static_sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+                static_sampler.MaxLOD = D3D12_FLOAT32_MAX;
                 root_desc.NumParameters = 2;
                 root_desc.pParameters = root_parameters;
+                root_desc.NumStaticSamplers = 1;
+                root_desc.pStaticSamplers = &static_sampler;
                 root_desc.Flags =
                     D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
                 ID3DBlob* signature_blob = nullptr;
@@ -137,14 +148,19 @@ int main() {
                 const char* hlsl =
                     "cbuffer cb0 : register(b0) { float4 offset; };\n"
                     "struct VSIn { float3 pos : POSITION; float4 color : COLOR; };\n"
-                    "struct VSOut { float4 pos : SV_POSITION; float4 color : COLOR; };\n"
+                    "struct VSOut { float4 pos : SV_POSITION; float4 color : COLOR; float2 uv : TEXCOORD0; };\n"
                     "VSOut VSMain(VSIn input) {\n"
                     "  VSOut output;\n"
                     "  output.pos = float4(input.pos + offset.xyz, 1.0);\n"
                     "  output.color = input.color;\n"
+                    "  output.uv = (input.pos.xy + 1.0) * 0.5;\n"
                     "  return output;\n"
                     "}\n"
-                    "float4 PSMain(VSOut input) : SV_TARGET { return input.color; }\n";
+                    "Texture2D t0 : register(t0);\n"
+                    "SamplerState s0 : register(s0);\n"
+                    "float4 PSMain(VSOut input) : SV_TARGET {\n"
+                    "  return input.color * t0.SampleLevel(s0, input.uv, 0.0);\n"
+                    "}\n";
                 ID3DBlob* vs_blob = nullptr;
                 ID3DBlob* ps_blob = nullptr;
                 D3DCompile(hlsl, std::strlen(hlsl), "draw.hlsl", nullptr, nullptr,

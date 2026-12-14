@@ -358,6 +358,19 @@ void ReadBackTexture(ID3D12Resource* resource) {
                       width, height, pixels[0], pixels[1], pixels[2], pixels[3],
                       pixels[4], pixels[5], pixels[6], pixels[7]);
         LogLine(line);
+        using SetTextureFn = int (*)(const void*, size_t, unsigned, unsigned,
+                                     char*, size_t);
+        const auto set_texture =
+            HelperProc<SetTextureFn>("vultra_d3d12_set_texture");
+        if (set_texture != nullptr) {
+            char texture_error[256] = {};
+            const int status = set_texture(pixels, static_cast<size_t>(width) *
+                                                        height * 4,
+                                           width, height, texture_error,
+                                           sizeof(texture_error));
+            LogLine(std::string("texture handoff status=") +
+                    std::to_string(status) + " " + texture_error);
+        }
         readback->Unmap(0, nullptr);
     }
     if (fence != nullptr) fence->Release();

@@ -59,6 +59,9 @@ std::vector<unsigned char> g_ps_spirv;
 std::vector<unsigned char> g_vertex_data;
 unsigned g_vertex_stride = 0;
 std::vector<unsigned char> g_constant_buffer;
+std::vector<unsigned char> g_texture_data;
+uint32_t g_texture_width = 0;
+uint32_t g_texture_height = 0;
 float g_clear_color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 unsigned long long g_next_mirror = 1;
 
@@ -252,8 +255,22 @@ extern "C" __declspec(dllexport) int vultra_d3d12_set_pipeline(
         }
         return -1;
     }
+    // Canonicalize the backend's raw set-0 bindings to the Vultra layout
+    // (VS set 0, PS set 1 with sampler/image/combined registers).
     g_vs_spirv = vs.spirv;
     g_ps_spirv = ps.spirv;
+    vultra::translate::ExternalStageBindingCounts vs_counts;
+    vultra::translate::ExternalStageBindingCounts ps_counts;
+    bool changed = false;
+    if (!vultra::translate::CanonicalizeExternalVertexBindings(
+            &g_vs_spirv, &vs_counts, &changed) ||
+        !vultra::translate::CanonicalizeExternalPixelBindings(
+            &g_ps_spirv, &ps_counts, &changed)) {
+        if (error != nullptr && error_size > 0) {
+            std::snprintf(error, error_size, "binding canonicalization failed");
+        }
+        return -1;
+    }
     // Keep the translated modules for offline inspection.
     if (FILE* vs_file = nullptr; _wfopen_s(&vs_file, L"vultra-d3d12-vs.spv", L"wb") == 0 && vs_file != nullptr) {
         std::fwrite(g_vs_spirv.data(), 1, g_vs_spirv.size(), vs_file);
@@ -288,6 +305,28 @@ extern "C" __declspec(dllexport) int vultra_d3d12_set_vertex_data(
     if (error != nullptr && error_size > 0) {
         std::snprintf(error, error_size, "kept %u bytes stride %u",
                       static_cast<unsigned>(size), stride);
+    }
+    return 0;
+}
+
+// Keeps the captured SRV texture contents for the next translated draw.
+extern "C" __declspec(dllexport) int vultra_d3d12_set_texture(
+    const void* data, size_t size, unsigned width, unsigned height,
+    char* error, size_t error_size) {
+    std::lock_guard<std::mutex> lock(g_state.mutex);
+    if (data == nullptr || size == 0 || width == 0 || height == 0) {
+        if (error != nullptr && error_size > 0) {
+            std::snprintf(error, error_size, "invalid texture data");
+        }
+        return -1;
+    }
+    const auto* bytes = static_cast<const unsigned char*>(data);
+    g_texture_data.assign(bytes, bytes + size);
+    g_texture_width = width;
+    g_texture_height = height;
+    if (error != nullptr && error_size > 0) {
+        std::snprintf(error, error_size, "kept %u bytes %ux%u",
+                      static_cast<unsigned>(size), width, height);
     }
     return 0;
 }
@@ -429,10 +468,37 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
                                       &set_layout) != VK_SUCCESS) {
         return fail("vkCreateDescriptorSetLayout failed");
     }
+    const bool has_texture = !g_texture_data.empty();
+    // The canonical PS set uses separate sampler (4 + reg) and sampled image
+    // (12 + reg) bindings, plus the combined form (20 + reg).
+    VkDescriptorSetLayoutBinding sampler_bindings[3]{};
+    sampler_bindings[0].binding = 4;  // s0
+    sampler_bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+    sampler_bindings[0].descriptorCount = 1;
+    sampler_bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    sampler_bindings[1].binding = 12;  // t0
+    sampler_bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+    sampler_bindings[1].descriptorCount = 1;
+    sampler_bindings[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    sampler_bindings[2].binding = 20;  // combined t0/s0
+    sampler_bindings[2].descriptorType =
+        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    sampler_bindings[2].descriptorCount = 1;
+    sampler_bindings[2].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    VkDescriptorSetLayoutCreateInfo sampler_layout_info{
+        VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    sampler_layout_info.bindingCount = has_texture ? 3u : 0u;
+    sampler_layout_info.pBindings = has_texture ? sampler_bindings : nullptr;
+    VkDescriptorSetLayout sampler_set_layout = VK_NULL_HANDLE;
+    if (fn.vkCreateDescriptorSetLayout(device, &sampler_layout_info, nullptr,
+                                      &sampler_set_layout) != VK_SUCCESS) {
+        return fail("vkCreateDescriptorSetLayout (sampler) failed");
+    }
+    const VkDescriptorSetLayout set_layouts[2] = {set_layout, sampler_set_layout};
     VkPipelineLayoutCreateInfo layout_info{
         VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-    layout_info.setLayoutCount = has_constants ? 1u : 0u;
-    layout_info.pSetLayouts = has_constants ? &set_layout : nullptr;
+    layout_info.setLayoutCount = has_constants ? 2u : 1u;
+    layout_info.pSetLayouts = has_constants ? set_layouts : &sampler_set_layout;
     VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
     if (fn.vkCreatePipelineLayout(device, &layout_info, nullptr, &pipeline_layout) !=
         VK_SUCCESS) {
@@ -556,6 +622,60 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
         write.pBufferInfo = &buffer_info;
         fn.vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
     }
+    // Texture upload and combined image sampler.
+    vk::BufferAllocation texture_staging;
+    vk::ImageAllocation texture_image;
+    VkSampler texture_sampler = VK_NULL_HANDLE;
+    VkDescriptorPool sampler_pool = VK_NULL_HANDLE;
+    VkDescriptorSet sampler_set = VK_NULL_HANDLE;
+    if (has_texture) {
+        texture_image = g_state.device->CreateImage2D(
+            g_texture_width, g_texture_height, VK_FORMAT_R8G8B8A8_UNORM,
+            VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+            VK_IMAGE_ASPECT_COLOR_BIT, &message, true);
+        if (!texture_image.image) return fail("texture image creation failed");
+        texture_staging = g_state.device->CreateBuffer(
+            g_texture_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &message, true);
+        if (!texture_staging.buffer) return fail("texture staging creation failed");
+        std::memcpy(texture_staging.mapped, g_texture_data.data(),
+                    g_texture_data.size());
+        VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        sampler_info.magFilter = VK_FILTER_NEAREST;
+        sampler_info.minFilter = VK_FILTER_NEAREST;
+        sampler_info.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        sampler_info.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        sampler_info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        sampler_info.maxLod = VK_LOD_CLAMP_NONE;
+        if (fn.vkCreateSampler(device, &sampler_info, nullptr, &texture_sampler) !=
+            VK_SUCCESS) {
+            return fail("vkCreateSampler failed");
+        }
+        VkDescriptorPoolSize pool_sizes[3] = {
+            {VK_DESCRIPTOR_TYPE_SAMPLER, 1},
+            {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1},
+            {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1}};
+        VkDescriptorPoolCreateInfo pool_info{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        pool_info.maxSets = 1;
+        pool_info.poolSizeCount = 3;
+        pool_info.pPoolSizes = pool_sizes;
+        if (fn.vkCreateDescriptorPool(device, &pool_info, nullptr,
+                                     &sampler_pool) != VK_SUCCESS) {
+            return fail("vkCreateDescriptorPool (sampler) failed");
+        }
+        VkDescriptorSetAllocateInfo sampler_set_info{
+            VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        sampler_set_info.descriptorPool = sampler_pool;
+        sampler_set_info.descriptorSetCount = 1;
+        sampler_set_info.pSetLayouts = &sampler_set_layout;
+        if (fn.vkAllocateDescriptorSets(device, &sampler_set_info, &sampler_set) !=
+            VK_SUCCESS) {
+            return fail("vkAllocateDescriptorSets (sampler) failed");
+        }
+    }
     VkCommandBuffer command_buffer = g_state.device->AllocateCommandBuffer(&message);
     if (command_buffer == VK_NULL_HANDLE) return fail("command buffer allocation failed");
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -573,6 +693,66 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
                             VK_SUBPASS_CONTENTS_INLINE);
     fn.vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                           pipeline);
+    if (has_texture) {
+        VkImageMemoryBarrier upload_barrier{
+            VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        upload_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        upload_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        upload_barrier.image = texture_image.image;
+        upload_barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        upload_barrier.subresourceRange.levelCount = 1;
+        upload_barrier.subresourceRange.layerCount = 1;
+        upload_barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        upload_barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        upload_barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                                nullptr, 1, &upload_barrier);
+        VkBufferImageCopy texture_copy{};
+        texture_copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        texture_copy.imageSubresource.layerCount = 1;
+        texture_copy.imageExtent = {g_texture_width, g_texture_height, 1};
+        fn.vkCmdCopyBufferToImage(command_buffer, texture_staging.buffer,
+                                  texture_image.image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+                                  &texture_copy);
+        upload_barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        upload_barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        upload_barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        upload_barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        fn.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0,
+                                nullptr, 0, nullptr, 1, &upload_barrier);
+        VkDescriptorImageInfo sampler_image{};
+        sampler_image.sampler = texture_sampler;
+        sampler_image.imageView = texture_image.view;
+        sampler_image.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        VkWriteDescriptorSet sampler_writes[3]{};
+        sampler_writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        sampler_writes[0].dstSet = sampler_set;
+        sampler_writes[0].dstBinding = 4;
+        sampler_writes[0].descriptorCount = 1;
+        sampler_writes[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+        sampler_writes[0].pImageInfo = &sampler_image;
+        sampler_writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        sampler_writes[1].dstSet = sampler_set;
+        sampler_writes[1].dstBinding = 12;
+        sampler_writes[1].descriptorCount = 1;
+        sampler_writes[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+        sampler_writes[1].pImageInfo = &sampler_image;
+        sampler_writes[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        sampler_writes[2].dstSet = sampler_set;
+        sampler_writes[2].dstBinding = 20;
+        sampler_writes[2].descriptorCount = 1;
+        sampler_writes[2].descriptorType =
+            VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        sampler_writes[2].pImageInfo = &sampler_image;
+        fn.vkUpdateDescriptorSets(device, 3, sampler_writes, 0, nullptr);
+        fn.vkCmdBindDescriptorSets(command_buffer,
+                                  VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                  pipeline_layout, 1, 1, &sampler_set, 0,
+                                  nullptr);
+    }
     if (descriptor_set != VK_NULL_HANDLE) {
         fn.vkCmdBindDescriptorSets(command_buffer,
                                   VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -670,6 +850,21 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     fn.vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
     fn.vkDestroyFramebuffer(device, framebuffer, nullptr);
     fn.vkDestroyRenderPass(device, render_pass, nullptr);
+    if (texture_sampler != VK_NULL_HANDLE) {
+        fn.vkDestroySampler(device, texture_sampler, nullptr);
+    }
+    if (sampler_pool != VK_NULL_HANDLE) {
+        fn.vkDestroyDescriptorPool(device, sampler_pool, nullptr);
+    }
+    if (sampler_set_layout != VK_NULL_HANDLE) {
+        fn.vkDestroyDescriptorSetLayout(device, sampler_set_layout, nullptr);
+    }
+    if (texture_staging.buffer != VK_NULL_HANDLE) {
+        g_state.device->DestroyBuffer(texture_staging);
+    }
+    if (texture_image.image != VK_NULL_HANDLE) {
+        g_state.device->DestroyImage(texture_image);
+    }
     if (descriptor_pool != VK_NULL_HANDLE) {
         fn.vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
     }

@@ -1,0 +1,20 @@
+A sampled SRV texture reconciles bit-exactly (T-658).
+
+The app PS now samples the bound texture:
+  Texture2D t0 : register(t0); SamplerState s0 : register(s0);
+  return input.color * t0.SampleLevel(s0, input.uv, 0.0);
+with a static point/clamp sampler and the SRV bound through root table 1.
+
+The layer passes the read-back texture to the helper (vultra_d3d12_set_texture),
+which uploads it as a Vulkan image and binds it at the canonical PS registers:
+separate sampler (set 1, 4), sampled image (set 1, 12) and combined (set 1, 20).
+The helper now also runs the project canonicalizer on both translated stages -
+without it the raw backend bindings all sit at set 0 and overlap the VS UBO,
+and vkCreateGraphicsPipelines failed.
+
+Result:
+  d3d12 readback checksum  = 0x9853F0F798949F75  first 64,128,191  center 0,0,111
+  translated draw checksum = 0x9853F0F798949F75  first 64,128,191  center 0,0,111
+  (VS 1932 bytes, PS 1520 bytes after canonicalization)
+
+Byte-identical, so SRV texture descriptors and their contents translate exactly.
