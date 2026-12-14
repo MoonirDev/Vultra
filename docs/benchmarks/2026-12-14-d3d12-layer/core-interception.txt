@@ -1,0 +1,16 @@
+The D3D12Core layer foundation (T-631).
+Setup: a clean directory with d3d12.dll (System32 stub), D3D12Core.dll (our
+core proxy) and D3D12Core_real.dll (System32 core). vultra_d3d12_app then
+creates its device normally:
+  adapter=AMD Radeon RX 6500 XT device hr=0x0 queue hr=0x0 allocator hr=0x0
+and our core proxy logged the interface acquisition:
+  D3D12GetInterface clsid={AFEE8EAE-417D-4AC1-99A6-BDEE414E4DA2}
+    riid={DFAFDD2C-355F-4CB3-A8B2-EA7F9260148B} hr=0x0 ptr=...
+So the layer mechanism works: with the matching stub/core pair our proxy
+sits in the D3D12 interface path and the app runs unmodified.
+Both GUIDs are internal - they are not in the public Windows SDK headers -
+so wrapping the returned interface depends on reverse-engineered vtables.
+The alternative documented surface is the public ID3D12Device obtained from
+D3D12CreateDevice, whose COM surface is very large.
+Next: identify the returned interface empirically (its vtable behaviour) or
+plan the public-device wrapping architecture.
