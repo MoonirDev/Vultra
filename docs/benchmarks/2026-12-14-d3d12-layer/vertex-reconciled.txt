@@ -1,0 +1,19 @@
+The translated vertex draw reconciles bit-exactly (T-649).
+
+Diagnosis chain:
+  - sample pixels: translated first/center were the clear color while D3D12 was
+    128,1,127,255 / 128,65,63,255;
+  - the dumped translated VS has POSITION at Location 0 and COLOR at Location 1
+    (matching the pipeline attributes) and writes gl_Position with w=1;
+  - a magenta clear proved the render pass and readback run;
+  - the first captured vertex is (-1,-1,0) and the buffer is bound (vb=1).
+Root cause: the Vulkan vertex buffer was destroyed immediately after recording
+vkCmdDraw, i.e. BEFORE the command buffer was submitted - a use-after-free, so
+the GPU read garbage vertices. Moving the destroy after the submission fixed it.
+
+Result with the real vertex buffer and the application shaders:
+  d3d12 readback checksum = 0xD6AFAB49448D94E5  first 128,1,127,255 center 128,65,63,255
+  translated draw checksum = 0xD6AFAB49448D94E5  first 128,1,127,255 center 128,65,63,255
+
+Byte-identical, so D3D12 vertex data, the input layout, the translated VS/PS and
+the Vulkan pipeline now reproduce the D3D12 render exactly.

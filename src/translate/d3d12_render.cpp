@@ -63,7 +63,13 @@ void CleanupMirror() {
 bool EnsureDevice(uint64_t luid, std::string* error) {
     if (g_state.initialized && g_state.luid == luid && g_state.device) return true;
     if (!g_state.loader.Initialize(error)) return false;
+    wchar_t validation_text[8] = {};
+    const bool validation =
+        GetEnvironmentVariableW(L"VULTRA_D3D12_VALIDATION", validation_text, 8) == 1 &&
+        validation_text[0] == L'1';
     vk::Instance::Options options;
+    options.enable_validation = validation;
+    options.enable_debug_messages = validation;
     g_state.instance = vk::Instance::Create(g_state.loader, options, error);
     if (!g_state.instance) return false;
     const auto gpus = g_state.instance->EnumerateGpus(error);
@@ -78,7 +84,8 @@ bool EnsureDevice(uint64_t luid, std::string* error) {
         if (error) *error = "no Vulkan GPU matches the D3D12 adapter LUID";
         return false;
     }
-    g_state.device = vk::Device::Create(g_state.loader, *selected, false, error);
+    g_state.device = vk::Device::Create(g_state.loader, *selected, validation,
+                                       error);
     if (!g_state.device) return false;
     g_state.luid = luid;
     g_state.initialized = true;
@@ -203,6 +210,15 @@ extern "C" __declspec(dllexport) int vultra_d3d12_set_pipeline(
     }
     g_vs_spirv = vs.spirv;
     g_ps_spirv = ps.spirv;
+    // Keep the translated modules for offline inspection.
+    if (FILE* vs_file = nullptr; _wfopen_s(&vs_file, L"vultra-d3d12-vs.spv", L"wb") == 0 && vs_file != nullptr) {
+        std::fwrite(g_vs_spirv.data(), 1, g_vs_spirv.size(), vs_file);
+        std::fclose(vs_file);
+    }
+    if (FILE* ps_file = nullptr; _wfopen_s(&ps_file, L"vultra-d3d12-ps.spv", L"wb") == 0 && ps_file != nullptr) {
+        std::fwrite(g_ps_spirv.data(), 1, g_ps_spirv.size(), ps_file);
+        std::fclose(ps_file);
+    }
     if (error != nullptr && error_size > 0) {
         std::snprintf(error, error_size, "VS %u bytes, PS %u bytes",
                       static_cast<unsigned>(g_vs_spirv.size()),
@@ -441,9 +457,6 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
         }
     }
     fn.vkCmdDraw(command_buffer, 3, 1, 0, 0);
-    if (vertex_buffer.buffer != VK_NULL_HANDLE) {
-        g_state.device->DestroyBuffer(vertex_buffer);
-    }
     fn.vkCmdEndRenderPass(command_buffer);
     VkBufferImageCopy copy{};
     copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -471,17 +484,27 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
         const size_t center = (static_cast<size_t>(mirror.height) / 2 *
                                    mirror.width +
                                mirror.width / 2) * 4;
+        float v0[3] = {0.0f, 0.0f, 0.0f};
+        if (g_vertex_data.size() >= 12) {
+            std::memcpy(v0, g_vertex_data.data(), sizeof(v0));
+        }
         if (error != nullptr && error_size > 0) {
             std::snprintf(error, error_size,
-                          "first=%u,%u,%u,%u center=%u,%u,%u,%u vb=%d stride=%u",
+                          "first=%u,%u,%u,%u center=%u,%u,%u,%u vb=%d stride=%u "
+                          "v0=%.2f,%.2f,%.2f",
                           bytes[0], bytes[1], bytes[2], bytes[3],
                           bytes[center + 0], bytes[center + 1],
                           bytes[center + 2], bytes[center + 3],
-                          vertex_bound ? 1 : 0, g_vertex_stride);
+                          vertex_bound ? 1 : 0, g_vertex_stride, v0[0], v0[1],
+                          v0[2]);
         }
     }
     g_state.device->FreeCommandBuffer(command_buffer);
     g_state.device->DestroyBuffer(readback);
+    if (vertex_buffer.buffer != VK_NULL_HANDLE) {
+        // Only safe after the submission completed.
+        g_state.device->DestroyBuffer(vertex_buffer);
+    }
     fn.vkDestroyPipeline(device, pipeline, nullptr);
     fn.vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
     fn.vkDestroyFramebuffer(device, framebuffer, nullptr);
