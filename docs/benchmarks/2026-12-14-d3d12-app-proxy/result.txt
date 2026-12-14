@@ -1,0 +1,15 @@
+A D3D12 test app and the proxy pairing (T-628).
+New: src/apps/d3d12_test_app.cpp (target vultra_d3d12_app) - enumerates
+adapter 0, creates a D3D12 device, direct queue and command allocator and
+prints the results.
+Direct run from build\bin:
+  adapter=AMD Radeon RX 6500 XT device hr=0x0 queue hr=0x0 allocator hr=0x0
+In a clean directory:
+  plain System32 d3d12.dll only        : device hr=0x887E0003 (fails)
+  plain d3d12.dll + D3D12Core.dll      : device hr=0x0 (the matching pair
+                                        must be local)
+  Vultra proxy + d3d12_real + core     : exit 0xC0000138 (ordinal not
+                                        found) - the proxy does not load
+So the matching-pair requirement explains the Cyberpunk behaviour too, and
+the Vultra D3D12 proxy still has a load defect (forwarder or import set) to
+fix before interception can be validated.
