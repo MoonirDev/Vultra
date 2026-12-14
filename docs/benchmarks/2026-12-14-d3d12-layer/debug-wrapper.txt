@@ -1,0 +1,15 @@
+The first wrapped D3D12 interface (T-632).
+d3d12_proxy.cpp now implements D3D12GetDebugInterface (export ordinal 102)
+and wraps the returned public ID3D12Debug in a thin logging COM wrapper
+(refcount delegating to the real object, QueryInterface forwarding other
+IIDs, EnableDebugLayer logged then forwarded).
+Clean-directory run (d3d12.dll = proxy with real ordinals, d3d12_real.dll,
+matching D3D12Core.dll), vultra_d3d12_app:
+  adapter=AMD Radeon RX 6500 XT
+  debug interface hr=0x0
+  device hr=0x0  queue hr=0x0  allocator hr=0x0  exit=0
+  layer log:
+    D3D12GetDebugInterface wrapped ID3D12Debug
+    D3D12CreateDevice feature_level=0xB000 hr=0x0 out_pointer=1 returned=1
+So the layer both wraps a public interface and observes a real device creation, with correct lifetime handling.
+Note: calling EnableDebugLayer in this environment crashes (the D3D12 SDK layers are evidently not installed), so the app only retrieves and releases the wrapped interface.

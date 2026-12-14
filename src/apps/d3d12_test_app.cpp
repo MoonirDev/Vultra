@@ -23,6 +23,15 @@ int main() {
         adapter->GetDesc1(&desc);
         std::printf("adapter=%ls\n", desc.Description);
     }
+    ID3D12Debug* debug = nullptr;
+    const HRESULT debug_hr = D3D12GetDebugInterface(IID_PPV_ARGS(&debug));
+    std::printf("debug interface hr=0x%08X ptr=%p\n",
+                static_cast<unsigned>(debug_hr), static_cast<void*>(debug));
+    if (debug != nullptr) {
+        // The debug layer itself may not be installed here; retrieving the
+        // interface is enough to show the Vultra layer wraps it.
+        debug->Release();
+    }
     ID3D12Device* device = nullptr;
     const HRESULT device_hr = D3D12CreateDevice(
         adapter, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device));

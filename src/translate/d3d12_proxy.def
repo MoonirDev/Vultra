@@ -2,7 +2,7 @@ LIBRARY d3d12
 EXPORTS
     SetAppCompatStringPointer=d3d12_real.SetAppCompatStringPointer @100
     D3D12CreateDevice @101
-    D3D12GetDebugInterface=d3d12_real.D3D12GetDebugInterface @102
+    D3D12GetDebugInterface @102
     D3D12CoreCreateLayeredDevice=d3d12_real.D3D12CoreCreateLayeredDevice @103
     D3D12CoreGetLayeredDeviceSize=d3d12_real.D3D12CoreGetLayeredDeviceSize @104
     D3D12CoreRegisterLayers=d3d12_real.D3D12CoreRegisterLayers @105

@@ -7,8 +7,12 @@
 // foundation for a D3D12 translation path; it does not translate anything yet.
 
 #include <windows.h>
+#include <d3d12.h>
+#include <d3d12sdklayers.h>
 #include <d3dcommon.h>
 #include <dxgi.h>
+
+#include <atomic>
 
 #include <cstdio>
 #include <cstring>
@@ -90,6 +94,58 @@ HRESULT ProcNotFound() {
 }
 
 } // namespace
+
+namespace {
+
+// First wrapped D3D12 interface of the layer: ID3D12Debug is public and small.
+class DebugWrapper final : public ID3D12Debug {
+  public:
+    explicit DebugWrapper(ID3D12Debug* real) : real_(real) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** out) override {
+        if (out == nullptr) return E_POINTER;
+        if (riid == __uuidof(IUnknown) || riid == __uuidof(ID3D12Debug)) {
+            *out = static_cast<ID3D12Debug*>(this);
+            AddRef();
+            return S_OK;
+        }
+        return real_->QueryInterface(riid, out);
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override {
+        return ++references_;
+    }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG remaining = --references_;
+        if (remaining == 0) {
+            real_->Release();
+            delete this;
+        }
+        return remaining;
+    }
+    void STDMETHODCALLTYPE EnableDebugLayer() override {
+        LogLine("ID3D12Debug::EnableDebugLayer");
+        real_->EnableDebugLayer();
+    }
+
+  private:
+    ID3D12Debug* real_ = nullptr;
+    std::atomic<ULONG> references_{1};
+};
+
+} // namespace
+
+extern "C" HRESULT WINAPI D3D12GetDebugInterface(REFIID riid, void** debug) {
+    using Fn = HRESULT(WINAPI*)(REFIID, void**);
+    const Fn fn = RealProc<Fn>("D3D12GetDebugInterface");
+    if (fn == nullptr) return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
+    const HRESULT hr = fn(riid, debug);
+    if (SUCCEEDED(hr) && debug != nullptr && *debug != nullptr &&
+        riid == __uuidof(ID3D12Debug)) {
+        auto* real = static_cast<ID3D12Debug*>(*debug);
+        *debug = static_cast<ID3D12Debug*>(new DebugWrapper(real));
+        LogLine("D3D12GetDebugInterface wrapped ID3D12Debug");
+    }
+    return hr;
+}
 
 extern "C" HRESULT WINAPI D3D12CreateDevice(IUnknown* adapter,
                                            D3D_FEATURE_LEVEL minimum_feature_level,
