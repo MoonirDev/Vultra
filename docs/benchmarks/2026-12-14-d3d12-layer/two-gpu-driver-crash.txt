@@ -1,0 +1,23 @@
+Two live Vulkan devices crash in the driver (T-668).
+
+With the per-GPU state in place, the draw is rendered once with GPU 0 then again
+with GPU 1 (a second Vulkan instance/device in the same process), composing the
+top half of the first readback with the bottom half of the second.
+
+The second render crashes with 0xC0000005. The helper's vectored exception
+handler stack shows:
+
+  frame 4-7 nvoglv64.dll+...
+  frame 8   vultra_d3d12_render.dll+0x6967
+  frame 9   vultra_d3d12_render.dll+0x89A0
+  frame 10  d3d12.dll+0x4F26
+
+i.e. the NVIDIA Vulkan driver faults when called from our second-device render.
+
+Note that running the whole translation on GPU 1 alone works (T-665), so the
+driver handles that GPU; the crash involves a second device created while the
+first is alive. Real multi-GPU distribution therefore needs either a
+process-per-GPU design or driver-level investigation, not just more code in one
+process.
+
+The tree is restored and green.
