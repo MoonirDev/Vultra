@@ -1,0 +1,18 @@
+The UAV storage-image crash is in the AMD Vulkan driver (T-662).
+
+The helper-only storage-image binding (plus the layer's set_uav call) was
+applied and run. The layer log shows `UAV bound to the helper`, then the
+process dies with 0xC0000005. The Windows event log names the faulting module:
+
+  Faulting module name: amdvlk64.dll, version 32.0.21045.29003
+  Exception code: 0xc0000005
+  Fault offset: 0x000000000020308c
+
+So the access violation is inside AMD's Vulkan ICD, not in Vultra code, and the
+validation layer reported no API misuse. The change was reverted (tree green:
+196 tests, app reconciles at 0x9853F0F798949F75).
+
+Resolving it needs driver-level visibility (RenderDoc/debugger) or a different
+storage-image configuration to test (format, tiling, usage flags). Candidates
+to try next: a float storage format, VK_IMAGE_TILING_OPTIMAL explicitly, or
+binding the storage image in set 0 instead of the shared sampler set.
