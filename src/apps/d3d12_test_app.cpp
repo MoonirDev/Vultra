@@ -333,8 +333,12 @@ int main() {
                                 hash *= 0x100000001b3ull;
                             }
                             std::printf(
-                                "d3d12 readback checksum=0x%016llX first=%u,%u,%u,%u\n",
-                                hash, bytes[0], bytes[1], bytes[2], bytes[3]);
+                                "d3d12 readback checksum=0x%016llX first=%u,%u,%u,%u center=%u,%u,%u,%u\n",
+                                hash, bytes[0], bytes[1], bytes[2], bytes[3],
+                                bytes[((64 / 2) * 64 + 64 / 2) * 4 + 0],
+                                bytes[((64 / 2) * 64 + 64 / 2) * 4 + 1],
+                                bytes[((64 / 2) * 64 + 64 / 2) * 4 + 2],
+                                bytes[((64 / 2) * 64 + 64 / 2) * 4 + 3]);
                             readback->Unmap(0, nullptr);
                         }
                         CloseHandle(copy_event);

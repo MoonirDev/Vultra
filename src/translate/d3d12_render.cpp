@@ -424,6 +424,7 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     fn.vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                           pipeline);
     vk::BufferAllocation vertex_buffer;
+    bool vertex_bound = false;
     if (has_vertices) {
         vertex_buffer = g_state.device->CreateBuffer(
             g_vertex_data.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
@@ -436,6 +437,7 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
             const VkDeviceSize vertex_offset = 0;
             fn.vkCmdBindVertexBuffers(command_buffer, 0, 1,
                                       &vertex_buffer.buffer, &vertex_offset);
+            vertex_bound = true;
         }
     }
     fn.vkCmdDraw(command_buffer, 3, 1, 0, 0);
@@ -465,6 +467,17 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
              i < static_cast<size_t>(mirror.width) * mirror.height * 4; ++i) {
             checksum ^= bytes[i];
             checksum *= 0x100000001b3ull;
+        }
+        const size_t center = (static_cast<size_t>(mirror.height) / 2 *
+                                   mirror.width +
+                               mirror.width / 2) * 4;
+        if (error != nullptr && error_size > 0) {
+            std::snprintf(error, error_size,
+                          "first=%u,%u,%u,%u center=%u,%u,%u,%u vb=%d stride=%u",
+                          bytes[0], bytes[1], bytes[2], bytes[3],
+                          bytes[center + 0], bytes[center + 1],
+                          bytes[center + 2], bytes[center + 3],
+                          vertex_bound ? 1 : 0, g_vertex_stride);
         }
     }
     g_state.device->FreeCommandBuffer(command_buffer);

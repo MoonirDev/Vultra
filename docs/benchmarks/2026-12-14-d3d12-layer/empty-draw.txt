@@ -1,0 +1,17 @@
+The translated vertex draw renders nothing (T-648).
+
+Sample pixels:
+  D3D12 readback : first=128,1,127,255  center=128,65,63,255
+                   checksum 0xD6AFAB49448D94E5
+  translated     : first=0,0,0,255      center=0,0,0,255  vb=1 stride=28
+                   checksum 0x6927FAC75E74A325
+
+So the translated image is just the clear color: the vertex buffer IS bound
+(vb=1, stride 28) and the pipeline was created, but no fragments are produced.
+
+Next suspects, in order:
+  1. the translated VS input locations versus the pipeline attribute locations
+     (loc 0 vec3, loc 1 vec4);
+  2. the translated VS output (gl_Position) for the vertex data;
+  3. pipeline state (topology, viewport) - validation in the helper instance
+     would name it.
