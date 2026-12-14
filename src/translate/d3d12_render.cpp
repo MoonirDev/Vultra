@@ -159,10 +159,27 @@ bool EnsureDevice(uint64_t luid, std::string* error) {
     if (!g_state.instance) return false;
     const auto gpus = g_state.instance->EnumerateGpus(error);
     const vultra::gpu::GpuInfo* selected = nullptr;
-    for (const auto& gpu : gpus) {
-        if (gpu.has_device_luid && gpu.device_luid == luid) {
-            selected = &gpu;
-            break;
+    // Multi-GPU: run the Vulkan side on another GPU than the D3D12 device.
+    wchar_t gpu_text[8] = {};
+    if (GetEnvironmentVariableW(L"VULTRA_D12_VULKAN_GPU", gpu_text, 8) > 0) {
+        const unsigned index =
+            static_cast<unsigned>(wcstoul(gpu_text, nullptr, 10));
+        unsigned usable = 0;
+        for (const auto& gpu : gpus) {
+            if (!gpu.usable_for_benchmark()) continue;
+            if (usable == index) {
+                selected = &gpu;
+                break;
+            }
+            ++usable;
+        }
+    }
+    if (selected == nullptr) {
+        for (const auto& gpu : gpus) {
+            if (gpu.has_device_luid && gpu.device_luid == luid) {
+                selected = &gpu;
+                break;
+            }
         }
     }
     if (selected == nullptr) {

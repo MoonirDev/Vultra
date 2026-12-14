@@ -1,0 +1,22 @@
+First multi-GPU distribution step (T-665).
+
+The helper accepts VULTRA_D12_VULKAN_GPU, which selects the Vulkan device by
+usable-GPU index instead of matching the D3D12 adapter LUID. That lets the
+D3D12 draw run on the AMD RX 6500 XT while its Vulkan translation renders on
+another GPU.
+
+Results for the sampled-SRV draw (D3D12 readback 0x9853F0F798949F75):
+
+  Vulkan GPU 0 (AMD RX 6500 XT, same as D3D12):
+    translated checksum 0x9853F0F798949F75
+    first 64,128,191  center 0,0,111  last 0,111,0     -> exact
+
+  Vulkan GPU 1 (NVIDIA RTX 5060, cross-GPU):
+    exit 0, translated checksum 0xA4D695307E27BE55
+    first 64,127,191  center 0,0,111  last 0,111,0     -> first pixel is 1 ULP
+    different in green
+
+So the translated work renders correctly on a second GPU with a 1-ULP vendor
+filtering difference - the documented precision class - and both readbacks were
+compared. This is the first multi-GPU distribution step; real distribution
+(splitting work and moving contents) comes next.
