@@ -1,0 +1,14 @@
+Vertex-input PSO attempt (T-646).
+
+The app was extended with a real vertex buffer (full-screen triangle with
+per-vertex colors), a D3D12 input layout (POSITION R32G32B32_FLOAT offset 0,
+COLOR R32G32B32A32_FLOAT offset 12, stride 28) and a VS consuming it. Both
+shaders compiled (blobs 616/520 bytes), but
+  CreateGraphicsPipelineState -> E_INVALIDARG (0x80070057)
+even with explicit blend and depth-stencil state. Without the D3D12 debug layer
+(it crashes in this environment) the exact validation reason is not available.
+
+The app was restored to the validated state (SV_VertexID VS + readback
+reconciliation, T-645). Next: obtain the debug layer, or reduce the PSO further
+(e.g. empty input layout with the same VS) to isolate the layout-signature
+check.

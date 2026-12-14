@@ -49,6 +49,8 @@ struct Mirror {
 std::map<unsigned long long, Mirror> g_mirrors;
 std::vector<unsigned char> g_vs_spirv;
 std::vector<unsigned char> g_ps_spirv;
+std::vector<unsigned char> g_vertex_data;
+unsigned g_vertex_stride = 0;
 unsigned long long g_next_mirror = 1;
 
 void CleanupMirror() {
@@ -209,6 +211,27 @@ extern "C" __declspec(dllexport) int vultra_d3d12_set_pipeline(
     return 0;
 }
 
+// Keeps the D3D12 vertex stream for the next translated draw.
+extern "C" __declspec(dllexport) int vultra_d3d12_set_vertex_data(
+    const void* data, size_t size, unsigned stride, char* error,
+    size_t error_size) {
+    std::lock_guard<std::mutex> lock(g_state.mutex);
+    if (data == nullptr || size == 0 || stride == 0) {
+        if (error != nullptr && error_size > 0) {
+            std::snprintf(error, error_size, "invalid vertex data");
+        }
+        return -1;
+    }
+    const auto* bytes = static_cast<const unsigned char*>(data);
+    g_vertex_data.assign(bytes, bytes + size);
+    g_vertex_stride = stride;
+    if (error != nullptr && error_size > 0) {
+        std::snprintf(error, error_size, "kept %u bytes stride %u",
+                      static_cast<unsigned>(size), stride);
+    }
+    return 0;
+}
+
 // Renders a full-screen triangle into a mirrored image with a Vulkan graphics
 // pipeline and returns the FNV-1a checksum of the readback (0 on failure).
 extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
@@ -317,8 +340,20 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     stages[1].module = ps;
     stages[1].pName = "main";
+    VkVertexInputBindingDescription vertex_binding{0, g_vertex_stride,
+                                                  VK_VERTEX_INPUT_RATE_VERTEX};
+    VkVertexInputAttributeDescription vertex_attributes[2]{};
+    vertex_attributes[0] = {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0};
+    vertex_attributes[1] = {1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 12};
+    const bool has_vertices = !g_vertex_data.empty() && g_vertex_stride != 0;
     VkPipelineVertexInputStateCreateInfo vertex_input{
         VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    if (has_vertices) {
+        vertex_input.vertexBindingDescriptionCount = 1;
+        vertex_input.pVertexBindingDescriptions = &vertex_binding;
+        vertex_input.vertexAttributeDescriptionCount = 2;
+        vertex_input.pVertexAttributeDescriptions = vertex_attributes;
+    }
     VkPipelineInputAssemblyStateCreateInfo input_assembly{
         VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
     input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -386,7 +421,25 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
                             VK_SUBPASS_CONTENTS_INLINE);
     fn.vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
                           pipeline);
+    vk::BufferAllocation vertex_buffer;
+    if (has_vertices) {
+        vertex_buffer = g_state.device->CreateBuffer(
+            g_vertex_data.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            &message, true);
+        if (vertex_buffer.mapped != nullptr) {
+            std::memcpy(vertex_buffer.mapped, g_vertex_data.data(),
+                        g_vertex_data.size());
+            const VkDeviceSize vertex_offset = 0;
+            fn.vkCmdBindVertexBuffers(command_buffer, 0, 1,
+                                      &vertex_buffer.buffer, &vertex_offset);
+        }
+    }
     fn.vkCmdDraw(command_buffer, 3, 1, 0, 0);
+    if (vertex_buffer.buffer != VK_NULL_HANDLE) {
+        g_state.device->DestroyBuffer(vertex_buffer);
+    }
     fn.vkCmdEndRenderPass(command_buffer);
     VkBufferImageCopy copy{};
     copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;

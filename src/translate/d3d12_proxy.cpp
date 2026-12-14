@@ -141,6 +141,14 @@ std::map<ID3D12CommandList*, ID3D12CommandList*> g_list_reals;
 // Shadow stream of the commands recorded on the wrapped list.
 std::vector<std::string> g_shadow_stream;
 ID3D12Resource* g_last_rtv_resource = nullptr;
+// GPU virtual address -> resource/size, so a vertex-buffer view can be
+// resolved back to its resource.
+struct VaResource {
+    UINT64 address = 0;
+    UINT64 size = 0;
+    ID3D12Resource* resource = nullptr;
+};
+std::vector<VaResource> g_va_resources;
 
 // Render-target view handle -> resource, and resource -> Vulkan mirror id.
 std::map<SIZE_T, ID3D12Resource*> g_rtv_resources;
@@ -238,6 +246,48 @@ constexpr uint32_t kCreateCommittedResourceSlot = 27;
 ID3D12GraphicsCommandList* WrapCommandList(ID3D12GraphicsCommandList* real);
 
 void* WrapObject(IUnknown* real, uint32_t slots, REFIID primary_iid);
+
+void STDMETHODCALLTYPE OverrideIASetVertexBuffers(
+    ID3D12GraphicsCommandList* self, UINT start_slot, UINT count,
+    const D3D12_VERTEX_BUFFER_VIEW* views) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    static_cast<ID3D12GraphicsCommandList*>(object->real)->IASetVertexBuffers(
+        start_slot, count, views);
+    g_shadow_stream.push_back("IASetVertexBuffers slots=" +
+                              std::to_string(count));
+    if (start_slot != 0 || count == 0 || views == nullptr ||
+        views[0].BufferLocation == 0 || views[0].SizeInBytes == 0 ||
+        views[0].SizeInBytes > 16 * 1024 * 1024) {
+        return;
+    }
+    ID3D12Resource* resource = nullptr;
+    UINT64 base = 0;
+    for (const auto& entry : g_va_resources) {
+        if (views[0].BufferLocation >= entry.address &&
+            views[0].BufferLocation < entry.address + entry.size) {
+            resource = entry.resource;
+            base = entry.address;
+            break;
+        }
+    }
+    if (resource == nullptr) return;
+    void* mapped = nullptr;
+    if (FAILED(resource->Map(0, nullptr, &mapped)) || mapped == nullptr) return;
+    const auto* bytes = static_cast<const unsigned char*>(mapped) +
+                        (views[0].BufferLocation - base);
+    using SetVertexFn = int (*)(const void*, size_t, unsigned, char*, size_t);
+    const auto set_vertex = HelperProc<SetVertexFn>("vultra_d3d12_set_vertex_data");
+    if (set_vertex != nullptr) {
+        char vertex_error[256] = {};
+        const int status = set_vertex(bytes, views[0].SizeInBytes,
+                                      views[0].StrideInBytes, vertex_error,
+                                      sizeof(vertex_error));
+        LogLine(std::string("vertex data status=") + std::to_string(status) +
+                " bytes=" + std::to_string(views[0].SizeInBytes) + " stride=" +
+                std::to_string(views[0].StrideInBytes) + " " + vertex_error);
+    }
+    resource->Unmap(0, nullptr);
+}
 
 void STDMETHODCALLTYPE OverrideOMSetRenderTargets(
     ID3D12GraphicsCommandList* self, UINT count,
@@ -463,8 +513,10 @@ HRESULT STDMETHODCALLTYPE OverrideCreateCommittedResource(
                 mirror_error, sizeof(mirror_error));
             const int status = mirror_id != 0 ? 0 : -1;
             if (mirror_id != 0 && resource != nullptr && *resource != nullptr) {
-                g_resource_mirrors[static_cast<ID3D12Resource*>(*resource)] =
-                    mirror_id;
+                auto* created = static_cast<ID3D12Resource*>(*resource);
+                g_resource_mirrors[created] = mirror_id;
+                g_va_resources.push_back({created->GetGPUVirtualAddress(),
+                                          desc->Width, created});
             }
             LogLine(std::string("Vulkan mirror status=") + std::to_string(status) +
                     " " + mirror_error);
@@ -532,6 +584,8 @@ ID3D12GraphicsCommandList* WrapCommandList(ID3D12GraphicsCommandList* real) {
         reinterpret_cast<void*>(&OverrideSetPipelineState);
     object->vtable[12 /* DrawInstanced */] =
         reinterpret_cast<void*>(&OverrideDrawInstanced);
+    object->vtable[44 /* IASetVertexBuffers */] =
+        reinterpret_cast<void*>(&OverrideIASetVertexBuffers);
     LogLine("ID3D12GraphicsCommandList wrapped (slots=" +
             std::to_string(kCommandListSlots) + ")");
     return reinterpret_cast<ID3D12GraphicsCommandList*>(object);
