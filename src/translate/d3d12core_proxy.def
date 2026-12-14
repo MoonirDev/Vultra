@@ -1,4 +1,4 @@
 LIBRARY D3D12Core
 EXPORTS
-    D3D12GetInterface
-    D3D12SDKVersion=D3D12Core_real.D3D12SDKVersion
+    D3D12GetInterface @1
+    D3D12SDKVersion=D3D12Core_real.D3D12SDKVersion @2

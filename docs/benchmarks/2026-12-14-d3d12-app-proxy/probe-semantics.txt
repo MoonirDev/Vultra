@@ -1,0 +1,12 @@
+The D3D12CreateDevice calls are support probes (T-629).
+With out_pointer logged, every Cyberpunk call has out_pointer=0 (ppDevice
+is null). D3D12CreateDevice returns S_FALSE for a null out-pointer when the
+adapter supports the requested feature level - so all five adapters are
+reported SUPPORTED, not failed.
+The feature level is 0xB000 (D3D_FEATURE_LEVEL_11_0); the earlier 0x45056 was
+a formatting bug (decimal 45056 printed behind a 0x prefix), now fixed to
+0x%04X.
+The Vultra D3D12 proxy also works transparently for vultra_d3d12_app in a
+clean directory with a matching D3D12Core.dll (device hr=0, call logged),
+after preserving the original export ordinals (100-117) that the SDK import library references.
+Cyberpunk still exits with the staged pair, but not at the probe: the next step is the game's own logs to find the real exit reason.

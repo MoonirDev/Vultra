@@ -98,9 +98,16 @@ extern "C" HRESULT WINAPI D3D12CreateDevice(IUnknown* adapter,
     const Fn fn = RealProc<Fn>("D3D12CreateDevice");
     if (fn == nullptr) return ProcNotFound();
     const HRESULT hr = fn(adapter, minimum_feature_level, riid, device);
-    std::string line = "D3D12CreateDevice feature_level=0x" +
-                       std::to_string(static_cast<unsigned>(minimum_feature_level)) +
-                       " hr=0x" + std::to_string(static_cast<unsigned>(hr));
+    char level_text[16] = {};
+    std::snprintf(level_text, sizeof(level_text), "0x%04X",
+                  static_cast<unsigned>(minimum_feature_level));
+    char hr_text[16] = {};
+    std::snprintf(hr_text, sizeof(hr_text), "0x%08X", static_cast<unsigned>(hr));
+    std::string line = std::string("D3D12CreateDevice feature_level=") +
+                       level_text + " hr=" + hr_text +
+                       " out_pointer=" + (device != nullptr ? "1" : "0") +
+                       " returned=" +
+                       (device != nullptr && *device != nullptr ? "1" : "0");
     if (adapter != nullptr) {
         IDXGIAdapter* dxgi_adapter = nullptr;
         if (SUCCEEDED(adapter->QueryInterface(IID_PPV_ARGS(&dxgi_adapter))) &&
