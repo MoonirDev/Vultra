@@ -153,6 +153,8 @@ std::vector<VaResource> g_va_resources;
 ID3D12DescriptorHeap* g_descriptor_heap = nullptr;
 std::map<SIZE_T, ID3D12Resource*> g_cbv_descriptors;
 std::map<SIZE_T, ID3D12Resource*> g_srv_descriptors;
+std::map<SIZE_T, ID3D12Resource*> g_uav_descriptors;
+ID3D12Resource* g_last_uav_resource = nullptr;
 // The real queue and device, used for internal readbacks.
 ID3D12CommandQueue* g_real_queue = nullptr;
 ID3D12Device* g_real_device = nullptr;
@@ -283,6 +285,17 @@ void STDMETHODCALLTYPE OverrideCreateConstantBufferView(
     }
 }
 
+void STDMETHODCALLTYPE OverrideCreateUnorderedAccessView(
+    ID3D12Device* self, ID3D12Resource* resource,
+    ID3D12Resource* counter_resource,
+    const D3D12_UNORDERED_ACCESS_VIEW_DESC* desc,
+    D3D12_CPU_DESCRIPTOR_HANDLE handle) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    static_cast<ID3D12Device*>(object->real)->CreateUnorderedAccessView(
+        resource, counter_resource, desc, handle);
+    if (resource != nullptr) g_uav_descriptors[handle.ptr] = resource;
+}
+
 void STDMETHODCALLTYPE OverrideCreateShaderResourceView(
     ID3D12Device* self, ID3D12Resource* resource,
     const D3D12_SHADER_RESOURCE_VIEW_DESC* desc,
@@ -294,7 +307,8 @@ void STDMETHODCALLTYPE OverrideCreateShaderResourceView(
 }
 
 // Reads a texture back through the real queue and logs its first pixels.
-void ReadBackTexture(ID3D12Resource* resource) {
+// UAV textures are transitioned out of UNORDERED_ACCESS around the copy.
+void ReadBackTexture(ID3D12Resource* resource, bool uav = false) {
     if (resource == nullptr || g_real_device == nullptr || g_real_queue == nullptr) {
         return;
     }
@@ -325,6 +339,15 @@ void ReadBackTexture(ID3D12Resource* resource) {
                                          IID_PPV_ARGS(&allocator));
     g_real_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator,
                                      nullptr, IID_PPV_ARGS(&list));
+    if (uav) {
+        D3D12_RESOURCE_BARRIER barrier{};
+        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Transition.pResource = resource;
+        barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+        barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        list->ResourceBarrier(1, &barrier);
+    }
     D3D12_TEXTURE_COPY_LOCATION source{};
     source.pResource = resource;
     source.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
@@ -337,6 +360,15 @@ void ReadBackTexture(ID3D12Resource* resource) {
     destination.PlacedFootprint.Footprint.Depth = 1;
     destination.PlacedFootprint.Footprint.RowPitch = width * 4;
     list->CopyTextureRegion(&destination, 0, 0, 0, &source, nullptr);
+    if (uav) {
+        D3D12_RESOURCE_BARRIER barrier{};
+        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Transition.pResource = resource;
+        barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_SOURCE;
+        barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        list->ResourceBarrier(1, &barrier);
+    }
     list->Close();
     ID3D12CommandList* lists[] = {list};
     g_real_queue->ExecuteCommandLists(1, lists);
@@ -354,10 +386,22 @@ void ReadBackTexture(ID3D12Resource* resource) {
         const auto* pixels = static_cast<const unsigned char*>(mapped);
         char line[256] = {};
         std::snprintf(line, sizeof(line),
-                      "SRV texture readback %ux%u first=%u,%u,%u,%u second=%u,%u,%u,%u",
-                      width, height, pixels[0], pixels[1], pixels[2], pixels[3],
-                      pixels[4], pixels[5], pixels[6], pixels[7]);
+                      "%s texture readback %ux%u first=%u,%u,%u,%u second=%u,%u,%u,%u",
+                      uav ? "UAV" : "SRV", width, height, pixels[0], pixels[1],
+                      pixels[2], pixels[3], pixels[4], pixels[5], pixels[6],
+                      pixels[7]);
         LogLine(line);
+        if (uav) {
+            unsigned long long checksum = 0xcbf29ce484222325ull;
+            for (UINT64 i = 0; i < bytes; ++i) {
+                checksum ^= pixels[i];
+                checksum *= 0x100000001b3ull;
+            }
+            char sum_line[128] = {};
+            std::snprintf(sum_line, sizeof(sum_line),
+                          "UAV d3d12 checksum=0x%016llX", checksum);
+            LogLine(sum_line);
+        }
         using SetTextureFn = int (*)(const void*, size_t, unsigned, unsigned,
                                      char*, size_t);
         const auto set_texture =
@@ -399,6 +443,13 @@ void STDMETHODCALLTYPE OverrideSetGraphicsRootDescriptorTable(
         const auto srv =
             g_srv_descriptors.find(cpu_base2 + (base_descriptor.ptr - gpu_base2));
         if (srv != g_srv_descriptors.end()) ReadBackTexture(srv->second);
+        return;
+    }
+    if (root_parameter_index == 2) {
+        // The UAV is written by the draw, so it is read back after execution.
+        const auto uav =
+            g_uav_descriptors.find(cpu_base2 + (base_descriptor.ptr - gpu_base2));
+        if (uav != g_uav_descriptors.end()) g_last_uav_resource = uav->second;
         return;
     }
     if (root_parameter_index != 0) return;
@@ -571,6 +622,9 @@ void STDMETHODCALLTYPE OverrideExecuteCommandLists(
         translated[i] = found != g_list_reals.end() ? found->second : lists[i];
     }
     real->ExecuteCommandLists(count, translated.data());
+    if (g_last_uav_resource != nullptr) {
+        ReadBackTexture(g_last_uav_resource, true);
+    }
 }
 
 HRESULT STDMETHODCALLTYPE OverrideCreateCommandQueue(
@@ -792,6 +846,8 @@ ID3D12Device* WrapDevice(ID3D12Device* real) {
         reinterpret_cast<void*>(&OverrideCreateConstantBufferView);
     object->vtable[18 /* CreateShaderResourceView */] =
         reinterpret_cast<void*>(&OverrideCreateShaderResourceView);
+    object->vtable[19 /* CreateUnorderedAccessView */] =
+        reinterpret_cast<void*>(&OverrideCreateUnorderedAccessView);
     LogLine("ID3D12Device wrapped (slots=" + std::to_string(kDeviceSlots) + ")");
     return reinterpret_cast<ID3D12Device*>(object);
 }

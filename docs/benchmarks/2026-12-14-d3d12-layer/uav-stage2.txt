@@ -1,0 +1,19 @@
+UAV stage 2: descriptor capture and post-execution readback (T-661).
+
+Layer:
+  - CreateUnorderedAccessView is captured (descriptor -> resource);
+  - SetGraphicsRootDescriptorTable index 2 records the bound UAV;
+  - at ExecuteCommandLists, after the real queue executes, the UAV is read
+    back (transition UNORDERED_ACCESS -> COPY_SOURCE, CopyTextureRegion into a
+    READBACK buffer, transition back, fence wait, map, FNV checksum).
+
+Evidence from a run where the PS did NOT write the UAV:
+  UAV texture readback 2x2 first=0,0,0,0 second=0,0,0,0
+  UAV d3d12 checksum=0x88201FB960FF6465
+
+Then re-adding the PS write destabilised the run: the RTV readback changed and
+the layer log went missing (state tracking between the rebuilt DLLs). The app
+was restored to the sampled-SRV state (0x9853F0F798949F75, pipeline hr=0).
+
+Next: re-add the UAV write with the log verified at each step, then bind the
+Vulkan storage image (set 1, binding 28) and compare both UAV checksums.
