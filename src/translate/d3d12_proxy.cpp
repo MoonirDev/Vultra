@@ -14,6 +14,7 @@
 
 #include <atomic>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -137,6 +138,9 @@ T HelperProc(const char* name) {
 constexpr uint32_t kQueueSlots = 32;
 constexpr uint32_t kExecuteCommandListsSlot = 10;
 std::map<ID3D12CommandList*, ID3D12CommandList*> g_list_reals;
+// Shadow stream of the commands recorded on the wrapped list.
+std::vector<std::string> g_shadow_stream;
+ID3D12Resource* g_last_rtv_resource = nullptr;
 
 // Render-target view handle -> resource, and resource -> Vulkan mirror id.
 std::map<SIZE_T, ID3D12Resource*> g_rtv_resources;
@@ -235,12 +239,75 @@ ID3D12GraphicsCommandList* WrapCommandList(ID3D12GraphicsCommandList* real);
 
 void* WrapObject(IUnknown* real, uint32_t slots, REFIID primary_iid);
 
+void STDMETHODCALLTYPE OverrideOMSetRenderTargets(
+    ID3D12GraphicsCommandList* self, UINT count,
+    const D3D12_CPU_DESCRIPTOR_HANDLE* handles, BOOL single_handle,
+    const D3D12_CPU_DESCRIPTOR_HANDLE* depth_stencil) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    static_cast<ID3D12GraphicsCommandList*>(object->real)->OMSetRenderTargets(
+        count, handles, single_handle, depth_stencil);
+    g_shadow_stream.push_back("OMSetRenderTargets targets=" +
+                              std::to_string(count));
+    if (count > 0 && handles != nullptr && handles[0].ptr != 0) {
+        const auto resource = g_rtv_resources.find(handles[0].ptr);
+        g_last_rtv_resource =
+            resource != g_rtv_resources.end() ? resource->second : nullptr;
+    }
+}
+
+void STDMETHODCALLTYPE OverrideSetPipelineState(
+    ID3D12GraphicsCommandList* self, ID3D12PipelineState* pipeline_state) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    static_cast<ID3D12GraphicsCommandList*>(object->real)->SetPipelineState(
+        pipeline_state);
+    g_shadow_stream.push_back("SetPipelineState");
+}
+
+void STDMETHODCALLTYPE OverrideDrawInstanced(
+    ID3D12GraphicsCommandList* self, UINT vertex_count, UINT instance_count,
+    UINT start_vertex, UINT start_instance) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    static_cast<ID3D12GraphicsCommandList*>(object->real)->DrawInstanced(
+        vertex_count, instance_count, start_vertex, start_instance);
+    g_shadow_stream.push_back("DrawInstanced vertices=" +
+                              std::to_string(vertex_count));
+}
+
 void STDMETHODCALLTYPE OverrideExecuteCommandLists(
     ID3D12CommandQueue* self, UINT count, ID3D12CommandList* const* lists) {
     auto* object = reinterpret_cast<ForwardedObject*>(self);
     auto* real = static_cast<ID3D12CommandQueue*>(object->real);
     LogLine("ID3D12CommandQueue::ExecuteCommandLists count=" +
             std::to_string(count));
+    for (const auto& command : g_shadow_stream) {
+        LogLine("shadow: " + command);
+    }
+    const bool has_draw =
+        std::any_of(g_shadow_stream.begin(), g_shadow_stream.end(),
+                    [](const std::string& command) {
+                        return command.rfind("Draw", 0) == 0;
+                    });
+    // Translate the recorded stream into the Vulkan render at execute time.
+    if (has_draw && g_last_rtv_resource != nullptr) {
+        const auto mirror = g_resource_mirrors.find(g_last_rtv_resource);
+        if (mirror != g_resource_mirrors.end()) {
+            using DrawTestFn = unsigned long long (*)(unsigned long long, char*,
+                                                      size_t);
+            const auto draw_test =
+                HelperProc<DrawTestFn>("vultra_d3d12_draw_test");
+            if (draw_test != nullptr) {
+                char draw_error[256] = {};
+                const unsigned long long checksum = draw_test(
+                    mirror->second, draw_error, sizeof(draw_error));
+                char line[320] = {};
+                std::snprintf(line, sizeof(line),
+                              "translated draw checksum=0x%016llX %s", checksum,
+                              draw_error);
+                LogLine(line);
+            }
+        }
+    }
+    g_shadow_stream.clear();
     std::vector<ID3D12CommandList*> translated(count);
     for (UINT i = 0; i < count; ++i) {
         const auto found = g_list_reals.find(lists[i]);
@@ -312,25 +379,6 @@ HRESULT STDMETHODCALLTYPE OverrideCreateRenderTargetView(
     const HRESULT hr = S_OK;
     if (resource != nullptr) {
         g_rtv_resources[handle.ptr] = resource;
-        // Device-level entry point for the Vulkan half: render a full-screen
-        // triangle into the mirrored image and report its checksum.
-        const auto mirror = g_resource_mirrors.find(resource);
-        if (mirror != g_resource_mirrors.end()) {
-            using DrawTestFn = unsigned long long (*)(unsigned long long, char*,
-                                                      size_t);
-            const auto draw_test =
-                HelperProc<DrawTestFn>("vultra_d3d12_draw_test");
-            if (draw_test != nullptr) {
-                char draw_error[256] = {};
-                const unsigned long long checksum =
-                    draw_test(mirror->second, draw_error, sizeof(draw_error));
-                char line[320] = {};
-                std::snprintf(line, sizeof(line),
-                              "Vulkan draw checksum=0x%016llX %s",
-                              checksum, draw_error);
-                LogLine(line);
-            }
-        }
     }
     return hr;
 }
@@ -478,6 +526,12 @@ ID3D12GraphicsCommandList* WrapCommandList(ID3D12GraphicsCommandList* real) {
     if (object == nullptr) return nullptr;
     object->vtable[48 /* ClearRenderTargetView */] =
         reinterpret_cast<void*>(&OverrideClearRenderTargetView);
+    object->vtable[46 /* OMSetRenderTargets */] =
+        reinterpret_cast<void*>(&OverrideOMSetRenderTargets);
+    object->vtable[25 /* SetPipelineState */] =
+        reinterpret_cast<void*>(&OverrideSetPipelineState);
+    object->vtable[12 /* DrawInstanced */] =
+        reinterpret_cast<void*>(&OverrideDrawInstanced);
     LogLine("ID3D12GraphicsCommandList wrapped (slots=" +
             std::to_string(kCommandListSlots) + ")");
     return reinterpret_cast<ID3D12GraphicsCommandList*>(object);

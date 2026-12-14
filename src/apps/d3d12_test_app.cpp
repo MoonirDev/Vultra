@@ -155,6 +155,17 @@ int main() {
                                                         nullptr);
                     command_list->OMSetRenderTargets(1, &rtv_handle, FALSE,
                                                      nullptr);
+                    if (pipeline != nullptr) {
+                        command_list->SetPipelineState(pipeline);
+                        const D3D12_VIEWPORT viewport{0.0f, 0.0f, 64.0f, 64.0f,
+                                                     0.0f, 1.0f};
+                        const D3D12_RECT scissor{0, 0, 64, 64};
+                        command_list->RSSetViewports(1, &viewport);
+                        command_list->RSSetScissorRects(1, &scissor);
+                        command_list->IASetPrimitiveTopology(
+                            D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                        command_list->DrawInstanced(3, 1, 0, 0);
+                    }
                 }
                 command_list->Close();
                 ID3D12CommandList* executed[] = {command_list};

@@ -1,0 +1,22 @@
+The recorded command stream is translated at execute time (T-644).
+
+The wrapped command list records its commands into a shadow stream
+(OMSetRenderTargets, SetPipelineState, DrawInstanced; ClearRenderTargetView was
+already overridden). At ExecuteCommandLists the stream is logged and, when it
+contains a draw and a known RTV, the Vulkan draw test renders the captured
+pipeline into that RTV's mirrored image.
+
+Run of vultra_d3d12_app with the layer (exit 0):
+  ID3D12CommandQueue::ExecuteCommandLists count=1
+  shadow: OMSetRenderTargets targets=1
+  shadow: SetPipelineState
+  shadow: DrawInstanced vertices=3
+  translated draw checksum=0x79D66447807A4325
+
+The D3D12 draw itself now executes cleanly through the wrapped list (the queue
+substitutes the real pointer), and its Vulkan translation is driven by the
+recorded stream rather than a device-level side effect (the RTV-time trigger was
+removed).
+
+Next: read the D3D12 render target back and compare its checksum with the
+translated one.
