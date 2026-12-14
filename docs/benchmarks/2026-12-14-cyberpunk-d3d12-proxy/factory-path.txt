@@ -1,0 +1,15 @@
+Why the DXGI proxy cannot see Cyberpunk's swapchain (T-624).
+The DXGI proxy wraps only factories returned by the exported
+CreateDXGIFactory* functions in OUR dxgi.dll. Cyberpunk's module list shows
+both our bin\x64 dxgi.dll and System32 dxgi.dll loaded, and no swapchain
+was logged through ours in 60 s. The D3D12 runtime reaches DXGI through the
+adapter parent of its own device (IDXGIDevice::GetAdapter()->GetParent()),
+and the D3D12 device is created by System32 d3d12.dll against the DXGI
+module it loaded - which is not necessarily ours.
+Wrapping that path would require proxying IDXGIDevice/IDXGIAdapter obtained
+from a D3D12 device we do not own - i.e. a D3D12-level interception, not a
+DXGI one.
+Conclusion: Cyberpunk is D3D12-only, so this goal requires a D3D12 layer
+(the supported interception mechanism) and then a D3D12-to-Vulkan
+translation path plus multi-GPU frame distribution. App-local DLL proxying
+reaches its limit here.
