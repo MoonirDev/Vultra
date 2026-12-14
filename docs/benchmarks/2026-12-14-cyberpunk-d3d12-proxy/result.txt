@@ -1,0 +1,8 @@
+First D3D12 step toward the Cyberpunk goal (T-621).
+Cyberpunk 2077 is x64 and D3D12: Cyberpunk2077.exe (83.5 MB) loads System32 d3d12.dll, D3D12Core.dll, dxgi.dll and d3d11.dll when launched directly (it runs without Steam in this session).
+New: src/translate/d3d12_proxy.cpp + d3d12_proxy.def - a pass-through d3d12.dll proxy exporting all 18 d3d12.dll entry points (forwarded to d3d12_real.dll) and implementing D3D12CreateDevice to log the requested feature level, the adapter name and LUID, and the HRESULT. Target vultra_d3d12_proxy.
+Staged into bin\x64 (d3d12.dll = proxy, d3d12_real.dll = System32 copy), the game's device creation was captured for every adapter:
+  D3D12CreateDevice feature_level=0x45056 hr=0x1 adapter="NVIDIA GeForce RTX 5060" luid=0x86161
+  ... AMD RX 6500 XT, RTX 3050, AMD iGPU, Microsoft Basic Render Driver
+So D3D12 interception works. The game still exits with the proxy installed: the forwarded call returns S_FALSE (0x1) for every adapter, so the proxy is not yet transparent.
+Next: make the proxy transparent (investigate the S_FALSE - the real d3d12.dll's D3D12Core pairing), then the D3D12 translation path and finally multi-GPU frame distribution.
