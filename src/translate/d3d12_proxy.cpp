@@ -226,6 +226,37 @@ constexpr uint32_t kCreateCommittedResourceSlot = 27;
 
 ID3D12GraphicsCommandList* WrapCommandList(ID3D12GraphicsCommandList* real);
 
+HRESULT STDMETHODCALLTYPE OverrideCreateGraphicsPipelineState(
+    ID3D12Device* self, const D3D12_GRAPHICS_PIPELINE_STATE_DESC* desc,
+    REFIID riid, void** pipeline_state) {
+    LogLine("ID3D12Device::CreateGraphicsPipelineState override entered");
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    auto* real = static_cast<ID3D12Device*>(object->real);
+    const HRESULT hr =
+        real->CreateGraphicsPipelineState(desc, riid, pipeline_state);
+    if (SUCCEEDED(hr) && desc != nullptr && desc->VS.pShaderBytecode != nullptr &&
+        desc->PS.pShaderBytecode != nullptr) {
+        using SetPipelineFn = int (*)(const void*, size_t, const void*, size_t,
+                                      char*, size_t);
+        const auto set_pipeline =
+            HelperProc<SetPipelineFn>("vultra_d3d12_set_pipeline");
+        LogLine(std::string("pipeline capture: vs=") +
+                std::to_string(desc->VS.BytecodeLength) + " ps=" +
+                std::to_string(desc->PS.BytecodeLength) + " setter=" +
+                (set_pipeline != nullptr ? "1" : "0"));
+        if (set_pipeline != nullptr) {
+            char pipeline_error[256] = {};
+            const int status = set_pipeline(
+                desc->VS.pShaderBytecode, desc->VS.BytecodeLength,
+                desc->PS.pShaderBytecode, desc->PS.BytecodeLength,
+                pipeline_error, sizeof(pipeline_error));
+            LogLine(std::string("D3D12 pipeline translated status=") +
+                    std::to_string(status) + " " + pipeline_error);
+        }
+    }
+    return hr;
+}
+
 HRESULT STDMETHODCALLTYPE OverrideCreateRenderTargetView(
     ID3D12Device* self, ID3D12Resource* resource,
     const D3D12_RENDER_TARGET_VIEW_DESC* desc,
@@ -383,6 +414,8 @@ ID3D12Device* WrapDevice(ID3D12Device* real) {
         reinterpret_cast<void*>(&OverrideCreateCommandList);
     object->vtable[20 /* CreateRenderTargetView */] =
         reinterpret_cast<void*>(&OverrideCreateRenderTargetView);
+    object->vtable[10 /* CreateGraphicsPipelineState */] =
+        reinterpret_cast<void*>(&OverrideCreateGraphicsPipelineState);
     LogLine("ID3D12Device wrapped (slots=" + std::to_string(kDeviceSlots) + ")");
     return reinterpret_cast<ID3D12Device*>(object);
 }

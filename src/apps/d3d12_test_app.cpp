@@ -6,9 +6,11 @@
 
 #include <windows.h>
 #include <d3d12.h>
+#include <d3dcompiler.h>
 #include <dxgi1_6.h>
 
 #include <cstdio>
+#include <cstring>
 
 int main() {
     IDXGIFactory4* factory = nullptr;
@@ -44,6 +46,63 @@ int main() {
         std::printf("allocator hr=0x%08X\n", static_cast<unsigned>(allocator_hr));
         if (FAILED(allocator_hr)) exit_code = 1;
         if (allocator != nullptr) {
+            // Pipeline first: the layer translates its VS/PS when it is
+            // created, and the RTV creation below triggers the Vulkan draw.
+            ID3D12RootSignature* root_signature = nullptr;
+            ID3D12PipelineState* pipeline = nullptr;
+            {
+                D3D12_ROOT_SIGNATURE_DESC root_desc{};
+                ID3DBlob* signature_blob = nullptr;
+                ID3DBlob* signature_error = nullptr;
+                D3D12SerializeRootSignature(&root_desc, D3D_ROOT_SIGNATURE_VERSION_1,
+                                            &signature_blob, &signature_error);
+                if (signature_blob != nullptr) {
+                    device->CreateRootSignature(
+                        0, signature_blob->GetBufferPointer(),
+                        signature_blob->GetBufferSize(),
+                        IID_PPV_ARGS(&root_signature));
+                    signature_blob->Release();
+                }
+                const char* hlsl =
+                    "float4 VSMain(uint id : SV_VertexID) : SV_POSITION {\n"
+                    "  float2 p = float2((id << 1) & 2, id & 2);\n"
+                    "  return float4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+                    "}\n"
+                    "float4 PSMain() : SV_TARGET { return float4(1.0, 0.0, 0.0, 1.0); }\n";
+                ID3DBlob* vs_blob = nullptr;
+                ID3DBlob* ps_blob = nullptr;
+                D3DCompile(hlsl, std::strlen(hlsl), "draw.hlsl", nullptr, nullptr,
+                           "VSMain", "vs_5_0", 0, 0, &vs_blob, nullptr);
+                D3DCompile(hlsl, std::strlen(hlsl), "draw.hlsl", nullptr, nullptr,
+                           "PSMain", "ps_5_0", 0, 0, &ps_blob, nullptr);
+                if (vs_blob != nullptr && ps_blob != nullptr &&
+                    root_signature != nullptr) {
+                    D3D12_GRAPHICS_PIPELINE_STATE_DESC pso_desc{};
+                    pso_desc.pRootSignature = root_signature;
+                    pso_desc.VS = {vs_blob->GetBufferPointer(),
+                                   vs_blob->GetBufferSize()};
+                    pso_desc.PS = {ps_blob->GetBufferPointer(),
+                                   ps_blob->GetBufferSize()};
+                    pso_desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+                    pso_desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+                    pso_desc.RasterizerState.DepthClipEnable = TRUE;
+                    pso_desc.BlendState.RenderTarget[0].RenderTargetWriteMask =
+                        D3D12_COLOR_WRITE_ENABLE_ALL;
+                    pso_desc.SampleMask = UINT_MAX;
+                    pso_desc.PrimitiveTopologyType =
+                        D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+                    pso_desc.NumRenderTargets = 1;
+                    pso_desc.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+                    pso_desc.SampleDesc.Count = 1;
+                    const HRESULT pso_hr = device->CreateGraphicsPipelineState(
+                        &pso_desc, IID_PPV_ARGS(&pipeline));
+                    std::printf("pipeline hr=0x%08X pipeline=%p\n",
+                                static_cast<unsigned>(pso_hr),
+                                static_cast<void*>(pipeline));
+                }
+                if (vs_blob != nullptr) vs_blob->Release();
+                if (ps_blob != nullptr) ps_blob->Release();
+            }
             // Render-target texture, RTV and a clear recorded on the list.
             D3D12_HEAP_PROPERTIES target_heap{};
             target_heap.Type = D3D12_HEAP_TYPE_DEFAULT;
@@ -115,6 +174,8 @@ int main() {
             }
             if (rtv_heap != nullptr) rtv_heap->Release();
             if (target != nullptr) target->Release();
+            if (pipeline != nullptr) pipeline->Release();
+            if (root_signature != nullptr) root_signature->Release();
             allocator->Release();
         }
         D3D12_HEAP_PROPERTIES heap{};

@@ -7,6 +7,7 @@
 // RGBA8 image), then releases it - proving the translation boundary.
 
 #include "vultra/gpu/gpu_info.hpp"
+#include "vultra/translate/dxbc_spirv.hpp"
 #include "vultra/translate/glsl_spirv.hpp"
 #include "vultra/vulkan/device.hpp"
 #include "vultra/vulkan/instance.hpp"
@@ -46,6 +47,8 @@ struct Mirror {
 };
 
 std::map<unsigned long long, Mirror> g_mirrors;
+std::vector<unsigned char> g_vs_spirv;
+std::vector<unsigned char> g_ps_spirv;
 unsigned long long g_next_mirror = 1;
 
 void CleanupMirror() {
@@ -167,6 +170,45 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_mirror_resource
     return 0;
 }
 
+// Translates the D3D12 pipeline's VS/PS DXBC and keeps the SPIR-V for the next
+// draw translation.
+extern "C" __declspec(dllexport) int vultra_d3d12_set_pipeline(
+    const void* vs_dxbc, size_t vs_size, const void* ps_dxbc, size_t ps_size,
+    char* error, size_t error_size) {
+    std::lock_guard<std::mutex> lock(g_state.mutex);
+    const auto translate = [](const void* data, size_t size, const char* profile) {
+        vultra::translate::DxbcSpirvRequest request;
+        const auto* bytes = static_cast<const uint8_t*>(data);
+        request.dxbc.assign(bytes, bytes + size);
+        request.profile = profile;
+        return vultra::translate::TranslateDxbcToSpirv(request);
+    };
+    const auto vs = translate(vs_dxbc, vs_size, "vs_5_0");
+    if (!vs.success) {
+        if (error != nullptr && error_size > 0) {
+            std::snprintf(error, error_size, "VS translation failed: %s",
+                          vs.error.c_str());
+        }
+        return -1;
+    }
+    const auto ps = translate(ps_dxbc, ps_size, "ps_5_0");
+    if (!ps.success) {
+        if (error != nullptr && error_size > 0) {
+            std::snprintf(error, error_size, "PS translation failed: %s",
+                          ps.error.c_str());
+        }
+        return -1;
+    }
+    g_vs_spirv = vs.spirv;
+    g_ps_spirv = ps.spirv;
+    if (error != nullptr && error_size > 0) {
+        std::snprintf(error, error_size, "VS %u bytes, PS %u bytes",
+                      static_cast<unsigned>(g_vs_spirv.size()),
+                      static_cast<unsigned>(g_ps_spirv.size()));
+    }
+    return 0;
+}
+
 // Renders a full-screen triangle into a mirrored image with a Vulkan graphics
 // pipeline and returns the FNV-1a checksum of the readback (0 on failure).
 extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
@@ -207,11 +249,17 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     const auto ps_result = vultra::translate::TranslateGlslToSpirv(ps_request);
     if (!ps_result.success) return fail("PS GLSL translation failed: " + ps_result.error);
 
+    // Prefer the translated D3D12 pipeline shaders when the layer captured
+    // one; the GLSL pair is the fallback.
+    const std::vector<unsigned char>& vs_bytes =
+        g_vs_spirv.empty() ? vs_result.spirv : g_vs_spirv;
+    const std::vector<unsigned char>& ps_bytes =
+        g_ps_spirv.empty() ? ps_result.spirv : g_ps_spirv;
     std::string message;
     VkShaderModule vs = g_state.device->CreateShaderModule(
-        vs_result.spirv.data(), vs_result.spirv.size(), &message);
+        vs_bytes.data(), vs_bytes.size(), &message);
     VkShaderModule ps = g_state.device->CreateShaderModule(
-        ps_result.spirv.data(), ps_result.spirv.size(), &message);
+        ps_bytes.data(), ps_bytes.size(), &message);
     if (vs == VK_NULL_HANDLE || ps == VK_NULL_HANDLE) {
         return fail("shader module creation failed: " + message);
     }

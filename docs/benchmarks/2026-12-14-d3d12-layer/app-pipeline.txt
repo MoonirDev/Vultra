@@ -1,0 +1,23 @@
+The application's own pipeline is translated (T-642).
+
+CreateGraphicsPipelineState (device slot 10) is overridden: the D3D12
+descriptor's VS/PS bytecode is passed to the helper (vultra_d3d12_set_pipeline),
+which translates both DXBC blobs through the project external backend and keeps
+the SPIR-V. The Vulkan draw into the mirrored RTV prefers those shaders over the
+GLSL test pair.
+
+Evidence (vultra_d3d12_app, exit 0):
+  pipeline capture: vs=668 ps=452 setter=1
+  D3D12 pipeline translated status=0 VS 1008 bytes, PS 672 bytes
+  Vulkan draw checksum=0xDF48CF684E74C325
+
+After changing the HLSL pixel shader from (0.25,0.5,0.75) to red:
+  D3D12 pipeline translated status=0 VS 1008 bytes, PS 640 bytes
+  Vulkan draw checksum=0x79D66447807A4325
+
+The checksum follows the application's shader, so the D3D12-to-Vulkan path now
+translates the application's pipeline (not a test shader) and renders it through
+Vulkan into the mirrored D3D12 render target.
+
+Along the way two staleness traps were hit again (helper DLL not rebuilt), which
+is why every DLL of the layer must be rebuilt together.
