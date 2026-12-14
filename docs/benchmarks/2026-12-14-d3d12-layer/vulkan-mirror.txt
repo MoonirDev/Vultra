@@ -1,0 +1,14 @@
+The first D3D12-to-Vulkan translation: a mirrored resource (T-635).
+New helper DLL vultra_d3d12_render (links vultra_core; the proxy cannot).
+The CreateCommittedResource override calls vultra_d3d12_mirror_resource with the D3D12 adapter LUID and the resource description. The helper:
+  - creates a Vulkan instance and picks the GPU whose LUID matches,
+  - creates a Vulkan device on it,
+  - creates the corresponding Vulkan buffer (or RGBA8 image),
+  - reports the result and tears everything down (one-shot for now).
+Run of vultra_d3d12_app with the layer and helper:
+  layer log:
+    Vulkan mirror status=0 Vulkan buffer mirrored (256 bytes)
+    ID3D12Device::CreateCommittedResource dimension=1 256x1x1 format=0 hr=0x0
+  exit=0
+So a D3D12 committed resource now has a Vulkan counterpart on the matching GPU - the first translated object.
+The one-shot device is deliberate: a persistent Vulkan device crashed at process exit in loader shutdown, which needs a proper lifetime design.

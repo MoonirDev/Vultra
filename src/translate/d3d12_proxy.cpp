@@ -181,6 +181,46 @@ HRESULT STDMETHODCALLTYPE OverrideCreateCommittedResource(
     const HRESULT hr = real->CreateCommittedResource(
         heap_properties, heap_flags, desc, initial_state, optimized_clear_value,
         riid, resource);
+    if (SUCCEEDED(hr) && desc != nullptr) {
+        // The Vulkan side lives in a helper DLL: this proxy is d3d12.dll and
+        // cannot link vultra_core.
+        using MirrorFn = int (*)(unsigned long long, unsigned, unsigned long long,
+                                 unsigned, unsigned, unsigned, unsigned, char*,
+                                 size_t);
+        static const MirrorFn mirror = [] {
+            HMODULE self = nullptr;
+            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                   GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               reinterpret_cast<LPCWSTR>(&OverrideCreateCommittedResource),
+                               &self);
+            wchar_t path[MAX_PATH] = {};
+            if (self == nullptr ||
+                GetModuleFileNameW(self, path, MAX_PATH) == 0) {
+                return static_cast<MirrorFn>(nullptr);
+            }
+            std::wstring helper(path);
+            const size_t slash = helper.find_last_of(L"\\");
+            if (slash == std::wstring::npos) return static_cast<MirrorFn>(nullptr);
+            helper = helper.substr(0, slash + 1) + L"vultra_d3d12_render.dll";
+            HMODULE module = LoadLibraryW(helper.c_str());
+            if (module == nullptr) return static_cast<MirrorFn>(nullptr);
+            return reinterpret_cast<MirrorFn>(
+                GetProcAddress(module, "vultra_d3d12_mirror_resource"));
+        }();
+        if (mirror != nullptr) {
+            const LUID adapter_luid = real->GetAdapterLuid();
+            unsigned long long luid_value = 0;
+            std::memcpy(&luid_value, &adapter_luid, sizeof(luid_value));
+            char mirror_error[256] = {};
+            const int status = mirror(
+                luid_value, static_cast<unsigned>(desc->Dimension), desc->Width,
+                desc->Height, desc->DepthOrArraySize,
+                static_cast<unsigned>(desc->Format), desc->MipLevels,
+                mirror_error, sizeof(mirror_error));
+            LogLine(std::string("Vulkan mirror status=") + std::to_string(status) +
+                    " " + mirror_error);
+        }
+    }
     if (desc != nullptr) {
         char line[256] = {};
         std::snprintf(

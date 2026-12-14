@@ -641,6 +641,12 @@ endif()
 target_link_libraries(vultra_opengl32_proxy PRIVATE
   "${CMAKE_BINARY_DIR}/opengl32_real.lib")
 
+# Vulkan side of the D3D12 layer, loaded by the d3d12 proxy at runtime
+add_library(vultra_d3d12_render SHARED src/translate/d3d12_render.cpp)
+target_link_libraries(vultra_d3d12_render PRIVATE vultra_core)
+set_target_properties(vultra_d3d12_render PROPERTIES
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # Opt-in D3D12Core proxy (first increment: logs interface acquisition)
 add_library(vultra_d3d12core_proxy SHARED
   src/translate/d3d12core_proxy.cpp
