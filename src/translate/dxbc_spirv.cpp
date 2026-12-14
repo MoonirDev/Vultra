@@ -61,6 +61,7 @@ constexpr uint32_t kExternalPixelUniformBinding = 0u;
 constexpr uint32_t kExternalPixelSamplerBinding = 4u;
 constexpr uint32_t kExternalPixelImageBinding = 12u;
 constexpr uint32_t kExternalPixelCombinedBinding = 20u;
+constexpr uint32_t kExternalPixelUavBinding = 28u;
 
 // Process-wide cache of translated shader modules. The backend is an external
 // process, so translating the same DXBC once per draw dominates replay time.
@@ -463,6 +464,7 @@ bool ParseExternalStageBindings(
     uint32_t sampler_mask = 0;
     uint32_t image_mask = 0;
     uint32_t combined_mask = 0;
+    uint32_t uav_mask = 0;
     for (const auto& [id, type] : variable_types) {
         const auto set_it = set_values.find(id);
         const auto binding_it = binding_values.find(id);
@@ -647,7 +649,8 @@ bool ParseExternalStageBindings(
             const bool supported_dim =
                 dim != image_dim.end() &&
                 (dim->second == 1 || dim->second == 2 || dim->second == 3);
-            if (sampled == image_sampled.end() || sampled->second != 1 ||
+            if (sampled == image_sampled.end() ||
+                (sampled->second != 1 && sampled->second != 2) ||
                 !supported_dim ||
                 arrayed == image_arrayed.end() ||
                 (dim->second == 1 && arrayed->second > 1) ||
@@ -666,16 +669,35 @@ bool ParseExternalStageBindings(
                 }
                 return false;
             }
+            const bool storage_image = sampled->second == 2;
             uint32_t reg = 0;
-            if (!ParseRegisterName(name->second, "t", &reg)) {
-                if (error) *error = "image variable name is not tN";
+            if (!ParseRegisterName(name->second, storage_image ? "u" : "t",
+                                   &reg)) {
+                if (error) {
+                    *error = storage_image ? "storage image name is not uN"
+                                           : "image variable name is not tN";
+                }
                 return false;
             }
             if (reg > 7) {
-                if (error) *error = "image register exceeds t7";
+                if (error) *error = storage_image
+                                        ? "storage image register exceeds u7"
+                                        : "image register exceeds t7";
                 return false;
             }
             const uint32_t bit = 1u << reg;
+            if (storage_image) {
+                if ((uav_mask & bit) != 0) {
+                    if (error) *error = "duplicate storage image register";
+                    return false;
+                }
+                uav_mask |= bit;
+                resource.kind = 4;
+                resource.reg = reg;
+                resource.canonical_binding = kExternalPixelUavBinding + reg;
+                ++counts->uavs;
+                break;
+            }
             if ((image_mask & bit) != 0) {
                 if (error) *error = "duplicate image register";
                 return false;
@@ -697,6 +719,7 @@ bool ParseExternalStageBindings(
     counts->sampler_mask = sampler_mask;
     counts->image_mask = image_mask;
     counts->combined_mask = combined_mask;
+    counts->uav_mask = uav_mask;
     return true;
 }
 

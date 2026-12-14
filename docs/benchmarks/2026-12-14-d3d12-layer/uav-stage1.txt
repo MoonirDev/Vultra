@@ -1,0 +1,17 @@
+UAV support stage 1 (T-660).
+
+Canonicalizer: storage images (OpTypeImage sampled=2) are now accepted with the
+same 2D/single-sample constraints as sampled images, named uN, and mapped to
+the new Vultra binding range 28 + register. ExternalStageBindingCounts gained
+`uav_mask` and `uavs`.
+
+App: a 2x2 UAV texture (ALLOW_UNORDERED_ACCESS), a UAV descriptor at heap index
+2, a third root parameter (UAV table) and a PS write `u0[int2(uv*2)]`.
+
+Evidence: pipeline hr=0 and the RTV readback is unchanged
+(0x9853F0F798949F75) - the UAV write does not disturb the translated colour.
+196 unit tests pass.
+
+Next: capture CreateUnorderedAccessView and the root UAV table in the layer,
+read the UAV texture back, bind it as a Vulkan storage image (binding 28) in the
+helper and compare the readbacks.

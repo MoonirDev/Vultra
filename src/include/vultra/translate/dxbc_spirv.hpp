@@ -67,10 +67,12 @@ struct ExternalStageBindingCounts {
     uint32_t samplers = 0;
     uint32_t images = 0;
     uint32_t combined_samplers = 0;
+    uint32_t uavs = 0;
     uint32_t uniform_mask = 0;
     uint32_t sampler_mask = 0;
     uint32_t image_mask = 0;
     uint32_t combined_mask = 0;
+    uint32_t uav_mask = 0;
     // Minimum captured bytes required by each used uniform register.
     uint32_t required_uniform_bytes[4] = {};
 };

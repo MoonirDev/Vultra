@@ -117,8 +117,20 @@ int main() {
                 srv_parameter.DescriptorTable.pDescriptorRanges = &srv_range;
                 srv_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
                 D3D12_ROOT_SIGNATURE_DESC root_desc{};
-                D3D12_ROOT_PARAMETER root_parameters[2] = {root_parameter,
-                                                          srv_parameter};
+                D3D12_DESCRIPTOR_RANGE uav_range{};
+                uav_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
+                uav_range.NumDescriptors = 1;
+                uav_range.BaseShaderRegister = 0;
+                uav_range.OffsetInDescriptorsFromTableStart = 0;
+                D3D12_ROOT_PARAMETER uav_parameter{};
+                uav_parameter.ParameterType =
+                    D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+                uav_parameter.DescriptorTable.NumDescriptorRanges = 1;
+                uav_parameter.DescriptorTable.pDescriptorRanges = &uav_range;
+                uav_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+                D3D12_ROOT_PARAMETER root_parameters[3] = {root_parameter,
+                                                          srv_parameter,
+                                                          uav_parameter};
                 D3D12_STATIC_SAMPLER_DESC static_sampler{};
                 static_sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_POINT;
                 static_sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
@@ -128,7 +140,7 @@ int main() {
                 static_sampler.RegisterSpace = 0;
                 static_sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
                 static_sampler.MaxLOD = D3D12_FLOAT32_MAX;
-                root_desc.NumParameters = 2;
+                root_desc.NumParameters = 3;
                 root_desc.pParameters = root_parameters;
                 root_desc.NumStaticSamplers = 1;
                 root_desc.pStaticSamplers = &static_sampler;
@@ -296,7 +308,7 @@ int main() {
             {
                 D3D12_DESCRIPTOR_HEAP_DESC heap_desc{};
                 heap_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-                heap_desc.NumDescriptors = 2;
+                heap_desc.NumDescriptors = 3;
                 heap_desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
                 device->CreateDescriptorHeap(&heap_desc,
                                              IID_PPV_ARGS(&descriptor_heap));
@@ -334,6 +346,25 @@ int main() {
                 device->CreateConstantBufferView(
                     &cbv_desc,
                     descriptor_heap->GetCPUDescriptorHandleForHeapStart());
+            }
+            // A UAV texture the pixel shader writes.
+            ID3D12Resource* uav_resource = nullptr;
+            D3D12_RESOURCE_DESC uav_desc{};
+            uav_desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+            uav_desc.Width = 2;
+            uav_desc.Height = 2;
+            uav_desc.DepthOrArraySize = 1;
+            uav_desc.MipLevels = 1;
+            uav_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            uav_desc.SampleDesc.Count = 1;
+            uav_desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            {
+                D3D12_HEAP_PROPERTIES uav_heap{};
+                uav_heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+                device->CreateCommittedResource(
+                    &uav_heap, D3D12_HEAP_FLAG_NONE, &uav_desc,
+                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
+                    IID_PPV_ARGS(&uav_resource));
             }
             // A small texture with known contents, bound through an SRV.
             ID3D12Resource* texture_resource = nullptr;
@@ -477,6 +508,28 @@ int main() {
                                     command_list->SetGraphicsRootDescriptorTable(
                                         1, srv_gpu);
                                 }
+                                if (uav_resource != nullptr) {
+                                    D3D12_UNORDERED_ACCESS_VIEW_DESC uav_view{};
+                                    uav_view.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+                                    uav_view.ViewDimension =
+                                        D3D12_UAV_DIMENSION_TEXTURE2D;
+                                    const UINT increment =
+                                        device->GetDescriptorHandleIncrementSize(
+                                            D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+                                    D3D12_CPU_DESCRIPTOR_HANDLE uav_handle =
+                                        descriptor_heap
+                                            ->GetCPUDescriptorHandleForHeapStart();
+                                    uav_handle.ptr += 2 * increment;
+                                    device->CreateUnorderedAccessView(
+                                        uav_resource, nullptr, &uav_view,
+                                        uav_handle);
+                                    D3D12_GPU_DESCRIPTOR_HANDLE uav_gpu =
+                                        descriptor_heap
+                                            ->GetGPUDescriptorHandleForHeapStart();
+                                    uav_gpu.ptr += 2 * increment;
+                                    command_list->SetGraphicsRootDescriptorTable(
+                                        2, uav_gpu);
+                                }
                             }
                         }
                         command_list->DrawInstanced(3, 1, 0, 0);
@@ -596,6 +649,7 @@ int main() {
             if (constant_buffer != nullptr) constant_buffer->Release();
             if (descriptor_heap != nullptr) descriptor_heap->Release();
             if (texture_resource != nullptr) texture_resource->Release();
+            if (uav_resource != nullptr) uav_resource->Release();
             if (root_signature != nullptr) root_signature->Release();
             allocator->Release();
         }
