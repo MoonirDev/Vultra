@@ -1,0 +1,17 @@
+UAV translation started (T-659).
+
+Adding `RWTexture2D<float4> u0 : register(u0)` with a write to the app PS
+(without a UAV descriptor or root parameter) changed the D3D12 output
+(readback 0xDF48CF684E74C325, uniform at the centre) and produced no translated
+pipeline log line, i.e. the translated path did not produce a pipeline.
+
+The app was restored to the sampled-SRV state (reconciliation
+0x9853F0F798949F75).
+
+Full UAV translation needs, in order:
+  1. a UAV resource (ALLOW_UNORDERED_ACCESS), a UAV descriptor in the heap and a
+     root parameter in the app;
+  2. canonicalizer support for storage images (it currently accepts only
+     sampled images) with a UAV register range;
+  3. a Vulkan storage image in the helper plus a readback to compare with the
+     D3D12 UAV readback.
