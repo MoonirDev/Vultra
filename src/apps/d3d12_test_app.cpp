@@ -23,15 +23,6 @@ int main() {
         adapter->GetDesc1(&desc);
         std::printf("adapter=%ls\n", desc.Description);
     }
-    ID3D12Debug* debug = nullptr;
-    const HRESULT debug_hr = D3D12GetDebugInterface(IID_PPV_ARGS(&debug));
-    std::printf("debug interface hr=0x%08X ptr=%p\n",
-                static_cast<unsigned>(debug_hr), static_cast<void*>(debug));
-    if (debug != nullptr) {
-        // The debug layer itself may not be installed here; retrieving the
-        // interface is enough to show the Vultra layer wraps it.
-        debug->Release();
-    }
     ID3D12Device* device = nullptr;
     const HRESULT device_hr = D3D12CreateDevice(
         adapter, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device));
@@ -52,7 +43,21 @@ int main() {
             D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator));
         std::printf("allocator hr=0x%08X\n", static_cast<unsigned>(allocator_hr));
         if (FAILED(allocator_hr)) exit_code = 1;
-        if (allocator != nullptr) allocator->Release();
+        if (allocator != nullptr) {
+            ID3D12GraphicsCommandList* command_list = nullptr;
+            const HRESULT list_hr = device->CreateCommandList(
+                0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator, nullptr,
+                IID_PPV_ARGS(&command_list));
+            std::printf("command list hr=0x%08X list=%p\n",
+                        static_cast<unsigned>(list_hr),
+                        static_cast<void*>(command_list));
+            if (FAILED(list_hr)) exit_code = 1;
+            if (command_list != nullptr) {
+                command_list->Close();
+                command_list->Release();
+            }
+            allocator->Release();
+        }
         D3D12_HEAP_PROPERTIES heap{};
         heap.Type = D3D12_HEAP_TYPE_UPLOAD;
         D3D12_RESOURCE_DESC resource_desc{};

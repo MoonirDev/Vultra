@@ -1,0 +1,20 @@
+The command list is wrapped too (T-636).
+CreateCommandList (slot 12) is overridden on the wrapped device and the
+returned ID3D12GraphicsCommandList is wrapped with the same generic
+forwarder (128 slots).
+The earlier exit-time crash during this work was traced to a STALE helper
+DLL still carrying the persistent-device experiment; after rebuilding the
+one-shot helper the full run is clean:
+  adapter=AMD Radeon RX 6500 XT
+  device hr=0x0 queue hr=0x0 allocator hr=0x0 command list hr=0x0
+  resource hr=0x0  exit=0
+  layer log:
+    ID3D12Device wrapped (slots=64)
+    ID3D12Device::CreateCommandList type=0 hr=0x0
+    ID3D12GraphicsCommandList wrapped (slots=128)
+    Vulkan mirror status=0 Vulkan buffer mirrored (256 bytes)
+    ID3D12Device::CreateCommittedResource dimension=1 256x1x1 format=0 hr=0x0
+So the layer now wraps the device and the command list and mirrors a
+resource to Vulkan, with a clean process exit.
+Lesson recorded: rebuild every DLL of a multi-DLL layer before drawing
+conclusions from a crash.

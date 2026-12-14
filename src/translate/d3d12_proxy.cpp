@@ -104,15 +104,17 @@ struct ForwardedObject {
     void** vtable = nullptr;
     IUnknown* real = nullptr;
     void* thunk_memory = nullptr;
+    IID primary_iid{};
     std::atomic<ULONG> references{1};
 };
 
 HRESULT STDMETHODCALLTYPE ForwardedQueryInterface(IUnknown* self, REFIID riid,
                                                   void** out) {
     if (out == nullptr) return E_POINTER;
-    if (riid == __uuidof(IUnknown) || riid == __uuidof(ID3D12Device)) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    if (riid == __uuidof(IUnknown) || IsEqualIID(riid, object->primary_iid)) {
         *out = self;
-        ++reinterpret_cast<ForwardedObject*>(self)->references;
+        ++object->references;
         return S_OK;
     }
     return reinterpret_cast<ForwardedObject*>(self)->real->QueryInterface(riid,
@@ -166,9 +168,39 @@ bool BuildForwardingVTable(IUnknown* real, uint32_t slots, void*** vtable_out,
     return true;
 }
 
+// The real objects implement the newest interfaces (ID3D12Device10,
+// ID3D12GraphicsCommandList7...), whose methods are appended to the same
+// vtable, so the wrapper covers the whole surface.
 constexpr uint32_t kDeviceSlots = 64;
+constexpr uint32_t kCommandListSlots = 128;
+// IUnknown 3 + ID3D12Object 4 + ID3D12DeviceChild 1 + CreateCommandList is 12
+// in ID3D12Device's own list.
+constexpr uint32_t kCreateCommandListSlot = 12;
 // ID3D12Device::CreateCommittedResource (IUnknown 3 + ID3D12Object 4 + 20).
 constexpr uint32_t kCreateCommittedResourceSlot = 27;
+
+ID3D12GraphicsCommandList* WrapCommandList(ID3D12GraphicsCommandList* real);
+
+HRESULT STDMETHODCALLTYPE OverrideCreateCommandList(
+    ID3D12Device* self, UINT node_mask, D3D12_COMMAND_LIST_TYPE type,
+    ID3D12CommandAllocator* allocator, ID3D12PipelineState* initial_state,
+    REFIID riid, void** command_list) {
+    auto* object = reinterpret_cast<ForwardedObject*>(self);
+    auto* real = static_cast<ID3D12Device*>(object->real);
+    const HRESULT hr = real->CreateCommandList(
+        node_mask, type, allocator, initial_state, riid, command_list);
+    char line[160] = {};
+    std::snprintf(line, sizeof(line),
+                  "ID3D12Device::CreateCommandList type=%u hr=0x%08X",
+                  static_cast<unsigned>(type), static_cast<unsigned>(hr));
+    LogLine(line);
+    if (SUCCEEDED(hr) && command_list != nullptr && *command_list != nullptr &&
+        riid == __uuidof(ID3D12GraphicsCommandList)) {
+        auto* real_list = static_cast<ID3D12GraphicsCommandList*>(*command_list);
+        *command_list = WrapCommandList(real_list);
+    }
+    return hr;
+}
 
 HRESULT STDMETHODCALLTYPE OverrideCreateCommittedResource(
     ID3D12Device* self, const D3D12_HEAP_PROPERTIES* heap_properties,
@@ -237,11 +269,12 @@ HRESULT STDMETHODCALLTYPE OverrideCreateCommittedResource(
     return hr;
 }
 
-ID3D12Device* WrapDevice(ID3D12Device* real) {
+void* WrapObject(IUnknown* real, uint32_t slots, REFIID primary_iid) {
     if (real == nullptr) return nullptr;
     auto* object = new ForwardedObject();
     object->real = real;
-    if (!BuildForwardingVTable(real, kDeviceSlots, &object->vtable,
+    object->primary_iid = primary_iid;
+    if (!BuildForwardingVTable(real, slots, &object->vtable,
                               &object->thunk_memory)) {
         delete object;
         return real;
@@ -249,10 +282,28 @@ ID3D12Device* WrapDevice(ID3D12Device* real) {
     object->vtable[0] = reinterpret_cast<void*>(&ForwardedQueryInterface);
     object->vtable[1] = reinterpret_cast<void*>(&ForwardedAddRef);
     object->vtable[2] = reinterpret_cast<void*>(&ForwardedRelease);
+    return object;
+}
+
+ID3D12Device* WrapDevice(ID3D12Device* real) {
+    auto* object = static_cast<ForwardedObject*>(
+        WrapObject(real, kDeviceSlots, __uuidof(ID3D12Device)));
+    if (object == nullptr) return nullptr;
     object->vtable[kCreateCommittedResourceSlot] =
         reinterpret_cast<void*>(&OverrideCreateCommittedResource);
+    object->vtable[kCreateCommandListSlot] =
+        reinterpret_cast<void*>(&OverrideCreateCommandList);
     LogLine("ID3D12Device wrapped (slots=" + std::to_string(kDeviceSlots) + ")");
     return reinterpret_cast<ID3D12Device*>(object);
+}
+
+ID3D12GraphicsCommandList* WrapCommandList(ID3D12GraphicsCommandList* real) {
+    auto* object = static_cast<ForwardedObject*>(WrapObject(
+        real, kCommandListSlots, __uuidof(ID3D12GraphicsCommandList)));
+    if (object == nullptr) return nullptr;
+    LogLine("ID3D12GraphicsCommandList wrapped (slots=" +
+            std::to_string(kCommandListSlots) + ")");
+    return reinterpret_cast<ID3D12GraphicsCommandList*>(object);
 }
 
 // First wrapped D3D12 interface of the layer: ID3D12Debug is public and small.
