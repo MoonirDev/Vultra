@@ -1,0 +1,14 @@
+The first draw + readback attempt crashes in D3D12Core (T-639).
+Added to vultra_d3d12_app: a root signature, a VS/PS PSO compiled with
+D3DCompile, an upload vertex buffer, OMSetRenderTargets, a viewport, the
+vertex buffer binding, DrawInstanced(3), ExecuteCommandLists with a fence
+wait, and a readback copy with its checksum.
+Result: the process crashes with 0xC0000005 inside D3D12Core.dll at
+execution time. With DrawInstanced commented out it still crashes, so the
+fault is in the state setup or the readback path, not the draw call itself.
+The app was restored to the working clear-only state.
+Next: bisect command by command (OMSetRenderTargets + execute first, then
+the PSO, then the readback) or install the D3D12 debug layer - note that
+EnableDebugLayer crashed earlier in this environment, so the SDK layers
+are evidently absent.
+196 unit tests, 0 failures.
