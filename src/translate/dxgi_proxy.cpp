@@ -168,6 +168,16 @@ public:
     HRESULT STDMETHODCALLTYPE CreateSwapChain(IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc,
                                               IDXGISwapChain** swap_chain) override {
         const HRESULT hr = real_->CreateSwapChain(device, desc, swap_chain);
+        if (desc != nullptr) {
+            char line[256] = {};
+            std::snprintf(line, sizeof(line),
+                          "CreateSwapChain %ux%u format=%u buffers=%u hr=0x%08X",
+                          static_cast<unsigned>(desc->BufferDesc.Width),
+                          static_cast<unsigned>(desc->BufferDesc.Height),
+                          static_cast<unsigned>(desc->BufferDesc.Format),
+                          desc->BufferCount, static_cast<unsigned>(hr));
+            DxgiLog(line);
+        }
         if (SUCCEEDED(hr) && swap_chain != nullptr && *swap_chain != nullptr) {
             const HRESULT wrap = WrapSwapChain(swap_chain, counters_);
             if (FAILED(wrap)) {
@@ -201,6 +211,21 @@ public:
         return real2_->IsWindowedStereoEnabled();
     }
 
+void DxgiLog(const std::string& text) {
+    wchar_t path[MAX_PATH] = {};
+    const DWORD length =
+        GetEnvironmentVariableW(L"VULTRA_DXGI_LOG", path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) return;
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
+                              OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    const std::string line = text + "\n";
+    DWORD written = 0;
+    WriteFile(file, line.data(), static_cast<DWORD>(line.size()), &written,
+              nullptr);
+    CloseHandle(file);
+}
+
     HRESULT STDMETHODCALLTYPE CreateSwapChainForHwnd(
         IUnknown* device, HWND window, const DXGI_SWAP_CHAIN_DESC1* desc,
         const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen_desc, IDXGIOutput* restrict_to_output,
@@ -208,6 +233,14 @@ public:
         if (real2_ == nullptr) return E_NOINTERFACE;
         const HRESULT hr = real2_->CreateSwapChainForHwnd(device, window, desc, fullscreen_desc,
                                                           restrict_to_output, swap_chain);
+        if (desc != nullptr) {
+            char line[256] = {};
+            std::snprintf(line, sizeof(line),
+                          "CreateSwapChainForHwnd %ux%u format=%u buffers=%u hr=0x%08X",
+                          desc->Width, desc->Height, desc->Format,
+                          desc->BufferCount, static_cast<unsigned>(hr));
+            DxgiLog(line);
+        }
         if (SUCCEEDED(hr) && swap_chain != nullptr && *swap_chain != nullptr) {
             IDXGISwapChain* base = *swap_chain;
             const HRESULT wrap = WrapSwapChain(&base, counters_);
