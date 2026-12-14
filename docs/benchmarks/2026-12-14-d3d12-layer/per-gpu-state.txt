@@ -1,0 +1,14 @@
+Per-GPU helper state (T-667).
+
+The helper mirror state is no longer a single global: it is g_states[2] with a
+current index and a State() accessor (71 references updated). Behaviour is
+unchanged - the draw still reconciles exactly:
+
+  d3d12 readback      = 0x9853F0F798949F75
+  translated draw     = 0x9853F0F798949F75
+  UAV vulkan checksum = 0x88201FB960FF6465
+  UAV d3d12  checksum = 0x88201FB960FF6465
+  exit = 0
+
+This is the foundation for real multi-GPU distribution: a tile can render with
+one GPU's state while the other GPU's device stays alive.

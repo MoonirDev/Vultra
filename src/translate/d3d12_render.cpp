@@ -115,7 +115,9 @@ std::vector<uint32_t> g_last_pixels;
 uint32_t g_last_width = 0;
 uint32_t g_last_height = 0;
 
-MirrorState g_state;
+MirrorState g_states[2];
+unsigned g_current_state = 0;
+MirrorState& State() { return g_states[g_current_state]; }
 
 struct Mirror {
     bool is_buffer = false;
@@ -141,15 +143,15 @@ float g_clear_color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 unsigned long long g_next_mirror = 1;
 
 void CleanupMirror() {
-    std::lock_guard<std::mutex> lock(g_state.mutex);
-    g_state.device.reset();
-    g_state.instance.reset();
-    g_state.initialized = false;
+    std::lock_guard<std::mutex> lock(State().mutex);
+    State().device.reset();
+    State().instance.reset();
+    State().initialized = false;
 }
 
 bool EnsureDevice(uint64_t luid, std::string* error) {
-    if (g_state.initialized && g_state.luid == luid && g_state.device) return true;
-    if (!g_state.loader.Initialize(error)) return false;
+    if (State().initialized && State().luid == luid && State().device) return true;
+    if (!State().loader.Initialize(error)) return false;
     wchar_t validation_text[8] = {};
     const bool validation =
         GetEnvironmentVariableW(L"VULTRA_D3D12_VALIDATION", validation_text, 8) == 1 &&
@@ -158,9 +160,9 @@ bool EnsureDevice(uint64_t luid, std::string* error) {
     options.enable_surface = true;
     options.enable_validation = validation;
     options.enable_debug_messages = validation;
-    g_state.instance = vk::Instance::Create(g_state.loader, options, error);
-    if (!g_state.instance) return false;
-    const auto gpus = g_state.instance->EnumerateGpus(error);
+    State().instance = vk::Instance::Create(State().loader, options, error);
+    if (!State().instance) return false;
+    const auto gpus = State().instance->EnumerateGpus(error);
     const vultra::gpu::GpuInfo* selected = nullptr;
     // Multi-GPU: run the Vulkan side on another GPU than the D3D12 device.
     wchar_t gpu_text[8] = {};
@@ -189,12 +191,12 @@ bool EnsureDevice(uint64_t luid, std::string* error) {
         if (error) *error = "no Vulkan GPU matches the D3D12 adapter LUID";
         return false;
     }
-    g_state.device = vk::Device::Create(g_state.loader, *selected, validation,
+    State().device = vk::Device::Create(State().loader, *selected, validation,
                                        error);
-    if (!g_state.device) return false;
-    g_state.gpu = *selected;
-    g_state.luid = luid;
-    g_state.initialized = true;
+    if (!State().device) return false;
+    State().gpu = *selected;
+    State().luid = luid;
+    State().initialized = true;
     static bool handler_installed = false;
     if (!handler_installed) {
         AddVectoredExceptionHandler(1, CrashHandler);
@@ -209,8 +211,8 @@ bool EnsureDevice(uint64_t luid, std::string* error) {
 // translated image (the presenter validates the upload exactly).
 extern "C" __declspec(dllexport) int vultra_d3d12_present(char* error,
                                                          size_t error_size) {
-    std::lock_guard<std::mutex> lock(g_state.mutex);
-    if (g_last_pixels.empty() || g_state.instance == nullptr) {
+    std::lock_guard<std::mutex> lock(State().mutex);
+    if (g_last_pixels.empty() || State().instance == nullptr) {
         if (error != nullptr && error_size > 0) {
             std::snprintf(error, error_size, "no translated image to present");
         }
@@ -223,7 +225,7 @@ extern "C" __declspec(dllexport) int vultra_d3d12_present(char* error,
     options.enable_validation = true;
     options.window_title = L"Vultra D3D12 present";
     const auto result = vultra::present::PresentFrame(
-        g_state.loader, *g_state.instance, g_state.gpu, options);
+        State().loader, *State().instance, State().gpu, options);
     if (error != nullptr && error_size > 0) {
         std::snprintf(error, error_size,
                       "presented=%d validated=%d %s extent=%ux%u window=%ux%u "
@@ -242,10 +244,10 @@ extern "C" __declspec(dllexport) int vultra_d3d12_present(char* error,
 // wrapper is released - i.e. from the application's main thread, before any
 // DLL unload begins.
 extern "C" __declspec(dllexport) void vultra_d3d12_shutdown() {
-    std::lock_guard<std::mutex> lock(g_state.mutex);
-    g_state.device.reset();
-    g_state.instance.reset();
-    g_state.initialized = false;
+    std::lock_guard<std::mutex> lock(State().mutex);
+    State().device.reset();
+    State().instance.reset();
+    State().initialized = false;
 }
 
 // Mirrors a D3D12 resource and keeps it alive; returns its id (0 on failure).
@@ -253,7 +255,7 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_mirror_resource
     unsigned long long adapter_luid, unsigned dimension,
     unsigned long long width, unsigned height, unsigned depth_or_array,
     unsigned format, unsigned mips, char* error, size_t error_size) {
-    std::lock_guard<std::mutex> lock(g_state.mutex);
+    std::lock_guard<std::mutex> lock(State().mutex);
     std::string message;
     if (!EnsureDevice(adapter_luid, &message)) {
         if (error != nullptr && error_size > 0) {
@@ -263,7 +265,7 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_mirror_resource
     }
     int status = 0;
     if (dimension == 1 /* D3D12_RESOURCE_DIMENSION_BUFFER */) {
-        auto buffer = g_state.device->CreateBuffer(
+        auto buffer = State().device->CreateBuffer(
             static_cast<size_t>(width),
             VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
@@ -290,7 +292,7 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_mirror_resource
             status = -1;
             message = "texture format is not mirrored yet";
         } else {
-            auto image = g_state.device->CreateImage2D(
+            auto image = State().device->CreateImage2D(
                 static_cast<uint32_t>(width), static_cast<uint32_t>(height),
                 vk_format, VK_IMAGE_USAGE_TRANSFER_DST_BIT |
                                VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
@@ -328,7 +330,7 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_mirror_resource
 extern "C" __declspec(dllexport) int vultra_d3d12_set_pipeline(
     const void* vs_dxbc, size_t vs_size, const void* ps_dxbc, size_t ps_size,
     char* error, size_t error_size) {
-    std::lock_guard<std::mutex> lock(g_state.mutex);
+    std::lock_guard<std::mutex> lock(State().mutex);
     const auto translate = [](const void* data, size_t size, const char* profile) {
         vultra::translate::DxbcSpirvRequest request;
         const auto* bytes = static_cast<const uint8_t*>(data);
@@ -389,7 +391,7 @@ extern "C" __declspec(dllexport) int vultra_d3d12_set_pipeline(
 extern "C" __declspec(dllexport) int vultra_d3d12_set_vertex_data(
     const void* data, size_t size, unsigned stride, char* error,
     size_t error_size) {
-    std::lock_guard<std::mutex> lock(g_state.mutex);
+    std::lock_guard<std::mutex> lock(State().mutex);
     if (data == nullptr || size == 0 || stride == 0) {
         if (error != nullptr && error_size > 0) {
             std::snprintf(error, error_size, "invalid vertex data");
@@ -410,7 +412,7 @@ extern "C" __declspec(dllexport) int vultra_d3d12_set_vertex_data(
 extern "C" __declspec(dllexport) int vultra_d3d12_set_texture(
     const void* data, size_t size, unsigned width, unsigned height,
     char* error, size_t error_size) {
-    std::lock_guard<std::mutex> lock(g_state.mutex);
+    std::lock_guard<std::mutex> lock(State().mutex);
     if (data == nullptr || size == 0 || width == 0 || height == 0) {
         if (error != nullptr && error_size > 0) {
             std::snprintf(error, error_size, "invalid texture data");
@@ -441,7 +443,7 @@ extern "C" __declspec(dllexport) void vultra_d3d12_set_clear_color(float red,
                                                                   float green,
                                                                   float blue,
                                                                   float alpha) {
-    std::lock_guard<std::mutex> lock(g_state.mutex);
+    std::lock_guard<std::mutex> lock(State().mutex);
     g_clear_color[0] = red;
     g_clear_color[1] = green;
     g_clear_color[2] = blue;
@@ -451,7 +453,7 @@ extern "C" __declspec(dllexport) void vultra_d3d12_set_clear_color(float red,
 // Keeps the root CBV contents for the next translated draw.
 extern "C" __declspec(dllexport) int vultra_d3d12_set_constant_buffer(
     const void* data, size_t size, char* error, size_t error_size) {
-    std::lock_guard<std::mutex> lock(g_state.mutex);
+    std::lock_guard<std::mutex> lock(State().mutex);
     if (data == nullptr || size == 0 || size > 4096) {
         if (error != nullptr && error_size > 0) {
             std::snprintf(error, error_size, "invalid constant buffer");
@@ -471,15 +473,15 @@ extern "C" __declspec(dllexport) int vultra_d3d12_set_constant_buffer(
 extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     unsigned long long id, char* error, size_t error_size) {
     LogLine("draw: entered");
-    std::lock_guard<std::mutex> lock(g_state.mutex);
+    std::lock_guard<std::mutex> lock(State().mutex);
     const auto found = g_mirrors.find(id);
     if (found == g_mirrors.end() || found->second.is_buffer ||
-        g_state.device == nullptr) {
+        State().device == nullptr) {
         return 0;
     }
     Mirror& mirror = found->second;
-    const VkDevice device = g_state.device->handle();
-    const auto& fn = g_state.device->fn();
+    const VkDevice device = State().device->handle();
+    const auto& fn = State().device->fn();
     const auto fail = [error, error_size](const std::string& message) {
         if (error != nullptr && error_size > 0) {
             std::snprintf(error, error_size, "%s", message.c_str());
@@ -514,9 +516,9 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     const std::vector<unsigned char>& ps_bytes =
         g_ps_spirv.empty() ? ps_result.spirv : g_ps_spirv;
     std::string message;
-    VkShaderModule vs = g_state.device->CreateShaderModule(
+    VkShaderModule vs = State().device->CreateShaderModule(
         vs_bytes.data(), vs_bytes.size(), &message);
-    VkShaderModule ps = g_state.device->CreateShaderModule(
+    VkShaderModule ps = State().device->CreateShaderModule(
         ps_bytes.data(), ps_bytes.size(), &message);
     if (vs == VK_NULL_HANDLE || ps == VK_NULL_HANDLE) {
         return fail("shader module creation failed: " + message);
@@ -688,7 +690,7 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
                                     nullptr, &pipeline) != VK_SUCCESS) {
         return fail("vkCreateGraphicsPipelines failed");
     }
-    auto readback = g_state.device->CreateBuffer(
+    auto readback = State().device->CreateBuffer(
         static_cast<size_t>(mirror.width) * mirror.height * 4,
         VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
@@ -700,7 +702,7 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
     VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
     if (has_constants) {
-        constant_buffer = g_state.device->CreateBuffer(
+        constant_buffer = State().device->CreateBuffer(
             g_constant_buffer.size(), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
@@ -745,12 +747,12 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     VkDescriptorSet sampler_set = VK_NULL_HANDLE;
     vk::ImageAllocation uav_image;
     if (has_texture || has_uav) {
-        texture_image = g_state.device->CreateImage2D(
+        texture_image = State().device->CreateImage2D(
             g_texture_width, g_texture_height, VK_FORMAT_R8G8B8A8_UNORM,
             VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
             VK_IMAGE_ASPECT_COLOR_BIT, &message, true);
         if (!texture_image.image) return fail("texture image creation failed");
-        texture_staging = g_state.device->CreateBuffer(
+        texture_staging = State().device->CreateBuffer(
             g_texture_data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
@@ -795,7 +797,7 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
         LogLine("draw: descriptor set allocated");
         if (has_uav) {
             LogLine("uav: create image start");
-            uav_image = g_state.device->CreateImage2D(
+            uav_image = State().device->CreateImage2D(
                 g_uav_width, g_uav_height, VK_FORMAT_R8G8B8A8_UNORM,
                 VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                     VK_IMAGE_USAGE_TRANSFER_DST_BIT,
@@ -804,7 +806,7 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
             LogLine("uav: create image done");
         }
     }
-    VkCommandBuffer command_buffer = g_state.device->AllocateCommandBuffer(&message);
+    VkCommandBuffer command_buffer = State().device->AllocateCommandBuffer(&message);
     if (command_buffer == VK_NULL_HANDLE) return fail("command buffer allocation failed");
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     fn.vkBeginCommandBuffer(command_buffer, &begin);
@@ -919,7 +921,7 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     vk::BufferAllocation vertex_buffer;
     bool vertex_bound = false;
     if (has_vertices) {
-        vertex_buffer = g_state.device->CreateBuffer(
+        vertex_buffer = State().device->CreateBuffer(
             g_vertex_data.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
@@ -947,8 +949,8 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &command_buffer;
     const VkResult submit_result =
-        fn.vkQueueSubmit(g_state.device->queue(), 1, &submit, VK_NULL_HANDLE);
-    g_state.device->WaitIdle();
+        fn.vkQueueSubmit(State().device->queue(), 1, &submit, VK_NULL_HANDLE);
+    State().device->WaitIdle();
     unsigned long long checksum = 0;
     if (submit_result == VK_SUCCESS && readback.mapped != nullptr) {
         const auto* bytes = static_cast<const unsigned char*>(readback.mapped);
@@ -998,16 +1000,16 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
         }
     }
     if (has_uav && submit_result == VK_SUCCESS) {
-        auto uav_readback = g_state.device->CreateBuffer(
+        auto uav_readback = State().device->CreateBuffer(
             static_cast<size_t>(g_uav_width) * g_uav_height * 4,
             VK_BUFFER_USAGE_TRANSFER_DST_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &message, true);
         if (uav_readback.buffer) {
-            const auto& record_fn = g_state.device->fn();
+            const auto& record_fn = State().device->fn();
             VkCommandBuffer readback_buffer =
-                g_state.device->AllocateCommandBuffer(&message);
+                State().device->AllocateCommandBuffer(&message);
             VkCommandBufferBeginInfo readback_begin{
                 VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
             record_fn.vkBeginCommandBuffer(readback_buffer, &readback_begin);
@@ -1039,10 +1041,10 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
             VkSubmitInfo uav_submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
             uav_submit.commandBufferCount = 1;
             uav_submit.pCommandBuffers = &readback_buffer;
-            record_fn.vkQueueSubmit(g_state.device->queue(), 1, &uav_submit,
+            record_fn.vkQueueSubmit(State().device->queue(), 1, &uav_submit,
                                     VK_NULL_HANDLE);
-            g_state.device->WaitIdle();
-            g_state.device->FreeCommandBuffer(readback_buffer);
+            State().device->WaitIdle();
+            State().device->FreeCommandBuffer(readback_buffer);
             const auto* uav_bytes =
                 static_cast<const unsigned char*>(uav_readback.mapped);
             unsigned long long uav_checksum = 0xcbf29ce484222325ull;
@@ -1057,14 +1059,14 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
                           uav_checksum, uav_bytes[0], uav_bytes[1], uav_bytes[2],
                           uav_bytes[3]);
             LogLine(uav_line);
-            g_state.device->DestroyBuffer(uav_readback);
+            State().device->DestroyBuffer(uav_readback);
         }
     }
-    g_state.device->FreeCommandBuffer(command_buffer);
-    g_state.device->DestroyBuffer(readback);
+    State().device->FreeCommandBuffer(command_buffer);
+    State().device->DestroyBuffer(readback);
     if (vertex_buffer.buffer != VK_NULL_HANDLE) {
         // Only safe after the submission completed.
-        g_state.device->DestroyBuffer(vertex_buffer);
+        State().device->DestroyBuffer(vertex_buffer);
     }
     fn.vkDestroyPipeline(device, pipeline, nullptr);
     fn.vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
@@ -1080,19 +1082,19 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
         fn.vkDestroyDescriptorSetLayout(device, sampler_set_layout, nullptr);
     }
     if (texture_staging.buffer != VK_NULL_HANDLE) {
-        g_state.device->DestroyBuffer(texture_staging);
+        State().device->DestroyBuffer(texture_staging);
     }
     if (texture_image.image != VK_NULL_HANDLE) {
-        g_state.device->DestroyImage(texture_image);
+        State().device->DestroyImage(texture_image);
     }
     if (uav_image.image != VK_NULL_HANDLE) {
-        g_state.device->DestroyImage(uav_image);
+        State().device->DestroyImage(uav_image);
     }
     if (descriptor_pool != VK_NULL_HANDLE) {
         fn.vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
     }
     if (constant_buffer.buffer != VK_NULL_HANDLE) {
-        g_state.device->DestroyBuffer(constant_buffer);
+        State().device->DestroyBuffer(constant_buffer);
     }
     if (set_layout != VK_NULL_HANDLE) {
         fn.vkDestroyDescriptorSetLayout(device, set_layout, nullptr);
@@ -1105,16 +1107,16 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
 // Clears a mirrored image to the given color, like a D3D12 render-target clear.
 extern "C" __declspec(dllexport) int vultra_d3d12_clear_image(
     unsigned long long id, float red, float green, float blue, float alpha) {
-    std::lock_guard<std::mutex> lock(g_state.mutex);
+    std::lock_guard<std::mutex> lock(State().mutex);
     const auto found = g_mirrors.find(id);
     if (found == g_mirrors.end() || found->second.is_buffer ||
-        g_state.device == nullptr) {
+        State().device == nullptr) {
         return -1;
     }
-    const auto& fn = g_state.device->fn();
+    const auto& fn = State().device->fn();
     std::string message;
     VkCommandBuffer command_buffer =
-        g_state.device->AllocateCommandBuffer(&message);
+        State().device->AllocateCommandBuffer(&message);
     if (command_buffer == VK_NULL_HANDLE) return -1;
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     fn.vkBeginCommandBuffer(command_buffer, &begin);
@@ -1145,9 +1147,9 @@ extern "C" __declspec(dllexport) int vultra_d3d12_clear_image(
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &command_buffer;
     const VkResult submit_result =
-        fn.vkQueueSubmit(g_state.device->queue(), 1, &submit, VK_NULL_HANDLE);
-    g_state.device->WaitIdle();
-    g_state.device->FreeCommandBuffer(command_buffer);
+        fn.vkQueueSubmit(State().device->queue(), 1, &submit, VK_NULL_HANDLE);
+    State().device->WaitIdle();
+    State().device->FreeCommandBuffer(command_buffer);
     return submit_result == VK_SUCCESS ? 0 : -1;
 }
 
