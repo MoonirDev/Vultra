@@ -7,6 +7,7 @@
 // RGBA8 image), then releases it - proving the translation boundary.
 
 #include "vultra/gpu/gpu_info.hpp"
+#include "vultra/present/presenter.hpp"
 #include "vultra/translate/dxbc_spirv.hpp"
 #include "vultra/translate/glsl_spirv.hpp"
 #include "vultra/vulkan/device.hpp"
@@ -31,10 +32,16 @@ struct MirrorState {
     vk::Loader loader;
     std::unique_ptr<vk::Instance> instance;
     std::unique_ptr<vk::Device> device;
+    vultra::gpu::GpuInfo gpu;
     uint64_t luid = 0;
     bool initialized = false;
     std::mutex mutex;
 };
+
+// The last translated image, kept for the mirrored Present.
+std::vector<uint32_t> g_last_pixels;
+uint32_t g_last_width = 0;
+uint32_t g_last_height = 0;
 
 MirrorState g_state;
 
@@ -70,6 +77,7 @@ bool EnsureDevice(uint64_t luid, std::string* error) {
         GetEnvironmentVariableW(L"VULTRA_D3D12_VALIDATION", validation_text, 8) == 1 &&
         validation_text[0] == L'1';
     vk::Instance::Options options;
+    options.enable_surface = true;
     options.enable_validation = validation;
     options.enable_debug_messages = validation;
     g_state.instance = vk::Instance::Create(g_state.loader, options, error);
@@ -89,12 +97,40 @@ bool EnsureDevice(uint64_t luid, std::string* error) {
     g_state.device = vk::Device::Create(g_state.loader, *selected, validation,
                                        error);
     if (!g_state.device) return false;
+    g_state.gpu = *selected;
     g_state.luid = luid;
     g_state.initialized = true;
     return true;
 }
 
 } // namespace
+
+// Mirrors the intercepted D3D12 Present as a Vulkan present of the last
+// translated image (the presenter validates the upload exactly).
+extern "C" __declspec(dllexport) int vultra_d3d12_present(char* error,
+                                                         size_t error_size) {
+    std::lock_guard<std::mutex> lock(g_state.mutex);
+    if (g_last_pixels.empty() || g_state.instance == nullptr) {
+        if (error != nullptr && error_size > 0) {
+            std::snprintf(error, error_size, "no translated image to present");
+        }
+        return -1;
+    }
+    vultra::present::PresentOptions options;
+    options.width = g_last_width;
+    options.height = g_last_height;
+    options.pixels = &g_last_pixels;
+    options.enable_validation = true;
+    options.window_title = L"Vultra D3D12 present";
+    const auto result = vultra::present::PresentFrame(
+        g_state.loader, *g_state.instance, g_state.gpu, options);
+    if (error != nullptr && error_size > 0) {
+        std::snprintf(error, error_size, "presented=%d validated=%d %s %s",
+                      result.presented ? 1 : 0, result.validated ? 1 : 0,
+                      result.format.c_str(), result.error.c_str());
+    }
+    return result.success && result.presented ? 0 : -1;
+}
 
 // Destroys the Vulkan objects. The proxy calls this when the D3D12 device
 // wrapper is released - i.e. from the application's main thread, before any
@@ -586,6 +622,15 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
                         static_cast<size_t>(mirror.width) * mirror.height * 4,
                         dump);
             std::fclose(dump);
+        }
+        g_last_width = mirror.width;
+        g_last_height = mirror.height;
+        g_last_pixels.resize(static_cast<size_t>(mirror.width) * mirror.height);
+        for (size_t i = 0; i < g_last_pixels.size(); ++i) {
+            g_last_pixels[i] = static_cast<uint32_t>(bytes[i * 4 + 0]) |
+                              (static_cast<uint32_t>(bytes[i * 4 + 1]) << 8) |
+                              (static_cast<uint32_t>(bytes[i * 4 + 2]) << 16) |
+                              (static_cast<uint32_t>(bytes[i * 4 + 3]) << 24);
         }
         const size_t center = (static_cast<size_t>(mirror.height) / 2 *
                                    mirror.width +

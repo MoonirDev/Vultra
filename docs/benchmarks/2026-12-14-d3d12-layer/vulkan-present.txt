@@ -1,0 +1,16 @@
+The intercepted D3D12 Present is mirrored as a Vulkan present (T-655).
+
+The helper keeps the last translated image (g_last_pixels, width, height) and
+exports vultra_d3d12_present, which calls vultra::present::PresentFrame with the
+LUID-matched GPU and exact-readback validation. The DXGI swapchain wrapper calls
+it from the intercepted Present (loading the helper from the proxy directory).
+
+Run with both proxies and the helper staged:
+  swapchain Present intercepted
+  Vulkan present status=-1 presented=1 validated=0 R8G8B8A8_UNORM
+  d3d12 readback checksum=0xB0C7C570CE85F29D
+
+So the present really reaches Vulkan (a swapchain image was acquired and
+presented, format R8G8B8A8_UNORM). The readback validation does not match yet
+(status -1, validated 0), which is the next thing to investigate - likely the
+channel order or the blit path in the presenter.

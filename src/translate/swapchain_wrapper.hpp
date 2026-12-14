@@ -127,6 +127,51 @@ public:
                 }
             }
         }
+        // Mirror the present through the Vulkan side of the D3D12 layer.
+        {
+            // The proxy is loaded as dxgi.dll; its directory holds the helper.
+            HMODULE self = GetModuleHandleW(L"dxgi.dll");
+            wchar_t path[MAX_PATH] = {};
+            if (self != nullptr && GetModuleFileNameW(self, path, MAX_PATH) != 0) {
+                std::wstring helper(path);
+                const size_t slash = helper.find_last_of(L"\\");
+                if (slash != std::wstring::npos) {
+                    helper = helper.substr(0, slash + 1) +
+                             L"vultra_d3d12_render.dll";
+                    HMODULE module = LoadLibraryW(helper.c_str());
+                    using PresentFn = int (*)(char*, size_t);
+                    const auto present =
+                        module != nullptr
+                            ? reinterpret_cast<PresentFn>(
+                                  GetProcAddress(module, "vultra_d3d12_present"))
+                            : nullptr;
+                    if (present != nullptr) {
+                        char present_error[256] = {};
+                        const int status = present(present_error,
+                                                   sizeof(present_error));
+                        wchar_t log_path[MAX_PATH] = {};
+                        if (GetEnvironmentVariableW(L"VULTRA_DXGI_LOG", log_path,
+                                                    MAX_PATH) > 0) {
+                            HANDLE file = CreateFileW(
+                                log_path, FILE_APPEND_DATA, FILE_SHARE_READ,
+                                nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL,
+                                nullptr);
+                            if (file != INVALID_HANDLE_VALUE) {
+                                char line[320] = {};
+                                std::snprintf(line, sizeof(line),
+                                              "Vulkan present status=%d %s\n",
+                                              status, present_error);
+                                DWORD written = 0;
+                                WriteFile(file, line,
+                                          static_cast<DWORD>(std::strlen(line)),
+                                          &written, nullptr);
+                                CloseHandle(file);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if (frame_reset_ != nullptr) frame_reset_();
         SignalFrameReset();
         CaptureBackBuffer();
