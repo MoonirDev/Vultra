@@ -810,6 +810,21 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     if (command_buffer == VK_NULL_HANDLE) return fail("command buffer allocation failed");
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     fn.vkBeginCommandBuffer(command_buffer, &begin);
+                VkImageMemoryBarrier uav_barrier{
+                    VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+                uav_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                uav_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                uav_barrier.image = uav_image.image;
+                uav_barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                uav_barrier.subresourceRange.levelCount = 1;
+                uav_barrier.subresourceRange.layerCount = 1;
+                uav_barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                uav_barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+                uav_barrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+                fn.vkCmdPipelineBarrier(command_buffer,
+                                        VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0,
+                                        nullptr, 0, nullptr, 1, &uav_barrier);
     VkClearValue clear{};
     clear.color = {{g_clear_color[0], g_clear_color[1], g_clear_color[2],
                     g_clear_color[3]}};
@@ -878,21 +893,6 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
             VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         sampler_writes[2].pImageInfo = &sampler_image;
         if (has_uav) {
-            VkImageMemoryBarrier uav_barrier{
-                VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-            uav_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            uav_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            uav_barrier.image = uav_image.image;
-            uav_barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            uav_barrier.subresourceRange.levelCount = 1;
-            uav_barrier.subresourceRange.layerCount = 1;
-            uav_barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-            uav_barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-            uav_barrier.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
-            fn.vkCmdPipelineBarrier(command_buffer,
-                                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0,
-                                    nullptr, 0, nullptr, 1, &uav_barrier);
             VkDescriptorImageInfo uav_info{};
             uav_info.imageView = uav_image.view;
             uav_info.imageLayout = VK_IMAGE_LAYOUT_GENERAL;

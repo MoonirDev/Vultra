@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <string>
 #include <vector>
 
 LRESULT CALLBACK TestWindowProc(HWND window, UINT message, WPARAM wparam,
@@ -120,7 +121,7 @@ int main() {
                 D3D12_DESCRIPTOR_RANGE uav_range{};
                 uav_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
                 uav_range.NumDescriptors = 1;
-                uav_range.BaseShaderRegister = 0;
+                uav_range.BaseShaderRegister = 1;
                 uav_range.OffsetInDescriptorsFromTableStart = 0;
                 D3D12_ROOT_PARAMETER uav_parameter{};
                 uav_parameter.ParameterType =
@@ -157,7 +158,7 @@ int main() {
                         IID_PPV_ARGS(&root_signature));
                     signature_blob->Release();
                 }
-                const char* hlsl =
+                std::string hlsl_source =
                     "cbuffer cb0 : register(b0) { float4 offset; };\n"
                     "struct VSIn { float3 pos : POSITION; float4 color : COLOR; };\n"
                     "struct VSOut { float4 pos : SV_POSITION; float4 color : COLOR; float2 uv : TEXCOORD0; };\n"
@@ -167,12 +168,35 @@ int main() {
                     "  output.color = input.color;\n"
                     "  output.uv = (input.pos.xy + 1.0) * 0.5;\n"
                     "  return output;\n"
-                    "}\n"
-                    "Texture2D t0 : register(t0);\n"
-                    "SamplerState s0 : register(s0);\n"
-                    "float4 PSMain(VSOut input) : SV_TARGET {\n"
-                    "  return input.color * t0.SampleLevel(s0, input.uv, 0.0);\n"
                     "}\n";
+                char uav_variant[8] = {};
+                const int uav_mode =
+                    GetEnvironmentVariableA("VULTRA_D3D12_PS_UAV", uav_variant, 8) > 0
+                        ? std::atoi(uav_variant)
+                        : 0;
+                if (uav_mode > 0) {
+                    hlsl_source += "RWTexture2D<float4> u0 : register(u1);\n";
+                }
+                if (uav_mode == 1) {
+                    hlsl_source +=
+                        "float4 PSMain(VSOut input) : SV_TARGET {\n"
+                        "  u0[int2(0, 0)] = float4(1.0, 0.0, 0.0, 1.0);\n"
+                        "  return float4(1.0, 0.0, 0.0, 1.0);\n"
+                        "}\n";
+                } else if (uav_mode == 2) {
+                    hlsl_source +=
+                        "void PSMain(VSOut input) {\n"
+                        "  u0[int2(0, 0)] = float4(1.0, 0.0, 0.0, 1.0);\n"
+                        "}\n";
+                } else {
+                    hlsl_source +=
+                        "Texture2D t0 : register(t0);\n"
+                        "SamplerState s0 : register(s0);\n"
+                        "float4 PSMain(VSOut input) : SV_TARGET {\n"
+                        "  return input.color * t0.SampleLevel(s0, input.uv, 0.0);\n"
+                        "}\n";
+                }
+                const char* hlsl = hlsl_source.c_str();
                 ID3DBlob* vs_blob = nullptr;
                 ID3DBlob* ps_blob = nullptr;
                 D3DCompile(hlsl, std::strlen(hlsl), "draw.hlsl", nullptr, nullptr,
