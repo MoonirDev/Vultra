@@ -69,6 +69,16 @@ bool EnsureDevice(uint64_t luid, std::string* error) {
 
 } // namespace
 
+// Destroys the Vulkan objects. The proxy calls this when the D3D12 device
+// wrapper is released - i.e. from the application's main thread, before any
+// DLL unload begins.
+extern "C" __declspec(dllexport) void vultra_d3d12_shutdown() {
+    std::lock_guard<std::mutex> lock(g_state.mutex);
+    g_state.device.reset();
+    g_state.instance.reset();
+    g_state.initialized = false;
+}
+
 extern "C" __declspec(dllexport) int vultra_d3d12_mirror_resource(
     unsigned long long adapter_luid, unsigned dimension,
     unsigned long long width, unsigned height, unsigned depth_or_array,
@@ -129,11 +139,6 @@ extern "C" __declspec(dllexport) int vultra_d3d12_mirror_resource(
     if (status != 0 && error != nullptr && error_size > 0) {
         std::snprintf(error, error_size, "%s", message.c_str());
     }
-    // One-shot for now: tear the Vulkan objects down inside the call so no
-    // live object survives into loader shutdown at process exit.
-    g_state.device.reset();
-    g_state.instance.reset();
-    g_state.initialized = false;
     return status;
 }
 

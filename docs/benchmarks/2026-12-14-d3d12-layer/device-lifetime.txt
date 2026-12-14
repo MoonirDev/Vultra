@@ -1,0 +1,7 @@
+A persistent Vulkan device with a defined lifetime (T-637).
+The Vulkan device now lives as long as the D3D12 device wrapper instead of one call:
+  - HelperModule()/HelperProc() load vultra_d3d12_render.dll once.
+  - The helper exports vultra_d3d12_shutdown(), which destroys the device and instance.
+  - ForwardedRelease calls it when the DEVICE wrapper's refcount reaches zero - from the application thread, before any DLL unload begins.
+Earlier attempts crashed at exit because the Vulkan loader/ICD unload before the helper's static destructors (pinning the loader did not help because the ICD unloads too). Destroying the device from the app thread avoids that entirely.
+Run: device/queue/allocator/command list/resource all hr=0x0, exit=0.

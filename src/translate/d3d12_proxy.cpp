@@ -100,6 +100,32 @@ namespace {
 // Generic COM forwarder: the wrapper's vtable entries are x64 thunks that put
 // the real object in rcx and jump to its method, preserving every other
 // argument register. Selected slots are overridden with real implementations.
+HMODULE HelperModule() {
+    static HMODULE module = [] {
+        HMODULE self = nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&HelperModule), &self);
+        wchar_t path[MAX_PATH] = {};
+        if (self == nullptr || GetModuleFileNameW(self, path, MAX_PATH) == 0) {
+            return static_cast<HMODULE>(nullptr);
+        }
+        std::wstring helper(path);
+        const size_t slash = helper.find_last_of(L"\\");
+        if (slash == std::wstring::npos) return static_cast<HMODULE>(nullptr);
+        helper = helper.substr(0, slash + 1) + L"vultra_d3d12_render.dll";
+        return LoadLibraryW(helper.c_str());
+    }();
+    return module;
+}
+
+template <typename T>
+T HelperProc(const char* name) {
+    HMODULE module = HelperModule();
+    if (module == nullptr) return nullptr;
+    return reinterpret_cast<T>(GetProcAddress(module, name));
+}
+
 struct ForwardedObject {
     void** vtable = nullptr;
     IUnknown* real = nullptr;
@@ -129,6 +155,15 @@ ULONG STDMETHODCALLTYPE ForwardedRelease(IUnknown* self) {
     auto* object = reinterpret_cast<ForwardedObject*>(self);
     const ULONG remaining = --object->references;
     if (remaining == 0) {
+        if (IsEqualIID(object->primary_iid, __uuidof(ID3D12Device))) {
+            // Last release of the device wrapper: destroy the Vulkan side from
+            // the application thread, before any DLL unload.
+            using ShutdownFn = void (*)();
+            if (const auto shutdown = HelperProc<ShutdownFn>(
+                    "vultra_d3d12_shutdown")) {
+                shutdown();
+            }
+        }
         object->real->Release();
         VirtualFree(object->thunk_memory, 0, MEM_RELEASE);
         delete[] object->vtable;
@@ -219,26 +254,8 @@ HRESULT STDMETHODCALLTYPE OverrideCreateCommittedResource(
         using MirrorFn = int (*)(unsigned long long, unsigned, unsigned long long,
                                  unsigned, unsigned, unsigned, unsigned, char*,
                                  size_t);
-        static const MirrorFn mirror = [] {
-            HMODULE self = nullptr;
-            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                                   GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                               reinterpret_cast<LPCWSTR>(&OverrideCreateCommittedResource),
-                               &self);
-            wchar_t path[MAX_PATH] = {};
-            if (self == nullptr ||
-                GetModuleFileNameW(self, path, MAX_PATH) == 0) {
-                return static_cast<MirrorFn>(nullptr);
-            }
-            std::wstring helper(path);
-            const size_t slash = helper.find_last_of(L"\\");
-            if (slash == std::wstring::npos) return static_cast<MirrorFn>(nullptr);
-            helper = helper.substr(0, slash + 1) + L"vultra_d3d12_render.dll";
-            HMODULE module = LoadLibraryW(helper.c_str());
-            if (module == nullptr) return static_cast<MirrorFn>(nullptr);
-            return reinterpret_cast<MirrorFn>(
-                GetProcAddress(module, "vultra_d3d12_mirror_resource"));
-        }();
+        static const MirrorFn mirror =
+            HelperProc<MirrorFn>("vultra_d3d12_mirror_resource");
         if (mirror != nullptr) {
             const LUID adapter_luid = real->GetAdapterLuid();
             unsigned long long luid_value = 0;
