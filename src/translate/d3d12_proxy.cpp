@@ -471,6 +471,13 @@ void STDMETHODCALLTYPE OverrideClearRenderTargetView(
     auto* object = reinterpret_cast<ForwardedObject*>(self);
     auto* real = static_cast<ID3D12GraphicsCommandList*>(object->real);
     real->ClearRenderTargetView(rtv, color, rect_count, rects);
+    if (color != nullptr) {
+        using SetClearFn = void (*)(float, float, float, float);
+        const auto set_clear = HelperProc<SetClearFn>("vultra_d3d12_set_clear_color");
+        if (set_clear != nullptr) {
+            set_clear(color[0], color[1], color[2], color[3]);
+        }
+    }
     const auto resource = g_rtv_resources.find(rtv.ptr);
     if (resource != g_rtv_resources.end()) {
         const auto mirror = g_resource_mirrors.find(resource->second);

@@ -379,6 +379,12 @@ int main() {
                                 bytes[((64 / 2) * 64 + 64 / 2) * 4 + 1],
                                 bytes[((64 / 2) * 64 + 64 / 2) * 4 + 2],
                                 bytes[((64 / 2) * 64 + 64 / 2) * 4 + 3]);
+                            if (FILE* dump = nullptr;
+                                fopen_s(&dump, "vultra-d3d12-readback.bin", "wb") == 0 &&
+                                dump != nullptr) {
+                                fwrite(bytes, 1, 64 * 64 * 4, dump);
+                                fclose(dump);
+                            }
                             readback->Unmap(0, nullptr);
                         }
                         CloseHandle(copy_event);

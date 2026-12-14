@@ -1,0 +1,18 @@
+The root-CBV draw reconciles bit-exactly (T-651).
+
+Row-by-row comparison showed column 0 differing on every row: D3D12 had
+(64,128,191) where the translated image had (0,0,0). Those are the uncovered
+pixels - and the D3D12 clear colour is (0.25,0.5,0.75) while the helper cleared
+to black. The drawn region already matched (the centre pixel was identical).
+
+The layer now captures ClearRenderTargetView's colour and the helper uses it for
+its render pass clear.
+
+Result:
+  d3d12 readback checksum = 0x03FB47902AE451C5
+    first 64,128,191,255  center 191,33,31,255
+  translated draw checksum = 0x03FB47902AE451C5
+    first 64,128,191,255  center 191,33,31,255  last 64,128,191,255
+
+Byte-identical, so the D3D12 root CBV, vertex data, pipeline, shaders and clear
+all translate exactly.

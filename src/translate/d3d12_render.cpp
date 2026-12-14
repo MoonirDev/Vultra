@@ -52,6 +52,7 @@ std::vector<unsigned char> g_ps_spirv;
 std::vector<unsigned char> g_vertex_data;
 unsigned g_vertex_stride = 0;
 std::vector<unsigned char> g_constant_buffer;
+float g_clear_color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 unsigned long long g_next_mirror = 1;
 
 void CleanupMirror() {
@@ -247,6 +248,18 @@ extern "C" __declspec(dllexport) int vultra_d3d12_set_vertex_data(
                       static_cast<unsigned>(size), stride);
     }
     return 0;
+}
+
+// Keeps the captured render-target clear colour for the translated pass.
+extern "C" __declspec(dllexport) void vultra_d3d12_set_clear_color(float red,
+                                                                  float green,
+                                                                  float blue,
+                                                                  float alpha) {
+    std::lock_guard<std::mutex> lock(g_state.mutex);
+    g_clear_color[0] = red;
+    g_clear_color[1] = green;
+    g_clear_color[2] = blue;
+    g_clear_color[3] = alpha;
 }
 
 // Keeps the root CBV contents for the next translated draw.
@@ -506,7 +519,8 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     fn.vkBeginCommandBuffer(command_buffer, &begin);
     VkClearValue clear{};
-    clear.color = {{0.0f, 0.0f, 0.0f, 1.0f}};
+    clear.color = {{g_clear_color[0], g_clear_color[1], g_clear_color[2],
+                    g_clear_color[3]}};
     VkRenderPassBeginInfo render_begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     render_begin.renderPass = render_pass;
     render_begin.framebuffer = framebuffer;
@@ -564,6 +578,14 @@ extern "C" __declspec(dllexport) unsigned long long vultra_d3d12_draw_test(
              i < static_cast<size_t>(mirror.width) * mirror.height * 4; ++i) {
             checksum ^= bytes[i];
             checksum *= 0x100000001b3ull;
+        }
+        if (FILE* dump = nullptr;
+            _wfopen_s(&dump, L"vultra-d3d12-translated.bin", L"wb") == 0 &&
+            dump != nullptr) {
+            std::fwrite(bytes, 1,
+                        static_cast<size_t>(mirror.width) * mirror.height * 4,
+                        dump);
+            std::fclose(dump);
         }
         const size_t center = (static_cast<size_t>(mirror.height) / 2 *
                                    mirror.width +
