@@ -24,6 +24,10 @@ LRESULT CALLBACK TestWindowProc(HWND window, UINT message, WPARAM wparam,
 }
 
 int main() {
+    // Opt-in delay so a harness can inspect the loaded modules.
+    if (GetEnvironmentVariableA("VULTRA_D3D12_START_DELAY", nullptr, 0) > 0) {
+        Sleep(3000);
+    }
     WNDCLASSW window_class{};
     window_class.lpfnWndProc = TestWindowProc;
     window_class.hInstance = GetModuleHandleW(nullptr);
@@ -49,7 +53,7 @@ int main() {
             std::printf("debug layer unavailable\n");
         }
     }
-    IDXGIFactory4* factory = nullptr;
+    IDXGIFactory2* factory = nullptr;
     if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
         std::printf("CreateDXGIFactory1 failed\n");
         return 1;
@@ -489,9 +493,9 @@ int main() {
         swap_desc.BufferCount = 2;
         swap_desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
         swap_desc.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED;
-        IDXGIFactory2* factory2 = nullptr;
-        if (SUCCEEDED(factory->QueryInterface(IID_PPV_ARGS(&factory2))) &&
-            factory2 != nullptr) {
+        IDXGIFactory2* factory2 = factory;
+        factory2->AddRef();
+        if (factory2 != nullptr) {
             const HRESULT swap_hr = factory2->CreateSwapChainForHwnd(
                 queue, window, &swap_desc, nullptr, nullptr, &swapchain);
             std::printf("swapchain hr=0x%08X swapchain=%p\n",

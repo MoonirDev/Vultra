@@ -19,6 +19,21 @@
 
 namespace {
 
+void ProxyLog(const char* line) {
+    wchar_t path[MAX_PATH] = {};
+    const DWORD length =
+        GetEnvironmentVariableW(L"VULTRA_DXGI_LOG", path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) return;
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
+                              OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    WriteFile(file, line, static_cast<DWORD>(std::strlen(line)), &written, nullptr);
+    const char newline[] = "\n";
+    WriteFile(file, newline, 1, &written, nullptr);
+    CloseHandle(file);
+}
+
 using vultra::translate::ProxyInterceptStats;
 using vultra::translate::detail::ProxyInterceptCounters;
 using vultra::translate::detail::WrapSwapChain;
@@ -243,7 +258,8 @@ void DxgiLog(const std::string& text) {
         }
         if (SUCCEEDED(hr) && swap_chain != nullptr && *swap_chain != nullptr) {
             IDXGISwapChain* base = *swap_chain;
-            const HRESULT wrap = WrapSwapChain(&base, counters_);
+            ProxyLog("CreateSwapChain wrapping");
+        const HRESULT wrap = WrapSwapChain(&base, counters_);
             if (FAILED(wrap)) {
                 (*swap_chain)->Release();
                 *swap_chain = nullptr;
@@ -262,6 +278,7 @@ void DxgiLog(const std::string& text) {
                                                                 restrict_to_output, swap_chain);
         if (SUCCEEDED(hr) && swap_chain != nullptr && *swap_chain != nullptr) {
             IDXGISwapChain* base = *swap_chain;
+            ProxyLog("CreateSwapChainForHwnd wrapping");
             const HRESULT wrap = WrapSwapChain(&base, counters_);
             if (FAILED(wrap)) {
                 (*swap_chain)->Release();
@@ -369,20 +386,6 @@ HRESULT WrapFactory(REFIID riid, void** factory) {
 
 } // namespace
 
-void ProxyLog(const char* line) {
-    wchar_t path[MAX_PATH] = {};
-    const DWORD length =
-        GetEnvironmentVariableW(L"VULTRA_DXGI_LOG", path, MAX_PATH);
-    if (length == 0 || length >= MAX_PATH) return;
-    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
-                              OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return;
-    DWORD written = 0;
-    WriteFile(file, line, static_cast<DWORD>(std::strlen(line)), &written, nullptr);
-    const char newline[] = "\n";
-    WriteFile(file, newline, 1, &written, nullptr);
-    CloseHandle(file);
-}
 
 extern "C" HRESULT WINAPI CreateDXGIFactory(REFIID riid, void** factory) {
     ProxyLog("CreateDXGIFactory entered");
@@ -399,6 +402,7 @@ extern "C" HRESULT WINAPI CreateDXGIFactory(REFIID riid, void** factory) {
 }
 
 extern "C" HRESULT WINAPI CreateDXGIFactory1(REFIID riid, void** factory) {
+    ProxyLog("CreateDXGIFactory1 entered");
     using Fn = HRESULT(WINAPI*)(REFIID, void**);
     const Fn fn = RealProc<Fn>("CreateDXGIFactory1");
     if (fn == nullptr) return ProcNotFound();

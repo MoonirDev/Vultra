@@ -1,0 +1,19 @@
+D3D12 Present is intercepted (T-654).
+
+Two things were wrong before:
+  - the proxy log was only on CreateDXGIFactory (base), while the app calls
+    CreateDXGIFactory1;
+  - the app asked for IDXGIFactory4, so QueryInterface forwarded to the real
+    object; the test app now requests IDXGIFactory2, which the Vultra factory
+    wrapper implements.
+
+With the app in a clean directory next to dxgi.dll (Vultra proxy) and
+dxgi_real.dll, the log now shows the whole path:
+  CreateDXGIFactory1 entered
+  CreateSwapChainForHwnd 256x256 format=28 buffers=2 hr=0x00000000
+  CreateSwapChain wrapping
+  swapchain Present intercepted
+and the app reports swapchain hr=0x0 present hr=0x0 exit=0.
+
+So the D3D12 swapchain is created through the Vultra DXGI wrapper and its
+Present is intercepted - the hook for mirroring it as a Vulkan present.
