@@ -1,0 +1,20 @@
+The mirrored Vulkan present is validated (T-656).
+
+The presenter's window used WS_OVERLAPPEDWINDOW, and a framed window has a
+minimum width (~136 px). The swapchain extent was therefore 120x64 while the
+translated image was 64x64, so the blit scaled and the readback validation
+compared mismatched extents (readback checksum 0).
+
+With a borderless WS_POPUP window the client area is exactly the requested
+size and the blit is 1:1:
+  Vulkan present status=0 presented=1 validated=1 R8G8B8A8_UNORM
+    extent=64x64 window=64x64
+    upload=0xB0C7C570CE85F29D readback=0xB0C7C570CE85F29D
+
+The readback of the presented swapchain image equals the uploaded translated
+image, and that checksum is also the D3D12 render's - so the D3D12 draw, its
+Vulkan translation and the Vulkan presentation of the result are all
+reconciled end to end.
+
+(SetProcessDpiAwarenessContext is kept in the presenter: correct behaviour even
+though DPI was not the cause here.)

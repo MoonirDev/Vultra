@@ -36,7 +36,9 @@ struct WindowCleanup {
 
 HWND CreateWindowForPresent(uint32_t width, uint32_t height, const std::wstring& title,
                             int x, int y, std::string* error) {
-    constexpr DWORD kStyle = WS_OVERLAPPEDWINDOW & ~WS_THICKFRAME & ~WS_MAXIMIZEBOX;
+    // Borderless: a framed window has a minimum width, which would make the
+    // swapchain extent differ from the requested image and break 1:1 validation.
+    constexpr DWORD kStyle = WS_POPUP;
     WNDCLASSW window_class{};
     window_class.lpfnWndProc = DefWindowProcW;
     window_class.hInstance = GetModuleHandleW(nullptr);
@@ -47,6 +49,9 @@ HWND CreateWindowForPresent(uint32_t width, uint32_t height, const std::wstring&
         return nullptr;
     }
 
+    // Without DPI awareness AdjustWindowRect returns virtualized sizes and the
+    // client area (hence the swapchain extent) does not match the request.
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     RECT rect{0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
     AdjustWindowRect(&rect, kStyle, FALSE);
     HWND window = CreateWindowExW(0, WindowClass().c_str(), title.c_str(), kStyle, x, y,

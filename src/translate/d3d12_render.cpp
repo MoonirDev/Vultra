@@ -125,9 +125,15 @@ extern "C" __declspec(dllexport) int vultra_d3d12_present(char* error,
     const auto result = vultra::present::PresentFrame(
         g_state.loader, *g_state.instance, g_state.gpu, options);
     if (error != nullptr && error_size > 0) {
-        std::snprintf(error, error_size, "presented=%d validated=%d %s %s",
+        std::snprintf(error, error_size,
+                      "presented=%d validated=%d %s extent=%ux%u window=%ux%u "
+                      "upload=0x%llX readback=0x%llX %s",
                       result.presented ? 1 : 0, result.validated ? 1 : 0,
-                      result.format.c_str(), result.error.c_str());
+                      result.format.c_str(), result.width, result.height,
+                      result.window_width, result.window_height,
+                      static_cast<unsigned long long>(result.upload_checksum),
+                      static_cast<unsigned long long>(result.readback_checksum),
+                      result.error.c_str());
     }
     return result.success && result.presented ? 0 : -1;
 }
